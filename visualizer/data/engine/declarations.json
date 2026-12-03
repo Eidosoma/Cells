@@ -140,6 +140,13 @@
      "slot": null
     },
     {
+     "declared_id": "cells.cycle.nak_atp_mass_action_nonnegative@1",
+     "id": "cells.cycle.nak_atp_mass_action_nonnegative@1",
+     "piece": "law",
+     "role": "cycle law",
+     "slot": null
+    },
+    {
      "declared_id": "cells.cycle.nak_atp_mass_action_positive@1",
      "id": "cells.cycle.nak_atp_mass_action_positive@1",
      "piece": "law",
@@ -366,13 +373,6 @@
      "slot": null
     },
     {
-     "declared_id": "cells.operator.scheduled_compartment_wash@1",
-     "id": "cells.operator.scheduled_compartment_wash@1",
-     "piece": "operator",
-     "role": "operator",
-     "slot": null
-    },
-    {
      "declared_id": "cells.operator.scheduled_membrane_insertion@1",
      "id": "cells.operator.scheduled_membrane_insertion@1",
      "piece": "operator",
@@ -440,6 +440,13 @@
      "id": "cells.operator.templated_polymerisation@1",
      "piece": "operator",
      "role": "operator",
+     "slot": null
+    },
+    {
+     "declared_id": "cells.operator_representation.site_uptake_saturable_sink@1",
+     "id": "cells.operator_representation.site_uptake_saturable_sink@1",
+     "piece": "law",
+     "role": "law",
      "slot": null
     }
    ],
@@ -627,6 +634,13 @@
     {
      "declared_id": "cells.assembly_mechanics.permeating_lumen@1",
      "id": "cells.assembly_mechanics.permeating_lumen@1",
+     "piece": "law",
+     "role": "law",
+     "slot": null
+    },
+    {
+     "declared_id": "cells.assembly_mechanics.pore_episode@1",
+     "id": "cells.assembly_mechanics.pore_episode@1",
      "piece": "law",
      "role": "law",
      "slot": null
@@ -913,6 +927,10 @@
    "key": "test"
   },
   {
+   "interface": "cells.operator_representation@1",
+   "key": "energy"
+  },
+  {
    "interface": "cells.population_structure@1",
    "key": "energy"
   },
@@ -1018,7 +1036,7 @@
     "cells.route.proton_constant_field_leak@2"
    ],
    "ledgers": null,
-   "line": 1395,
+   "line": 1400,
    "models": [
     "cells.model.resolved_pump_composite@1",
     "cells.model.resolved_pump_tissue@3"
@@ -1138,7 +1156,7 @@
    "kernels": null,
    "laws": [],
    "ledgers": null,
-   "line": 358,
+   "line": 359,
    "models": [
     "cells.model.resolved_pump_composite@1",
     "cells.model.resolved_pump_tissue@3"
@@ -1438,19 +1456,26 @@
    "family": "cells.model.resolved_pump_tissue@3",
    "fields": {
     "experiment_keys": [
-     "transporter_controls"
+     "transporter_controls",
+     "rotor_controls"
     ],
     "hooks": [
+     "book",
      "bound_rate",
      "check_definition",
+     "control_domain",
      "control_values",
      "declared_fields",
      "domain",
      "held_rows",
      "initial",
+     "label_conversions",
+     "label_cycles",
      "label_refusals",
      "label_transfers",
+     "ledger_bounds",
      "ledger_terms",
+     "ledgers",
      "material_term",
      "moved_rows",
      "one_way_fluxes",
@@ -1498,6 +1523,14 @@
      "cycle_proton_motive_force_V": "level",
      "cycle_rate_fmol_s": "rate",
      "cycle_supplied_fmol": "cumulative",
+     "rotor_angle_rad": "cumulative",
+     "rotor_angle_scale_rad": "cumulative",
+     "rotor_dissipated_energy_pJ": "cumulative",
+     "rotor_energy_scale_pJ": "cumulative",
+     "rotor_external_work_pJ": "cumulative",
+     "rotor_population_energy_pJ": "cumulative",
+     "rotor_population_torque_pN_nm": "level",
+     "rotor_speed_rad_s": "rate",
      "transporter_backward_fmol": "cumulative",
      "transporter_chemical_drive_J_mol": "level",
      "transporter_cycle_free_energy_J_mol": "level",
@@ -1523,6 +1556,14 @@
      "cycle_proton_motive_force_V": "pumps",
      "cycle_rate_fmol_s": "pumps",
      "cycle_supplied_fmol": "pumps",
+     "rotor_angle_rad": "pumps",
+     "rotor_angle_scale_rad": "pumps",
+     "rotor_dissipated_energy_pJ": "pumps",
+     "rotor_energy_scale_pJ": "pumps",
+     "rotor_external_work_pJ": "pumps",
+     "rotor_population_energy_pJ": "pumps",
+     "rotor_population_torque_pN_nm": "pumps",
+     "rotor_speed_rad_s": "pumps",
      "transporter_backward_fmol": "pumps",
      "transporter_chemical_drive_J_mol": "pumps",
      "transporter_cycle_free_energy_J_mol": "pumps",
@@ -1547,6 +1588,7 @@
     "cells.cycle.electrogenic_nucleotide_exchange@1",
     "cells.cycle.electroneutral_symport_reversible_tanh@1",
     "cells.cycle.held_reductant_supply@1",
+    "cells.cycle.ion_rotary_step@1",
     "cells.cycle.na2_anion_symport_diagram@1",
     "cells.cycle.na_anion_symport_factored@1",
     "cells.cycle.na_k_2anion_symport_reversible_tanh@1",
@@ -1559,7 +1601,7 @@
     "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
    ],
    "ledgers": null,
-   "line": 3344,
+   "line": 4240,
    "models": [
     "cells.model.resolved_pump_composite@1",
     "cells.model.resolved_pump_tissue@3"
@@ -1667,6 +1709,14 @@
     "cycle_proton_motive_force_V": "V",
     "cycle_rate_fmol_s": "fmol/s",
     "cycle_supplied_fmol": "fmol",
+    "rotor_angle_rad": "rad",
+    "rotor_angle_scale_rad": "rad",
+    "rotor_dissipated_energy_pJ": "pJ",
+    "rotor_energy_scale_pJ": "pJ",
+    "rotor_external_work_pJ": "pJ",
+    "rotor_population_energy_pJ": "pJ",
+    "rotor_population_torque_pN_nm": "pN nm",
+    "rotor_speed_rad_s": "rad/s",
     "transporter_availability": null,
     "transporter_backward_fmol": "fmol",
     "transporter_chemical_drive_J_mol": "J/mol",
@@ -2139,6 +2189,141 @@
   {
    "changes": null,
    "controls": null,
+   "declared_host": "cells.model.assembly_lineages@2",
+   "declared_id": "cells.assembly_mechanics.pore_episode@1",
+   "doc": null,
+   "energy": null,
+   "family": "cells.model.assembly_lineages@2",
+   "fields": {
+    "data": [
+     "aqueous_friction_C",
+     "solvent_viscosity_Pa_s",
+     "membrane_thickness_m",
+     "reseal_radius_m",
+     "liquid_density_kg_per_m3",
+     "reynolds_max",
+     "diffusivity_m2_per_s"
+    ],
+    "energy_role": "passive",
+    "energy_source": null,
+    "formulas": {
+     "F_edge": "2 pi r Gamma / k_BT, Gamma the pore law's gamma_N",
+     "burst": "r = R/2, upward: the release from the open state, cause pore",
+     "domain": "Re = rho Q/(pi r eta_s) <= Re_max; a pore back below r_0 before arming stops the run outside_domain",
+     "heat": "friction 2 pi (sigma r - Gamma)^2 / ((2 eta_m + C eta_s r) k_BT); convection (Q/k_BT)[Delta p_L + R T sum_s (c_in ln(c_in/c_out) - c_in + c_out) + R T (c_ext - sum_s c_out)]; diffusion sum_s J_s,diff ln(c_in/c_out); each >= 0",
+     "leak": "Q = r^3 Delta p_L / (3 eta_s), Delta p_L = 2 sigma / R; dV/dt = J_w - Q",
+     "opening": "at H = E_k: r_0 = Gamma/sigma + (k_BT/(pi sigma))^(1/2); q_open = -dF_open; q_settle = -(F(r_0) - [F(closed) + dF_open]); H frozen at E_k while open",
+     "radius": "(2 eta_m + C eta_s r) dr/dt = sigma r - Gamma (Ryham et al. 2011, Eq. 1)",
+     "reseal": "the first strict downward crossing of r_min after the pore was above it; q_reseal = -(F(closed) - F(r)); c <- c + 1, E_c = -ln u(7, key, c), H <- 0",
+     "species": "out of the lumen: Q c_s,in + G_D(r) D_s (c_s,in - c_s,out), G_D = [h_m/(pi r^2) + 1/(2r)]^-1, to the held bath place with its reservoir work",
+     "state": "the pore's radius r while open (none closed), with A_proj = 4 pi R^2 - pi r^2"
+    },
+    "reads": [
+     "the pore's radius r, a coordinate while open",
+     "the vesicle's tension and radius",
+     "each lumen species' count and its bath's held concentration",
+     "the pore law's line tension and membrane viscosity"
+    ],
+    "role": "episode"
+   },
+   "host": "cells.model.assembly_lineages@2",
+   "id": "cells.assembly_mechanics.pore_episode@1",
+   "interface": "cells.assembly_mechanics@1",
+   "kernels": {
+    "data_to_dict": {
+     "function": "cells.models.assembly_lineages_v2.pore_episode.data_to_dict",
+     "line": 126,
+     "module_path": "src/cells/models/assembly_lineages_v2/pore_episode.py"
+    },
+    "energy": {
+     "function": "cells.models.assembly_lineages_v2.pore_episode.edge_energy",
+     "line": 207,
+     "module_path": "src/cells/models/assembly_lineages_v2/pore_episode.py"
+    },
+    "parse_data": {
+     "function": "cells.models.assembly_lineages_v2.pore_episode.parse_data",
+     "line": 109,
+     "module_path": "src/cells/models/assembly_lineages_v2/pore_episode.py"
+    }
+   },
+   "laws": null,
+   "ledgers": null,
+   "line": 266,
+   "models": [
+    "cells.model.assembly_lineages@2"
+   ],
+   "module": "cells.models.assembly_lineages_v2.pore_episode",
+   "module_path": "src/cells/models/assembly_lineages_v2/pore_episode.py",
+   "name": "pore_episode",
+   "namespace": "cells",
+   "owns": null,
+   "piece": "law",
+   "provenance": {
+    "citation": {
+     "departures": [
+      "one pore at a time; H frozen while it is open",
+      "the hole is not selective: only the Laplace pressure drives flow through it",
+      "a low Reynolds number (Re <= Re_max); a thin hole (r < R/2)",
+      "the lumen an ideal dilute solution against held baths"
+     ],
+     "licence": "no numbers taken: C, eta_s, h_m, r_min, rho, Re_max and each D_s are the world's, each with its provenance; Gamma, eta_298 and E_A are the pore law's",
+     "place": "an open pore of radius r on a tense spherical vesicle: the edge against the tension with membrane and aqueous friction, Laplace-driven leak-out through the hole, each species' convection and diffusion through it, resealing at r_min, bursting at R/2",
+     "source": "docs/VESICLE_PORES_PHASE_B_LAWS.md §5.3 and §6-§10, tagged fr39-phase-b-laws-2026-11-28, with its amendments 1-3 of 29 November 2026 (D430, D432); Ryham, Berezovik and Cohen (2011), Biophys J 101:2929, Eq. 1 and Appendix A; Karatekin et al. (2003), Biophys J 84:1734, Eqs. 3 and 4; Idiart and Levin (2004), Phys Rev E 69:061922, Eqs. 5 and 7; Sahu and Zwolak (2019), Rev Mod Phys, Eq. 4",
+     "works": [
+      {
+       "authors": [
+        "R. Ryham",
+        "I. Berezovik",
+        "F. S. Cohen"
+       ],
+       "doi": "10.1016/j.bpj.2011.11.009",
+       "title": "Aqueous viscosity is the primary source of friction in lipidic pore dynamics",
+       "url": null,
+       "year": 2011
+      },
+      {
+       "authors": [
+        "E. Karatekin",
+        "O. Sandre",
+        "H. Guitouni",
+        "N. Borghi",
+        "P.-H. Puech",
+        "F. Brochard-Wyart"
+       ],
+       "doi": "10.1016/S0006-3495(03)74981-9",
+       "title": "Cascades of transient pores in giant vesicles: line tension and transport",
+       "url": null,
+       "year": 2003
+      },
+      {
+       "authors": [
+        "M. A. Idiart",
+        "Y. Levin"
+       ],
+       "doi": null,
+       "title": "Rupture of a liposomal vesicle",
+       "url": "https://ar5iv.labs.arxiv.org/html/cond-mat/0404557",
+       "year": 2004
+      }
+     ]
+    },
+    "source": null,
+    "tag": "cited"
+   },
+   "provides": null,
+   "reads": null,
+   "requires": null,
+   "signs": {},
+   "status": null,
+   "status_source": null,
+   "test": "tests/unit/test_assembly_lineages_v2_pore_episode.py::test_an_episode_opens_leaks_and_reseals_as_the_independent_solve",
+   "units": {},
+   "version": 1,
+   "writes": null
+  },
+  {
+   "changes": null,
+   "controls": null,
    "declared_host": "cells.model.finite_bond_assembly@1",
    "declared_id": "cells.assembly_observable.root_component_has_cycle@1",
    "doc": null,
@@ -2229,6 +2414,23 @@
      "streams": "what stays stochastic draws on the same domains and keys (pores 7, schedules 6, continuation 3); exact events alone draw domains 1, 2 and 5",
      "world": "the same world id: one world, two representations"
     },
+    "preserves": {
+     "exactly": [
+      "the world id, its laws, terms, founder and units",
+      "every moiety, to rounding",
+      "F_cont's minima, and so every end state that is one"
+     ],
+     "to_tolerance": [
+      "the ledger's closure, F_cont(n_t) - F_cont(n_0) = W - Q - S"
+     ]
+    },
+    "qualified": {
+     "checker": "an independent checker runs each protocol at its tag (D304)",
+     "envelope": "execution.representation.envelope.min_count, declared with provenance",
+     "error_budget": "Protocol D's criterion B: b = 2 on the mean, c_r = 5 per replica (docs/OL6_DETERMINISTIC_REPRESENTATION_DESIGN.md §5.1)",
+     "fr47": "qualified: FR-47's independent check passed at its registered tag (D373): the prescribed shell, its washes, E2 and autonomous gates, in a prescribed shell's world only, registered for FR-47's protocol (tag fr47-shell-exchange-registered-2026-11-24); its independent check passed (D373), and each run that uses them records this status (representation.qualification)",
+     "record": "Protocol D v2 passed its independent check at its registered tag ol6-protocol-d-v2-registered-2026-11-24 (D368)"
+    },
     "readouts": [
      "the counts of every place, real, at the start, each observation time, each event and the end",
      "each held place's net supply",
@@ -2241,6 +2443,11 @@
      "channel counts",
      "H similarity, F12, composomes and extinction statistics (they measure discreteness)"
     ],
+    "represents": {
+     "detailed": "cells.model.assembly_lineages@2's exact events (the default representation)",
+     "reduction": "the large-count limit of the same declared laws, term by term",
+     "scope": "the whole world: one representation per run (refused when mixed)"
+    },
     "statuses": [
      "complete",
      "lysed",
@@ -2248,7 +2455,21 @@
      "stalled",
      "step_limit",
      "slots_full"
-    ]
+    ],
+    "supports": {
+     "readouts": [
+      "the counts of every place, real, at the start, each observation time, each event and the end",
+      "each held place's net supply",
+      "the heat Q and the work W by payer (k_BT), the sinks, and F_cont at each row",
+      "vesicle-level events with their times: lysis, division, transfer"
+     ],
+     "refused": [
+      "event traces and their uniforms (trace, uniforms)",
+      "the diagnostic record of draws",
+      "channel counts",
+      "H similarity, F12, composomes and extinction statistics (they measure discreteness)"
+     ]
+    }
    },
    "host": "cells.model.assembly_lineages@2",
    "id": "cells.assembly_representation.rate_equations@1",
@@ -2256,7 +2477,7 @@
    "kernels": {},
    "laws": null,
    "ledgers": null,
-   "line": 272,
+   "line": 294,
    "models": [
     "cells.model.assembly_lineages@2"
    ],
@@ -3689,6 +3910,7 @@
        -2
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "ADP",
@@ -3889,6 +4111,7 @@
        0
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "role",
@@ -4104,6 +4327,7 @@
        0
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "role",
@@ -4471,6 +4695,7 @@
        1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "O2",
@@ -4769,6 +4994,7 @@
        -3
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "ATP",
@@ -5019,6 +5245,7 @@
        null
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "cation",
@@ -5284,6 +5511,7 @@
        1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "S_red",
@@ -5387,6 +5615,188 @@
    "status": null,
    "status_source": null,
    "test": null,
+   "units": {},
+   "version": 1,
+   "writes": null
+  },
+  {
+   "changes": [
+    {
+     "mode": "step",
+     "per_cycle": -1,
+     "role": "ion@P"
+    },
+    {
+     "mode": "step",
+     "per_cycle": 1,
+     "role": "ion@N"
+    }
+   ],
+   "controls": null,
+   "declared_host": "cells.kind.transporter@1",
+   "declared_id": "cells.cycle.ion_rotary_step@1",
+   "doc": null,
+   "energy": null,
+   "family": "cells.model.resolved_pump_tissue@3",
+   "fields": {
+    "charge_bound": null,
+    "cycle": {
+     "diagram": null,
+     "flux_terms": [],
+     "fuel_roles": [],
+     "kinetics": "monomial",
+     "modes": [
+      [
+       "step",
+       [
+        -1,
+        1
+       ]
+      ]
+     ],
+     "monomial": {
+      "rates": [
+       {
+        "constants": [],
+        "factors": [],
+        "log_k": 0.0,
+        "orders": [
+         [
+          {
+           "end": "P",
+           "form": "free",
+           "role": "ion"
+          },
+          1.0
+         ]
+        ],
+        "share": 1,
+        "zeta": 0.0
+       }
+      ],
+      "read_roles": [],
+      "standard_state_mM": 1.0
+     },
+     "parameters": [
+      {
+       "high": null,
+       "integer": true,
+       "low": 1,
+       "name": "steps_per_turn",
+       "positive": true,
+       "unit": "1"
+      },
+      {
+       "high": 1.0,
+       "integer": false,
+       "low": 0.0,
+       "name": "load_share",
+       "positive": false,
+       "unit": "1"
+      },
+      {
+       "high": 1.0,
+       "integer": false,
+       "low": 0.0,
+       "name": "voltage_share",
+       "positive": false,
+       "unit": "1"
+      }
+     ],
+     "ph_bands": [],
+     "roles": [
+      [
+       "ion",
+       null
+      ]
+     ],
+     "rotation": {
+      "load_share": [
+       "load_share"
+      ],
+      "steps": [
+       1
+      ],
+      "steps_per_turn": "steps_per_turn",
+      "voltage_share": [
+       "voltage_share"
+      ]
+     },
+     "rows": [
+      [
+       "ion",
+       "P"
+      ],
+      [
+       "ion",
+       "N"
+      ]
+     ],
+     "saturation": [],
+     "temperature_K": null
+    },
+    "domain_valid": null,
+    "electroneutral": false,
+    "forms": null,
+    "fuel_kinds": [],
+    "kinetics": null,
+    "material_bound": null,
+    "material_term": "material_term",
+    "moves": [],
+    "stage_term": "stage_term"
+   },
+   "host": "cells.kind.transporter@1",
+   "id": "cells.cycle.ion_rotary_step@1",
+   "interface": "cells.cycle_law@1",
+   "kernels": {},
+   "laws": null,
+   "ledgers": null,
+   "line": 70,
+   "models": [
+    "cells.model.resolved_pump_composite@1",
+    "cells.model.resolved_pump_tissue@3"
+   ],
+   "module": "cells.laws.cycles.ion_rotary_step",
+   "module_path": "src/cells/laws/cycles/ion_rotary_step.py",
+   "name": "ion_rotary_step",
+   "namespace": "cells",
+   "owns": null,
+   "piece": "law",
+   "provenance": {
+    "citation": {
+     "departures": [
+      "the rates are a population's mean one-way fluxes, not a single motor's stochastic transitions",
+      "one ion per step and tight coupling, as FR-62 asks; slip is another law's mode",
+      "the mechanical work is the rotary step's, Θ (γω − τ_x), from the rotor's drag and external torque, in place of the review's f d",
+      "the free kinetic parameter is split into the load share λ and the voltage share ζ, each declared by a population"
+     ],
+     "licence": "no number is taken: the law's only constants are the population's declared values",
+     "place": "§9.4.2 (eqs. 234, 235: the mechanical work f d and the first law of a motor's step) and §9.4.5 (eq. 244, and the remark after eq. 242 on the free parameter), read in arXiv 1205.4176v1",
+     "source": "local detailed balance for a molecular motor's transition under a load: the ratio of its forward and backward rates is the exponential of minus its free energy change less the mechanical work done on it, and the ratio alone is fixed, leaving one kinetic parameter per transition",
+     "works": [
+      {
+       "authors": [
+        "Seifert U"
+       ],
+       "doi": "10.1088/0034-4885/75/12/126001",
+       "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+       "url": null,
+       "year": 2012
+      }
+     ]
+    },
+    "source": null,
+    "tag": "cited"
+   },
+   "provides": null,
+   "reads": [],
+   "requires": null,
+   "signs": {
+    "moves": "inward-positive, per forward cycle"
+   },
+   "status": null,
+   "status_source": null,
+   "test": "tests/unit/test_cycle_kind.py::test_the_rotary_step_holds_detailed_balance_under_its_load_and_each_plant_misses_it",
    "units": {},
    "version": 1,
    "writes": null
@@ -5854,6 +6264,7 @@
        -1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "Na",
@@ -6045,6 +6456,7 @@
        -1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "Na",
@@ -6303,6 +6715,7 @@
        -1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "Na",
@@ -6537,6 +6950,7 @@
        1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "NADH",
@@ -6634,6 +7048,262 @@
      "stage": "inner"
     }
    ],
+   "requires": null,
+   "signs": {
+    "moves": "inward-positive, per forward cycle"
+   },
+   "status": null,
+   "status_source": null,
+   "test": null,
+   "units": {},
+   "version": 1,
+   "writes": null
+  },
+  {
+   "changes": [
+    {
+     "mode": "cycle",
+     "per_cycle": -3,
+     "role": "sodium@N"
+    },
+    {
+     "mode": "cycle",
+     "per_cycle": 3,
+     "role": "sodium@P"
+    },
+    {
+     "mode": "cycle",
+     "per_cycle": 2,
+     "role": "potassium@N"
+    },
+    {
+     "mode": "cycle",
+     "per_cycle": -2,
+     "role": "potassium@P"
+    },
+    {
+     "mode": "cycle",
+     "per_cycle": -1,
+     "role": "ATP@N"
+    },
+    {
+     "mode": "cycle",
+     "per_cycle": 1,
+     "role": "ADP@N"
+    },
+    {
+     "mode": "cycle",
+     "per_cycle": 1,
+     "role": "Pi@N"
+    }
+   ],
+   "controls": null,
+   "declared_host": "cells.model.resolved_pump_tissue@3",
+   "declared_id": "cells.cycle.nak_atp_mass_action_nonnegative@1",
+   "doc": null,
+   "energy": null,
+   "family": "cells.model.resolved_pump_tissue@3",
+   "fields": {
+    "charge_bound": null,
+    "cycle": {
+     "diagram": null,
+     "flux_terms": [],
+     "fuel_roles": [
+      "ATP",
+      "ADP",
+      "Pi"
+     ],
+     "kinetics": "factored",
+     "modes": [
+      [
+       "cycle",
+       [
+        -3,
+        3,
+        2,
+        -2,
+        -1,
+        1,
+        1
+       ]
+      ]
+     ],
+     "monomial": null,
+     "parameters": [
+      {
+       "high": null,
+       "integer": false,
+       "low": null,
+       "name": "km_na_mM",
+       "positive": true,
+       "unit": "mM"
+      },
+      {
+       "high": null,
+       "integer": false,
+       "low": null,
+       "name": "km_k_mM",
+       "positive": true,
+       "unit": "mM"
+      },
+      {
+       "high": null,
+       "integer": false,
+       "low": null,
+       "name": "km_atp_mM",
+       "positive": true,
+       "unit": "mM"
+      }
+     ],
+     "ph_bands": [],
+     "roles": [
+      [
+       "sodium",
+       1
+      ],
+      [
+       "potassium",
+       1
+      ],
+      [
+       "ATP",
+       null
+      ],
+      [
+       "ADP",
+       null
+      ],
+      [
+       "Pi",
+       null
+      ]
+     ],
+     "rotation": null,
+     "rows": [
+      [
+       "sodium",
+       "N"
+      ],
+      [
+       "sodium",
+       "P"
+      ],
+      [
+       "potassium",
+       "N"
+      ],
+      [
+       "potassium",
+       "P"
+      ],
+      [
+       "ATP",
+       "N"
+      ],
+      [
+       "ADP",
+       "N"
+      ],
+      [
+       "Pi",
+       "N"
+      ]
+     ],
+     "saturation": [
+      [
+       {
+        "hill": 3,
+        "k_mM": "km_na_mM",
+        "row": [
+         "sodium",
+         "N"
+        ]
+       },
+       {
+        "hill": 2,
+        "k_mM": "km_k_mM",
+        "row": [
+         "potassium",
+         "P"
+        ]
+       },
+       {
+        "hill": 1,
+        "k_mM": "km_atp_mM",
+        "row": [
+         "ATP",
+         "N"
+        ]
+       }
+      ]
+     ],
+     "temperature_K": [
+      200.0,
+      400.0
+     ]
+    },
+    "electroneutral": false,
+    "forms": null,
+    "fuel_kinds": [
+     "cells.fuel_kind.maintained_chemical_reservoirs@1"
+    ],
+    "material_bound": null,
+    "material_term": null,
+    "moves": [
+     [
+      "sodium",
+      -3
+     ],
+     [
+      "potassium",
+      2
+     ]
+    ],
+    "stage_term": null
+   },
+   "host": "cells.model.resolved_pump_tissue@3",
+   "id": "cells.cycle.nak_atp_mass_action_nonnegative@1",
+   "interface": "cells.cycle_law@1",
+   "kernels": {
+    "domain_valid": {
+     "function": "cells.laws.pumps.nak_atp_mass_action_nonnegative.domain_valid",
+     "line": 336,
+     "module_path": "src/cells/laws/pumps/nak_atp_mass_action_nonnegative.py"
+    },
+    "kinetics": {
+     "function": "cells.laws.pumps.nak_atp_mass_action_nonnegative.kinetics",
+     "line": 213,
+     "module_path": "src/cells/laws/pumps/nak_atp_mass_action_nonnegative.py"
+    }
+   },
+   "laws": null,
+   "ledgers": null,
+   "line": 404,
+   "models": [
+    "cells.model.resolved_pump_composite@1",
+    "cells.model.resolved_pump_tissue@3"
+   ],
+   "module": "cells.laws.pumps.nak_atp_mass_action_nonnegative",
+   "module_path": "src/cells/laws/pumps/nak_atp_mass_action_nonnegative.py",
+   "name": "nak_atp_mass_action_nonnegative",
+   "namespace": "cells",
+   "owns": null,
+   "piece": "law",
+   "provenance": {
+    "citation": {
+     "departures": [
+      "same factored mass-action law as cells.cycle.nak_atp_mass_action_positive@1 on the positive interior, written in its one-way rates J+ and J- from the four ion concentrations and membrane voltage so the closed domain c >= 0 stays finite without an |affinity / RT| cap"
+     ],
+     "licence": "no numbers taken: the law is a form, its parameters a definition's values",
+     "place": "src/cells/laws/pumps/nak_atp_mass_action_positive.py, docs/KINETIC_PUMP_PROCESS.md, and docs/EMPTY_POOL_TRANSPORT_DESIGN.md §3.1, §4.1",
+     "source": "Cells Na/K-ATPase mass-action cycle closed to zero ion concentrations",
+     "works": []
+    },
+    "source": null,
+    "tag": "cited"
+   },
+   "provides": null,
+   "reads": [],
    "requires": null,
    "signs": {
     "moves": "inward-positive, per forward cycle"
@@ -6845,6 +7515,7 @@
        1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "Pi",
@@ -7035,6 +7706,7 @@
        1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "K",
@@ -7261,6 +7933,7 @@
        0
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "proton",
@@ -7531,6 +8204,7 @@
        1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "ADP",
@@ -7837,6 +8511,7 @@
        2
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "Na",
@@ -8181,6 +8856,7 @@
        1
       ]
      ],
+     "rotation": null,
      "rows": [
       [
        "QH2",
@@ -8845,6 +9521,179 @@
    "units": {
     "max_abs_voltage_V": "V"
    },
+   "version": 1,
+   "writes": null
+  },
+  {
+   "changes": null,
+   "controls": null,
+   "declared_host": "cells.model.resolved_pump_composite@1",
+   "declared_id": "cells.operator_representation.site_uptake_saturable_sink@1",
+   "doc": null,
+   "energy": null,
+   "family": "cells.model.resolved_pump_composite@1",
+   "fields": {
+    "coarse_operator": "cells.operator.scheduled_species_exchange@1",
+    "detailed_operator": "cells.operator.site_occupancy@1",
+    "formulas": {
+     "capacity": "S = alpha * nu * N / N_f [fmol], N_f = 602,214,076 sites/fmol (exact SI 2019)",
+     "e1_collective_epsilon": "epsilon_{node,e} = sum_{k reduced on (L, o)} held_eps_{k,e} <= max_epsilon <= 0.05, where held_eps_{k,e} = (S_k / V_o) / K_{M,k,e} on uptake-active epochs (m_b > 0, m_i > 0), max(held_eps_{k,e-1}, (S_k / V_o) / K_{d,k}) on passive-buffer epochs (m_b > 0, m_i = 0), and retained across subsequent idle epochs (m_b = m_i = 0) because dB/dt = 0 freezes previously bound ligand (initially idle populations prior to first binding contribute 0)",
+     "e2_relaxation": "Lambda_{min,k,e} * dt_e = (m_{b,e} k_off + m_{i,e} k_int) * dt_e >= min_horizon_relaxations >= 10.0",
+     "e3_initial_qss": "delta_{init,node} + switch_bolus_node <= epsilon_node = max_e epsilon_{node,e}, where delta_{init,node} = sum_k |B_{0,k} - B_{qss,k}(c_{0,o})| / n_{0,o} (theta_{qss,k} = c_{0,o}/(K_{M,k,0} + c_{0,o}) when m_{b,k,0} > 0; theta_{qss,k} = theta_{0,k} and delta = 0 when idle across the whole horizon; theta_{qss,k} = 0 and delta = B_{0,k}/n_{0,o} when idle at t = 0 and activating later; refused if n_{0,o} = 0 and any |B_{0,k} - B_{qss,k}(0)| > 0), and switch_bolus_node = sum_k sum_{e >= 1, m_{b,k,e} > 0, m_{i,k,e} > 0} max(0, held_eps_{k,e-1} - (S_k / V_o) / K_{M,k,e}) bounds cumulative downward-B_qss boluses from K_M-increasing epoch switches",
+     "e4_activity_and_trace": "m_{b,e} > 0 whenever m_{i,e} > 0; neutral impermeant ligand; c_declared >= trace_mM * (1 - 1e-12); trace_mM <= 1e-6 * K_d",
+     "parameter_map": "a_e = m_{i,e} * k_int * S [fmol/s]; V_{max,e} = a_e / A_p [fmol s^-1 m^-2]; K_{M,e} = (m_{b,e} k_off + m_{i,e} k_int) / (m_{b,e} k_on) for m_{b,e} > 0, and (k_off + k_int) / k_on with V_{max,e} = 0 on idle epochs (m_{b,e} = m_{i,e} = 0)"
+    },
+    "pair": {
+     "coarse": "cells.operator.scheduled_species_exchange@1",
+     "detailed": "cells.operator.site_occupancy@1",
+     "interface": "one physical parameter declaration on cells.operator.site_occupancy@1 and site_controls: copies N, sites_per_copy nu, accessible_fraction alpha, k_on, k_off, k_int, initial_occupancy theta_0, and piecewise-constant binding/internalisation multipliers",
+     "qualification": "independent outside-process SciPy ODE + 60-digit Decimal QSS reference, epsilon convergence ladder, six planted failures P1-P6, and D148 static-absence verification",
+     "scope": "patch_saturable_uptake keyed by (species, patch) on outward finite non-compartment patches",
+     "static_reduction": "definition-time lowering only: full reduction drops cells.operator.site_occupancy@1 completely (zero site_* state/layout leaves); mixed-detail keeps only unreduced populations"
+    },
+    "preserves": {
+     "error_budget": [
+      "closed-pair uptake (no external source raising n_o(t) > n_o(0)): max_t |n_o^coarse - n_o^fine| / n_o(0) <= 2.0 * epsilon_node and max_t |n_c^coarse - n_c^fine| / n_o(0) <= 2.0 * epsilon_node outside initial/switch fast-binding transients (t >= 5/Lambda_0 when uptake-active at t = 0 with theta_0 != theta_qss, t >= t_first + 5/Lambda_first when idle at t = 0, and 5/Lambda_e after an active K_M-changing switch; on passive-buffer epochs, 2.0 * epsilon_node holds for all t >= 0 from conservation)",
+      "bound-in-transit gap |(n_o + n_c)^coarse - (n_o + n_c)^fine| <= 2.0 * epsilon_node * n_o(0)",
+      "empirical convergence order in [0.85, 1.15] across epsilon in {5e-2, 1e-2, 1e-3}"
+     ],
+     "to_rounding": [
+      "free-ligand conservation Delta(n_o + n_c) = 0 in a closed pair",
+      "coarse energy ledger closure Delta G_nodes - W_ex = 0"
+     ]
+    },
+    "qualified": {
+     "envelope": "E1 collective sum_k held_eps_{k,e} <= max_epsilon <= 0.05 (including passive-buffer epochs m_b > 0, m_i = 0 with K_M = K_d and retaining frozen bound pools across active -> idle transitions); E2 Lambda_min * dt_e >= min_horizon_relaxations >= 10.0 on uptake-active epochs; E3 collective delta_{init,node} + switch_bolus_node <= epsilon_node; E4 m_b > 0 whenever m_i > 0 and neutral impermeant trace regime",
+     "error_budget": "2.0 * epsilon_node on outside, cell, and combined free-ligand trajectories in closed-pair uptake (outside 5/Lambda_e fast-binding transients after non-QSS starts, first activation from idle, or active K_M switches; all t >= 0 on passive-buffer epochs)",
+     "status": "qualified (D462, D430, D454 B3 item 2): independent two-phase acceptance PASS, D148 static-absence verified; collective E1 (passive-buffer + frozen-pool retention) and collective E3 + K_M-switching bolus (<= epsilon_node) enforced"
+    },
+    "readouts": [
+     "outside and cell free-ligand amounts n_o(t), n_c(t) [fmol] and concentrations [mM]",
+     "cumulative saturable import moved amount (exchange_moved_fmol) [fmol]",
+     "coarse signed exchange work (exchange_work_pJ) closing Delta G_nodes - W_ex = 0",
+     "envelope summary metrics epsilon_0, epsilon_cap, initial_mismatch (per node and per population), and switch_bolus (per node)"
+    ],
+    "refusals": [
+     "EMPTY_REPRESENTATIONS",
+     "UNKNOWN_REPRESENTATION_LAW",
+     "INVALID_REPRESENTATION_SCHEMA",
+     "RUNTIME_SWITCHING_UNSUPPORTED",
+     "INVALID_ENVELOPE_BOUNDS",
+     "EMPTY_OR_DUPLICATE_POPULATIONS",
+     "UNKNOWN_REDUCED_POPULATION",
+     "NON_PATCH_OUTWARD_OWNER",
+     "MISSING_INTERNALISATION",
+     "COMPARTMENT_FACING_REDUCED",
+     "HELD_BATH_FACING_REDUCED",
+     "SHARED_SITE_SET_REDUCED",
+     "DYNAMIC_AREA_UNSUPPORTED",
+     "REPLACED_SLOT_UNSUPPORTED",
+     "SPECIES_MISMATCH",
+     "ENVELOPE_EPSILON_EXCEEDED",
+     "ENVELOPE_RELAXATION_TOO_SLOW",
+     "ENVELOPE_INITIAL_MISMATCH",
+     "ENVELOPE_BINDING_OFF_WITH_UPTAKE",
+     "REPRESENTATION_CONFLICT",
+     "UNSUPPORTED_READOUT"
+    ],
+    "refused_readouts": [
+     "site-internal pools (R, B) and site_free_increment_fmol / site_bound_increment_fmol",
+     "site occupancy theta (site_occupancy) and binding flux J (site_binding_rate_fmol_per_s)",
+     "site internalisation rate column (site_internalisation_rate_fmol_per_s)",
+     "site free energy G_site and binding heat H (coarse books H = 0, W_ex = Delta G_nodes)",
+     "cells.operator.species_regulated_availability@2 site_population R3 coupling readers"
+    ],
+    "represents": {
+     "coarse": "cells.operator.scheduled_species_exchange@1",
+     "detailed": "cells.operator.site_occupancy@1",
+     "reduction": "quasi-steady-state elimination of single-occupancy receptor binding into saturable Michaelis-Menten patch import (Segel & Slemrod 1989)",
+     "scope": "patch_saturable_uptake per (species, patch) on outward finite patches"
+    },
+    "scope_kind": "patch_saturable_uptake",
+    "supports": {
+     "readouts": [
+      "outside and cell free-ligand amounts n_o(t), n_c(t) [fmol] and concentrations [mM]",
+      "cumulative saturable import moved amount (exchange_moved_fmol) [fmol]",
+      "coarse signed exchange work (exchange_work_pJ) closing Delta G_nodes - W_ex = 0",
+      "envelope summary metrics epsilon_0, epsilon_cap, initial_mismatch (per node and per population), and switch_bolus (per node)"
+     ],
+     "refused": [
+      "site-internal pools (R, B) and site_free_increment_fmol / site_bound_increment_fmol",
+      "site occupancy theta (site_occupancy) and binding flux J (site_binding_rate_fmol_per_s)",
+      "site internalisation rate column (site_internalisation_rate_fmol_per_s)",
+      "site free energy G_site and binding heat H (coarse books H = 0, W_ex = Delta G_nodes)",
+      "cells.operator.species_regulated_availability@2 site_population R3 coupling readers"
+     ]
+    }
+   },
+   "host": "cells.model.resolved_pump_composite@1",
+   "id": "cells.operator_representation.site_uptake_saturable_sink@1",
+   "interface": "cells.operator_representation@1",
+   "kernels": {
+    "lower": {
+     "function": "cells.laws.representations.site_uptake_saturable_sink.lower_site_uptake",
+     "line": 612,
+     "module_path": "src/cells/laws/representations/site_uptake_saturable_sink.py"
+    }
+   },
+   "laws": null,
+   "ledgers": null,
+   "line": 1086,
+   "models": [
+    "cells.model.resolved_pump_composite@1"
+   ],
+   "module": "cells.laws.representations.site_uptake_saturable_sink",
+   "module_path": "src/cells/laws/representations/site_uptake_saturable_sink.py",
+   "name": "site_uptake_saturable_sink",
+   "namespace": "cells",
+   "owns": null,
+   "piece": "law",
+   "provenance": {
+    "citation": {
+     "departures": [
+      "uniform-in-c collective node bound sum_k held_eps_{k,e} <= max_epsilon <= 0.05 (including passive-buffer epochs m_b > 0, m_i = 0 and retaining frozen bound pools across active -> idle transitions)",
+      "collective initial-state + cumulative K_M-switching bolus bound delta_{init,node} + switch_bolus_node <= epsilon_node",
+      "piecewise-constant breakpoint union across binding and internalisation schedules",
+      "static definition-time lowering only; runtime switching refused by schema"
+     ],
+     "licence": "no numbers taken: the reduction is an exact algebraic map of declared parameters",
+     "place": "quasi-steady-state saturable uptake reduction of single-occupancy Langmuir site binding with site-conserving internalisation",
+     "source": "Segel & Slemrod (1989), SIAM Rev 31(3):446-477; Borghans, de Boer & Segel (1996), Bull Math Biol 58(1):43-63; docs/SITE_OCCUPANCY_DESIGN.md Appendix A.5; docs/STATIC_LOD_CONTRACT_DESIGN.md",
+     "works": [
+      {
+       "authors": [
+        "L. A. Segel",
+        "M. Slemrod"
+       ],
+       "doi": "10.1137/1031091",
+       "title": "The quasi-steady-state assumption: a case study in perturbation",
+       "url": null,
+       "year": 1989
+      },
+      {
+       "authors": [
+        "J. A. M. Borghans",
+        "R. J. de Boer",
+        "L. A. Segel"
+       ],
+       "doi": "10.1007/BF02458281",
+       "title": "Extending the quasi-steady state approximation by changing variables",
+       "url": null,
+       "year": 1996
+      }
+     ]
+    },
+    "source": null,
+    "tag": "cited"
+   },
+   "provides": null,
+   "reads": null,
+   "requires": null,
+   "signs": {},
+   "status": null,
+   "status_source": null,
+   "test": "tests/unit/test_static_lod_site_sink_runs.py",
+   "units": {},
    "version": 1,
    "writes": null
   },
@@ -10366,7 +11215,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 752,
+   "line": 759,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -11423,7 +12272,7 @@
     "routing_volume",
     "routing_ions"
    ],
-   "line": 1953,
+   "line": 2176,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -11692,7 +12541,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 1471,
+   "line": 1506,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -11973,7 +12822,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 1372,
+   "line": 2437,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -13145,178 +13994,6 @@
   {
    "changes": null,
    "controls": [
-    "wash_count",
-    "wash_fraction",
-    "wash_buffer_mM"
-   ],
-   "declared_host": "cells.model.resolved_pump_composite@1",
-   "declared_id": "cells.operator.scheduled_compartment_wash@1",
-   "doc": null,
-   "energy": {
-    "heat": [],
-    "work": []
-   },
-   "family": "cells.model.resolved_pump_composite@1",
-   "fields": {
-    "class_name": "ScheduledCompartmentWash",
-    "closes": [],
-    "declaration_only": false,
-    "experiment_keys": [
-     "compartment_wash_events"
-    ],
-    "parts": [
-     "event"
-    ],
-    "record_kinds": {
-     "wash_applied": "cumulative",
-     "wash_buffer_free_energy_pJ": "cumulative",
-     "wash_collected_fmol": "cumulative",
-     "wash_energy_magnitude_pJ": "cumulative",
-     "wash_last_mixing_heat_pJ": "level",
-     "wash_last_sample_fmol": "level",
-     "wash_last_supply_fmol": "level",
-     "wash_mixing_heat_pJ": "cumulative",
-     "wash_sample_free_energy_pJ": "cumulative",
-     "wash_supplied_fmol": "cumulative"
-    },
-    "record_layers": {},
-    "retires": false,
-    "step_method": null
-   },
-   "host": "cells.model.resolved_pump_composite@1",
-   "id": "cells.operator.scheduled_compartment_wash@1",
-   "interface": "cells.operator@1",
-   "kernels": null,
-   "laws": null,
-   "ledgers": [
-    "wash_ions"
-   ],
-   "line": 641,
-   "models": [
-    "cells.model.resolved_pump_composite@1"
-   ],
-   "module": "cells.operators.wash_schedule",
-   "module_path": "src/cells/operators/wash_schedule.py",
-   "name": "scheduled_compartment_wash",
-   "namespace": "cells",
-   "owns": {
-    "wash_applied": [
-     "extracellular_slot"
-    ],
-    "wash_buffer_free_energy_pJ": [
-     "extracellular_slot"
-    ],
-    "wash_collected_fmol": [
-     "species",
-     "extracellular_slot"
-    ],
-    "wash_energy_magnitude_pJ": [
-     "extracellular_slot"
-    ],
-    "wash_last_mixing_heat_pJ": [
-     "extracellular_slot"
-    ],
-    "wash_last_sample_fmol": [
-     "species",
-     "extracellular_slot"
-    ],
-    "wash_last_supply_fmol": [
-     "species",
-     "extracellular_slot"
-    ],
-    "wash_mixing_heat_pJ": [
-     "extracellular_slot"
-    ],
-    "wash_sample_free_energy_pJ": [
-     "extracellular_slot"
-    ],
-    "wash_supplied_fmol": [
-     "species",
-     "extracellular_slot"
-    ]
-   },
-   "piece": "operator",
-   "provenance": null,
-   "provides": [],
-   "reads": [
-    {
-     "mode": "fixed",
-     "name": "extracellular_volume",
-     "scoped": true,
-     "stage": "event"
-    },
-    {
-     "mode": "fixed",
-     "name": "extracellular_amount_reference",
-     "scoped": true,
-     "stage": "event"
-    },
-    {
-     "mode": "fixed",
-     "name": "outside_active",
-     "scoped": true,
-     "stage": "event"
-    }
-   ],
-   "requires": {
-    "kinds": [],
-    "laws": []
-   },
-   "signs": {
-    "wash_collected_fmol": {
-     "from": "node",
-     "says": "the samples taken from the node's liquid, out of the world to their sink",
-     "to": "exterior"
-    },
-    "wash_last_sample_fmol": {
-     "from": "node",
-     "says": "the latest wash's sample from the node's liquid, out of the world",
-     "to": "exterior"
-    },
-    "wash_last_supply_fmol": {
-     "from": "exterior",
-     "says": "the latest wash's buffer supplied to the node's liquid, into the world",
-     "to": "node"
-    },
-    "wash_supplied_fmol": {
-     "from": "exterior",
-     "says": "the buffer supplied to the node's liquid, into the world from its source",
-     "to": "node"
-    }
-   },
-   "status": null,
-   "status_source": null,
-   "test": null,
-   "units": {
-    "extracellular_amount_increment": null,
-    "extracellular_amount_reference": "fmol",
-    "extracellular_volume": "pL",
-    "outside_active": "1",
-    "wash_applied": "1",
-    "wash_buffer_free_energy_pJ": "pJ",
-    "wash_buffer_mM": "mM",
-    "wash_collected_fmol": "fmol",
-    "wash_count": null,
-    "wash_energy_magnitude_pJ": "pJ",
-    "wash_fraction": null,
-    "wash_last_mixing_heat_pJ": "pJ",
-    "wash_last_sample_fmol": "fmol",
-    "wash_last_supply_fmol": "fmol",
-    "wash_mixing_heat_pJ": "pJ",
-    "wash_sample_free_energy_pJ": "pJ",
-    "wash_supplied_fmol": "fmol"
-   },
-   "version": 1,
-   "writes": {
-    "extracellular_amount_increment": [
-     "wash_collected_fmol",
-     "wash_supplied_fmol"
-    ]
-   }
-  },
-  {
-   "changes": null,
-   "controls": [
     "insertion_rate_m2_s",
     "insertion_open"
    ],
@@ -14308,7 +14985,7 @@
     "site_bound_entity",
     "site_moiety_entity"
    ],
-   "line": 2124,
+   "line": 2126,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -14468,7 +15145,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 2783,
+   "line": 2798,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -15060,7 +15737,7 @@
     "poly_machines",
     "poly_residues"
    ],
-   "line": 2930,
+   "line": 2936,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -15415,5 +16092,5 @@
    "writes": null
   }
  ],
- "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff"
+ "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
 }
