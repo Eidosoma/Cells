@@ -30,6 +30,7 @@ import pytest
 
 from cells.definitions import pump_composite_spec as cs
 from cells.definitions.specs import ConfigError, parse_spec
+from cells.execution import resources
 from cells.execution.errors import NumericalError
 from cells.execution.schedule import control_values
 from cells.operators import OPERATORS, species_reactions
@@ -330,6 +331,7 @@ def test_no_routes_is_statically_idle():
     model = get_model(spec.model)
     _, p = model.initial_values(spec)
     assert model.operators[0].statically_idle(p)
+    assert model.operators[0].fixed_working_size(spec) == 0
     assert np.asarray(control_values(spec, [0.0]).reaction_multiplier).shape == (1, 0)
 
 
@@ -495,3 +497,46 @@ def test_padding_and_copies_do_not_change_the_contract():
     work = np.array(state.reaction_work_pJ, copy=True)
     work[1] = 1e-18  # The padded cell slot.
     assert not op.domain_valid(state._replace(reaction_work_pJ=work), p, None, xp=np)
+
+
+def test_fixed_working_size_scales_with_factor_width():
+    """D328: fixed_working_size includes the bound [route, width] factor arrays and declared factor
+    slots (with the same 8x margin) so high-factor-width networks cannot underestimate layout bytes
+    while factor-free networks keep their exact FR-43 estimate."""
+    op = OPERATORS[LAW]
+    factor = dict(law="hill_inhibition", species="S", half_saturation_mM=1e-3, hill_coefficient=2.0)
+
+    def make(factors_by_reaction):
+        raw = rfx.enzyme_network()
+        for r in raw["model"]["operators"][0]["reactions"]:
+            if r["id"] in factors_by_reaction:
+                r["factors"] = [dict(factor) for _ in range(factors_by_reaction[r["id"]])]
+        spec = parse_spec(raw)
+        _, p = get_model(spec.model).initial_values(spec)
+        layout_bytes = sum(
+            np.asarray(getattr(p, f)).nbytes for f in species_reactions.LAYOUT_FIELDS
+        )
+        return spec, p, layout_bytes
+
+    plain, _, plain_bytes = make({"removal": 0})
+    one, _, _ = make({"removal": 1})
+    wide_one, p_wide_one, wide_one_bytes = make({"removal": 128})
+    wide_two, p_wide_two, wide_two_bytes = make({"removal": 128, "catalysis": 128})
+    k, count = 4, 5  # All four networks share k = 4 reacting species and count = 5 routes.
+    assert op.fixed_working_size(plain) == 8 * count * (6 * k + 16)
+    assert op.fixed_working_size(one) == 8 * (count * (6 * k + 4 * 1 + 16) + 1)
+    assert op.fixed_working_size(wide_one) == 8 * (count * (6 * k + 4 * 128 + 16) + 128)
+    assert op.fixed_working_size(wide_two) == 8 * (count * (6 * k + 4 * 128 + 16) + 256)
+    assert len(p_wide_one.reaction_factor_slots) == 128
+    assert len(p_wide_two.reaction_factor_slots) == 256
+    assert (
+        op.fixed_working_size(plain)
+        < op.fixed_working_size(one)
+        < op.fixed_working_size(wide_one)
+        < op.fixed_working_size(wide_two)
+    )
+    # Without the factor-width term, plain's estimate (12,800 B) falls below wide_one's layout.
+    assert resources.fixed_bytes(plain) < wide_one_bytes
+    assert resources.fixed_bytes(plain) >= 8 * plain_bytes
+    assert resources.fixed_bytes(wide_one) >= 8 * wide_one_bytes
+    assert resources.fixed_bytes(wide_two) >= 8 * wide_two_bytes
