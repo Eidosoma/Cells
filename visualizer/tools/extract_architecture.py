@@ -4,7 +4,8 @@
 What comes from the checkout (and so cannot drift from it):
   * which files belong to each part, their counts and lines;
   * which part uses which, from the import statements;
-  * the plan's gates and the shared-state entities.
+  * the plan's gates and the shared-state entities, where the overlay names the plan's sections for them (it
+    names none since the engine's docs reset of 30 November 2026 took both out of docs/CURRENT_PLAN.md).
 
 What comes from the engine's declarations manifest (data/engine/declarations.json,
 cells.declarations@3), written by the engine at the checkout's own revision from a clean tree
@@ -479,7 +480,8 @@ class Build:
 
     def operator_relations(self):
         found = self.found_operators
-        field_entity = self.overlay["shared_state"]["fields"]
+        mapped = "shared_state" in self.overlay
+        field_entity = self.overlay["shared_state"]["fields"] if mapped else {}
         state_id = self.state_ids
         providers, acceptors, closers = defaultdict(list), {}, defaultdict(list)
         for law, record in found.items():
@@ -511,7 +513,10 @@ class Build:
                 elif field not in acceptors:
                     ledgers.append(field)
             if ledgers:
-                entity["facts"].append(["Books into the inner model's ledgers", join_names(ledgers)])
+                # With no shared-state entities to draw a write to, what is left is said as the manifest's format page
+                # says an operator's `writes`: into the inner model's fields.
+                label = "Books into the inner model's ledgers" if mapped else "Writes into the inner model's fields"
+                entity["facts"].append([label, join_names(ledgers)])
             for field in values.get("VIEW_FIELDS") or []:
                 if field in field_entity:
                     self.link(identifier, state_id[field_entity[field]], "provides", field)
@@ -719,13 +724,18 @@ class Build:
     # ------------------------------------------------------------ plan document
 
     def shared_state(self):
-        config = self.overlay["shared_state"]
+        # The plan's table of shared physical state, read where the overlay names it. The plan held one until the
+        # engine's docs reset of 30 November 2026 (its D454) took it out; an overlay that names none gives no
+        # shared-state entities, and no operator's write is drawn to one.
+        self.state_ids = {}
+        config = self.overlay.get("shared_state")
+        if config is None:
+            return
         lines = (self.repo / config["doc"]).read_text(encoding="utf-8").splitlines()
         start = next((i for i, line in enumerate(lines) if line.lstrip("# ").strip() == config["heading"]), None)
         rows = table_after(lines, start + 1)[1:] if start is not None else []
         if not rows:
             self.warnings.append(f"shared-state table not found in {config['doc']}")
-        self.state_ids = {}
         for row in rows:
             name = unmark(row[0])
             identifier = "state." + re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
@@ -748,7 +758,11 @@ class Build:
                 raise SystemExit(f"overlay maps {field} to unknown entity {name}")
 
     def gates(self):
-        config = self.overlay["gates"]
+        # The plan's gates, read where the overlay names them; the same docs reset took them out of the plan, which
+        # since then supersedes their working order. An overlay that names none gives no gates.
+        config = self.overlay.get("gates")
+        if config is None:
+            return
         lines = (self.repo / config["doc"]).read_text(encoding="utf-8").splitlines()
         parsed = []
         for index, line in enumerate(lines):

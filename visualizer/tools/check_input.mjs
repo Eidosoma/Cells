@@ -183,8 +183,19 @@ try {
     await click(block.x, block.y);
     check("engine: clicking a block selects it", (await selected()) === block.id, `${block.id} -> ${await selected()}`);
     check("engine: the panel opens", await evaluate(`!${VIEWER}.shadowRoot.querySelector("cells-panel").hidden`));
-    await click(40, 400);
-    check("engine: clicking empty space clears the selection", (await selected()) === null, String(await selected()));
+    // Empty space is asked of the page as the block is: a point at the picture's left, from (40, 400) down, where
+    // nothing of the scene is picked and the picture itself lies under the pointer. A fixed point held only while the
+    // stack kept its height: since the plan's shared-state level and gates went (3 December 2026), the references'
+    // plate stands at (40, 400).
+    const empty = await evaluate(`(() => {
+      const viewer = ${VIEWER}, lens = viewer.current;
+      for (let y = 400; y < 780; y += 20) for (const x of [40, 80, 120, 160]) {
+        if (viewer.shadowRoot.elementFromPoint(x, y) === viewer.canvas && !viewer.stage.pick(x, y, lens.pickRoots)) return { x, y };
+      }
+      return null;
+    })()`);
+    if (empty) await click(empty.x, empty.y);
+    check("engine: clicking empty space clears the selection", Boolean(empty) && (await selected()) === null, `${JSON.stringify(empty)} -> ${await selected()}`);
   }
 
   // ---------------------------------------------------------------- protein atlas
