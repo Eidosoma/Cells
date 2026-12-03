@@ -15,8 +15,9 @@ written at another revision than the checkout it reads, and one written from a t
 
 Some things are still read from the engine's source, because this file does not hold them, or
 does not hold them apart:
-- the files, their sizes and imports, the plan's gates and the shared-state table, which are
-  not pieces;
+- the files, their sizes and imports, which are not pieces (the plan's gates and its
+  shared-state table were read from the plan too, until the engine's docs reset of 30 November
+  2026 took both out of it);
 - five class attributes of each composite operator, read through the class this file names, and
   checked against the file where it holds them:
   - `RK4` and `ACCEPTS_WRITES`, which it does not hold;

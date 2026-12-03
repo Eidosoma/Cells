@@ -110,13 +110,6 @@
       "description": "Time stepping, field solves and long-time methods."
     },
     {
-      "id": "state",
-      "label": "Shared state",
-      "placement": "stack",
-      "order": 3,
-      "description": "The entities that own physical state. Mechanisms that affect the same thing change the same state."
-    },
-    {
       "id": "laws",
       "label": "Physical laws",
       "placement": "stack",
@@ -150,13 +143,6 @@
       "placement": "left",
       "order": 0,
       "description": "Outside the engine: reference simulators run out of process, independent reference solutions and the test gate."
-    },
-    {
-      "id": "plan",
-      "label": "Plan gates",
-      "placement": "right",
-      "order": 0,
-      "description": "The current plan's gates, in order, from docs/CURRENT_PLAN.md."
     }
   ],
   "components": [
@@ -6736,125 +6722,6 @@
       }
     }
   },
-  "shared_state": {
-    "doc": "docs/CURRENT_PLAN.md",
-    "heading": "The central abstraction: shared physical state",
-    "layer": "state",
-    "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
-    "fields": {
-      "amount_increment": "Compartment",
-      "volume_increment_pL": "Compartment",
-      "volume": "Compartment",
-      "extracellular_amount_increment": "Extracellular environment",
-      "extracellular_volume": "Extracellular environment",
-      "membrane_area_increment_m2": "Membrane domain",
-      "membrane_capacitance_increment_F": "Membrane domain",
-      "membrane_area": "Membrane domain",
-      "membrane_capacitance": "Membrane domain",
-      "population_abundance_increment": "Functional-unit population",
-      "channel_abundance": "Functional-unit population",
-      "junction": "Contact",
-      "active": "Cell and lineage"
-    },
-    "plain": {
-      "Compartment": "A volume holding material: the amounts of each species, the volume itself and its fixed charge.",
-      "Membrane domain": "A patch of membrane with its area, capacitance, position and orientation.",
-      "Functional-unit population": "A population of one kind of channel, pump or other unit: what it is, how many there are and their internal state.",
-      "Contact": "A contact between two cells: its endpoints, geometry, junction abundance and gate state.",
-      "Cell and lineage": "A cell's stable identity, its membership and its ancestry.",
-      "Extracellular environment": "The space outside cells, with its own material, geometry and boundary conditions."
-    }
-  },
-  "gates": {
-    "doc": "docs/CURRENT_PLAN.md",
-    "layer": "plan",
-    "items": {
-      "the commitments of 12 november": {
-        "label": "Commitments of 12 November",
-        "plain": "Land the composite, the plan-validation fix, the neutral renaming and the division diagnostic before any new track starts.",
-        "note": "The plan records no closing status. PROGRESS records all four landings on 12 and 13 November.",
-        "delivers": [
-          "models.composite"
-        ]
-      },
-      "execution": {
-        "label": "Execution",
-        "plain": "Make execution dependable: fast plan validation, live progress markers, one production path and a compile policy.",
-        "note": "The plan-validation fix was accepted on 12 November. Phase markers record start, completion and failure since 15 November. One production path, the compile policy and the registry are not started. The run-view output's writer merged into main on the evening of 16 November, with its tests. The plan's table for this gate also lists the closed internal compartment (FR-1), whose first milestone landed on 15 November; its protocol passed its judged acceptance on 18 November, within its scope line (PROGRESS).",
-        "delivers": [
-          "exec.one_path",
-          "exec.compile_policy",
-          "exec.vector_windows",
-          "exec.run_view",
-          "fr.internal_compartment"
-        ]
-      },
-      "composition": {
-        "label": "Composition",
-        "plain": "One composite physiology model with an explicit contract for who owns and who writes each piece of state.",
-        "note": "From the plan and PROGRESS: secreted-species transport version 1 is numerically qualified in its stated scope (14 November), and reactions on the shared inventory within MG0c's scope (15 November). Exchange passed its first judged acceptance on 18 November, within the scope of FR-1's closed compartment. The merge of several operators' changes to one field (door S) landed on main with the modular rework on 16 November. On the L4, the composite's one bitwise criterion failed on its judged run, and that verdict stands; under a deterministic setting it passed alone on 16 November, and again with the rest of its protocol in the rework's block of GPU runs, in that setting only. Four cases where operators must read each other's current state are queued at high priority after the landing.",
-        "delivers": [
-          "models.composite",
-          "op.contract",
-          "op.cells.operator.scheduled_cell_replacement@2",
-          "op.cells.operator.scheduled_species_turnover@1",
-          "op.cells.operator.scheduled_species_exchange@1",
-          "op.cells.operator.local_species_reactions@1"
-        ]
-      },
-      "lifecycle operators": {
-        "label": "Lifecycle operators",
-        "plain": "The operations of cell division: membrane state, insertion, a restricted compartment, current injection, partition and bridge closure.",
-        "note": "From the plan, 14 November: membrane state, insertion, the lumen, current injection and S5a's operators are qualified. S5b and the endogenous lifecycle come later; J2 and C1 stay held. D176 (15 November) sets the endogenous lifecycle's first milestone and queues it behind the core work and the priority features. Division with water, and pumps on a dividing cell, wait on operators that read each other's current state, queued after the landing (16 November).",
-        "delivers": [
-          "op.cells.operator.membrane_entity_state@1",
-          "op.cells.operator.scheduled_membrane_insertion@1",
-          "op.cells.operator.restricted_cleft_lumen@1",
-          "op.cells.operator.electrode_current_injection@1",
-          "op.cells.operator.isopotential_partition@1",
-          "op.cells.operator.cytoplasmic_bridge_closure@1",
-          "op.endogenous_lifecycle"
-        ]
-      },
-      "compute limits": {
-        "label": "Compute limits",
-        "plain": "Measure where the cost goes, measure the GH200, define a field-solver interface and reach a verdict on long-time methods.",
-        "note": "From the plan, 14 November: the field-solver interface is designed, and its code waits for the GH200 numbers. GH200 measurements wait for access.",
-        "delivers": [
-          "num.field_interface",
-          "num.long_time",
-          "compute.gh200"
-        ]
-      },
-      "coupled renewal": {
-        "label": "Coupled renewal",
-        "plain": "The heredity question: can a written state repeatedly renew as cells are replaced?",
-        "note": "From the plan, 14 November: E07-v1 is judged, and under donor-copy turnover the written disc did not renew. Since 15 November its re-run on the rebuilt model is held (D181). E07-v2 is proposed, with three questions waiting for the user.",
-        "delivers": [
-          "exp.e07v1",
-          "exp.e07v2"
-        ]
-      },
-      "a closed molecular-to-physiology loop": {
-        "label": "Molecular-to-physiology loop",
-        "plain": "One regulated population of channels or junctions, from production through assembly and trafficking to a measured physiological response, in one material account.",
-        "note": "The plan records no status. The unit is provisionally the junction-channel population (D145).",
-        "delivers": [
-          "laws.trafficking",
-          "laws.grn"
-        ]
-      },
-      "an integrated tissue unit": {
-        "label": "Integrated tissue unit",
-        "plain": "Mechanics, transport and the lifecycle together on changing geometry.",
-        "note": "The plan records no status.",
-        "delivers": [
-          "models.tissue_unit",
-          "laws.topology"
-        ]
-      }
-    }
-  },
   "capabilities": [
     {
       "id": "cap.membrane",
@@ -8186,22 +8053,10 @@
       "label": "that operator carries its first form today, and becomes the map's writer"
     },
     {
-      "from": "op.compartment_identity",
-      "to": "state.compartment",
-      "kind": "extends",
-      "label": "gives each compartment inside a cell an identity, an owner and a role"
-    },
-    {
       "from": "op.ownership_invalidation",
       "to": "op.cells.operator.membrane_entity_state@1",
       "kind": "extends",
       "label": "today a provided capacitance puts the field refresh into every step"
-    },
-    {
-      "from": "laws.species_identity",
-      "to": "state.compartment",
-      "kind": "extends",
-      "label": "one identity and one conserved total for each species"
     },
     {
       "from": "laws.fuel",
