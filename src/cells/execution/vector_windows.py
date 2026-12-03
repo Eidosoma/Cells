@@ -165,21 +165,28 @@ def _control_rows(local, width):
 def cohort_limits(spec):
     """checkpoint_batch_limits, admitting each distinct world definition once.
 
-    The core admission re-parses every world's definition, which costs seconds
-    per world at tissue scale. Replicas (worlds holding one definition object,
-    as ensemble tasks build them) are parsed and admitted once; the cohort-wide
-    identity, padded-work and storage bounds of checkpoint_batch_limits are then
-    checked with every world counted. Returns the parsed cohort (replicas share
-    one parsed definition) and its padded-step bound.
+    Already-parsed SimulationSpec objects are validated directly without
+    to_dict() -> parse_spec() round-trips. Replicas (worlds holding one
+    definition object, as ensemble tasks build them) are admitted once; the
+    cohort-wide identity, padded-work and storage bounds of
+    checkpoint_batch_limits are then checked with every world counted. Returns
+    the validated cohort (replicas share one definition) and its padded-step
+    bound.
     """
     if type(spec) is not BatchSpec:
         raise ConfigError("Expected a BatchSpec")
+    if not isinstance(spec.worlds, (tuple, list)):
+        return checkpoint_batch_limits(spec)
     position, distinct = {}, []
     for world in spec.worlds:
+        if type(world) is not WorldSpec:
+            raise ConfigError("world must be a WorldSpec")
         if id(world.simulation) not in position:
             position[id(world.simulation)] = len(distinct)
             distinct.append(world)
-    reduced, _ = checkpoint_batch_limits(replace(spec, worlds=tuple(distinct)))
+    reduced, bound = checkpoint_batch_limits(replace(spec, worlds=tuple(distinct)))
+    if len(distinct) == len(spec.worlds):
+        return reduced, bound
     parsed = [w.simulation for w in reduced.worlds]
     worlds = tuple(WorldSpec(w.world_id, parsed[position[id(w.simulation)]]) for w in spec.worlds)
     ids = [_integer(w.world_id, "world ID") for w in worlds]

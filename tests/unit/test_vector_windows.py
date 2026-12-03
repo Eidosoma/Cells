@@ -298,3 +298,90 @@ def test_ionic_vmap_pause_and_resume_is_bitwise(tmp_path):
     manifest.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="device kind changed"):
         ionic.load_checkpoint(tmp_path / "paused", backend="cpu")
+
+
+def test_preflight_avoids_redundant_parse_and_preserves_refusals(monkeypatch):
+    """Host-only regression: already-parsed SimulationSpecs take zero to_dict() -> parse_spec()
+    round-trips in cohort_limits / plan_vector_windows, raw dicts still parse via parse_batch,
+    and invalid or mismatched specs raise identical ConfigError refusals."""
+    from dataclasses import replace
+
+    from cells.definitions import specs as specs_mod
+    from cells.definitions.specs import ConfigError, SimulationSpec
+    from cells.execution import batch as batch_mod
+    from cells.execution import windows as windows_mod
+    from cells.execution.vector_windows import cohort_limits, plan_vector_windows
+
+    hetero = heterogeneous(worlds=3)
+    sim0 = hetero.worlds[0].simulation
+    replicas = cohort([sim0, sim0, sim0])
+    v2_sim = definition(surface_pump_v2_fixtures, "clamped")
+
+    # Raw dict still parses through parse_batch -> parse_spec and round-trips identically.
+    raw_batch = hetero.to_dict()
+    parsed_calls = []
+    real_parse_spec = batch_mod.parse_spec
+
+    def counted_parse_spec(data):
+        parsed_calls.append(1)
+        return real_parse_spec(data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(batch_mod, "parse_spec", counted_parse_spec)
+        reparsed = batch_mod.parse_batch(raw_batch)
+    assert len(parsed_calls) == 3 and reparsed == hetero
+
+    # Already-parsed SimulationSpecs must trigger zero parse_spec / parse_batch / to_dict calls.
+    def forbidden(*args, **kwargs):
+        pytest.fail("Redundant to_dict() / parse_spec() / parse_batch() during vector preflight")
+
+    monkeypatch.setattr(specs_mod, "parse_spec", forbidden)
+    monkeypatch.setattr(batch_mod, "parse_spec", forbidden)
+    monkeypatch.setattr(windows_mod, "parse_spec", forbidden)
+    monkeypatch.setattr(batch_mod, "parse_batch", forbidden)
+    monkeypatch.setattr(SimulationSpec, "to_dict", forbidden)
+
+    for spec in (hetero, replicas):
+        limited, bound = cohort_limits(spec)
+        assert limited == spec and bound > 0
+        plan = plan_vector_windows(spec, POLICY)
+        assert plan.spec == spec and len(plan.worlds) == 3
+
+    # Identical ConfigError refusals on invalid / mismatched specs without re-parsing.
+    mismatched_cap = cohort(
+        [
+            sim0,
+            replace(sim0, execution=replace(sim0.execution, capacity=sim0.execution.capacity + 1)),
+        ]
+    )
+    mixed_family = cohort([sim0, v2_sim])
+    dup_hetero = replace(
+        hetero, worlds=(hetero.worlds[0], replace(hetero.worlds[1], world_id=1), hetero.worlds[2])
+    )
+    dup_replicas = replace(
+        replicas,
+        worlds=(replicas.worlds[0], replace(replicas.worlds[1], world_id=1), replicas.worlds[2]),
+    )
+    bad_dt = cohort([replace(sim0, execution=replace(sim0.execution, dt=-1.0))])
+    undersized_cap = cohort([replace(sim0, execution=replace(sim0.execution, capacity=1))])
+    bad_obs = cohort(
+        [replace(sim0, experiment=replace(sim0.experiment, observation_times=(0.001, 0.0005)))]
+    )
+    no_jit = cohort([replace(sim0, execution=replace(sim0.execution, jit=False))])
+
+    for bad, policy, pattern in (
+        (raw_batch, POLICY, "Expected a BatchSpec"),
+        (mismatched_cap, POLICY, "A batch requires equal capacity"),
+        (mixed_family, POLICY, "A batch requires one model family"),
+        (dup_hetero, POLICY, "World IDs must be distinct"),
+        (dup_replicas, POLICY, "World IDs must be distinct"),
+        (replace(hetero, mapping="vmap"), POLICY, "mapping='lax_map'"),
+        (replace(hetero, max_worlds=0), POLICY, "max_worlds"),
+        (bad_dt, POLICY, "dt must be finite and positive"),
+        (undersized_cap, POLICY, "capacity must fit all declared cells"),
+        (bad_obs, POLICY, "strictly increasing"),
+        (no_jit, POLICY, "Vectorized worlds require JIT execution"),
+        (hetero, WindowPolicy(5, "checkpoints", "device"), "scalar windowed path only"),
+    ):
+        with pytest.raises(ConfigError, match=pattern):
+            plan_vector_windows(bad, policy)

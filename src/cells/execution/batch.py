@@ -42,6 +42,7 @@ from cells.execution.runner import (
 )
 from cells.execution.schedule import control_values, event_index
 from cells.execution.state import Checkpoint, initialise
+from cells.execution.windows import _validate_simulation_spec
 from cells.numerics.fixed_step import rk4_checked_step, rk4_step
 from cells.registry.models import get_model
 
@@ -130,29 +131,7 @@ class BatchSpec:
         return digest(self.to_dict())
 
 
-def parse_batch(data):
-    data = _fields(data, {"schema_version", "kind", "worlds", "execution"}, "batch")
-    if type(data["schema_version"]) is not int or data["schema_version"] != 1:
-        raise ConfigError("Unsupported batch schema")
-    if data["kind"] != "independent_worlds":
-        raise ConfigError("Expected independent_worlds, not coupled organs")
-    execution = _fields(
-        data["execution"],
-        {"mapping", "max_worlds", "max_padded_steps", "max_working_bytes"},
-        "batch execution",
-    )
-    if execution["mapping"] != "lax_map":
-        raise ConfigError("This version requires mapping='lax_map' to preserve scalar guards")
-    maximum = _integer(execution["max_worlds"], "max_worlds", maximum=4096)
-    steps = _integer(execution["max_padded_steps"], "max_padded_steps", maximum=2**53 - 1)
-    storage = _integer(execution["max_working_bytes"], "max_working_bytes", maximum=2**53 - 1)
-    if not isinstance(data["worlds"], list) or not 1 <= len(data["worlds"]) <= maximum:
-        raise ConfigError("World list must be nonempty and fit max_worlds")
-    worlds = []
-    for entry in data["worlds"]:
-        entry = _fields(entry, {"world_id", "simulation"}, "world")
-        identity = _integer(entry["world_id"], "world ID")
-        worlds.append(WorldSpec(identity, parse_spec(entry["simulation"])))
+def _validate_cohort(worlds, maximum, steps, storage):
     if len({w.world_id for w in worlds}) != len(worlds):
         raise ConfigError("World IDs must be distinct")
     for w in worlds:  # FR-61, FR-62 (D327): a rotor runs on the scalar runner and its windows.
@@ -201,6 +180,55 @@ def parse_batch(data):
                 "bound sparsity patterns hold the faces; use separate batches"
             )
     return BatchSpec(tuple(worlds), maximum, steps, storage)
+
+
+def _validate_batch_spec(spec):
+    """Validate an already-constructed BatchSpec directly without serializing every world's
+    SimulationSpec through to_dict() -> parse_spec(). Raw dicts still parse via parse_batch()."""
+    if isinstance(spec, dict):
+        return parse_batch(spec)
+    if type(spec) is not BatchSpec:
+        raise ConfigError("Expected a BatchSpec")
+    if spec.mapping != "lax_map":
+        raise ConfigError("This version requires mapping='lax_map' to preserve scalar guards")
+    maximum = _integer(spec.max_worlds, "max_worlds", maximum=4096)
+    steps = _integer(spec.max_padded_steps, "max_padded_steps", maximum=2**53 - 1)
+    storage = _integer(spec.max_working_bytes, "max_working_bytes", maximum=2**53 - 1)
+    if not isinstance(spec.worlds, (tuple, list)) or not 1 <= len(spec.worlds) <= maximum:
+        raise ConfigError("World list must be nonempty and fit max_worlds")
+    worlds = []
+    for entry in spec.worlds:
+        if type(entry) is not WorldSpec:
+            raise ConfigError("world must be a WorldSpec")
+        identity = _integer(entry.world_id, "world ID")
+        worlds.append(WorldSpec(identity, _validate_simulation_spec(entry.simulation)))
+    return _validate_cohort(worlds, maximum, steps, storage)
+
+
+def parse_batch(data):
+    data = _fields(data, {"schema_version", "kind", "worlds", "execution"}, "batch")
+    if type(data["schema_version"]) is not int or data["schema_version"] != 1:
+        raise ConfigError("Unsupported batch schema")
+    if data["kind"] != "independent_worlds":
+        raise ConfigError("Expected independent_worlds, not coupled organs")
+    execution = _fields(
+        data["execution"],
+        {"mapping", "max_worlds", "max_padded_steps", "max_working_bytes"},
+        "batch execution",
+    )
+    if execution["mapping"] != "lax_map":
+        raise ConfigError("This version requires mapping='lax_map' to preserve scalar guards")
+    maximum = _integer(execution["max_worlds"], "max_worlds", maximum=4096)
+    steps = _integer(execution["max_padded_steps"], "max_padded_steps", maximum=2**53 - 1)
+    storage = _integer(execution["max_working_bytes"], "max_working_bytes", maximum=2**53 - 1)
+    if not isinstance(data["worlds"], list) or not 1 <= len(data["worlds"]) <= maximum:
+        raise ConfigError("World list must be nonempty and fit max_worlds")
+    worlds = []
+    for entry in data["worlds"]:
+        entry = _fields(entry, {"world_id", "simulation"}, "world")
+        identity = _integer(entry["world_id"], "world ID")
+        worlds.append(WorldSpec(identity, parse_spec(entry["simulation"])))
+    return _validate_cohort(worlds, maximum, steps, storage)
 
 
 def field_pattern_signature(spec):
@@ -287,7 +315,7 @@ def checkpoint_batch_limits(spec):
     A refusal of one world carries its WorldRefusal (stage "admission") as exc.refusal; the
     cohort's checkpoint storage above max_working_bytes is a MemoryRefusal.
     """
-    spec = parse_batch(spec.to_dict())
+    spec = _validate_batch_spec(spec)
     upper = []
     for world in spec.worlds:
         s = world.simulation
