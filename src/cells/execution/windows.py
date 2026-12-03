@@ -8,11 +8,10 @@ import numpy as np
 
 from cells.definitions.specs import (
     ConfigError,
-    ExecutionSpec,
-    ReactionTransportSpec,
     SimulationSpec,
     _integer,
     _number,
+    is_parsed_spec,
     parse_spec,
 )
 from cells.execution import blas_threads, row_checks
@@ -84,86 +83,16 @@ class WindowPlan:
 
 
 def _validate_simulation_spec(spec):
-    """Validate an already-parsed SimulationSpec directly without a to_dict() -> parse_spec()
-    round-trip. Raw dicts still parse identically through parse_spec()."""
+    """Return an already-parsed SimulationSpec in O(1) without a to_dict() -> parse_spec()
+    round-trip; fall back fail-closed to parse_spec() for raw dicts and any Python-constructed
+    or dataclasses.replace-mutated SimulationSpec."""
     if isinstance(spec, dict):
         return parse_spec(spec)
+    if is_parsed_spec(spec):
+        return spec
     if type(spec) is not SimulationSpec:
         raise ConfigError("Expected a SimulationSpec")
-    x, e = spec.execution, spec.experiment
-    if not isinstance(x, ExecutionSpec):
-        raise ConfigError("Expected an ExecutionSpec")
-    _number(x.dt, "dt", positive=True)
-    _integer(x.capacity, "capacity")
-    _integer(x.max_steps, "max_steps")
-    _integer(x.max_trace_bytes, "max_trace_bytes", maximum=2**53 - 1)
-    _integer(x.edge_capacity, "edge capacity", minimum=0)
-    _integer(x.membrane_capacity, "membrane capacity", minimum=0)
-    if type(x.jit) is not bool:
-        raise ConfigError("jit must be a boolean")
-    if type(x.backend) is not str or x.backend not in ("cpu", "gpu"):
-        raise ConfigError(f"Unsupported backend: {x.backend!r}")
-    if x.precision != "float64":
-        raise ConfigError(f"This version requires precision='float64'; requested {x.precision!r}")
-    for name in (
-        "extracellular_capacity",
-        "face_capacity",
-        "channel_capacity",
-        "vertex_capacity",
-        "junction_capacity",
-        "half_edge_capacity",
-    ):
-        if hasattr(x, name):
-            _integer(getattr(x, name), name, minimum=0)
-    if not hasattr(e, "end_time") or not hasattr(e, "observation_times"):
-        raise ConfigError("Experiment type does not match the declared model")
-    end_time = _number(e.end_time, "end time", positive=True)
-    times = e.observation_times
-    if not isinstance(times, (tuple, list)) or not times:
-        raise ConfigError("observation_times must be a nonempty list")
-    prev = None
-    for t in times:
-        val = _number(t, "observation time")
-        if val > end_time or (prev is not None and val <= prev):
-            raise ConfigError(
-                "observation times must be strictly increasing and within the horizon"
-            )
-        prev = val
-    m = spec.model
-    get_model(m)
-    if isinstance(m, ReactionTransportSpec):
-        if x.backend != "cpu":
-            raise ConfigError(f"This version requires backend='cpu'; requested {x.backend!r}")
-        if x.solver != "rk4":
-            raise ConfigError(f"This version requires solver='rk4'; requested {x.solver!r}")
-        if x.membrane_capacity != 0:
-            raise ConfigError("This model does not support membrane controls or capacity")
-        if x.capacity < len(m.cell_ids) or x.edge_capacity < len(m.contacts):
-            raise ConfigError("Cell/edge capacities must fit all declared cells and contacts")
-    else:
-        if hasattr(m, "cells") and x.capacity < len(m.cells):
-            raise ConfigError("capacity must fit all declared cells")
-        if hasattr(m, "membranes") and x.membrane_capacity < len(m.membranes):
-            raise ConfigError("membrane_capacity must fit all declared membranes")
-        if hasattr(m, "junctions"):
-            cap = getattr(x, "junction_capacity", x.edge_capacity)
-            if cap < len(m.junctions):
-                raise ConfigError("junction capacity must fit all declared junctions")
-        if hasattr(m, "extracellular") and hasattr(x, "extracellular_capacity"):
-            if x.extracellular_capacity < len(m.extracellular):
-                raise ConfigError(
-                    "extracellular_capacity must fit all declared extracellular nodes"
-                )
-        if hasattr(m, "faces") and hasattr(x, "face_capacity"):
-            if x.face_capacity < len(m.faces):
-                raise ConfigError("face_capacity must fit all declared faces")
-        if hasattr(m, "channels") and hasattr(x, "channel_capacity"):
-            if x.channel_capacity < len(m.channels):
-                raise ConfigError("channel_capacity must fit all declared channels")
-        if hasattr(m, "vertices") and hasattr(x, "vertex_capacity"):
-            if x.vertex_capacity < len(m.vertices):
-                raise ConfigError("vertex_capacity must fit all declared vertices")
-    return spec
+    return parse_spec(spec.to_dict())
 
 
 def _plan_windows_metadata(spec, policy=DEFAULT_POLICY, checkpoint=None, *, energy_check=False):
