@@ -149,6 +149,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import NamedTuple
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -156,7 +157,7 @@ from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
 from cells.laws.electrochemistry import R
-from cells.laws.reactions.mass_action import reversible_flux
+from cells.laws.reactions.mass_action import reversible_flux_entries
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
 from cells.numerics.species_sums import entity_sum, species_sum
@@ -260,9 +261,11 @@ LAYOUT_FIELDS = (
     "reaction_route_node",  # [route] int64: its cell, or its outside node.
     "reaction_route_outside",  # [route] bool: at an outside node (else a cell).
     "reaction_route_law",  # [route] int64: PASSIVE, DRIVEN_MASS_ACTION, DRIVEN_MICHAELIS_MENTEN.
-    "reaction_reactants",  # [species rows, route]: alpha.
-    "reaction_products",  # [species rows, route]: beta.
-    "reaction_catalyst",  # [species rows, route]: 1 at a Michaelis-Menten route's catalyst.
+    "reaction_entry_row",  # [route, entry] int64: unique touched species rows (ascending; 0 pad).
+    "reaction_entry_alpha",  # [route, entry]: alpha (0 in padded slots).
+    "reaction_entry_beta",  # [route, entry]: beta (0 in padded slots).
+    "reaction_route_catalyst",  # [route] int64: Michaelis-Menten catalyst row (0 if none).
+    "reaction_route_has_catalyst",  # [route] bool: True where a Michaelis-Menten route has one.
     "reaction_route_substrate",  # [route] int64: a Michaelis-Menten route's substrate (row).
     "reaction_rate_constant",  # [route]: k, k_cat or V_max (driven), k_f (passive).
     "reaction_saturation_mM",  # [route]: K_M (1 on other laws).
@@ -846,50 +849,80 @@ def route_tables(declaration, schedule, spec=None):
 # ------------------------------------------------------------------ binding
 
 
+def _entry_width(reactions):
+    """Static per-route sparse entry width M >= 1 (dynamic over the declared reactions)."""
+    return max(
+        1,
+        max(
+            (len({s for s, _ in (*r.reactants, *r.products)}) for r in reactions),
+            default=0,
+        ),
+    )
+
+
 def bind(spec, declaration):
     m, x = spec.model, spec.execution
     names = [s.identity.id for s in declaration.species]
     row = {n: i for i, n in enumerate(names)}
-    species = list(m.species_ids)
-    cells = [c.id for c in m.cells]
-    outside = [c.id for c in m.extracellular]
+    species_index = {n: i for i, n in enumerate(m.species_ids)}
+    cell_index = {c.id: i for i, c in enumerate(m.cells)}
+    outside_index = {c.id: i for i, c in enumerate(m.extracellular)}
     by_id = {r.id: r for r in declaration.reactions}
     routes = declaration.routes
-    k, count = len(names), len(routes)
+    count = len(routes)
+    entry_width = _entry_width(declaration.reactions)
     width = max((len(r.factors) for r in declaration.reactions), default=0)
-    alpha, beta, catalyst = np.zeros((k, count)), np.zeros((k, count)), np.zeros((k, count))
+    entry_row = np.zeros((count, entry_width), dtype=np.int64)
+    entry_alpha = np.zeros((count, entry_width), dtype=np.float64)
+    entry_beta = np.zeros((count, entry_width), dtype=np.float64)
+    route_catalyst = np.zeros(count, dtype=np.int64)
+    route_has_catalyst = np.zeros(count, dtype=bool)
     node, law = np.zeros(count, dtype=np.int64), np.zeros(count, dtype=np.int64)
     substrate = np.zeros(count, dtype=np.int64)
     rate, saturation = np.zeros(count), np.ones(count)
     factor_kind = np.zeros((count, width), dtype=np.int64)
     factor_species = np.zeros((count, width), dtype=np.int64)
     factor_k, factor_n = np.ones((count, width)), np.ones((count, width))
+    entries_by_reaction = {}
+    for r in declaration.reactions:
+        reactants = dict(r.reactants)
+        products = dict(r.products)
+        touched = sorted({row[s] for s in (*reactants, *products)})
+        entries_by_reaction[r.id] = (
+            touched,
+            [float(reactants.get(names[s], 0)) for s in touched],
+            [float(products.get(names[s], 0)) for s in touched],
+        )
     for j, route in enumerate(routes):
         r = by_id[route.reaction]
-        for s, c in r.reactants:
-            alpha[row[s], j] = c
-        for s, c in r.products:
-            beta[row[s], j] = c
-        node[j] = cells.index(route.node) if route.kind == "cell" else outside.index(route.node)
+        touched, a_vals, b_vals = entries_by_reaction[r.id]
+        n_entries = len(touched)
+        entry_row[j, :n_entries] = touched
+        entry_alpha[j, :n_entries] = a_vals
+        entry_beta[j, :n_entries] = b_vals
+        node[j] = cell_index[route.node] if route.kind == "cell" else outside_index[route.node]
         law[j] = CODES[r.law]
         rate[j] = r.rate_constant
         if r.law == MICHAELIS_MENTEN:
             substrate[j] = row[r.reactants[0][0]]
             saturation[j] = r.saturation_mM
             if r.catalyst is not None:
-                catalyst[row[r.catalyst], j] = 1.0
+                route_catalyst[j] = row[r.catalyst]
+                route_has_catalyst[j] = True
         for i, f in enumerate(r.factors):
             factor_kind[j, i] = FACTOR_LAWS[f.law]
             factor_species[j, i] = row[f.species]
             factor_k[j, i], factor_n[j, i] = f.half_saturation_mM, f.hill_coefficient
     layout = dict(
-        reaction_rows=np.asarray([species.index(n) for n in names], dtype=np.int64),
+        reaction_rows=np.asarray([species_index[n] for n in names], dtype=np.int64),
         reaction_route_node=node,
         reaction_route_outside=np.asarray([r.kind == "outside" for r in routes], dtype=bool),
         reaction_route_law=law,
-        reaction_reactants=alpha,
-        reaction_products=beta,
-        reaction_catalyst=catalyst,
+        reaction_entry_row=entry_row,
+        reaction_entry_alpha=entry_alpha,
+        reaction_entry_beta=entry_beta,
+        reaction_route_catalyst=route_catalyst,
+        reaction_route_has_catalyst=route_has_catalyst,
         reaction_route_substrate=substrate,
         reaction_rate_constant=rate,
         reaction_saturation_mM=saturation,
@@ -902,7 +935,7 @@ def bind(spec, declaration):
         reaction_standard_concentration_mM=np.asarray(declaration.standard_concentration_mM),
     )
     shapes = dict(
-        species=len(species),
+        species=len(m.species_ids),
         cell_slot=x.capacity,
         extracellular_slot=x.extracellular_capacity,
         reaction_route=count,
@@ -1012,12 +1045,14 @@ def _species_mask(rows, size, *, xp):
     return out
 
 
-def _to_nodes(values, node, size, *, xp):
-    """[rows, route] values summed onto [rows, node] by each route's node."""
+def _scatter_entries(values, entry_row, node, k, size, *, xp):
+    """[route, entry] values summed onto [k, size] by each entry's (species row, node)."""
+    if values.size == 0 or k == 0:
+        return xp.zeros((k, size), dtype=values.dtype)
     if xp is jnp:
-        return jnp.zeros((values.shape[0], size), dtype=values.dtype).at[:, node].add(values)
-    out = np.zeros((values.shape[0], size))
-    np.add.at(out, (slice(None), np.asarray(node)), values)
+        return jnp.zeros((k, size), dtype=values.dtype).at[entry_row, node[:, None]].add(values)
+    out = np.zeros((k, size), dtype=values.dtype)
+    np.add.at(out, (np.asarray(entry_row), np.asarray(node)[:, None]), values)
     return out
 
 
@@ -1044,14 +1079,17 @@ class Network(NamedTuple):
     """The network's arrays for one half-step, on the combined node axis (cells, then outside)."""
 
     node: object  # [route] combined node index.
+    rows: int  # Number of network species rows (static).
     size: int  # Cells plus outside slots (static).
     mask: object  # [node] active cells and finite outside nodes.
     volume: object  # [node] pL: the view's current ones, else the declared ones (network()).
     route_volume: object  # [route] pL.
-    alpha: object  # [rows, route].
-    beta: object
-    nu: object
-    catalysis: object  # [rows, route]: alpha + the Michaelis-Menten catalyst's order 1.
+    entry_row: object  # [route, entry] int64: unique touched species rows (ascending; 0 pad).
+    entry_alpha: object  # [route, entry]: reactant coefficients (0 in padded slots).
+    entry_beta: object  # [route, entry]: product coefficients (0 in padded slots).
+    entry_nu: object  # [route, entry]: beta - alpha (0 in padded slots).
+    catalyst: object  # [route] int64: Michaelis-Menten catalyst row (0 if none).
+    has_catalyst: object  # [route] bool: True on catalysed Michaelis-Menten routes.
     passive: object  # [route] bool.
     saturable: object  # [route] bool: Michaelis-Menten.
     on: object  # [route] bool: a positive multiplier in this step.
@@ -1068,32 +1106,39 @@ def network(p, multiplier, *, xp, volumes=None):
     fallback, today's program)."""
     n = p.active.shape[0]
     size = n + p.outside_active.shape[0]
+    rows = p.reaction_rows.shape[0]
     node = xp.where(p.reaction_route_outside, n + p.reaction_route_node, p.reaction_route_node)
     mask = xp.concatenate((p.active, p.outside_active & ~p.reservoir))
     cell, outside = (p.volume, p.extracellular_volume) if volumes is None else volumes
     volume = xp.concatenate((cell, outside))
     route_volume = volume[node]
-    alpha, beta = p.reaction_reactants, p.reaction_products
+    entry_row = p.reaction_entry_row
+    entry_alpha, entry_beta = p.reaction_entry_alpha, p.reaction_entry_beta
+    entry_nu = entry_beta - entry_alpha
     law = p.reaction_route_law
     c0, rate = p.reaction_standard_concentration_mM, p.reaction_rate_constant
-    nu = beta - alpha
     RT = 1e-3 * R * p.temperature
+    entry_mu = p.reaction_standard_mu_RT[entry_row]
+    delta_mu_RT = species_sum(xp.moveaxis(entry_nu * entry_mu, 1, 0), xp=xp)
     return Network(
         node=node,
+        rows=rows,
         size=size,
         mask=mask,
         volume=volume,
         route_volume=route_volume,
-        alpha=alpha,
-        beta=beta,
-        nu=nu,
-        catalysis=alpha + p.reaction_catalyst,
+        entry_row=entry_row,
+        entry_alpha=entry_alpha,
+        entry_beta=entry_beta,
+        entry_nu=entry_nu,
+        catalyst=p.reaction_route_catalyst,
+        has_catalyst=p.reaction_route_has_catalyst,
         passive=law == PASSIVE,
         saturable=law == DRIVEN_MICHAELIS_MENTEN,
         on=multiplier > 0,
         driven_scale=multiplier * rate * route_volume,
         passive_scale=multiplier * route_volume * c0 * rate,
-        delta_mu_RT=species_sum(nu * p.reaction_standard_mu_RT[:, None], xp=xp),
+        delta_mu_RT=delta_mu_RT,
         standard_pJ=RT * (p.reaction_standard_mu_RT - xp.log(c0)),
         RT=RT,
     )
@@ -1116,24 +1161,31 @@ def node_amounts(state, p, *, xp):
 class Rates(NamedTuple):
     rate: object  # [route] fmol/s, signed on passive routes.
     affinity: object  # [route] A/RT on passive routes (finite padding elsewhere).
-    consumption: object  # [rows, route] fmol/s: what each route's fluxes consume of each row.
+    consumption: object  # [route, entry] fmol/s: what each route's fluxes consume of each entry.
 
 
 def route_rates(amounts, net, p, *, xp, one_way=False):
     """Each route's rate at the node amounts [rows, node] (§2.2, Appendix A); with one_way (FR-42,
     static) (Rates, its one-way rates: ([route] forward, [route] reverse) fmol/s)."""
-    held = amounts[:, net.node]  # [rows, route]
-    log_c = xp.log(held) - xp.log(net.route_volume)[None, :]
+    node_col = net.node[:, None]  # [route, 1]
+    log_n = xp.log(amounts)  # [rows, node]
+    log_vol = xp.log(net.route_volume)  # [route]
+    entry_log_c = log_n[net.entry_row, node_col] - log_vol[:, None]  # [route, entry]
     # Passive: the kernel's net rate and affinity, unchanged; its unidirectional fluxes from the
     # same activity logarithms, for the stage condition only.
-    activity = held / (net.route_volume * p.reaction_standard_concentration_mM)[None, :]
-    net_rate, affinity = reversible_flux(
-        activity, net.alpha, net.beta, net.delta_mu_RT, net.passive_scale, xp=xp
+    entry_activity = (
+        amounts[net.entry_row, node_col]
+        / (net.route_volume * p.reaction_standard_concentration_mM)[:, None]
     )
-    log_a = xp.log(activity)
-    forward = net.passive_scale * xp.exp(species_sum(xp.moveaxis(net.alpha * log_a, -2, 0), xp=xp))
+    entry_log_a = xp.log(entry_activity)
+    net_rate, affinity = reversible_flux_entries(
+        entry_log_a, net.entry_alpha, net.entry_beta, net.delta_mu_RT, net.passive_scale, xp=xp
+    )
+    forward = net.passive_scale * xp.exp(
+        species_sum(xp.moveaxis(net.entry_alpha * entry_log_a, 1, 0), xp=xp)
+    )
     reverse = net.passive_scale * xp.exp(
-        species_sum(xp.moveaxis(net.beta * log_a, -2, 0), xp=xp) + net.delta_mu_RT
+        species_sum(xp.moveaxis(net.entry_beta * entry_log_a, 1, 0), xp=xp) + net.delta_mu_RT
     )
     # Driven: m F k V prod c^alpha (mass action), m F k V c_E c_S / (K_M + c_S) (Michaelis-Menten,
     # with or without its catalyst), the factors in log space, evaluated at the declared factors'
@@ -1142,23 +1194,28 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
     # ln f is bit for bit the two-branch form's, and the sum over the factor axis is unchanged.
     kind, slots = p.reaction_factor_kind, p.reaction_factor_slots
     route = slots // max(kind.shape[1], 1)
-    x = log_c[p.reaction_factor_species.reshape(-1)[slots], route]  # [declared factor] ln x.
+    factor_species = p.reaction_factor_species.reshape(-1)[slots]
+    x = log_n[factor_species, net.node[route]] - log_vol[route]  # [declared factor] ln x.
     z = p.reaction_factor_coefficient.reshape(-1)[slots] * (
         x - xp.log(p.reaction_factor_half_saturation_mM.reshape(-1)[slots])
     )
     sign = xp.where(kind.reshape(-1)[slots] == 1, -1.0, 1.0)
     log_f = _placed(-xp.logaddexp(0.0, sign * z), slots, kind.shape, xp=xp)
     factor = xp.exp(entity_sum(log_f, axis=1, xp=xp))
-    substrate = xp.take_along_axis(held, p.reaction_route_substrate[None, :], axis=0)[0]
+    substrate = amounts[p.reaction_route_substrate, net.node]
     c_s = substrate / net.route_volume
     saturation = xp.where(net.saturable, p.reaction_saturation_mM + c_s, 1.0)
-    driven = (
-        net.driven_scale * factor * xp.exp(species_sum(net.catalysis * log_c, xp=xp)) / saturation
+    log_c_cat = log_n[net.catalyst, net.node] - log_vol
+    catalysis_log = species_sum(xp.moveaxis(net.entry_alpha * entry_log_c, 1, 0), xp=xp) + xp.where(
+        net.has_catalyst, log_c_cat, 0.0
     )
+    driven = net.driven_scale * factor * xp.exp(catalysis_log) / saturation
     rate = xp.where(net.passive, net_rate, driven)
-    consumed, produced = xp.maximum(-net.nu, 0.0), xp.maximum(net.nu, 0.0)
+    consumed, produced = xp.maximum(-net.entry_nu, 0.0), xp.maximum(net.entry_nu, 0.0)
     consumption = xp.where(
-        net.passive[None, :], consumed * forward + produced * reverse, consumed * driven
+        net.passive[:, None],
+        consumed * forward[:, None] + produced * reverse[:, None],
+        consumed * driven[:, None],
     )
     if not one_way:
         return Rates(rate, affinity, consumption)
@@ -1172,14 +1229,19 @@ def stage_rates(amounts, net, p, h, *, xp, one_way=False):
     (FR-42, static) the stage's one-way rates last."""
     rates = route_rates(amounts, net, p, xp=xp, one_way=one_way)
     rates, *gross = rates if one_way else (rates,)
-    load = _to_nodes(rates.consumption, net.node, net.size, xp=xp) / amounts
+    load = (
+        _scatter_entries(rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=xp)
+        / amounts
+    )
     hl = xp.where(net.mask[None, :], h * load, 0.0)
     return (rates, xp.all(hl <= THETA), xp.max(hl, initial=0.0), *gross)
 
 
 def _change(values, net, *, xp):
     """[rows, node] sum_r nu_r values_r at each node."""
-    return _to_nodes(net.nu * values[None, :], net.node, net.size, xp=xp)
+    return _scatter_entries(
+        net.entry_nu * values[:, None], net.entry_row, net.node, net.rows, net.size, xp=xp
+    )
 
 
 def divided_potential(n, dn, net, *, xp):
@@ -1191,7 +1253,10 @@ def divided_potential(n, dn, net, *, xp):
         small, 1.0 + x / 2 - x * x / 6, (1.0 + x) * xp.log1p(x) / xp.where(small, 1.0, x)
     )
     mean = xp.log(n / net.volume[None, :]) + ratio - 1.0
-    return net.RT * mean + net.standard_pJ[:, None]
+    out = net.RT * mean + net.standard_pJ[:, None]
+    # Barrier keeps XLA from fusing divided_potential across the sparse gather into nu * mu-bar,
+    # matching liquid_routing.barrier so mixed-node ledger bookings keep their exact dense bits.
+    return jax.lax.optimization_barrier(out) if xp is jnp else out
 
 
 class Step(NamedTuple):
@@ -1244,7 +1309,17 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
     passive_on = _node_sum(xp.where(net.passive, on, 0.0), net.node, net.size, xp=xp) > 0
     touched = (driven_on | passive_on) & net.mask
     mixed = driven_on & passive_on & net.mask
-    written = (_to_nodes(xp.abs(net.nu) * on[None, :], net.node, net.size, xp=xp) > 0) & rows
+    written = (
+        _scatter_entries(
+            xp.abs(net.entry_nu) * on[:, None],
+            net.entry_row,
+            net.node,
+            net.rows,
+            net.size,
+            xp=xp,
+        )
+        > 0
+    ) & rows
     # The exact dG of the rows written, anchored at the half-step's start (@3's own term, one row at
     # a time, plus the owned standard-potential term), with its absolute terms.
     change = xp.where(written, dn, 0.0)
@@ -1261,10 +1336,14 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
     # The hybrid at mixed nodes (§3.3): a passive route keeps its share unless it reverses within
     # the step (three stage rates and the end-state affinity of one nonzero sign), else its stage
     # quadrature of RT A J, which is non-negative by construction.
-    _, end_affinity = reversible_flux(
-        end[:, net.node] / (net.route_volume * p.reaction_standard_concentration_mM)[None, :],
-        net.alpha,
-        net.beta,
+    end_log_a = xp.log(
+        end[net.entry_row, net.node[:, None]]
+        / (net.route_volume * p.reaction_standard_concentration_mM)[:, None]
+    )
+    _, end_affinity = reversible_flux_entries(
+        end_log_a,
+        net.entry_alpha,
+        net.entry_beta,
         net.delta_mu_RT,
         net.passive_scale,
         xp=xp,
@@ -1277,7 +1356,8 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
         & (xp.sign(end_affinity) == sign)
     )
     potential = divided_potential(n, change, net, xp=xp)
-    share = -extent * species_sum(net.nu * potential[:, net.node], xp=xp)
+    entry_potential = potential[net.entry_row, net.node[:, None]]
+    share = -extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
     quadrature = (
         h
         * net.RT
@@ -1465,11 +1545,11 @@ def one_way_moves(gross, multiplier, h, p, labels, *, xp=jnp):
     (f1, r1), (f2, r2), (f3, r3) = gross
     forward = h * (f1 + f2 + 4.0 * f3) / 6.0
     reverse = h * (r1 + r2 + 4.0 * r3) / 6.0
-    consumed, produced = xp.maximum(-net.nu, 0.0), xp.maximum(net.nu, 0.0)
-    taken = consumed * forward[None, :] + produced * reverse[None, :]
-    made = produced * forward[None, :] + consumed * reverse[None, :]
-    taken = _to_nodes(taken, net.node, net.size, xp=xp)
-    made = _to_nodes(made, net.node, net.size, xp=xp)
+    consumed, produced = xp.maximum(-net.entry_nu, 0.0), xp.maximum(net.entry_nu, 0.0)
+    taken = consumed * forward[:, None] + produced * reverse[:, None]
+    made = produced * forward[:, None] + consumed * reverse[:, None]
+    taken = _scatter_entries(taken, net.entry_row, net.node, net.rows, net.size, xp=xp)
+    made = _scatter_entries(made, net.entry_row, net.node, net.rows, net.size, xp=xp)
     label_rows, arrival = labels
     match = p.reaction_rows[None, :] == xp.asarray(label_rows)[:, None]  # [m, network rows]
     own, at = xp.any(match, axis=1)[:, None], xp.argmax(match, axis=1)
@@ -1488,7 +1568,9 @@ def stage_report(state, control, p, dt, volumes=None):
     n = node_amounts(state, p, xp=np)
     rates = route_rates(n, net, p, xp=np)
     load = np.where(
-        net.mask[None, :], _to_nodes(rates.consumption, net.node, net.size, xp=np) / n, 0
+        net.mask[None, :],
+        _scatter_entries(rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=np) / n,
+        0,
     )
     largest = float(np.max(load, initial=0.0))
     return dict(
@@ -1793,18 +1875,19 @@ class LocalSpeciesReactions(Operator):
         return 8 * ((4 * s + 8) * (x.capacity + x.extracellular_capacity) + count)
 
     def fixed_working_size(self, spec):
-        """Values held once per resident copy (execution/resources.fixed_bytes): the bound network,
-        its dense [species rows, route] arrays, its per-route values and its per-factor arrays
-        (4 [route, width] arrays plus declared factor slots; D328), times a margin of 8. Before
-        FR-43 (D315) working_size counted it on every saved row, about k times the rows' own size
-        for a chain of k species: 9.5 GiB for 256 species at 400 steps, against a measured peak of
-        1.1 GiB (docs/FR43_SHARED_INVENTORIES_DESIGN.md §1.6)."""
+        """Values held once per resident copy (execution/resources.fixed_bytes): the bound sparse
+        network — its per-species arrays (2*k + 1), its sparse [route, entry_width] stoichiometry
+        arrays (3 arrays), its per-route catalyst and scalar vectors, and its per-factor arrays
+        (4 [route, width] arrays plus declared factor slots; D328), times a margin of 8."""
         (declaration,) = (d for op, d, _ in composite_spec.entries(spec) if op.LAW_ID == LAW_ID)
         k, count = len(declaration.species), len(declaration.routes)
+        if not count:
+            return 0
+        entry_width = _entry_width(declaration.reactions)
         width = max((len(r.factors) for r in declaration.reactions), default=0)
         by_id = {r.id: r for r in declaration.reactions}
         factors = sum(len(by_id[route.reaction].factors) for route in declaration.routes)
-        return 8 * (count * (6 * k + 4 * width + 16) + factors)
+        return 8 * (2 * k + 1 + count * (3 * entry_width + 4 * width + 16) + factors)
 
     def summary(self, spec, declaration, schedule, history):
         identities = common.summary_identities(tuple(s.identity for s in declaration.species))

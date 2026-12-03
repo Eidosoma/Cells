@@ -158,10 +158,22 @@ def test_parameters_are_per_world_bindings_and_the_network_is_the_signature(boun
     assert np.asarray(p.reaction_saturation_mM).tolist() == [1.0, 1.0, 5e-4, 1.0, 1.0]
     assert np.asarray(p.reaction_standard_mu_RT).tolist() == [0.0, 0.0, -2.0, -1.0]
     assert float(p.reaction_standard_concentration_mM) == 0.5
-    # E + S <-> C in the cell: alpha on E and S, beta on C; the catalyst E of the conversion.
-    assert np.asarray(p.reaction_reactants)[:, 0].tolist() == [1.0, 1.0, 0.0, 0.0]
-    assert np.asarray(p.reaction_products)[:, 0].tolist() == [0.0, 0.0, 1.0, 0.0]
-    assert np.asarray(p.reaction_catalyst)[:, 2].tolist() == [0.0, 1.0, 0.0, 0.0]
+    # E + S <-> C in the cell: sparse per-entry [route, M] rows (ascending), alpha, beta;
+    # and the catalyst E (row 1) of the conversion at route 2.
+    assert np.asarray(p.reaction_entry_row).shape == (5, 3)
+    assert np.asarray(p.reaction_entry_row).dtype == np.int64
+    assert np.asarray(p.reaction_entry_alpha).dtype == np.float64
+    assert np.asarray(p.reaction_entry_beta).dtype == np.float64
+    assert np.asarray(p.reaction_entry_row)[0].tolist() == [0, 1, 2]
+    assert np.asarray(p.reaction_entry_alpha)[0].tolist() == [1.0, 1.0, 0.0]
+    assert np.asarray(p.reaction_entry_beta)[0].tolist() == [0.0, 0.0, 1.0]
+    assert np.asarray(p.reaction_entry_row)[2].tolist() == [0, 3, 0]
+    assert np.asarray(p.reaction_entry_alpha)[2].tolist() == [1.0, 0.0, 0.0]
+    assert np.asarray(p.reaction_entry_beta)[2].tolist() == [0.0, 1.0, 0.0]
+    assert np.asarray(p.reaction_route_catalyst).tolist() == [0, 0, 1, 0, 0]
+    assert np.asarray(p.reaction_route_catalyst).dtype == np.int64
+    assert np.asarray(p.reaction_route_has_catalyst).tolist() == [False, False, True, False, False]
+    assert np.asarray(p.reaction_route_has_catalyst).dtype == np.bool_
     assert np.asarray(p.reaction_factor_kind).tolist() == [[0], [0], [0], [0], [2]]
     for name in ("reaction_rate_constant", "reaction_standard_mu_RT", "reaction_saturation_mM"):
         assert np.asarray(getattr(p, name)).dtype == np.float64
@@ -500,9 +512,10 @@ def test_padding_and_copies_do_not_change_the_contract():
 
 
 def test_fixed_working_size_scales_with_factor_width():
-    """D328: fixed_working_size includes the bound [route, width] factor arrays and declared factor
-    slots (with the same 8x margin) so high-factor-width networks cannot underestimate layout bytes
-    while factor-free networks keep their exact FR-43 estimate."""
+    """D328 & FR-43 sparse layout: fixed_working_size prices the sparse [route, entry_width]
+    arrays, per-species and per-route vectors, and [route, width] factor arrays plus declared
+    factor slots (with >= 8x margin over actual bound LAYOUT_FIELDS bytes at both low and high
+    entry width M and factor width)."""
     op = OPERATORS[LAW]
     factor = dict(law="hill_inhibition", species="S", half_saturation_mM=1e-3, hill_coefficient=2.0)
 
@@ -522,11 +535,17 @@ def test_fixed_working_size_scales_with_factor_width():
     one, _, _ = make({"removal": 1})
     wide_one, p_wide_one, wide_one_bytes = make({"removal": 128})
     wide_two, p_wide_two, wide_two_bytes = make({"removal": 128, "catalysis": 128})
-    k, count = 4, 5  # All four networks share k = 4 reacting species and count = 5 routes.
-    assert op.fixed_working_size(plain) == 8 * count * (6 * k + 16)
-    assert op.fixed_working_size(one) == 8 * (count * (6 * k + 4 * 1 + 16) + 1)
-    assert op.fixed_working_size(wide_one) == 8 * (count * (6 * k + 4 * 128 + 16) + 128)
-    assert op.fixed_working_size(wide_two) == 8 * (count * (6 * k + 4 * 128 + 16) + 256)
+    k, count, entry_width = 4, 5, 3  # k = 4 species, count = 5 routes, M = 3 max touched species.
+    assert op.fixed_working_size(plain) == 8 * (2 * k + 1 + count * (3 * entry_width + 16))
+    assert op.fixed_working_size(one) == 8 * (
+        2 * k + 1 + count * (3 * entry_width + 4 * 1 + 16) + 1
+    )
+    assert op.fixed_working_size(wide_one) == 8 * (
+        2 * k + 1 + count * (3 * entry_width + 4 * 128 + 16) + 128
+    )
+    assert op.fixed_working_size(wide_two) == 8 * (
+        2 * k + 1 + count * (3 * entry_width + 4 * 128 + 16) + 256
+    )
     assert len(p_wide_one.reaction_factor_slots) == 128
     assert len(p_wide_two.reaction_factor_slots) == 256
     assert (
@@ -535,8 +554,32 @@ def test_fixed_working_size_scales_with_factor_width():
         < op.fixed_working_size(wide_one)
         < op.fixed_working_size(wide_two)
     )
-    # Without the factor-width term, plain's estimate (12,800 B) falls below wide_one's layout.
+    # Without the factor-width term, plain's estimate falls below wide_one's layout.
     assert resources.fixed_bytes(plain) < wide_one_bytes
     assert resources.fixed_bytes(plain) >= 8 * plain_bytes
     assert resources.fixed_bytes(wide_one) >= 8 * wide_one_bytes
     assert resources.fixed_bytes(wide_two) >= 8 * wide_two_bytes
+    # High entry width M = 9 (1 reactant + 8 products): >= 8x coverage holds too.
+    products = tuple(f"P{i}" for i in range(1, 9))
+    raw_wide_m = rfx.face_free_network(
+        products,
+        [rfx.species("S", moieties={f"M{i}": 1 for i in range(1, 9)})]
+        + [rfx.species(name, moieties={f"M{i}": 1}) for i, name in enumerate(products, 1)],
+        [
+            rfx.mass_action(
+                "split8", {"cells": ["cell_0"]}, {"S": 1}, dict.fromkeys(products, 1), 1.0
+            )
+        ],
+        rfx.always(["split8"]),
+        profile=dict(S=dict(cell_0=1e-3)),
+        end=0.1,
+        dt=0.01,
+    )
+    spec_wide_m = parse_spec(raw_wide_m)
+    _, p_wide_m = get_model(spec_wide_m.model).initial_values(spec_wide_m)
+    assert np.asarray(p_wide_m.reaction_entry_row).shape == (1, 9)
+    wide_m_bytes = sum(
+        np.asarray(getattr(p_wide_m, f)).nbytes for f in species_reactions.LAYOUT_FIELDS
+    )
+    assert op.fixed_working_size(spec_wide_m) == 8 * (2 * 9 + 1 + 1 * (3 * 9 + 16))
+    assert resources.fixed_bytes(spec_wide_m) >= 8 * wide_m_bytes
