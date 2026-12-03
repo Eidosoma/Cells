@@ -34,20 +34,20 @@
             "label": "Linear model · Figures 3b and 5",
             "says": "The two-cell model gives about 6.67 and 8.33 at the Figure 3b comparison point. With strong coupling, the unequal-cell model approaches the Figure 5 value of about 7.15 in the preprint’s scaled units. A separate benchmark passed 57 of 57 checks against independently derived calculations.",
             "source": {
-              "path": "docs/DECISIONS.md",
+              "path": "docs/history/DECISIONS_D001_D400.md",
               "where": "D325, linear-model verdict",
-              "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
-              "line": 10279
+              "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+              "line": 10282
             }
           },
           {
             "label": "Diffusion-only tissue",
             "says": "With uniform voltage and baseline connexin expression, Cells found thresholds of about 7.18 × 10⁻¹⁵ m²/s on the 25-cell line and 1.89 × 10⁻¹⁵ m²/s on the 25×25 field. Both agreed with an independent calculation, and their threshold ranges overlapped those from the authors’ BITSEY simulator.",
             "source": {
-              "path": "docs/DECISIONS.md",
+              "path": "docs/history/DECISIONS_D001_D400.md",
               "where": "D388, diffusion-only tissue verdict",
-              "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
-              "line": 13151
+              "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+              "line": 13154
             }
           },
           {
