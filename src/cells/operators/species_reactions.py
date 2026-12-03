@@ -149,6 +149,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import NamedTuple
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 
@@ -263,7 +264,7 @@ LAYOUT_FIELDS = (
     "reaction_entry_row",  # [route, entry] int64: unique touched species rows (ascending; 0 pad).
     "reaction_entry_alpha",  # [route, entry]: alpha (0 in padded slots).
     "reaction_entry_beta",  # [route, entry]: beta (0 in padded slots).
-    "reaction_route_catalyst",  # [route] int64: a Michaelis-Menten route's catalyst row (0 if none).
+    "reaction_route_catalyst",  # [route] int64: Michaelis-Menten catalyst row (0 if none).
     "reaction_route_has_catalyst",  # [route] bool: True where a Michaelis-Menten route has one.
     "reaction_route_substrate",  # [route] int64: a Michaelis-Menten route's substrate (row).
     "reaction_rate_constant",  # [route]: k, k_cat or V_max (driven), k_f (passive).
@@ -1252,7 +1253,10 @@ def divided_potential(n, dn, net, *, xp):
         small, 1.0 + x / 2 - x * x / 6, (1.0 + x) * xp.log1p(x) / xp.where(small, 1.0, x)
     )
     mean = xp.log(n / net.volume[None, :]) + ratio - 1.0
-    return net.RT * mean + net.standard_pJ[:, None]
+    out = net.RT * mean + net.standard_pJ[:, None]
+    # Barrier keeps XLA from fusing divided_potential across the sparse gather into nu * mu-bar,
+    # matching liquid_routing.barrier so mixed-node ledger bookings keep their exact dense bits.
+    return jax.lax.optimization_barrier(out) if xp is jnp else out
 
 
 class Step(NamedTuple):

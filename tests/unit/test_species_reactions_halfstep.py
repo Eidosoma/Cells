@@ -219,65 +219,68 @@ def test_reversible_flux_entries_matches_dense_reversible_flux():
 
 
 def test_unbounded_product_driven_reaction_uses_dynamic_entry_width():
-    """Driven mass_action and michaelis_menten do not cap product count: an 8-product reaction
-    binds with dynamic entry width M = 9 (> 6), stays finite under NumPy error traps, and closes
-    stoichiometry, moieties and energy exactly."""
-    products = tuple(f"P{i}" for i in range(1, 9))
-    species = (
-        [rfx.species("S", moieties={f"M{i}": 1 for i in range(1, 9)})]
-        + [rfx.species("E", moieties={"E": 1})]
-        + [rfx.species(name, moieties={f"M{i}": 1}) for i, name in enumerate(products, 1)]
-    )
-    reactions = [
-        rfx.mass_action("split_ma", CELL, {"S": 1}, dict.fromkeys(products, 1), 2.0),
-        rfx.michaelis_menten(
-            "split_mm", CELL, "S", dict.fromkeys(products, 1), 1.5, 5e-4, catalyst="E"
-        ),
-        rfx.mass_action("clear_p1", CELL, {"P1": 1}, {}, 0.5),
-    ]
-    raw = rfx.face_free_network(
-        ("E", *products),
-        species,
-        reactions,
-        rfx.always(["split_ma", "split_mm", "clear_p1"]),
-        profile=dict(S=dict(cell_0=1e-3), E=dict(cell_0=2e-4), P1=dict(cell_0=1e-4)),
-        end=0.1,
-        dt=0.01,
-    )
-    spec, _, op, state, p = bind(raw)
-    assert np.asarray(p.reaction_entry_row).shape == (3, 9)
-    # Route 0 (S -> P1..P8): rows [0, 2..9] strictly ascending; E (row 1) not touched.
-    assert np.asarray(p.reaction_entry_row)[0].tolist() == [0, 2, 3, 4, 5, 6, 7, 8, 9]
-    assert np.asarray(p.reaction_entry_alpha)[0].tolist() == [1.0] + [0.0] * 8
-    assert np.asarray(p.reaction_entry_beta)[0].tolist() == [0.0] + [1.0] * 8
-    # Route 1 (MM with catalyst E at row 1): same 9 touched rows + catalyst row 1.
-    assert int(p.reaction_route_catalyst[1]) == 1 and bool(p.reaction_route_has_catalyst[1])
-    # Route 2 (P1 -> 0): 1 touched row [2] + 8 zero-padded slots.
-    assert np.asarray(p.reaction_entry_row)[2].tolist() == [2] + [0] * 8
-    assert np.asarray(p.reaction_entry_alpha)[2].tolist() == [1.0] + [0.0] * 8
-    assert np.asarray(p.reaction_entry_beta)[2].tolist() == [0.0] * 9
-    m = np.ones(3)
-    with np.errstate(divide="raise", invalid="raise", over="raise"):
-        terms = sr.half_step_terms(state, m, 0.005, p, xp=np)
-        new, ok = step(op, state, p, m, 0.005)
-    assert ok and terms.valid and terms.driven_only[0]
-    dxi = new.reaction_extent_fmol - state.reaction_extent_fmol
-    assert np.all(dxi > 0)
-    nu = dense_nu(p)
-    all_names = ("S", "E", *products)
-    for k_idx, name in enumerate(all_names):
-        dn = amount(spec, new, p, name) - amount(spec, state, p, name)
-        expected = float(nu[k_idx] @ dxi)
-        assert dn == pytest.approx(expected, rel=1e-12, abs=1e-18), name
-    # Catalyst E is read, never written.
-    assert amount(spec, new, p, "E") == amount(spec, state, p, "E")
-    # Driven-only exact energy booking: W = dG, H = 0.
-    standard = standard_potentials(spec)
-    dg = free_energy(spec, new, p, all_names, "cell_0", standard) - free_energy(
-        spec, state, p, all_names, "cell_0", standard
-    )
-    assert float(terms.heat[0]) == 0.0
-    assert abs(Decimal(float(terms.work[0])) - dg) <= Decimal("1e-12") * abs(dg)
+    """Driven mass_action and michaelis_menten do not cap product count: 8-product (M = 9,
+    unrolled species_sum) and 19-product (M = 20 > UNROLLED_TERMS, scan fallback) reactions bind
+    with dynamic entry width, stay finite under NumPy error traps, and close stoichiometry,
+    moieties and energy exactly."""
+    for n_products in (8, 19):
+        m_width = n_products + 1
+        products = tuple(f"P{i}" for i in range(1, n_products + 1))
+        species = (
+            [rfx.species("S", moieties={f"M{i}": 1 for i in range(1, n_products + 1)})]
+            + [rfx.species("E", moieties={"E": 1})]
+            + [rfx.species(name, moieties={f"M{i}": 1}) for i, name in enumerate(products, 1)]
+        )
+        reactions = [
+            rfx.mass_action("split_ma", CELL, {"S": 1}, dict.fromkeys(products, 1), 2.0),
+            rfx.michaelis_menten(
+                "split_mm", CELL, "S", dict.fromkeys(products, 1), 1.5, 5e-4, catalyst="E"
+            ),
+            rfx.mass_action("clear_p1", CELL, {"P1": 1}, {}, 0.5),
+        ]
+        raw = rfx.face_free_network(
+            ("E", *products),
+            species,
+            reactions,
+            rfx.always(["split_ma", "split_mm", "clear_p1"]),
+            profile=dict(S=dict(cell_0=1e-3), E=dict(cell_0=2e-4), P1=dict(cell_0=1e-4)),
+            end=0.1,
+            dt=0.01,
+        )
+        spec, _, op, state, p = bind(raw)
+        assert np.asarray(p.reaction_entry_row).shape == (3, m_width)
+        # Route 0 (S -> P1..Pn): rows [0, 2..n+1] strictly ascending; E (row 1) not touched.
+        assert np.asarray(p.reaction_entry_row)[0].tolist() == [0, *range(2, n_products + 2)]
+        assert np.asarray(p.reaction_entry_alpha)[0].tolist() == [1.0] + [0.0] * n_products
+        assert np.asarray(p.reaction_entry_beta)[0].tolist() == [0.0] + [1.0] * n_products
+        # Route 1 (MM with catalyst E at row 1): same touched rows + catalyst row 1.
+        assert int(p.reaction_route_catalyst[1]) == 1 and bool(p.reaction_route_has_catalyst[1])
+        # Route 2 (P1 -> 0): 1 touched row [2] + n_products zero-padded slots.
+        assert np.asarray(p.reaction_entry_row)[2].tolist() == [2] + [0] * n_products
+        assert np.asarray(p.reaction_entry_alpha)[2].tolist() == [1.0] + [0.0] * n_products
+        assert np.asarray(p.reaction_entry_beta)[2].tolist() == [0.0] * m_width
+        m = np.ones(3)
+        with np.errstate(divide="raise", invalid="raise", over="raise"):
+            terms = sr.half_step_terms(state, m, 0.005, p, xp=np)
+            new, ok = step(op, state, p, m, 0.005)
+        assert ok and terms.valid and terms.driven_only[0]
+        dxi = new.reaction_extent_fmol - state.reaction_extent_fmol
+        assert np.all(dxi > 0)
+        nu = dense_nu(p)
+        all_names = ("S", "E", *products)
+        for k_idx, name in enumerate(all_names):
+            dn = amount(spec, new, p, name) - amount(spec, state, p, name)
+            expected = float(nu[k_idx] @ dxi)
+            assert dn == pytest.approx(expected, rel=1e-12, abs=1e-18), name
+        # Catalyst E is read, never written.
+        assert amount(spec, new, p, "E") == amount(spec, state, p, "E")
+        # Driven-only exact energy booking: W = dG, H = 0.
+        standard = standard_potentials(spec)
+        dg = free_energy(spec, new, p, all_names, "cell_0", standard) - free_energy(
+            spec, state, p, all_names, "cell_0", standard
+        )
+        assert float(terms.heat[0]) == 0.0
+        assert abs(Decimal(float(terms.work[0])) - dg) <= Decimal("1e-12") * abs(dg)
 
 
 def test_open_linear_kinetics_follow_turnovers_closed_form_at_third_order():
