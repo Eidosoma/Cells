@@ -1,6 +1,6 @@
-# Current plan (as of 2026-12-03, post-D464)
+# Current plan (as of 2026-12-03, post-D465)
 
-Status: **active operational view ([D454–D464](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
+Status: **active operational view ([D454–D465](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
 
 - **What this file owns:** the active execution order, parallel engineering tracks, completion criteria, and paused/parked queues.
 - **Where other state lives:** current run status and landings in [PROGRESS.md](../PROGRESS.md); per-feature status in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); long-term milestones in [ROADMAP.md](ROADMAP.md); governance and gate rules in [AGENTS.md](../AGENTS.md).
@@ -23,19 +23,19 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 
 - Landed on `main` at `028172347` (`fr59-landing-2-2026-12-01`): `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` on top of Landing 1 (`d299b46f`, `cells.heat.exact_free_energy_heat@1`), passing D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants; v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s`).
 
-### B3 (active queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454–D464)
+### B3 (active queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454–D465)
 
-1. **Minimum D299 item 3 CPU cost campaign (complete overnight, auditing under hardened D464 rules):** `scripts/profile_world_cost.py` landed at `d9615afe0` (D456) and hardened at `436a5030d` (D464); untimed triples (`3a–3g`) and the strictly cold timed core campaign (`84/85` valid figures in `/mnt/workspaces/Cells/d299-cost-20261201/TABLES.md`) completed on quiet CPUs `4,20`. Re-auditing under D464's stricter quiet/monitor eligibility rules before scoping profiling-led FR-43 scaling and packed GPU / GH200 work.
+1. **Minimum D299 item 3 CPU cost campaign (complete & audited under D464 rules; D465):** `scripts/profile_world_cost.py` landed at `d9615afe0` (D456) and hardened at `436a5030d` (D464); untimed triples (`3a–3g`) and the strictly cold timed core campaign (`/mnt/workspaces/Cells/d299-cost-20261201/TABLES.md`) completed on quiet CPUs `4,20` and passed direct on-disk hardened audit (`84/85` valid; sole voided run `a1-m4-today-dev-16384-r3` caught a `0.0777` sibling spike). Provides the measured CPU baseline for FR-43 sparse reaction layout and packed GPU / GH200 planning.
 2. **Executable static level-of-detail pair (landed & hardened; D299 item 4, D301, D456, D462, D464):** [STATIC_LOD_CONTRACT_DESIGN.md](STATIC_LOD_CONTRACT_DESIGN.md) (`b1396d5d0`) and `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened at `e88d96a29` D464) are on `main` — static, opt-in, definition-time lowering of `site_occupancy@1` into `scheduled_species_exchange@1` saturable sinks through one physical interface (never runtime switching), enforcing collective E1 with passive-buffer and post-active frozen bound-pool retention, collective E3 (`delta_init_node + switch_bolus_node <= epsilon_node`), `21/21` named refusals, `6/6` plants caught, `51/51` Round 2 adversarial ODE stress cases (`0` breaks, `APPROVE`), cold D148 static-absence bitwise identity, and warm Lane A full gates (`done=0`).
-3. **Profiling-led FR-43 scaling (next):** guided by D299 CPU cost measurements (`K=16 → 256 → 1024`: `0.245 → 14.9 → 343 ms/step`; D328 factor-width `fixed_working_size` fixed at `436a5030d` D464; per-entry sparse reaction layout next if profiling warrants).
+3. **Profiling-led FR-43 scaling (active next):** guided by D299 CPU cost measurements (`K=16 → 256 → 1024`: `0.245 → 14.9 → 343 ms/step`; D328 factor-width `fixed_working_size` fixed at `436a5030d` D464; per-entry sparse reaction layout next).
 4. **FR-39 / FR-31 consolidation (done, D456):** unified as-built design note landed in [VESICLE_PORES.md](VESICLE_PORES.md) (`b1396d5d0`) covering tension-driven pore opening that either reseals after leaking or ruptures.
 5. **FR-67 and FR-69:** scheduled by the next concrete lane blocker (FR-67 compliant tube flow checked against FR-57 liquid routing; FR-69 conservative bulk–surface binding and lateral membrane diffusion).
 6. **FR-68:** thermodynamic consistency follow-up on standard potentials, declared sources/conditions, and cycle closure.
 7. **GPU policy:** judged runs and reported timings require qualified deterministic GPU settings (such as XLA's deterministic flag where qualified, D181/D430); retain existing refusals for unqualified GPU paths (including composite device row checks, D336/D380).
 
-### Spatial Replay v2 (M0 & Recorder `0.2.0` landed 2026-12-02; D455–D458, D461)
+### Spatial Replay v2 (M0, Recorder `0.2.0` & `visualizer` viewer ALL LANDED on `main`; D455–D458, D461, D465)
 
-- **Milestone 0 (`7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`, D458)** and **recorder `0.2.0` follow-up (`acad935e4`, tag `spatial-replay-recorder-0.2.0-landed-2026-12-02`, D461)** are on `main` (frozen contract revision 1.6, curves over topology epochs, mandatory `visibility`, `producer_source`, proposal-name refusals; zero `visualizer/` files in these engine landings).
+- **Milestone 0 (`7f0d364004bc`, D458)**, **recorder `0.2.0` (`acad935e4`, D461)**, and the **`visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465; green head `7af1c7912`, `995/1,001` tests, `120/120` browser scenarios / `2,831/2,831` checks, card `60 Hz` playback, bound Lane B gate `done=0`)** are all on `main`.
 
 ## Parallel engineering and process tracks (A1–A4 — landed on `main`, D454–D458)
 

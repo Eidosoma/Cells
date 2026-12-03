@@ -2486,6 +2486,22 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane A full `src/` stack gate (`/mnt/workspaces/Cells/gate-static-lod-cost-stack-20261202/out/gate/gate.log`):**
   - **PASS (`done=0`, `28 min` total, tree verified identical to gated top `952c7520394f`):** `preflight` 0, `ruff` 0 (`5` changed `.py` files), IDs `11,974 → 11,976` (`+2` additions only, `0` missing), pre-lock `9/9` (`207 s`, cold `0`), `crossrev` `11/11` sets identical (`169 s`, cold `0`), Tiers 1+2 `527/527` `0 changed` (`1,157 s`, cold `0`), warm G1 `113/113` worlds identical (`183 s`, cold `0`), privacy scan `0/0/0/0`.
 
+## D465: `visualizer` Spatial Replay v2 branch merged into `main` (`49bd9e5a8`) & overnight D299 CPU cost tables audited
+
+2026-12-03.
+
+- **`visualizer` merge (`5aa633bff`, merged at `49bd9e5a8`, 250 files strictly inside `visualizer/`, `0` files outside `visualizer/`):**
+  - **Green tested head (`7af1c7912`, merged `main` at `94d1ea2ed`):** viewer unit suite `1,001` tests (`995` pass, `0` fail, `6` skipped); full browser check **`120 / 120` scenarios, `2,831 / 2,831` checks**.
+  - **Doc-only tip (`5aa633bff`, 2 docs past `7af1c7912`: `MILESTONE_0.md`, `VIEWER_AND_PACKAGER.md`):** records idle-processor Spatial Replay v2 measurements and card performance budgets:
+    - Graphics card: first picture `1.36 s` (budget `<= 2.5 s`), drawn seek `18 ms` (budget `<= 35 ms`), frame interval while playing `16.7 ms` (`60 Hz`, budget `<= 20 ms`), heap growth after 200 seeks `0.78 MB` (budget `< 2 MB`).
+    - Software single-core: first picture `28 s`, seek `18 ms` hand-over / up to `3.2 s` drawn, `3.1 s` between frames, `0.41 MB` heap growth after 160 seeks (software playback pace and automatic step-down cadence remain open for the visualizer lane).
+  - **Bound Lane B non-`src/` scope-selected engine gate (`/mnt/workspaces/Cells/gate-visualizer-5aa633bff-20261203/out/gate/gate.log`):** **PASS (`done=0`, `17 min` total, tree verified identical to gated top `d48185eec1d2` on `main` `459c6f8d4`)** — `preflight` 0, IDs `11,976 → 11,976` (`0` additions, `0` missing), pre-lock `7/7` guards (`cold=0`), scope-selected Tiers 1+2 `342/342` `0 changed` (`897 s`, `cold=0`). Privacy scan verified `0` real hits (`0` filenames, `0` commit messages; only 7 verified false positives on an enzyme name and DOM pointer coordinates inside `visualizer/`).
+- **Overnight D299 item 3 minimum CPU cost campaign complete & audited (`/mnt/workspaces/Cells/d299-cost-20261201/{TABLES.md,tables.json}`):**
+  - Strictly cold on quiet CPUs `4,20` (`snap-2978ceecb`, `2026-12-03T05:07–11:21Z`): **`84 / 85` valid figures** across `A1`, `A3`, `A4`, `A7`, `B1`, `B2`, `B3`.
+  - Audited all **`85 / 85`** on-disk `wrap.jsonl` logs directly against D464's hardened `scripts/profile_world_cost.py`: **`84 / 85` PASS** (`quiet_met == True`, `exit == 0`, all sibling/steal/`cpu_over_wall` monitors present and within limits, `0` window-IQR failures, `0` repeat-spread failures; the 1 voided figure `a1-m4-today-dev-16384-r3` caught a real `0.0777` sibling-busy spike and was already voided).
+  - Key measured baselines guiding next B3 work: `A3` `K=16 → 256 → 1024` executes at `0.245 → 14.9 → 343 ms/step` ($O(K^2)$ dense `[species, route]` scaling — direct evidence for FR-43 sparse reaction layout); `A1 M4` device vs host row checks `9.29 vs 105 ms/step` (`11.3×`); `A7 T825` sparse vs dense field solver `31.6 vs 47.6 ms/step` (`34%` faster); X2 execute overhead `2.68×–3.90×` across M4/H2/T825/K256; `B1–B3` E825 ensemble CPU baseline (`W=1..64`: `95.5 → 97.9 ms/world-step` vectorized, `67.2 → 73.5 ms` sequential, `54.1 ms` scalar; `1.76 → 8.09 GiB` RSS).
+
+
 
 
 
