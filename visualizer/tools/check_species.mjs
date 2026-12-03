@@ -152,6 +152,19 @@ const key = async (name) => {
 const focused = () => evaluate(`(() => { const el = ${V}.shadowRoot.activeElement; return el ? (el.classList.contains("species-pick") ? "pill" : el.tagName.toLowerCase()) : null; })()`);
 // What Cells models of an entry, in the ladder's words (schema/ENTRIES.md).
 const WORDS = { generic: "Generic cell", proposed: "Proposed, not modelled", planned: "Planned, not modelled", designed: "Designed, not modelled", modelled: "Modelled" };
+// The switch's headings in their order, as schema/ENTRIES.md ("The switch") gives it since 8cf96f11f (27 November 2026,
+// "Group the viewer's eukaryote entries under Eukarya"): Eukarya holds the Animals, Plants and Amoebozoa groups; Bacteria
+// and Archaea stand at the top level after it; any other heading (Origin of life) after those, each section and each group
+// in the order of its first entry; entries with no heading last. Written from the schema's words, not read from the page.
+const EUKARYA = ["Animals", "Plants", "Amoebozoa"], DOMAINS = ["Eukarya", "Bacteria", "Archaea"];
+const sectionOf = (group) => (EUKARYA.includes(group) ? "Eukarya" : group);
+/** The entries ({ group }, in the scene's order) in the order the switch's headings stand in. */
+const switchOrder = (entries) => {
+  const groups = [...new Set(entries.map((item) => item.group).filter(Boolean))];
+  const sections = [...new Set(groups.map(sectionOf))];
+  const ordered = [...DOMAINS.filter((name) => sections.includes(name)), ...sections.filter((name) => !DOMAINS.includes(name))];
+  return [...ordered.flatMap((section) => groups.filter((group) => sectionOf(group) === section)).flatMap((group) => entries.filter((item) => item.group === group)), ...entries.filter((item) => !item.group)];
+};
 // Where the switch is expected at this width: the bar (the default) or the card.
 const EXPECT = process.env.EXPECT || "bar";
 // What the page shows of its species: the switch, the rail, the cell's parts, the atlas.
@@ -403,7 +416,15 @@ if (process.env.CASE === "model") {
     const first = species.find((item) => item.id === "planarian") ? "planarian" : (await state()).species;
     await openList();
     let l = await list();
-    check("the list holds each model system after the species, under a heading no species has, its line what it is (upright), with its word", JSON.stringify(l.rows.slice(-models.length).map((row) => row.id)) === JSON.stringify(models.map((item) => item.id)) && models.every((item) => { const row = l.rows.find((r) => r.id === item.id); return row && row.group === item.group && item.group && !species.some((one) => one.group === item.group) && row.organism === item.is && row.italic === "normal" && row.state === WORDS[item.state] && row.label === [item.label, item.is, WORDS[item.state]].join(", "); }), JSON.stringify(l.rows.slice(-models.length - 1)));
+    // Where the model systems stand: under their headings, in the order the switch gives its headings (switchOrder,
+    // schema/ENTRIES.md). Since 8cf96f11f a model system under a taxon's heading (Physarum's Amoebozoa, Haloferax's Archaea)
+    // stands with that domain; one under a heading of its own (Origin of life) stands after every species.
+    const isModel = new Set(models.map((item) => item.id));
+    const rowIds = l.rows.map((row) => row.id);
+    const placed = switchOrder([...species, ...models]).map((item) => item.id).filter((id) => isModel.has(id));
+    const lastSpecies = Math.max(...species.map((item) => rowIds.indexOf(item.id)));
+    const ownHeading = models.filter((item) => !EUKARYA.includes(item.group) && !DOMAINS.includes(item.group));
+    check("the list holds each model system under its heading in the switch's order (one of a heading of its own after the species), a heading no species has, its line what it is (upright), with its word", JSON.stringify(rowIds.filter((id) => isModel.has(id))) === JSON.stringify(placed) && ownHeading.length > 0 && ownHeading.every((item) => rowIds.indexOf(item.id) > lastSpecies) && models.every((item) => { const row = l.rows.find((r) => r.id === item.id); return row && row.group === item.group && item.group && !species.some((one) => one.group === item.group) && row.organism === item.is && row.italic === "normal" && row.state === WORDS[item.state] && row.label === [item.label, item.is, WORDS[item.state]].join(", "); }), JSON.stringify([placed, l.rows.filter((row) => isModel.has(row.id))]));
     await shot("model-list-open-light");
     await key("Escape");
 
@@ -426,7 +447,9 @@ if (process.env.CASE === "model") {
     console.log(`note  ${gard.label} is shown ${card ? "by its card: no view is registered for its kind" : `by its own view (${shown}), tab ${tab}`} (view.kind ${gard.view})`);
     if (!card) {
       // A view's chrome reaches the page (src/ui/entry_views.js): its timeline bound, its legend's note shown, its other choices on its card.
-      const given = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot, chrome = v.current.chrome(); const caveat = root.querySelector(".caveat"), timeline = root.querySelector("cells-timeline"); return { timeline: Boolean(chrome.timeline), timelineShown: Boolean(timeline && !timeline.hidden), note: chrome.legend?.note?.text || null, noteShown: [...root.querySelectorAll("cells-legend .legend-note, cells-legend .legend-key-note")].map((p) => p.textContent).join(" "), choices: (chrome.card?.choices || []).map((item) => item.key).join(" "), selects: [...root.querySelectorAll(".view-card select[data-choice]")].map((el) => el.dataset.choice).join(" "), caveat: caveat.hidden ? null : caveat.textContent }; })()`);
+      // The caveat counts where it is drawn: a view may keep it off the timeline by its own style rather than by the
+      // attribute (the vesicle replay since 7049da98a: none on a wide window while its controls show, under the bar on a phone).
+      const given = await evaluate(`(() => { const v = ${V}, root = v.shadowRoot, chrome = v.current.chrome(); const caveat = root.querySelector(".caveat"), timeline = root.querySelector("cells-timeline"); const drawn = !caveat.hidden && caveat.getClientRects().length > 0; return { timeline: Boolean(chrome.timeline), timelineShown: Boolean(timeline && !timeline.hidden), note: chrome.legend?.note?.text || null, noteShown: [...root.querySelectorAll("cells-legend .legend-note, cells-legend .legend-key-note")].map((p) => p.textContent).join(" "), choices: (chrome.card?.choices || []).map((item) => item.key).join(" "), selects: [...root.querySelectorAll(".view-card select[data-choice]")].map((el) => el.dataset.choice).join(" "), caveat: drawn ? caveat.textContent : null, caveatHidden: caveat.hidden }; })()`);
       check("its view's timeline is the page's, its legend's note is shown, its other choices are on its card, and no caveat lies over the timeline", (!given.timeline || given.timelineShown) && (!given.note || given.noteShown.includes(given.note)) && given.choices === given.selects && (!given.timeline || !given.caveat), JSON.stringify(given));
     }
     if (card) {
@@ -615,7 +638,7 @@ try {
   check("it is announced as a combobox that owns a listbox, with the species in view its selected and active row", l.roles === "combobox listbox species-list listbox species-list" && l.active === "species-option-planarian" && l.marked === "species-option-planarian" && l.rows.filter((row) => row.selected === "true").map((row) => row.id).join() === "planarian", JSON.stringify([l.roles, l.active, l.marked]));
   check("a row for every species and model system of the scene: its name, its organism in italics (a model system's line upright), and what Cells models of it", l.rows.length === scene.length && scene.every((item) => { const row = l.rows.find((r) => r.id === item.id); return row && row.name === item.label && row.organism === item.organism && row.italic === (item.model ? "normal" : "italic") && row.state === WORDS[item.state] && row.label === [item.label, item.organism, WORDS[item.state]].join(", "); }), JSON.stringify(l.rows.map((row) => [row.id, row.name, row.organism, row.italic, row.state])));
   const headings = [...new Set(scene.map((item) => item.group).filter(Boolean))];
-  check("the rows stand under the headings the species' files give, each heading once", JSON.stringify(l.rows.map((row) => row.group)) === JSON.stringify([...headings.flatMap((group) => scene.filter((item) => item.group === group)), ...scene.filter((item) => !item.group)].map((item) => item.group)) && headings.length > 0, JSON.stringify([headings, l.rows.map((row) => `${row.id}:${row.group}`)]));
+  check("the rows stand under the headings the species' files give, each heading once", JSON.stringify(l.rows.map((row) => row.group)) === JSON.stringify(switchOrder(scene).map((item) => item.group)) && headings.length > 0, JSON.stringify([headings, l.rows.map((row) => `${row.id}:${row.group}`)]));
   // A row under the pointer becomes the active one, and nothing is chosen yet.
   const other = scene.find((item) => item.id !== "planarian");
   const hover = await rowAt(other.id);
@@ -869,16 +892,22 @@ try {
   s = await state();
   k = await list();
   check("Enter chooses the active row: the species changes, the list closes, and the focus stays on the pill", s.species === byS && k.open === false && (await focused()) === "pill" && s.pillLabel === `Species: ${scene.find((item) => item.id === byS).label}`, JSON.stringify([s.species, k.open, await focused(), s.pillLabel]));
+  // A letter on the closed pill goes to the next entry after the one in view whose name begins with it (src/ui/viewer.js,
+  // speciesKey: "one letter again goes to the next that begins with it"), found here by that rule as `byS` is. That was the
+  // human until Haloferax volcanii, a model system, came to stand after Syn3A (0850f2719, 27 November 2026, "Add the
+  // Haloferax organism view and molecular catalogues"); a model system chosen is the page's entry, not its species.
+  const byH = [...order.slice(order.indexOf(byS) + 1), ...order.slice(0, order.indexOf(byS) + 1)].find((id) => /^h/i.test(scene.find((item) => item.id === id).label));
+  const entry = () => evaluate(`${V}.state.model || ${V}.state.species`);
   await key("h");
   k = await list();
-  check("a letter typed on the closed pill opens the list at that species", k.open && k.active === "species-option-human", JSON.stringify([k.open, k.active]));
+  check("a letter typed on the closed pill opens the list at that species", k.open && k.active === `species-option-${byH}`, JSON.stringify([k.open, k.active, byH]));
   await key(" ");
-  s = await state();
-  check("the space bar chooses as Enter does", s.species === "human" && (await list()).open === false, JSON.stringify([s.species]));
+  let chosen = await entry();
+  check("the space bar chooses as Enter does", chosen === byH && (await list()).open === false, JSON.stringify([chosen, byH]));
   await key("Enter");
   await key("Tab");
-  s = await state();
-  check("Tab closes the list and chooses nothing", (await list()).open === false && s.species === "human", JSON.stringify([s.species]));
+  chosen = await entry();
+  check("Tab closes the list and chooses nothing", (await list()).open === false && chosen === byH, JSON.stringify([chosen, byH]));
 
   // A narrow window: the switch stands in the card.
   await size(400, 800);

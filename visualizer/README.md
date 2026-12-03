@@ -647,7 +647,9 @@ system, played in the tab's place).
   work, not judged." itself. The note's question stands as the line's head line on the
   picture where the room allows. A chosen cell's chart reads its own run's record at the
   clock (`src/replay/trace_reading.js`), the view's clock being the union of the runs'
-  times.
+  times. The model's source stands on the picture at every size in few words (its venue and its authors, the link to the
+  paper), in the band under the tissues that nothing else uses, else where it costs them least; its title is in the
+  card's sources (the owner's decision of 2 December 2026, in place of a box with the whole title over the tissues).
   Only the arms in view and only what the picture draws are fetched (the voltages, gates
   and amounts are in files of their own). Checks: `node tools/check_tissue.mjs`
   (`CASE=wide|phone|reduced|play|sheet|layout`) and `tests/tissue_packages.test.mjs` (each

@@ -1111,9 +1111,11 @@ class CellsViewer extends HTMLElement {
     // A view whose picture reaches the page's top edge (the origin view's water) gives the bar's words a ground to stand on (styles.js).
     this.frame.classList.toggle("bar-ground", Boolean(this.current?.drawsUnderBar));
     // The folded line says what is shown: the card's heading, and the drawing chosen where there is a choice ("Cells' 48 units"; not "All").
-    // A model system's line names it alone: its packing is the picture's choice, not what is shown.
+    // A model system's line names it alone, by its own label, whatever its view calls its card (the vesicles' "Vesicle replay"):
+    // its packing is the picture's choice, not what is shown.
     const mode = this.clientWidth < 760 && chrome.card?.modes && !chrome.nav && !modelCard && chrome.card.modes.active !== "all" ? chrome.card.modes.options.find(([value]) => value === chrome.card.modes.active)?.[1] : null;
-    const folded = chrome.run ? "Experiment and run" : chrome.view ? switches.join(", ").replace(/, (?=[^,]*$)/, " and ").replace(/^./, (letter) => letter.toUpperCase()) : [chrome.card?.heading, mode].filter(Boolean).join(" · ");
+    const entry = this.state.lens === "cell" && chrome.card?.species?.model ? modelSystemOf(this.model?.raw, this.state.model) : example && this.state.example ? modelSystemOf(this.model?.raw, this.state.example) : null;
+    const folded = chrome.run ? "Experiment and run" : chrome.view ? switches.join(", ").replace(/, (?=[^,]*$)/, " and ").replace(/^./, (letter) => letter.toUpperCase()) : [entry?.label || chrome.card?.heading, mode].filter(Boolean).join(" · ");
     this.viewToggle.replaceChildren(h("span", {}, folded), h("span", { class: "chevron", "aria-hidden": "true" }));
     this.viewToggle.removeAttribute("aria-label"); // set again by fitFolded where the line had to be shortened
     this.viewCard.classList.toggle("view-card", Boolean(chrome.card || chrome.run));
@@ -1391,8 +1393,9 @@ class CellsViewer extends HTMLElement {
     const sections = switchSections(switchRows(this.model.raw, species.options));
     const rows = sections.flatMap((section) => section.groups.flatMap((group) => group.rows));
     const current = rows.find((row) => row.id === (species.row || species.active)) || rows[0];
-    // Every name lies in the button, one over the other, so that its width does not change with the species.
-    const names = rows.map((row) => h("span", row.id === current.id ? {} : { "aria-hidden": "true" }, row.label));
+    // Every name lies in the button, one over the other, so that its width does not change with the species. The one shown
+    // has its whole name as its title: in a phone's card a long one is cut with an ellipsis (styles.js).
+    const names = rows.map((row) => h("span", row.id === current.id ? { title: row.label } : { "aria-hidden": "true" }, row.label));
     const button = h(
       "button",
       { class: "species-pick", type: "button", role: "combobox", "aria-haspopup": "listbox", "aria-controls": "species-list", "aria-expanded": String(menu.open), "aria-label": `${current.kind === "model system" ? "Model system" : "Species"}: ${current.label}`, dataset: { speciesPick: current.id } },
