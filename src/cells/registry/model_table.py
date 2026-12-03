@@ -138,7 +138,9 @@ MODELS = MappingProxyType(
         "cells.model.resolved_pump_composite@1": Model(
             type="composite",
             module="cells.definitions.pump_composite_spec",
+            law_homes=("cells.laws.representations.site_uptake_saturable_sink",),
             operator_homes=("cells.operators",),
+            interfaces=("cells.operator_representation@1",),
         ),
         "cells.model.resolved_pump_water@1": Model(
             type="composition",

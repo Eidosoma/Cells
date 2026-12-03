@@ -1316,13 +1316,15 @@ const LOOPED = path.join(scratch, "loop"), LOOP_ID = "planarian-loop--planarian-
 }
 
 /** The planarian's lens, its species naming its run, with the page's catalogue of runs and a fetch that serves the packaged files. */
-function planarianWithLoop({ catalogue = readJson(path.join(LOOPED, "index.json")), fail = false, refuse = 0 } = {}) {
+function planarianWithLoop({ catalogue = readJson(path.join(LOOPED, "index.json")), fail = false, refuse = 0, refusePart = 0 } = {}) {
   const asked = [];
   const before = globalThis.fetch;
   let refused = refuse; // how many loads the network gives up on first
+  let refusedParts = refusePart; // and how many loads of a part's own file (any file but the run's), first
   globalThis.fetch = async (url) => {
     asked.push(String(url));
     if (refused-- > 0) throw new TypeError("Failed to fetch");
+    if (!String(url).endsWith(`${LOOP_ID}.json`) && refusedParts-- > 0) throw new TypeError("Failed to fetch");
     if (fail) return { ok: false, status: 404 };
     const file = path.join(LOOPED, path.basename(String(url)));
     return { ok: true, status: 200, json: async () => readJson(file) };
@@ -1430,6 +1432,15 @@ test("a species whose own run cannot be had shows no illustration in its place, 
   assert.equal(flaky.lens.flux.source.kind, "run", "read on the second asking");
   assert.equal(flaky.asked.filter((url) => url.endsWith(`${LOOP_ID}.json`)).length, 2);
   flaky.restore();
+  // So is the load of one of the run's parts, a file of its own beside the run's (3 December 2026: the part's error named
+  // its file but was no longer the network's kind, so it was never asked for again, and one dropped load left the run unread).
+  const flakyPart = planarianWithLoop({ refusePart: 1 });
+  t.after(flakyPart.restore);
+  for (let tries = 0; tries < 400 && flakyPart.lens.flux.source.kind !== "run"; tries++) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(flakyPart.lens.flux.source.kind, "run", "read on the second asking for the part");
+  const parts = flakyPart.asked.filter((url) => !url.endsWith(`${LOOP_ID}.json`)), twice = parts.filter((url) => parts.indexOf(url) !== parts.lastIndexOf(url));
+  assert.equal(new Set(twice).size, 1, "one part's file was asked for twice, and no other");
+  flakyPart.restore();
   const broken = planarianWithLoop({ fail: true });
   t.after(broken.restore);
   broken.lens.flux.build();

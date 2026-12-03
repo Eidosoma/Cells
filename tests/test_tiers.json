@@ -450,7 +450,8 @@
   "/mnt/workspaces/Cells/tier-measures-20261130/mt1b/measured.json",
   "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured/measured.json",
   "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured-v2-clean/measured.json",
-  "/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/measured/measured.json"
+  "/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/measured/measured.json",
+  "/mnt/workspaces/Cells/gate-static-lod-20261202/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3848,6 +3849,13 @@
    "root": ".claude/worktrees/spatial-replay-m0-land",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-01T22:20:34+00:00"
+  },
+  {
+   "git_revision": "10e7ab04cda980e61cb48d35eb9bd7a4bf9a8855",
+   "dirty": false,
+   "root": ".claude/worktrees/static-lod-site-sink",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-02T17:11:53+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -7883,6 +7891,22 @@
     "exit_code": 0,
     "counts": {
      "passed": 3
+    }
+   },
+   {
+    "file": "tests/unit/test_static_lod_site_sink_mixed.py",
+    "seconds": 61.43,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_static_lod_site_sink_runs.py",
+    "seconds": 71.35,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
     }
    },
    {

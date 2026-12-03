@@ -32,6 +32,7 @@ class CellsLegend extends HTMLElement {
    *          `example` the words an example run keeps in the legend ("Invented numbers · no run of Cells' engine"), or an illustration in the
    *          Cell view ("Illustration: not a run"); `compact` the one line under which a view with little room keeps the
    *          signs, the `cannot` entries and the door to the panel (the Cell view's flux), with the channel's name beside its options
+   * example  the words of the example a view plays (its mark), or none: a note that carries them stays in the legend's view
    * folded   the keys and the note start closed (a short window)
    * layersFirst  the switch for layers stands first (a phone with a panel open, where the legend has little room)
    * lead     words that open the legend, before its first block (on a phone, the protein atlas's caveat), or none
@@ -88,7 +89,7 @@ class CellsLegend extends HTMLElement {
     this.letGo = null;
     this.pressed = false;
   }
-  draw({ title, items = [], isolate, open, filter, findings, note, scale, keys, layers, folded = false, layersFirst = false, colour = null, lead = null }) {
+  draw({ title, items = [], isolate, open, filter, findings, note, scale, keys, layers, folded = false, layersFirst = false, colour = null, lead = null, example = null }) {
     // Drawn again while its Colour select has the keyboard, the new select takes it back, so that a second key reaches it.
     const hadColour = this.getRootNode()?.activeElement?.id === "cells-own-colour";
     this.replaceChildren();
@@ -179,7 +180,11 @@ class CellsLegend extends HTMLElement {
         )
       );
     }
-    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: note.swatch ? "legend-note" : "legend-note legend-note-plain" }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
+    // A note that carries an example's words (`example`, the view's mark) stays in the legend's view, at its foot, however
+    // long the keys above it run (styles.js .legend-note.is-marked): the mark is never below the legend's fold. A list of
+    // notes (an array) is drawn as its own lines and is not marked.
+    const marked = Boolean(example && typeof note?.text === "string" && note.text.includes(example));
+    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
     else if (note) body.querySelector(".legend-keys")?.append(...[].concat(note.text).map((text) => h("p", { class: "legend-key legend-key-note" }, text)));
     this.append(
       h(

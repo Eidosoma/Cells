@@ -79,8 +79,9 @@ function atlas(view) {
     source = view.anatomy ? view.model.get(view.anatomy) : null;
   const bundle = Array.from(graph.bundles.values()).filter((b) => (!primary || b.model === primary) && (!family || b.family === family));
   const counts = bundle.map((b) => b.entries.filter((e) => view.matches(e.piece)).length).filter(Boolean);
+  // The example is the site occupant's replacement, by its current ID (as the star atlas names it, laws_star.js).
   const example =
-    pieces.find((p) => p.id === "site_occupant_replacement@1") || pieces.find((p) => graph.requirements(p).length) || pieces[0];
+    pieces.find((p) => p.id === "cells.operator.site_occupant_replacement@1") || pieces.find((p) => graph.requirements(p).length) || pieces[0];
   return [
     note(
       source

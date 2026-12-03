@@ -670,6 +670,17 @@ class ScheduledSpeciesExchange(Operator):
         (population_unit_turnover.check_writers; FR-43 part 3)."""
         return dict.fromkeys(self.written_rows(spec, declaration), math.inf)
 
+    def represented_scopes(self, spec, declaration):
+        """Each saturable import route claims
+        ("patch_saturable_uptake", (species, patch), route.id)
+        (docs/STATIC_LOD_CONTRACT_DESIGN.md §1 rule 3). Export and first_order routes do not
+        claim patch saturable uptake, so they remain admitted beside site binding."""
+        return tuple(
+            ("patch_saturable_uptake", (r.species, r.patch), r.id)
+            for r in declaration.routes
+            if r.direction == "import" and r.law == "saturable"
+        )
+
     def check_definition(self, spec, declaration, schedule, model):
         common.check_species_cap(spec, LAW_ID)
         common.check_identities(spec, LAW_ID, declaration.species)

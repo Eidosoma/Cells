@@ -69,7 +69,15 @@ def _model_fields():
     optional = [
         (f.name, f.type, field(default=f.default)) for f in inner if f.default is not MISSING
     ]
-    return [*required, ("inner_model", str), ("operators", tuple), *optional]
+    return [
+        *required,
+        ("inner_model", str),
+        ("operators", tuple),
+        *optional,
+        ("representations", tuple, field(default=())),
+        ("declared_operators", object, field(default=None)),
+        ("representation_summaries", tuple, field(default=())),
+    ]
 
 
 # The inner model's fields (whatever @3 declares), its identity and the operators.
@@ -98,6 +106,7 @@ class Experiment(ionic.Experiment):
     """The inner experiment plus one OperatorSchedule per declared operator."""
 
     operators: tuple
+    declared_operators: tuple | None = None
 
     @cached_property
     def changes(self):
@@ -144,7 +153,11 @@ def operator_laws(model):
 
 def identity(model):
     """The run identity: composite ID, inner ID and the ordered operator IDs."""
-    return dict(model=MODEL_ID, inner_model=model.inner_model, operators=list(operator_laws(model)))
+    out = dict(model=MODEL_ID, inner_model=model.inner_model, operators=list(operator_laws(model)))
+    reps = getattr(model, "representations", ())
+    if reps:
+        out["representations"] = [r.law for r in reps]
+    return out
 
 
 def entries(spec):
@@ -170,10 +183,303 @@ def to_dict(spec):
     raw = ionic.to_dict(base)
     raw["model"]["id"] = MODEL_ID
     raw["model"]["inner_model"] = m.inner_model
-    raw["model"]["operators"] = [op.to_dict(d, base) for op, d, _ in entries(spec)]
-    for op, d, s in entries(spec):
-        raw["experiment"].update(op.schedule_to_dict(s, base, d))
+    if m.representations:
+        from cells.operators import OPERATORS
+
+        if m.declared_operators is None or e.declared_operators is None:
+            raise ConfigError("Representations require declared operators and schedules")
+        declared = tuple(
+            (OPERATORS[d.law], d, s.data)
+            for d, s in zip(m.declared_operators, e.declared_operators, strict=True)
+        )
+        raw["model"]["operators"] = [op.to_dict(d, base) for op, d, _ in declared]
+        raw["model"]["representations"] = [r.to_dict() for r in m.representations]
+        for op, d, s in declared:
+            raw["experiment"].update(op.schedule_to_dict(s, base, d))
+    else:
+        raw["model"]["operators"] = [op.to_dict(d, base) for op, d, _ in entries(spec)]
+        for op, d, s in entries(spec):
+            raw["experiment"].update(op.schedule_to_dict(s, base, d))
     return raw
+
+
+def _parse_representations(raw_reps):
+    """Validate and parse ``model.representations`` syntax before lowering."""
+    from cells.laws.representations import site_uptake_saturable_sink as site_sink
+    from cells.registry import ids
+    from cells.registry import representations as rep_registry
+
+    if type(raw_reps) is not list:
+        raise ConfigError(
+            f"{MODEL_ID}: {site_sink.INVALID_REPRESENTATION_SCHEMA}: model.representations must "
+            "be a non-empty list"
+        )
+    if not raw_reps:
+        raise ConfigError(
+            f"{MODEL_ID}: {site_sink.EMPTY_REPRESENTATIONS}: model.representations must be a "
+            "non-empty list; omission is the only spelling"
+        )
+    parsed = []
+    seen_populations = set()
+    for entry in raw_reps:
+        if not isinstance(entry, dict):
+            raise ConfigError(
+                f"{MODEL_ID}: {site_sink.INVALID_REPRESENTATION_SCHEMA}: each entry in "
+                "model.representations must be an object"
+            )
+        switching = sorted(set(entry) & site_sink.RUNTIME_SWITCH_KEYS)
+        if switching:
+            raise ConfigError(
+                f"{MODEL_ID}: {site_sink.RUNTIME_SWITCHING_UNSUPPORTED}: runtime switching "
+                f"key(s) {switching} are refused; representation selection is static only"
+            )
+        if "law" not in entry:
+            raise ConfigError(
+                f"{MODEL_ID}: {site_sink.INVALID_REPRESENTATION_SCHEMA}: each entry in "
+                "model.representations requires 'law'"
+            )
+        law_id = entry["law"]
+        rep_law = rep_registry.get(law_id)
+        if rep_law is None:
+            why = ids.reason(
+                law_id, family="operator_representation", what="an operator representation"
+            )
+            available = ", ".join(r.law_id for r in rep_registry.registered())
+            detail = f" ({why})" if why is not None else ""
+            raise ConfigError(
+                f"{MODEL_ID}: {site_sink.UNKNOWN_REPRESENTATION_LAW}: {law_id!r} is not a "
+                f"registered {rep_registry.OPERATOR_REPRESENTATION} law{detail}; "
+                f"available: {available}"
+            )
+        if law_id != site_sink.LAW_ID:
+            raise ConfigError(
+                f"{MODEL_ID}: {site_sink.UNKNOWN_REPRESENTATION_LAW}: no parser for {law_id!r}"
+            )
+        decl = site_sink.parse_entry(entry)
+        for pid in decl.populations:
+            if pid in seen_populations:
+                raise ConfigError(
+                    f"{MODEL_ID}: {site_sink.EMPTY_OR_DUPLICATE_POPULATIONS}: population {pid!r} "
+                    "is named more than once in model.representations"
+                )
+            seen_populations.add(pid)
+        parsed.append(decl)
+    return tuple(parsed)
+
+
+def _extra_trace_concentrations(base, declared_entries):
+    """Collect extra (where, species_id, mM) concentrations from templates, baths, and inlets."""
+    m = base.model
+    ids = list(m.species_ids)
+    volumes = {c.id: c.volume_pL for c in m.extracellular}
+    extra = []
+    for op, decl, sched in declared_entries:
+        if op.LAW_ID == "cells.operator.scheduled_cell_replacement@1":
+            for template in decl.templates:
+                if template.amounts_fmol is None or template.volume_pL is None:
+                    continue
+                for row, species_id in enumerate(ids):
+                    extra.append(
+                        (
+                            f"template {template.id}",
+                            species_id,
+                            template.amounts_fmol[row] / template.volume_pL,
+                        )
+                    )
+        elif op.LAW_ID == "cells.operator.scheduled_bath_composition@1":
+            for bath, series in zip(decl.baths, sched.data.held, strict=True):
+                for time, amounts in series[1:]:
+                    for row, species_id in enumerate(ids):
+                        extra.append(
+                            (
+                                f"scheduled bath {bath} from {time:g} s",
+                                species_id,
+                                amounts[row] / volumes[bath],
+                            )
+                        )
+        elif op.LAW_ID == "cells.operator.liquid_routing@1":
+            for inlet, species_id, changes in sched.data.inlets:
+                for time, mM in changes:
+                    extra.append((f"inlet {inlet} from {time:g} s", species_id, mM))
+    return tuple(extra)
+
+
+def _lower_representations(base, inner, operators, declarations, schedules, parsed_reps):
+    """Statically lower declared representations before compilation.
+
+    Returns ``(effective_declarations, effective_schedules, summaries)``.
+    """
+    from cells.laws.representations import site_uptake_saturable_sink as site_sink
+    from cells.models.pump_composite import representation_scope_errors
+    from cells.operators import site_occupancy, species_common, species_exchange
+    from cells.registry import representations as rep_registry
+
+    declared_model = CompositeModel(
+        **{k: getattr(base.model, k) for k in ionic.SurfacePumpChannelModel.__dataclass_fields__},
+        inner_model=inner,
+        operators=tuple(declarations),
+    )
+    declared_experiment = Experiment(
+        **{k: getattr(base.experiment, k) for k in ionic.Experiment.__dataclass_fields__},
+        operators=tuple(schedules),
+    )
+    declared_spec = replace(base, model=declared_model, experiment=declared_experiment)
+    declared_pairs = list(zip(operators, declarations, strict=True))
+
+    # Pre-lowering conservation check: refuse any dual-writer conflict before lowering can hide it.
+    conflicts = representation_scope_errors(declared_pairs, declared_spec)
+    if conflicts:
+        raise ConfigError("Invalid composite definition: Invalid operator composition: " + "; ".join(conflicts))
+
+    declared_entries = list(zip(operators, declarations, schedules, strict=True))
+    compartment_nodes = frozenset(
+        c.node
+        for op, decl, _ in declared_entries
+        if op.LAW_ID == "cells.operator.cell_owned_compartments@1"
+        for c in decl.compartments
+    )
+    replaced_cells = set()
+    for op, decl, sched in declared_entries:
+        for cell_id, records in op.slot_occupants(declared_spec, decl, sched.data).items():
+            if len(records) > 1 or any(o.kind != "founder" for o in records):
+                replaced_cells.add(cell_id)
+    has_dynamic_area = any("membrane_area" in op.VIEW_FIELDS for op in operators)
+    has_occupant_replacement = any(
+        op.LAW_ID == "cells.operator.site_occupant_replacement@1" for op in operators
+    )
+    site_population_readers = tuple(
+        (c.id, c.source, c.quantity)
+        for op, decl, _ in declared_entries
+        if op.LAW_ID == "cells.operator.species_regulated_availability@2"
+        for c in decl.couplings
+        if getattr(c, "source_kind", None) == "site"
+    )
+    extra_concentrations = _extra_trace_concentrations(base, declared_entries)
+
+    # Group entries by representation law so collective invariants (E1) see all reduced populations.
+    by_law = {}
+    for idx, rep in enumerate(parsed_reps):
+        by_law.setdefault(rep.law, []).append((idx, rep))
+
+    eff_declarations = list(declarations)
+    eff_schedules = list(schedules)
+    summaries = [None] * len(parsed_reps)
+
+    for law_id, indexed_group in by_law.items():
+        rep_law = rep_registry.lookup(law_id)
+        group = tuple(rep for _, rep in indexed_group)
+        if law_id != site_sink.LAW_ID:
+            raise ConfigError(
+                f"{MODEL_ID}: {site_sink.UNKNOWN_REPRESENTATION_LAW}: unsupported lowering for "
+                f"{law_id!r}"
+            )
+        plan = rep_law.lower(
+            base,
+            tuple((op.LAW_ID, d, s.data) for op, d, s in declared_entries),
+            group,
+            compartment_nodes=compartment_nodes,
+            replaced_cells=frozenset(replaced_cells),
+            has_dynamic_area=has_dynamic_area,
+            has_occupant_replacement=has_occupant_replacement,
+            site_population_readers=site_population_readers,
+            extra_concentrations=extra_concentrations,
+        )
+        for (orig_idx, _), summary in zip(indexed_group, plan.summaries, strict=True):
+            summaries[orig_idx] = summary
+
+        # Apply the lowering plan to the effective operator declarations & schedules.
+        site_idx = next(
+            i for i, d in enumerate(eff_declarations) if d.law == site_occupancy.LAW_ID
+        )
+        ex_idx = next(
+            (i for i, d in enumerate(eff_declarations) if d.law == species_exchange.LAW_ID),
+            None,
+        )
+        new_routes = tuple(
+            species_exchange.Route(
+                id=r.route_id,
+                species=r.species_id,
+                patch=r.patch_id,
+                direction="import",
+                law="saturable",
+                cell=r.cell_id,
+                outside=r.outside_id,
+            )
+            for r in plan.lowered_routes
+        )
+        new_schedules = tuple(
+            species_common.RouteSchedule(
+                route_id=r.route_id,
+                carrier_id=r.cell_id,
+                changes=r.changes,
+            )
+            for r in plan.lowered_routes
+        )
+        lowered_identities = []
+        seen_species = set()
+        for r in plan.lowered_routes:
+            if r.species_id not in seen_species:
+                seen_species.add(r.species_id)
+                lowered_identities.append(
+                    species_common.SpeciesIdentity(r.species_id, r.catalogue, r.evidence)
+                )
+
+        if ex_idx is not None:
+            existing_ex = eff_declarations[ex_idx]
+            existing_ids = {s.id for s in existing_ex.species}
+            merged_species = (
+                *existing_ex.species,
+                *(s for s in lowered_identities if s.id not in existing_ids),
+            )
+            eff_declarations[ex_idx] = species_exchange.Exchange(
+                law=species_exchange.LAW_ID,
+                species=merged_species,
+                routes=(*existing_ex.routes, *new_routes),
+                templates=existing_ex.templates,
+            )
+            eff_schedules[ex_idx] = OperatorSchedule(
+                species_exchange.LAW_ID,
+                (*eff_schedules[ex_idx].data, *new_schedules),
+            )
+            synthesized_exchange = None
+        else:
+            synthesized_exchange = (
+                species_exchange.Exchange(
+                    law=species_exchange.LAW_ID,
+                    species=tuple(lowered_identities),
+                    routes=new_routes,
+                    templates=(),
+                ),
+                OperatorSchedule(species_exchange.LAW_ID, new_schedules),
+            )
+
+        if not plan.remaining_population_ids:
+            # Full static reduction: drop cells.operator.site_occupancy@1 completely (zero site_* leaves).
+            if synthesized_exchange is not None:
+                eff_declarations[site_idx], eff_schedules[site_idx] = synthesized_exchange
+            else:
+                eff_declarations.pop(site_idx)
+                eff_schedules.pop(site_idx)
+        else:
+            # Static mixed-detail: keep only unreduced populations in cells.operator.site_occupancy@1.
+            remaining_set = frozenset(plan.remaining_population_ids)
+            orig_site = eff_declarations[site_idx]
+            orig_site_sched = eff_schedules[site_idx].data
+            eff_declarations[site_idx] = site_occupancy.Occupancy(
+                law=orig_site.law,
+                species=orig_site.species,
+                populations=tuple(p for p in orig_site.populations if p.id in remaining_set),
+                site_sets=orig_site.site_sets,
+            )
+            eff_schedules[site_idx] = OperatorSchedule(
+                site_occupancy.LAW_ID,
+                tuple(c for c in orig_site_sched if c.population in remaining_set),
+            )
+            if synthesized_exchange is not None:
+                eff_declarations.insert(site_idx + 1, synthesized_exchange[0])
+                eff_schedules.insert(site_idx + 1, synthesized_exchange[1])
+
+    return tuple(eff_declarations), tuple(eff_schedules), tuple(summaries)
 
 
 def parse(data):
@@ -185,6 +491,9 @@ def parse(data):
         raise ConfigError("Require " + MODEL_ID)
     if "inner_model" not in m or "operators" not in m:
         raise ConfigError("Declare inner_model and operators")
+    parsed_reps = ()
+    if "representations" in m:
+        parsed_reps = _parse_representations(m.pop("representations"))
     inner, declared = m.pop("inner_model"), m.pop("operators")
     if inner not in INNER_MODEL_IDS:
         raise ConfigError("Composite inner model must be one of " + ", ".join(INNER_MODEL_IDS))
@@ -226,15 +535,33 @@ def parse(data):
         )
         declarations.append(declaration)
         schedules.append(OperatorSchedule(op.LAW_ID, schedule))
-    model = CompositeModel(
-        **{k: getattr(base.model, k) for k in ionic.SurfacePumpChannelModel.__dataclass_fields__},
-        inner_model=inner,
-        operators=tuple(declarations),
-    )
-    experiment = Experiment(
-        **{k: getattr(base.experiment, k) for k in ionic.Experiment.__dataclass_fields__},
-        operators=tuple(schedules),
-    )
+    if parsed_reps:
+        eff_declarations, eff_schedules, rep_summaries = _lower_representations(
+            base, inner, operators, declarations, schedules, parsed_reps
+        )
+        model = CompositeModel(
+            **{k: getattr(base.model, k) for k in ionic.SurfacePumpChannelModel.__dataclass_fields__},
+            inner_model=inner,
+            operators=eff_declarations,
+            representations=parsed_reps,
+            declared_operators=tuple(declarations),
+            representation_summaries=rep_summaries,
+        )
+        experiment = Experiment(
+            **{k: getattr(base.experiment, k) for k in ionic.Experiment.__dataclass_fields__},
+            operators=eff_schedules,
+            declared_operators=tuple(schedules),
+        )
+    else:
+        model = CompositeModel(
+            **{k: getattr(base.model, k) for k in ionic.SurfacePumpChannelModel.__dataclass_fields__},
+            inner_model=inner,
+            operators=tuple(declarations),
+        )
+        experiment = Experiment(
+            **{k: getattr(base.experiment, k) for k in ionic.Experiment.__dataclass_fields__},
+            operators=tuple(schedules),
+        )
     spec = replace(base, model=model, experiment=experiment)
     from cells.models.pump_composite import check_definition
 

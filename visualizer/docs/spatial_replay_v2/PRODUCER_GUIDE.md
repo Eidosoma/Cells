@@ -22,9 +22,9 @@ Each section below says which row it needs.
 Where the tools are:
 
 - **On main:** the recorder (`src/cells/records/spatial_replay.py`) and the Python validator beside it.
-- **On the branch `visualizer`:** the packager, the reader and the view, in their newest state. That branch has
-  main merged in, so a checkout of it has everything the first two rows need. Main has them as of the lead's last
-  merge of that branch.
+- **On main too, since 3 December 2026:** the packager, the reader and the view (`visualizer/`), as of the lead's
+  last merge of the branch `visualizer`. That branch is where they are built and has their newest state; it has
+  main merged in, so a checkout of either has everything the first two rows need.
 
 ## What the recorder does
 
@@ -286,7 +286,7 @@ What this shows:
 
 ### Record it, check it, pack it, play it
 
-From the top of a checkout of the branch `visualizer`, with the shared part and this example saved as
+From the top of a checkout of main (or of the branch `visualizer`), with the shared part and this example saved as
 `turning_part.py`. `python` is the engine's Python, the one with NumPy.
 
 ```sh

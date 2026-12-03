@@ -903,6 +903,14 @@ class Operator:
         (species_registry.check_row_writers; FR-43 part 3). (): it claims none."""
         return ()
 
+    def represented_scopes(self, spec, declaration):
+        """((scope_kind, scope_key, entity_id), ...): physical scopes this operator represents on
+        the composite (docs/STATIC_LOD_CONTRACT_DESIGN.md §1 rule 3). At most one operator in a
+        composition may claim a given (scope_kind, scope_key); pump_composite's always-on
+        representation_scope_errors refuses cross-operator overlap (REPRESENTATION_CONFLICT).
+        (): claims none."""
+        return ()
+
     def label_pools(self, declaration):
         """FR-42's pools (D296; module docstring): ((pool id, species, cell id or None), ...), the
         entries of its own state that hold a labelled species' material, in a fixed order; ()."""

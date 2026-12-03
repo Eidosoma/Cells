@@ -322,6 +322,9 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .legend-note-lines { display: grid; gap: 5px; align-content: start; line-height: 1.38; }
 .legend-note-more > summary { cursor: pointer; padding: 1px 0; color: var(--fg); }
 .legend-note-more[open] > summary { margin-bottom: 5px; }
+/* A note that carries an example's words (legend.js) stays at the foot of the legend's view while the keys above it scroll:
+   the example's mark is never below the fold, whatever the window's height, the font that has arrived or the keys' words. */
+.legend-note.is-marked { position: sticky; bottom: -6px; z-index: 1; background: var(--bg-raised); margin-bottom: -6px; padding-bottom: 10px; }
 /* The switch for quantity layers: a row for each visual channel. */
 .legend-layers { padding-bottom: 2px; }
 .legend-body > .legend-layers:first-child > .legend-title { border-top: 0; margin-top: 0; }
@@ -489,6 +492,12 @@ cells-trace { display: grid; gap: 4px; }
 .species-pick-caret { flex: none; width: 7px; height: 7px; margin-top: -4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .7; }
 .species-pick[aria-expanded="true"] .species-pick-caret { margin-top: 3px; transform: rotate(225deg); }
 .seg-species .species-pick { width: 100%; justify-content: space-between; padding: 5px 10px 5px 11px; border-radius: 8px; font-size: 12.5px; }
+/* In a card's row the pill keeps to its cell, so that the card never scrolls sideways: where the longest name is wider than
+   the room (on a phone, since the entries named "Physarum Lagrangian" and "Haloferax volcanii"), a name is cut with an
+   ellipsis. The list gives every name whole, and the pill's label names the entry in view whole. */
+.seg-species .species-pick, .seg-species .species-pick-name { min-width: 0; }
+.seg-species .species-pick-name { grid-template-columns: minmax(0, 1fr); }
+.seg-species .species-pick-name > * { overflow: hidden; text-overflow: ellipsis; }
 .species-veil { position: absolute; inset: 0; z-index: 5; }
 .species-list { position: absolute; z-index: 6; display: grid; align-content: start; gap: 2px; padding: 6px; overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; background-color: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), 0 16px 36px -16px rgb(0 0 0 / .5); }
 .species-section { display: grid; gap: 2px; }

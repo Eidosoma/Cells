@@ -553,6 +553,9 @@ The lead also confirmed two things about where the work lives. The viewer's side
 `visualizer` until it is ready for integration. And the follow-up of a, b and c holds only files under
 `src/cells/records/`, `validation/` and `tests/`.
 
+> Integrated, 3 December 2026. The lead merged the branch `visualizer` into main (merge `49bd9e5a8`, D465), once the
+> viewer's tests and its whole browser check passed at the head (1,001 tests with none failing; 120 of 120 scenarios).
+
 The lead agreed, the same day, to the fix that lets a package play on a fresh checkout (the page offers its
 Experiments tab wherever its server keeps packages), and to the landed rotor's package becoming part of the
 browser check. `MILESTONE_0.md` says where each stands.

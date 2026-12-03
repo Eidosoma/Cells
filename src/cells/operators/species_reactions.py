@@ -1794,13 +1794,17 @@ class LocalSpeciesReactions(Operator):
 
     def fixed_working_size(self, spec):
         """Values held once per resident copy (execution/resources.fixed_bytes): the bound network,
-        its dense [species rows, route] arrays and its per-route and per-factor values, times a
-        margin of 8. Before FR-43 (D315) working_size counted it on every saved row, about k times
-        the rows' own size for a chain of k species: 9.5 GiB for 256 species at 400 steps, against a
-        measured peak of 1.1 GiB (docs/FR43_SHARED_INVENTORIES_DESIGN.md §1.6)."""
+        its dense [species rows, route] arrays, its per-route values and its per-factor arrays
+        (4 [route, width] arrays plus declared factor slots; D328), times a margin of 8. Before
+        FR-43 (D315) working_size counted it on every saved row, about k times the rows' own size
+        for a chain of k species: 9.5 GiB for 256 species at 400 steps, against a measured peak of
+        1.1 GiB (docs/FR43_SHARED_INVENTORIES_DESIGN.md §1.6)."""
         (declaration,) = (d for op, d, _ in composite_spec.entries(spec) if op.LAW_ID == LAW_ID)
         k, count = len(declaration.species), len(declaration.routes)
-        return 8 * count * (6 * k + 16)
+        width = max((len(r.factors) for r in declaration.reactions), default=0)
+        by_id = {r.id: r for r in declaration.reactions}
+        factors = sum(len(by_id[route.reaction].factors) for route in declaration.routes)
+        return 8 * (count * (6 * k + 4 * width + 16) + factors)
 
     def summary(self, spec, declaration, schedule, history):
         identities = common.summary_identities(tuple(s.identity for s in declaration.species))
