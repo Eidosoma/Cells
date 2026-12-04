@@ -428,10 +428,6 @@ def is_parsed_spec(spec: object) -> bool:
 
 
 def parse_spec(data: dict) -> SimulationSpec:
-    return _mark_parsed_spec(_parse_spec(data))
-
-
-def _parse_spec(data: dict) -> SimulationSpec:
     _fields(data, {"schema_version", "model", "experiment", "execution"}, "definition")
     if type(data["schema_version"]) is not int or data["schema_version"] != 1:
         raise ConfigError("Only schema_version 1 is supported")
@@ -439,108 +435,108 @@ def _parse_spec(data: dict) -> SimulationSpec:
     if isinstance(data["execution"], dict) and "fine_windows" in data["execution"]:
         from cells.definitions.fine_window_spec import parse_definition as fine_window_definition
 
-        return fine_window_definition(data, parse_spec)
+        return _mark_parsed_spec(fine_window_definition(data, parse_spec))
     if isinstance(data["execution"], dict) and "energy_check" in data["execution"]:
         from cells.definitions.energy_check_spec import parse_definition as energy_definition
 
-        return energy_definition(data, parse_spec)
+        return _mark_parsed_spec(energy_definition(data, parse_spec))
     if isinstance(data["execution"], dict) and "projective" in data["execution"]:
         from cells.definitions.projective_spec import parse_definition
 
-        return parse_definition(data, parse_spec)
+        return _mark_parsed_spec(parse_definition(data, parse_spec))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.apical_vertex_mechanics@1"
     ):
         from cells.definitions.apical_vertex_spec import parse as parse_apical_vertex
 
-        return parse_apical_vertex(data)
+        return _mark_parsed_spec(parse_apical_vertex(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_tissue@1"
     ):
         from cells.definitions.surface_pump_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_tissue@2"
     ):
         from cells.definitions.surface_pump_v2_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_tissue@3"
     ):
         from cells.definitions.surface_pump_v3_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_tissue@1"
     ):
         from cells.definitions.surface_tissue_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_tissue@2"
     ):
         from cells.definitions.surface_kinetic_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_tissue@8"
     ):
         from cells.definitions.surface_kinetic_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_water@1"
     ):
         from cells.definitions.surface_pump_water_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_water@2"
     ):
         from cells.definitions.surface_pump_water_v2_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_replacement@1"
     ):
         from cells.definitions.cell_replacement_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.resolved_pump_composite@1"
     ):
         from cells.definitions.pump_composite_spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.assembly_lineages@1"
     ):
         from cells.models.assembly_lineages.spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if (
         isinstance(data["model"], dict)
         and data["model"].get("id") == "cells.model.assembly_lineages@2"
     ):
         from cells.models.assembly_lineages_v2.spec import parse
 
-        return parse(data)
+        return _mark_parsed_spec(parse(data))
     if isinstance(data["model"], dict) and data["model"].get("id") == REACTION_TRANSPORT_ID:
-        return _parse_reaction_transport(data)
+        return _mark_parsed_spec(_parse_reaction_transport(data))
     if not isinstance(data["model"], dict):
         raise ConfigError("model must be an object")
     raise ConfigError(f"Unknown model: {data['model'].get('id')!r}; available: {', '.join(MODELS)}")
