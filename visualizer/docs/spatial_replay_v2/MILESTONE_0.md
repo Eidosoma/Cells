@@ -7,7 +7,7 @@ contract was frozen that day and the engine's files landed on 2 December.
 
 ## Where it stands
 
-2 December 2026, at revision 1.6 of the specification, which the engine's lead agreed as written on 1 December (D456 in `docs/DECISIONS.md` on main) and which is now frozen. The engine's files are on main (D458), and so is the recorder's follow-up, version 0.2.0 (D461). The build went as one thin slice from end to end first, then one capability at a time, each with
+2 December 2026, at revision 1.6 of the specification, which the engine's lead agreed as written on 1 December (D456 in `docs/DECISIONS.md` on main) and which is now frozen. The engine's files are on main (D458), and so are the recorder's follow-up, version 0.2.0 (D461), and since 3 December the viewer's side (D465). The build went as one thin slice from end to end first, then one capability at a time, each with
 its fixture, its breaches and its rows of sampling.
 
 | Part | Stands |

@@ -15,8 +15,9 @@ written at another revision than the checkout it reads, and one written from a t
 
 Some things are still read from the engine's source, because this file does not hold them, or
 does not hold them apart:
-- the files, their sizes and imports, the plan's gates and the shared-state table, which are
-  not pieces;
+- the files, their sizes and imports, which are not pieces (the plan's gates and its
+  shared-state table were read from the plan too, until the engine's docs reset of 30 November
+  2026 took both out of it);
 - five class attributes of each composite operator, read through the class this file names, and
   checked against the file where it holds them:
   - `RK4` and `ACCEPTS_WRITES`, which it does not hold;
@@ -55,6 +56,14 @@ with 14 active models. Piece identifiers follow `namespace.family.name@major`.
 
 The 29 November refresh uses clean main revision `93df6f0501edf76eafdbfc1e3d71dd2370ded9ff`.
 Its export lists 65 laws, six kinds, 37 operators and 14 active models.
+
+The 3 December refresh uses clean main revision `0ee645318b60eaa7dc94cf4b86ecae9f72b729a4`.
+Its export lists 69 laws, six kinds, 36 operators and 14 active models: four laws are new
+(`cells.assembly_mechanics.pore_episode@1`, `cells.cycle.ion_rotary_step@1`,
+`cells.cycle.nak_atp_mass_action_nonnegative@1` and
+`cells.operator_representation.site_uptake_saturable_sink@1`), and the retired
+`cells.operator.scheduled_compartment_wash@1` is no longer declared. Its rename map is the same
+as the 29 November one.
 
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
