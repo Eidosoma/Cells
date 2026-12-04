@@ -138,34 +138,10 @@
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
   },
   {
-   "card": "e07-v1",
-   "part": "exp.e07v1",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "fr1",
-   "part": "fr.internal_compartment",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
    "card": "fr4",
    "part": "fr.compartment_ph",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Now, after the landing, in order",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
    "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
@@ -226,14 +202,6 @@
    "missing": "place"
   },
   {
-   "card": "mg0",
-   "part": "exp.mg0",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
    "card": "mg0c",
    "part": "exp.mg0c",
    "path": "docs/CURRENT_PLAN.md",
@@ -242,34 +210,10 @@
    "missing": "place"
   },
   {
-   "card": "mg0c",
-   "part": "exp.mg0c",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "d150",
-   "part": "exp.d150",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
    "card": "division",
    "part": "exp.division",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Gate: lifecycle operators",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "division",
-   "part": "exp.division",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
    "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
@@ -290,30 +234,6 @@
    "missing": "place"
   },
   {
-   "card": "parity",
-   "part": "exp.parity",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "water",
-   "part": "models.water",
-   "path": "PROGRESS.md",
-   "where": "Osmotic water and volume qualified and landed",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "replacement",
-   "part": "models.replacement",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
    "card": "l4-agreement",
    "part": "exp.l4_agreement",
    "path": "docs/CURRENT_PLAN.md",
@@ -326,30 +246,6 @@
    "part": "exp.l4_agreement",
    "path": "PROGRESS.md",
    "where": "The composite's L4 agreement",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "l4-agreement",
-   "part": "exp.l4_agreement",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "fixed-points",
-   "part": "num.stationary",
-   "path": "PROGRESS.md",
-   "where": "D172's round landed on main",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "fr8-rung0",
-   "part": "val.long_duration",
-   "path": "PROGRESS.md",
-   "where": "FR-8 rung 1's control",
    "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },

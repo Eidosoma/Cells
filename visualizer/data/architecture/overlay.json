@@ -191,7 +191,7 @@
           "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -355,7 +355,7 @@
           "where": "1. Two architectures side by side"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -1154,7 +1154,7 @@
           "path": "tests/unit/test_inner_executable_reuse.py"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -1620,7 +1620,7 @@
           "where": "D172's end game, paused for a planned machine restart"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -1669,7 +1669,7 @@
           "where": "D235: FR-8 builds N2 then C; mitochondria on host P; gene regulation's option A"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "FR-8 rung 1's control"
         }
       ],
@@ -2257,7 +2257,7 @@
           "where": "The D172 restructure"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -2361,7 +2361,7 @@
       "plain": "How a new kind of piece joins the tissue model. A kind is one module's contribution: its own fields, and hooks that the tissue model calls at fixed points of its step. Each kind registers itself on a registry that belongs to one model build, exactly as a package from outside Cells would, and a kind that a world does not declare changes nothing. Its name carries a namespace, so an outside kind cannot collide with a built-in one, and the order in which kinds add their fields is fixed by their sorted names. On main since the rework landed on 16 November 2026, with three built-in kinds: passive routes, a rapid proton buffer and transporters. Since the evening of the same day there are two more, for feature request FR-5: the damage of a membrane patch and a pH condition, which act on routes only through the routing door. A test on main registers a planted kind from outside the engine's source and runs it through every seam, and two kinds whose reads of one row could disagree are refused when a world is built. On the evening of 16 November 2026, with the core's next lane, it gained controls that change on a schedule, a routing door through which one kind's factors scale another's routes, and the terms finite fuel needs in the energy accounts. Since 18 November 2026 a kind writes only its own resolved, declared fields, its initial values, derivatives and control outputs, and a planted write to another's field is refused where the model is built and where it is traced: one of two boundary fixes that an external adviser's architecture review asked for, landed before move 2 as an exception to D195's order (D214). With the core pass's first landings on 18 November 2026, the kind contract gained the declarations its seams need, each checked at registration: a field's energy role, the heat bookings a kind admits, its partition roles and its ledgers, and the class of a kind's rates, which the tissue model now imports from it; and the core fixes, carried across the second source move, added a kind's material slope to the step's rule: an explicit stage is refused where the step times the largest slope at a node exceeds the explicit step's bound (D4). On 19 November 2026 it gained presence fields, which let a kind stand beside a closer, gated by its host's activity, with the built-in transporter declaring its own so that no kind code changed; the kinds' own ledgers, read into the inner model's checks; and one lifecycle for kinds' state at division and retirement, driven by each field's role. On 19 November 2026 the check that each kind field's array matches its declared axes where the tissue model binds it landed (D228, item 6), and the presence gate came to host channel and face slots, so that a kind with presence on channel populations or faces is admitted beside a closer. Implemented and guarded.",
       "sources": [
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -2619,7 +2619,7 @@
           "where": "B1 (closed 2026-12-02): `rotary-load-v3` (FR-61, FR-62) PASSED on top of D453 & D460 (D449, D453–D455, D459–D460, D463)"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -2794,7 +2794,7 @@
           "where": "The D172 restructure"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -2861,7 +2861,7 @@
           "where": "Now, after the landing, in order"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -2909,7 +2909,7 @@
           "path": "validation/passive/REFERENCES_USAGE.md"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -2952,7 +2952,7 @@
           "where": "The inward-rectifier route law `inward_rectifier_linear_driving_force@1` (19 November 2026;"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "fr15-p2-landed-2026-11-20"
         },
         {
@@ -3136,7 +3136,7 @@
           "path": "docs/FR64_VOLTAGE_SHIFT_DESIGN.md"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -3186,7 +3186,7 @@
       "plain": "The pump tissue with osmotic water, changing cell volume and volume regulation. Now a thin composition of operators.",
       "sources": [
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "Osmotic water and volume qualified and landed"
         }
       ]
@@ -3211,7 +3211,7 @@
           "where": "D172's end game, paused for a planned machine restart"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -3244,7 +3244,7 @@
           "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -3310,7 +3310,7 @@
           "where": "D182: A7's summation order"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -3492,7 +3492,7 @@
           "path": "docs/TISSUE_RETURN_CURRENT.md"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -3909,7 +3909,7 @@
           "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -3962,7 +3962,7 @@
           "where": "The D172 restructure"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -4117,7 +4117,7 @@
           "where": "3.4.1 Version 1.1: refusal 4 for the admitted kinds"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -4300,7 +4300,7 @@
           "where": "Now, after the landing, in order"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -4533,7 +4533,7 @@
           "path": "docs/BETSE_CAPABILITY_ROADMAP.md"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -4559,7 +4559,7 @@
           "where": "D172's end game, paused for a planned machine restart"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -4600,7 +4600,7 @@
           "where": "D172's end game, paused for a planned machine restart"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -4625,7 +4625,7 @@
           "where": "D172's end game, paused for a planned machine restart"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -4659,7 +4659,7 @@
           "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -4699,7 +4699,7 @@
           "where": "D172's end game, paused for a planned machine restart"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -4736,7 +4736,7 @@
           "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -4971,7 +4971,7 @@
           "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -5005,7 +5005,7 @@
           "where": "15.1 List (a): what R needs to land"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -5606,7 +5606,7 @@
           "path": "tests/unit/test_long_duration_m2_m4_m5.py"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "FR-8 rung 1's control"
         },
         {
@@ -5798,7 +5798,7 @@
           "where": "FR-4's and the passive law's independent references landed (15 November 2026)"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -5856,7 +5856,7 @@
           "path": "scripts/test_tiers.py"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -5932,7 +5932,7 @@
           "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -6151,7 +6151,7 @@
         "plain": "Water follows osmotic pressure and cell volumes change. Every other law then sees the new volumes.",
         "sources": [
           {
-            "path": "PROGRESS.md",
+            "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
             "where": "Osmotic water and volume qualified and landed"
           }
         ]
@@ -6163,7 +6163,7 @@
         "plain": "A carrier that moves potassium and an anion together, the route by which cells regulate their volume. On 20 November 2026 its step bound came to count a finite outside node, summed per cell and per node, which closes a silent step in the wrong direction that the Lean proofs project found; every registered world faces held baths and keeps its bits, and nothing was judged again.",
         "sources": [
           {
-            "path": "PROGRESS.md",
+            "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
             "where": "Osmotic water and volume qualified and landed"
           },
           {
@@ -6472,7 +6472,7 @@
             "where": "D172's end game, paused for a planned machine restart"
           },
           {
-            "path": "PROGRESS.md",
+            "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
             "where": "D172's round landed on main"
           },
           {
@@ -6552,7 +6552,7 @@
             "where": "3.4.1 Version 1.1: refusal 4 for the admitted kinds"
           },
           {
-            "path": "PROGRESS.md",
+            "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
             "where": "D172's round landed on main"
           },
           {
@@ -6822,7 +6822,7 @@
     "doc": "docs/CURRENT_PLAN.md",
     "heading": "The central abstraction: shared physical state",
     "layer": "state",
-    "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
+    "note": "From the plan's ownership contract to make explicit, consolidating the division design's entities. The plan records no status for each entity.",
     "fields": {
       "amount_increment": "Compartment",
       "volume_increment_pL": "Compartment",
@@ -6879,7 +6879,7 @@
           "where": "Transport laws by physical contract"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ],
@@ -6920,7 +6920,7 @@
           "where": "GPU-native execution"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         }
       ]
@@ -6958,7 +6958,7 @@
           "path": "docs/COMPARTMENT_PH_TRANSFER_DESIGN.md"
         },
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "D172's round landed on main"
         },
         {
@@ -7063,7 +7063,7 @@
       ],
       "sources": [
         {
-          "path": "PROGRESS.md",
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "Osmotic water and volume qualified and landed"
         }
       ],
