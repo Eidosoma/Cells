@@ -1,6 +1,6 @@
-# Current plan (as of 2026-12-04, post-D467)
+# Current plan (as of 2026-12-04, post-D468)
 
-Status: **active operational view ([D454–D467](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
+Status: **active operational view ([D454–D468](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
 
 - **What this file owns:** the active execution order, parallel engineering tracks, completion criteria, and paused/parked queues.
 - **Where other state lives:** current run status and landings in [PROGRESS.md](../PROGRESS.md); per-feature status in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); long-term milestones in [ROADMAP.md](ROADMAP.md); governance and gate rules in [AGENTS.md](../AGENTS.md).
@@ -36,9 +36,9 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 6. **FR-68:** thermodynamic consistency follow-up on standard potentials, declared sources/conditions, and cycle closure.
 7. **GPU policy:** judged runs and reported timings require qualified deterministic GPU settings (such as XLA's deterministic flag where qualified, D181/D430); retain existing refusals for unqualified GPU paths (including composite device row checks, D336/D380).
 
-### Spatial Replay v2 (M0, Recorder `0.2.0` & `visualizer` viewer ALL LANDED on `main`; D455–D458, D461, D465, D467)
+### Spatial Replay v2 (M0, Recorder `0.2.0` & `visualizer` viewer ALL LANDED on `main`; D455–D458, D461, D465, D467, D468)
 
-- **Milestone 0 (`7f0d364004bc`, D458)**, **recorder `0.2.0` (`acad935e4`, D461)**, **`visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465)**, and the **declarations/laws/cards refresh at `0ee645318` (`abcf7dfc7`, D467; `995/1,001` tests, `120/120` browser scenarios / `2,831` checks, warm Lane A stack gate `done=0`)** are all on `main`, with the standing Shared physical state ownership table restored below (`1c75ec300`).
+- **Milestone 0 (`7f0d364004bc`, D458)**, **recorder `0.2.0` (`acad935e4`, D461)**, **`visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465)**, **declarations/laws/cards refresh (`abcf7dfc7`, D467)**, and **Shared state layer return + archived source links (`5344b1f55`, D468; `526/669` links re-pointed, `995/1,001` tests, `120/120` browser scenarios / `2,831` checks, warm Lane B full gate `done=0`)** are all on `main`.
 
 ## Parallel engineering and process tracks (A1–A4 — landed on `main`, D454–D458)
 
@@ -75,7 +75,7 @@ The ownership contract to make explicit, consolidating the division design's ent
 - an event may replace a value, but books what it removed and supplied;
 - every derived observation has exactly one declared owner.
 
-## Current platform baseline (as of 2026-12-04, post-D467)
+## Current platform baseline (as of 2026-12-04, post-D468)
 
 - **Core architecture & IDs:** unified modular tissue model `cells.model.resolved_pump_tissue@3`, composite `cells.model.resolved_pump_composite@1`, law/operator/representation registries, declarations manifest (`cells.declarations@3`), plain-language library pages (`docs/library/`), run-view writer (`cells.run_view@1`), Spatial Replay v2 recorder & validator (`0.2.0`, frozen contract rev 1.6, D458/D461), relationship tables (`cells.relations@1`), and clean post-legacy-cleanup `cells.<family>.<name>@major` IDs (D390).
 - **Qualified & landed mechanism highlights (CPU, each within its registered/accepted scope):**
