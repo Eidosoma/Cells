@@ -27,17 +27,17 @@
     "says": "Two numerical comparisons passed. This model asks whether signals passed through tiny channels between adjacent cells can switch simulated tumour cells back to a healthy-like state. The linear benchmark passed 57 of 57 checks. A separate check found that the signal strength required for the switch was close to the value from an independent calculation on a line of 25 cells and a 25 × 25 grid. The 9 × 9 sheet shown here comes from earlier development runs. The registered work tested the model's calculations. The preprint's full tissue study, including its 3D case, is still open.",
     "sources": [
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D325: the gap-junction replication's GJ-L1 comparison passes",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "The gap-junction tissue line, dense records, and the sheet (17 November 2026, night)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -379,7 +379,7 @@
     "says": "Can a voltage pattern written into a tissue survive while its cells are replaced? Judged: under donor-copy turnover it did not renew, and 8 of 15 predictions held. Its re-run on the rebuilt tissue model is held by the user: its worlds are covered by the rework's results comparison instead (D181), which the rework passed before it landed on 16 November 2026.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "E07-v1 judged (13–14 November)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -388,7 +388,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -484,7 +484,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -499,7 +499,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -514,12 +514,12 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-1 judged: passed (18 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Judged (numerically qualified, CPU only, each within its scope line)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -670,22 +670,22 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-3's independent site-occupancy references landed (15 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-3 judged: passed (18 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Judged (numerically qualified, CPU only, each within its scope line)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -827,7 +827,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -837,7 +837,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-4's and the passive law's independent references landed (15 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -846,7 +846,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's round on the evening of 15 November 2026",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -881,27 +881,27 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-4's and FR-5's protocols registered (17 November 2026, late afternoon), before any judged",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-4's and FR-5's rehearsals pass, on registered dry-run copies (17 November 2026",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-4 and FR-5 judged: both passed (17 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Judged (numerically qualified, CPU only, each within its scope line)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1036,7 +1036,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1046,7 +1046,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-5's and the finite-fuel case's independent references landed",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1060,12 +1060,12 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "core-next merged into main",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1095,27 +1095,27 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-5's dt study: the development reading passes (16 November 2026, late evening)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-4's and FR-5's protocols registered (17 November 2026, late afternoon), before any judged",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-4's and FR-5's rehearsals pass, on registered dry-run copies (17 November 2026",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-4 and FR-5 judged: both passed (17 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Judged (numerically qualified, CPU only, each within its scope line)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1245,22 +1245,22 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "The coupling operator `species_regulated_availability@1` is numerically qualified (judged,",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "The coupling operator `species_regulated_availability@1` (D155/D156): milestone 1 landed",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Combined landing (14 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "The inventory-coupling design (D155 item 1, scoped by D156) is accepted",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1285,7 +1285,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-6's A5″ judged: passed (18 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1300,17 +1300,17 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "Amended 18 November (the lead). FR-7's design note found that B1 as written covers",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D218: D145's hold, narrowed again: physical production feedback through the one routing door",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1325,12 +1325,12 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-7's first closed loop, F4 against R-loop: judged, passed (20 November 2026).",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "B1′, the operator rate route, on `species_regulated_availability@2` (19 November 2026; FR-7's",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      }
@@ -1529,7 +1529,7 @@
     "says": "Judged in one scope only: FR-7's first closed loop, its comparison F4 against the code-blind reference R-loop, passed on 20 November 2026; F3's six-world comparison against its own references is queued, and every piece of the loop is development, not judged, on its own part. The request: the amount of a protein in the composite sets how a membrane population conducts, and a declared species can drive the rate at which it is made, so that a transient template changes a measurable response that may or may not outlive it (feature request FR-7). The user's answers of 18 November 2026 set the first loop's unit, admitted the loop through the one routing door, and ruled that a closed loop is not called qualified until a closed feedback case passes beside a control in which the feedback is cut (D217, D218). Its pieces landed on 19 and 20 November 2026: the unit producer, whose removal of units inside itself is a scoped exception to D177 that the user accepted (D232); the coupling operator's version 2, with a factor on another operator's rate and a population's abundance as a source; the producer's assembly rate as a target (F3); declared initial units per maturation pool; and the comparison code, the mappers and comparisons of the chain and of the loop, which has no test of its own. For the closed loop, under the user's delegation, the Na/K pump with Na-leak units at a declared synthetic time scale was chosen (D231), and its world scales the template's half-saturation and dose five-fold (D233). Its world, as its mapper declares it: one cell of the composite over the tissue model @3, with the Na/K pump on held fuel, membrane state's K-leak and Na-leak populations, species turnover, the coupling operator's version 2 and the unit producer. The judged run, from a frozen snapshot of main with the registered interface, ran both arms, closed and clamped: every compared row is within its band, the cut's applied factor is within its registered bound, the clearance row equals the registered 260 s, all 30 persistence rows pass, and the pump's rate read from the engine's own readouts matches its cumulative ledger. Its values are synthetic and labelled so.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-7's first closed loop, F4 against R-loop: judged, passed (20 November 2026).",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1543,47 +1543,47 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D218: D145's hold, narrowed again: physical production feedback through the one routing door",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D231: FR-7's first closed loop and FR-8 rung 1's three choices",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D233: FR-7's closed-loop world scales its template five-fold",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-7 F1: the unit producer `population_unit_turnover@1` (19 November 2026; development, not",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026).",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "fr7-f3-landed-2026-11-20",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "fr7-comparisons-landed-2026-11-20",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1767,7 +1767,7 @@
     "says": "A held bath whose composition changes on a schedule in the composite model, for a wash-in, a wash-out or a dose. Each dose, its work and its compensating charge are booked in the operator's own records. Its first two milestones landed on 14 and 15 November 2026, for feature request FR-10. A dose step is admitted only where a measured passing point covers it; every other step is refused. Its protocol, fr10-dose-schedule-v1, was judged on 17 November 2026 and passed all 31 judged criteria, against independent references for the bath's faces, its ions and its records. Numerically qualified, on CPU only, within its scope line: the operator as built at 407ba164, neutral formula units only, held baths only and steps only inside the measured region, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. Its step rule bounds the face's rate but not the membrane's.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Combined landing (14 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1782,7 +1782,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1792,7 +1792,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-10 judged: passed (17 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -1929,7 +1929,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's end game, paused for a planned machine restart",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -2120,12 +2120,12 @@
     "says": "Pattern formation by reaction and diffusion: the qualification of the shared-inventory reactions. Its driver and development runs have landed. Its protocol has 55 judged criteria. The protocol was registered and judged on 15 November 2026: the one judged run passed all 55 criteria, with the guards and every kept control, and was identical to its rehearsal. It was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "MG0c judged: the reactions operator `local_species_reactions@1` (D152 v1) is numerically",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D152 v1 milestone 3 landed",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -2134,12 +2134,12 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "MG0c (D152): the protocol after its rehearsal on main and the final check",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Combined landing (14 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -2149,7 +2149,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's end game, paused for a planned machine restart",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -2261,7 +2261,7 @@
     "says": "Does a mechanical cell sheet relax to known equilibria? Passed on its second protocol, 57 of 57.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "MG1 qualified and landed",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      }
@@ -2430,7 +2430,7 @@
     "says": "The registered protocol for secreted-species transport: checked against an exact finite-volume solution and a continuum closed form, with controls that must fail. Every item passed, in its stated scope. It was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Secreted-species transport (D150 v1) is numerically qualified",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -2439,7 +2439,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's end game, paused for a planned machine restart",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -2549,12 +2549,12 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "S5a is qualified",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's end game, paused for a planned machine restart",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -2564,7 +2564,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D141: Cell division, high priority",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -2574,7 +2574,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Cell division S0b: J1 prediction of record and verdict; J1 fails on the reference",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      }
@@ -2841,7 +2841,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's end game, paused for a planned machine restart",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      }
@@ -3642,12 +3642,12 @@
     "says": "The pump tissue with scheduled replacement of cells. Now a thin composition of operators. Its registered protocol was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Cell replacement qualified and landed",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's end game, paused for a planned machine restart",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -3943,17 +3943,17 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D168: G2-Q1's Q7 on the L4: a deterministic setting first, then a tolerance item if needed",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -4302,12 +4302,12 @@
     "says": "Finds a tissue's resting states and follows them as parameters change. Passed all 16 criteria of its protocol. That protocol was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Stationary-state analysis (E) qualified",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "D172's end game, paused for a planned machine restart",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -4410,7 +4410,7 @@
     "says": "A long-time mode that takes bursts of fine steps and then jumps ahead. It failed its qualification on the absolute error caps.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Projective (C) qualification qual-01: FAIL",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      }
@@ -4626,7 +4626,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "The run-view writer merged into main (16 November 2026, evening): run-view-d154",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -4695,12 +4695,12 @@
     "says": "Landed for development, not judged (18 November 2026). The four laws of the origin-of-life engine's first milestone (OL1), physical chemistry in an assembly: mass action for a step's encounter, in exact molecule counts (cells.stochastic_mass_action@1); catalysis as a factor on the state a step and its reverse share, so that a catalyst speeds or slows both alike and never moves an equilibrium (cells.transition_state_factor@1); and two terms of one free energy of the counts, ideal mixing, exact in the counts, and the membrane's regular mixing (cells.ideal_mixing@1, cells.regular_mixing@1). Each step comes as a forward and reverse pair, the reverse rate from the exact change of that free energy, so every pair keeps local detailed balance. Each law is declared on the family's own interfaces of seam F's template, with the works it cites, and the engine's declarations list all four. They follow the lead's rulings written into the design note. Against OL5's references, registered before any engine output, they passed 6 of 6 rows on 18 November 2026. Nothing is judged under a registered protocol, and nothing is compared with experiment. Implemented and guarded: on main with their tests, among them the laws' registration and the kernel's detailed balance, in tiers 1 and 2 of the engine's test tiers.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026).",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "On 18 November: OL1's origin-of-life laws (`cells.assembly_lineages@2`), verified 6 of 6",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -5004,17 +5004,17 @@
     "says": "Development, not judged. Membrane moves between a cell's plasma membrane and a receiving pool inside the cell, a compartment the cell owns, and back, with the charges following the membrane: version 1 of feature request FR-2, on main since 19 November 2026 (D217). The retrieved membrane keeps its charge, no fluid moves, the pool is one well-mixed compartment per cell, channel units taken in are silent and held in the operator's record until they return, and no fuel is drawn for the machinery, so the version claims no total energy of trafficking. The charge, heat and work of every move are booked, and the energy ledger closes. Its registered comparison against independent references written without its code ran twice on 19 November 2026: the first run passed 770 of its 782 rows; after a blind correction of the references' floor for one class of checks, the second passed all 782, which is weaker evidence after the failed first run. The comparison is on main and checks every row in every gate. The third external review's fix of the same day refuses two routes of one cell. Implemented and guarded: tests on main check its laws, its runs on batches and sheets, and every row of the comparison.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "On 19 November: FR-2 version 1",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-2 version 1 against its code-blind references (19 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "The third external review's five findings, fixed (19 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -5024,7 +5024,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -5108,12 +5108,12 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-8 rung 0: the fine engine's order through a switch (19 November 2026)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "FR-8's stage 0, the long-duration methods measured (development, not judged)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -5131,12 +5131,12 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D224: The user's answers on FR-2's floors, X2, FR-8's ladder and the test suite's cost",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -5158,17 +5158,17 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D235: FR-8 builds N2 then C; mitochondria on host P; gene regulation's option A",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026).",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      }
@@ -5207,7 +5207,7 @@
     "says": "Development runs, not judged: the record states none of this map's levels for them. A brief cue writes a depolarised disc, and written discs held for 70 minutes, also with water. On the full tissue of 825 nodes, on the L4 GPU, the 70-minute hold completed on 16 November 2026; its comparison with the predictions written before the run is development analysis, still to do. Its driver has no test of its own: the tests that import it check other things, the field solver's choice on its tissue, which modules the drivers import, and the threshold E07-v1's scorer takes from it.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Heredity pilot W1",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -5216,17 +5216,17 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Heredity pilot W1: the cue writes discs; fresh discs hold for 70 min (10–11 November; development, not judged)",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Its comparison with the predictions written before the run is development analysis, still to do",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      }
@@ -5271,7 +5271,7 @@
     "says": "A probe for a design note's acceptance, not a qualification: the record states none of this map's levels for it. Can the tissue model's channel laws carry an action potential along a chain of cells? An exploratory probe on the engine as it stands, run on 14 November 2026 as the evidence on which the excitable-tissue design note was accepted narrowly (D170). Its driver landed with the note and has no test of its own. As registered, at 0.05 F/m², it failed its first criterion: every perturbed segment blocked. A second probe at 0.01 F/m², post hoc but written before its runs, met all four criteria. An independent reference's junction voltages, computed blind, match the engine's to 0.02 mV.",
     "sources": [
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Track E (excitable tissue, D155): the design note accepted narrowly",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
@@ -5285,7 +5285,7 @@
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      },
      {
-      "path": "PROGRESS.md",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
       "where": "Landed: the note, its equations appendix and the probe driver",
       "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
      }

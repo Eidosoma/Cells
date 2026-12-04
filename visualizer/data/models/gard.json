@@ -131,11 +131,11 @@
    "text": "On 17 November 2026 the user decided that Cells builds its own first-principles engine, with GARD kept only for comparison (D197). GARD becomes one declared law set on general machinery: exact stochastic events, assemblies exchanging with a held phase, fission and lineage, a thermodynamic ledger and the run records. Cells' own engine takes its laws from physical chemistry: catalysis that is thermodynamically consistent, physical assemblies, and explicit sources of free energy. Its first choices were decided the same day (D199); nothing of it is built.",
    "record": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D199: The origin-of-life engine's first decisions, and relationship tracking"
     }
    ]

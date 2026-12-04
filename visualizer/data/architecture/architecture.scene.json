@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-03T21:05:41Z",
+  "generated_at": "2026-12-04T17:48:58Z",
   "revision": "0ee645318",
   "revision_date": "2026-12-03",
   "dirty": false,
@@ -5154,11 +5154,11 @@
        "text": "The project's record decides that the frog's early cleavage, from one cell to four, is the first subject of its cell-division work (D141, D144, the cell-division plan). That work's design note is on main, and so far the engine has carried an egg-scale cell through prescribed division against independently written references (the Engine view's Cell division S2–S5a). The record's first prediction for the egg itself, J1, its membrane potential at the onset of second cleavage, was made with an independent reference model and misses the measured value (12 November 2026); no engine run of it exists. No model of this egg is registered, so the word here is the lower one the record allows: planned. What is drawn is a generic cell's parts at the egg's size.",
        "record": [
         {
-         "path": "docs/DECISIONS.md",
+         "path": "docs/history/DECISIONS_D001_D400.md",
          "where": "D141: Cell division, high priority"
         },
         {
-         "path": "docs/DECISIONS.md",
+         "path": "docs/history/DECISIONS_D001_D400.md",
          "where": "D144: Qualify the simulator for many uses, not one experiment"
         },
         {
@@ -5170,7 +5170,7 @@
          "where": "Its status line: draft for review; nothing here is built or qualified"
         },
         {
-         "path": "PROGRESS.md",
+         "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
          "where": "Cell division S0b: J1 prediction of record and verdict; J1 fails on the reference (12 November; development)"
         }
        ]
@@ -6024,7 +6024,7 @@
     "text": "JCVI-syn3A is the project's minimal-cell track (decision D173, 14 November 2026), taken up from a note that proposes it as the first whole-cell validation organism for Cells: the decision adopted it as a track, run beside the current work. Nothing of it is in the engine yet: the project's record holds an evidence audit, capability probes of the engine as it stands, and a proposed first milestone, with no engine code written for it and nothing accepted. That milestone, on protein-free vesicles, tests membrane physics and not Syn3A.",
     "record": [
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D173: Syn3A becomes the minimal-cell track; no contact with authors"
      },
      {
@@ -6438,7 +6438,7 @@
       "text": "JCVI-syn3A is the project's minimal-cell track (decision D173, 14 November 2026), taken up from a note that proposes it as the first whole-cell validation organism for Cells: the decision adopted it as a track, run beside the current work. Nothing of it is in the engine yet: the project's record holds an evidence audit, capability probes of the engine as it stands, and a proposed first milestone, with no engine code written for it and nothing accepted. That milestone, on protein-free vesicles, tests membrane physics and not Syn3A.",
       "record": [
        {
-        "path": "docs/DECISIONS.md",
+        "path": "docs/history/DECISIONS_D001_D400.md",
         "where": "D173: Syn3A becomes the minimal-cell track; no contact with authors"
        },
        {
@@ -7726,7 +7726,7 @@
     "text": "The project's record adds it as a data-only organism, for a proposed track whose first stage is bacterial chemotaxis in a well-mixed cell; the track is on hold (decision D179, 15 November 2026). Nothing of it is in the engine: no organism definition, no model and no run.",
     "record": [
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D179: The FEP track's decisions: on hold, E. coli as data only"
      }
     ]
@@ -8257,7 +8257,7 @@
       "text": "The project's record adds it as a data-only organism, for a proposed track whose first stage is bacterial chemotaxis in a well-mixed cell; the track is on hold (decision D179, 15 November 2026). Nothing of it is in the engine: no organism definition, no model and no run.",
       "record": [
        {
-        "path": "docs/DECISIONS.md",
+        "path": "docs/history/DECISIONS_D001_D400.md",
         "where": "D179: The FEP track's decisions: on hold, E. coli as data only"
        }
       ]
@@ -9303,11 +9303,11 @@
      "text": "On 17 November 2026 the user decided that Cells builds its own first-principles engine, with GARD kept only for comparison (D197). GARD becomes one declared law set on general machinery: exact stochastic events, assemblies exchanging with a held phase, fission and lineage, a thermodynamic ledger and the run records. Cells' own engine takes its laws from physical chemistry: catalysis that is thermodynamically consistent, physical assemblies, and explicit sources of free energy. Its first choices were decided the same day (D199); nothing of it is built.",
      "record": [
       {
-       "path": "docs/DECISIONS.md",
+       "path": "docs/history/DECISIONS_D001_D400.md",
        "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only"
       },
       {
-       "path": "docs/DECISIONS.md",
+       "path": "docs/history/DECISIONS_D001_D400.md",
        "where": "D199: The origin-of-life engine's first decisions, and relationship tracking"
       }
      ]
@@ -21220,7 +21220,7 @@
      "path": "src/cells/operators/compartments.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     },
     {
@@ -21244,7 +21244,7 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
@@ -21256,11 +21256,11 @@
      "where": "3.4.3 Refusal 5 version 1.1: the charge anchor where charged routes are admitted"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 judged: passed (18 November 2026, 00:57–01:08 UTC)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     },
     {
@@ -21327,7 +21327,7 @@
      "path": "src/cells/operators/bridge_closure.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "S5a is qualified"
     }
    ],
@@ -21387,7 +21387,7 @@
      "path": "src/cells/operators/current_injection.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Current injection: first acceptance passed"
     }
    ],
@@ -21580,7 +21580,7 @@
      "path": "src/cells/operators/partition.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "S5a is qualified"
     }
    ],
@@ -21636,7 +21636,7 @@
      "where": "Osmotic water and volume qualified and landed"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "kcc-step-bound-landed-2026-11-20"
     }
    ],
@@ -21783,7 +21783,7 @@
      "path": "src/cells/operators/species_reactions.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG0c judged: the reactions operator `local_species_reactions@1` (D152 v1) is numerically"
     },
     {
@@ -21798,18 +21798,18 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Combined landing (14 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG0c (D152): the protocol after its rehearsal on main and the final check"
     },
     {
      "path": "tests/unit/test_species_reactions_view.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-15 S1: charged species in `local_species_reactions@1` (19 November 2026; in place under"
     }
    ],
@@ -21962,23 +21962,23 @@
      "path": "src/cells/operators/population_unit_turnover.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-7 F1: the unit producer `population_unit_turnover@1` (19 November 2026; development, not"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr7-pools-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr7-f3-landed-2026-11-20"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds"
     },
     {
@@ -22053,7 +22053,7 @@
      "path": "src/cells/operators/restricted_lumen.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Stage S3 judged"
     }
    ],
@@ -22121,7 +22121,7 @@
      "path": "src/cells/operators/restricted_lumen_v2.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "S5a is qualified"
     }
    ],
@@ -22173,7 +22173,7 @@
      "path": "src/cells/operators/bath_schedule.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Combined landing (14 November 2026)"
     },
     {
@@ -22185,7 +22185,7 @@
      "where": "FR-10"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     },
     {
@@ -22193,7 +22193,7 @@
      "where": "8. Milestone 2: the step refusal and the species cap (15 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-10 judged: passed (17 November 2026, 23:45–23:50 UTC)"
     },
     {
@@ -22261,7 +22261,7 @@
      "path": "src/cells/operators/cell_replacement.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Cell replacement qualified and landed"
     }
    ],
@@ -22393,7 +22393,7 @@
      "path": "src/cells/operators/membrane_insertion.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Stage S3 judged"
     }
    ],
@@ -22453,11 +22453,11 @@
      "path": "src/cells/operators/membrane_insertion_v2.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "S5a is qualified"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-next merged into main"
     },
     {
@@ -22533,15 +22533,15 @@
      "path": "src/cells/operators/membrane_trafficking.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "On 19 November: FR-2 version 1"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-2 version 1 against its code-blind references (19 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The third external review's five findings, fixed (19 November 2026)"
     },
     {
@@ -22549,7 +22549,7 @@
      "where": "FR-2"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1"
     },
     {
@@ -22639,7 +22639,7 @@
      "path": "src/cells/operators/species_exchange.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Secreted-species transport (D150 v1) is numerically qualified"
     },
     {
@@ -22655,7 +22655,7 @@
      "where": "This protocol is also exchange's first judged acceptance."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 judged: passed (18 November 2026, 00:57–01:08 UTC)"
     },
     {
@@ -22726,7 +22726,7 @@
      "path": "src/cells/operators/species_common.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Secreted-species transport (D150 v1) is numerically qualified"
     },
     {
@@ -22738,7 +22738,7 @@
      "where": "FR-9"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The architecture block's first items landed (14 November 2026)"
     },
     {
@@ -22827,7 +22827,7 @@
      "path": "src/cells/operators/site_occupancy.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     },
     {
@@ -22843,7 +22843,7 @@
      "where": "15.3 List (c): consumer qualifications, in their own approved milestones"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-3 judged: passed (18 November 2026, 03:20–03:32 UTC)"
     },
     {
@@ -22946,11 +22946,11 @@
      "path": "src/cells/operators/species_regulated_availability.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator `species_regulated_availability@1` is numerically qualified (judged,"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator `species_regulated_availability@1` (D155/D156): milestone 1 landed"
     },
     {
@@ -22958,7 +22958,7 @@
      "where": "7. Milestone 1 as built (14 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Combined landing (14 November 2026)"
     },
     {
@@ -22966,7 +22966,7 @@
      "where": "8. Milestone 2 as built (14 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator's milestone 3, and Track E's independent references, landed"
     },
     {
@@ -22974,7 +22974,7 @@
      "where": "9. Milestone 3: A4 and A5 against the independent references (14 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator's qualification protocol (milestone 4, PROPOSED) and the composition"
     },
     {
@@ -22982,11 +22982,11 @@
      "where": "10. Milestone 4: the qualification protocol, PROPOSED (14 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator's matched-arm export ran (15 November 2026, D177)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
@@ -22994,7 +22994,7 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-6's A5″ judged: passed (18 November 2026, 03:39–03:47 UTC)"
     },
     {
@@ -23002,7 +23002,7 @@
      "where": "A5″ qualified, 18 November 2026 (FR-6 items 1 and 3)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "B1′, the operator rate route, on `species_regulated_availability@2` (19 November 2026; FR-7's"
     }
    ],
@@ -23058,15 +23058,15 @@
      "path": "src/cells/operators/species_regulated_availability.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "B1′, the operator rate route, on `species_regulated_availability@2` (19 November 2026; FR-7's"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "R2, the view into `control_factors` for a factor operator's current reads"
     },
     {
@@ -23077,7 +23077,7 @@
      "path": "docs/INVENTORY_COUPLING_DESIGN.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D218: D145's hold, narrowed again: physical production feedback through the one routing door"
     },
     {
@@ -23155,7 +23155,7 @@
      "where": "FR-25 — A reusable one-gene expression unit"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D282: FR-25's final verdict"
     },
     {
@@ -23166,7 +23166,7 @@
      "path": "docs/TEMPLATED_POLYMERISATION_LAWS.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D296: FR-42's label state lives in the label owner"
     }
    ],
@@ -23207,11 +23207,11 @@
      "where": "4. The GPU-native angle"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
     },
     {
@@ -23344,11 +23344,11 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "X2, the opt-in step-doubled energy check `step_doubled_energy@1` (19 November 2026; FR-18's"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D224: The user's answers on FR-2's floors, X2, FR-8's ladder and the test suite's cost"
     },
     {
@@ -23414,7 +23414,7 @@
      "where": "System shape"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's R2–R4 merged into main (17 November 2026), with the moves' tools"
     },
     {
@@ -23422,7 +23422,7 @@
      "where": "18. R1–R4 landed; the deviations accepted"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's move 2 landed on main (18 November 2026)."
     }
    ],
@@ -23511,7 +23511,7 @@
    ],
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D180: External modules are a first-class architectural requirement; Cells stays MIT"
     },
     {
@@ -23522,7 +23522,7 @@
      "where": "External modules (proposed)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D185: The module system's five decisions, and contributions by pull request"
     },
     {
@@ -23541,11 +23541,11 @@
      "where": "Ambition"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D195: The core-seams pass approved at its scope, within seven agents; `cells.modules` provisional; no checkpoint crosses move 2"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam F of the core-seams pass merged into main (17 November 2026, afternoon)"
     },
     {
@@ -23557,7 +23557,7 @@
      "where": "Amended at landing (17 November 2026, the lead)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D214: An external adviser's architecture follow-up: two fixes now, the rest to the core backlog"
     },
     {
@@ -23610,7 +23610,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam F of the core-seams pass merged into main (17 November 2026, afternoon)"
     },
     {
@@ -23618,7 +23618,7 @@
      "where": "FR-12"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D185: The module system's five decisions, and contributions by pull request"
     },
     {
@@ -23629,15 +23629,15 @@
      "path": "tests/unit/test_declarations.py"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D203: A library of human-readable pages for laws, kinds, operators and models (approved tooling)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Combined landing (17 November 2026, evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The library (D203): the format page, the page tool, the drift test, the template, the glossary and three pilot pages"
     },
     {
@@ -23671,11 +23671,11 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The library (D203): the format page, the page tool, the drift test, the template, the glossary and three pilot pages"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D203: A library of human-readable pages for laws, kinds, operators and models (approved tooling)"
     },
     {
@@ -23712,7 +23712,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam F's registry fixes: the static model table and family operators"
     },
     {
@@ -23763,7 +23763,7 @@
    ],
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D188: The engine's source tree takes the modular layout by two scripted moves; older families go to src/cells/legacy/"
     },
     {
@@ -23775,31 +23775,31 @@
      "where": "Order"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-next merged into main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The run-view writer merged into main (16 November 2026, evening): run-view-d154"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "windows-next-clean merged into main (16 November 2026, evening)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D189: The four undecided families stay active, and the firm retire list is approved"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The test audit (D187) merged into main (16 November 2026, late evening)"
     },
     {
@@ -23815,15 +23815,15 @@
      "where": "11. Identifiers, the registries' new homes, and what keys on a path"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D189's test retire merged into main (17 November 2026, early)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The BLAS pin (D190) merged into main (17 November 2026, just after midnight UTC)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Step 0 done, 17 November"
     },
     {
@@ -23831,15 +23831,15 @@
      "where": "18. R1–R4 landed; the deviations accepted"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's R1 merged into main (17 November 2026): the legacy registration entry point"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's R2–R4 merged into main (17 November 2026), with the moves' tools"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's move 1 landed on main (17 November 2026)"
     },
     {
@@ -23847,11 +23847,11 @@
      "where": "19. Move 1 landed (17 November 2026)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D195: The core-seams pass approved at its scope, within seven agents; `cells.modules` provisional; no checkpoint crosses move 2"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D198: `processes/` is dissolved: its pinning legacy laws retire, and what the engine uses moves"
     },
     {
@@ -23859,46 +23859,46 @@
      "where": "20. `processes/` dissolved, option (R) (17 November 2026, D198)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D196: Older code is a reference until the modular engine has learned from it, then it is dropped"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D206: The laws in D198's retire batch are transformed into the new engine, even unused"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D211: Tested legacy laws are ported to the active engine, below GARD and the replication"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D198's retire batch on main (17 November 2026, evening)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Landed (17 November, evening)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D213: The tissue search reruns now; the core pass restarts through retire, then move 2"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Move 2's prerequisites on main (18 November 2026, early)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Amended 18 November (the lead; confirmed by the user the same day"
     },
     {
      "path": "src/cells/records/source_layout.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's move 2 landed on main (18 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's move 2 landed on 18 November (merge d5d56d1b"
     },
     {
@@ -24006,7 +24006,7 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Phase start and failure records landed (item 3 of the"
     }
    ],
@@ -24039,7 +24039,7 @@
      "where": "5. Four overlapping execution paths"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "windows-next-clean merged into main (16 November 2026, evening)"
     }
    ],
@@ -24130,7 +24130,7 @@
      "where": "5. Four overlapping execution paths"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "windows-next-clean merged into main (16 November 2026, evening)"
     },
     {
@@ -24138,7 +24138,7 @@
      "where": "5. Ask 2: the packed planner's seams"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D214's two core boundary fixes on main (18 November 2026, early)"
     },
     {
@@ -24216,11 +24216,11 @@
      "path": "docs/RUN_VIEW_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-next merged into main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The run-view writer merged into main (16 November 2026, evening): run-view-d154"
     },
     {
@@ -24231,11 +24231,11 @@
      "where": "9. Seam G: the run view's three format items"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-fixes carried across move 2 and landed (18 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's next landings (18 November late evening to 19 November 2026)"
     },
     {
@@ -24325,11 +24325,11 @@
    ],
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D200: Relationships are tracked in general, so that graphs come easily from the raw data"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D202: Relationship tracking: GARD first, then everywhere, as one general engine feature"
     },
     {
@@ -24340,11 +24340,11 @@
      "where": "Relationship tracking (D200)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Combined landing (17 November 2026, evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "cells.relations@1 (D200, D202): the general relationship tables, with a second consumer"
     },
     {
@@ -24358,7 +24358,7 @@
      "path": "tests/unit/test_relations.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 2, on main (17 November 2026, evening)"
     }
    ],
@@ -24395,11 +24395,11 @@
      "where": "FR-11"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D183: The human cardiac law set is brought forward"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D184: The human cardiac law set's choices, and the whole-cell comparison approved for O'Hara–Rudy 2011"
     },
     {
@@ -24457,7 +24457,7 @@
      "where": "9. The lead's rulings (16 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The run-view writer merged into main (16 November 2026, evening): run-view-d154"
     },
     {
@@ -24510,7 +24510,7 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "windows-next-clean merged into main (16 November 2026, evening)"
     },
     {
@@ -24585,7 +24585,7 @@
      "where": "The packed GPU planner"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Packed GPU execution, a design point (proposed)"
     },
     {
@@ -24593,7 +24593,7 @@
      "where": "The D172 restructure"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "windows-next-clean merged into main (16 November 2026, evening)"
     },
     {
@@ -24679,15 +24679,15 @@
      "where": "Randomness, replay, and checkpoints"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Move 2's prerequisites on main (18 November 2026, early)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Amended 18 November (the lead; confirmed by the user the same day"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's move 2 landed on main (18 November 2026)."
     }
    ],
@@ -24728,7 +24728,7 @@
      "where": "Checkpoint continuity, first landing (D153)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Checkpoint continuity's GPU extension of case 1 landed (D153"
     },
     {
@@ -24736,15 +24736,15 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Move 2's prerequisites on main (18 November 2026, early)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Amended 18 November (the lead; confirmed by the user the same day"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's move 2 landed on main (18 November 2026)."
     }
    ],
@@ -24934,7 +24934,7 @@
    ],
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D190: BLAS is pinned to one thread, in a lean form"
     },
     {
@@ -24942,18 +24942,18 @@
      "where": "Allocation-independent linear algebra (D190, built 16 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The BLAS pin (D190) merged into main (17 November 2026, just after midnight UTC)"
     },
     {
      "path": "tests/unit/test_blas_threads.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Move 2's prerequisites on main (18 November 2026, early)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's move 2 landed on main (18 November 2026)."
     }
    ],
@@ -25076,7 +25076,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Projective (C) qualification qual-01: FAIL"
     }
    ],
@@ -25108,11 +25108,11 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Stationary-state analysis (E) qualified"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
@@ -25148,7 +25148,7 @@
      "where": "Status: proposed, 18 November 2026, for the lead and the user (D216)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1"
     },
     {
@@ -25156,19 +25156,19 @@
      "where": "11. The user's answers (18 November 2026; D217)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D224: The user's answers on FR-2's floors, X2, FR-8's ladder and the test suite's cost"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-8 rung 0: the fine engine's order through a switch (19 November 2026)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D235: FR-8 builds N2 then C; mitochondria on host P; gene regulation's option A"
     },
     {
@@ -25219,7 +25219,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG1 qualified and landed"
     }
    ],
@@ -25311,7 +25311,7 @@
      "where": "Models and execution"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Parity P4b, the heredity carrier channels"
     },
     {
@@ -25319,7 +25319,7 @@
      "where": "Ruled: one source for the numbers, rather than one copy of the formula."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Cl⁻ in @3's channel populations: the always-open chloride leak"
     }
    ],
@@ -25358,11 +25358,11 @@
      "path": "docs/KINETIC_PUMP_PROCESS.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D188's R2–R4 merged into main (17 November 2026), with the moves' tools"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's first landings (18 November 2026, evening)"
     }
    ],
@@ -25607,7 +25607,7 @@
      "path": "docs/MITOCHONDRIA_LAWS_APPENDIX.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Mitochondria laws, head 2 landed"
     },
     {
@@ -25618,7 +25618,7 @@
      "where": "MT-1b's world declaration"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D290: MT-1b keeps 180 mV"
     }
    ],
@@ -25657,7 +25657,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG1 qualified and landed"
     },
     {
@@ -25720,19 +25720,19 @@
      "path": "docs/INVENTORY_COUPLING_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator `species_regulated_availability@1` is numerically qualified (judged,"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator `species_regulated_availability@1` (D155/D156): milestone 1 landed"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Combined landing (14 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The inventory-coupling design (D155 item 1, scoped by D156) is accepted"
     },
     {
@@ -25752,7 +25752,7 @@
      "where": "qualified for gate-free channel populations"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-6's A5″ judged: passed (18 November 2026, 03:39–03:47 UTC)"
     },
     {
@@ -25764,15 +25764,15 @@
      "where": "Status: proposed, 18 November 2026, for the lead and the user (D216)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Amended 18 November (the lead). FR-7's design note found that B1 as written covers"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D218: D145's hold, narrowed again: physical production feedback through the one routing door"
     },
     {
@@ -25784,11 +25784,11 @@
      "where": "FR-7"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-7's first closed loop, F4 against R-loop: judged, passed (20 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "B1′, the operator rate route, on `species_regulated_availability@2` (19 November 2026; FR-7's"
     }
    ],
@@ -25815,7 +25815,7 @@
      "where": "D155, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Track E (excitable tissue, D155): the design note accepted narrowly"
     },
     {
@@ -25823,7 +25823,7 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Track E, M1's development work landed (15 November 2026)"
     },
     {
@@ -25831,11 +25831,11 @@
      "where": "13.1 Track E's channel laws, and D167's move"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D183: The human cardiac law set is brought forward"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D184: The human cardiac law set's choices, and the whole-cell comparison approved for O'Hara–Rudy 2011"
     }
    ],
@@ -25851,11 +25851,11 @@
    "plain": "The laws of a human heart muscle cell from the ventricle, so that the engine can run a paced human cell. The user brought them forward on 16 November 2026 (D183), as a lane of their own on the rebuilt tissue model. Their design note, on main since the same day and still proposed, sets out eight new channel laws, two new transporter cycles (the sodium–calcium exchanger and the sodium–potassium pump), a calcium release law, a rapid calcium buffer and a calcium-dependent enzyme, CaMKII, with calcium handling moved into the tissue model in pools that share the cell's potential. Each law is named by its mechanism, not by a protein. The choices were made the same day (D184): the equations and parameters of O'Hara and Rudy's 2011 model of the endocardial cell; that cell type first, and others later as sets of parameters; Hodgkin–Huxley gates for the sodium current; and 310 K. Each law would be checked under voltage clamp against an independent reference. The user approved a whole-cell comparison over one beat for that model only: against an independent reference written from the paper, judged, and against the published model, run unmodified and outside the engine, keeping only its saved outputs, reported and not judged. No engine code is written yet. They are built in step 3 of the order the user set on 16 November 2026 (D194), after D188's moves and one pass over the core's shared seams, in parallel with operator composition and finite fuel. The human living-cell loop waits for these laws.",
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D183: The human cardiac law set is brought forward"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D184: The human cardiac law set's choices, and the whole-cell comparison approved for O'Hara–Rudy 2011"
     },
     {
@@ -25871,7 +25871,7 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
     }
    ],
@@ -25913,7 +25913,7 @@
      "where": "Current development priorities, item 9"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "On 19 November: FR-2 version 1"
     }
    ],
@@ -26033,7 +26033,7 @@
      "where": "4. Per-law dispatch: results and cost (probe P2)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D174: The external architecture review adopted into D172; the architecture document first"
     },
     {
@@ -26049,11 +26049,11 @@
      "where": "(b) The law declarations"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam F of the core-seams pass merged into main (17 November 2026, afternoon)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's first landings (18 November 2026, evening)"
     },
     {
@@ -26086,15 +26086,15 @@
      "path": "tests/unit/test_inner_laws.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's morning landings (19 November 2026"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Cl⁻ in @3's channel populations: the always-open chloride leak"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D228: Gaps found by real use cases are prioritised as general engine features"
     },
     {
@@ -26142,7 +26142,7 @@
      "where": "(k) The kind interface: one module per kind"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D180: External modules are a first-class architectural requirement; Cells stays MIT"
     },
     {
@@ -26156,26 +26156,26 @@
      "path": "tests/unit/test_kind_rules.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-next merged into main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D214's two core boundary fixes on main (18 November 2026, early)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D214: An external adviser's architecture follow-up: two fixes now, the rest to the core backlog"
     },
     {
      "path": "tests/unit/test_kind_foreign_writes.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-fixes carried across move 2 and landed (18 November 2026)"
     },
     {
@@ -26189,7 +26189,7 @@
      "path": "tests/unit/test_kind_material_term.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's morning landings (19 November 2026"
     },
     {
@@ -26206,11 +26206,11 @@
      "path": "tests/unit/test_kind_lifecycle_roles.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The kind contract's array-axes check and `Kind.dispatch_masks` (19 November 2026; D228 item"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The presence gate hosts channel and face slots (19 November 2026; the operators owner's"
     }
    ],
@@ -26241,7 +26241,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam F of the core-seams pass merged into main (17 November 2026, afternoon)"
     },
     {
@@ -26257,7 +26257,7 @@
      "where": "15. Seam F's foundation landed: the advisor's follow-ups (17 November 2026)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D195: The core-seams pass approved at its scope, within seven agents; `cells.modules` provisional; no checkpoint crosses move 2"
     },
     {
@@ -26272,7 +26272,7 @@
      "where": "FR-14 — Declared extension of laws, operators and models"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D205: Declared extension goes on the backlog (FR-14)"
     },
     {
@@ -26287,7 +26287,7 @@
      "path": "tests/unit/test_law_modules.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's next landings (18 November late evening to 19 November 2026)"
     },
     {
@@ -26339,22 +26339,22 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 1, merged into main (17 November 2026, afternoon)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D192: GARD: the design choices, and the comparison approved"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only"
     },
     {
      "path": "tests/unit/test_assembly_lineages_balance.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 2, on main (17 November 2026, evening)"
     }
    ],
@@ -26405,11 +26405,11 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "On 18 November: OL1's origin-of-life laws (`cells.assembly_lineages@2`), verified 6 of 6"
     },
     {
@@ -26543,15 +26543,15 @@
      "where": "FR-4"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's morning landings (19 November 2026"
     },
     {
@@ -26578,35 +26578,35 @@
      "path": "tests/unit/test_rapid_binding_world.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The electrogenic Na⁺-coupled anion symporter, version 1: `cells.na_anion_symport_factored@1`"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "symporter-v2-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "kinds-schedules-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "kinds-k124-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The transporter's standard free energies as `FreeEnergyEntry` (19 November 2026; seam E,"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "monomial-kernel-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "x2-floor-fix-landed-2026-11-20"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D228: Gaps found by real use cases are prioritised as general engine features"
     },
     {
@@ -26671,7 +26671,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
@@ -26689,7 +26689,7 @@
      "path": "tests/unit/test_fr5_source_kinds_engine.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     }
    ],
@@ -26736,11 +26736,11 @@
      "where": "10.6 The species cap: one sum order, and the cost of more species (A7)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D182: A7's summation order"
     },
     {
@@ -26762,15 +26762,15 @@
      "path": "tests/unit/test_species_potentials.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam E's checks and F's cleanup (19 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "binding-mito-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "binding-sets-followup-landed-2026-11-20"
     },
     {
@@ -26797,7 +26797,7 @@
      "where": "Material identity and fuel"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
@@ -26805,11 +26805,11 @@
      "where": "10. Material identity and fuel"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-5's and the finite-fuel case's independent references landed"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The results baseline tool, the protocol scan and the matched-arm export driver landed"
     },
     {
@@ -26824,11 +26824,11 @@
      "path": "src/cells/kinds/transporter.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-next merged into main"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
     },
     {
@@ -26901,7 +26901,7 @@
      "where": "5.3 The passive contract, in ARCHITECTURE.md's corrected wording"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and the passive law's independent references landed (15 November 2026)"
     },
     {
@@ -26931,15 +26931,15 @@
      "where": "FR-19 — The passive routes' heat-share sign test at rounding level"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-19 fixed on main (17 November 2026, evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-19's band follow-up on main (18 November 2026, early)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     },
     {
@@ -26947,7 +26947,7 @@
      "where": "closed on branch `passive-share-band` and landed by merge a7122a43 on 18 November"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The inward-rectifier route law `inward_rectifier_linear_driving_force@1` (19 November 2026;"
     },
     {
@@ -26955,7 +26955,7 @@
      "where": "fr15-p2-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "kir-ratio-landed-2026-11-20"
     },
     {
@@ -26963,7 +26963,7 @@
      "where": "F2's direction (the lead's rulings of 19 November 2026): S1 + P2."
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D228: Gaps found by real use cases are prioritised as general engine features"
     },
     {
@@ -27153,35 +27153,35 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D187: Testing as little as possible but enough for the science; old regression tests not kept indefinitely"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-fixes merged into main (16 November 2026, late evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's first landings (18 November 2026, evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's morning landings (19 November 2026"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Cl⁻ in @3's channel populations: the always-open chloride leak"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The third external review's five findings, fixed (19 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026)."
     }
    ],
@@ -27270,11 +27270,11 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Cell replacement qualified and landed"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
@@ -27333,7 +27333,7 @@
      "where": "The composite's L4 agreement"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag"
     },
     {
@@ -27345,19 +27345,19 @@
      "where": "FR-18 — The composite's energy check at moderate step sizes"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's morning landings (19 November 2026"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D224: The user's answers on FR-2's floors, X2, FR-8's ladder and the test suite's cost"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "X2, the opt-in step-doubled energy check `step_doubled_energy@1` (19 November 2026; FR-18's"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026)."
     }
    ],
@@ -27377,11 +27377,11 @@
    "plain": "The tissue model at the centre of the engine, rebuilt in place as one modular model: its channel laws, its junction law and its pumps are declared pieces, new kinds of piece join through a kind interface, and a world compiles only the pieces it declares. No second inner model is kept beside it, and it keeps its name, resolved_pump_tissue@3 (the user's decision, D172; D176). It landed on main on 16 November 2026 in one merge, together with the operators adapted to it, the merge of several operators' changes to one field (door S), a registry of species and one fixed order for sums over species (D182). It was accepted by results, not by identical programs. All 113 saved worlds gave the same results: bit for bit before the order of sums changed, and within its declared tolerance after it, with every physical quantity still bit for bit. The compiled programs kept the same constants and bindings in all eight sets compared. Tiers 1 and 2 of the tests showed no changed outcome, every registered small protocol run again passed, and a block of GPU runs on the L4 passed with none failing. The user held E07-v1's own re-run; its worlds are covered by the results comparison instead (D181). Landing grants no qualification: the new pieces are implemented and guarded, and nothing new is judged by it. The parts it delivers each say what landed and what is only reserved for a later user. On 18 November 2026 the core pass's first landing on the tissue model added its host table: every patch and junction is one row, with its kind and its two end nodes, read from the layout; it is the prerequisite of seam A.",
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D172: One inner model, made modular in place"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
@@ -27397,15 +27397,15 @@
      "where": "The D172 restructure"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D182: A7's summation order"
     },
     {
@@ -27425,7 +27425,7 @@
      "where": "2. Scope: hosts, and what the pass leaves out"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's first landings (18 November 2026, evening)"
     },
     {
@@ -27444,7 +27444,7 @@
    "plain": "One pass over the seams the engine's pieces share, the second step of the order set on 16 November 2026 (D194): membrane cycles, populations, binding, heat booking, finite fuel's core part, laws as modules, and the run view's format items, each piece joining by the same five declarations. The user approved it at its scope on 17 November 2026, within seven agents, with no checkpoint crossing the second source move (D195). Its design note is still marked proposed. Seam F's foundation, the law template and registry with the declarations manifest, landed the same day; the rest of the pass was to follow the second source move, which landed on 18 November 2026. Its step 0, the screens and probes that come before the seams' code, completed on 17 November 2026. That evening the user set the chain (D213): D198's retire batch lands, which it did the same evening, then the second source move, then the pass resumes at its steps 1 to 3 with about four owners within the cap of seven, with the Kv1 port pilot of D211 folded into seam F's second step. An external adviser's architecture follow-up, forwarded by the user, sent two boundary fixes ahead, which landed on 18 November 2026, and its other items to the core backlog, mapped to the seams and the plan's records: the shared physical interfaces through their consumers, the module system's first stage with one installed external module, at low priority, a minimal static contract for levels of detail, general composition through D191's rule, the packed GPU qualification on the merged core, and precise reporting (D214). A step B1′ joined the pass's table on 18 November 2026: the coupling operator's rate route, for FR-6 and FR-7, to go ahead only if the user's answer on the hold of D145 admitted a loop from species to control to production (D216, amended); the user's answer that evening admitted it, through the one routing door, each loop verified whole with a control in which the feedback is cut, and B1′ stays the operators owner's, after B1 (D218). The pass started the same day, with the lead's rulings at launch: the owner table checked again on the moved tree, the files of the builder of OL2 and OL3 added to it, the owners seated within the seven, and gates added before the first landing under the operators, the kinds or the tissue model @3: quick worlds of the feature-request lane's judged acceptances, compared bit for bit at every core landing, and tier 3 once on the final tree, with G3 and G4. Its first landings followed on the evening of 18 November 2026, each checked again at its merge with main: the core fixes, carried across the second source move with one semantic fix; the code-blind references for seams A and C, registered before either seam's first output; the tissue model's host table, every patch and junction a row with its kind and its two end nodes, the prerequisite of seam A; crossrev's set of the judged acceptances' quick worlds, and a second set of the gap-junction work's, which every core landing must regenerate bit for bit; and seam F's laws as modules, with the step terms the operators' admission reads, the hand-offs to the tissue model's owner and seam D's switch. At the landings whose gates the record states, the core fixes, the references, the host table, the second crossrev set and seam F's laws, tiers 1 and 2 showed no changed outcome, G1 passed on all 113 saved worlds, and crossrev's sets were identical. Composition's first milestone, the rules by which an operator reads another's current state, landed the same evening. Three amendments of seam C's references were registered before any output of its general binding. The same evening the user put the core and the feature requests first (D222): the core pass's owners, its verification owner and the references for seams A and C take seats and processors first, and the gate tooling counts as core, decided to move into the repository with tests (D220), which it did on 19 November 2026. Gates use both lanes of processors and are sized to what a landing changes (D223). Its next landings followed from the late evening of 18 November 2026, each merge's message recording its gates: refusal 4 version 1.3, which admits a compartment's kinds move by move; the first slices of B1, the operators' energy roles and seam E's hook for standard free energies; the tissue model's guard landing with the run view's format items; and seam F's hand-offs to the registry. By the morning of 19 November 2026 seam A, the general cycle kind, with its comparison against the code-blind references, seam C's second stage, the general rapid binding closure in whole worlds, and seam D, the heat bookings, had landed, with the presence gate that admits a kind beside a closer, the predictor for stage reads under a closure, B1's last slice, the lifecycle driven by roles at division and retirement, and the five Kv1 laws as the tissue model's own. The same day the user gave priority to the gaps that real use cases find, as general features scheduled into the pass as its current heads land (D228); the first, a chloride leak among the tissue model's channel laws, landed that day. Implemented and guarded, not judged: what the record says has landed is on main with its tests, named in the sources. That is seam F, seams A and D, seam C to its second stage, the run view's format items, B1 to its last slice, and of seam E the two adopted fixes, the hook for standard free energies and the kinds' own ledgers. B1′, the coupling operator's rate route, landed on 19 November 2026 on the coupling operator's version 2, and of seam E the species registry's check of every declared free-energy entry. On 19 November 2026 the user chose option 2 of the core-laws roadmap (D234): the energy groundwork and mitochondria go to the kinds and binding owners and a new mitochondria lane, while the operators, F and @3 owners keep D222's order for the feature requests and the Xenopus lane. The kinds and binding owners' first landings under it followed on 20 November 2026, on the cycle kind's and the binding closure's own parts. The design note's own status line still reads proposed.",
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D195: The core-seams pass approved at its scope, within seven agents; `cells.modules` provisional; no checkpoint crosses move 2"
     },
     {
@@ -27456,7 +27456,7 @@
      "where": "D195 (17 November)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam F of the core-seams pass merged into main (17 November 2026, afternoon)"
     },
     {
@@ -27464,11 +27464,11 @@
      "where": "17. Step 0 complete: P1, and a gap for seam C (17 November 2026)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D213: The tissue search reruns now; the core pass restarts through retire, then move 2"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D214: An external adviser's architecture follow-up: two fixes now, the rest to the core backlog"
     },
     {
@@ -27480,7 +27480,7 @@
      "where": "B1′, after B1 (D216, amended 18 November)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Amended 18 November (the lead). FR-7's design note found that B1 as written covers"
     },
     {
@@ -27488,11 +27488,11 @@
      "where": "18. The pass starts: the lead's rulings at launch (18 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's first landings (18 November 2026, evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-fixes carried across move 2 and landed (18 November 2026)"
     },
     {
@@ -27508,31 +27508,31 @@
      "where": "M1 lands as core-pass-operators-b1 at 42ca1c94"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D218: D145's hold, narrowed again: physical production feedback through the one routing door"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D220: Seats, the gate tooling and the self-replicator replication"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D222: Core and FRs first"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D223: Gates use both lanes, and are sized to what a landing changes"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's next landings (18 November late evening to 19 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's morning landings (19 November 2026"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D228: Gaps found by real use cases are prioritised as general engine features"
     },
     {
@@ -27557,15 +27557,15 @@
      "path": "tests/unit/test_kind_ledgers.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "B1′, the operator rate route, on `species_regulated_availability@2` (19 November 2026; FR-7's"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam E's checks and F's cleanup (19 November 2026)."
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D234: Option 2 of the core-laws roadmap, and gene regulation's design begins"
     },
     {
@@ -27623,15 +27623,15 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D187: Testing as little as possible but enough for the science; old regression tests not kept indefinitely"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-fixes merged into main (16 November 2026, late evening)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "The 102 families' registrations become legacy, but the shared modules that the four kept families build on stay in the core"
     }
    ],
@@ -27673,7 +27673,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG1 qualified and landed"
     }
    ],
@@ -27742,7 +27742,7 @@
    "plain": "Development runs, not judged (D192, D197). A model family for the origin of life after the GARD model, kept only for comparison (D197): assemblies that hold counts of many kinds of molecule, exchange them with a held reservoir, catalyse one another's joining and leaving through a fixed matrix, grow, split at random, and leave lineages. The design was decided on 16 November 2026 (D192). Events are simulated exactly, one molecule at a time. Assemblies are abstract at first. The catalysis matrix is per-world data with about 100 kinds of molecule. Catalysis comes in two forms: the single-event form of a preprint's reconstruction of GARD, for the comparison, and a pair-consistent form, in which every transfer and its reverse see the same catalysts, as the engine's law. An independent check found that in a closed world of two kinds of molecule the preprint's single-event form generically fails a test of reversibility (a catalysis matrix of rank one is the exception), and that the pair-consistent form is exactly reversible. The original authors' own event rates are not established either way, and the preprint's driven runs are not affected (D192). The first experiment measures the difference between the two forms. The first comparison is with that preprint's reconstruction, three ways, approved by the user: an independent reference, that work's own test code run unchanged outside the engine, and a comparison of distributions on 40 fresh matrices at tolerances set in advance. It is a stochastic family, registered as modules, CPU only. Its first part, the general family with this law set, and its independent references merged on 17 November 2026, each a part of its own on this map, and its second part, the family's laws and operators registered, followed that evening. The comparison is still to come. On 17 November 2026 GARD's work was given the highest priority, shared with the gap-junction work, and the two are to be shown in this viewer's Experiments at the next demo (D207, amended). Implemented and guarded: GARD's law set and the family it runs on are on main with their tests, among them the kernel's check of detailed balance, which admits only the pair-consistent form as passive, and the registration of its laws and operators; the gates of both landings held, and nothing of it is qualified.",
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D192: GARD: the design choices, and the comparison approved"
     },
     {
@@ -27750,11 +27750,11 @@
      "where": "Summary"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only"
     },
     {
@@ -27762,27 +27762,27 @@
      "where": "Also started on 17 November, at the user's request"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 1, merged into main (17 November 2026, afternoon)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G2, the independent component references, merged into main (17 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 2, on main (17 November 2026, evening)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "GARD's work (D192, D197) shares the highest priority with the replication"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "The viewer's Experiments view shows GARD and the gap-junction replication in the next demo"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Standing (D192, D197): these are development runs, not judged."
     },
     {
@@ -27848,26 +27848,26 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 1, merged into main (17 November 2026, afternoon)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D192: GARD: the design choices, and the comparison approved"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only"
     },
     {
      "path": "tests/unit/test_assembly_lineages_kernel.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 2, on main (17 November 2026, evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026)."
     }
    ],
@@ -28007,15 +28007,15 @@
      "where": "3.4 Open-pore episode (`cells.assembly_mechanics.pore_episode@1`, FR-39 Landing 2)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "On 18 November: OL1's origin-of-life laws (`cells.assembly_lineages@2`), verified 6 of 6"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D215: The core may change while the first experiments run; gates do not"
     },
     {
@@ -28054,11 +28054,11 @@
    "plain": "Cells' own engine for the origin of life, with laws from physical chemistry: catalysis that keeps detailed balance, physical assemblies and explicit sources of free energy, on the general machinery built for GARD (D197). Its first choices were decided on 17 November 2026 (D199): amphiphile assemblies first, then oligomers, then templating; selection through a finite shared pool and serial transfer; one free-energy function for every law; and two experimental anchors to be judged. The whole programme, milestones OL0 to OL9, is built in order. On the evening of 17 November 2026 the user started it (D212): its laws (OL1) and its independent references (OL5) started then, under D199, aimed at the user's first target, a simulation from first principles of lipid assemblies with lipids and chemicals going in and out, and fission: the protocell, in this viewer's words. OL1 first checked, in its design, how its laws fit the assembly family's kernel, frozen that day, without changing any of that family's worlds; OL5 wrote its reference designs in files before any engine output existed. The lead's rulings for OL1, and for the exchange, the lumen, lysis, the floor and division of OL2 and OL3, are written into the design note. It was decided the same evening that the core may change while these first experiments run, and that gates do not (D215): OL1 keeps a package of its own for now, and at OL3 one shared run loop behind the first version's invariance gate is the default. The GARD limit is exact only under the declared measure of GARD's first build (D215, amending D199). OL1 landed on 18 November 2026, for development and not judged: the assembly family's second major, cells.assembly_lineages@2, with four laws, verified 6 of 6 against OL5's references; the laws, the family and the references are each a part of their own on this map. The same day the lead ruled on the design check of OL2 and OL3, the physical assemblies and their division, and on OL5's questions for their references; those references were registered before any of their engine output, and their code comes after the second source move, which landed that day. On the evening of 18 November 2026 the user put the core and the feature requests first (D222): OL2 still lands when its gate passes, and OL3 waits for free seats and lanes. On 19 November 2026 the user resumed OL2 and OL3 at low priority, behind the core and FR-1 to FR-10 (D230). OL2's first milestone, built on a branch and not on main, holds the bilayer geometry, the exchange between phases and the permeation of membranes, for development and not yet compared with OL5's references; next, on one branch, come OL2's osmotic lumen and lysis, OL3's division of a single lineage, OL2's shared pool and serial transfer, and OL5's probe roles. Designed: the design note's own status line still reads proposed, and of the engine only OL1 is built.",
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D199: The origin-of-life engine's first decisions, and relationship tracking"
     },
     {
@@ -28070,11 +28070,11 @@
      "where": "Origin of life (D197, D199)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D212: The origin-of-life programme starts now, aimed at lipids with chemicals in and out, and fission"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D215: The core may change while the first experiments run; gates do not"
     },
     {
@@ -28086,11 +28086,11 @@
      "where": "0.2b The lead's rulings for OL2 and OL3 (17 November 2026; reviewed with the advisor)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The OL2/OL3 design check (lipids in and out, and fission; D212)"
     },
     {
@@ -28105,11 +28105,11 @@
      "path": "docs/ORIGIN_OF_LIFE_OL2_OL3_CHECK.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D222: Core and FRs first"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D230: OL2 and OL3 resume, behind core and FR-1 to FR-10"
     },
     {
@@ -28133,11 +28133,11 @@
      "where": "FR-13 — Molecular machines, individually and in aggregate"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D204: Molecular machines go on the engine's backlog (FR-13)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D209: Molecular machines: M0 now, then M1 (FR-13)"
     },
     {
@@ -28145,7 +28145,7 @@
      "where": "10. Build plan for M1"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Amended by D214 (user, 17 November)"
     }
    ],
@@ -28239,11 +28239,11 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator's qualification protocol (milestone 4, PROPOSED) and the composition"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     },
     {
@@ -28255,11 +28255,11 @@
      "where": "Run-view output (D154)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The run-view writer merged into main (16 November 2026, evening): run-view-d154"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam F of the core-seams pass merged into main (17 November 2026, afternoon)"
     },
     {
@@ -28267,7 +28267,7 @@
      "where": "8.4 The registration tables"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Seam F's registry fixes: the static model table and family operators"
     },
     {
@@ -28352,7 +28352,7 @@
      "where": "15.2 List (b): interfaces R reserves"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     }
    ],
@@ -28391,7 +28391,7 @@
      "where": "Gate: lifecycle operators"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     }
    ],
@@ -28411,14 +28411,14 @@
      "where": "Operator composition: operators reading each other's current state"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D191: Operator composition takes one general rule (option A)"
     },
     {
      "path": "docs/OPERATOR_COMPOSITION_DESIGN.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
     },
     {
@@ -28437,11 +28437,11 @@
      "path": "tests/unit/test_composition_order.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's morning landings (19 November 2026"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "R2, the view into `control_factors` for a factor operator's current reads"
     }
    ],
@@ -28464,7 +28464,7 @@
      "where": "FR-1"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     },
     {
@@ -28476,7 +28476,7 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
@@ -28488,11 +28488,11 @@
      "where": "3.4.3 Refusal 5 version 1.1: the charge anchor where charged routes are admitted"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 judged: passed (18 November 2026, 00:57–01:08 UTC)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Judged (numerically qualified, CPU only, each within its scope line)"
     },
     {
@@ -28547,7 +28547,7 @@
      "where": "with the energy source answered once for D150's question 11, D152's question 10 and D151"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1"
     },
     {
@@ -28562,15 +28562,15 @@
      "path": "tests/unit/test_charge_following_transfer.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "On 19 November: FR-2 version 1"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-2 version 1 against its code-blind references (19 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The third external review's five findings, fixed (19 November 2026)"
     },
     {
@@ -28580,7 +28580,7 @@
      "path": "tests/unit/test_membrane_trafficking.py"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds"
     }
    ],
@@ -28607,19 +28607,19 @@
      "where": "FR-3"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-3's independent site-occupancy references landed (15 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-3 judged: passed (18 November 2026, 03:20–03:32 UTC)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Judged (numerically qualified, CPU only, each within its scope line)"
     },
     {
@@ -28659,7 +28659,7 @@
      "where": "FR-4"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
@@ -28667,14 +28667,14 @@
      "where": "15.4 What FR-4, FR-5 and Track E's M3 each wait on"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and the passive law's independent references landed (15 November 2026)"
     },
     {
      "path": "validation/compartment_ph/REFERENCES_USAGE.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's round on the evening of 15 November 2026"
     },
     {
@@ -28702,23 +28702,23 @@
      "where": "FR-4 is built and on main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and FR-5's protocols registered (17 November 2026, late afternoon), before any judged"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and FR-5's rehearsals pass, on registered dry-run copies (17 November 2026"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Judged (numerically qualified, CPU only, each within its scope line)"
     },
     {
@@ -28768,7 +28768,7 @@
      "where": "FR-5"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
@@ -28776,7 +28776,7 @@
      "where": "15.4 What FR-4, FR-5 and Track E's M3 each wait on"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-5's and the finite-fuel case's independent references landed"
     },
     {
@@ -28787,11 +28787,11 @@
      "where": "Now, after the landing, in order"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-next merged into main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
@@ -28815,23 +28815,23 @@
      "where": "Engine restructure"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-5's dt study: the development reading passes (16 November 2026, late evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and FR-5's protocols registered (17 November 2026, late afternoon), before any judged"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and FR-5's rehearsals pass, on registered dry-run copies (17 November 2026"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Judged (numerically qualified, CPU only, each within its scope line)"
     },
     {
@@ -28866,7 +28866,7 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-7's first closed loop, F4 against R-loop: judged, passed (20 November 2026)."
     },
     {
@@ -28877,39 +28877,39 @@
      "path": "docs/ABUNDANCE_TO_FUNCTION_DESIGN.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D218: D145's hold, narrowed again: physical production feedback through the one routing door"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D231: FR-7's first closed loop and FR-8 rung 1's three choices"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D233: FR-7's closed-loop world scales its template five-fold"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-7 F1: the unit producer `population_unit_turnover@1` (19 November 2026; development, not"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr7-f3-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr7-comparisons-landed-2026-11-20"
     },
     {
@@ -28953,7 +28953,7 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     }
    ],
@@ -28973,7 +28973,7 @@
      "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
@@ -28993,22 +28993,22 @@
    "plain": "Pattern formation by reaction and diffusion: the qualification of the shared-inventory reactions. Its driver and development runs have landed. Its protocol has 55 judged criteria. The protocol was registered and judged on 15 November 2026: the one judged run passed all 55 criteria, with the guards and every kept control, and was identical to its rehearsal. It was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG0c judged: the reactions operator `local_species_reactions@1` (D152 v1) is numerically"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D152 v1 milestone 3 landed"
     },
     {
      "path": "validation/morphogenesis/protocols/mg0c_turing_v1.json"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG0c (D152): the protocol after its rehearsal on main and the final check"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Combined landing (14 November 2026)"
     },
     {
@@ -29016,7 +29016,7 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
@@ -29036,14 +29036,14 @@
    "plain": "The registered protocol for secreted-species transport: checked against an exact finite-volume solution and a continuum closed form, with controls that must fail. Every item passed, in its stated scope. It was run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Secreted-species transport (D150 v1) is numerically qualified"
     },
     {
      "path": "docs/SECRETED_SPECIES_TRANSPORT_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
@@ -29071,15 +29071,15 @@
      "where": "The composite's L4 agreement"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D168: G2-Q1's Q7 on the L4: a deterministic setting first, then a tolerance item if needed"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
     },
     {
@@ -29099,7 +29099,7 @@
    "plain": "Does a mechanical cell sheet relax to known equilibria? Passed on its second protocol, 57 of 57.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG1 qualified and landed"
     }
    ],
@@ -29119,11 +29119,11 @@
      "where": "Gate: lifecycle operators"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "S5a is qualified"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
@@ -29131,7 +29131,7 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D141: Cell division, high priority"
     },
     {
@@ -29139,7 +29139,7 @@
      "where": "Xenopus early cleavage first, from 1 to 4 cells."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Cell division S0b: J1 prediction of record and verdict; J1 fails on the reference"
     }
    ],
@@ -29155,14 +29155,14 @@
    "plain": "Can a voltage pattern written into a tissue survive while its cells are replaced? Judged: under donor-copy turnover it did not renew, and 8 of 15 predictions held. Its re-run on the rebuilt tissue model is held by the user: its worlds are covered by the rework's results comparison instead (D181), which the rework passed before it landed on 16 November 2026.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "E07-v1 judged (13–14 November)"
     },
     {
      "path": "docs/E07_V1_DESIGN.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
     },
     {
@@ -29214,7 +29214,7 @@
    "plain": "A probe for a design note's acceptance, not a qualification: the record states none of this map's levels for it. Can the tissue model's channel laws carry an action potential along a chain of cells? An exploratory probe on the engine as it stands, run on 14 November 2026 as the evidence on which the excitable-tissue design note was accepted narrowly (D170). Its driver landed with the note and has no test of its own. As registered, at 0.05 F/m², it failed its first criterion: every perturbed segment blocked. A second probe at 0.01 F/m², post hoc but written before its runs, met all four criteria. An independent reference's junction voltages, computed blind, match the engine's to 0.02 mV.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Track E (excitable tissue, D155): the design note accepted narrowly"
     },
     {
@@ -29225,7 +29225,7 @@
      "path": "docs/EXCITABLE_TISSUE_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Landed: the note, its equations appendix and the probe driver"
     }
    ],
@@ -29241,7 +29241,7 @@
    "plain": "Development runs of a travelling electrical front on the 127-cell sheet, on the tissue model as it stands with a generic excitable cell: both candidate cells carry the front. In the main configuration a disc of weaker cells delays it by up to 0.23 ms, and no run blocks it within the coupling range the design allows. The drivers, the conduction measurements and a proposed qualification protocol landed on 15 November 2026 as validation code with its tests. Nothing here is judged: the protocol is not registered, and three points stay open.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Track E, M1's development work landed (15 November 2026)"
     },
     {
@@ -29270,15 +29270,15 @@
    ],
    "sources": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D325: the gap-junction replication's GJ-L1 comparison passes"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The gap-junction tissue line, dense records, and the sheet (17 November 2026, night)"
     },
     {
@@ -29301,31 +29301,31 @@
      "where": "Recommendation"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D225: The Xenopus bioelectric cancer replication is one of the top three priorities"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D226: The Xenopus lane goes ahead as option B, with a first experiment that can fail"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D227: Bare published numbers may be committed with their citation; one rule for commits in the shared checkout"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D228: Gaps found by real use cases are prioritised as general engine features"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Cl⁻ in @3's channel populations: the always-open chloride leak"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The inward-rectifier route law `inward_rectifier_linear_driving_force@1` (19 November 2026;"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The electrogenic Na⁺-coupled anion symporter, version 1: `cells.na_anion_symport_factored@1`"
     }
    ],
@@ -29353,15 +29353,15 @@
      "where": "4. What the engine lacks, as general features"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D220: Seats, the gate tooling and the self-replicator replication"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D221: The self-replicator replication: development first, R0 and R1, the authors' model in Octave, recovery kept apart"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D222: Core and FRs first"
     },
     {
@@ -29380,22 +29380,22 @@
    "plain": "Development runs, not judged: the record states none of this map's levels for them. A brief cue writes a depolarised disc, and written discs held for 70 minutes, also with water. On the full tissue of 825 nodes, on the L4 GPU, the 70-minute hold completed on 16 November 2026; its comparison with the predictions written before the run is development analysis, still to do. Its driver has no test of its own: the tests that import it check other things, the field solver's choice on its tissue, which modules the drivers import, and the threshold E07-v1's scorer takes from it.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Heredity pilot W1"
     },
     {
      "path": "docs/HEREDITY_FIRST_EXPERIMENT.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Heredity pilot W1: the cue writes discs; fresh discs hold for 70 min (10–11 November; development, not judged)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Its comparison with the predictions written before the run is development analysis, still to do"
     }
    ],
@@ -29411,18 +29411,18 @@
    "plain": "A track beside the current work: the minimal bacterial cell JCVI-syn3A as the organism for checking whole-cell mechanisms against public measurements (D173, 14 November 2026). So far it is an evidence audit, capability probes that ran the engine as it stands on a vesicle, and a first milestone designed in its note: neutral molecules and water crossing protein-free vesicles, with only numerical content judged. That milestone could not be judged on the engine its probes ran: it starts from a trace amount, which the energy ledger refused, and it needs the passive permeation law, which landed with the rework on 16 November 2026. Its numerical vesicle, pH and fuel qualifications may proceed (D176, 15 November 2026). No engine code was written for it, and nothing is accepted. The public data of a second organism, Mycoplasma pneumoniae, were audited too, and it is recommended to lead a later stage on energy, transport and pH. Authors are never contacted; missing data are looked for in public sources only, and data under non-commercial licences are used for analysis only.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Syn3A, the proposed minimal-cell track: the evidence audit"
     },
     {
      "path": "docs/SYN3A_MINIMAL_CELL_TRACK.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D173: Syn3A becomes the minimal-cell track; no contact with authors"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
@@ -29450,7 +29450,7 @@
      "where": "3. The results gate"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator `species_regulated_availability@1` is numerically qualified (judged,"
     },
     {
@@ -29507,7 +29507,7 @@
      "path": "docs/FEP_TRACK_PROPOSAL.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D179: The FEP track's decisions"
     },
     {
@@ -29612,35 +29612,35 @@
      "where": "BITSEY replication"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D207: The gap-junction replication has the highest priority"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "GARD's work (D192, D197) shares the highest priority with the replication"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D208: Numbers from BITSEY's code and logs may be used, cited"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "The viewer's Experiments view shows GARD and the gap-junction replication in the next demo"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The gap-junction replication's first stage, on main (17 November 2026, evening; D207)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D213: The tissue search reruns now; the core pass restarts through retire, then move 2"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D219: The gap-junction replication's next bundle and two judged comparisons"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D222: Core and FRs first"
     }
    ],
@@ -29664,7 +29664,7 @@
      "where": "2.5 The authors' model: criteria for its run, fixed before it runs"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D221: The self-replicator replication: development first, R0 and R1, the authors' model in Octave, recovery kept apart"
     }
    ],
@@ -29740,15 +29740,15 @@
      "path": "validation/betse/README.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "BETSE's calcium references run out of process (18 November 2026, early)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D198's retire batch on main (17 November 2026, evening)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Kernels that carry BETSE's conventions enter src/cells only under neutral names, with a citation"
     },
     {
@@ -29861,7 +29861,7 @@
      "path": "validation/reactions/REFERENCES_USAGE.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG0c judged: the reactions operator `local_species_reactions@1` (D152 v1) is numerically"
     }
    ],
@@ -29898,15 +29898,15 @@
      "path": "validation/coupling/REFERENCES_USAGE.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Track R's independent references landed (14 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator's milestone 3, and Track E's independent references, landed"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator `species_regulated_availability@1` is numerically qualified (judged,"
     }
    ],
@@ -29943,7 +29943,7 @@
      "path": "validation/excitable/REFERENCES_USAGE.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator's milestone 3, and Track E's independent references, landed"
     }
    ],
@@ -29978,7 +29978,7 @@
      "path": "validation/occupancy/REFERENCES_USAGE.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-3's independent site-occupancy references landed (15 November 2026)"
     },
     {
@@ -30019,11 +30019,11 @@
      "path": "validation/compartment_ph/REFERENCES_USAGE.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and the passive law's independent references landed (15 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-5's and the finite-fuel case's independent references landed"
     },
     {
@@ -30033,11 +30033,11 @@
      "path": "validation/compartment_ph/protocols/fr5_transfer_v1.json"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and FR-5's protocols registered (17 November 2026, late afternoon), before any judged"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     }
    ],
@@ -30076,18 +30076,18 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G2, the independent component references, merged into main (17 November 2026)"
     },
     {
      "path": "validation/gard/references/README.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "GARD's G1, part 2, on main (17 November 2026, evening)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "They are on main since merge b3677b72"
     }
    ],
@@ -30124,11 +30124,11 @@
      "where": "Amendment 6 (18 November 2026): §0.2d item 10, the replay conventions"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Verified against code-blind references."
     },
     {
@@ -30175,7 +30175,7 @@
      "path": "validation/core_seams/references/REFERENCES_USAGE.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The references for seams A and C, merged at 746a37ef"
     },
     {
@@ -30199,11 +30199,11 @@
      "path": "tests/unit/test_core_seams_references_envelope.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "References registered before the outputs they judge"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The core-seams pass's next landings (18 November late evening to 19 November 2026)"
     },
     {
@@ -30236,11 +30236,11 @@
      "where": "FR-8"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-8 rung 0: the fine engine's order through a switch (19 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-8's stage 0, the long-duration methods measured (development, not judged)"
     },
     {
@@ -30254,11 +30254,11 @@
      "path": "validation/long_duration/REGISTRATION_20261118.md"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D224: The user's answers on FR-2's floors, X2, FR-8's ladder and the test suite's cost"
     },
     {
@@ -30275,15 +30275,15 @@
      "where": "FR-8 rung 1's control"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D235: FR-8 builds N2 then C; mitochondria on host P; gene regulation's option A"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026)."
     }
    ],
@@ -30318,7 +30318,7 @@
      "path": "validation/mitochondria/references/mr1_mt2_registration.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Mitochondria laws, head 2 landed"
     }
    ],
@@ -30363,15 +30363,15 @@
      "where": "A growing set of properties of its laws"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D227: Bare published numbers may be committed with their citation; one rule for commits in the shared checkout"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "kir-ratio-landed-2026-11-20"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "kcc-step-bound-landed-2026-11-20"
     },
     {
@@ -30413,15 +30413,15 @@
      "path": "validation/fr6/references/README.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Judged (numerically qualified, CPU only, each within its scope line)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D216: An FR completion lane for FR-1 to FR-10, beside origin of life and the core pass"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D224: The user's answers on FR-2's floors, X2, FR-8's ladder and the test suite's cost"
     },
     {
@@ -30432,7 +30432,7 @@
      "where": "Registered on 2026-11-19"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-2 version 1 against its code-blind references (19 November 2026)"
     },
     {
@@ -30443,11 +30443,11 @@
      "where": "Registered 19 November 2026, before any engine output for FR-7's F3."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026)."
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-7's first closed loop, F4 against R-loop: judged, passed (20 November 2026)."
     },
     {
@@ -30485,7 +30485,7 @@
      "path": "validation/passive/REFERENCES_USAGE.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4's and the passive law's independent references landed (15 November 2026)"
     },
     {
@@ -30521,19 +30521,19 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The results baseline tool, the protocol scan and the matched-arm export driver landed"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-next merged into main"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D190: BLAS is pinned to one thread, in a lean form"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The BLAS pin (D190) merged into main (17 November 2026, just after midnight UTC)"
     },
     {
@@ -30589,7 +30589,7 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D187: Testing as little as possible but enough for the science; old regression tests not kept indefinitely"
     },
     {
@@ -30597,22 +30597,22 @@
      "where": "The test-suite audit (D187)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The test audit (D187) merged into main (16 November 2026, late evening)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D189: The four undecided families stay active, and the firm retire list is approved"
     },
     {
      "path": "docs/TEST_AUDIT_RETIRE_LIST.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D189's test retire merged into main (17 November 2026, early)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Done on 17 November"
     },
     {
@@ -30620,7 +30620,7 @@
      "where": "approved by the user (D189), retired at 6ac27c38"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D224: The user's answers on FR-2's floors, X2, FR-8's ladder and the test suite's cost"
     },
     {
@@ -30661,15 +30661,15 @@
      "where": "3. The results gate"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D172's end game, paused for a planned machine restart"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The results baseline tool, the protocol scan and the matched-arm export driver landed"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag"
     },
     {
@@ -30695,7 +30695,7 @@
      "where": "The D172 restructure"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "core-next merged into main"
     },
     {
@@ -30703,7 +30703,7 @@
      "where": "Owed from the landing's acceptance plan"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
     },
     {
@@ -30711,11 +30711,11 @@
      "where": "G2, the affected registered protocols, ran at the landing and is not repeated per lane"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D223: Gates use both lanes, and are sized to what a landing changes"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "The gate tooling counts as core."
     },
     {
@@ -30723,11 +30723,11 @@
      "where": "Every tool has tests with planted failures"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "the gate tools move into the repository (D220)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D229: The testing plan's three decisions: the compile measurement, stacked gates, and selection for non-src landings"
     },
     {
@@ -30743,7 +30743,7 @@
      "path": "tests/unit/test_gates_fingerprints.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "gate-tooling-landed-2026-11-20"
     },
     {
@@ -30778,7 +30778,7 @@
      "where": "The D172 restructure"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
     }
    ],
@@ -30810,7 +30810,7 @@
      "where": "The D172 restructure"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
     }
    ],
@@ -30917,7 +30917,7 @@
    "plain": "Channels open and close with the membrane voltage. Each kind is a population with gates, not individual proteins. The catalogue holds 56 laws. NaV1.2 and Kir2.1, the channels the heredity experiments use, pass the BETSE comparison; channel time constants are still open. Since 15 November 2026 the amount of a molecule can set how available a channel population is, numerically qualified in its scope. Since 16 November 2026 each of the tissue model's channel laws is a declared piece of its own, compiled only into worlds that declare it.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Parity P4b, the heredity carrier channels"
     },
     {
@@ -30925,7 +30925,7 @@
      "where": "Where things stand: Checking the physics against BETSE"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator `species_regulated_availability@1` is numerically qualified (judged,"
     },
     {
@@ -30978,7 +30978,7 @@
      "where": "Where things stand (17 November 2026): Engine restructure"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     }
    ]
@@ -31007,7 +31007,7 @@
      "path": "docs/CELL_REPLACEMENT.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "The coupling operator `species_regulated_availability@1` is numerically qualified (judged,"
     },
     {
@@ -31033,19 +31033,19 @@
    "plain": "The fluid around cells holds its own ions and electric fields, with barriers between regions. Since 14 November 2026 the composition of a held bath can also change on a schedule, for a dose or a wash, admitted only for steps that were measured; since 17 November 2026 that is numerically qualified on CPU within its scope: neutral formula units in held baths, steps inside the measured region (FR-10). The kernels of a rectangular grid for the space around cells, which no active model reached, were retired on 17 November 2026 with D198's batch; their conduction law, J = σE, is to be rebuilt on the law template (D206, D211).",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Parity rungs P2 and P4 pass"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-10 judged: passed (17 November 2026, 23:45–23:50 UTC)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "D198's retire batch on main (17 November 2026, evening)"
     }
    ]
@@ -31094,7 +31094,7 @@
      "where": "Models and execution"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D167: The feature-request order and the staged move of old-family physics are adopted"
     },
     {
@@ -31106,7 +31106,7 @@
      "where": "3. Calcium handling in the inner model (D167's move)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 judged: passed (18 November 2026, 00:57–01:08 UTC)"
     }
    ]
@@ -31133,7 +31133,7 @@
      "where": "Material identity and fuel"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
@@ -31165,7 +31165,7 @@
      "path": "docs/MITOCHONDRIA_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Mitochondria laws, head 2 landed"
     },
     {
@@ -31210,7 +31210,7 @@
      "where": "What Cells can do: Regulatory cell state"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D196: Older code is a reference until the modular engine has learned from it, then it is dropped"
     }
    ]
@@ -31300,7 +31300,7 @@
      "where": "FR-1"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 judged: passed (18 November 2026, 00:57–01:08 UTC)"
     }
    ]
@@ -31326,11 +31326,11 @@
      "where": "FR-13 — Molecular machines, individually and in aggregate"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D209: Molecular machines: M0 now, then M1 (FR-13)"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "Amended by D214 (user, 17 November)"
     }
    ]
@@ -31358,7 +31358,7 @@
      "path": "docs/SHARED_INVENTORY_REACTIONS_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG0c judged: the reactions operator `local_species_reactions@1` (D152 v1) is numerically"
     },
     {
@@ -31366,7 +31366,7 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 judged: passed (18 November 2026, 00:57–01:08 UTC)"
     }
    ]
@@ -31390,11 +31390,11 @@
      "path": "docs/SECRETED_SPECIES_TRANSPORT_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Secreted-species transport (D150 v1) is numerically qualified"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)"
     },
     {
@@ -31402,11 +31402,11 @@
      "where": "Transport laws by physical contract"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-1 judged: passed (18 November 2026, 00:57–01:08 UTC)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-3 judged: passed (18 November 2026, 03:20–03:32 UTC)"
     }
    ]
@@ -31431,18 +31431,18 @@
      "where": "Injury and repair"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D167: The feature-request order and the staged move of old-family physics are adopted"
     },
     {
      "path": "src/cells/laws/transport/patch_damage.py"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-4 and FR-5 judged: both passed (17 November 2026, 16:12–18:34 UTC)"
     }
    ]
@@ -31463,11 +31463,11 @@
    "plain": "A cell divides into two daughters on a set schedule, splitting its contents, membrane and channels with closed accounts. Division triggered by the cell itself is planned: its first milestone, timing by the cell's state on a tree of daughters declared in advance, is set (D176) and queued behind the core work and the priority features. Division with water, and pumps on a dividing cell, wait on operators that read each other's current state, queued at high priority after the rework's landing.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "S5a is qualified"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
@@ -31492,7 +31492,7 @@
    "plain": "Cells are removed and replaced on a schedule, and newcomers form junctions over time. This is how the heredity experiments turn a tissue over.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Cell replacement qualified and landed"
     }
    ]
@@ -31513,7 +31513,7 @@
    "plain": "Cells in a sheet pull on their shared edges and relax to mechanical equilibrium. Cells cannot yet swap neighbours.",
    "sources": [
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "MG1 qualified and landed"
     }
    ]
@@ -31538,11 +31538,11 @@
      "where": "Gate: coupled renewal, 'Scale is named, not assumed'"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "E07-v1 judged (13–14 November)"
     },
     {
-     "path": "PROGRESS.md",
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "Track E, M1's development work landed (15 November 2026)"
     }
    ]

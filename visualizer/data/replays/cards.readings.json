@@ -112,15 +112,7 @@
   {
    "card": "tumour-tissue",
    "part": "exp.gap_junction",
-   "path": "docs/DECISIONS.md",
-   "where": "D325: the gap-junction replication's GJ-L1 comparison passes",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "tumour-tissue",
-   "part": "exp.gap_junction",
-   "path": "docs/DECISIONS.md",
+   "path": "docs/history/DECISIONS_D001_D400.md",
    "where": "D325: the gap-junction replication's GJ-L1 comparison passes",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
    "missing": "place"
@@ -128,25 +120,9 @@
   {
    "card": "tumour-tissue",
    "part": "exp.gap_junction",
-   "path": "docs/DECISIONS.md",
-   "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "tumour-tissue",
-   "part": "exp.gap_junction",
-   "path": "docs/DECISIONS.md",
+   "path": "docs/history/DECISIONS_D001_D400.md",
    "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
-   "missing": "place"
-  },
-  {
-   "card": "tumour-tissue",
-   "part": "exp.gap_junction",
-   "path": "PROGRESS.md",
-   "where": "The gap-junction tissue line, dense records, and the sheet (17 November 2026, night)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
   {
@@ -165,22 +141,6 @@
    "card": "e07-v1",
    "part": "exp.e07v1",
    "path": "PROGRESS.md",
-   "where": "E07-v1 judged (13–14 November)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "e07-v1",
-   "part": "exp.e07v1",
-   "path": "docs/DECISIONS.md",
-   "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "e07-v1",
-   "part": "exp.e07v1",
-   "path": "PROGRESS.md",
    "where": "D172's round landed on main",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
@@ -189,95 +149,7 @@
    "card": "fr1",
    "part": "fr.internal_compartment",
    "path": "PROGRESS.md",
-   "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr1",
-   "part": "fr.internal_compartment",
-   "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr1",
-   "part": "fr.internal_compartment",
-   "path": "PROGRESS.md",
-   "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr1",
-   "part": "fr.internal_compartment",
-   "path": "PROGRESS.md",
-   "where": "FR-1 judged: passed (18 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr1",
-   "part": "fr.internal_compartment",
-   "path": "PROGRESS.md",
-   "where": "Judged (numerically qualified, CPU only, each within its scope line)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr3",
-   "part": "fr.site_occupancy",
-   "path": "PROGRESS.md",
-   "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr3",
-   "part": "fr.site_occupancy",
-   "path": "PROGRESS.md",
-   "where": "FR-3's independent site-occupancy references landed (15 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr3",
-   "part": "fr.site_occupancy",
-   "path": "PROGRESS.md",
-   "where": "FR-3 judged: passed (18 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr3",
-   "part": "fr.site_occupancy",
-   "path": "PROGRESS.md",
-   "where": "Judged (numerically qualified, CPU only, each within its scope line)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "docs/DECISIONS.md",
-   "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "PROGRESS.md",
-   "where": "FR-4's and the passive law's independent references landed (15 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "PROGRESS.md",
-   "where": "D172's round on the evening of 15 November 2026",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
@@ -306,154 +178,10 @@
    "missing": "place"
   },
   {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "PROGRESS.md",
-   "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "PROGRESS.md",
-   "where": "FR-4's and FR-5's protocols registered (17 November 2026, late afternoon), before any judged",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "PROGRESS.md",
-   "where": "FR-4's and FR-5's rehearsals pass, on registered dry-run copies (17 November 2026",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "PROGRESS.md",
-   "where": "FR-4 and FR-5 judged: both passed (17 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "PROGRESS.md",
-   "where": "Judged (numerically qualified, CPU only, each within its scope line)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "docs/DECISIONS.md",
-   "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "PROGRESS.md",
-   "where": "FR-5's and the finite-fuel case's independent references landed",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
    "card": "fr5",
    "part": "fr.internal_transfer",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Now, after the landing, in order",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "PROGRESS.md",
-   "where": "core-next merged into main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "PROGRESS.md",
-   "where": "fr45-next merged into main (16 November 2026, evening): FR-4 and FR-5 on the landed core",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "PROGRESS.md",
-   "where": "FR-5's dt study: the development reading passes (16 November 2026, late evening)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "PROGRESS.md",
-   "where": "FR-4's and FR-5's protocols registered (17 November 2026, late afternoon), before any judged",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "PROGRESS.md",
-   "where": "FR-4's and FR-5's rehearsals pass, on registered dry-run copies (17 November 2026",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "PROGRESS.md",
-   "where": "FR-4 and FR-5 judged: both passed (17 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "PROGRESS.md",
-   "where": "Judged (numerically qualified, CPU only, each within its scope line)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "PROGRESS.md",
-   "where": "The coupling operator `species_regulated_availability@1` is numerically qualified (judged,",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "PROGRESS.md",
-   "where": "The coupling operator `species_regulated_availability@1` (D155/D156): milestone 1 landed",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "PROGRESS.md",
-   "where": "Combined landing (14 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "PROGRESS.md",
-   "where": "The inventory-coupling design (D155 item 1, scoped by D156) is accepted",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
@@ -482,163 +210,11 @@
    "missing": "place"
   },
   {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "PROGRESS.md",
-   "where": "FR-6's A5″ judged: passed (18 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "docs/DECISIONS.md",
-   "where": "Amended 18 November (the lead). FR-7's design note found that B1 as written covers",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "docs/DECISIONS.md",
-   "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "docs/DECISIONS.md",
-   "where": "D218: D145's hold, narrowed again: physical production feedback through the one routing door",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "PROGRESS.md",
-   "where": "FR-7's first closed loop, F4 against R-loop: judged, passed (20 November 2026).",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "PROGRESS.md",
-   "where": "B1′, the operator rate route, on `species_regulated_availability@2` (19 November 2026; FR-7's",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "PROGRESS.md",
-   "where": "FR-7's first closed loop, F4 against R-loop: judged, passed (20 November 2026).",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "docs/DECISIONS.md",
-   "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "docs/DECISIONS.md",
-   "where": "D218: D145's hold, narrowed again: physical production feedback through the one routing door",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "docs/DECISIONS.md",
-   "where": "D231: FR-7's first closed loop and FR-8 rung 1's three choices",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "docs/DECISIONS.md",
-   "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "docs/DECISIONS.md",
-   "where": "D233: FR-7's closed-loop world scales its template five-fold",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "PROGRESS.md",
-   "where": "FR-7 F1: the unit producer `population_unit_turnover@1` (19 November 2026; development, not",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "PROGRESS.md",
-   "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026).",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "PROGRESS.md",
-   "where": "fr7-f3-landed-2026-11-20",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr7",
-   "part": "fr.abundance_to_function",
-   "path": "PROGRESS.md",
-   "where": "fr7-comparisons-landed-2026-11-20",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
    "card": "fr7",
    "part": "fr.abundance_to_function",
    "path": "validation/fr7/loop_mapper.py",
    "where": "The composite cells.model.resolved_pump_composite@1 over cells.model.resolved_pump_tissue@3, holding:",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
-   "missing": "place"
-  },
-  {
-   "card": "fr10",
-   "part": "op.cells.operator.scheduled_bath_composition@1",
-   "path": "PROGRESS.md",
-   "where": "Combined landing (14 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr10",
-   "part": "op.cells.operator.scheduled_bath_composition@1",
-   "path": "PROGRESS.md",
-   "where": "FR-1 milestone 1, FR-10 milestone 2 and FR-3 milestone 1 landed (15 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr10",
-   "part": "op.cells.operator.scheduled_bath_composition@1",
-   "path": "PROGRESS.md",
-   "where": "FR-10 judged: passed (17 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
   {
@@ -653,47 +229,7 @@
    "card": "mg0",
    "part": "exp.mg0",
    "path": "PROGRESS.md",
-   "where": "D172's end game, paused for a planned machine restart",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "mg0",
-   "part": "exp.mg0",
-   "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "mg0c",
-   "part": "exp.mg0c",
-   "path": "PROGRESS.md",
-   "where": "MG0c judged: the reactions operator `local_species_reactions@1` (D152 v1) is numerically",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "mg0c",
-   "part": "exp.mg0c",
-   "path": "PROGRESS.md",
-   "where": "D152 v1 milestone 3 landed",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "mg0c",
-   "part": "exp.mg0c",
-   "path": "PROGRESS.md",
-   "where": "MG0c (D152): the protocol after its rehearsal on main and the final check",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "mg0c",
-   "part": "exp.mg0c",
-   "path": "PROGRESS.md",
-   "where": "Combined landing (14 November 2026)",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
@@ -709,39 +245,7 @@
    "card": "mg0c",
    "part": "exp.mg0c",
    "path": "PROGRESS.md",
-   "where": "D172's end game, paused for a planned machine restart",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "mg0c",
-   "part": "exp.mg0c",
-   "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "mg1",
-   "part": "exp.mg1",
-   "path": "PROGRESS.md",
-   "where": "MG1 qualified and landed",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "d150",
-   "part": "exp.d150",
-   "path": "PROGRESS.md",
-   "where": "Secreted-species transport (D150 v1) is numerically qualified",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "d150",
-   "part": "exp.d150",
-   "path": "PROGRESS.md",
-   "where": "D172's end game, paused for a planned machine restart",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
@@ -765,39 +269,7 @@
    "card": "division",
    "part": "exp.division",
    "path": "PROGRESS.md",
-   "where": "S5a is qualified",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "division",
-   "part": "exp.division",
-   "path": "PROGRESS.md",
-   "where": "D172's end game, paused for a planned machine restart",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "division",
-   "part": "exp.division",
-   "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "division",
-   "part": "exp.division",
-   "path": "docs/DECISIONS.md",
-   "where": "D141: Cell division, high priority",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "division",
-   "part": "exp.division",
-   "path": "PROGRESS.md",
-   "where": "Cell division S0b: J1 prediction of record and verdict; J1 fails on the reference",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
@@ -826,34 +298,10 @@
    "missing": "place"
   },
   {
-   "card": "parity",
-   "part": "exp.parity",
-   "path": "PROGRESS.md",
-   "where": "D172's end game, paused for a planned machine restart",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
    "card": "water",
    "part": "models.water",
    "path": "PROGRESS.md",
    "where": "Osmotic water and volume qualified and landed",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "replacement",
-   "part": "models.replacement",
-   "path": "PROGRESS.md",
-   "where": "Cell replacement qualified and landed",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "replacement",
-   "part": "models.replacement",
-   "path": "PROGRESS.md",
-   "where": "D172's end game, paused for a planned machine restart",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
@@ -884,30 +332,6 @@
   {
    "card": "l4-agreement",
    "part": "exp.l4_agreement",
-   "path": "docs/DECISIONS.md",
-   "where": "D168: G2-Q1's Q7 on the L4: a deterministic setting first, then a tolerance item if needed",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "l4-agreement",
-   "part": "exp.l4_agreement",
-   "path": "PROGRESS.md",
-   "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "l4-agreement",
-   "part": "exp.l4_agreement",
-   "path": "docs/DECISIONS.md",
-   "where": "D181: The round's end game: E07-v1's re-run held, and the L4 block run under the deterministic flag",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "l4-agreement",
-   "part": "exp.l4_agreement",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
@@ -917,119 +341,7 @@
    "card": "fixed-points",
    "part": "num.stationary",
    "path": "PROGRESS.md",
-   "where": "Stationary-state analysis (E) qualified",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fixed-points",
-   "part": "num.stationary",
-   "path": "PROGRESS.md",
-   "where": "D172's end game, paused for a planned machine restart",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fixed-points",
-   "part": "num.stationary",
-   "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "projective",
-   "part": "num.projective",
-   "path": "PROGRESS.md",
-   "where": "Projective (C) qualification qual-01: FAIL",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "planarian-loop",
-   "part": "fr.loop_planarian",
-   "path": "PROGRESS.md",
-   "where": "The run-view writer merged into main (16 November 2026, evening): run-view-d154",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "origin-laws",
-   "part": "laws.origin_laws",
-   "path": "PROGRESS.md",
-   "where": "OL1 landed: the origin-of-life laws, `cells.assembly_lineages@2` (18 November 2026).",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "origin-laws",
-   "part": "laws.origin_laws",
-   "path": "PROGRESS.md",
-   "where": "On 18 November: OL1's origin-of-life laws (`cells.assembly_lineages@2`), verified 6 of 6",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr2",
-   "part": "op.cells.operator.scheduled_membrane_trafficking@1",
-   "path": "PROGRESS.md",
-   "where": "On 19 November: FR-2 version 1",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr2",
-   "part": "op.cells.operator.scheduled_membrane_trafficking@1",
-   "path": "PROGRESS.md",
-   "where": "FR-2 version 1 against its code-blind references (19 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr2",
-   "part": "op.cells.operator.scheduled_membrane_trafficking@1",
-   "path": "PROGRESS.md",
-   "where": "The third external review's five findings, fixed (19 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr2",
-   "part": "op.cells.operator.scheduled_membrane_trafficking@1",
-   "path": "docs/DECISIONS.md",
-   "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr8-rung0",
-   "part": "val.long_duration",
-   "path": "PROGRESS.md",
-   "where": "FR-8 rung 0: the fine engine's order through a switch (19 November 2026)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr8-rung0",
-   "part": "val.long_duration",
-   "path": "PROGRESS.md",
-   "where": "FR-8's stage 0, the long-duration methods measured (development, not judged)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr8-rung0",
-   "part": "val.long_duration",
-   "path": "docs/DECISIONS.md",
-   "where": "D217: FR-7, FR-8 and FR-2: the first loop's unit, stage 0, and retrieval's version 1",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr8-rung0",
-   "part": "val.long_duration",
-   "path": "docs/DECISIONS.md",
-   "where": "D224: The user's answers on FR-2's floors, X2, FR-8's ladder and the test suite's cost",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
@@ -1042,82 +354,10 @@
    "missing": "place"
   },
   {
-   "card": "fr8-rung0",
-   "part": "val.long_duration",
-   "path": "docs/DECISIONS.md",
-   "where": "D232: FR-7's scoped exception to D177, and FR-8 measures before it builds",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr8-rung0",
-   "part": "val.long_duration",
-   "path": "docs/DECISIONS.md",
-   "where": "D235: FR-8 builds N2 then C; mitochondria on host P; gene regulation's option A",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "fr8-rung0",
-   "part": "val.long_duration",
-   "path": "PROGRESS.md",
-   "where": "The fourth review's fixes, FR-7 F2 and FR-7's references (19–20 November 2026).",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "w1",
-   "part": "exp.w1",
-   "path": "PROGRESS.md",
-   "where": "Heredity pilot W1",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "w1",
-   "part": "exp.w1",
-   "path": "PROGRESS.md",
-   "where": "G2-Q1's Q7 passes on the L4 under the deterministic flag",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "w1",
-   "part": "exp.w1",
-   "path": "PROGRESS.md",
-   "where": "Heredity pilot W1: the cue writes discs; fresh discs hold for 70 min (10–11 November; development, not judged)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "w1",
-   "part": "exp.w1",
-   "path": "PROGRESS.md",
-   "where": "Its comparison with the predictions written before the run is development analysis, still to do",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "conduction",
-   "part": "exp.conduction",
-   "path": "PROGRESS.md",
-   "where": "Track E (excitable tissue, D155): the design note accepted narrowly",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
    "card": "conduction",
    "part": "exp.conduction",
    "path": "docs/DECISIONS.md",
    "where": "D156, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
-   "missing": "place"
-  },
-  {
-   "card": "conduction",
-   "part": "exp.conduction",
-   "path": "PROGRESS.md",
-   "where": "Landed: the note, its equations appendix and the probe driver",
    "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
    "missing": "place"
   },
