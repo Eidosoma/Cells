@@ -2518,14 +2518,23 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Round 1 ([REVIEW.md](/mnt/workspaces/Cells/fr43-sparse-reactions-20261203/review/REVIEW.md)) caught `1–7 ULP` XLA FMA fusion shift in `divided_potential()` across `6/9` G1 reaction worlds; resolved by the 1-line `optimization_barrier` in `6b652049b`. Round 2 ([REVIEW_ROUND2.md](/mnt/workspaces/Cells/fr43-sparse-reactions-20261203/review/REVIEW_ROUND2.md)) signed off **`APPROVE` (`0` open findings)**: `9/9` G1 reaction worlds (`1,386/1,386` arrays), `enzyme_mm_catalyst` (`140/140`), `hill_two_factor` (`140/140`), and `chain_world(256)` (`104/104`) all **`0 ULP` bitwise identical** with zero barrier slowdown; `M = 20` scan fallback, `debug_nans`/`debug_infs`, snapshot restart, FR-42/FR-58 labels, and `3/3` planted faults (`P1`–`P3`) verified.
   - **Warm Lane A full `src/` gate (`/mnt/workspaces/Cells/gate-fr43-sparse-reactions-20261203/out/gate.log`):** **PASS (`done=0`, `31 min` total)** — `preflight` 0, `ruff` 0 (`7` files), IDs `11,976 → 11,978` (`+2` additions in `test_species_reactions_halfstep.py`, `0` missing), pre-lock `10/10` (`202 s`, cold `0`), `crossrev` `8/11` sets identical + `3/11` as declared (`74` replaced-layout files across `reactions`/`acceptances`/`replication` per `crossrev_expected.txt`; `89/89` `.consts.json` identical; `161 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`1,236 s`, cold `0`), warm G1 **`113/113` worlds bit-for-bit identical** (`277 s`, cold `0`), privacy scan `0/0/0/0`.
 
+## D467: Shared physical state table restored (`1c75ec300`), `visualizer` declarations refresh (`abcf7dfc7`) & Rank #2a cost-profiler / `vector_windows` preflight fix (`545797142`) landed
 
+2026-12-04.
 
-
-
-
-
-
-
-
-
+- **Docs restoration on `main` (`1c75ec300`, `docs/CURRENT_PLAN.md`):**
+  - Clarified for the `visualizer` lane that D454 intentionally dropped the retired 12-Nov eight gates (superseded by `A1–A4`/`B1–B3`), while dropping `"The central abstraction: shared physical state"` was unintended (still cited by `PUMP_COMPOSITE_V2_DESIGN.md` and `EXCITABLE_TISSUE_DESIGN.md` and parsed by `visualizer/tools/extract_architecture.py`). Restored that section verbatim on `main` at `1c75ec300`.
+- **Head 1 — `visualizer` declarations, laws library & card readings refresh (`d4519e7c9`, merged at `abcf7dfc7`, 17 files strictly under `visualizer/`, `0` files outside `visualizer/`):**
+  - Refreshes the Engine map and Laws library to the engine's declarations at `0ee645318` (69 laws, 6 kinds, 36 operators, 14 models: four new laws, retired wash operator gone) and refreshes Experiments cards' readings for the new map revision.
+  - Viewer checks: `npm test` `1,001` (`995` pass, `0` fail, `6` skipped) at `d4519e7c9`; `tools/check_all.mjs` `120 / 120` scenarios (`2,831` checks) at `c80f7b946`.
+- **Head 2 — Rank #2a cost-profiler double-count fix, `batched_worlds_study` preflight accounting & weakref parsed-spec preflight (`6c74f318b`, merged at `545797142`, 7 files, `0` new test files, `0` device-program / jaxpr / numerical changes):**
+  - `scripts/profile_world_cost.py`: removes `window_device_row_check_seconds` double-count inside `window_analysis_seconds`, adds `device_row_check_s` diagnostic column, and extends `selftest`.
+  - `validation/ensemble/batched_worlds_study.py`: `steady_ms_per_batch_step()` subtracts `preflight_seconds` so steady-state timing excludes host preflight.
+  - `src/cells/definitions/specs.py`, `src/cells/execution/{windows,batch,vector_windows}.py`, `tests/unit/test_vector_windows.py`: replaces repeated `parse_spec(spec.to_dict())` calls during cohort validation with an O(1) GC-safe weakref registry (`_PARSED_SPECS` / `_mark_parsed_spec()` / `is_parsed_spec()`) while keeping all `MODEL_ID` dispatch branches directly inside `parse_spec()` (preserving `test_model_table.py`'s AST guard) and retaining fail-closed `parse_spec(spec.to_dict())` fallback for unregistered or mutated specs; short-circuits heterogeneous cohorts in `cohort_limits()`.
+  - **Evidence:**
+    - Non-destructive recomputed D299 tables (`/mnt/workspaces/Cells/d299-cost-20261201/TABLES_RECOMPUTED_20261203.md` & `tables_recomputed_20261203.json`; frozen `TABLES.md` / `tables.json` untouched): `fixed_s + marginal_s <= end_to_end_s` rises from `13/36` to **`36/36`** (`a1-m4-today-dev-16384` `9.29 → 7.34 ms/step`, `b3-e825-scalar` `54.1 → 51.8 ms/step`, `b1-endtoend-w64` `97.9 → 68.2 ms/w-step`).
+    - Cold preflight probe (`/mnt/workspaces/Cells/cost-and-vector-preflight-20261203/preflight_probe.json`, `jax_cache_entries = 0`): `W=16` `plan_vector_windows` `111.51 s → 10.35 s` (**`10.78×`** speedup, `0` parses); compiled `W=4` `run_vector_windowed` `preflight_seconds` `22.62 s → 1.64 s` (**`13.80×`**) with `100%` bitwise-identical checkpoints/observations/diagnostics and byte-identical XLA memory analysis.
+    - Non-builder Round 2 independent review (`/mnt/workspaces/Cells/cost-and-vector-preflight-20261203/review/REVIEW_ROUND2.md`): **`APPROVE`** (`31/31` adversarial B1–B4 mutations exact match, `4/4` batch mutations refused, B5 canonicalization + weakref GC/race safety PASS). Overnight Lane A gate `test_model_table.py` AST-guard failure fixed in `6c74f318b` (`11/11` targeted tests PASS).
+- **Warm Lane A full `src/` 2-head stack gate (`/mnt/workspaces/Cells/gate-viz-and-cost-stack-20261204/out/gate/gate.log`):**
+  - **PASS (`done=0`, `27.7 min` total, merged tree `9d3a0aa1a82e` verified bit-for-bit identical to gated stack top `2448b7c636fb`):** `preflight` 0, `ruff` 0 (`7` changed `.py` files), IDs `11,978 → 11,979` (`+1` in `tests/unit/test_vector_windows.py`, `0` missing), pre-lock `7/7` (`162 s`, cold `0`), `crossrev` **`11/11` sets identical** (`165 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`1,061 s`, cold `0`), warm G1 **`113/113` worlds bit-for-bit equal** (`224 s`, cold `0`), privacy scan `0/0/0/0`.
 
