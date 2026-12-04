@@ -69,4 +69,7 @@ as the 29 November one.
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
 Use the map from the same revision as the declarations export. Then regenerate the Engine
-scene against that revision.
+scene against that revision. A map refresh also needs the Experiments cards' gathering
+(`python3 tools/build_cards.py --gather --evidence <the evidence folders> --repo <a checkout of
+the engine>`, without `--revision`), because the cards cite the map at the revision its scene
+states (`schema/EXPERIMENT_CARDS.md`).
