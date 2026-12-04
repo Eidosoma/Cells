@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-04T17:48:58Z",
+  "generated_at": "2026-12-04T18:26:19Z",
   "revision": "0ee645318",
   "revision_date": "2026-12-03",
   "dirty": false,
@@ -5154,11 +5154,11 @@
        "text": "The project's record decides that the frog's early cleavage, from one cell to four, is the first subject of its cell-division work (D141, D144, the cell-division plan). That work's design note is on main, and so far the engine has carried an egg-scale cell through prescribed division against independently written references (the Engine view's Cell division S2–S5a). The record's first prediction for the egg itself, J1, its membrane potential at the onset of second cleavage, was made with an independent reference model and misses the measured value (12 November 2026); no engine run of it exists. No model of this egg is registered, so the word here is the lower one the record allows: planned. What is drawn is a generic cell's parts at the egg's size.",
        "record": [
         {
-         "path": "docs/history/DECISIONS_D001_D400.md",
+         "path": "docs/DECISIONS.md",
          "where": "D141: Cell division, high priority"
         },
         {
-         "path": "docs/history/DECISIONS_D001_D400.md",
+         "path": "docs/DECISIONS.md",
          "where": "D144: Qualify the simulator for many uses, not one experiment"
         },
         {
@@ -5170,7 +5170,7 @@
          "where": "Its status line: draft for review; nothing here is built or qualified"
         },
         {
-         "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+         "path": "PROGRESS.md",
          "where": "Cell division S0b: J1 prediction of record and verdict; J1 fails on the reference (12 November; development)"
         }
        ]
@@ -6024,7 +6024,7 @@
     "text": "JCVI-syn3A is the project's minimal-cell track (decision D173, 14 November 2026), taken up from a note that proposes it as the first whole-cell validation organism for Cells: the decision adopted it as a track, run beside the current work. Nothing of it is in the engine yet: the project's record holds an evidence audit, capability probes of the engine as it stands, and a proposed first milestone, with no engine code written for it and nothing accepted. That milestone, on protein-free vesicles, tests membrane physics and not Syn3A.",
     "record": [
      {
-      "path": "docs/history/DECISIONS_D001_D400.md",
+      "path": "docs/DECISIONS.md",
       "where": "D173: Syn3A becomes the minimal-cell track; no contact with authors"
      },
      {
@@ -6438,7 +6438,7 @@
       "text": "JCVI-syn3A is the project's minimal-cell track (decision D173, 14 November 2026), taken up from a note that proposes it as the first whole-cell validation organism for Cells: the decision adopted it as a track, run beside the current work. Nothing of it is in the engine yet: the project's record holds an evidence audit, capability probes of the engine as it stands, and a proposed first milestone, with no engine code written for it and nothing accepted. That milestone, on protein-free vesicles, tests membrane physics and not Syn3A.",
       "record": [
        {
-        "path": "docs/history/DECISIONS_D001_D400.md",
+        "path": "docs/DECISIONS.md",
         "where": "D173: Syn3A becomes the minimal-cell track; no contact with authors"
        },
        {
@@ -7726,7 +7726,7 @@
     "text": "The project's record adds it as a data-only organism, for a proposed track whose first stage is bacterial chemotaxis in a well-mixed cell; the track is on hold (decision D179, 15 November 2026). Nothing of it is in the engine: no organism definition, no model and no run.",
     "record": [
      {
-      "path": "docs/history/DECISIONS_D001_D400.md",
+      "path": "docs/DECISIONS.md",
       "where": "D179: The FEP track's decisions: on hold, E. coli as data only"
      }
     ]
@@ -8257,7 +8257,7 @@
       "text": "The project's record adds it as a data-only organism, for a proposed track whose first stage is bacterial chemotaxis in a well-mixed cell; the track is on hold (decision D179, 15 November 2026). Nothing of it is in the engine: no organism definition, no model and no run.",
       "record": [
        {
-        "path": "docs/history/DECISIONS_D001_D400.md",
+        "path": "docs/DECISIONS.md",
         "where": "D179: The FEP track's decisions: on hold, E. coli as data only"
        }
       ]
