@@ -292,16 +292,26 @@ def part_components(args):
     label = f"components-model{args.model}-worlds{args.worlds}"
     report = dict(part="components", model=args.model, worlds=args.worlds, window=args.window)
     plan, model, state, current, arguments, _ = setup(args, args.window * 3, report)
+    from cells.execution import vector_windows as vw
+
     # Window arguments: state, then the round's steps, counts, held controls,
     # their index, observation slots and first step index; then the residents.
     _, steps, counts, table, held, _, _, params, active, constants = arguments(current, state)
+    p_axes, a_axes, c_axes = vw._vmap_axes(params), vw._vmap_axes(active), vw._vmap_axes(constants)
+    params, active, constants = (
+        vw._unwrap_shared(params),
+        vw._unwrap_shared(active),
+        vw._unwrap_shared(constants),
+    )
     control = jax.tree.map(lambda t: t[:, 0], table)
     dt = steps[:, 0]
 
     @jax.jit
     def stepping(state):
+        stepped = jax.vmap(model.checked_step, in_axes=(0, 0, 0, p_axes, a_axes))
+
         def body(y, _):
-            y, _ = jax.vmap(model.checked_step)(y, dt, control, params, active)
+            y, _ = stepped(y, dt, control, params, active)
             return y, None
 
         return jax.lax.scan(body, state, None, length=args.window)[0]
@@ -310,13 +320,17 @@ def part_components(args):
 
     @jax.jit
     def checking(state):
+        checked = jax.vmap(model.device_checks, in_axes=(0, 0, p_axes, c_axes, 0))
+
         def body(total, _):
-            failed, values = jax.vmap(model.device_checks)(state, state, params, constants, zero)
+            failed, values = checked(state, state, params, constants, zero)
             return total + values.sum() + failed.sum(), None
 
         return jax.lax.scan(body, 0.0, None, length=args.window)[0]
 
     matrix = params.field_capacitor_solve_matrix
+    if matrix.ndim == 2:
+        matrix = jnp.broadcast_to(matrix, (args.worlds, *matrix.shape))
     factor = jax.jit(jax.vmap(jnp.linalg.cholesky))
     solve = jax.jit(jax.vmap(lambda f, b: cho_solve((f, True), b)))
     rhs = jnp.ones(matrix.shape[:2])
