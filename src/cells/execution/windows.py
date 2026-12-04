@@ -6,7 +6,14 @@ from time import perf_counter
 
 import numpy as np
 
-from cells.definitions.specs import ConfigError, SimulationSpec, _integer, _number, parse_spec
+from cells.definitions.specs import (
+    ConfigError,
+    SimulationSpec,
+    _integer,
+    _number,
+    is_parsed_spec,
+    parse_spec,
+)
 from cells.execution import blas_threads, row_checks
 from cells.execution import energy_check as energy
 from cells.execution.devices import execution_device
@@ -75,11 +82,24 @@ class WindowPlan:
     snapped: tuple = ()
 
 
+def _validate_simulation_spec(spec):
+    """Return an already-parsed SimulationSpec in O(1) without a to_dict() -> parse_spec()
+    round-trip; fall back fail-closed to parse_spec() for raw dicts and any Python-constructed
+    or dataclasses.replace-mutated SimulationSpec."""
+    if isinstance(spec, dict):
+        return parse_spec(spec)
+    if is_parsed_spec(spec):
+        return spec
+    if type(spec) is not SimulationSpec:
+        raise ConfigError("Expected a SimulationSpec")
+    return parse_spec(spec.to_dict())
+
+
 def _plan_windows_metadata(spec, policy=DEFAULT_POLICY, checkpoint=None, *, energy_check=False):
     """energy_check: the caller is the scalar window path, which runs the step-doubled energy
     check; a definition selecting it is refused on every other path (the batch and vector
     windows share this planner), fail-closed."""
-    spec = parse_spec(spec.to_dict())
+    spec = _validate_simulation_spec(spec)
     declared, (spec, snapped) = spec, applied_definition(spec)  # D283: () without a snap.
     if energy.selected(spec) and not energy_check:
         raise ConfigError(

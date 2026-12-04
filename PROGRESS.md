@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-03 UTC (post-D466).
+Last updated: 2026-12-04 UTC (post-D467).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D466; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D467; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-03 (D466)
+## Active tracks as of 2026-12-04 (D467)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -21,16 +21,23 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All 62 strictly cold registered runs (`cold_check=0`), frozen tagged judge (`edfff2666`), and independent two-phase code-blind checker (`CHECKER-RECOMPUTATION-SHA256 = d7a90dff...`) agree with `0` discrepancies: `Arm 3 = PASS`, `Arm 4 = PASS`, `Arm 5 = PASS`, `Arm 6 = PASS`, `16,740/16,740` entries PASS (`16,690` readouts + `50` `D`), `22/22` plants CAUGHT (incl. D453 `P22`), `retry_owed = []`, strict 80-digit C0 `0/0/0/0/0` (`38,863` fields), `4,495/4,495` snapshot files & `10/10` AST constants verified — **`FR-61 = PASS`, `FR-62 = PASS`** within registered generic-rotor scope. Failed `rotary-load-v1` (D439, D441) and failed `rotary-load-v2` (D459) stay permanently on record.
 - **B2 — FR-59 Q2(a) true-zero Landing 2 LANDED (`028172347`, tag `fr59-landing-2-2026-12-01`; D436, D457):**
   `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` passed D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants, v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s` total, warm G1 `296 s`).
-- **B3 — Architecture, scaling and GPU policy (FR-43 sparse reaction layout LANDED `a940280c8` `206×` at `K=1024` D466; D299 tables audited D465; Static LoD hardened D464; Rank #2a cost/preflight fix entering gate; D299, D454–D466):**
-  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md), hardened `scripts/profile_world_cost.py`, D328 factor-width + FR-43 per-entry sparse `species_reactions` (`a940280c8` D466: `206.14×` speedup at `K=1024`, `26.64×` at `K=256`, `0 ULP` bitwise parity), and executable Static LoD pair `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened `e88d96a29` D464) are all on `main`. D299 strictly cold CPU cost campaign complete (`84/85` valid, recomputed non-destructively in `/mnt/workspaces/Cells/d299-cost-20261201/TABLES_RECOMPUTED_20261203.md`); Rank #2a (`cost-and-vector-preflight-fix`, Round 2 `APPROVE`) launching Lane A gate next.
+- **B3 — Architecture, scaling and GPU policy (FR-43 sparse reaction layout LANDED `a940280c8` `206×` at `K=1024` D466; Rank #2a cost-profiler & `vector_windows` preflight LANDED `545797142` D467; D299 tables audited D465 & recomputed `36/36`; Static LoD hardened D464; Rank #2b starting next; D299, D454–D467):**
+  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md), hardened `scripts/profile_world_cost.py`, D328 factor-width + FR-43 per-entry sparse `species_reactions` (`a940280c8` D466: `206.14×` speedup at `K=1024`, `26.64×` at `K=256`, `0 ULP` bitwise parity), Rank #2a cost-profiler double-count & weakref `vector_windows` preflight fix (`545797142` D467: `10.78×` `W=16` plan / `13.80×` `W=4` run preflight speedup, `36/36` recomputed D299 table additivity), and executable Static LoD pair `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened `e88d96a29` D464) are all on `main`. Next: Rank #2b (unfused `_vector_window` device checks + shared-topology `in_axes=None`).
 - **A1–A4 — Hygiene, gate speed, scope pilot and process reset (all landed on `main`; D454–D458):**
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`; D458, D461, D465):**
-  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, and the full `visualizer` Spatial Replay v2 viewer/packager/reader (`5aa633bff` / green head `7af1c7912`, `995/1,001` pass, `0` fail, `6` skipped; full browser check `120/120` scenarios, `2,831/2,831` checks; card `16.7 ms` `60 Hz` playback) are all on `main`.
+- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`; D458, D461, D465, D467):**
+  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), and the declarations/laws/cards refresh at `0ee645318` (`abcf7dfc7`, D467; `995/1,001` tests, `120/120` browser scenarios / `2,831` checks) are all on `main`, and the standing Shared physical state table is restored in `docs/CURRENT_PLAN.md` (`1c75ec300`).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 4 December 2026
+
+- **Shared physical state table restored (`1c75ec300`), `visualizer` declarations/laws/cards refresh (`abcf7dfc7`) & Rank #2a cost-profiler / `vector_windows` preflight fix (`545797142`) landed (D467):**
+  - Restored `"The central abstraction: shared physical state"` verbatim in `docs/CURRENT_PLAN.md` (`1c75ec300`, keeping retired 12-Nov eight gates removed) so `PUMP_COMPOSITE_V2_DESIGN.md`, `EXCITABLE_TISSUE_DESIGN.md`, and `visualizer/tools/extract_architecture.py` stay aligned.
+  - Head 1 (`d4519e7c9` → `abcf7dfc7`, 17 files strictly under `visualizer/`): refreshes Engine map & Laws library to `0ee645318` declarations (`69` laws, `6` kinds, `36` operators, `14` models) and Experiments cards' readings (`npm test` `995/1,001` pass / `0` fail / `6` skipped; `check_all.mjs` `120/120` scenarios / `2,831` checks).
+  - Head 2 (`6c74f318b` → `545797142`, 7 files, `0` new test files, `0` device-program changes): removes `window_device_row_check_seconds` double-count in `scripts/profile_world_cost.py`, subtracts `preflight_seconds` in `validation/ensemble/batched_worlds_study.py`, and replaces redundant `parse_spec(spec.to_dict())` calls in `windows`/`batch`/`vector_windows` with O(1) GC-safe weakref registry `_PARSED_SPECS` in `specs.py` (keeping `MODEL_ID` dispatch inside `parse_spec()` for `test_model_table.py`). Evidence: [recomputed D299 tables](/mnt/workspaces/Cells/d299-cost-20261201/TABLES_RECOMPUTED_20261203.md) (`36/36` additivity vs `13/36`, frozen `TABLES.md` untouched), [preflight_probe.json](/mnt/workspaces/Cells/cost-and-vector-preflight-20261203/preflight_probe.json) (`10.78×` `W=16` `plan_vector_windows` `111.51 → 10.35 s`, `13.80×` `W=4` `preflight_seconds` `22.62 → 1.64 s`, bitwise identical), Round 2 independent review ([REVIEW_ROUND2.md](/mnt/workspaces/Cells/cost-and-vector-preflight-20261203/review/REVIEW_ROUND2.md): **`APPROVE`**, `31/31` B1–B4 mutations exact match), and [warm Lane A 2-head stack gate](/mnt/workspaces/Cells/gate-viz-and-cost-stack-20261204/out/gate/gate.log) **PASS (`done=0`, `27.7 min`)**: IDs `11,978 → 11,979` (`+1`), `7/7` prelock, `11/11` `crossrev` identical, `527/527` Tiers 1+2 `0 changed`, `113/113` warm G1 equal, all cold checks `0`, privacy `0/0/0/0`.
 
 ## 3 December 2026
 

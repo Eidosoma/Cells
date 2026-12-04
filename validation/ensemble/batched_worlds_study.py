@@ -341,6 +341,17 @@ def part_components(args):
     report["nodes"] = int(matrix.shape[-1])
 
 
+def steady_ms_per_batch_step(timings, steps):
+    """Per-step steady-state batch time (ms), excluding one-time preflight, compile and binding."""
+    steady_seconds = (
+        timings["total_run_seconds"]
+        - timings["preflight_seconds"]
+        - timings["compile_seconds"]
+        - timings["static_preparation_seconds"]
+    )
+    return 1e3 * steady_seconds / steps
+
+
 def part_endtoend(args):
     from cells.execution.vector_windows import run_vector_windowed
 
@@ -358,11 +369,11 @@ def part_endtoend(args):
         window=args.window,
         steps=steps,
         wall_seconds=wall,
+        preflight_seconds=t["preflight_seconds"],
+        total_run_seconds=t["total_run_seconds"],
         timings=t,
         resources=result.resources,
-        steady_ms_per_batch_step=1e3
-        * (t["total_run_seconds"] - t["compile_seconds"] - t["static_preparation_seconds"])
-        / steps,
+        steady_ms_per_batch_step=steady_ms_per_batch_step(t, steps),
         diagnostics_max={
             k: max(w.diagnostics[k] for w in result.worlds.values())
             for k in next(iter(result.worlds.values())).diagnostics
@@ -665,6 +676,8 @@ def part_summary(args):
                 steps=r["steps"],
                 ms_per_batch_step=r["steady_ms_per_batch_step"],
                 ms_per_world_step=r["steady_ms_per_batch_step"] / r["worlds"],
+                preflight_seconds=r.get("preflight_seconds", r["timings"]["preflight_seconds"]),
+                total_run_seconds=r.get("total_run_seconds", r["timings"]["total_run_seconds"]),
                 # The host waits for a window only after finishing the previous
                 # one (the device runs ahead), so this is the wait left over, not
                 # the device time: the vector part measures that.
