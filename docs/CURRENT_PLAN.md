@@ -46,7 +46,33 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 | **A3 — Scope pilot & leases** | **Landed (`15ac75d18`, D456):** observational leaf-`src/` shadow pilot (`scope.py shadow-select`/`shadow-audit`) and coordinated idle-core leases (`scripts/gates/core_lease.py`) on `main` | Full coverage retained for shared numerical, execution, registry, contract and accounting changes and uncertain dependencies; preserve lane and timing isolation |
 | **A4 — Acceptance & docs reset** | **Landed (`6b82af179`, D454):** risk-based acceptance; [VALIDATION_HARNESS_DESIGN.md](VALIDATION_HARNESS_DESIGN.md); UTC-date-only `DECISIONS.md` entries; nightly-owned quiet tier timings; archived monolithic logs and refreshed operational docs | Preserve D430's scope for identities/closed forms and independent references + advance criteria for new dynamics; retain scientific independence and durable evidence under `/mnt/workspaces/Cells` |
 
-## Current platform baseline (as of 2026-12-03, post-D464)
+## The central abstraction: shared physical state
+
+When two mechanisms affect the same physical thing, they must change the same state.
+Examples:
+- a channel assembled by the molecular machinery joins the population that membrane
+  transport uses;
+- water movement changes the concentrations that transport and reactions see;
+- division partitions those same inventories.
+
+The ownership contract to make explicit, consolidating the division design's entities:
+
+| Entity | Primary state it owns | What other mechanisms contribute |
+| --- | --- | --- |
+| Compartment | Material amounts, volume, fixed-charge background | Reactions, transport, synthesis, removal, water movement |
+| Membrane domain | Area, capacitance, location and orientation | Insertion, retrieval, deformation, partition |
+| Functional-unit population | Identity (catalogue reference), abundance, internal state | Assembly, trafficking, turnover, regulation, inheritance |
+| Contact | Endpoints, geometry, junction abundance, gate state | Formation, closure, remodelling, topology changes |
+| Cell and lineage | Stable identity, membership, ancestry | Birth, division, replacement, death |
+| Extracellular environment | Its own material, geometry and boundary conditions | Secretion, uptake, diffusion, external supply |
+
+**How contributions combine** is checked when a model is built:
+- fluxes add;
+- availability factors multiply;
+- an event may replace a value, but books what it removed and supplied;
+- every derived observation has exactly one declared owner.
+
+## Current platform baseline (as of 2026-12-03, post-D466)
 
 - **Core architecture & IDs:** unified modular tissue model `cells.model.resolved_pump_tissue@3`, composite `cells.model.resolved_pump_composite@1`, law/operator/representation registries, declarations manifest (`cells.declarations@3`), plain-language library pages (`docs/library/`), run-view writer (`cells.run_view@1`), Spatial Replay v2 recorder & validator (`0.2.0`, frozen contract rev 1.6, D458/D461), relationship tables (`cells.relations@1`), and clean post-legacy-cleanup `cells.<family>.<name>@major` IDs (D390).
 - **Qualified & landed mechanism highlights (CPU, each within its registered/accepted scope):**
