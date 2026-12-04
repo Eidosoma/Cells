@@ -4,6 +4,9 @@
 What comes from the checkout (and so cannot drift from it):
   * which files belong to each part, their counts and lines;
   * which part uses which, from the import statements;
+  * on the part whose overlay entry says `"facts_from": "lean_claims"`, the Lean proofs project's counts from its own
+    index (lean/claims.json), its coverage page's sentence on paired wet-lab evidence, and the day the index last
+    changed as the part's date;
   * the plan's shared-state entities, from its table "The central abstraction: shared physical state"; and its
     gates where the overlay names a section for them, which it does not: the engine's docs reset of 30 November
     2026 (D454) replaced the working order they belonged to.
@@ -650,6 +653,12 @@ class Build:
                     ["Laws, kinds and operators", f"{pieces['law']}, {pieces['kind']} and {pieces['operator']}"],
                     ["Active models", f"{len(manifest['models'])}"],
                 ]
+            as_of = component.get("as_of")
+            if component.get("facts_from") == "lean_claims":
+                # The Lean proofs project's own counts, read from its index at the checkout read, so that they cannot go
+                # stale between refreshes; the part's date is the day the index last changed on that history.
+                lean_facts, as_of = self.lean_claims(as_of)
+                facts += lean_facts
             # The laws, kinds and family operators the engine declares from this part's files (its manifest's
             # module_path). A family operator is an operator of an interface other than the composite's.
             declared = [piece for piece in self.declarations["pieces"] if is_drawn_on_its_part(piece) and piece.get("module_path") in paths]
@@ -672,7 +681,7 @@ class Build:
                 "kind": "component",
                 "group": component["layer"],
                 "status": component.get("status"),
-                "as_of": component.get("as_of"),
+                "as_of": as_of,
                 "plain": component.get("plain", ""),
                 "detail": detail,
                 "facts": facts,
@@ -711,6 +720,46 @@ class Build:
                 other = self.owner.get(target.relative_to(self.repo).as_posix())
                 if other and other != owner and owner in self.entities and other in self.entities:
                     self.link(owner, other, "uses")
+
+    def lean_claims(self, as_of):
+        """The Lean proofs project's counts, from its own index (lean/claims.json) at the checkout read.
+
+        Facts: how many claims the index lists, how many are proved in Lean and how many open (each claim's
+        `formal.status`), its numerical checks against the engine by `numerical.status`, and the titles of those that
+        failed. Beside them, the first two sentences of its coverage page (lean/COVERAGE.md) on paired wet-lab
+        evidence, in its own words. The date returned is the day the index last changed on the checkout's first-parent
+        history (main's), or `as_of` where the checkout cannot say."""
+        try:
+            claims = json.loads((self.repo / "lean" / "claims.json").read_text(encoding="utf-8"))["claims"]
+            formal = Counter(claim["formal"]["status"] for claim in claims)
+            numerical = Counter(claim["numerical"]["status"] for claim in claims)
+            failed = [claim["title"] for claim in claims if claim["numerical"]["status"] == "failed"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            self.warnings.append(f"lean/claims.json is not read as the Lean index: {error!r}")
+            return [], as_of
+
+        def tally(counts, named):
+            return ", ".join(f"{counts.get(status, 0):,} {status}" for status in [*named, *sorted(set(counts) - set(named))])
+
+        revision = git(self.repo, "rev-parse", "--short=8", "HEAD").strip()
+        facts = [
+            ["Read by this map", f"lean/claims.json, its index, at {revision}" if revision else "lean/claims.json, its index"],
+            ["Claims", f"{len(claims):,}"],
+            ["In Lean", tally(formal, ("proved", "open"))],
+            ["Numerical checks against the engine", tally(numerical, ("checked", "failed", "open"))],
+        ]
+        if failed:
+            facts.append(["Numerical checks that failed", "; ".join(failed)])
+        coverage = self.repo / "lean" / "COVERAGE.md"
+        lines = coverage.read_text(encoding="utf-8").splitlines() if coverage.is_file() else []
+        line = next((re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line) for line in lines if line.startswith("[Paired wet-lab evidence]")), "")
+        words = re.match(r"(Paired wet-lab evidence covers [^.]*\.\s+Across [^.]*\.)", line)
+        if words:
+            facts.append(["Paired wet-lab evidence, in its coverage page's words", words.group(1)])
+        else:
+            self.warnings.append("lean/COVERAGE.md: its sentence on paired wet-lab evidence is not found as the map reads it")
+        day = git(self.repo, "log", "-1", "--first-parent", "--format=%cd", "--date=short", "--", "lean/claims.json").strip()
+        return facts, day or as_of
 
     def coverage(self):
         read = [path for path in self.files if path.startswith("src/cells/") and path.endswith(".py")]
