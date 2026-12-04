@@ -5,6 +5,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -40,6 +41,24 @@ test("a source links to the engine at the revision the map was read at, and to t
   // An older scene, which gives one base only, links as it always did.
   const older = new SceneModel({ ...scene, meta: { ...scene.meta, own_source_base_url: undefined } });
   assert.equal(older.sourceUrl({ path: "visualizer/docs/MOUSE.md" }), scene.meta.source_base_url + "visualizer/docs/MOUSE.md");
+});
+
+test("the Lean proofs part's counts are those of the Lean project's own index at the scene's revision", (t) => {
+  const facts = Object.fromEntries(scene.entities.find((entity) => entity.id === "val.lean_proofs").facts);
+  const revision = scene.meta.source_base_url.match(/\/blob\/([0-9a-f]{40})\/$/)[1];
+  const shown = spawnSync("git", ["-C", ROOT, "show", `${revision}:lean/claims.json`], { encoding: "utf8", maxBuffer: 1 << 26 });
+  if (shown.status !== 0) return t.skip("the scene's revision is not here to ask");
+  const claims = JSON.parse(shown.stdout).claims;
+  const tally = (key, named) => {
+    const counts = new Map();
+    for (const claim of claims) counts.set(claim[key].status, (counts.get(claim[key].status) || 0) + 1);
+    return [...named, ...[...counts.keys()].filter((status) => !named.includes(status)).sort()].map((status) => `${(counts.get(status) || 0).toLocaleString("en-US")} ${status}`).join(", ");
+  };
+  assert.equal(facts["Read by this map"], `lean/claims.json, its index, at ${revision.slice(0, 8)}`);
+  assert.equal(facts["Claims"], claims.length.toLocaleString("en-US"));
+  assert.equal(facts["In Lean"], tally("formal", ["proved", "open"]));
+  assert.equal(facts["Numerical checks against the engine"], tally("numerical", ["checked", "failed", "open"]));
+  assert.equal(facts["Numerical checks that failed"], claims.filter((claim) => claim.numerical.status === "failed").map((claim) => claim.title).join("; ") || undefined);
 });
 
 test("a cited source that is the viewer's own is a file of this folder", () => {
