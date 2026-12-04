@@ -58,6 +58,14 @@ DETAILS_FORMAT = "cells.visualizer.experiment_card_details@1"
 DETAILS_NAME = "cards.details.json"
 SOURCE_FORMAT = "cells.visualizer.experiment_cards_source@1"
 READINGS_FORMAT = "cells.visualizer.experiment_cards_readings@1"
+# The engine's archives of its record, each with the file its words were taken from: its docs reset of 30 November
+# 2026 (D454, commit 20fd379cc) moved decisions D1 to D400 and the entries of 8 to 25 November out of
+# docs/DECISIONS.md and PROGRESS.md, word for word. A map source that names an archive is looked for, at a revision
+# before the archive existed, in the file it was taken from.
+ARCHIVED_FROM = {
+    "docs/history/DECISIONS_D001_D400.md": "docs/DECISIONS.md",
+    "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md": "PROGRESS.md",
+}
 SOURCE = ROOT / "data" / "replays" / "cards.source.json"
 READINGS = ROOT / "data" / "replays" / "cards.readings.json"
 OUT = ROOT / "data" / "replays" / "cards.json"
@@ -833,9 +841,13 @@ def gather(source, tracked: Tracked, repository: Repository, evidence: Evidence 
             # or not found at the record's revision (for the coordinator; the map's words are not changed here).
             for item in tracked.part(card["map"], where).get("sources") or []:
                 for revision in (tracked.map_revision, main):
-                    if not repository.exists(revision, item["path"]):
+                    path = item["path"]
+                    # An archive the record's revision does not have yet: its words stood in the file they were taken from.
+                    if not repository.exists(revision, path) and repository.exists(revision, ARCHIVED_FROM.get(path, path)):
+                        path = ARCHIVED_FROM[path]
+                    if not repository.exists(revision, path):
                         unplaced.append({"card": card["id"], "part": card["map"], "path": item["path"], **({"where": item["where"]} if item.get("where") else {}), "revision": revision, "missing": "file"})
-                    elif item.get("where") and not place_found(repository.read(revision, item["path"]), item["where"]):
+                    elif item.get("where") and not place_found(repository.read(revision, path), item["where"]):
                         unplaced.append({"card": card["id"], "part": card["map"], "path": item["path"], "where": item["where"], "revision": revision, "missing": "place"})
         revisions |= named_revisions(card, tracked)
         cards[card["id"]] = reading

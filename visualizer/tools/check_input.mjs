@@ -184,9 +184,9 @@ try {
     check("engine: clicking a block selects it", (await selected()) === block.id, `${block.id} -> ${await selected()}`);
     check("engine: the panel opens", await evaluate(`!${VIEWER}.shadowRoot.querySelector("cells-panel").hidden`));
     // Empty space is asked of the page as the block is: a point at the picture's left, from (40, 400) down, where
-    // nothing of the scene is picked and the picture itself lies under the pointer. A fixed point held only while the
-    // stack kept its height: since the plan's shared-state level and gates went (3 December 2026), the references'
-    // plate stands at (40, 400).
+    // nothing of the scene is picked and the picture itself lies under the pointer. A fixed point holds only while the
+    // stack keeps its height: on 3 December 2026, with the plan's gates and (until main restored its table) its
+    // shared-state level gone, the references' plate stood at (40, 400).
     const empty = await evaluate(`(() => {
       const viewer = ${VIEWER}, lens = viewer.current;
       for (let y = 400; y < 780; y += 20) for (const x of [40, 80, 120, 160]) {
