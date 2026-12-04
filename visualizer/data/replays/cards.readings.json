@@ -5,12 +5,12 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4"
+  "revision": "1c75ec300d3115b9bcb77960029d859910c583fa"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
-  "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
   "1b838d752030282c9af81e8444ee2ccf150f807a",
+  "1c75ec300d3115b9bcb77960029d859910c583fa",
   "25d0fe97fc84e2806b6f2d630c072df189eb902f",
   "265ed66c155491eab6671e522916c89d0c68afcc",
   "2aa27930a6c88deea279d9dfd3703c97b8e4adda",
@@ -142,7 +142,7 @@
    "part": "exp.e07v1",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -150,7 +150,7 @@
    "part": "fr.internal_compartment",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -158,7 +158,7 @@
    "part": "fr.compartment_ph",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Now, after the landing, in order",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -166,7 +166,7 @@
    "part": "fr.compartment_ph",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -174,7 +174,7 @@
    "part": "fr.compartment_ph",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Feature requests (D157–D167)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -182,7 +182,7 @@
    "part": "fr.internal_transfer",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Now, after the landing, in order",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -190,7 +190,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -206,7 +206,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -222,7 +222,7 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -230,7 +230,7 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -238,7 +238,7 @@
    "part": "exp.mg0c",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -246,7 +246,7 @@
    "part": "exp.mg0c",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -254,7 +254,7 @@
    "part": "exp.d150",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -262,7 +262,7 @@
    "part": "exp.division",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Gate: lifecycle operators",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -270,7 +270,7 @@
    "part": "exp.division",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -278,7 +278,7 @@
    "part": "exp.parity",
    "path": "PROGRESS.md",
    "where": "Plan table",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -294,7 +294,7 @@
    "part": "exp.parity",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -302,7 +302,7 @@
    "part": "models.water",
    "path": "PROGRESS.md",
    "where": "Osmotic water and volume qualified and landed",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -310,7 +310,7 @@
    "part": "models.replacement",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -318,7 +318,7 @@
    "part": "exp.l4_agreement",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -326,7 +326,7 @@
    "part": "exp.l4_agreement",
    "path": "PROGRESS.md",
    "where": "The composite's L4 agreement",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -334,7 +334,7 @@
    "part": "exp.l4_agreement",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -342,7 +342,7 @@
    "part": "num.stationary",
    "path": "PROGRESS.md",
    "where": "D172's round landed on main",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -350,7 +350,7 @@
    "part": "val.long_duration",
    "path": "PROGRESS.md",
    "where": "FR-8 rung 1's control",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {
@@ -358,7 +358,7 @@
    "part": "exp.conduction",
    "path": "docs/DECISIONS.md",
    "where": "D156, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
   {

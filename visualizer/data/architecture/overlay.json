@@ -110,6 +110,13 @@
       "description": "Time stepping, field solves and long-time methods."
     },
     {
+      "id": "state",
+      "label": "Shared state",
+      "placement": "stack",
+      "order": 3,
+      "description": "The entities that own physical state. Mechanisms that affect the same thing change the same state."
+    },
+    {
       "id": "laws",
       "label": "Physical laws",
       "placement": "stack",
@@ -6811,6 +6818,35 @@
       }
     }
   },
+  "shared_state": {
+    "doc": "docs/CURRENT_PLAN.md",
+    "heading": "The central abstraction: shared physical state",
+    "layer": "state",
+    "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
+    "fields": {
+      "amount_increment": "Compartment",
+      "volume_increment_pL": "Compartment",
+      "volume": "Compartment",
+      "extracellular_amount_increment": "Extracellular environment",
+      "extracellular_volume": "Extracellular environment",
+      "membrane_area_increment_m2": "Membrane domain",
+      "membrane_capacitance_increment_F": "Membrane domain",
+      "membrane_area": "Membrane domain",
+      "membrane_capacitance": "Membrane domain",
+      "population_abundance_increment": "Functional-unit population",
+      "channel_abundance": "Functional-unit population",
+      "junction": "Contact",
+      "active": "Cell and lineage"
+    },
+    "plain": {
+      "Compartment": "A volume holding material: the amounts of each species, the volume itself and its fixed charge.",
+      "Membrane domain": "A patch of membrane with its area, capacitance, position and orientation.",
+      "Functional-unit population": "A population of one kind of channel, pump or other unit: what it is, how many there are and their internal state.",
+      "Contact": "A contact between two cells: its endpoints, geometry, junction abundance and gate state.",
+      "Cell and lineage": "A cell's stable identity, its membership and its ancestry.",
+      "Extracellular environment": "The space outside cells, with its own material, geometry and boundary conditions."
+    }
+  },
   "capabilities": [
     {
       "id": "cap.membrane",
@@ -8142,10 +8178,22 @@
       "label": "that operator carries its first form today, and becomes the map's writer"
     },
     {
+      "from": "op.compartment_identity",
+      "to": "state.compartment",
+      "kind": "extends",
+      "label": "gives each compartment inside a cell an identity, an owner and a role"
+    },
+    {
       "from": "op.ownership_invalidation",
       "to": "op.cells.operator.membrane_entity_state@1",
       "kind": "extends",
       "label": "today a provided capacitance puts the field refresh into every step"
+    },
+    {
+      "from": "laws.species_identity",
+      "to": "state.compartment",
+      "kind": "extends",
+      "label": "one identity and one conserved total for each species"
     },
     {
       "from": "laws.fuel",

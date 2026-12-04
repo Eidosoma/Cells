@@ -4,8 +4,9 @@
 What comes from the checkout (and so cannot drift from it):
   * which files belong to each part, their counts and lines;
   * which part uses which, from the import statements;
-  * the plan's gates and the shared-state entities, where the overlay names the plan's sections for them (it
-    names none since the engine's docs reset of 30 November 2026 took both out of docs/CURRENT_PLAN.md).
+  * the plan's shared-state entities, from its table "The central abstraction: shared physical state"; and its
+    gates where the overlay names a section for them, which it does not: the engine's docs reset of 30 November
+    2026 (D454) replaced the working order they belonged to.
 
 What comes from the engine's declarations manifest (data/engine/declarations.json,
 cells.declarations@3), written by the engine at the checkout's own revision from a clean tree
@@ -724,9 +725,10 @@ class Build:
     # ------------------------------------------------------------ plan document
 
     def shared_state(self):
-        # The plan's table of shared physical state, read where the overlay names it. The plan held one until the
-        # engine's docs reset of 30 November 2026 (its D454) took it out; an overlay that names none gives no
-        # shared-state entities, and no operator's write is drawn to one.
+        # The plan's table of shared physical state, read where the overlay names it. The engine's docs reset of 30
+        # November 2026 (its D454) took it out of the plan, and main restored it as a standing table on 4 December
+        # 2026 (1c75ec300). An overlay that names none gives no shared-state entities, and no operator's write is
+        # drawn to one.
         self.state_ids = {}
         config = self.overlay.get("shared_state")
         if config is None:
@@ -758,8 +760,9 @@ class Build:
                 raise SystemExit(f"overlay maps {field} to unknown entity {name}")
 
     def gates(self):
-        # The plan's gates, read where the overlay names them; the same docs reset took them out of the plan, which
-        # since then supersedes their working order. An overlay that names none gives no gates.
+        # The plan's gates, read where the overlay names them. The overlay names none: the same docs reset replaced the
+        # 12 to 17 November working order they belonged to (D454), and the plan holds them no more. An overlay that
+        # names none gives no gates.
         config = self.overlay.get("gates")
         if config is None:
             return

@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-04T18:26:19Z",
-  "revision": "0ee645318",
-  "revision_date": "2026-12-03",
+  "generated_at": "2026-12-04T18:29:49Z",
+  "revision": "1c75ec300",
+  "revision_date": "2026-12-04",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/0ee645318b60eaa7dc94cf4b86ecae9f72b729a4/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/1c75ec300d3115b9bcb77960029d859910c583fa/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "0ee645318b60eaa7dc94cf4b86ecae9f72b729a4",
+   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "pieces": {
     "kind": 6,
     "law": 69,
@@ -27,18 +27,19 @@
    "engine_files_placed": 339,
    "engine_files_read": 339,
    "engine_files_legacy": 0,
-   "parts": 264,
-   "relations": 1143,
+   "parts": 270,
+   "relations": 1192,
    "by_kind": {
     "operator": 27,
     "component": 161,
+    "state": 6,
     "capability": 23,
     "scale": 5,
     "unit": 48
    },
    "by_status": {
     "qualified": 50,
-    "unstated": 58,
+    "unstated": 64,
     "landed": 56,
     "established": 46,
     "planned": 29,
@@ -276,6 +277,14 @@
    "placement": "stack",
    "order": 2,
    "description": "Time stepping, field solves and long-time methods.",
+   "lens": "engine"
+  },
+  {
+   "id": "state",
+   "label": "Shared state",
+   "placement": "stack",
+   "order": 3,
+   "description": "The entities that own physical state. Mechanisms that affect the same thing change the same state.",
    "lens": "engine"
   },
   {
@@ -557,7 +566,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "0ee645318"
+   "checked_at": "1c75ec300"
   },
   "counts": {
    "units": 48,
@@ -21374,8 +21383,8 @@
      "6 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "amount_increment, electrode_charge_transferred_C, electrode_work_pJ"
+     "Books into the inner model's ledgers",
+     "electrode_charge_transferred_C, electrode_work_pJ"
     ],
     [
      "Reads as declared",
@@ -21508,10 +21517,6 @@
      "17 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "amount_increment, extracellular_amount_increment"
-    ],
-    [
      "Reads as declared",
      "volume, extracellular_volume"
     ]
@@ -21567,8 +21572,8 @@
      "14 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "amount_increment, channel_dissipated_energy_pJ, channel_transferred, electrode_charge_transferred_C, electrode_work_pJ, junction_dissipated_energy_pJ and 3 more"
+     "Books into the inner model's ledgers",
+     "channel_dissipated_energy_pJ, channel_transferred, electrode_charge_transferred_C, electrode_work_pJ, junction_dissipated_energy_pJ, junction_transferred and 2 more"
     ],
     [
      "Reads as declared",
@@ -21621,10 +21626,6 @@
     [
      "State it owns",
      "2 fields"
-    ],
-    [
-     "Writes into the inner model's fields",
-     "amount_increment, extracellular_amount_increment"
     ]
    ],
    "sources": [
@@ -21685,10 +21686,6 @@
     [
      "State it owns",
      "29 fields"
-    ],
-    [
-     "Writes into the inner model's fields",
-     "extracellular_amount_increment"
     ],
     [
      "Reads as declared",
@@ -21768,10 +21765,6 @@
     [
      "State it owns",
      "13 fields"
-    ],
-    [
-     "Writes into the inner model's fields",
-     "amount_increment, extracellular_amount_increment"
     ],
     [
      "Reads as declared",
@@ -21949,10 +21942,6 @@
      "7 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "amount_increment"
-    ],
-    [
      "Reads as declared",
      "volume, extracellular_volume, active, outside_active, membrane_active"
     ]
@@ -22040,8 +22029,8 @@
      "6 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "electrode_charge_transferred_C, electrode_work_pJ, extracellular_amount_increment, reservoir_supplied, reservoir_work_pJ"
+     "Books into the inner model's ledgers",
+     "electrode_charge_transferred_C, electrode_work_pJ, reservoir_supplied, reservoir_work_pJ"
     ],
     [
      "Provides",
@@ -22108,8 +22097,8 @@
      "6 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "electrode_charge_transferred_C, electrode_work_pJ, extracellular_amount_increment, reservoir_supplied, reservoir_work_pJ"
+     "Books into the inner model's ledgers",
+     "electrode_charge_transferred_C, electrode_work_pJ, reservoir_supplied, reservoir_work_pJ"
     ],
     [
      "Provides",
@@ -22244,8 +22233,8 @@
      "10 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "amount_increment, electrode_charge_transferred_C, electrode_work_pJ"
+     "Books into the inner model's ledgers",
+     "electrode_charge_transferred_C, electrode_work_pJ"
     ],
     [
      "Provides",
@@ -22308,8 +22297,8 @@
      "14 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "amount_increment, electrode_charge_transferred_C, electrode_work_pJ"
+     "Books into the inner model's ledgers",
+     "electrode_charge_transferred_C, electrode_work_pJ"
     ],
     [
      "Provides",
@@ -22380,7 +22369,7 @@
      "7 fields"
     ],
     [
-     "Writes into the inner model's fields",
+     "Books into the inner model's ledgers",
      "electrode_charge_transferred_C, electrode_work_pJ"
     ],
     [
@@ -22444,7 +22433,7 @@
      "7 fields"
     ],
     [
-     "Writes into the inner model's fields",
+     "Books into the inner model's ledgers",
      "electrode_charge_transferred_C, electrode_work_pJ"
     ]
    ],
@@ -22520,8 +22509,8 @@
      "11 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "electrode_charge_transferred_C, electrode_work_pJ, extracellular_amount_increment, reservoir_supplied, reservoir_work_pJ"
+     "Books into the inner model's ledgers",
+     "electrode_charge_transferred_C, electrode_work_pJ, reservoir_supplied, reservoir_work_pJ"
     ],
     [
      "Reads as declared",
@@ -22626,10 +22615,6 @@
      "3 fields"
     ],
     [
-     "Writes into the inner model's fields",
-     "amount_increment, extracellular_amount_increment"
-    ],
-    [
      "Reads as declared",
      "volume, extracellular_volume, active, outside_active, membrane_active"
     ]
@@ -22708,10 +22693,6 @@
     [
      "State it owns",
      "7 fields"
-    ],
-    [
-     "Writes into the inner model's fields",
-     "amount_increment, extracellular_amount_increment"
     ],
     [
      "Reads as declared",
@@ -22812,10 +22793,6 @@
     [
      "State it owns",
      "8 fields"
-    ],
-    [
-     "Writes into the inner model's fields",
-     "amount_increment, extracellular_amount_increment"
     ],
     [
      "Reads as declared",
@@ -23136,10 +23113,6 @@
     [
      "State it owns",
      "43 fields"
-    ],
-    [
-     "Writes into the inner model's fields",
-     "amount_increment, extracellular_amount_increment"
     ],
     [
      "Reads as declared",
@@ -23597,7 +23570,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at 0ee64531"
+     "cells.declarations@3, written at 1c75ec30"
     ],
     [
      "Laws, kinds and operators",
@@ -25495,7 +25468,7 @@
     ],
     [
      "Lines of Python",
-     "33"
+     "55"
     ]
    ],
    "sources": [
@@ -25508,7 +25481,7 @@
     "src/cells/laws/reactions/mass_action.py",
     "src/cells/laws/reactions/reactions.py"
    ],
-   "weight": 33
+   "weight": 55
   },
   {
    "id": "laws.calcium",
@@ -30561,7 +30534,7 @@
     ],
     [
      "Lines of Python",
-     "184,154"
+     "184,331"
     ],
     [
      "Tier 1 test files",
@@ -30631,7 +30604,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 184154
+   "weight": 184331
   },
   {
    "id": "val.results_gate",
@@ -30866,6 +30839,150 @@
     ]
    ],
    "weight": 180596
+  },
+  {
+   "id": "state.compartment",
+   "label": "Compartment",
+   "kind": "state",
+   "group": "state",
+   "plain": "A volume holding material: the amounts of each species, the volume itself and its fixed charge.",
+   "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
+   "facts": [
+    [
+     "Owns",
+     "Material amounts, volume, fixed-charge background"
+    ],
+    [
+     "Others contribute",
+     "Reactions, transport, synthesis, removal, water movement"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "The central abstraction: shared physical state"
+    }
+   ]
+  },
+  {
+   "id": "state.membrane_domain",
+   "label": "Membrane domain",
+   "kind": "state",
+   "group": "state",
+   "plain": "A patch of membrane with its area, capacitance, position and orientation.",
+   "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
+   "facts": [
+    [
+     "Owns",
+     "Area, capacitance, location and orientation"
+    ],
+    [
+     "Others contribute",
+     "Insertion, retrieval, deformation, partition"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "The central abstraction: shared physical state"
+    }
+   ]
+  },
+  {
+   "id": "state.functional_unit_population",
+   "label": "Functional-unit population",
+   "kind": "state",
+   "group": "state",
+   "plain": "A population of one kind of channel, pump or other unit: what it is, how many there are and their internal state.",
+   "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
+   "facts": [
+    [
+     "Owns",
+     "Identity (catalogue reference), abundance, internal state"
+    ],
+    [
+     "Others contribute",
+     "Assembly, trafficking, turnover, regulation, inheritance"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "The central abstraction: shared physical state"
+    }
+   ]
+  },
+  {
+   "id": "state.contact",
+   "label": "Contact",
+   "kind": "state",
+   "group": "state",
+   "plain": "A contact between two cells: its endpoints, geometry, junction abundance and gate state.",
+   "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
+   "facts": [
+    [
+     "Owns",
+     "Endpoints, geometry, junction abundance, gate state"
+    ],
+    [
+     "Others contribute",
+     "Formation, closure, remodelling, topology changes"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "The central abstraction: shared physical state"
+    }
+   ]
+  },
+  {
+   "id": "state.cell_and_lineage",
+   "label": "Cell and lineage",
+   "kind": "state",
+   "group": "state",
+   "plain": "A cell's stable identity, its membership and its ancestry.",
+   "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
+   "facts": [
+    [
+     "Owns",
+     "Stable identity, membership, ancestry"
+    ],
+    [
+     "Others contribute",
+     "Birth, division, replacement, death"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "The central abstraction: shared physical state"
+    }
+   ]
+  },
+  {
+   "id": "state.extracellular_environment",
+   "label": "Extracellular environment",
+   "kind": "state",
+   "group": "state",
+   "plain": "The space outside cells, with its own material, geometry and boundary conditions.",
+   "note": "From the ownership contract that the composition gate is making explicit. The plan records no status for each entity.",
+   "facts": [
+    [
+     "Owns",
+     "Its own material, geometry and boundary conditions"
+    ],
+    [
+     "Others contribute",
+     "Secretion, uptake, diffusion, external supply"
+    ]
+   ],
+   "sources": [
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "The central abstraction: shared physical state"
+    }
+   ]
   },
   {
    "id": "cap.membrane",
@@ -80793,6 +80910,13 @@
    "label": "they scale its routes through the routing door"
   },
   {
+   "from": "laws.species_identity",
+   "to": "state.compartment",
+   "kind": "extends",
+   "weight": 1,
+   "label": "one identity and one conserved total for each species"
+  },
+  {
    "from": "laws.template",
    "to": "laws.kinds",
    "kind": "extends",
@@ -80951,6 +81075,13 @@
    "kind": "extends",
    "weight": 1,
    "label": "that operator carries its first form today, and becomes the map's writer"
+  },
+  {
+   "from": "op.compartment_identity",
+   "to": "state.compartment",
+   "kind": "extends",
+   "weight": 1,
+   "label": "gives each compartment inside a cell an identity, an owner and a role"
   },
   {
    "from": "op.current_reads",
@@ -81753,6 +81884,62 @@
    "to": "models.composite",
    "kind": "operator_of",
    "weight": 1
+  },
+  {
+   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
+   "to": "state.compartment",
+   "kind": "provides",
+   "weight": 1,
+   "label": "volume"
+  },
+  {
+   "from": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
+   "to": "state.extracellular_environment",
+   "kind": "provides",
+   "weight": 1,
+   "label": "extracellular_volume"
+  },
+  {
+   "from": "op.cells.operator.membrane_entity_state@1",
+   "to": "state.functional_unit_population",
+   "kind": "provides",
+   "weight": 1,
+   "label": "channel_abundance"
+  },
+  {
+   "from": "op.cells.operator.membrane_entity_state@1",
+   "to": "state.membrane_domain",
+   "kind": "provides",
+   "weight": 2,
+   "label": "membrane_area, membrane_capacitance"
+  },
+  {
+   "from": "op.cells.operator.restricted_cleft_lumen@1",
+   "to": "state.extracellular_environment",
+   "kind": "provides",
+   "weight": 1,
+   "label": "extracellular_volume"
+  },
+  {
+   "from": "op.cells.operator.restricted_cleft_lumen@2",
+   "to": "state.extracellular_environment",
+   "kind": "provides",
+   "weight": 1,
+   "label": "extracellular_volume"
+  },
+  {
+   "from": "op.cells.operator.scheduled_cell_replacement@1",
+   "to": "state.functional_unit_population",
+   "kind": "provides",
+   "weight": 1,
+   "label": "channel_abundance"
+  },
+  {
+   "from": "op.cells.operator.scheduled_cell_replacement@2",
+   "to": "state.functional_unit_population",
+   "kind": "provides",
+   "weight": 1,
+   "label": "channel_abundance"
   },
   {
    "from": "exp.transcription_sites",
@@ -83946,6 +84133,12 @@
   {
    "from": "laws.pumps",
    "to": "laws.transporters",
+   "kind": "uses",
+   "weight": 1
+  },
+  {
+   "from": "laws.reactions",
+   "to": "exec.modules",
    "kind": "uses",
    "weight": 1
   },
@@ -86561,11 +86754,102 @@
    "label": "wraps the step of @3"
   },
   {
+   "from": "op.cells.operator.cytoplasmic_bridge_closure@1",
+   "to": "state.contact",
+   "kind": "writes",
+   "weight": 1,
+   "label": "scales the junction availability"
+  },
+  {
+   "from": "op.cells.operator.electrode_current_injection@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.integer_unit_population@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.integer_unit_population@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
    "from": "op.cells.operator.isopotential_partition@1",
    "to": "op.cells.operator.membrane_entity_state@1",
    "kind": "writes",
    "weight": 3,
    "label": "membrane_area_increment_m2, membrane_capacitance_increment_F, population_abundance_increment"
+  },
+  {
+   "from": "op.cells.operator.isopotential_partition@1",
+   "to": "state.cell_and_lineage",
+   "kind": "writes",
+   "weight": 1,
+   "label": "closes active slots"
+  },
+  {
+   "from": "op.cells.operator.isopotential_partition@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.isopotential_partition@1",
+   "to": "state.functional_unit_population",
+   "kind": "writes",
+   "weight": 1,
+   "label": "population_abundance_increment"
+  },
+  {
+   "from": "op.cells.operator.isopotential_partition@1",
+   "to": "state.membrane_domain",
+   "kind": "writes",
+   "weight": 2,
+   "label": "membrane_area_increment_m2, membrane_capacitance_increment_F"
+  },
+  {
+   "from": "op.cells.operator.k_anion_symport_mass_action@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.k_anion_symport_mass_action@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
+   "from": "op.cells.operator.liquid_routing@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
+   "from": "op.cells.operator.local_species_reactions@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.local_species_reactions@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
   },
   {
    "from": "op.cells.operator.population_unit_turnover@1",
@@ -86575,11 +86859,67 @@
    "label": "population_abundance_increment"
   },
   {
+   "from": "op.cells.operator.population_unit_turnover@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.population_unit_turnover@1",
+   "to": "state.functional_unit_population",
+   "kind": "writes",
+   "weight": 1,
+   "label": "population_abundance_increment"
+  },
+  {
+   "from": "op.cells.operator.restricted_cleft_lumen@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
+   "from": "op.cells.operator.restricted_cleft_lumen@2",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_cell_replacement@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_cell_replacement@1",
+   "to": "state.contact",
+   "kind": "writes",
+   "weight": 1,
+   "label": "scales the junction availability"
+  },
+  {
    "from": "op.cells.operator.scheduled_cell_replacement@2",
    "to": "op.cells.operator.ideal_osmosis_linear_compliance_water@1",
    "kind": "writes",
    "weight": 1,
    "label": "volume_increment_pL"
+  },
+  {
+   "from": "op.cells.operator.scheduled_cell_replacement@2",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 2,
+   "label": "amount_increment, volume_increment_pL"
+  },
+  {
+   "from": "op.cells.operator.scheduled_cell_replacement@2",
+   "to": "state.contact",
+   "kind": "writes",
+   "weight": 1,
+   "label": "scales the junction availability"
   },
   {
    "from": "op.cells.operator.scheduled_membrane_insertion@1",
@@ -86589,11 +86929,39 @@
    "label": "membrane_area_increment_m2, membrane_capacitance_increment_F, population_abundance_increment"
   },
   {
+   "from": "op.cells.operator.scheduled_membrane_insertion@1",
+   "to": "state.functional_unit_population",
+   "kind": "writes",
+   "weight": 1,
+   "label": "population_abundance_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_membrane_insertion@1",
+   "to": "state.membrane_domain",
+   "kind": "writes",
+   "weight": 2,
+   "label": "membrane_area_increment_m2, membrane_capacitance_increment_F"
+  },
+  {
    "from": "op.cells.operator.scheduled_membrane_insertion@2",
    "to": "op.cells.operator.membrane_entity_state@1",
    "kind": "writes",
    "weight": 3,
    "label": "membrane_area_increment_m2, membrane_capacitance_increment_F, population_abundance_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_membrane_insertion@2",
+   "to": "state.functional_unit_population",
+   "kind": "writes",
+   "weight": 1,
+   "label": "population_abundance_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_membrane_insertion@2",
+   "to": "state.membrane_domain",
+   "kind": "writes",
+   "weight": 2,
+   "label": "membrane_area_increment_m2, membrane_capacitance_increment_F"
   },
   {
    "from": "op.cells.operator.scheduled_membrane_trafficking@1",
@@ -86603,11 +86971,102 @@
    "label": "membrane_area_increment_m2, membrane_capacitance_increment_F, population_abundance_increment"
   },
   {
+   "from": "op.cells.operator.scheduled_membrane_trafficking@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_membrane_trafficking@1",
+   "to": "state.functional_unit_population",
+   "kind": "writes",
+   "weight": 1,
+   "label": "population_abundance_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_membrane_trafficking@1",
+   "to": "state.membrane_domain",
+   "kind": "writes",
+   "weight": 2,
+   "label": "membrane_area_increment_m2, membrane_capacitance_increment_F"
+  },
+  {
+   "from": "op.cells.operator.scheduled_species_exchange@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_species_exchange@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_species_turnover@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.scheduled_species_turnover@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
+   "from": "op.cells.operator.site_occupancy@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.site_occupancy@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
+  },
+  {
    "from": "op.cells.operator.site_occupant_replacement@1",
    "to": "op.cells.operator.site_occupancy@1",
    "kind": "writes",
    "weight": 2,
    "label": "site_bound_increment_fmol, site_free_increment_fmol"
+  },
+  {
+   "from": "op.cells.operator.species_regulated_availability@1",
+   "to": "state.contact",
+   "kind": "writes",
+   "weight": 1,
+   "label": "scales the junction availability"
+  },
+  {
+   "from": "op.cells.operator.species_regulated_availability@2",
+   "to": "state.contact",
+   "kind": "writes",
+   "weight": 1,
+   "label": "scales the junction availability"
+  },
+  {
+   "from": "op.cells.operator.templated_polymerisation@1",
+   "to": "state.compartment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "amount_increment"
+  },
+  {
+   "from": "op.cells.operator.templated_polymerisation@1",
+   "to": "state.extracellular_environment",
+   "kind": "writes",
+   "weight": 1,
+   "label": "extracellular_amount_increment"
   }
  ],
  "timeline": null,
