@@ -306,7 +306,9 @@ class Sink:
             for i in np.flatnonzero(np.isin(times, self.wanted)):
                 t = float(times[i])
                 if t not in self.rows:
-                    self.rows[t] = tuple(np.array(np.asarray(v)[i], copy=True) for v in window.history)
+                    self.rows[t] = tuple(
+                        np.array(np.asarray(v)[i], copy=True) for v in window.history
+                    )
             # The engine's own observations at the observation rows (the model's observe_history:
             # amounts, membrane voltages, fluxes), first occurrence kept.
             obs = getattr(window, "observations", None)
@@ -355,6 +357,72 @@ def modify(raw, a):
     return changes
 
 
+def account_cost(
+    path,
+    timings,
+    *,
+    age,
+    import_s,
+    load_s,
+    parse_s,
+    driver_digest_s,
+    run_s,
+    end_to_end_s,
+    steps,
+    simulated,
+):
+    """Split a run's timings into fixed/marginal parts without double-counting device row checks.
+
+    In cells.execution.runner._segment, device_row_check_seconds runs from launch to summary
+    completion, overlapping host_transfer_and_assembly_seconds and sitting inside
+    analysis_seconds (the wait for checks.outcome). So window_analysis_seconds already includes
+    the device row-check wait; window_device_row_check_seconds is kept as a separate diagnostic
+    field (device_row_check_s) in parts and NOT added again to checks_s or marginal_s.
+    """
+    if path == "windows":
+        compile_s = timings.get("window_compile_or_cache_seconds", 0.0)
+        execute_s = timings.get("window_execute_seconds", 0.0)
+        checks_s = timings.get("window_analysis_seconds", 0.0)
+        device_row_check_s = timings.get("window_device_row_check_seconds", 0.0)
+        transfer_s = timings.get("window_host_transfer_and_assembly_seconds", 0.0)
+        preflight_s = timings.get("preflight_seconds", 0.0)
+        sink_s = timings.get("sink_seconds", 0.0)
+    else:
+        compile_s = timings.get("compile_or_cache_seconds", 0.0)
+        execute_s = timings.get("execute_seconds", 0.0)
+        checks_s = timings.get("analysis_seconds", 0.0)
+        device_row_check_s = timings.get("device_row_check_seconds", 0.0)
+        transfer_s = timings.get("host_transfer_and_assembly_seconds", 0.0)
+        preflight_s = timings.get("preparation_seconds", 0.0)
+        sink_s = 0.0
+    fixed = age + import_s + load_s + parse_s + preflight_s + compile_s
+    marginal = execute_s + checks_s + transfer_s + sink_s
+    parts = dict(
+        process_age_at_entry_s=age,
+        import_s=import_s,
+        load_s=load_s,
+        parse_s=parse_s,
+        preflight_s=preflight_s,
+        compile_s=compile_s,
+        execute_s=execute_s,
+        checks_s=checks_s,
+        device_row_check_s=device_row_check_s,
+        transfer_s=transfer_s,
+        sink_s=sink_s,
+        driver_digest_s=driver_digest_s,
+        run_s=run_s,
+        end_to_end_s=end_to_end_s,
+    )
+    cost = dict(
+        fixed_s=fixed,
+        marginal_s=marginal,
+        marginal_s_per_simulated_s=marginal / simulated if simulated else None,
+        execute_ms_per_step=1e3 * execute_s / steps if steps else None,
+        marginal_ms_per_step=1e3 * marginal / steps if steps else None,
+    )
+    return parts, cost
+
+
 def cmd_run(a):
     entry = perf_counter()
     age = process_age_seconds()
@@ -392,11 +460,15 @@ def cmd_run(a):
                   window_steps=a.window_steps)  # fmt: skip
     context = contextlib.nullcontext()
     if a.preamble:
-        record["preamble"] = dict(path=str(Path(a.preamble).resolve()), sha256=sha256_file(a.preamble))
+        record["preamble"] = dict(
+            path=str(Path(a.preamble).resolve()), sha256=sha256_file(a.preamble)
+        )
         namespace = runpy.run_path(a.preamble)
         if "context" in namespace:
             context = namespace["context"]()
-    sink = Sink(raw["experiment"]["observation_times"], a.save_rows or bool(a.check), perf_counter())
+    sink = Sink(
+        raw["experiment"]["observation_times"], a.save_rows or bool(a.check), perf_counter()
+    )
     status, error, result = "complete", None, None
     with context:
         t2 = perf_counter()
@@ -454,42 +526,32 @@ def cmd_run(a):
         np.savez_compressed(out / "observations.npz", times=np.asarray(otimes),
                             **{k: np.stack([sink.obs[t][k] for t in otimes]) for k in names})  # fmt: skip
     own = resource.getrusage(resource.RUSAGE_SELF)
-    if a.path == "windows":
-        compile_s = timings.get("window_compile_or_cache_seconds", 0.0)
-        execute_s = timings.get("window_execute_seconds", 0.0)
-        checks_s = timings.get("window_analysis_seconds", 0.0) + timings.get(
-            "window_device_row_check_seconds", 0.0)  # fmt: skip
-        transfer_s = timings.get("window_host_transfer_and_assembly_seconds", 0.0)
-        preflight_s = timings.get("preflight_seconds", 0.0)
-        sink_s = timings.get("sink_seconds", 0.0)
-    else:
-        compile_s = timings.get("compile_or_cache_seconds", 0.0)
-        execute_s = timings.get("execute_seconds", 0.0)
-        checks_s = timings.get("analysis_seconds", 0.0)
-        transfer_s = timings.get("host_transfer_and_assembly_seconds", 0.0)
-        preflight_s = timings.get("preparation_seconds", 0.0)
-        sink_s = 0.0
     simulated = (final_time - 0.0) if final_time is not None else None
-    fixed = age + import_s + load_s + parse_s + preflight_s + compile_s
-    marginal = execute_s + checks_s + transfer_s + sink_s
+    wall_since_entry = perf_counter() - entry
+    parts, cost = account_cost(
+        a.path,
+        timings,
+        age=age,
+        import_s=import_s,
+        load_s=load_s,
+        parse_s=parse_s,
+        driver_digest_s=sink.digest_seconds,
+        run_s=run_s,
+        end_to_end_s=age + wall_since_entry,
+        steps=steps,
+        simulated=simulated,
+    )
     record.update(
         status=status, error=error, dt=dt, end_time=end, steps=steps, simulated_s=simulated,
         final_time=final_time, final_digest=final_digest, windows=len(sink.windows),
         timings=timings, resources=resources, diagnostics=diagnostics, checks=checks,
-        parts=dict(process_age_at_entry_s=age, import_s=import_s, load_s=load_s, parse_s=parse_s,
-                   preflight_s=preflight_s, compile_s=compile_s, execute_s=execute_s,
-                   checks_s=checks_s, transfer_s=transfer_s, sink_s=sink_s,
-                   driver_digest_s=sink.digest_seconds, run_s=run_s,
-                   end_to_end_s=age + perf_counter() - entry),
-        cost=dict(fixed_s=fixed, marginal_s=marginal,
-                  marginal_s_per_simulated_s=marginal / simulated if simulated else None,
-                  execute_ms_per_step=1e3 * execute_s / steps if steps else None,
-                  marginal_ms_per_step=1e3 * marginal / steps if steps else None),
-        own_cpu_s=own.ru_utime + own.ru_stime, wall_since_entry_s=perf_counter() - entry,
-        peak_rss_mib=own.ru_maxrss / 1024, finished_utc=utc(), environment=environment(),
+        parts=parts, cost=cost, own_cpu_s=own.ru_utime + own.ru_stime,
+        wall_since_entry_s=wall_since_entry, peak_rss_mib=own.ru_maxrss / 1024,
+        finished_utc=utc(), environment=environment(),
     )  # fmt: skip
     (out / "run.json").write_text(json.dumps(record, indent=1, default=str) + "\n")
-    print(json.dumps(dict(label=a.label, status=status, steps=steps, compile_s=round(compile_s, 2),
+    print(json.dumps(dict(label=a.label, status=status, steps=steps,
+                          compile_s=round(parts["compile_s"], 2),
                           execute_ms_per_step=record["cost"]["execute_ms_per_step"])), flush=True)  # fmt: skip
     return 0 if status == "complete" else 3
 
@@ -514,9 +576,14 @@ def cmd_compare(a):
             same = n <= len(w2) and all(x["digest"] == y["digest"] and x["steps"] == y["steps"]
                                         for x, y in zip(w1, w2[:n], strict=True))  # fmt: skip
         else:
-            same = n == len(w2) and all(x["digest"] == y["digest"] for x, y in zip(w1, w2, strict=True))
+            same = n == len(w2) and all(
+                x["digest"] == y["digest"] for x, y in zip(w1, w2, strict=True)
+            )
             same = same and mine.get("final_digest") == theirs.get("final_digest")
-        first = next((i for i, (x, y) in enumerate(zip(w1, w2, strict=False)) if x["digest"] != y["digest"]), None)
+        first = next(
+            (i for i, (x, y) in enumerate(zip(w1, w2, strict=False)) if x["digest"] != y["digest"]),
+            None,
+        )
         verdict.update(twin=str(a.twin), prefix=bool(a.prefix), windows=n, twin_windows=len(w2),
                        windows_equal=bool(same), first_difference=first)  # fmt: skip
         verdict["compared"].append("windows")
@@ -660,12 +727,16 @@ def cmd_summary(a):
         ):
             entry[key] = spread([getter(m) for m in valid])
         entry["window_iqr_over_median_max"] = max(
-            ((m["per_window"] or {}).get("iqr_over_median") or 0.0 for m in valid), default=None)
+            ((m["per_window"] or {}).get("iqr_over_median") or 0.0 for m in valid), default=None
+        )
         entry["window_valid"] = (entry["window_iqr_over_median_max"] is None
                                  or entry["window_iqr_over_median_max"] <= WINDOW_IQR_MAX)  # fmt: skip
         s = entry["marginal_ms_per_step"]
-        entry["repeats_valid"] = s is None or s["range_over_median"] is None or (
-            s["range_over_median"] <= REPEAT_RANGE_MAX)
+        entry["repeats_valid"] = (
+            s is None
+            or s["range_over_median"] is None
+            or (s["range_over_median"] <= REPEAT_RANGE_MAX)
+        )
         entry["host_decided_windows"] = [m["host_decided_windows"] for m in valid]
         table.append(entry)
     doc = dict(kind="cost-table", made_utc=utc(), rules=dict(
@@ -673,6 +744,7 @@ def cmd_summary(a):
         window_iqr_max=WINDOW_IQR_MAX, repeat_range_max=REPEAT_RANGE_MAX), table=table, figures=rows)  # fmt: skip
     Path(a.out).write_text(json.dumps(doc, indent=1, default=str) + "\n")
     if a.markdown:
+
         def cell(s, scale=1.0, digits=3):
             if not s:
                 return "-"
@@ -785,7 +857,11 @@ def cmd_selftest(a):
                 quiet_max=0,
                 require_quiet=True,
             ),
-            [sys.executable, "-c", f"from pathlib import Path; Path({str(sentinel)!r}).write_text('ran')"],
+            [
+                sys.executable,
+                "-c",
+                f"from pathlib import Path; Path({str(sentinel)!r}).write_text('ran')",
+            ],
         )
     finally:
         os.sched_setaffinity(0, saved_affinity)
@@ -811,7 +887,9 @@ def cmd_selftest(a):
     ))  # fmt: skip
     table_by_label = {e["label"]: e for e in json.loads(table_json.read_text())["table"]}
     md_lines = table_md.read_text().splitlines()
-    md_by_label = {line.split("|")[1].strip(): line for line in md_lines[2:] if line.startswith("|")}
+    md_by_label = {
+        line.split("|")[1].strip(): line for line in md_lines[2:] if line.startswith("|")
+    }
     summary_ok = (
         "| Window valid | Repeats valid |" in md_lines[0]
         and table_by_label["clean"]["window_valid"] is True
@@ -827,6 +905,57 @@ def cmd_selftest(a):
         and md_by_label["void_only"].endswith("| - | - |")
     )
 
+    # Regression: window_device_row_check_seconds sits inside window_analysis_seconds in
+    # runner.py and must NOT be double-counted into checks_s / marginal_s.
+    dev_parts, dev_cost = account_cost(
+        "windows",
+        dict(
+            window_compile_or_cache_seconds=39.44,
+            window_execute_seconds=78.19,
+            window_analysis_seconds=41.88,
+            window_device_row_check_seconds=31.85,
+            window_host_transfer_and_assembly_seconds=0.04,
+            preflight_seconds=0.88,
+            sink_seconds=0.19,
+        ),
+        age=0.06,
+        import_s=0.78,
+        load_s=0.01,
+        parse_s=1.16,
+        driver_digest_s=0.18,
+        run_s=164.73,
+        end_to_end_s=167.34,
+        steps=16384,
+        simulated=0.229376,
+    )
+    run_parts, run_cost = account_cost(
+        "run",
+        dict(
+            compile_or_cache_seconds=10.0,
+            execute_seconds=5.0,
+            analysis_seconds=1.5,
+            host_transfer_and_assembly_seconds=0.1,
+            preparation_seconds=0.2,
+        ),
+        age=0.05,
+        import_s=0.5,
+        load_s=0.01,
+        parse_s=0.2,
+        driver_digest_s=0.0,
+        run_s=17.0,
+        end_to_end_s=18.0,
+        steps=100,
+        simulated=1.0,
+    )
+    device_row_check_accounting_ok = (
+        dev_parts["checks_s"] == 41.88
+        and dev_parts["device_row_check_s"] == 31.85
+        and abs(dev_cost["marginal_s"] - (78.19 + 41.88 + 0.04 + 0.19)) < 1e-12
+        and dev_cost["fixed_s"] + dev_cost["marginal_s"] <= dev_parts["end_to_end_s"]
+        and run_parts["device_row_check_s"] == 0.0
+        and run_cost["fixed_s"] + run_cost["marginal_s"] <= run_parts["end_to_end_s"]
+    )
+
     ok = (
         not outcomes["clean"]
         and any("sibling" in v and "busy" in v for v in outcomes["busy"])
@@ -838,10 +967,12 @@ def cmd_selftest(a):
         and "missing cpu/wall monitor" in outcomes["missing_cpu_over_wall"]
         and wrap_quiet_refused
         and summary_ok
+        and device_row_check_accounting_ok
     )
     seconds = perf_counter() - began
     print(json.dumps(dict(selftest="passed" if ok else "FAILED", outcomes=outcomes,
                           wrap_quiet_refused=wrap_quiet_refused, summary_ok=summary_ok,
+                          device_row_check_accounting_ok=device_row_check_accounting_ok,
                           seconds=round(seconds, 3))))  # fmt: skip
     return 0 if ok else 1
 
