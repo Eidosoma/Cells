@@ -76,6 +76,8 @@ and a general feature, never one built for one study (D144).
 | [FR-68](#fr-68--a-consistency-check-on-standard-potentials) | A consistency check on standard potentials: each potential's source and conditions, and cited reaction values, at check time | Normal (logged by the user, 26 November 2026; D393) | **Logged:** cycles close by construction; no check ties a potential to its source | Design note as thermodynamic consistency follow-up (D454 B3) |
 | [FR-69](#fr-69--conservative-exchange-between-a-volume-and-a-connected-surface) | Conservative bulk–surface binding and lateral membrane diffusion on unequal areas | Normal (logged by the user, 26 November 2026) | **Logged** | Design note and closed analytical fixture, scheduled by next concrete lane blocker (D454 B3) |
 | [FR-70](#fr-70--a-charge-on-every-edge-of-the-sodium-anion-diagram-carrier-and-the-carriers-material-term) | A charge on every edge of the sodium-anion diagram carrier, and the carrier's own material term | High (logged by the user, 30 November 2026; D449) | **Paused** 30 November 2026 with the Xenopus (XC) lane (D452): held on branch `fr70-build` (preserved under D454 A1) | Held until XC resumes; staged snapshots and rehearsal traces must be re-frozen after D453's closure fix lands (D453) |
+| [FR-71](#fr-71--composition-of-ion-coupled-rotors-rapid-proton-buffers-passive-leak-and-passive-shared-inventory-reactions) | Composition of ion-coupled rotors, rapid proton buffers, passive proton leak, and passive shared-inventory reactions | High (logged 4 December 2026; D469) | **In build & independent verification** on branch `buffered-rotor-reactions` | Finish independent ODE & D148 verification, non-builder review, and full Lane A `src/` gate |
+| [FR-72](#fr-72--non-negative-trapezoid-heat-booking-beside-public-rotors) | Non-negative trapezoid heat booking (`cells.heat.trapezoid_nonnegative@1`) beside public rotors | Normal (logged 4 December 2026; D469) | **Logged** | Design note covering joint trapezoid booking of transporter + rotor drag heat and rotor work so `rotor_energy` stays closed across sharp reservoir switches |
 
 ## FR-1 — A closed internal compartment on the shared inventory
 
@@ -3101,6 +3103,22 @@ Q3 (b) for the cycle kind) is a separate item, held until a world needs it.
 
 **What it buys.** The carrier's arithmetic, qualified against an exact kinetic reference. It is not a replication of a
 published experiment.
+
+## FR-71 — Composition of ion-coupled rotors, rapid proton buffers, passive leak, and passive shared-inventory reactions
+
+**Logged 4 December 2026, high priority (D469).**
+
+- **The request.** Admit finite buffered cells that combine any subset of: one or more ion-coupled rotary populations (`cells.cycle.ion_rotary_step@1`), a monoprotic rapid proton buffer closure (`cells.kind.rapid_proton_buffer@1` or one-ligand monoprotic `cells.binding.rapid_binding@1` with one or more inert binders), passive membrane proton leak (`cells.kind.passive_routes@1`) or non-buffered membrane ion routes, and one or more passive, closed, charge-balanced shared-inventory reactions (`cells.operator.local_species_reactions@1`) sharing the buffered proton row.
+- **Why it is general.** Any cellular bioenergetics or pH-homeostasis model coupling proton-driven rotary motors (such as ATP synthase or rotary flagellar motors) with cytoplasmic buffering, proton leak, and passive acid–base or proton-coupled local reactions requires all four mechanisms on the same proton inventory with conserved free-energy accounting ($\Delta S_c$) and consistent free-proton derivatives (`free_log_sensitivity`) and kinetic lag envelopes.
+- **Scope.** CPU IMEX execution (`cells.solver.imex_ars222_face_electromigration@1`), fixed volume, inert monoprotic binders, passive closed charge-balanced reactions; fails closed on driven reactions, templates, volume changers, binder-writing reactions, non-monoprotic or multi-ligand closures, non-CPU backends, and unrelated operators beside rotors. Zero new `LAYOUT_FIELDS` so unbuffered worlds stay bit-for-bit static-absent (D148).
+
+## FR-72 — Non-negative trapezoid heat booking beside public rotors
+
+**Logged 4 December 2026, normal priority (D469).**
+
+- **The request.** Lift the version-1 refusal of `cells.heat.trapezoid_nonnegative@1` on `cells.kind.transporter@1` when public rotors are declared (`src/cells/kinds/transporter.py:3236`), so sharp external reservoir switches do not trip negative-heat guards via ARS(2,2,2)'s negative tableau weight (`-0.7071`).
+- **Why it is general.** Any rotary motor simulation subject to abrupt bath or redox reservoir transitions can experience transient negative ARS(2,2,2) stage-weighted heat increments even when instantaneous dissipation is strictly nonnegative at every stage.
+- **Design constraint.** Currently refused because `cells.heat.trapezoid_nonnegative@1` books the transporter kind's heat fields alone, which would decouple rotor drag heat from rotor works on the tableau and leave `rotor_energy` carrying step truncation error (`docs/ROTARY_LOAD_DESIGN.md` §14.1). Lifting it requires booking the rotor drag heat and rotor mechanical work consistently so both global energy and `rotor_energy` ledgers remain closed.
 
 ## Backlog: external tools to look at (logged by the user, 23 November 2026)
 
