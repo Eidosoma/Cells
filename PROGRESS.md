@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-04 UTC (post-D467).
+Last updated: 2026-12-04 UTC (post-D468).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D467; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D468; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-04 (D467)
+## Active tracks as of 2026-12-04 (D468)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,12 +27,15 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`; D458, D461, D465, D467):**
-  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), and the declarations/laws/cards refresh at `0ee645318` (`abcf7dfc7`, D467; `995/1,001` tests, `120/120` browser scenarios / `2,831` checks) are all on `main`, and the standing Shared physical state table is restored in `docs/CURRENT_PLAN.md` (`1c75ec300`).
+- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`; D458, D461, D465, D467, D468):**
+  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), the declarations/laws/cards refresh (`abcf7dfc7`, D467), and the Shared state layer return + archived source links (`5344b1f55`, D468; `526/669` anchors re-pointed, `995/1,001` tests, `120/120` browser scenarios / `2,831` checks) are all on `main`.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 4 December 2026
+
+- **`visualizer` shared-state layer return & archived source links merged (`5344b1f55`; D468):**
+  Merged `origin/visualizer` (`b1fe88f39`, 16 files strictly under `visualizer/`, `0` outside): restores the Engine map's Shared state layer (`6` parts, `48` links) from `1c75ec300` while keeping retired 12-Nov gates out, re-points `526/669` anchors into `docs/history/` (unplaced card sources `128 → 20`), `npm test` `995/1,001` pass / `0` fail / `6` skipped, `check_all.mjs` `120/120` scenarios (`2,831` checks). [Warm Lane B full gate](/mnt/workspaces/Cells/gate-visualizer-b1fe88f39-20261204/out/gate/gate.log) **PASS (`done=0`, `26.1 min`)**: IDs `11,979 → 11,979`, `11/11` `crossrev` identical, `527/527` Tiers 1+2 `0 changed`, `113/113` warm G1 equal, cold `0`, privacy `0/0/0/0`.
 
 - **Shared physical state table restored (`1c75ec300`), `visualizer` declarations/laws/cards refresh (`abcf7dfc7`) & Rank #2a cost-profiler / `vector_windows` preflight fix (`545797142`) landed (D467):**
   - Restored `"The central abstraction: shared physical state"` verbatim in `docs/CURRENT_PLAN.md` (`1c75ec300`, keeping retired 12-Nov eight gates removed) so `PUMP_COMPOSITE_V2_DESIGN.md`, `EXCITABLE_TISSUE_DESIGN.md`, and `visualizer/tools/extract_architecture.py` stay aligned.

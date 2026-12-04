@@ -2538,3 +2538,15 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane A full `src/` 2-head stack gate (`/mnt/workspaces/Cells/gate-viz-and-cost-stack-20261204/out/gate/gate.log`):**
   - **PASS (`done=0`, `27.7 min` total, merged tree `9d3a0aa1a82e` verified bit-for-bit identical to gated stack top `2448b7c636fb`):** `preflight` 0, `ruff` 0 (`7` changed `.py` files), IDs `11,978 → 11,979` (`+1` in `tests/unit/test_vector_windows.py`, `0` missing), pre-lock `7/7` (`162 s`, cold `0`), `crossrev` **`11/11` sets identical** (`165 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`1,061 s`, cold `0`), warm G1 **`113/113` worlds bit-for-bit equal** (`224 s`, cold `0`), privacy scan `0/0/0/0`.
 
+## D468: `visualizer` shared-state layer return & archived source links merged (`5344b1f55`)
+
+2026-12-04.
+
+- **`visualizer` merge (`b1fe88f39`, merged at `5344b1f55`, 16 files strictly under `visualizer/`, `0` files outside `visualizer/`):**
+  - Restores the Shared state layer on the Engine map (6 parts, 48 links) read from the restored `"The central abstraction: shared physical state"` table at `1c75ec300` while keeping the retired 12-Nov gates removed (`69` laws, `6` kinds, `36` operators, `14` models).
+  - Re-points `526` of `669` source links across the D454 docs reset to `docs/history/DECISIONS_D001_D400.md` and `docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md`, reducing unplaced Experiments card map sources from `128` to `20` (74 remaining map sources cite pre-reset `docs/CURRENT_PLAN.md` text with no archive file yet).
+  - Viewer checks at `b1fe88f39`: `npm test` `1,001` (`995` pass, `0` fail, `6` skipped); `tools/check_all.mjs` `120 / 120` scenarios (`2,831` checks).
+- **Warm Lane B full gate (`/mnt/workspaces/Cells/gate-visualizer-b1fe88f39-20261204/out/gate/gate.log`):**
+  - **PASS (`done=0`, `26.1 min` total, merged tree `d1c575720d28` verified bit-for-bit identical to gated top `06c52a5371ab`):** `preflight` 0, IDs `11,979 → 11,979` (`0` additions, `0` missing), pre-lock `7/7` (`103 s`, cold `0`), `crossrev` **`11/11` sets identical** (`138 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`1,063 s`, cold `0`), warm G1 **`113/113` worlds bit-for-bit equal** (`229 s`, cold `0`), privacy scan `0/0/0/0`.
+
+
