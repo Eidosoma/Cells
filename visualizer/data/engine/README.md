@@ -15,9 +15,10 @@ written at another revision than the checkout it reads, and one written from a t
 
 Some things are still read from the engine's source, because this file does not hold them, or
 does not hold them apart:
-- the files, their sizes and imports, which are not pieces (the plan's gates and its
-  shared-state table were read from the plan too, until the engine's docs reset of 30 November
-  2026 took both out of it);
+- the files, their sizes and imports, and the plan's shared-state table, which are not pieces
+  (the table was out of the plan from the engine's docs reset of 30 November 2026 until main
+  restored it on 4 December; the plan's gates are not read, since that reset, D454, replaced the
+  working order they belonged to);
 - five class attributes of each composite operator, read through the class this file names, and
   checked against the file where it holds them:
   - `RK4` and `ACCEPTS_WRITES`, which it does not hold;
@@ -65,8 +66,15 @@ Its export lists 69 laws, six kinds, 36 operators and 14 active models: four law
 `cells.operator.scheduled_compartment_wash@1` is no longer declared. Its rename map is the same
 as the 29 November one.
 
+The 4 December refresh uses clean main revision `1c75ec300d3115b9bcb77960029d859910c583fa`,
+where the plan's shared-state table stands again. Its export lists the same 69 laws, six kinds,
+36 operators and 14 active models as the 3 December one; only a declaration's line moved.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
 Use the map from the same revision as the declarations export. Then regenerate the Engine
-scene against that revision.
+scene against that revision. A map refresh also needs the Experiments cards' gathering
+(`python3 tools/build_cards.py --gather --evidence <the evidence folders> --repo <a checkout of
+the engine>`, without `--revision`), because the cards cite the map at the revision its scene
+states (`schema/EXPERIMENT_CARDS.md`).
