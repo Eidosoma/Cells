@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as THREE from "three";
-import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE } from "../src/core/look.js";
+import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE, WINDOW_MS, SETTLE_MS, WINDOW_LEAST, SETTLE_LEAST, stepFor } from "../src/core/look.js";
 import { soften, enrich, jostle, lookNumbers, TEXTURES } from "../src/core/materials.js";
 import { solid, Finish } from "../src/core/passes.js";
 import { Stage } from "../src/core/stage.js";
@@ -90,7 +90,10 @@ test("a device that cannot keep up gives up contact shade at half size, then all
 test("the judgement is the middle frame of a window, after the frames that are let pass", () => {
   const look = new Look();
   look.want(true);
-  for (let index = 0; index < SETTLE; index++) assert.equal(look.frame(400), false, "the first frames after a change are let pass: shaders compile");
+  // At ten frames a second or faster the frames come first: SETTLE of them are let pass. (Slower, SETTLE_MS of them:
+  // see the next test. Until 5 December 2026 this row let pass 30 frames of 400 ms, twelve seconds, which the rule
+  // now bounds in time.)
+  for (let index = 0; index < SETTLE; index++) assert.equal(look.frame(SETTLE_MS / SETTLE), false, "the first frames after a change are let pass: shaders compile");
   for (let index = 0; index < WINDOW - 1; index++) assert.equal(look.frame(SLOW_MS * 1.5), false);
   assert.equal(look.frame(SLOW_MS * 1.5), true, "a full window of slow frames steps down");
   // A single slow frame among fast ones does not.
@@ -114,6 +117,161 @@ test("the judgement is the middle frame of a window, after the frames that are l
   for (let index = 0; index < SETTLE + WINDOW; index++) slow.frame(50);
   assert.equal(slow.step, 1);
   assert.equal(SLOW_MS, 40, "not smooth means under twenty-five frames a second");
+});
+
+// What the stage told the look, frame by frame, while the spatial replay's view played in software (SwiftShader, one
+// core, 1440 by 900; 5 December 2026), in milliseconds: from the first moving frame of ten openings in the whole look
+// (nine with the look held, so that nothing stepped; the fourth up to its first step), and after each step of the
+// fourth. The short gaps among the
+// long are real: the browser lets the page hand over two or three frames before it has drawn the first, and the gap
+// after them pays for all; after a step, the frames already handed over still come, at the old cost.
+const OPENINGS = [
+  [6633, 33.4, 7016.4, 3266.5, 100.1, 6233, 3149.9, 6333.1, 250, 83.2, 3183.3, 9499.6, 100, 3383.2],
+  [6549.7, 33.4, 6733, 333.4, 3149.9, 6266.4, 2999.9, 3349.8, 3583.2, 3199.9, 3466.5, 2999.8],
+  [6583, 16.7, 6966.4, 100, 3266.5, 3199.9, 3149.8, 3133.2, 3283.2, 3499.9, 3333.2, 3416.6],
+  [5149.8, 50, 5616.4, 3116.6, 216.6, 6233.1],
+  [6499.8, 16.7, 3816.5, 3216.5, 6266.4, 6049.8, 3133.1, 233.3, 83.4, 3516.5, 3283.2],
+  [6466.4, 16.7, 6983, 33.3, 3183.2, 3149.9, 3216.5, 3149.9, 9999.6, 233.3, 3166.6, 3149.9],
+  [5133.1, 50, 5749.7, 16.7, 3216.5, 3166.6, 3166.5, 3133.2, 3149.9, 6566.4, 3233.2, 66.7, 3199.9],
+  [9599.6, 16.8, 6899.6, 66.8, 3249.9, 3149.8, 3149.9, 3133.2, 3566.5, 6566.4],
+  [5183.1, 50, 5416.4, 333.4, 3149.8, 3149.9, 3199.8, 3149.9, 3133.3, 3133.1, 3516.6, 3216.5, 3116.5],
+  [6466.4, 50, 6883.1, 100, 3216.5, 3149.9, 3133.2, 3116.6, 3133.1, 3499.9, 3183.2],
+];
+const AFTER_STEP = {
+  2: [3016.6, 233.3, 3149.8, 150.1, 150, 166.6, 183.3, 150, 166.7, 250, 66.6, 266.7, 83.3, 250, 150, 150, 200, 216.6, 200, 183.3, 233.3, 150.1, 83.3, 250, 200, 216.6, 350, 83.4, 283.3, 200, 83.3, 250, 66.7, 233.3, 83.4, 233.3],
+  3: [166.6, 150, 166.7, 149.9, 150.1, 149.9, 83.3, 150.1, 183.3, 166.7, 149.9, 166.8, 150, 250, 150, 166.6, 66.7, 233.2, 166.7, 150.1],
+};
+
+/**
+ * A device whose frames take `gaps(step, k)` milliseconds, k counted from when the look took that step, played for
+ * `seconds` or until the last step. Returns each step reached: the frames, and the seconds from the first frame that
+ * moved, until it was judged (the first gap is the time before that frame).
+ */
+function play(look, gaps, seconds = 120) {
+  const reached = [];
+  let elapsed = 0, frames = 0, k = 0;
+  while (elapsed < seconds * 1000 && look.step < STEPS.length - 1) {
+    const gap = gaps(look.step, k++);
+    if (frames > 0) elapsed += gap;
+    frames += 1;
+    if (look.frame(gap)) {
+      reached.push({ step: look.step, frames, seconds: elapsed / 1000 });
+      k = 0;
+    }
+  }
+  return reached;
+}
+
+test("the judgement keeps pace with the device: a window ends at its frames or at its time, never short of its least frames", () => {
+  // The bounds, and the paces at which the time comes before the frames.
+  assert.equal(SETTLE_MS / SETTLE, 100, "frames are let pass by the time only below ten frames a second");
+  assert.equal(WINDOW_MS / WINDOW, 200, "and a window is ended by its time only below five frames a second");
+  assert.ok(WINDOW_LEAST >= 3 && WINDOW_LEAST % 2 === 1, "the middle of three or more: one long frame decides nothing");
+  assert.ok(SETTLE_LEAST >= 2, "the frame on its way when the look changed, and the one that compiles");
+  // How far one judgement steps: to the first step that could bring the middle frame under SLOW_MS.
+  assert.equal(stepFor(0, 60), 1, "a little too slow: contact shade at half size");
+  assert.equal(stepFor(0, SLOW_MS * 4), 1, "four times too slow: half size could still do it, were contact shade all of the frame");
+  assert.equal(stepFor(0, SLOW_MS * 4 + 1), 2, "slower: a quarter of the pixels cannot help, so contact shade goes");
+  assert.equal(stepFor(0, 3200), 2, "a device eighty times too slow does not try half size first");
+  assert.equal(stepFor(1, 3200), 2);
+  assert.equal(stepFor(2, 41), 3);
+  assert.equal(stepFor(3, 3200), 3, "and nothing lies below the last step");
+
+  // A device at 16 ms keeps everything.
+  const card = new Look();
+  card.want(true);
+  assert.deepEqual(play(card, () => 1000 / 60, 120), [], "two minutes at sixty frames a second: nothing is given up");
+  assert.equal(card.step, 0);
+
+  // One at 60 ms steps as it always did: SETTLE frames let pass, a WINDOW judged, one step each time.
+  const near = new Look();
+  near.want(true);
+  assert.deepEqual(play(near, () => 60).map(({ step, frames }) => [step, frames]), [[1, SETTLE + WINDOW], [2, 2 * (SETTLE + WINDOW)], [3, 3 * (SETTLE + WINDOW)]]);
+  // One at 100 ms, the slowest that the frames alone judge, tries half size first too.
+  const tenth = new Look();
+  tenth.want(true);
+  assert.deepEqual(play(tenth, () => 100).map(({ step, frames }) => [step, frames]), [[1, SETTLE + WINDOW], [2, 2 * (SETTLE + WINDOW)], [3, 3 * (SETTLE + WINDOW)]]);
+  // One at 200 ms skips half size, which could not help it; three seconds are let pass and nine judged.
+  const fifth = new Look();
+  fifth.want(true);
+  assert.deepEqual(play(fifth, () => 200).map(({ step, frames }) => [step, frames]), [[2, SETTLE_MS / 200 + WINDOW_MS / 200], [3, 2 * (SETTLE_MS / 200 + WINDOW_MS / 200)]]);
+  // At 400 ms the time ends what is let pass (2.8 s after seven frames, 3.2 s after eight) and then the window (23 frames, 9.2 s).
+  const slow = new Look();
+  slow.want(true);
+  for (let index = 0; index < 8 + 22; index++) assert.equal(slow.frame(400), false, `frame ${index + 1}`);
+  assert.equal(slow.frame(400), true, "eight let pass and twenty-three judged, not thirty and forty-five");
+  assert.equal(slow.step, 2);
+
+  // The page drawn in software, as recorded: from each opening, contact shade goes (a picture that plays, five or six
+  // frames a second there) within sixteen seconds of the first moving frame, half size never tried, and the lowest step
+  // within thirty. The first frame drawn with a step comes one to three frames later: about three seconds a frame before
+  // contact shade goes.
+  OPENINGS.forEach((opening, n) => {
+    const software = new Look();
+    software.want(true);
+    const told = [];
+    software.onChange(() => told.push(software.step));
+    const reached = play(software, (step, k) => (step === 0 ? opening : AFTER_STEP[step] ?? [SLOW_MS])[k % (step === 0 ? opening : AFTER_STEP[step] ?? [SLOW_MS]).length]);
+    const said = `opening ${n + 1}: ${JSON.stringify(reached)}`;
+    assert.deepEqual(reached.map((item) => item.step), [2, 3], said);
+    assert.ok(!told.includes(1), `contact shade at half size is never drawn (${said})`);
+    assert.ok(reached[0].seconds < 16, `contact shade off within sixteen seconds (${said})`);
+    assert.ok(reached[1].seconds < 30, `the lowest step within thirty (${said})`);
+  });
+  // Where frames came every 3.1 s, judged by frames alone, the first step took 75 frames: almost four minutes.
+  assert.ok((SETTLE + WINDOW) * 3100 > 230000);
+});
+
+test("a burst of long frames among fast ones, or a pause, steps nothing", () => {
+  const fast = 1000 / 60;
+  const run = (pattern, frames) => {
+    const look = new Look();
+    look.want(true);
+    let stepped = 0;
+    for (let index = 0; index < frames; index++) if (look.frame(pattern(index))) stepped += 1;
+    return [stepped, look.step];
+  };
+  // A compile when a part is built: two frames of two and a half seconds in a row, every 45 frames, wherever a window begins.
+  for (let offset = 0; offset < WINDOW; offset += 4) assert.deepEqual(run((index) => ((index + offset) % WINDOW < 2 ? 2500 : fast), 2000), [0, 0], `hitches at ${offset}`);
+  // Right after a change: what compiles is let pass, however long.
+  assert.deepEqual(run((index) => (index < 2 ? 20000 : fast), 600), [0, 0]);
+  // Two stalls in a row of four seconds each, as the first frames of a window: the window still ends at its frames.
+  assert.deepEqual(run((index) => (index === SETTLE || index === SETTLE + 1 ? 4000 : fast), 600), [0, 0]);
+  // A window hidden for ten minutes: the frame that follows it is one frame, among fast ones.
+  for (const at of [0, 1, SETTLE, SETTLE + 1, SETTLE + 2, SETTLE + 20]) assert.deepEqual(run((index) => (index === at ? 600000 : fast), 600), [0, 0], `a pause at frame ${at}`);
+  // Twenty frames of a tenth of a second in forty-five, as before: nothing.
+  assert.deepEqual(run((index) => (index % WINDOW < 20 ? 100 : 14), SETTLE + WINDOW * 6), [0, 0]);
+  // But a device that stalls nine seconds in more than half of a window's frames is slow, whatever its other frames.
+  assert.deepEqual(run((index) => (index >= SETTLE && index < SETTLE + 2 ? 4600 : fast), SETTLE + 3), [1, 2]);
+});
+
+test("the stage tells the look each frame's whole time, while the playhead's step still stops at a tenth of a second", () => {
+  const had = { document: Object.getOwnPropertyDescriptor(globalThis, "document"), frame: globalThis.requestAnimationFrame };
+  if (!had.document) globalThis.document = { visibilityState: "visible" };
+  globalThis.requestAnimationFrame = () => 0;
+  try {
+    const seen = [], steps = [];
+    const stage = {
+      last: 0,
+      moving: false,
+      needsRender: false,
+      listeners: new Set(),
+      afterRender: new Set(),
+      rig: { update: (dt) => (steps.push(dt), true) }, // a picture that moves
+      decoration: { tick: () => false },
+      numbers: { time: { value: 0 } },
+      draw() {},
+      renderer: { getContext: () => ({ isContextLost: () => false }) },
+      look: { frame: (milliseconds) => seen.push(milliseconds) },
+    };
+    for (const time of [3100, 6200, 9300, 12400]) Stage.prototype.frame.call(stage, time);
+    assert.deepEqual(steps, [100, 100, 100, 100], "what glides moves by a tenth of a second at most, as before");
+    assert.deepEqual(seen, [3100, 3100, 3100], "the look hears 3.1 s for each frame that followed a moving one");
+  } finally {
+    if (!had.document) delete globalThis.document;
+    if (had.frame) globalThis.requestAnimationFrame = had.frame;
+    else delete globalThis.requestAnimationFrame;
+  }
 });
 
 test("held: every effect stays on whatever the frame rate (the word 'full', and a switch set by hand)", () => {
