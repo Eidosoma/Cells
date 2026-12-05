@@ -251,6 +251,14 @@ SIZE_DIVISION_DRAW = (
 )
 SIZE_DIVISION_BOTH_RECORDS = {
     **{k: v for k, v in SIZE_DIVISION_RECORDS.items() if k != "fission_followed"},
+    "discarded_free_energy_kT": _record(
+        "row", ["row"], "k_BT", "cumulative",
+        "0.0 under continuation='both' (both daughters remain in the world)",
+    ),
+    "fission_discarded_kT": _record(
+        _F, [_F], "k_BT", "level",
+        "0.0 under continuation='both' (both daughters remain in the world)",
+    ),
     "pool_count": _record(
         "row", ["row", "place"], "molecules", "level",
         "the pool's places' counts (every membrane place 0)",

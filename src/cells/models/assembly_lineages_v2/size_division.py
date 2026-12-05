@@ -747,11 +747,9 @@ def run_both_daughters(spec):
         chunk_start_work = float(lane.work)
         lane, _, out = advance(lane, layout, np.int64(target_size), masks)
         committed_mask = np.asarray(out.committed, dtype=bool)
-        if structure.uniforms:
+        if structure.uniforms and np.any(committed_mask):
             u_arr = np.asarray(out.uniforms, dtype=np.float64)
-            ran = ~np.isnan(u_arr[:, 0])
-            if np.any(ran):
-                uniform_draws.append(u_arr[ran])
+            uniform_draws.append(u_arr[committed_mask])
         committed_idx = np.flatnonzero(committed_mask)
         if not len(committed_idx):
             break
@@ -1080,7 +1078,7 @@ def run_both_daughters(spec):
         "slots": slots,
         "incomplete_reason": incomplete_reason,
         "fissions": fissions,
-        "lives": lives_out,
+        "lives": sorted(lives_out, key=lambda life: (life["birth_time"], life["key"])),
         "life_details": life_details,
         "splits": splits,
         "final_pool": prev_pool[:places].copy(),

@@ -379,7 +379,7 @@ def test_both_daughters_shared_pool_extinction_incomplete_and_refusals(tmp_path)
                 "event_limit": limit,
                 "row_every_events": 16,
                 "trace": True,
-                "observation_times_s": [0.1, 0.3],
+                "observation_times_s": [t for t in (0.1, 0.3) if t <= horizon],
                 "uniforms": uniforms,
             },
             "execution": {
@@ -463,6 +463,18 @@ def test_both_daughters_shared_pool_extinction_incomplete_and_refusals(tmp_path)
     )
     assert ev_lim.status == "event_limit" and len(ev_lim.size_division["lives"]) == 3
     assert all(v["end_reason"] == "censored" for v in ev_lim.size_division["lives"][1:])
+    # Horizon-terminated (complete) and zero-event runs keep event_uniforms aligned with trace
+    comp = runner.run(parse_spec(finite_world(slots=16, horizon=0.05, chunk=16, uniforms=True)))
+    assert comp.status == "complete"
+    assert (
+        len(comp.diagnostics["event_uniforms"])
+        == len(comp.trace["event_time"])
+        == comp.final["events"]
+    )
+    zero_ev = runner.run(parse_spec(finite_world(slots=16, horizon=1e-12, chunk=16, uniforms=True)))
+    assert zero_ev.status == "complete" and zero_ev.final["events"] == 0
+    assert zero_ev.diagnostics["event_uniforms"].shape == (0, 3)
+    assert len(zero_ev.trace["event_time"]) == 0
     # Loss world: extinct descendants stay in denominator with exact boundary heat
     loss_res = runner.run(parse_spec(finite_world(loss=True, horizon=15.0, limit=250, slots=8)))
     assert loss_res.closure["holds"]
