@@ -279,3 +279,215 @@ def _set(path, value):
 def test_the_division_s_refusals(edit, words):
     with pytest.raises(ConfigError, match=words):
         parse_spec(edit(definition(world())))
+
+
+def test_both_daughters_shared_pool_extinction_incomplete_and_refusals(tmp_path):
+    """FR-73: opt-in continuation='both' on cells.operator.size_threshold_division@1 follows both
+    daughters on one shared finite pool, checks exact partition & signed external split work,
+    retains extinct descendants in the life table, writes and reads self-describing bundles with
+    cells.relations@2 tables, reports status='incomplete' on slot exhaustion, preserves chunk-size
+    and extra-slot invariance, and refuses invalid continuation/slots combinations."""
+    import math
+
+    from cells.models.assembly_lineages_v2 import size_division as sd
+    from cells.records import relations as rel
+
+    def _same_lives(a, b):
+        assert len(a) == len(b)
+        for la, lb in zip(a, b, strict=True):
+            assert set(la) == set(lb)
+            for k in la:
+                va, vb = la[k], lb[k]
+                if isinstance(va, float) and math.isnan(va):
+                    assert isinstance(vb, float) and math.isnan(vb)
+                else:
+                    assert va == vb
+
+    def finite_world(*, seed=19, limit=160, horizon=0.6, loss=False, slots=16, chunk=16,
+                     uniforms=False):
+        species = ("A", "B")
+        entries = [
+            {
+                "id": s,
+                "moieties": {"unit": 1},
+                "catalogue": None,
+                "evidence": None,
+                "standard_mu_RT": {"solution": 0.0, "bilayer": 0.8 if loss else -3.0},
+            }
+            for s in species
+        ]
+        steps = [
+            {
+                "id": "join_" + s,
+                "locus": "membrane",
+                "reactants": {s + "@pool": 1},
+                "products": {s + "@membrane": 1},
+                "law": MASS_ACTION,
+                "forward_rate_per_s": 2.0,
+            }
+            for s in species
+        ]
+        steps.append(
+            {
+                "id": "convert",
+                "locus": "membrane",
+                "reactants": {"A@membrane": 1},
+                "products": {"B@membrane": 1},
+                "law": MASS_ACTION,
+                "forward_rate_per_s": 1.0 if loss else 12.0,
+            }
+        )
+        w = {
+            "units": {"time": "s", "temperature_K": 298.15, "standard_concentration_mM": 1.0},
+            "conventions": {
+                "free_energy_form": "discrete",
+                "lumen_volume": "declared",
+                "condensed_measure": "multinomial_less_one" if loss else "multinomial",
+                "membrane_kinetics": "count_on_m",
+                "empty_catalyst_phase": "uncatalysed",
+                "last_molecule": "extinct" if loss else "kept",
+            },
+            "phases": {
+                "pool": {
+                    "volume_L": 1.660539067e-21,
+                    "species": [{"id": s, "kind": "finite"} for s in species],
+                },
+                "membrane": {"species": list(species)},
+            },
+            "species": entries,
+            "steps": steps,
+            "free_energy": [{"law": IDEAL_MIXING}],
+            "founder": {
+                "A@pool": 3 if loss else 22,
+                "B@pool": 1 if loss else 18,
+                "A@membrane": 2,
+                "B@membrane": 1,
+            },
+            "division": {
+                "law": SIZE_THRESHOLD_DIVISION,
+                "size": 4 if loss else 7,
+                "partition": {"rule": "exact_fraction", "fraction": 0.5},
+                "continuation": "both",
+                "slots": slots,
+            },
+        }
+        return {
+            "schema_version": 1,
+            "model": {"id": MODEL_ID, "world": w},
+            "experiment": {
+                "time_horizon_s": horizon,
+                "event_limit": limit,
+                "row_every_events": 16,
+                "trace": True,
+                "observation_times_s": [0.1, 0.3],
+                "uniforms": uniforms,
+            },
+            "execution": {
+                "mode": "single_lineage",
+                "precision": "float64",
+                "backend": "cpu",
+                "stream": {"seed": seed, "environment": 0, "lineage": 0, "branch": 0},
+                "molecule_capacity": 64,
+                "place_capacity": 4,
+                "step_capacity": 4,
+                "chunk_events": chunk,
+            },
+        }
+
+    # Growth world: both daughters evolve on shared pool, exact partition & signed split work
+    spec = parse_spec(finite_world(slots=16, chunk=16, uniforms=True))
+    assert parse_spec(spec.to_dict()).fingerprint == spec.fingerprint
+    res = runner.run(spec)
+    assert res.closure["holds"] and res.status in {"complete", "event_limit", "inert"}
+    sd_out = res.size_division
+    lives, details, splits = sd_out["lives"], sd_out["life_details"], sd_out["splits"]
+    by_key = {v["key"]: v for v in lives}
+    assert len(splits) >= 5 and max(v["generation"] for v in lives) >= 3
+    assert len(lives) == 1 + 2 * len(splits)
+    assert all(details[k]["events"] > 0 for k in splits[0]["daughters"])
+    base_key = model.layout(spec).base_key
+    for cut in splits:
+        parent = by_key[cut["parent"]]
+        d0, d1 = (by_key[k] for k in cut["daughters"])
+        assert parent["end_reason"] == "divided"
+        assert details[d0["key"]]["parent_key"] == details[d1["key"]]["parent_key"] == parent["key"]
+        counts = np.array(details[parent["key"]]["end_membrane"])
+        ranks = sd.uniforms(base_key, parent["key"], int(counts.sum()))
+        members = np.repeat(np.arange(len(counts)), counts)
+        chosen = members[np.argsort(ranks, kind="stable")[: len(ranks) // 2]]
+        np.testing.assert_array_equal(
+            np.bincount(chosen, minlength=len(counts)), details[d0["key"]]["born_membrane"]
+        )
+        np.testing.assert_equal(
+            np.add(details[d0["key"]]["born_membrane"], details[d1["key"]]["born_membrane"]),
+            counts,
+        )
+    final_mem = sum(
+        sum(details[v["key"]]["end_membrane"]) for v in lives if v["end_reason"] == "censored"
+    )
+    assert int(np.sum(sd_out["final_pool"])) + final_mem == 43
+    assert sd_out["max_energy_residual_kT"] < 1e-10
+    assert any(abs(s["work_kT"]) > 1e-6 for s in splits)
+    assert np.all(res.rows["discarded_free_energy_kT"] == 0.0)
+    # Self-describing bundle + cells.relations@2 round-trip
+    bundle_dir = tmp_path / "growth_both"
+    records.write_run(bundle_dir, res)
+    _, rec, arrs = records.read(bundle_dir)
+    assert rec["division"]["declared"]["continuation"] == "both"
+    assert rec["division"]["declared"]["slots"] == 16
+    assert "fission_daughter_slots" in arrs
+    _, tables = rel.read(bundle_dir)
+    assert len(tables["lives"]) == len(lives)
+    # Chunk-size invariance (including event_uniforms) & extra-slot invariance
+    res_c1 = runner.run(parse_spec(finite_world(slots=16, chunk=1, uniforms=True)))
+    _same_lives(res_c1.size_division["lives"], lives)
+    assert res_c1.size_division["splits"] == splits
+    np.testing.assert_array_equal(
+        res_c1.diagnostics["event_uniforms"], res.diagnostics["event_uniforms"]
+    )
+    res_s24 = runner.run(parse_spec(finite_world(slots=24, chunk=16, uniforms=True)))
+    _same_lives(res_s24.size_division["lives"], lives)
+    assert res_s24.size_division["splits"] == splits
+    # Slot exhaustion reports incomplete cleanly while keeping ledgers closed and bundle valid
+    inc = runner.run(parse_spec(finite_world(slots=1, chunk=16)))
+    assert inc.status == "incomplete"
+    assert inc.size_division["incomplete_reason"] == "slots_exhausted"
+    assert inc.closure["holds"]
+    records.write_run(tmp_path / "incomplete_both", inc)
+    _, inc_rec, _ = records.read(tmp_path / "incomplete_both")
+    assert inc_rec["end"]["status"] == "incomplete"
+    assert inc_rec["division"]["incomplete_reason"] == "slots_exhausted"
+    # Event limit at exact first split divides both daughters and ends event_limit (reuses compile)
+    ev_lim = runner.run(
+        parse_spec(finite_world(slots=16, limit=splits[0]["event"], chunk=16, uniforms=True))
+    )
+    assert ev_lim.status == "event_limit" and len(ev_lim.size_division["lives"]) == 3
+    assert all(v["end_reason"] == "censored" for v in ev_lim.size_division["lives"][1:])
+    # Loss world: extinct descendants stay in denominator with exact boundary heat
+    loss_res = runner.run(parse_spec(finite_world(loss=True, horizon=15.0, limit=250, slots=8)))
+    assert loss_res.closure["holds"]
+    loss_lives = loss_res.size_division["lives"]
+    loss_details = loss_res.size_division["life_details"]
+    assert any(
+        loss_details[v["key"]]["parent_key"] is not None and v["end_reason"] == "extinct"
+        for v in loss_lives
+    )
+    assert len(loss_lives) == 1 + 2 * len(loss_res.size_division["splits"])
+    assert loss_res.size_division["max_energy_residual_kT"] < 1e-10
+    records.write_run(tmp_path / "loss_both", loss_res)
+    rel.read(tmp_path / "loss_both")
+    # Parse and API refusals
+    no_slots = finite_world()
+    del no_slots["model"]["world"]["division"]["slots"]
+    with pytest.raises(ConfigError, match="missing=\\['slots'\\]"):
+        parse_spec(no_slots)
+    first_with_slots = finite_world()
+    first_with_slots["model"]["world"]["division"]["continuation"] = "first"
+    with pytest.raises(ConfigError, match="unknown=\\['slots'\\]"):
+        parse_spec(first_with_slots)
+    gpu_both = finite_world()
+    gpu_both["execution"]["backend"] = "gpu"
+    with pytest.raises(ConfigError, match="cpu backend only"):
+        parse_spec(gpu_both)
+    with pytest.raises(ConfigError, match="runner.run"):
+        runner.run_lanes([spec])

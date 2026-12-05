@@ -249,14 +249,68 @@ SIZE_DIVISION_DRAW = (
     "key) at counter = the occupant's events since its birth: a daughter's counter starts at 0 at "
     "its birth, and its first wait is measured from its parent's trigger (no draw is discarded)"
 )
+SIZE_DIVISION_BOTH_RECORDS = {
+    **{k: v for k, v in SIZE_DIVISION_RECORDS.items() if k != "fission_followed"},
+    "pool_count": _record(
+        "row", ["row", "place"], "molecules", "level",
+        "the pool's places' counts (every membrane place 0)",
+    ),
+    "living_slots": _record(
+        "row", ["row"], "slots", "level", "living membrane slots at the row"
+    ),
+    "fission_slot": _record(_F, [_F], "1", "level", "the parent's slot"),
+    "fission_daughter_slots": _record(
+        _F, [_F, "daughter"], "1", "level",
+        "each daughter's slot (first in parent's slot, second in lowest free slot)",
+    ),
+    "event_group": _record(
+        "event", ["event"], "1", "level", "the event's group: 0 the pool, 1 + k slot k"
+    ),
+    "event_carrier": _record(
+        "event", ["event"], "carrier key", "level",
+        "the event's acting carrier key (-1 for the pool)",
+    ),
+    "event_uniforms": _record(
+        "event", ["event", "draw"], "1", "level",
+        "diagnostic: the event's three uniforms (u1 tau, u2 the group, u3 the channel), "
+        "from the world's stream (domain 5)",
+    ),
+}  # fmt: skip
+SIZE_DIVISION_BOTH_BASES = {
+    **BASES,
+    "row": BASES["row"] + "; a both-daughters size-division world adds a division row "
+    "(row_kind division) after each division, at its trigger's time, holding the post-division "
+    "population state",
+    "fission": SIZE_DIVISION_BASE,
+}
+SIZE_DIVISION_BOTH_DRAW = (
+    "three uniforms per draw, (u1, u2, u3), from the world's stream (domain 5) advancing the "
+    "shared finite pool and all living slots; each division partitions the parent's membrane "
+    "once from domain 2 (the parent's carrier key, counter 0)"
+)
+
+
+def _size_division_both(run):
+    return run.size_division is not None and run.size_division.get("continuation") == "both"
 
 
 def _size_division_record(run):
-    """run.json's `division` block of a size-division world (OL6 S7)."""
+    """run.json's `division` block of a size-division world (OL6 S7 / FR-73)."""
     fissions = run.size_division["fissions"]
+    declared = size_division.data_to_dict(run.spec.model.world.size_division)
+    if declared.get("continuation") == "both":
+        return {
+            "operator": size_division.DECLARATION,
+            "declared": declared,
+            "fissions": int(len(fissions["fission_time"])),
+            "incomplete_reason": run.size_division.get("incomplete_reason"),
+            "relations": "cells.relations@2: both daughters continue on the shared finite pool, "
+            "each division's split work paid by source:unmodelled_agent, with extinct descendants "
+            "retained in the life table",
+        }
     return {
         "operator": size_division.DECLARATION,
-        "declared": size_division.data_to_dict(run.spec.model.world.size_division),
+        "declared": declared,
         "fissions": int(len(fissions["fission_time"])),
         "relations": "cells.relations@2 (relations.json, relations.npz): the lives, each "
         "division's event paid by source:unmodelled_agent, and the second daughters' material to "
@@ -486,8 +540,9 @@ def _ssa(run):
                                                                "draw": SCHEDULED_DRAW}  # fmt: skip
     if run.potential is not None and run.population is None:  # FR-60: a change's crossing draw
         out = {**kernel.SSA_CONVENTION, "draw": SCHEDULED_DRAW}
-    if run.size_division is not None:  # OL6 S7: a daughter's stream from counter 0
-        out = {**kernel.SSA_CONVENTION, "draw": SIZE_DIVISION_DRAW}
+    if run.size_division is not None:  # OL6 S7 / FR-73
+        draw = SIZE_DIVISION_BOTH_DRAW if _size_division_both(run) else SIZE_DIVISION_DRAW
+        out = {**kernel.SSA_CONVENTION, "draw": draw}
     if run.pores is not None:  # FR-31: the clock's rule beside the draw's
         clock = pore_device.CLOCK if pore_device.clocked(run.spec) else pore_clock.CLOCK  # OL6 S4
         out = {**out, "pore_clock": clock}
@@ -496,8 +551,8 @@ def _ssa(run):
 
 def _bases(run):
     out = BASES if run.division is None else DIVISION_BASES
-    if run.size_division is not None:  # OL6 S7
-        out = SIZE_DIVISION_BASES
+    if run.size_division is not None:  # OL6 S7 / FR-73
+        out = SIZE_DIVISION_BOTH_BASES if _size_division_both(run) else SIZE_DIVISION_BASES
     if run.pores is not None:  # FR-31: the pore row
         out = {**out, "row": out["row"] + PORE_BASE}
     return out
@@ -561,8 +616,16 @@ def _mode_lifecycle(run):
             "state kept for a checkpoint (checkpoints.py)"
         )
         return {**kernel.LIFECYCLE_OSMOTIC, "statuses": statuses}
-    if run.size_division is not None:  # OL6 S7: the division between events
-        return {**kernel.LIFECYCLE, "division": size_division.CONTRACT["trigger"] + "; the "
+    if run.size_division is not None:  # OL6 S7 / FR-73: the division between events
+        base = {**kernel.LIFECYCLE}
+        if _size_division_both(run):
+            statuses = {**kernel.LIFECYCLE["statuses"]}
+            statuses["incomplete"] = (
+                "a division triggered with no free slot: the run stopped before partitioning "
+                "and kept its ledgers closed"
+            )
+            base["statuses"] = statuses
+        return {**base, "division": size_division.CONTRACT["trigger"] + "; the "
                 "division acts at once, before the next draw; " +
                 size_division.CONTRACT["event_limit"]}  # fmt: skip
     return kernel.LIFECYCLE_OSMOTIC if run.osmotic is not None else kernel.LIFECYCLE
@@ -661,11 +724,12 @@ def _declared_by_mode(run, name):
             legend = {str(i): o for i, o in enumerate(division.POPULATION_OUTCOMES)}
             return {**DIVISION_RECORDS[name], "legend": legend}
         return {**table, **DIVISION_RECORDS, **POPULATION_RECORDS}[name]
-    if run.size_division is not None:  # OL6 S7: its records, and its division rows' kind
+    if run.size_division is not None:  # OL6 S7 / FR-73: its records, and its division rows' kind
         if name == "row_kind":
             legend = {str(i): kind for i, kind in enumerate(runner.SIZE_DIVISION_ROW_KINDS)}
             return {**table[name], "legend": legend}
-        return {**table, **SIZE_DIVISION_RECORDS}[name]
+        extra = SIZE_DIVISION_BOTH_RECORDS if _size_division_both(run) else SIZE_DIVISION_RECORDS
+        return {**table, **extra}[name]
     if run.division is None:
         return table[name]
     if name == "row_kind":  # A division world's rows include its shear rows.
@@ -889,6 +953,18 @@ def size_division_tables(directory, run):
                   at=keys.carrier_id(int(fissions["fission_parent"][r])), source=AGENT)
         for r in range(len(fissions["fission_time"]))
     ]  # fmt: skip
+    if _size_division_both(run):
+        nodes = [
+            rel.Node(f"slot:{k}", "slot", SIZE_THRESHOLD_DIVISION)
+            for k in range(run.size_division["slots"])
+        ]
+        sources = [rel.Source(AGENT, "unmodelled", "energy", SIZE_THRESHOLD_DIVISION,
+                              payer_of="division_work_kT")]  # fmt: skip
+        records = rel.records_in(
+            directory, [ARRAYS], {"division_work_kT": "cumulative"}, times="row_time"
+        )
+        return {"lives": lives, "events": events, "nodes": nodes, "sources": sources,
+                "edges": [], "records": records}  # fmt: skip
     nodes = [rel.Node(SLOT, "slot", MODEL_ID), rel.Node(SINK, "sink", SIZE_THRESHOLD_DIVISION)]
     edges = []
     for life in lives:
