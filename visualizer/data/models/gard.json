@@ -120,8 +120,8 @@
    "text": "As D192 records the checked finding: in a closed two-type world, the preprint's single-event kernel generically fails Kolmogorov's cycle criterion (a rank-one catalysis matrix is the exception); the original authors' kernel is not established either way; the preprint's vector-Poisson contracts were not tested; the preprint's driven runs are not affected; the pair-consistent form is exactly reversible. The engine builds both forms, and its first experiment measures the difference. The viewer shows the two side by side only for two runs of the engine of one world, and judges neither.",
    "record": [
     {
-     "path": "docs/DECISIONS.md",
-     "where": "D192: the reversibility finding, as checked"
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "The reversibility finding, as checked"
     }
    ]
   },

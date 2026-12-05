@@ -43,7 +43,7 @@
      },
      {
       "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-      "where": "Regulation: The switch, in plain words",
+      "where": "The switch, in plain words.",
       "revision": "1c75ec300d3115b9bcb77960029d859910c583fa"
      }
     ],
@@ -862,7 +862,7 @@
      },
      {
       "path": "README.md",
-      "where": "Where things stand (17 November 2026): Engine restructure",
+      "where": "Engine restructure",
       "revision": "1c75ec300d3115b9bcb77960029d859910c583fa"
      },
      {
@@ -2827,8 +2827,8 @@
     "says": "Cells' own physics compared with saved output from the BETSE simulator, one mechanism family at a time. Every family tested so far passes, on CPU and GPU. Before the rework landed on 16 November 2026, the ten parity cases that run on the tissue model @3 passed again on the L4, and their runs again on the CPU were bit for bit the same as their registered judged results.",
     "sources": [
      {
-      "path": "PROGRESS.md",
-      "where": "Plan table",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+      "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)",
       "revision": "1c75ec300d3115b9bcb77960029d859910c583fa"
      },
      {
@@ -3938,8 +3938,8 @@
       "revision": "1c75ec300d3115b9bcb77960029d859910c583fa"
      },
      {
-      "path": "PROGRESS.md",
-      "where": "The composite's L4 agreement",
+      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+      "where": "The composite's L4 agreement under the three-repeat rule: the variants are registered and C is next (14 November).",
       "revision": "1c75ec300d3115b9bcb77960029d859910c583fa"
      },
      {

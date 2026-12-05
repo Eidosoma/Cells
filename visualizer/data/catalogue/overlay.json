@@ -45,7 +45,7 @@
     "cell-structures": {
       "label": "The Cell view's structures",
       "path": "visualizer/docs/CELL_STRUCTURES.md",
-      "where": "What each status rests on: Ribosomes",
+      "where": "What each status rests on",
       "entity": "cap.ribosomes"
     },
     "map-nucleus": { "label": "The map's status of the Cell view's nucleus", "map": "cap.nucleus" },
