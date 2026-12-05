@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-05T00:51:40Z",
-  "revision": "1c75ec300",
-  "revision_date": "2026-12-04",
+  "generated_at": "2026-12-05T14:22:34Z",
+  "revision": "c2de9fc1f",
+  "revision_date": "2026-12-05",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/1c75ec300d3115b9bcb77960029d859910c583fa/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/c2de9fc1f4c6ac7d49954145ea03118f96acc7c6/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "pieces": {
     "kind": 6,
     "law": 69,
@@ -566,7 +566,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "1c75ec300"
+   "checked_at": "c2de9fc1f"
   },
   "counts": {
    "units": 48,
@@ -23368,7 +23368,7 @@
     ],
     [
      "Lines of Python",
-     "6,699"
+     "6,725"
     ],
     [
      "Model identifiers",
@@ -23399,7 +23399,7 @@
      "where": "D188's move 2 landed on main (18 November 2026)."
     }
    ],
-   "weight": 6699
+   "weight": 6725
   },
   {
    "id": "exec.registry",
@@ -23570,7 +23570,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at 1c75ec30"
+     "cells.declarations@3, written at c2de9fc1"
     ],
     [
      "Laws, kinds and operators",
@@ -24003,7 +24003,7 @@
     ],
     [
      "Lines of Python",
-     "1,146"
+     "1,166"
     ]
    ],
    "sources": [
@@ -24021,7 +24021,7 @@
     "src/cells/execution/runner.py",
     "src/cells/execution/windows.py"
    ],
-   "weight": 1146
+   "weight": 1166
   },
   {
    "id": "exec.batch",
@@ -24038,7 +24038,7 @@
     ],
     [
      "Lines of Python",
-     "607"
+     "635"
     ]
    ],
    "sources": [
@@ -24049,7 +24049,7 @@
    "files": [
     "src/cells/execution/batch.py"
    ],
-   "weight": 607
+   "weight": 635
   },
   {
    "id": "exec.batch_windows",
@@ -24094,7 +24094,7 @@
     ],
     [
      "Lines of Python",
-     "1,181"
+     "1,368"
     ]
    ],
    "sources": [
@@ -24125,7 +24125,7 @@
    "files": [
     "src/cells/execution/vector_windows.py"
    ],
-   "weight": 1181
+   "weight": 1368
   },
   {
    "id": "exec.one_path",
@@ -30302,32 +30302,32 @@
    "label": "Lean proofs of the laws' properties",
    "kind": "component",
    "group": "references",
-   "as_of": "2026-11-27",
+   "as_of": "2026-12-05",
    "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts.",
    "facts": [
     [
      "Files",
-     "462"
+     "472"
     ],
     [
      "Lines of Python",
-     "19,666"
+     "19,760"
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at 1c75ec30"
+     "lean/claims.json, its index, at c2de9fc1"
     ],
     [
      "Claims",
-     "134"
+     "140"
     ],
     [
      "In Lean",
-     "134 proved, 0 open"
+     "140 proved, 0 open"
     ],
     [
      "Numerical checks against the engine",
-     "128 checked, 2 failed, 4 open"
+     "134 checked, 2 failed, 4 open"
     ],
     [
      "Numerical checks that failed",
@@ -30335,7 +30335,7 @@
     ],
     [
      "Paired wet-lab evidence, in its coverage page's words",
-     "Paired wet-lab evidence covers 49 of 134 claims. Across 74 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10."
+     "Paired wet-lab evidence covers 50 of 140 claims. Across 75 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10."
     ]
    ],
    "sources": [
@@ -30375,7 +30375,7 @@
      "where": "Corrected 19 November 2026 from the Lean proofs project's finding"
     }
    ],
-   "weight": 19666
+   "weight": 19760
   },
   {
    "id": "val.fr_references",
@@ -30557,7 +30557,7 @@
     ],
     [
      "Lines of Python",
-     "184,331"
+     "184,651"
     ],
     [
      "Tier 1 test files",
@@ -30627,7 +30627,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 184331
+   "weight": 184651
   },
   {
    "id": "val.results_gate",
@@ -30858,10 +30858,10 @@
     ],
     [
      "Lines of Python",
-     "180,596"
+     "180,623"
     ]
    ],
-   "weight": 180596
+   "weight": 180623
   },
   {
    "id": "state.compartment",
@@ -82855,7 +82855,7 @@
    "from": "exec.batch",
    "to": "exec.runner",
    "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "exec.batch",

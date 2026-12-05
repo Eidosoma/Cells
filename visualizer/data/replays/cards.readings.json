@@ -5,12 +5,11 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "1c75ec300d3115b9bcb77960029d859910c583fa"
+  "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
   "1b838d752030282c9af81e8444ee2ccf150f807a",
-  "1c75ec300d3115b9bcb77960029d859910c583fa",
   "25d0fe97fc84e2806b6f2d630c072df189eb902f",
   "265ed66c155491eab6671e522916c89d0c68afcc",
   "2aa27930a6c88deea279d9dfd3703c97b8e4adda",
@@ -40,6 +39,7 @@
   "abe4ef5c34ed9f7e3dc032df5679e68b5a039274",
   "acd4ead96a3e96af70adc7387ec1a02991dff543",
   "ba8694f87cc2b0831ce45f51eb726235f6d05cc4",
+  "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
   "ca70d4a68456559e37e4c86218203d4c2fe62839",
   "cecfb13dc9b9c037cc1b8d88773674e69d811f86",
   "cfbe7122ede8af49b6362d8ebb122f0b5287844a",
@@ -142,7 +142,7 @@
    "part": "fr.compartment_ph",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Now, after the landing, in order",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -150,7 +150,7 @@
    "part": "fr.compartment_ph",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Feature requests (D157–D167)",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -158,7 +158,7 @@
    "part": "fr.internal_transfer",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Now, after the landing, in order",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -166,7 +166,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -182,7 +182,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -198,7 +198,7 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -206,7 +206,7 @@
    "part": "exp.mg0c",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -214,7 +214,7 @@
    "part": "exp.division",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Gate: lifecycle operators",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -222,7 +222,7 @@
    "part": "exp.l4_agreement",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -230,7 +230,7 @@
    "part": "exp.conduction",
    "path": "docs/DECISIONS.md",
    "where": "D156, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {

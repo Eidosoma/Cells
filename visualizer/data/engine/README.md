@@ -70,6 +70,11 @@ The 4 December refresh uses clean main revision `1c75ec300d3115b9bcb77960029d859
 where the plan's shared-state table stands again. Its export lists the same 69 laws, six kinds,
 36 operators and 14 active models as the 3 December one; only a declaration's line moved.
 
+The 5 December refresh uses clean main revision `c2de9fc1f4c6ac7d49954145ea03118f96acc7c6`,
+where the plan as it stood before the docs reset is archived
+(`docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`). Its export lists the same 69 laws, six
+kinds, 36 operators and 14 active models as the 4 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
