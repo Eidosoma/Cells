@@ -5656,24 +5656,23 @@
       "id": "val.lean_proofs",
       "label": "Lean proofs of the laws' properties",
       "layer": "references",
-      "as_of": "2026-11-20",
-      "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it connects engine laws to their proofs, numerical checks and experimental measurements, and each claim's page records its assumptions and links to the code and sources. Its index lists 32 claims about properties of the laws, such as the direction of a flux and the conservation of what it moves: 31 marked proved in Lean and one open. Of their numerical checks against the engine, 27 are marked checked and 5 failed: that inserting uncharged membrane dissipates heat that is not negative, two claims of the origin-of-life track's catalysis, the inward rectifier's, and the potassium–anion cotransport's. Its biological evidence is partial for 28 claims, mixed for one and not assessable for one, and a measurement is sought for two. Its coverage table counts direct Lean claims for 30 of the 30 registered laws and 4 of the 24 registered operators. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts.",
+      "facts_from": "lean_claims",
+      "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts.",
       "sources": [
         {
           "path": "lean/README.md",
-          "where": "This Lean library connects engine laws to their proofs, numerical checks and experimental measurements"
+          "where": "Browse Cells engine laws by scientific topic"
         },
         {
           "path": "lean/README.md",
           "where": "Proof index"
         },
         {
-          "path": "lean/COVERAGE.md",
-          "where": "Direct Lean claims cover 30 of 30 registered laws"
+          "path": "lean/claims.json"
         },
         {
           "path": "lean/COVERAGE.md",
-          "where": "Direct Lean claims cover 4 of 24 registered operators"
+          "where": "Proof and evidence catalog"
         },
         {
           "path": "README.md",
