@@ -138,30 +138,6 @@
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
   },
   {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "docs/CURRENT_PLAN.md",
-   "where": "Now, after the landing, in order",
-   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
-   "missing": "place"
-  },
-  {
-   "card": "fr4",
-   "part": "fr.compartment_ph",
-   "path": "docs/CURRENT_PLAN.md",
-   "where": "Feature requests (D157–D167)",
-   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
-   "missing": "place"
-  },
-  {
-   "card": "fr5",
-   "part": "fr.internal_transfer",
-   "path": "docs/CURRENT_PLAN.md",
-   "where": "Now, after the landing, in order",
-   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
-   "missing": "place"
-  },
-  {
    "card": "fr6",
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
@@ -175,14 +151,6 @@
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
-   "missing": "place"
-  },
-  {
-   "card": "fr6",
-   "part": "laws.inventory_coupling",
-   "path": "docs/CURRENT_PLAN.md",
-   "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
   {
@@ -198,30 +166,6 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
-   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
-   "missing": "place"
-  },
-  {
-   "card": "mg0c",
-   "part": "exp.mg0c",
-   "path": "docs/CURRENT_PLAN.md",
-   "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
-   "missing": "place"
-  },
-  {
-   "card": "division",
-   "part": "exp.division",
-   "path": "docs/CURRENT_PLAN.md",
-   "where": "Gate: lifecycle operators",
-   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
-   "missing": "place"
-  },
-  {
-   "card": "l4-agreement",
-   "part": "exp.l4_agreement",
-   "path": "docs/CURRENT_PLAN.md",
-   "where": "Status on 14 November 2026, and the working order (D156)",
    "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "missing": "place"
   },
