@@ -371,7 +371,7 @@
       "id": "exec.registry_decl",
       "label": "Declarative registry",
       "layer": "execution",
-      "plain": "One table saying how each model takes part in parsing, saving, controls, execution and checkpoints. The plan before the reset of 30 November 2026 listed this model-level registry as not started, placed after execution and composition. The present plan supersedes that working order, and neither it nor the roadmap names this registry, so the record states none of this map's levels for it now. What the present plan lists as landed is the registries of laws, operators and representations and the declarations manifest, cells.declarations@3; the kind and species registries landed with the rework on 16 November 2026, and all of them are in the engine's registry package. The registry's minimal form, a static table of every active model, landed on 17 November 2026 (a part of its own); the rest, which replaces the chains of type checks, is not built.",
+      "plain": "One table saying how each model takes part in parsing, saving, controls, execution and checkpoints. The plan before the reset of 30 November 2026 listed this model-level registry as not started, placed after execution and composition. The present plan supersedes that working order, and neither it nor the roadmap names this registry, so the record states none of this map's levels for it now. Among its current platform baseline the present plan lists the registries of laws, operators and representations and the declarations manifest, cells.declarations@3; the kind and species registries landed with the rework on 16 November 2026, and all of them are in the engine's registry package. The registry's minimal form, a static table of every active model, landed on 17 November 2026 (a part of its own); the rest, which replaces the chains of type checks, is not built.",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -395,6 +395,10 @@
         },
         {
           "path": "src/cells/registry/declarations.py"
+        },
+        {
+          "path": "docs/CURRENT_PLAN.md",
+          "where": "Current platform baseline"
         }
       ]
     },
@@ -1596,7 +1600,7 @@
       "layer": "numerics",
       "status": "designed",
       "as_of": "2026-11-14",
-      "plain": "An interface that keeps the field law and its checks while allowing sparse or matrix-free solvers. Its design note proposes, behind one interface, sparse direct solves with a fill-reducing ordering, matrix-free preconditioned conjugate gradients and the reuse of a factorisation; its status line still reads proposed, with no code, and the field-solver code waits for the GH200 numbers. Designed. Apart from that interface, one sparse field solver has landed: FR-17's stage 1, cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1, on 24 November 2026 (D317). FR-17's qualification on a GPU closed as failed (D336).",
+      "plain": "An interface that keeps the field law and its checks while allowing sparse or matrix-free solvers. Its design note proposes, behind one interface, sparse direct solves with a fill-reducing ordering, matrix-free preconditioned conjugate gradients and the reuse of a factorisation; its status line still reads proposed, with no code, and the field-solver code waits for the GH200 numbers. One part of it has landed since: FR-17's stage 1, cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1, on 24 November 2026 (D317), builds the note's sparse direct solve on its interface (the note's section 8). FR-17's qualification on a GPU closed as failed (D336). Designed: the matrix-free solve and the reuse of a factorisation have no code.",
       "sources": [
         {
           "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
@@ -1616,6 +1620,21 @@
         {
           "path": "docs/history/DECISIONS_D001_D400.md",
           "where": "FR-17's GPU qualification closes as failed, with the field's longest points on CPUs"
+        },
+        {
+          "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+          "where": "It builds §6.1 on §6's interface."
+        },
+        {
+          "path": "src/cells/numerics/sparse_cholesky.py"
+        },
+        {
+          "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+          "where": "6.2 Matrix-free preconditioned CG"
+        },
+        {
+          "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+          "where": "6.3 Factorisation reuse and rank updates"
         }
       ]
     },
@@ -1721,8 +1740,8 @@
       "id": "num.long_time",
       "label": "Long-time methods",
       "layer": "numerics",
-      "status": "designed",
-      "plain": "Multirate or quasi-steady stepping for hours to months of biology. A verdict on them was a deliverable of the compute-limits gate of the plan before the reset of 30 November 2026, which the present plan does not hold; the acceptance FR-8 asks for includes an intervention applied during the slow phase (feature request FR-8, D164). A design note for FR-8, a long-time path for composite operators, was proposed on 18 November 2026 with options and the user's questions, written before the GH200 numbers (D216). The user answered it the same evening (D217): only its stage 0 is approved, five measurements and a small numerical harness on an existing case of today's fine engine, each measurement's criteria and tolerances declared before its comparison; the method is chosen after stage 0's results and the core's probe of the composite's energy check. Its stage 0, the measurements and the harness on today's fine engine (a part of its own), landed on 19 November 2026, and a ladder of rungs was then decided, with the user's agreement (D224): rung 0 explains the fine engine's order drop through a switch, and ran the same day; rung 1, the first method, the design note's N2, linearly implicit membranes and junctions, with the junction gates updated exponentially, as one new opt-in identifier, came after the energy check X2, which landed on 19 November 2026; rung 2, a slow integrator, is to be designed inside the existing long-horizon family. After rung 1's registered control on today's integrator (D232), N2 was chosen on 20 November 2026 as rung 1 as registered, built by the tissue model's owner, and then C, a fine-window executor, required and not optional, since N2 alone is predicted to gain about 1 through the cue (D235). Designed: no long-duration method is on main.",
+      "status": "qualified",
+      "plain": "Multirate or quasi-steady stepping for hours to months of biology. A verdict on them was a deliverable of the compute-limits gate of the plan before the reset of 30 November 2026, which the present plan does not hold; the acceptance FR-8 asks for includes an intervention applied during the slow phase (feature request FR-8, D164). A design note for FR-8, a long-time path for composite operators, was proposed on 18 November 2026 with options and the user's questions, written before the GH200 numbers (D216). The user answered it the same evening (D217): only its stage 0 is approved, five measurements and a small numerical harness on an existing case of today's fine engine, each measurement's criteria and tolerances declared before its comparison; the method is chosen after stage 0's results and the core's probe of the composite's energy check. Its stage 0, the measurements and the harness on today's fine engine (a part of its own), landed on 19 November 2026, and a ladder of rungs was then decided, with the user's agreement (D224): rung 0 explains the fine engine's order drop through a switch, and ran the same day; rung 1, the first method, the design note's N2, linearly implicit membranes and junctions, with the junction gates updated exponentially, as one new opt-in identifier, came after the energy check X2, which landed on 19 November 2026; rung 2, a slow integrator, is to be designed inside the existing long-horizon family. After rung 1's registered control on today's integrator (D232), N2 was chosen on 20 November 2026 as rung 1 as registered, built by the tissue model's owner, and then C, a fine-window executor, required and not optional, since N2 alone is predicted to gain about 1 through the cue (D235). FR-8's rung 1 was then judged. C, the fine-window executor, passed its own registered acceptance on 20 November 2026 (tag fr8-c-judged-2026-11-20), and the arm registered in section 10.20 of rung 1's registration, N2 with C at a 100 ms step with a 1 ms window around the cue, passed its criteria (a), (b) and (c) on 21 November 2026 and was re-judged independently (tag fr8-n2c-judged-2026-11-21). Qualified, in the scope the record gives: one cue on one world, H2, of the tissue model's version 3. The registration itself calls this development work, not a judged study, because its references are the engine's own fine runs. Rung 2, a slow integrator, is FR-8's next step, and the composite's long-time path is open: FR-8's entry records that the coarse modes cover the tissue model's versions 1 to 3 only, so no composite operator has a long-time path.",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -1767,9 +1786,49 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "Rung 1's C judged and passed"
+        },
+        {
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "FR-8 rung 1: C, the fine-window executor, judged and passed (20 November 2026)."
+        },
+        {
+          "path": "validation/long_duration/RUNG1_20261119.md",
+          "where": "On H2: resolved_pump_tissue@3"
+        },
+        {
+          "path": "validation/long_duration/RUNG1_20261119.md",
+          "where": "N2 with C, a new dated arm, registered before it runs"
+        },
+        {
+          "path": "validation/long_duration/RUNG1_20261119.md",
+          "where": "§10.20 read: N2 with C passes"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "FR-8's section 10.20 reading passed."
+        },
+        {
+          "path": "validation/long_duration/RUNG1_20261119.md",
+          "where": "This is development work, not a judged study."
+        },
+        {
+          "path": "validation/long_duration/RUNG1_20261119.md",
+          "where": "The references are the engine's own fine arms, so the work is development."
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "The coarse modes cover resolved_pump_tissue@1 to @3 only, so no composite operator has a long-time path."
+        },
+        {
+          "path": "docs/CURRENT_PLAN.md",
+          "where": "FR-8 rung 1 long-duration mode (fine-window executor + implicit conductances)"
         }
       ],
-      "as_of": "2026-11-20"
+      "as_of": "2026-11-21"
     },
     {
       "id": "num.step_context",
@@ -3830,7 +3889,7 @@
       "layer": "models",
       "status": "designed",
       "as_of": "2026-11-19",
-      "plain": "Cells' own engine for the origin of life, with laws from physical chemistry: catalysis that keeps detailed balance, physical assemblies and explicit sources of free energy, on the general machinery built for GARD (D197). Its first choices were decided on 17 November 2026 (D199): amphiphile assemblies first, then oligomers, then templating; selection through a finite shared pool and serial transfer; one free-energy function for every law; and two experimental anchors to be judged. The plan before the reset of 30 November 2026 placed the whole programme, milestones OL0 to OL9, after G1 and seam F landed; the present plan does not hold that order. On the evening of 17 November 2026 the user started it (D212): its laws (OL1) and its independent references (OL5) started then, under D199, aimed at the user's first target, a simulation from first principles of lipid assemblies with lipids and chemicals going in and out, and fission: the protocell, in this viewer's words. OL1 first checked, in its design, how its laws fit the assembly family's kernel, frozen that day, without changing any of that family's worlds; OL5 wrote its reference designs in files before any engine output existed. The lead's rulings for OL1, and for the exchange, the lumen, lysis, the floor and division of OL2 and OL3, are written into the design note. It was decided the same evening that the core may change while these first experiments run, and that gates do not (D215): OL1 keeps a package of its own for now, and at OL3 one shared run loop behind the first version's invariance gate is the default. The GARD limit is exact only under the declared measure of GARD's first build (D215, amending D199). OL1 landed on 18 November 2026, for development and not judged: the assembly family's second major, cells.assembly_lineages@2, with four laws, verified 6 of 6 against OL5's references; the laws, the family and the references are each a part of their own on this map. The same day the lead ruled on the design check of OL2 and OL3, the physical assemblies and their division, and on OL5's questions for their references; those references were registered before any of their engine output, and their code comes after the second source move, which landed that day. On the evening of 18 November 2026 the user put the core and the feature requests first (D222): OL2 still lands when its gate passes, and OL3 waits for free seats and lanes. On 19 November 2026 the user resumed OL2 and OL3 at low priority, behind the core and FR-1 to FR-10 (D230). OL2's first milestone, built on a branch and not on main, holds the bilayer geometry, the exchange between phases and the permeation of membranes, for development and not yet compared with OL5's references; next, on one branch, come OL2's osmotic lumen and lysis, OL3's division of a single lineage, OL2's shared pool and serial transfer, and OL5's probe roles. Designed: the design note's own status line still reads proposed, and of the engine only OL1 is built.",
+      "plain": "Cells' own engine for the origin of life, with laws from physical chemistry: catalysis that keeps detailed balance, physical assemblies and explicit sources of free energy, on the general machinery built for GARD (D197). Its first choices were decided on 17 November 2026 (D199): amphiphile assemblies first, then oligomers, then templating; selection through a finite shared pool and serial transfer; one free-energy function for every law; and two experimental anchors to be judged. The plan before the reset of 30 November 2026 placed the whole programme, milestones OL0 to OL9, after G1 and seam F landed; the present plan does not hold that order. On the evening of 17 November 2026 the user started it (D212): its laws (OL1) and its independent references (OL5) started then, under D199, aimed at the user's first target, a simulation from first principles of lipid assemblies with lipids and chemicals going in and out, and fission: the protocell, in this viewer's words. OL1 first checked, in its design, how its laws fit the assembly family's kernel, frozen that day, without changing any of that family's worlds; OL5 wrote its reference designs in files before any engine output existed. The lead's rulings for OL1, and for the exchange, the lumen, lysis, the floor and division of OL2 and OL3, are written into the design note. It was decided the same evening that the core may change while these first experiments run, and that gates do not (D215): OL1 keeps a package of its own for now, and at OL3 one shared run loop behind the first version's invariance gate is the default. The GARD limit is exact only under the declared measure of GARD's first build (D215, amending D199). OL1 landed on 18 November 2026, for development and not judged: the assembly family's second major, cells.assembly_lineages@2, with four laws, verified 6 of 6 against OL5's references; the laws, the family and the references are each a part of their own on this map. The same day the lead ruled on the design check of OL2 and OL3, the physical assemblies and their division, and on OL5's questions for their references; those references were registered before any of their engine output, and their code comes after the second source move, which landed that day. On the evening of 18 November 2026 the user put the core and the feature requests first (D222): OL2 still lands when its gate passes, and OL3 waits for free seats and lanes. On 19 November 2026 the user resumed OL2 and OL3 at low priority, behind the core and FR-1 to FR-10 (D230). OL2's first milestone, built on a branch and not on main, holds the bilayer geometry, the exchange between phases and the permeation of membranes, for development and not yet compared with OL5's references; next, on one branch, come OL2's osmotic lumen and lysis, OL3's division of a single lineage, OL2's shared pool and serial transfer, and OL5's probe roles. By milestone, the record now states: OL1, the laws, landed on 18 November 2026 for development and is not judged under a registered protocol; OL2 and OL3 followed, geometry, an osmotic lumen and division, their stack landed ahead of its order (D238); OL4, energy, is not declared yet: the family declares no source of free energy, and refuses every driven law until OL4 brings its sources; OL5's references, read against the engine on OL2's and OL3's ten registered rows, passed 9 of 10 at their second judging, the tenth on a pool convention the format had not stated (D285); OL6's GARD limit, Protocol G, passed in both scopes (D322), and its comparison of the deterministic representation with exact events, Protocol D version 2, passed its independent check (D368), its development label lifted (D393); OL7 to OL9, the anchors, the oligomers and the first experiment, are not built. The design note's own status line still reads proposed.",
       "sources": [
         {
           "path": "docs/history/DECISIONS_D001_D400.md",
@@ -3898,6 +3957,42 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Nothing is judged under a registered protocol"
+        },
+        {
+          "path": "README.md",
+          "where": "followed by geometry, an osmotic lumen and division (OL2 and OL3)"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "The origin-of-life stack (ol3-engine at 09f4cb58, landing-ready) lands at the next free lane"
+        },
+        {
+          "path": "src/cells/models/assembly_lineages_v2/interfaces.py",
+          "where": "declares none (sources come with OL4), so every such declaration is refused at registration"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "D285: OL5's second judging, after D281's precision fix: 9 of 10 rows pass"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "D322: OL6 Protocol G passes in both scopes"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "D368: OL6 Protocol D v2 passes its independent check on the first seed set"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "Protocol D's development label is lifted"
+        },
+        {
+          "path": "docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md",
+          "where": "8. Milestones, estimate and order"
         }
       ]
     },
@@ -7842,7 +7937,7 @@
       "id": "scale.cell",
       "label": "One cell",
       "order": 1,
-      "plain": "A coherent model of one cell, where many processes share the same inventories, was the first step of the longer progression in the plan before the reset of 30 November 2026; the present plan does not hold it.",
+      "plain": "A coherent model of one cell, where many processes share the same inventories. The roadmap's wider target is integrated cell physiology, molecular assembly, tissues and organs, and for its tissue units and organs (milestones M6 to M8) it asks that one cell or a small functional tissue unit be qualified first, before an assembled organ is tested under held-out conditions. The plan before the reset of 30 November 2026 also named such a cell model the first step of its longer progression; the present plan does not hold that progression.",
       "note": "The cell is drawn in the shape that the species shown gives it. The engine gives a cell a volume and a membrane area, not a shape. The cut removes the cell's top, which is kept as a dashed outline. Where the cell is one of a layer, its neighbours and the lined plate under the layer are scenery.",
       "sources": [
         {
@@ -7852,6 +7947,18 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "where": "Cells' wider target is integrated cell physiology, molecular assembly, tissues and organs"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "where": "M6 to M8: tissue units, organs, and coupled organs"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "where": "Qualify one cell or small functional tissue unit first"
         }
       ]
     },
