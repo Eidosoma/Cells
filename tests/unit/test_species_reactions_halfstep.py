@@ -908,3 +908,110 @@ def test_monoprotic_buffered_passive_reactions_exact_delta_sc_and_lag_envelope()
         _, _, op_slow, st_slow, p_slow = bind(make_buffered(mode, k_on=1.0, kf=50.0))
         _, ok_slow = op_slow.half_step(st_slow, h, control(m), p_slow, xp=np)
         assert not bool(ok_slow)
+
+
+def test_neutral_initially_empty_driven_reactions_and_refusals():
+    """FR-74: neutral initially_empty rows at finite extracellular nodes compose with driven
+    mass-action cells.operator.local_species_reactions@1: missing substrate gives zero uptake,
+    reactions create absent products from exact zero with closed energy ledgers, Hill factors stay
+    finite at zero, sterile blanks remain exact zero, stage_report/observe handle zero, and
+    out-of-scope inputs are refused."""
+    from cells.definitions.specs import ConfigError
+
+    def make_empty_world(amounts, *, declare_empty=True, passive=False, cell_empty=False,
+                         perm_s=0.0, backend="cpu", with_factor=True):
+        raw = rfx.species_world(
+            ("A", "B", "P", "R"),
+            faces=False,
+            dt=0.01,
+            end=0.02,
+            observation_times=[0.0, 0.01, 0.02],
+        )
+        ecs = next(n for n in raw["model"]["extracellular"] if n["id"] == "ecs_0")
+        v = ecs["volume_pL"]
+        for name, val in amounts.items():
+            ecs["initial_amount_fmol"][name] = (
+                1.0 * v if (cell_empty and val == 0.0) else float(val) * v
+            )
+        if perm_s:
+            raw["model"]["membranes"][0]["permeability_m_per_s"]["P"] = perm_s
+        empty_list = [k for k, val in amounts.items() if val == 0.0]
+        if declare_empty and empty_list:
+            raw["model"]["initially_empty"] = (
+                {"cell_0": empty_list} if cell_empty else {"ecs_0": empty_list}
+            )
+            if cell_empty:
+                cell = raw["model"]["cells"][0]
+                for k in empty_list:
+                    cell["initial_amount_fmol"][k] = 0.0
+        listed = [
+            rfx.species("A", moieties={"a": 1}),
+            rfx.species("B", moieties={"b": 1}),
+            rfx.species("P", moieties={"a": 1, "b": 1}),
+            rfx.species("R", moieties={"r": 1}),
+        ]
+        factors = [
+            rfx.hill("hill_activation", "R", 0.5, 2.0),
+            rfx.hill("hill_inhibition", "P", 0.5, 2.0),
+        ] if with_factor else []
+        rxs = [
+            rfx.mass_action("grow", {"outside": ["ecs_0"]}, {"A": 1, "B": 1}, {"P": 1}, 2.0,
+                            factors=factors),
+        ]
+        ctrls = [("grow", None, [(0.0, 1.0)])]
+        if passive:
+            rxs.append(
+                rfx.passive("rev", {"outside": ["ecs_0"]}, {"A": 1, "B": 1}, {"P": 1}, 0.1)
+            )
+            ctrls.append(("rev", None, [(0.0, 1.0)]))
+        raw["execution"]["backend"] = backend
+        return rfx.with_reactions(raw, listed, rxs, ctrls)
+
+    # 1. Create absent product P from exact zero with Hill inhibition at P=0 (=1.0)
+    spec, model, op, state, p = bind(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}))
+    m_on = np.ones(1)
+    new, ok = op.half_step(state, 0.005, control(m_on), p, xp=np)
+    assert bool(ok) and bool(sr.reactions_domain_valid(new, p, xp=np))
+    assert bool(model.domain_valid(new, p, p.active, xp=np))
+    p_idx = spec.model.species_ids.index("P")
+    ecs_idx = [n.id for n in spec.model.extracellular].index("ecs_0")
+    p_after = float(p.extracellular_amount_reference[p_idx, ecs_idx] +
+                    new.extracellular_amount_increment[p_idx, ecs_idx])
+    assert p_after > 0.0
+    bal = model.balances(new, p)
+    assert abs(float(bal["energy"])) <= 1e-12
+    rep = sr.stage_report(state, control(m_on), p, 0.01)
+    assert rep["valid"] and rep["admitted"] and math.isfinite(rep["start_rate_per_s"])
+    obs = op.observe({}, state, control(m_on), p, None, model, spec)
+    assert float(obs["reaction_rate_fmol_per_s"][0]) > 0.0
+    assert float(obs["reaction_affinity_RT"][0]) == 0.0
+
+    # 2. Missing substrate A=0 gives exact zero uptake; missing Hill activator R=0 stays sterile
+    for zero_case in (
+        {"A": 0.0, "B": 0.5, "P": 0.0, "R": 0.5},
+        {"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.0},
+    ):
+        _, m2, op2, st2, p2 = bind(make_empty_world(zero_case))
+        new2, ok2 = op2.half_step(st2, 0.005, control(m_on), p2, xp=np)
+        assert bool(ok2) and bool(sr.reactions_domain_valid(new2, p2, xp=np))
+        assert float(new2.reaction_extent_fmol[0]) == 0.0
+        assert abs(float(m2.balances(new2, p2)["energy"])) == 0.0
+
+    # 3. Refusals: undeclared zero, passive reaction, cell node, inner mover, GPU
+    with pytest.raises(ConfigError):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, declare_empty=False))
+    with pytest.raises(ConfigError, match="require driven mass action"):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, passive=True))
+    with pytest.raises(ConfigError, match="finite extracellular nodes only"):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, cell_empty=True))
+    with pytest.raises(ConfigError, match="zero membrane, junction and channel permeability only"):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, perm_s=1e-9))
+    mover_raw = make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5})
+    ecs_m = next(n for n in mover_raw["model"]["extracellular"] if n["id"] == "ecs_0")
+    ecs_m["initial_amount_fmol"]["S"] = 0.0
+    mover_raw["model"]["initially_empty"]["ecs_0"].append("S")
+    mover_raw["model"]["membranes"][1]["permeability_m_per_s"]["S"] = 1e-9
+    with pytest.raises(ConfigError, match="initially_empty refuses membrane"):
+        parse_spec(mover_raw)
+    with pytest.raises(ConfigError, match="cpu backend"):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, backend="gpu"))

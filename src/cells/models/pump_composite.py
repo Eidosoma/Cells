@@ -316,11 +316,37 @@ def exact_patch_errors(pairs, spec):
 
 
 def empty_row_errors(pairs, spec):
-    """FR-59's landing 2, the composite's admission (version 1): one message per operator where the
-    definition declares initially_empty rows. The composite with no operator is admitted; []
-    without initially_empty."""
-    if not getattr(spec.model, "initially_empty", ()):
+    """FR-59 landing 2 & FR-74/FR-75: keep FR-59's charged-row refusal untouched; admit
+    neutral-only initially_empty rows at finite extracellular nodes beside driven mass-action
+    cells.operator.local_species_reactions@1 and balanced partial-wash
+    cells.operator.liquid_routing@1 on CPU."""
+    empty = getattr(spec.model, "initially_empty", ())
+    if not empty:
         return []
+    charge = dict(zip(spec.model.species_ids, spec.model.valence, strict=True))
+    if all(charge[species] == 0 for _, species in empty):
+        errors = []
+        if getattr(spec.execution, "backend", None) != "cpu":
+            errors.append("neutral initially_empty operator composition requires the cpu backend")
+        for op, declaration in pairs:
+            if op.LAW_ID == "cells.operator.local_species_reactions@1":
+                if getattr(declaration, "templates", ()):
+                    errors.append(
+                        f"{op.LAW_ID} templates are refused beside neutral initially_empty rows"
+                    )
+                if any(r.law != "mass_action" for r in declaration.reactions):
+                    errors.append(
+                        "neutral initially_empty reactions require driven mass action"
+                    )
+                if any(r.catalyst is not None for r in declaration.reactions):
+                    errors.append(
+                        "neutral initially_empty reactions refuse catalysts"
+                    )
+            elif op.LAW_ID != "cells.operator.liquid_routing@1":
+                errors.append(
+                    f"{op.LAW_ID} is refused beside neutral initially_empty rows"
+                )
+        return errors
     return [
         f"{op.LAW_ID} is refused beside initially_empty rows (FR-59, version 1: no composite "
         "operator runs beside initially_empty rows)"
