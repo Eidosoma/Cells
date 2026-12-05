@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-05T00:06:42Z",
+  "generated_at": "2026-12-05T00:51:40Z",
   "revision": "1c75ec300",
   "revision_date": "2026-12-04",
   "dirty": false,
@@ -9302,7 +9302,7 @@
      "record": [
       {
        "path": "docs/history/DECISIONS_D001_D400.md",
-       "where": "The reversibility finding, as checked"
+       "where": "D192: GARD: the design choices, and the comparison approved"
       }
      ]
     },

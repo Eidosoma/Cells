@@ -169,7 +169,8 @@ test("the picture says what is its own: on the picture, in the legend, and while
   assert.match(chrome.card.text, /Modelled for comparison only \(D197\)|Designed, not modelled\./);
   const facts = lens.describe("assembly:assembly").facts;
   const law = facts.find(([label]) => /two forms/.test(label));
-  assert.ok(law && /Kolmogorov's cycle criterion/.test(law[1]) && /docs\/DECISIONS\.md, D192/.test(law[1]), "D192's words, cited");
+  // D192 stands in the engine's archive of decisions D1 to D400 since its docs reset of 30 November 2026 (D454).
+  assert.ok(law && /Kolmogorov's cycle criterion/.test(law[1]) && /docs\/history\/DECISIONS_D001_D400\.md, D192/.test(law[1]), "D192's words, cited");
   assert.match(lens.describe("assembly:assembly").note, /no law of Cells computes how the lipids move and pack/);
 });
 
