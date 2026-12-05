@@ -11,11 +11,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { syntheticRun, syntheticIndex } from "./helpers/synthetic_replay.mjs";
 import { validateReplay, Run } from "../src/replay/run.js";
-import { openReplay, loadRun, decodeBase64 } from "../src/replay/source.js";
+import { openReplay, loadRun, loadPart, decodeBase64 } from "../src/replay/source.js";
 import { Player, SPEEDS } from "../src/replay/player.js";
 import { Catalogue, RUN } from "../src/replay/catalogue.js";
 import { Ramp, luminance, parse } from "../src/replay/ramp.js";
 import { clock, duration, niceDomain, number, reading } from "../src/replay/format.js";
+import { DEFAULT_RUNS, RUN_FILE_LIMIT } from "../tools/lib/build_page.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const overlay = JSON.parse(await readFile(path.join(ROOT, "data", "replays", "overlay.json"), "utf8"));
@@ -228,26 +229,69 @@ test("the catalogue describes a run in the experiment's own words and judges not
   assert.equal(catalogue.describe("run:no-such-run"), null);
 });
 
-// The adapter's real output, when it is on this machine: the loader must take it as it is.
-const adapted = path.join(ROOT, "out", "runs-adapter");
-test("adapted runs, when present, are read by the loader", { skip: !existsSync(path.join(adapted, "index.json")) }, async () => {
+// The adapter's real output, where the README's steps made it (out/runs; "From a fresh checkout", step 2): the loader must
+// take every file of it as it is, and every run must hold what the contract (schema/RUN_VIEW.md) asks of each.
+const adapted = DEFAULT_RUNS;
+const unmade = existsSync(path.join(adapted, "index.json")) ? false : "no out/runs/index.json: the README's steps make it (From a fresh checkout, step 2: npm run adapt:runs -- --evidence PATH, then the call that adds the test sheet)";
+test("adapted runs, when present, are read by the loader", { skip: unmade }, async () => {
   const index = JSON.parse(await readFile(path.join(adapted, "index.json"), "utf8"));
   assert.equal(index.format, "cells.visualizer.replay_index@1");
   assert.ok(index.runs.length > 0);
   const catalogue = new Catalogue(index);
+  // Each file is read as the page fetches it, from beside the page, and is under the limit of a run's file (RUN_FILE_LIMIT,
+  // the adapter's LIMIT_BYTES), a part's file as much as the run's own.
+  const read = async (file) => {
+    const text = await readFile(path.join(adapted, path.basename(file)), "utf8");
+    assert.ok(Buffer.byteLength(text) < RUN_FILE_LIMIT, `${path.basename(file)} is ${Buffer.byteLength(text)} bytes, not under ${RUN_FILE_LIMIT}`);
+    return text;
+  };
+  const fetcher = async (file) => {
+    const text = await read(file);
+    return { ok: true, json: async () => JSON.parse(text) };
+  };
   for (const item of index.runs) {
-    const text = await readFile(path.join(adapted, path.basename(item.file)), "utf8");
-    assert.ok(Buffer.byteLength(text) < 1024 * 1024, `${item.id} is over 1 MB`);
-    const data = JSON.parse(text);
+    const data = JSON.parse(await read(item.file));
     assert.deepEqual(validateReplay(data), [], item.id);
     const run = openReplay(data, item);
     assert.equal(run.id, item.id);
     assert.equal(run.count, item.records);
-    assert.ok(run.recordsOn("cell").some((record) => record.id === "vm" && !record.quantised));
-    assert.ok(catalogue.describe(RUN + item.id, run).facts.length > 4);
+    // Every part the run lists is fetched and taken in by the loader, from the file the catalogue names; then no record waits.
+    for (const part of run.parts.keys()) await loadPart(run, part, { root: null, fetcher });
+    assert.equal(run.pending.size, 0, `${item.id}: a record waits for a file the run does not list`);
+
+    // Its card: the catalogue's arm, seed, length and saved records, and the engine models that a run of the engine names
+    // (RUN_VIEW.md, `run`); a run of invented numbers names none (`view.example`).
+    const facts = new Map(catalogue.describe(RUN + item.id, run).facts);
+    const seed = item.seed === null || item.seed === undefined ? undefined : String(item.seed);
+    assert.deepEqual([facts.get("Arm"), facts.get("Seed"), facts.get("Length of the run"), facts.get("Saved records")], [item.arm, seed, clock(item.end_s), String(item.records)], item.id);
+    assert.equal(facts.has("Engine models"), !data.view.example, `${item.id}: a run of the engine names its engine models, and a run of invented numbers none`);
+
+    // Something to colour its cells by, as the replay view opens a run (src/lenses/replay.js, open): a record over the cells
+    // in the run's own file, neither quantised nor of states; or, where its experiment opens on a record (opens.record),
+    // parts that bring it.
+    const colours = data.view.records.filter((record) => record.set === "cell" && record.axes.length === 2 && record.part === undefined && !record.quantised && !record.words);
+    const opens = overlay.experiments[item.experiment]?.opens?.record;
+    assert.ok(colours.length || (opens && run.parts.size), `${item.id}: nothing over its cells to colour them by`);
+
+    // The voltage, where the run records one: there once its parts are in, in volts, and not quantised. A cell's voltage
+    // and its membrane's are one array, declared twice, exactly where every cell has one membrane, in the cells' order
+    // (RUN_VIEW.md, `same_as`, and "A voltage for a cell"): no voltage is dropped, and none is averaged.
+    const cells = run.sets.get("cell"), membranes = run.sets.get("membrane");
+    const one = Boolean(cells && membranes?.geometry?.kind === "on" && membranes.geometry.set === "cell" && membranes.ids.length === cells.ids.length && membranes.geometry.index.every((cell, k) => cell === k));
+    const voltages = ["vm", "membrane_voltage_V"].filter((id) => data.view.records.some((record) => record.id === id));
+    for (const id of voltages) {
+      const voltage = run.records.get(id);
+      assert.ok(voltage, `${item.id}: ${id} is declared and not there`);
+      assert.deepEqual([voltage.set, voltage.dtype, voltage.unit, Boolean(voltage.quantised), voltage.scale], [id === "vm" ? "cell" : "membrane", "float32", "V", false, undefined], `${item.id}: ${id}`);
+    }
+    if (voltages.length) {
+      assert.equal(voltages.length, one ? 2 : 1, `${item.id}: ${voltages.join(" and ")} declared, and ${one ? "" : "not "}one membrane on each cell`);
+      if (one) assert.ok(run.records.get("vm").same_as === "membrane_voltage_V" || run.records.get("membrane_voltage_V").same_as === "vm", `${item.id}: the cells' and the membranes' voltage are two arrays`);
+    }
+
     for (const event of run.events) {
       const k = run.indexAt(event.time);
-      assert.ok(Math.abs(run.t[k] - event.time) < 1e-3, `no record at the event of ${event.time} s`);
+      assert.ok(Math.abs(run.t[k] - event.time) < 1e-3, `${item.id}: no record at the event of ${event.time} s`);
     }
   }
 });
