@@ -70,10 +70,16 @@ export const STEPS = [
 // (a frame of 60 ms: 30 let pass, 45 judged, one step at a time). The times come first only
 // for a device slower than ten frames a second while it lets frames pass, and than five while
 // it judges; for a device that takes seconds a frame the least numbers come first, and a
-// judgement takes five frames. A page drawn in software on one core took 3.1 s a frame of the
-// spatial replay's view in the whole look, 3.0 s of it contact shade (3 and 5 December 2026):
-// there contact shade goes after five frames, about sixteen seconds, where frames alone took
-// four minutes, and half size, which could not help, is passed over.
+// judgement takes five or six frames. A page drawn in software on one core took 3.1 s a frame
+// of the spatial replay's view in the whole look, 3.0 s of it contact shade (3 and 5 December
+// 2026). There, in most openings, contact shade goes at the first judgement, 10 to 15 s after
+// the first moving frame, where frames alone took four minutes, and half size, which could not
+// help, is passed over: so in ten of eleven openings (nine recorded with the look held and
+// replayed through this rule; tests/look.test.mjs plays them). In one, whose input was not
+// recorded, half size was tried first (judged 10 s after the first moving frame) and contact
+// shade went at 31 s: most likely its first window's middle frame was one of the short gaps of
+// frames handed over together (SETTLE_LEAST). No opening fed the look a frame from before its
+// picture was built.
 // The look only ever steps down: a slow device is not made to try again until the visitor
 // chooses the look anew.
 
@@ -97,8 +103,12 @@ export const SETTLE = 30;
 // Or three seconds of frames, where 30 take longer: a compile on a device that keeps up is
 // over well within that.
 export const SETTLE_MS = 3000;
-// And never fewer than two: the frame that was on its way when the change came, and the
-// first drawn with it, which compiles what the change needs.
+// And never fewer than two: the frames on their way when the change came, and the first drawn
+// with it, which compiles what the change needs. Drawn in software, the browser lets the page
+// hand over two or three frames before it has drawn the first, so the gaps come as a few short
+// ones and one long one that pays for them; after a step one to three frames were still on
+// their way, each at the old cost (3.0 to 3.2 s, 5 December 2026). Those beyond the two let
+// pass fall in the window, fewer than its middle.
 export const SETTLE_LEAST = 2;
 
 /** Whether frames let pass, or a window, have ended: at `most` frames, or at `mostMs` of them and `least` frames. */
