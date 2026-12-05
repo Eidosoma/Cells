@@ -3011,15 +3011,30 @@ def test_the_four_laws_read_a_closures_free_rows():
             for law, case in zip(planted, cases.values(), strict=True):
                 with pytest.raises(ConfigError, match=reason):
                     parse_spec(world(dict(case.entry, law=law.law_id)))
-        # FR-62's rotary step reads no closure and declares no base forms in version 1, so a
-        # turning population at a closure's row is refused by name (docs/ROTARY_LOAD_DESIGN.md §14.4).
+        # FR-71: ion_rotary_step@1 declares base forms and reads cells.binding.rapid_binding@1,
+        # so a turning population at a general closure's row is admitted, while unread or formless
+        # planted copies stay refused by name.
         turning = world(cases["exchange"].entry)
         turning["model"]["transporters"] = {
             "populations": [rotary("rot_0", ion="K", k=1e-6)],
             "rotors": [shaft("s_0", "rot_0")],
         }
-        with pytest.raises(ConfigError, match="lack cells.binding.rapid_binding@1|no base forms"):
-            parse_spec(turning)
+        parse_spec(turning)
+        rot_unread = dataclasses.replace(
+            ion_rotary_step.LAW, law_id="seamtest.cycle.rotary_unread@1", reads=()
+        )
+        rot_formless = dataclasses.replace(
+            ion_rotary_step.LAW, law_id="seamtest.cycle.rotary_formless@1", forms=None
+        )
+        with law_registry.scope(laws.extended(rot_unread, rot_formless)):
+            for planted_rot, reason in (
+                (rot_unread, "lack cells.binding.rapid_binding@1"),
+                (rot_formless, "declares no base forms"),
+            ):
+                bad = copy.deepcopy(turning)
+                bad["model"]["transporters"]["populations"][0]["law"] = planted_rot.law_id
+                with pytest.raises(ConfigError, match=reason):
+                    parse_spec(bad)
     assert bool(ok) and bool(valid)
     m = transporter.probe(read, volts, control, p, xp=np).modes
     nodes = (*raw["model"]["cells"], *raw["model"]["extracellular"])
@@ -3404,13 +3419,19 @@ def test_a_row_that_version_1s_proton_buffer_holds_is_refused_to_a_law_with_the_
     for entry in (uniports[1], pump):
         with pytest.raises(ConfigError, match="moves H at cell_0, a row that version 1's proton"):
             parsed(entry)
-    # FR-62's rotary step declares the material term (§14.4): its proton row is refused alike.
+    # FR-71: ion_rotary_step@1 moving version 1's buffered proton row is admitted on CPU (with
+    # proton_buffer.free_log_sensitivity providing d ln h / d n_H); non-CPU backends and moving
+    # an inert buffer row stay refused.
     raw = tk.charged_world()
     raw["model"]["transporters"] = {
         "populations": [rotary("rot_0", ion="H", k=1e-9)], "rotors": [shaft("s_0", "rot_0")],
     }
-    with tk.scoped(*tk.CHARGED_KINDS), pytest.raises(ConfigError, match="a row that version 1's proton"):
+    with tk.scoped(*tk.CHARGED_KINDS):
         parse_spec(raw)
+        gpu = copy.deepcopy(raw)
+        gpu["execution"]["backend"] = "gpu"
+        with pytest.raises(ConfigError, match="a row that version 1's proton"):
+            parse_spec(gpu)
 
 
 # ------------------------------------------------------------------ M2 on this device (amendment 2)

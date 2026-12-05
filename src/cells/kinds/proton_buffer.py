@@ -560,7 +560,7 @@ def ledger_terms(state, p, *, xp):
 
 def readouts(state, read, potentials, control, p, *, xp):
     if _is_general(p):
-        return _general_readouts(read, p, xp)
+        return _general_readouts(state, p, xp)
     h, buffered, _, _, _ = _closure(_amounts(state, p, xp), p, xp)
     _, active = _nodes(p, xp)
     h = xp.where(active, h, 0.0)
@@ -796,17 +796,48 @@ def _general_change(state, p, xp):
     return xp.where(xp.any(held, axis=0), xp.where(defined, change, xp.nan), 0.0)
 
 
+def _v1_free_log_sensitivity(read, p, xp):
+    """Version 1's d ln h / d n_H [S, S, n + o] (1/fmol) and held [S, n + o] at a stage's read
+    for inert monoprotic buffers: (dh/dH) / (V * h) at buffered active nodes, 0 elsewhere."""
+    amounts = _amounts(read, p, xp)
+    volume, active = _nodes(p, xp)
+    safe_v = xp.where(active, volume, 1.0)
+    rows = p.proton_buffer_rows
+    member = p.proton_buffer_member & active[None, :]
+    buffered = xp.any(member, axis=0)
+    h = xp.where(buffered, amounts[rows[0]] / safe_v, 1.0)
+    positive = buffered & (h > 0)
+    safe_h = xp.where(positive, h, 1.0)
+    buffer = xp.where(member, amounts[rows[1:]] / safe_v[None, :], 0.0)
+    slope = xp.where(
+        positive,
+        closure.free_per_total(safe_h, buffer, p.proton_buffer_k_mM[:, None], xp=xp)
+        / (safe_v * safe_h),
+        0.0,
+    )
+    proton = rows[0]
+    species = xp.arange(amounts.shape[0])
+    held = (species == proton)[:, None] & buffered[None, :]
+    diag = (species[:, None] == proton) & (species[None, :] == proton)
+    d = xp.where(diag[:, :, None] & buffered[None, None, :], slope[None, None, :], 0.0)
+    return d, held
+
+
 def free_log_sensitivity(read, p, *, xp):
-    """The general closure's d ln c_free / d n_total at a stage, for a kind's material term (the
+    """The closure's d ln c_free / d n_total at a stage, for a kind's material term (the
     kinds owner's K3b; exported through cells.modules): (D [S, S, n + o] in 1/fmol, held
     [S, n + o]) from the read the kinds' hooks receive, D[i, k] the derivative of ln of what the
     read writes into row i (a free ligand or a binder's free base form) by row k's stored total at
     the same node, exactly 0 off the closure's rows and at inactive nodes
-    (rapid_binding.free_log_sensitivity_block). Its domain is a valid read's, whose held free
-    ligands are positive; an empty binder's own 1/T_B is left out there. None, decided statically,
-    where the layout holds no general closure: version 1's buffer is outside it (the lead's
-    ruling)."""
+    (rapid_binding.free_log_sensitivity_block for the general closure, or (dh/dH)/(V*h) on the
+    proton row for version 1 when rotors are declared). Its domain is a valid read's, whose held
+    free ligands are positive; an empty binder's own 1/T_B is left out there. None, decided
+    statically, where no general closure is declared and either version 1's buffer or the rotor
+    axis is absent (keeping standalone version-1 buffer programs unchanged)."""
     if not _is_general(p):
+        fields = type(p)._fields
+        if "proton_buffer_rows" in fields and "rotor_count" in fields:
+            return _v1_free_log_sensitivity(read, p, xp)
         return None
     amounts = _amounts(read, p, xp)
     volume, active = _nodes(p, xp)
@@ -872,13 +903,14 @@ def _general_stage(read, cell, outside, p, xp):
     return xp.where(xp.any(held, axis=0), lag_px, 0.0), px, held
 
 
-def _general_readouts(read, p, xp):
-    """free_ligand_mM [L, node]: the read's ligand rows over the volume at active nodes (free at a
-    closure node, as stored elsewhere), 0 at inactive ones."""
-    volume, active = _nodes(p, xp)
-    nl = p.binding_held.shape[0]
-    amounts = _amounts(read, p, xp)
-    x = amounts[p.binding_rows[:nl]] / xp.where(active, volume, 1.0)
+def _general_readouts(state, p, xp):
+    """free_ligand_mM [L, node]: the closure's free ligands directly from the solve at held nodes
+    (avoiding total-to-free increment cancellation, matching version 1's readouts), as stored at
+    unheld active nodes, 0 at inactive ones."""
+    amounts = _amounts(state, p, xp)
+    u, _, total_l, _, held, _, _ = _general_solve(amounts, p, xp)
+    _, active = _nodes(p, xp)
+    x = xp.where(held, xp.exp(u), total_l)
     return (xp.where(active[None, :], x, 0.0),)
 
 

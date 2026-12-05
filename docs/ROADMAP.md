@@ -27,9 +27,7 @@ Cells model needs its own CPU/GPU evidence before GPU parity is claimed.
 
 ## Current development priorities
 
-**Current order, adopted 12 November 2026 (D145):** [CURRENT_PLAN.md](CURRENT_PLAN.md). It sets the gates: execution, then composition and lifecycle operators,
-compute limits, coupled renewal, a molecular loop and a tissue unit. The priorities below
-keep their content.
+**Current order, adopted 30 November 2026 (D454):** [CURRENT_PLAN.md](CURRENT_PLAN.md) (superseding the 12 November D145 gate sequence, archived in [CURRENT_PLAN_BEFORE_2026-11-30.md](history/CURRENT_PLAN_BEFORE_2026-11-30.md)). Active science (**B1–B3**) and engineering/hygiene (**A1–A4**) proceed in parallel. The longer-term priorities below keep their content.
 
 **BETSE parity first, then JUPITER (from 8 November 2026).** The immediate goal
 is BETSE parity of the Cells engine, tested on CPU and the local L4: Cells-engine
