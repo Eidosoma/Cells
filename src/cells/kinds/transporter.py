@@ -3283,8 +3283,15 @@ def _check_population_axis(spec, declaration):
                     "there and the law declares its moves in base forms"
                 )
         if _bounds_material(t):
+            v1_rotor_proton = (
+                isinstance(declaration, RotorDeclaration)
+                and qualified(t.law) == "cells.cycle.ion_rotary_step@1"
+                and getattr(getattr(spec, "execution", None), "backend", None) == "cpu"
+            )
             for species, node in _rows(t, held=False):
                 if (species, node) in buffered:
+                    if v1_rotor_proton and species == proton:
+                        continue
                     raise ConfigError(
                         f"{where}: {t.law} declares a material term and moves {species} at {node}, "
                         "a row that version 1's proton buffer holds: its read has no derivative "

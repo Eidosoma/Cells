@@ -157,6 +157,7 @@ from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
 from cells.laws.electrochemistry import R
+from cells.laws.reactions import rapid_proton_buffer
 from cells.laws.reactions.mass_action import reversible_flux_entries
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
@@ -1224,6 +1225,160 @@ def route_rates(amounts, net, p, *, xp, one_way=False):
     return Rates(rate, affinity, consumption), gross
 
 
+class _BufferContext(NamedTuple):
+    """Bound monoprotic proton-buffer arrays on the combined node axis [cells, then outside]."""
+
+    proton_row: object  # Scalar int64 index into the reaction network's species axis.
+    has_proton_row: object  # [rows] bool: True at the network's proton row.
+    buffered: object  # [node] bool: active finite nodes buffered for the network's proton row.
+    member: object  # [buffer, node] bool: declared inert buffers present at each node.
+    binder_mM: object  # [buffer, node] mM: fixed inert buffer totals at each node.
+    k_mM: object  # [buffer] mM: monoprotic dissociation constants.
+    k_on: object  # [buffer] 1/(mM s): association rate constants for the lag envelope.
+
+
+def _has_monoprotic_buffer(p):
+    """Static: whether layout ``p`` carries a rapid proton buffer closure compatible with
+    monoprotic single-ligand free-proton evaluation (version 1 or 1-ligand 2-form general)."""
+    fields = type(p)._fields
+    if "proton_buffer_rows" in fields:
+        return True
+    return (
+        "binding_rows" in fields
+        and p.binding_counts.shape[1:] == (2, 1)
+        and p.binding_step_kon.shape == (p.binding_counts.shape[0],)
+    )
+
+
+def _buffer_context(state, net, p, *, xp):
+    """Return ``_BufferContext`` when ``p`` carries a monoprotic proton closure, else ``None``
+    (statically absent on every unbuffered reaction world)."""
+    if not _has_monoprotic_buffer(p):
+        return None
+    fields = type(p)._fields
+    if "proton_buffer_rows" in fields:
+        proton_species = p.proton_buffer_rows[0]
+        binder_species = p.proton_buffer_rows[1:]
+        member = p.proton_buffer_member & net.mask[None, :]
+        k_mM = p.proton_buffer_k_mM
+        k_on = p.proton_buffer_k_on
+        monoprotic = xp.asarray(True)
+    else:
+        proton_species = p.binding_rows[0]
+        binder_species = p.binding_rows[1:]
+        member = p.binding_member & net.mask[None, :]
+        monoprotic = (
+            xp.all(p.binding_present)
+            & xp.all(p.binding_counts[:, 0, 0] == 0.0)
+            & xp.all(p.binding_counts[:, 1, 0] == 1.0)
+        )
+        k_mM = xp.where(monoprotic, xp.exp(-p.binding_log_beta[:, 1]), 1.0)
+        k_on = p.binding_step_kon
+    has_proton_row = p.reaction_rows == proton_species
+    has_proton = xp.any(has_proton_row)
+    proton_row = xp.argmax(has_proton_row)
+    buffered = xp.any(member, axis=0) & has_proton & monoprotic
+    binder_amounts = xp.concatenate(
+        (
+            p.amount_reference[binder_species] + state.amount_increment[binder_species],
+            p.extracellular_amount_reference[binder_species]
+            + state.extracellular_amount_increment[binder_species],
+        ),
+        axis=1,
+    )
+    safe_vol = xp.where(net.mask, net.volume, 1.0)
+    binder_mM = xp.where(member, binder_amounts / safe_vol[None, :], 0.0)
+    return _BufferContext(
+        proton_row=proton_row,
+        has_proton_row=has_proton_row,
+        buffered=buffered,
+        member=member & buffered[None, :],
+        binder_mM=xp.where(buffered[None, :], binder_mM, 0.0),
+        k_mM=k_mM,
+        k_on=k_on,
+    )
+
+
+def _free_proton_amounts(amounts, buf, net, *, xp):
+    """Replace total proton equivalents by free proton amounts ``h * V`` at buffered nodes.
+    Returns ``(effective_amounts [rows, node], free_h_mM [node], valid)``."""
+    safe_vol = xp.where(net.mask, net.volume, 1.0)
+    total_mM = xp.where(buf.buffered, amounts[buf.proton_row] / safe_vol, 1.0)
+    h_mM, ok = rapid_proton_buffer.free_proton(total_mM, buf.binder_mM, buf.k_mM[:, None], xp=xp)
+    valid = xp.all(xp.where(buf.buffered, ok, True))
+    free_fmol = xp.where(buf.buffered, h_mM * safe_vol, amounts[buf.proton_row])
+    effective = xp.where(
+        buf.has_proton_row[:, None] & buf.buffered[None, :], free_fmol[None, :], amounts
+    )
+    return effective, xp.where(buf.buffered, h_mM, 1.0), valid
+
+
+def _buffer_energy_change(h0, h1, n0, dn, buf, net, *, xp):
+    """Exact multi-binder binding free-energy correction Delta S_c [node] (pJ) over a half-step
+    at fixed volume and inert monoprotic binder totals:
+    ``Delta S_c = RT V integral_{H_0}^{H_1} ln(h(H) / H) dH``, in cancellation-free log1p form."""
+    safe_vol = xp.where(net.mask, net.volume, 1.0)
+    n1 = n0 + dn
+    active = buf.buffered & (n0 > 0) & (n1 > 0) & (h0 > 0) & (h1 > 0)
+    safe_h0 = xp.where(active, h0, 1.0)
+    safe_h1 = xp.where(active, h1, 1.0)
+    safe_H0 = xp.where(active, n0 / safe_vol, 1.0)
+    safe_dH = xp.where(active, dn / safe_vol, 0.0)
+    safe_H1 = safe_H0 + safe_dH
+    k = buf.k_mM[:, None]
+    b = xp.where(buf.member, buf.binder_mM, 0.0)
+    denom = 1.0 + xp.sum(b * k / ((k + safe_h0[None, :]) * (k + safe_h1[None, :])), axis=0)
+    dh = safe_dH / denom
+    bound_term = xp.sum(b * xp.log1p(dh[None, :] / (k + safe_h0[None, :])), axis=0)
+    primitive = (
+        safe_dH * xp.log(safe_h0 / safe_H0)
+        + safe_H1 * (xp.log1p(dh / safe_h0) - xp.log1p(safe_dH / safe_H0))
+        + safe_dH
+        - dh
+        - bound_term
+    )
+    return xp.where(active, net.RT * safe_vol * primitive, 0.0)
+
+
+def _stage_rates_buffered(amounts, net, p, h, buf, *, xp, one_way=False):
+    """Buffered counterpart of ``stage_rates``: evaluates rates at free protons, bounds the stage
+    by the tighter of total-proton positivity and free-proton relaxation ``V h / (dh/dH)``, and
+    enforces the closure's kinetic lag envelope on the total net reaction proton rate."""
+    effective, h_mM, free_ok = _free_proton_amounts(amounts, buf, net, xp=xp)
+    rates = route_rates(effective, net, p, xp=xp, one_way=one_way)
+    rates, *gross = rates if one_way else (rates,)
+    safe_vol = xp.where(net.mask, net.volume, 1.0)
+    positive_h = buf.buffered & (h_mM > 0)
+    safe_h = xp.where(positive_h, h_mM, 1.0)
+    dh_dh = rapid_proton_buffer.free_per_total(safe_h, buf.binder_mM, buf.k_mM[:, None], xp=xp)
+    eff_proton_fmol = xp.where(positive_h, safe_vol * safe_h / dh_dh, 1.0)
+    safe_amounts = xp.where(amounts > 0, amounts, 1.0)
+    denom = xp.where(
+        buf.has_proton_row[:, None] & positive_h[None, :],
+        xp.minimum(safe_amounts, eff_proton_fmol[None, :]),
+        amounts,
+    )
+    load = (
+        _scatter_entries(rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=xp)
+        / denom
+    )
+    hl = xp.where(net.mask[None, :], h * load, 0.0)
+    net_change = _change(rates.rate, net, xp=xp)
+    proton_rate_mM_s = xp.where(buf.buffered, net_change[buf.proton_row] / safe_vol, 0.0)
+    env_ok = rapid_proton_buffer.envelope_valid(
+        safe_h,
+        buf.binder_mM,
+        buf.k_mM[:, None],
+        buf.k_on[:, None],
+        proton_rate_mM_s,
+        buf.member,
+        xp=xp,
+    )
+    lag_ok = xp.all(xp.where(buf.buffered, env_ok, True))
+    ok = xp.all(hl <= THETA) & free_ok & lag_ok
+    return (rates, ok, xp.max(hl, initial=0.0), h_mM, *gross)
+
+
 def stage_rates(amounts, net, p, h, *, xp, one_way=False):
     """(Rates, the stage condition h max L <= 1/2 at these amounts, max h L); with one_way
     (FR-42, static) the stage's one-way rates last."""
@@ -1291,11 +1446,21 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
     them."""
     net = network(p, multiplier, xp=xp, volumes=volumes)
     n = node_amounts(state, p, xp=xp)
-    s1, ok1, l1, *g1 = stage_rates(n, net, p, h, xp=xp, one_way=one_way)
-    y2 = n + h * _change(s1.rate, net, xp=xp)
-    s2, ok2, l2, *g2 = stage_rates(y2, net, p, h, xp=xp, one_way=one_way)
-    y3 = n + h * _change(0.25 * (s1.rate + s2.rate), net, xp=xp)
-    s3, ok3, l3, *g3 = stage_rates(y3, net, p, h, xp=xp, one_way=one_way)
+    buf = _buffer_context(state, net, p, xp=xp)
+    if buf is None:
+        s1, ok1, l1, *g1 = stage_rates(n, net, p, h, xp=xp, one_way=one_way)
+        y2 = n + h * _change(s1.rate, net, xp=xp)
+        s2, ok2, l2, *g2 = stage_rates(y2, net, p, h, xp=xp, one_way=one_way)
+        y3 = n + h * _change(0.25 * (s1.rate + s2.rate), net, xp=xp)
+        s3, ok3, l3, *g3 = stage_rates(y3, net, p, h, xp=xp, one_way=one_way)
+    else:
+        s1, ok1, l1, h_start, *g1 = _stage_rates_buffered(
+            n, net, p, h, buf, xp=xp, one_way=one_way
+        )
+        y2 = n + h * _change(s1.rate, net, xp=xp)
+        s2, ok2, l2, _, *g2 = _stage_rates_buffered(y2, net, p, h, buf, xp=xp, one_way=one_way)
+        y3 = n + h * _change(0.25 * (s1.rate + s2.rate), net, xp=xp)
+        s3, ok3, l3, _, *g3 = _stage_rates_buffered(y3, net, p, h, buf, xp=xp, one_way=one_way)
     extent = h * (s1.rate + s2.rate + 4.0 * s3.rate) / 6.0
     dn = _change(extent, net, xp=xp)
     end = n + dn
@@ -1336,8 +1501,18 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
     # The hybrid at mixed nodes (§3.3): a passive route keeps its share unless it reverses within
     # the step (three stage rates and the end-state affinity of one nonzero sign), else its stage
     # quadrature of RT A J, which is non-negative by construction.
+    if buf is None:
+        end_for_affinity = end
+    else:
+        end_for_affinity, h_end, end_free_ok = _free_proton_amounts(end, buf, net, xp=xp)
+        valid &= end_free_ok
+        binding_change = _buffer_energy_change(
+            h_start, h_end, n[buf.proton_row], change[buf.proton_row], buf, net, xp=xp
+        )
+        free_energy = free_energy + binding_change
+        magnitude = magnitude + xp.abs(binding_change)
     end_log_a = xp.log(
-        end[net.entry_row, net.node[:, None]]
+        end_for_affinity[net.entry_row, net.node[:, None]]
         / (net.route_volume * p.reaction_standard_concentration_mM)[:, None]
     )
     _, end_affinity = reversible_flux_entries(
@@ -1566,10 +1741,28 @@ def stage_report(state, control, p, dt, volumes=None):
     step = half_step_terms(state, multiplier, 0.5 * dt, p, xp=np, volumes=volumes)
     net = network(p, multiplier, xp=np, volumes=volumes)
     n = node_amounts(state, p, xp=np)
-    rates = route_rates(n, net, p, xp=np)
+    buf = _buffer_context(state, net, p, xp=np)
+    if buf is None:
+        rates = route_rates(n, net, p, xp=np)
+        denom = n
+    else:
+        effective, h_mM, _ = _free_proton_amounts(n, buf, net, xp=np)
+        rates = route_rates(effective, net, p, xp=np)
+        safe_vol = np.where(net.mask, net.volume, 1.0)
+        positive_h = buf.buffered & (h_mM > 0)
+        safe_h = np.where(positive_h, h_mM, 1.0)
+        dh_dh = rapid_proton_buffer.free_per_total(safe_h, buf.binder_mM, buf.k_mM[:, None], xp=np)
+        eff_proton_fmol = np.where(positive_h, safe_vol * safe_h / dh_dh, 1.0)
+        safe_n = np.where(n > 0, n, 1.0)
+        denom = np.where(
+            buf.has_proton_row[:, None] & positive_h[None, :],
+            np.minimum(safe_n, eff_proton_fmol[None, :]),
+            n,
+        )
     load = np.where(
         net.mask[None, :],
-        _scatter_entries(rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=np) / n,
+        _scatter_entries(rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=np)
+        / denom,
         0,
     )
     largest = float(np.max(load, initial=0.0))
@@ -2012,7 +2205,11 @@ class LocalSpeciesReactions(Operator):
         columns = {k: getattr(state, k) for k in self.STATE_AXES}
         multiplier = np.asarray(control.reaction_multiplier)
         net = network(p, multiplier, xp=np, volumes=row_volumes(self, view, model))
-        rates = route_rates(node_amounts(state, p, xp=np), net, p, xp=np)
+        n = node_amounts(state, p, xp=np)
+        buf = _buffer_context(state, net, p, xp=np)
+        if buf is not None:
+            n, _, _ = _free_proton_amounts(n, buf, net, xp=np)
+        rates = route_rates(n, net, p, xp=np)
         columns["reaction_rate_fmol_per_s"] = np.asarray(rates.rate)
         columns["reaction_affinity_RT"] = np.where(net.passive, rates.affinity, 0.0)
         return columns

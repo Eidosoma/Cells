@@ -266,19 +266,35 @@ ROTOR_ADMITTED = ("cells.operator.cell_owned_compartments@1",)
 
 
 def rotor_errors(pairs, spec):
-    """FR-61 and FR-62: one message per operator outside ROTOR_ADMITTED beside a declared rotor
-    (the transporter kind's rotor axis); [] without rotors."""
+    """FR-61, FR-62 and FR-71: one message per operator outside ROTOR_ADMITTED beside a declared
+    rotor (the transporter kind's rotor axis), except passive closed
+    cells.operator.local_species_reactions@1 declarations admitted by
+    buffered_proton_composition; [] without rotors."""
+    from cells.registry import buffered_proton_composition as composition
+
     rotors = [
         r.id for _, declared in getattr(spec.model, "kinds", ()) for r in getattr(declared, "rotors", ())
     ]  # fmt: skip
     if not rotors:
         return []
-    return [
-        f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
-        f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
-        for op, _ in pairs
-        if op.LAW_ID not in ROTOR_ADMITTED
-    ]
+    errors = []
+    for op, declaration in pairs:
+        if op.LAW_ID in ROTOR_ADMITTED:
+            continue
+        if op.LAW_ID == composition.REACTIONS_LAW_ID and declaration is not None:
+            admitted, reason = composition.admitted_reactions_beside_rotors(spec, declaration)
+            if admitted:
+                continue
+            errors.append(
+                f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
+                f"(FR-61, FR-62, FR-71, D327)"
+            )
+            continue
+        errors.append(
+            f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
+            f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
+        )
+    return errors
 
 
 def exact_patch_errors(pairs, spec):

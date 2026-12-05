@@ -296,3 +296,220 @@ def test_the_injections_named_carriers_change_no_identity_and_meet_the_two_form_
         match=r"species B_c has two forms .*: cells.operator.electrode_current_injection@1 names it",
     ):
         parse_spec(injected_fr4("B_c"))
+
+
+def test_monoprotic_buffered_passive_reactions_and_rotors_admission_and_refusals():
+    """FR-71: generalized admission of multi-rotor + monoprotic proton buffers (v1 and general) +
+    passive proton leak + multiple passive closed reactions sharing buffered H, with fail-closed
+    refusals for driven reactions, binder-naming reactions, non-monoprotic or multi-ligand
+    closures, mismatched potentials, non-CPU backends, volume changers, and unrelated operators."""
+    from cells.kinds import passive_routes, proton_buffer, transporter
+    from cells.laws.cycles import ion_rotary_step
+    from cells.operators import species_reactions as sr
+
+    ln10 = math.log(10.0)
+
+    def make_world(*, mode="v1", with_rotors=True, with_leak=True, with_rxns=True):
+        raw = copy.deepcopy(
+            fixtures.heredity_cells([fixtures.HEREDITY_STATES["D"][:4]], dt=1e-3, end_time=0.004)
+        )
+        m = raw["model"]
+        cell = m["cells"][0]["id"]
+        patch = m["membranes"][0]["id"]
+        m["standard_concentration_mM"] = C0_MM
+        for s in m["species"]:
+            s["standard_mu_RT"] = 0.0
+        b1_spec = dict(id="B1", valence=-1, standard_mu_RT=0.0)
+        b2_spec = dict(id="B2", valence=-1, standard_mu_RT=0.0)
+        if mode == "v1":
+            b1_spec["protonated_standard_mu_RT"] = -6.8 * ln10
+            b2_spec["protonated_standard_mu_RT"] = -7.6 * ln10
+        elif mode == "general":
+            b1_spec["forms"] = [
+                dict(id="HB1", counts={"H": 1}, standard_mu_RT=-6.8 * ln10, valence=0)
+            ]
+            b2_spec["forms"] = [
+                dict(id="HB2", counts={"H": 1}, standard_mu_RT=-7.6 * ln10, valence=0)
+            ]
+        m["species"] += [
+            dict(id="H", valence=1, standard_mu_RT=0.0),
+            b1_spec,
+            b2_spec,
+            dict(id="HA", valence=0, standard_mu_RT=-7.0 * ln10),
+            dict(id="A", valence=-1, standard_mu_RT=0.0),
+            dict(id="H2C", valence=0, standard_mu_RT=-14.2 * ln10),
+            dict(id="C2", valence=-2, standard_mu_RT=0.0),
+        ]
+        h0 = h_mM(7.4)
+        k1, k2 = h_mM(6.8), h_mM(7.6)
+        heq = h0 + 25.0 * h0 / (h0 + k1) + 25.0 * h0 / (h0 + k2)
+        for node, h_c, b_c in (
+            (m["cells"][0], heq if mode != "none" else h0, 25.0),
+            (m["extracellular"][0], h_mM(6.5), 1e-9),
+        ):
+            v = node["volume_pL"]
+            node["initial_amount_fmol"] |= dict(
+                H=h_c * v, B1=b_c * v, B2=b_c * v, HA=2.0 * v, A=1.0 * v, H2C=1.0 * v, C2=1.0 * v
+            )
+            node["fixed_charge_equivalent_fmol"] -= (
+                (h_c - 2 * b_c - 1.0 - 2.0) * v
+            )
+        for p in m["membranes"]:
+            p["permeability_m_per_s"] |= dict(H=0.0, B1=0.0, B2=0.0, HA=0.0, A=0.0, H2C=0.0, C2=0.0)
+        raw["execution"]["material_balance_atol_fmol"] |= dict.fromkeys(
+            ("H", "B1", "B2", "HA", "A", "H2C", "C2"), 1e-10
+        )
+        if mode == "v1":
+            m[proton_buffer.MODEL_KEY] = [
+                dict(
+                    read_id="cells.kind.rapid_proton_buffer@1",
+                    proton_row="H",
+                    buffers={cell: ["B1", "B2"]},
+                    k_on_per_mM_s={"B1": 1e7, "B2": 1e7},
+                )
+            ]
+        elif mode == "general":
+            m[proton_buffer.MODEL_KEY] = [
+                dict(
+                    read_id="cells.binding.rapid_binding@1",
+                    ligand_rows=["H"],
+                    proton_row="H",
+                    binders={cell: ["B1", "B2"]},
+                    k_on_per_mM_s={"B1": {"H": 1e7}, "B2": {"H": 1e7}},
+                )
+            ]
+        if with_rotors:
+            m[transporter.MODEL_KEY] = dict(
+                populations=[
+                    dict(
+                        id="m0", host=patch, law=ion_rotary_step.DECLARED_ID,
+                        orientation={"N": "a"}, capacity_fmol_s=1e-9, roles={"ion": "H"},
+                        parameters=dict(steps_per_turn=10, load_share=0.5, voltage_share=0.5),
+                        held_rows=[], one_way=True,
+                    ),
+                    dict(
+                        id="m1", host=patch, law=ion_rotary_step.DECLARED_ID,
+                        orientation={"N": "b"}, capacity_fmol_s=1e-9, roles={"ion": "H"},
+                        parameters=dict(steps_per_turn=8, load_share=0.5, voltage_share=0.5),
+                        held_rows=[], one_way=True,
+                    ),
+                ],
+                rotors=[
+                    dict(id="r0", host=patch, count=1, drag=dict(value=0.05, per="rad_per_s"),
+                         turned_by="m0", external_source="load"),
+                    dict(id="r1", host=patch, count=1, drag=dict(value=0.04, per="rad_per_s"),
+                         turned_by="m1", external_source="load"),
+                ],
+            )
+            raw["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [
+                dict(rotor_id="r0", torque=[dict(time=0.0, torque_pN_nm=2.0)]),
+                dict(rotor_id="r1", torque=[dict(time=0.0, torque_pN_nm=-2.0)]),
+            ]
+            raw["experiment"]["transporter_controls"] = [
+                dict(transporter_id="m0", schedule=[dict(time=0.0, availability=1.0)]),
+                dict(transporter_id="m1", schedule=[dict(time=0.0, availability=1.0)]),
+            ]
+        if with_leak:
+            law = passive_routes.LEAK_V2_LAW_ID if mode == "general" else passive_routes.LEAK_LAW_ID
+            m[passive_routes.MODEL_KEY] = [
+                dict(id="h_leak", patch=patch, law=law, species="H", permeability_m_per_s=1e-6)
+            ]
+        raw = cs.frozen_definition(raw)
+        if with_rxns:
+            listed = [
+                dict(id="H", moieties={"H": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+                dict(
+                    id="HA",
+                    moieties={"H": 1, "A": 1},
+                    standard_mu_RT=-7.0 * ln10,
+                    catalogue=None,
+                    evidence=None,
+                ),
+                dict(id="A", moieties={"A": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+                dict(
+                    id="H2C",
+                    moieties={"H": 2, "C": 1},
+                    standard_mu_RT=-14.2 * ln10,
+                    catalogue=None,
+                    evidence=None,
+                ),
+                dict(id="C2", moieties={"C": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+            ]
+            rxs = [
+                dict(
+                    id="ha",
+                    sites={"cells": [cell]},
+                    reactants={"HA": 1},
+                    products={"H": 1, "A": 1},
+                    law=sr.PASSIVE_LAW,
+                    forward_rate_per_s=2.0,
+                    factors=[],
+                ),
+                dict(
+                    id="h2c",
+                    sites={"cells": [cell]},
+                    reactants={"H2C": 1},
+                    products={"H": 2, "C2": 1},
+                    law=sr.PASSIVE_LAW,
+                    forward_rate_per_s=1.0,
+                    factors=[],
+                ),
+            ]
+            raw = rfx.with_reactions(
+                raw,
+                listed,
+                rxs,
+                [("ha", None, [(0.0, 1.0)]), ("h2c", None, [(0.0, 1.0)])],
+                c0=C0_MM,
+            )
+        return raw
+
+    # Admissions across all buffer modes (none, v1, general) with 2 rotors + leak + 2 rxns
+    for mode in ("none", "v1", "general"):
+        parse_spec(make_world(mode=mode, with_rotors=True, with_leak=True, with_rxns=True))
+
+    # Refusal 1: driven reaction beside proton buffer or rotor
+    for mode in ("none", "v1", "general"):
+        bad = make_world(mode=mode)
+        rx = bad["model"]["operators"][0]["reactions"][0]
+        rx["law"] = "mass_action"
+        rx["rate_constant"] = rx.pop("forward_rate_per_s")
+        with pytest.raises(ConfigError):
+            parse_spec(bad)
+
+    # Refusal 2: reaction naming inert binder row
+    for mode in ("v1", "general"):
+        bad = make_world(mode=mode)
+        bad["model"]["operators"][0]["species"].append(
+            dict(id="B1", moieties={"B1": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None)
+        )
+        with pytest.raises(ConfigError):
+            parse_spec(bad)
+
+    # Refusal 3: diprotic binder in general closure beside passive H reactions
+    bad_dip = make_world(mode="general")
+    b1 = next(e for e in bad_dip["model"]["species"] if e["id"] == "B1")
+    b1["forms"].append(dict(id="H2B1", counts={"H": 2}, standard_mu_RT=-20.0, valence=1))
+    with pytest.raises(ConfigError):
+        parse_spec(bad_dip)
+
+    # Refusal 4: mismatched standard_mu_RT
+    bad_mu = make_world(mode="v1")
+    h_entry = next(s for s in bad_mu["model"]["operators"][0]["species"] if s["id"] == "H")
+    h_entry["standard_mu_RT"] = 2.0
+    with pytest.raises(ConfigError):
+        parse_spec(bad_mu)
+
+    # Refusal 5: non-CPU backend
+    bad_gpu = make_world(mode="v1")
+    bad_gpu["execution"]["backend"] = "gpu"
+    with pytest.raises(ConfigError):
+        parse_spec(bad_gpu)
+
+    # Refusal 6: water (volume changer) beside buffered reactions/rotors
+    bad_water = make_world(mode="v1", with_rotors=False)
+    bad_water["model"]["operators"].insert(
+        0, dict(law="cells.operator.ideal_osmosis_linear_compliance_water@1", membranes=[])
+    )
+    with pytest.raises(ConfigError):
+        parse_spec(bad_water)
