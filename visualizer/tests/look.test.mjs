@@ -119,33 +119,38 @@ test("the judgement is the middle frame of a window, after the frames that are l
   assert.equal(SLOW_MS, 40, "not smooth means under twenty-five frames a second");
 });
 
-// What a playing frame of the spatial replay's view took in software (SwiftShader, one core, 1440 by 900), in
-// milliseconds between frames drawn, at each step of the look (5 December 2026). The short gaps among the long are
-// real: the browser lets the page start a frame before the last is drawn, and then waits twice as long.
-const SOFTWARE = [
-  [15.9, 16.4, 3262.6, 3306, 3164.8, 3229.3, 6702.5, 76.6, 6683.8, 3047.5, 3319.3, 1420.1],
-  [3265.6, 95.5, 1189.1, 1048.6, 1776.4, 253.8, 987.4, 974.2, 85],
-  [93, 1119.5, 218.6, 300.6, 225.1, 205.3, 209, 182, 220.9, 31.4, 146.8, 336.3],
-  [147.8, 166.3, 167.5, 173, 153.5, 157.3, 152.2, 246, 71.3, 247.6, 72.6, 279.1],
+// What the stage told the look, frame by frame, while the spatial replay's view played in software (SwiftShader, one
+// core, 1440 by 900; 5 December 2026), in milliseconds: from the first moving frame of openings in the whole look
+// (the look held, so that nothing stepped), and after each step of one opening that stepped. The short gaps among the
+// long are real: the browser lets the page hand over two or three frames before it has drawn the first, and the gap
+// after them pays for all; after a step, the frames already handed over still come, at the old cost.
+const OPENINGS = [
+  [6633, 33.4, 7016.4, 3266.5, 100.1, 6233, 3149.9, 6333.1, 250, 83.2, 3183.3, 9499.6, 100, 3383.2],
+  [6549.7, 33.4, 6733, 333.4, 3149.9, 6266.4, 2999.9, 3349.8, 3583.2, 3199.9, 3466.5, 2999.8],
+  [6583, 16.7, 6966.4, 100, 3266.5, 3199.9, 3149.8, 3133.2, 3283.2, 3499.9, 3333.2, 3416.6],
+  [5149.8, 50, 5616.4, 3116.6, 216.6, 6233.1],
 ];
+const AFTER_STEP = {
+  2: [3016.6, 233.3, 3149.8, 150.1, 150, 166.6, 183.3, 150, 166.7, 250, 66.6, 266.7, 83.3, 250, 150, 150, 200, 216.6, 200, 183.3, 233.3, 150.1, 83.3, 250, 200, 216.6, 350, 83.4, 283.3, 200, 83.3, 250, 66.7, 233.3, 83.4, 233.3],
+  3: [166.6, 150, 166.7, 149.9, 150.1, 149.9, 83.3, 150.1, 183.3, 166.7, 149.9, 166.8, 150, 250, 150, 166.6, 66.7, 233.2, 166.7, 150.1],
+};
 
 /**
- * A device whose frames take `gaps(step, k)` milliseconds at each step of the look, played for `seconds`: as the stage
- * does, each frame is drawn first and then judged, so the frame timed just after a step was drawn before it. Returns
- * each step reached: the frames and the seconds of moving picture until it was judged, and the seconds until the
- * first frame drawn with it was done (`shown`).
+ * A device whose frames take `gaps(step, k)` milliseconds, k counted from when the look took that step, played for
+ * `seconds` or until the last step. Returns each step reached: the frames, and the seconds from the first frame that
+ * moved, until it was judged (the first gap is the time before that frame).
  */
 function play(look, gaps, seconds = 120) {
   const reached = [];
-  let elapsed = 0, frames = 0, drawnWith = look.step;
-  const counts = STEPS.map(() => 0);
-  while (elapsed < seconds * 1000 && (look.step < STEPS.length - 1 || reached.at(-1)?.shown === null)) {
-    const gap = gaps(drawnWith, counts[drawnWith]++);
-    elapsed += gap;
+  let elapsed = 0, frames = 0, k = 0;
+  while (elapsed < seconds * 1000 && look.step < STEPS.length - 1) {
+    const gap = gaps(look.step, k++);
+    if (frames > 0) elapsed += gap;
     frames += 1;
-    for (const item of reached) if (item.step === drawnWith && item.shown === null) item.shown = elapsed / 1000;
-    drawnWith = look.step; // the frame drawn in this one, before it is judged
-    if (look.frame(gap)) reached.push({ step: look.step, frames, seconds: elapsed / 1000, shown: null });
+    if (look.frame(gap)) {
+      reached.push({ step: look.step, frames, seconds: elapsed / 1000 });
+      k = 0;
+    }
   }
   return reached;
 }
@@ -190,21 +195,22 @@ test("the judgement keeps pace with the device: a window ends at its frames or a
   assert.equal(slow.frame(400), true, "eight let pass and twenty-three judged, not thirty and forty-five");
   assert.equal(slow.step, 2);
 
-  // The page drawn in software, as measured: a picture that plays (contact shade off, five frames a second there)
-  // within twenty seconds of moving picture, half size never tried, and the lowest step within thirty; and from any
-  // frame of the measured run on, within twenty-five and thirty-five.
-  for (let start = 0; start < SOFTWARE[0].length; start++) {
+  // The page drawn in software, as recorded: from each opening, contact shade goes (a picture that plays, five or six
+  // frames a second there) within sixteen seconds of the first moving frame, half size never tried, and the lowest step
+  // within thirty. The first frame drawn with a step comes one to three frames later: about three seconds a frame before
+  // contact shade goes.
+  OPENINGS.forEach((opening, n) => {
     const software = new Look();
     software.want(true);
     const told = [];
     software.onChange(() => told.push(software.step));
-    const reached = play(software, (step, k) => SOFTWARE[step][(k + (step === 0 ? start : 0)) % SOFTWARE[step].length]);
-    const said = `from frame ${start}: ${JSON.stringify(reached)}`;
+    const reached = play(software, (step, k) => (step === 0 ? opening : AFTER_STEP[step] ?? [SLOW_MS])[k % (step === 0 ? opening : AFTER_STEP[step] ?? [SLOW_MS]).length]);
+    const said = `opening ${n + 1}: ${JSON.stringify(reached)}`;
     assert.deepEqual(reached.map((item) => item.step), [2, 3], said);
     assert.ok(!told.includes(1), `contact shade at half size is never drawn (${said})`);
-    assert.ok(reached[0].shown < (start === 0 ? 20 : 25), `contact shade off, and its first frame drawn (${said})`);
-    assert.ok(reached[1].shown < (start === 0 ? 30 : 35), `the lowest step's first frame drawn (${said})`);
-  }
+    assert.ok(reached[0].seconds < 16, `contact shade off within sixteen seconds (${said})`);
+    assert.ok(reached[1].seconds < 30, `the lowest step within thirty (${said})`);
+  });
   // Where frames came every 3.1 s, judged by frames alone, the first step took 75 frames: almost four minutes.
   assert.ok((SETTLE + WINDOW) * 3100 > 230000);
 });
