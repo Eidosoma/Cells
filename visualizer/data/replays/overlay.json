@@ -1179,11 +1179,11 @@
       "sources": [
         {
           "path": "validation/tissue/heredity_pilot.py",
-          "where": "The driver's opening note: question, world, mapping onto E07-v1, cue"
+          "where": "Heredity pilot W1: write and hold a disc in the full engine (development, not judged)."
         },
         {
           "path": "docs/HEREDITY_FIRST_EXPERIMENT.md",
-          "where": "Where the design stands (11 November 2026): Retention"
+          "where": "Retention."
         }
       ],
       "outcome": {
@@ -1193,8 +1193,8 @@
         "text": "Heredity pilot W1: the cue writes discs; fresh discs hold for 70 min (10–11 November; development, not judged).",
         "sources": [
           {
-            "path": "PROGRESS.md",
-            "where": "Runs: Heredity pilot W1: the cue writes discs; fresh discs hold for 70 min (10–11 November)"
+            "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+            "where": "Heredity pilot W1: the cue writes discs; fresh discs hold for 70 min (10–11 November; development, not judged)."
           }
         ]
       },

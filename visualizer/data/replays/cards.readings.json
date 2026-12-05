@@ -218,34 +218,10 @@
    "missing": "place"
   },
   {
-   "card": "parity",
-   "part": "exp.parity",
-   "path": "PROGRESS.md",
-   "where": "Plan table",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "parity",
-   "part": "exp.parity",
-   "path": "PROGRESS.md",
-   "where": "Plan table",
-   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
-   "missing": "place"
-  },
-  {
    "card": "l4-agreement",
    "part": "exp.l4_agreement",
    "path": "docs/CURRENT_PLAN.md",
    "where": "Status on 14 November 2026, and the working order (D156)",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
-   "missing": "place"
-  },
-  {
-   "card": "l4-agreement",
-   "part": "exp.l4_agreement",
-   "path": "PROGRESS.md",
-   "where": "The composite's L4 agreement",
    "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
    "missing": "place"
   },
