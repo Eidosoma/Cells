@@ -2570,5 +2570,15 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **FR-71:** Generalized composition of ion-coupled rotors (`cells.cycle.ion_rotary_step@1`), monoprotic rapid proton buffers (`cells.kind.rapid_proton_buffer@1` and one-ligand monoprotic `cells.binding.rapid_binding@1`), passive membrane proton leak (`cells.kind.passive_routes@1`), and passive closed charge-balanced shared-inventory reactions (`cells.operator.local_species_reactions@1`), in active build & verification.
   - **FR-72:** Follow-up to support non-negative trapezoid heat booking (`cells.heat.trapezoid_nonnegative@1`) beside public rotors (`src/cells/kinds/transporter.py:3236`), addressing spurious negative-heat guard trips from ARS(2,2,2)'s negative tableau weight (`-0.7071`) during sharp reservoir switches.
 
+## D470: `visualizer` Engine-map dynamic `lean/claims.json` read merged (`676ca3c78`)
+
+2026-12-05.
+
+- **`visualizer` merge (`88d989e6e`, merged at `676ca3c78`, 4 files strictly under `visualizer/`, `0` files outside `visualizer/`, nothing under `lean/` touched):**
+  - Engine map's Lean proofs part now reads `lean/claims.json` dynamically at the map's revision (`1c75ec300`, equal to `main`'s `lean/`): `134` claims, `134` proved, numerical checks `128` checked / `2` failed / `4` open; future `lean/` landings (such as `lean-neon-parity-20261202` raising claims to `140`) are picked up automatically on the next map refresh without viewer edits.
+  - Viewer checks at `88d989e6e`: `npm test` `1,002` (`996` pass, `0` fail, `6` skipped, `+1` test row); `tools/check_all.mjs` `120 / 120` scenarios (`2,831` checks).
+- **Non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-visualizer-88d989e6e-20261204/out/gate/gate.log`):**
+  - **PASS (`done=0`, `23.6 min` total, merged tree `75c042a0ba4f` verified bit-for-bit identical to gated top `f3e59f762b40`):** `preflight` 0, IDs `11,980 → 11,980` (`0` additions, `0` missing), pre-lock `7/7` guards (`58 s`, cold `0`), scope-selected Tiers 1+2 **`404/404` `0 changed`** (`397` ran + `7` reused, `1,187 s`, cold `0`), privacy scan `0/0/0/0`.
+
 
 
