@@ -65,7 +65,11 @@ def _volume_changing_operator(spec):
     for entry in getattr(spec.model, "operators", ()):
         law_id = getattr(entry, "law", None)
         op = OPERATORS.get(law_id)
-        if op is not None and (VOLUME_FIELDS & set(getattr(op, "PROVIDES_VIEW", ()))):
+        if op is None:
+            continue
+        if (VOLUME_FIELDS & set(getattr(op, "VIEW_FIELDS", ()))) or (
+            "volume_increment_pL" in getattr(op, "ENTITY_WRITES", {})
+        ):
             return op.LAW_ID
     return None
 
@@ -137,12 +141,19 @@ def passive_reactions_refusal(spec, declaration, *, require_buffer=False):
     return None
 
 
+def buffered_reactions_refusal(spec, kind_id, declaration):
+    """Return a refusal reason string if ``check_stage_read_rows`` must refuse
+    ``cells.operator.local_species_reactions@1`` naming a row held by ``kind_id``, or ``None``
+    when admitted."""
+    if kind_id != PROTON_BUFFER_KIND_ID:
+        return f"stage read {kind_id} is not {PROTON_BUFFER_KIND_ID}"
+    return passive_reactions_refusal(spec, declaration, require_buffer=True)
+
+
 def admitted_buffered_reactions(spec, kind_id, declaration):
     """Whether ``check_stage_read_rows`` admits ``cells.operator.local_species_reactions@1``
     naming the proton row held by ``kind_id``."""
-    if kind_id != PROTON_BUFFER_KIND_ID:
-        return False
-    return passive_reactions_refusal(spec, declaration, require_buffer=True) is None
+    return buffered_reactions_refusal(spec, kind_id, declaration) is None
 
 
 def admitted_reactions_beside_rotors(spec, declaration):

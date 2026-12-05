@@ -309,7 +309,9 @@ def test_monoprotic_buffered_passive_reactions_and_rotors_admission_and_refusals
 
     ln10 = math.log(10.0)
 
-    def make_world(*, mode="v1", with_rotors=True, with_leak=True, with_rxns=True):
+    def make_world(
+        *, mode="v1", with_rotors=True, with_leak=True, with_rxns=True, with_water=False
+    ):
         raw = copy.deepcopy(
             fixtures.heredity_cells([fixtures.HEREDITY_STATES["D"][:4]], dt=1e-3, end_time=0.004)
         )
@@ -414,7 +416,7 @@ def test_monoprotic_buffered_passive_reactions_and_rotors_admission_and_refusals
             m[passive_routes.MODEL_KEY] = [
                 dict(id="h_leak", patch=patch, law=law, species="H", permeability_m_per_s=1e-6)
             ]
-        raw = cs.frozen_definition(raw)
+        raw = cs.frozen_definition(water.with_water(raw) if with_water else raw)
         if with_rxns:
             listed = [
                 dict(id="H", moieties={"H": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
@@ -474,7 +476,7 @@ def test_monoprotic_buffered_passive_reactions_and_rotors_admission_and_refusals
         rx = bad["model"]["operators"][0]["reactions"][0]
         rx["law"] = "mass_action"
         rx["rate_constant"] = rx.pop("forward_rate_per_s")
-        with pytest.raises(ConfigError):
+        with pytest.raises(ConfigError, match="only passive closed reactions"):
             parse_spec(bad)
 
     # Refusal 2: reaction naming inert binder row
@@ -483,33 +485,77 @@ def test_monoprotic_buffered_passive_reactions_and_rotors_admission_and_refusals
         bad["model"]["operators"][0]["species"].append(
             dict(id="B1", moieties={"B1": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None)
         )
-        with pytest.raises(ConfigError):
+        with pytest.raises(ConfigError, match="inert buffer row|forms|stage read"):
             parse_spec(bad)
 
     # Refusal 3: diprotic binder in general closure beside passive H reactions
     bad_dip = make_world(mode="general")
     b1 = next(e for e in bad_dip["model"]["species"] if e["id"] == "B1")
     b1["forms"].append(dict(id="H2B1", counts={"H": 2}, standard_mu_RT=-20.0, valence=1))
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError, match="monoprotic one-site proton buffer"):
         parse_spec(bad_dip)
 
     # Refusal 4: mismatched standard_mu_RT
     bad_mu = make_world(mode="v1")
     h_entry = next(s for s in bad_mu["model"]["operators"][0]["species"] if s["id"] == "H")
     h_entry["standard_mu_RT"] = 2.0
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError, match="standard_mu_RT|standard potential"):
         parse_spec(bad_mu)
 
-    # Refusal 5: non-CPU backend
-    bad_gpu = make_world(mode="v1")
-    bad_gpu["execution"]["backend"] = "gpu"
-    with pytest.raises(ConfigError):
-        parse_spec(bad_gpu)
+    # Refusal 5: non-CPU backend (rotorless buffered reactions & reactionless buffered rotors)
+    for mode in ("v1", "general"):
+        bad_gpu_rxn = make_world(mode=mode, with_rotors=False, with_leak=False, with_rxns=True)
+        bad_gpu_rxn["execution"]["backend"] = "gpu"
+        with pytest.raises(ConfigError, match="cpu backend only"):
+            parse_spec(bad_gpu_rxn)
+        bad_gpu_rot = make_world(mode=mode, with_rotors=True, with_leak=False, with_rxns=False)
+        bad_gpu_rot["execution"]["backend"] = "gpu"
+        expected = "has no derivative" if mode == "v1" else "cpu backend only"
+        with pytest.raises(ConfigError, match=expected):
+            parse_spec(bad_gpu_rot)
 
-    # Refusal 6: water (volume changer) beside buffered reactions/rotors
-    bad_water = make_world(mode="v1", with_rotors=False)
-    bad_water["model"]["operators"].insert(
-        0, dict(law="cells.operator.ideal_osmosis_linear_compliance_water@1", membranes=[])
+    # Refusal 6: schema-valid volume-changing operators (water, lumens, cell replacement v2)
+    from types import SimpleNamespace
+
+    from cells.registry import buffered_proton_composition as bpc
+
+    # Control: schema-valid OsmoticWater + passive reactions parses when unbuffered & rotorless
+    water_rx_spec = parse_spec(
+        make_world(mode="none", with_rotors=False, with_leak=False, with_rxns=True, with_water=True)
     )
-    with pytest.raises(ConfigError):
-        parse_spec(bad_water)
+    rx_decl = next(
+        op for op in water_rx_spec.model.operators if op.law == bpc.REACTIONS_LAW_ID
+    )
+    assert (
+        bpc._volume_changing_operator(water_rx_spec)
+        == "cells.operator.ideal_osmosis_linear_compliance_water@1"
+    )
+    reason = bpc.passive_reactions_refusal(water_rx_spec, rx_decl, require_buffer=False)
+    assert reason is not None and "volume-changing operator" in reason
+    # Schema-valid OsmoticWater refused at parse beside buffer or rotors
+    with pytest.raises(ConfigError, match="sums every stored row as free particles"):
+        parse_spec(
+            make_world(
+                mode="v1", with_rotors=False, with_leak=False, with_rxns=True, with_water=True
+            )
+        )
+    with pytest.raises(ConfigError, match="refused beside the rotor|volume-changing operator"):
+        parse_spec(
+            make_world(
+                mode="none", with_rotors=True, with_leak=False, with_rxns=True, with_water=True
+            )
+        )
+    # Direct volume-changer detection across all four volume-modifying operator laws
+    for law_id in (
+        "cells.operator.ideal_osmosis_linear_compliance_water@1",
+        "cells.operator.restricted_cleft_lumen@1",
+        "cells.operator.restricted_cleft_lumen@2",
+        "cells.operator.scheduled_cell_replacement@2",
+    ):
+        probe_spec = SimpleNamespace(
+            execution=water_rx_spec.execution,
+            model=SimpleNamespace(operators=(SimpleNamespace(law=law_id), rx_decl), kinds=()),
+        )
+        assert bpc._volume_changing_operator(probe_spec) == law_id
+        ref = bpc.passive_reactions_refusal(probe_spec, rx_decl, require_buffer=False)
+        assert ref is not None and f"volume-changing operator {law_id}" in ref

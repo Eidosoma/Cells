@@ -2027,15 +2027,19 @@ def check_stage_read_rows(spec):
                 if species in nodes:
                     from cells.registry import buffered_proton_composition as composition
 
-                    if (
-                        op.LAW_ID == composition.REACTIONS_LAW_ID
-                        and composition.admitted_buffered_reactions(spec, kind_id, declaration)
-                    ):
-                        continue
+                    if op.LAW_ID == composition.REACTIONS_LAW_ID:
+                        reason = composition.buffered_reactions_refusal(
+                            spec, kind_id, declaration
+                        )
+                        if reason is None:
+                            continue
+                        detail = f" ({reason})"
+                    else:
+                        detail = ""
                     raise ConfigError(
                         f"species {species} is held by the stage read of {kind_id} at "
                         f"{nodes[species]}: {op.LAW_ID} names or moves it, and would read or "
-                        "write its stored total as the free species: refused"
+                        f"write its stored total as the free species: refused{detail}"
                     )
 
 
