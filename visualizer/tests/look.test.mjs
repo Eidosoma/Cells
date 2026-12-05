@@ -120,8 +120,9 @@ test("the judgement is the middle frame of a window, after the frames that are l
 });
 
 // What the stage told the look, frame by frame, while the spatial replay's view played in software (SwiftShader, one
-// core, 1440 by 900; 5 December 2026), in milliseconds: from the first moving frame of openings in the whole look
-// (the look held, so that nothing stepped), and after each step of one opening that stepped. The short gaps among the
+// core, 1440 by 900; 5 December 2026), in milliseconds: from the first moving frame of ten openings in the whole look
+// (nine with the look held, so that nothing stepped; the fourth up to its first step), and after each step of the
+// fourth. The short gaps among the
 // long are real: the browser lets the page hand over two or three frames before it has drawn the first, and the gap
 // after them pays for all; after a step, the frames already handed over still come, at the old cost.
 const OPENINGS = [
@@ -129,6 +130,12 @@ const OPENINGS = [
   [6549.7, 33.4, 6733, 333.4, 3149.9, 6266.4, 2999.9, 3349.8, 3583.2, 3199.9, 3466.5, 2999.8],
   [6583, 16.7, 6966.4, 100, 3266.5, 3199.9, 3149.8, 3133.2, 3283.2, 3499.9, 3333.2, 3416.6],
   [5149.8, 50, 5616.4, 3116.6, 216.6, 6233.1],
+  [6499.8, 16.7, 3816.5, 3216.5, 6266.4, 6049.8, 3133.1, 233.3, 83.4, 3516.5, 3283.2],
+  [6466.4, 16.7, 6983, 33.3, 3183.2, 3149.9, 3216.5, 3149.9, 9999.6, 233.3, 3166.6, 3149.9],
+  [5133.1, 50, 5749.7, 16.7, 3216.5, 3166.6, 3166.5, 3133.2, 3149.9, 6566.4, 3233.2, 66.7, 3199.9],
+  [9599.6, 16.8, 6899.6, 66.8, 3249.9, 3149.8, 3149.9, 3133.2, 3566.5, 6566.4],
+  [5183.1, 50, 5416.4, 333.4, 3149.8, 3149.9, 3199.8, 3149.9, 3133.3, 3133.1, 3516.6, 3216.5, 3116.5],
+  [6466.4, 50, 6883.1, 100, 3216.5, 3149.9, 3133.2, 3116.6, 3133.1, 3499.9, 3183.2],
 ];
 const AFTER_STEP = {
   2: [3016.6, 233.3, 3149.8, 150.1, 150, 166.6, 183.3, 150, 166.7, 250, 66.6, 266.7, 83.3, 250, 150, 150, 200, 216.6, 200, 183.3, 233.3, 150.1, 83.3, 250, 200, 216.6, 350, 83.4, 283.3, 200, 83.3, 250, 66.7, 233.3, 83.4, 233.3],
