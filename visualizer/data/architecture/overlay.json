@@ -371,7 +371,7 @@
       "id": "exec.registry_decl",
       "label": "Declarative registry",
       "layer": "execution",
-      "plain": "One table saying how each model takes part in parsing, saving, controls, execution and checkpoints. The kind and species registries of the tissue model landed with the rework on 16 November 2026; the plan before the reset of 30 November 2026 listed this model-level registry as not started, placed after execution and composition. The present plan does not hold it, and the record states none of this map's levels for it now. Its minimal form, a static table of every active model, landed on 17 November 2026 (a part of its own); the rest, which replaces the chains of type checks, is not built.",
+      "plain": "One table saying how each model takes part in parsing, saving, controls, execution and checkpoints. The plan before the reset of 30 November 2026 listed this model-level registry as not started, placed after execution and composition. The present plan supersedes that working order, and neither it nor the roadmap names this registry, so the record states none of this map's levels for it now. What the present plan lists as landed is the registries of laws, operators and representations and the declarations manifest, cells.declarations@3; the kind and species registries landed with the rework on 16 November 2026, and all of them are in the engine's registry package. The registry's minimal form, a static table of every active model, landed on 17 November 2026 (a part of its own); the rest, which replaces the chains of type checks, is not built.",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -388,6 +388,13 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/CURRENT_PLAN.md",
+          "where": "law/operator/representation registries, declarations manifest"
+        },
+        {
+          "path": "src/cells/registry/declarations.py"
         }
       ]
     },
@@ -898,7 +905,7 @@
       "id": "exec.one_path",
       "label": "One production path",
       "layer": "execution",
-      "plain": "Naming one execution path for production and declaring the others as reference paths, with shared admission and checkpoint checks. The plan before the reset of 30 November 2026 listed it among the deliverables of its execution gate; the present plan does not hold it, and the record states none of this map's levels for it now.",
+      "plain": "Naming one execution path for production and declaring the others as reference paths, with shared admission and checkpoint checks. The plan before the reset of 30 November 2026 listed it among the deliverables of its execution gate. The reset dropped that plan's eight gates on purpose (D454, as D467 records), and no item of the present plan or the roadmap makes one path of the engine's runners, so the record states none of this map's levels for it now. The runners stand side by side on main: the plain runner, the windowed runner, batches of worlds and vector windows. Since 4 December 2026 the windowed, batch and vector-window paths check a cohort's definitions before a run through one shared registry of parsed definitions (D467).",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -907,6 +914,26 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D454 intentionally dropped the retired 12-Nov eight gates"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "replaces repeated parse_spec(spec.to_dict()) calls during cohort validation"
+        },
+        {
+          "path": "src/cells/execution/runner.py"
+        },
+        {
+          "path": "src/cells/execution/windows.py"
+        },
+        {
+          "path": "src/cells/execution/batch.py"
+        },
+        {
+          "path": "src/cells/execution/vector_windows.py"
         }
       ]
     },
@@ -914,7 +941,7 @@
       "id": "exec.compile_policy",
       "label": "Compile policy",
       "layer": "execution",
-      "plain": "A rule for what is compiled into a program and what is passed in, with a budget for compile time and memory. The plan before the reset of 30 November 2026 listed it among the deliverables of its execution gate; the present plan does not hold it, and the record states none of this map's levels for it now.",
+      "plain": "A rule for what is compiled into a program and what is passed in, with a budget for compile time and memory. The plan before the reset of 30 November 2026 listed it among the deliverables of its execution gate, and recorded that D147's policy for composite definitions, the rule for which version of the field solver a definition with free field offsets declares, had landed on 14 November 2026. The reset dropped that plan's eight gates on purpose (D454, as D467 records), and the present plan holds no compile policy as a deliverable of its own, so the record states none of this map's levels for it now. What stands is a rule for the compilation cache: since 1 December 2026 the ordinary test gates use a shared CPU compilation cache by default, after a concurrent replay on two lanes and two trees qualified it (D321's step 2, D456); measured tier timings, the cold nightly control and registered or judged runs keep the cache off, and any new cache of compiled programs needs complete keys, bounded memory and an explicit reset.",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -923,6 +950,30 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
+          "where": "D147's policy for composite definitions landed on 14 November"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "D147: Definitions with free field offsets declare field solver version 3"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D454 intentionally dropped the retired 12-Nov eight gates"
+        },
+        {
+          "path": "AGENTS.md",
+          "where": "CPU compilation cache (D321, D454 A2)"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D321 Step 2 warm gate default activated"
+        },
+        {
+          "path": "docs/CURRENT_PLAN.md",
+          "where": "any new executable cache requires complete keys, bounded memory and explicit reset"
         }
       ]
     },
@@ -1545,11 +1596,26 @@
       "layer": "numerics",
       "status": "designed",
       "as_of": "2026-11-14",
-      "plain": "An interface that keeps the field law and its checks while allowing sparse or matrix-free solvers. Designed; its code waits for the GH200 measurements.",
+      "plain": "An interface that keeps the field law and its checks while allowing sparse or matrix-free solvers. Its design note proposes, behind one interface, sparse direct solves with a fill-reducing ordering, matrix-free preconditioned conjugate gradients and the reuse of a factorisation; its status line still reads proposed, with no code, and the field-solver code waits for the GH200 numbers. Designed. Apart from that interface, one sparse field solver has landed: FR-17's stage 1, cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1, on 24 November 2026 (D317). FR-17's qualification on a GPU closed as failed (D336).",
       "sources": [
         {
           "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
           "where": "Field-solver code waits for the GH200 numbers"
+        },
+        {
+          "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+          "where": "6. The interface"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "Stage 1 landed 24 November 2026 at 8760d5b3 (D317)"
+        },
+        {
+          "path": "src/cells/numerics/surface_field.py"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "FR-17's GPU qualification closes as failed, with the field's longest points on CPUs"
         }
       ]
     },
@@ -3869,7 +3935,8 @@
       "id": "models.cell",
       "label": "Coherent cell model",
       "layer": "models",
-      "plain": "One cell in which many processes share the same inventories and predict several measured responses. The plan before the reset of 30 November 2026 named it the first step of its longer progression; the present plan does not hold it, and the record states none of this map's levels for it now.",
+      "status": "planned",
+      "plain": "One cell in which many processes share the same inventories and predict several measured responses. The roadmap's wider target is integrated cell physiology, molecular assembly, tissues and organs, and for its tissue units and organs (milestones M6 to M8) it asks that one cell or a small functional tissue unit be qualified first, before an assembled organ is tested under held-out conditions. Planned. The plan before the reset of 30 November 2026 also named it the first step of its longer progression; the present plan does not hold that progression.",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -3878,6 +3945,18 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "where": "Cells' wider target is integrated cell physiology, molecular assembly, tissues and organs"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "where": "M6 to M8: tissue units, organs, and coupled organs"
+        },
+        {
+          "path": "docs/ROADMAP.md",
+          "where": "Qualify one cell or small functional tissue unit first"
         }
       ]
     },
@@ -5266,11 +5345,8 @@
       "label": "Protein catalogue",
       "layer": "references",
       "status": "planned",
-      "plain": "A curated list giving each modelled channel, pump and junction a stable identity linked to UniProt, the Human Protein Atlas, PDB and Reactome. Metadata only. Its facts are verified and the law inventory is made. The plan before the reset of 30 November 2026 held its stage 3 (D145); the present plan does not hold it. The roadmap lists protein identity and atlas data as a path started (item 8).",
+      "plain": "A curated list giving each modelled channel, pump and junction a stable identity linked to UniProt, the Human Protein Atlas, PDB and Reactome. Metadata only. The catalogue's plan reads stages 1 and 2 done, design not begun (12 November 2026): stage 1 checked the review's facts and stage 2 made the inventory of what the engine models, and the roadmap lists protein identity and atlas data as a path started (item 8). The plan before the reset of 30 November 2026 held its stage 3 (D145); the present plan does not hold it. Planned: its design has not begun.",
       "sources": [
-        {
-          "path": "docs/PROTEIN_CATALOGUE_PLAN.md"
-        },
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
           "where": "Status on 14 November 2026, and the working order (D156)"
@@ -5282,6 +5358,10 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/PROTEIN_CATALOGUE_PLAN.md",
+          "where": "stages 1 and 2 done, design not begun"
         }
       ],
       "as_of": "2026-11-14"
@@ -6098,7 +6178,7 @@
       "label": "Planted changes (G3)",
       "layer": "references",
       "as_of": "2026-12-05",
-      "plain": "Deliberate errors planted in the engine, each of which the results gate must catch: the gate's design asks for them before it counts as complete. The plan before the reset of 30 November 2026 listed them as owed from the rework's acceptance plan: they were not run as a separate step of its end game, and were to run once, with tier 3 of the tests, on the source tree as D188's moves would leave it (D194), about one to two hours of processor time. The present plan does not hold them, and the architecture note records no run of them. Meanwhile the round's tests of each commit's contract ran in the routine tiers, and the comparison's own planted difference is a test on main. The record states none of this map's levels for them now.",
+      "plain": "Deliberate errors planted in the engine, each of which the results gate must catch: the gate's design asks for them before it counts as complete. The plan before the reset of 30 November 2026 listed them as owed from the rework's acceptance plan: they were not run as a separate step of its end game, and were to run once, with tier 3 of the tests, on the source tree as D188's moves would leave it (D194), about one to two hours of processor time. The present plan does not hold them, and the architecture note records no run of them. Meanwhile the round's tests of each commit's contract ran in the routine tiers, and the comparison's own planted difference is a test on main. Since the reset, planted failures go with acceptance itself: algebraic identities and closed-form claims are accepted by a reviewer who is not the builder, with planted failures (D430, the reset's track A4), while new dynamics and numerical behaviour still need independent references and criteria set in advance. The record states none of this map's levels for them now.",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -6127,6 +6207,14 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "algebraic identities and closed-form claims use independent acceptance (non-builder reviewer plus planted failures)"
+        },
+        {
+          "path": "AGENTS.md",
+          "where": "Risk-based acceptance (D430, D454 A4)"
         }
       ]
     },
@@ -6135,7 +6223,7 @@
       "label": "Cost measurements (G4)",
       "layer": "references",
       "as_of": "2026-12-05",
-      "plain": "Compile time, memory and end-to-end time of the rebuilt engine, measured on representative worlds on a quiet machine. The plan before the reset of 30 November 2026 listed them as owed from the rework's acceptance plan: not run as a separate step of its end game, and to run once, with tier 3 of the tests, on the source tree as D188's moves would leave it (D194). The present plan does not hold them, and the architecture note records no run of them. They are also the measurements that GPU-native production asks for. The record states none of this map's levels for them now.",
+      "plain": "Compile time, memory and end-to-end time of the rebuilt engine, measured on representative worlds on a quiet machine. The plan before the reset of 30 November 2026 listed them as owed from the rework's acceptance plan: not run as a separate step of its end game, and to run once, with tier 3 of the tests, on the source tree as D188's moves would leave it (D194). The present plan does not hold them, and the architecture note records no run of them. They are also the measurements that GPU-native production asks for. Separately, the first item of the present plan's architecture queue, the minimum D299 item 3 CPU cost campaign, is complete and audited (D465, D467): its profiler, landed on 1 December 2026 (D456), times each saved world in a fresh process as a fixed part, which holds every compile, and a marginal part per simulated second, and its tables give the measured CPU baseline for sparse reaction layouts and for planning packed GPU and GH200 runs. The record states none of this map's levels for them now.",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -6164,6 +6252,14 @@
         {
           "path": "docs/CURRENT_PLAN.md",
           "where": "Supersedes the pre-reset working order"
+        },
+        {
+          "path": "docs/CURRENT_PLAN.md",
+          "where": "Minimum D299 item 3 CPU cost campaign"
+        },
+        {
+          "path": "scripts/profile_world_cost.py",
+          "where": "D299 item 3's cost driver"
         }
       ]
     },
