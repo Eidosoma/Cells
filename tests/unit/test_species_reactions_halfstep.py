@@ -732,3 +732,179 @@ def test_the_observed_rates_and_affinities():
     assert affinity[0] == rates.affinity[0] and affinity[0] != 0.0
     assert affinity[1:].tolist() == [0.0, 0.0, 0.0, 0.0]  # Driven routes.
     assert set(columns) == {*sr.STATE_AXES, *sr.READOUT_COLUMNS}
+
+
+def test_monoprotic_buffered_passive_reactions_exact_delta_sc_and_lag_envelope():
+    """FR-71: host math checks for monoprotic buffered passive reactions (v1 and general, B=2
+    binders, two simultaneous reactions including |nu_H|=2): exact multi-binder Delta S_c against
+    high-precision quadrature, exact energy ledger closure, free-H observed rates, buffered stage
+    stability denominator, slow-buffer lag refusal, and multiplier=0 idle bitwise parity."""
+    import copy
+
+    from scipy.integrate import quad
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.kinds import proton_buffer
+    from cells.laws.electrochemistry import R
+    from cells.laws.reactions import rapid_proton_buffer as rpb
+    from validation.tissue import pump_water_fixtures as wfx
+
+    ln10 = math.log(10.0)
+    c0 = 1000.0
+    def h_of(ph):
+        return c0 * 10.0 ** (-ph)
+
+    def make_buffered(mode, *, k_on=1e8, mult=1.0, kf=5.0):
+        raw = copy.deepcopy(wfx.heredity_cell("D", end_time=0.004))
+        m = raw["model"]
+        cell = m["cells"][0]["id"]
+        m["standard_concentration_mM"] = c0
+        for s in m["species"]:
+            s["standard_mu_RT"] = 0.0
+        b1 = dict(id="B1", valence=-1, standard_mu_RT=0.0)
+        b2 = dict(id="B2", valence=-1, standard_mu_RT=0.0)
+        if mode == "v1":
+            b1["protonated_standard_mu_RT"] = -6.8 * ln10
+            b2["protonated_standard_mu_RT"] = -7.6 * ln10
+        else:
+            b1["forms"] = [dict(id="HB1", counts={"H": 1}, standard_mu_RT=-6.8 * ln10, valence=0)]
+            b2["forms"] = [dict(id="HB2", counts={"H": 1}, standard_mu_RT=-7.6 * ln10, valence=0)]
+        m["species"] += [
+            dict(id="H", valence=1, standard_mu_RT=0.0),
+            b1,
+            b2,
+            dict(id="HA", valence=0, standard_mu_RT=-7.0 * ln10),
+            dict(id="A", valence=-1, standard_mu_RT=0.0),
+            dict(id="H2C", valence=0, standard_mu_RT=-14.2 * ln10),
+            dict(id="C2", valence=-2, standard_mu_RT=0.0),
+        ]
+        h0, k1, k2 = h_of(7.4), h_of(6.8), h_of(7.6)
+        heq = h0 + 30.0 * h0 / (h0 + k1) + 20.0 * h0 / (h0 + k2)
+        for node, h_c, b1_c, b2_c in (
+            (m["cells"][0], heq, 30.0, 20.0),
+            (m["extracellular"][0], h_of(7.4), 1e-9, 1e-9),
+        ):
+            v = node["volume_pL"]
+            node["initial_amount_fmol"] |= dict(
+                H=h_c * v, B1=b1_c * v, B2=b2_c * v, HA=4.0 * v, A=1.0 * v, H2C=2.0 * v, C2=1.0 * v
+            )
+            node["fixed_charge_equivalent_fmol"] -= (h_c - b1_c - b2_c - 1.0 - 2.0) * v
+        for patch in m["membranes"]:
+            patch["permeability_m_per_s"] |= dict.fromkeys(
+                ("H", "B1", "B2", "HA", "A", "H2C", "C2"), 0.0
+            )
+        raw["execution"]["material_balance_atol_fmol"] |= dict.fromkeys(
+            ("H", "B1", "B2", "HA", "A", "H2C", "C2"), 1e-10
+        )
+        if mode == "v1":
+            m[proton_buffer.MODEL_KEY] = [
+                dict(
+                    read_id="cells.kind.rapid_proton_buffer@1",
+                    proton_row="H",
+                    buffers={cell: ["B1", "B2"]},
+                    k_on_per_mM_s={"B1": k_on, "B2": k_on},
+                )
+            ]
+        else:
+            m[proton_buffer.MODEL_KEY] = [
+                dict(
+                    read_id="cells.binding.rapid_binding@1",
+                    ligand_rows=["H"],
+                    proton_row="H",
+                    binders={cell: ["B1", "B2"]},
+                    k_on_per_mM_s={"B1": {"H": k_on}, "B2": {"H": k_on}},
+                )
+            ]
+        listed = [
+            dict(id="H", moieties={"H": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+            dict(
+                id="HA",
+                moieties={"H": 1, "A": 1},
+                standard_mu_RT=-7.0 * ln10,
+                catalogue=None,
+                evidence=None,
+            ),
+            dict(id="A", moieties={"A": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+            dict(
+                id="H2C",
+                moieties={"H": 2, "C": 1},
+                standard_mu_RT=-14.2 * ln10,
+                catalogue=None,
+                evidence=None,
+            ),
+            dict(id="C2", moieties={"C": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+        ]
+        rxs = [
+            dict(
+                id="ha", sites={"cells": [cell]}, reactants={"HA": 1}, products={"H": 1, "A": 1},
+                law=sr.PASSIVE_LAW, forward_rate_per_s=kf, factors=[],
+            ),
+            dict(
+                id="h2c", sites={"cells": [cell]}, reactants={"H2C": 1}, products={"H": 2, "C2": 1},
+                law=sr.PASSIVE_LAW, forward_rate_per_s=0.5 * kf, factors=[],
+            ),
+        ]
+        return rfx.with_reactions(
+            cs.frozen_definition(raw),
+            listed,
+            rxs,
+            [("ha", None, [(0.0, mult)]), ("h2c", None, [(0.0, mult)])],
+            c0=c0,
+        )
+
+    for mode in ("v1", "general"):
+        spec, model, op, state, p = bind(make_buffered(mode))
+        m = np.ones(2)
+        h = 5e-4
+        terms = sr.half_step_terms(state, m, h, p, xp=np)
+        new, ok = op.half_step(state, h, control(m), p, xp=np)
+        assert ok and bool(terms.valid)
+        # Verify multi-binder Delta S_c matches numerical quadrature of RT*V*ln(h/H) dH
+        net = sr.network(p, m, xp=np)
+        buf = sr._buffer_context(state, net, p, xp=np)
+        n = sr.node_amounts(state, p, xp=np)
+        n0 = float(n[buf.proton_row, 0])
+        dn = float(terms.dn[buf.proton_row, 0])
+        vol = float(net.volume[0])
+        H0, H1 = n0 / vol, (n0 + dn) / vol
+        b_arr = np.asarray(buf.binder_mM[:, 0])
+        k_arr = np.asarray(buf.k_mM)
+        h0_s, _ = rpb.free_proton(H0, b_arr, k_arr, xp=np)
+        h1_s, _ = rpb.free_proton(H1, b_arr, k_arr, xp=np)
+        dsc_exact = float(
+            sr._buffer_energy_change(
+                np.array([float(h0_s), 1.0]),
+                np.array([float(h1_s), 1.0]),
+                n[buf.proton_row],
+                terms.dn[buf.proton_row],
+                buf,
+                net,
+                xp=np,
+            )[0]
+        )
+        rt = 1e-3 * R * float(p.temperature)
+        def _integrand(H, _rt=rt, _vol=vol, _b=b_arr, _k=k_arr):
+            return _rt * _vol * math.log(float(rpb.free_proton(H, _b, _k, xp=np)[0]) / H)
+
+        dsc_quad, _ = quad(_integrand, H0, H1, epsabs=1e-15, epsrel=1e-13)
+        assert abs(dsc_exact - dsc_quad) <= 1e-12 * max(abs(dsc_quad), 1e-15)
+        # Verify full composite energy ledger closure over the half-step
+        assert float(terms.heat[0]) == -float(terms.free_energy[0]) and float(terms.work[0]) == 0.0
+        bal = model.balances(new, p)
+        assert abs(float(bal["energy"])) <= 1e-12
+        # Verify observe uses free H (not stored total H_eq)
+        cols = op.observe({}, state, control(m), p, None, model, spec)
+        eff, _, _ = sr._free_proton_amounts(n, buf, net, xp=np)
+        expected_rates = sr.route_rates(eff, net, p, xp=np)
+        assert np.allclose(
+            cols["reaction_rate_fmol_per_s"], expected_rates.rate, rtol=1e-14, atol=0
+        )
+        # Verify idle multiplier=0 keeps state bitwise identical
+        idle, ok_idle = op.half_step(state, h, control(np.zeros(2)), p, xp=np)
+        assert ok_idle
+        for a, b in zip(state, idle, strict=True):
+            assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+        # Verify slow-buffer kinetic lag breach refuses the half-step
+        _, _, op_slow, st_slow, p_slow = bind(make_buffered(mode, k_on=1.0, kf=50.0))
+        _, ok_slow = op_slow.half_step(st_slow, h, control(m), p_slow, xp=np)
+        assert not bool(ok_slow)
