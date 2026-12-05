@@ -234,6 +234,120 @@ of a 60 Hz screen; a median of 20 ms or less between frames while playing; and a
 but the page's heap, and that by less than 2 MB. No check holds them yet: the measuring tool holds no bound. Software
 drawing has no budget, since the run does not play there.
 
+### 5 December 2026: what the time in software is, and the look's answer
+
+This closes the two open points above for this package; what is left of them is said at the end. Each number was
+taken on this machine with its load average beside it (32 processors). "One core" is processors 12 and 28;
+"four processors" is 12, 13, 28 and 29.
+
+**What costs the time: contact shade at full size.** The view was played in software with the look held and one
+thing switched at a time:
+
+- an effect switched by hand, as the look's trial switches it;
+- the sun's shadows;
+- the resolution the picture is drawn at.
+
+Each figure is the middle of ten gaps between frames drawn while the run played, at 1440 by 900. On one core the load
+average was 35 to 38, with other work on most processors. On four processors it was 10, with the lane's other
+processors idle.
+
+| Drawn | One core | Four processors |
+| --- | --- | --- |
+| The whole look | 3.26 s | 1.65 s |
+| Contact shade at half size | 0.99 s | 0.51 s |
+| No contact shade | 0.22 s | 0.089 s |
+| Studio reflections and filmic light only (the look's lowest step) | 0.17 s | 0.088 s |
+| The plain look | 0.16 s | 0.11 s |
+| The whole look without the sun's shadows | 3.19 s | |
+| The whole look without any one of its six other effects | 3.16 to 3.29 s | |
+| The lowest step without shadows | 0.13 s | 0.077 s |
+| The lowest step at half the resolution | 0.13 s | |
+| The plain look without shadows, at half the resolution | 0.10 s | |
+
+- **Contact shade is 3.0 of the 3.26 s.** That is three.js's ground-truth occlusion pass and its smoothing, twelve
+  samples each, over the page's 1440 by 900 pixels. At half size it covers a quarter of the pixels and costs about a
+  quarter. Its pictures are sized by the page, not by the resolution the picture is drawn at, so a lower resolution
+  does not touch it.
+- **The rest of a frame is the view's own drawing, 0.16 s.** Shadows and resolution together take a third of that.
+- **The page's script does not see the cost.** The browser lets the page hand over two or three frames before it has
+  drawn the first. So the gaps between frames come as a few short ones and one long one that pays for them, and a draw
+  timed in the page with `gl.finish()` ends when the frame is handed over (3 ms). The same draw waited for with a
+  one-pixel read took 3.5 s (load 27).
+
+**The look's answer** (`src/core/look.js`, which states the rule):
+
+- The stage now tells the look the whole time between two frames.
+- The frames let pass after a change, and the window judged, each end at their number of frames or at their time,
+  whichever comes first, and never short of a least number:
+  - let pass: 30 frames, or three seconds of them, at least two;
+  - judged: 45 frames, or nine seconds of them, at least three.
+- A slow window steps down to the first step that could bring a frame under 40 ms. Contact shade at half size can
+  make a frame at best four times faster, so a device more than four times too slow passes it over.
+- A device near 40 ms is judged as before, and the look still only steps down.
+
+**Before and after, in software on one core** (`tools/measure_spatial.mjs --repeats 3 --seeks 20`; before at
+`88d989e6e`, after at `1af7a7713`):
+
+| | Before | After |
+| --- | --- | --- |
+| Load average, start to end | 10.6 to 22.1 | 20.6 to 18.1 |
+| First picture, median | 28.4 s | 25.6 s |
+| Between frames while playing, median | 3.15 s | 0.154 s |
+| Plays that reached the run's end | 1 of 6 | 5 of 6 |
+| The look after the plays | all seven effects | studio reflections and filmic light |
+
+The first picture is the shaders' compiling, which the look does not touch. The memory held after the seeks is the
+same in both.
+
+**What a visitor without a graphics card now gets.** The package opened by its address alone plays as it opens.
+
+- **Before, on one core:** in 90 s of play the look gave up nothing, and a frame came every 3.16 s (load 15).
+- **After, on one core:** contact shade goes at the first judgement, 10 to 15 s after the first moving frame, in ten
+  of eleven openings.
+  - Its first frame without contact shade is drawn one to three frames later, because frames already handed over
+    still come at the old cost.
+  - The lowest step follows about 12 s later. The run then plays at its own speed at about 155 ms a frame
+    (6.5 a second).
+- **Two of the eleven openings were played with the look free.**
+  - One judged contact shade off at 15.3 s, drew it at 18.5 s and reached the lowest step at 28.2 s (load 4 to 15).
+  - One tried half size first: judged at 10.3 s and drawn at about 20 s, with frames of about 1 s. Contact shade went
+    at 31 s and the lowest step came at 45 s (load 5 to 15). That opening's own input was not recorded; most likely
+    its first window's middle frame was one of the short gaps.
+- **The other nine were recorded with the look held,** so that what the stage told it could be replayed through the
+  rule. In all nine the first judgement takes contact shade off, 10.2 to 13.3 s after the first moving frame (loads
+  between 5 and 19). In none did a frame from before the picture was built reach the look.
+- `tests/look.test.mjs` plays ten of these openings.
+- **On four processors** (load 7 to 13): before, a frame came every 1.66 s and the look gave up nothing in 60 s.
+  After, contact shade went at 24 s and the lowest step at 35 s, and the run then played at 89 ms a frame (11 a
+  second). At 1.66 s a frame the run's 3.5 s are over after two or three frames, and the look judges only frames that
+  follow a moving one. So there it took several plays, each started again at once.
+- **`tools/measure_spatial.mjs` on four processors** gives the first picture in 14.2 s before and 14.7 s after. Its
+  plays there are two or three frames long, too few for its frame interval to say anything.
+
+**On the graphics card nothing changed** (`tools/measure_spatial.mjs` with its defaults through
+`tools/chrome_gpu.sh`, the L4 through Vulkan, one core; before at `88d989e6e`, after at `6c24b099f`):
+
+| | Before | After |
+| --- | --- | --- |
+| Load average, start to end | 3.9 to 2.8 | 2.8 to 2.3 |
+| First picture, median | 1.30 s | 1.30 s |
+| A seek drawn, median (95 in 100 under) | 18 ms (19 ms) | 15 ms (19 ms) |
+| Between frames while playing, median (95 in 100 under) | 16.6 ms (24.6 ms) | 16.6 ms (25.0 ms) |
+| The page's own work in a frame, and its draw | 4.5 ms and 1.0 ms | 4.5 ms and 1.0 ms |
+| Plays that reached the run's end | 10 of 10 | 10 of 10 |
+| The look, throughout | all seven effects | all seven effects |
+| The heap's growth over 200 seeks | 0.79 MB | 0.79 MB |
+
+**What is still open:**
+
+- **In software the run plays, but not smoothly:** about 155 ms a frame at the look's lowest step on one core, and
+  89 ms on four processors. What is left is the view's own drawing, which no step of the look reaches. Shadows off and
+  half the resolution together would bring one core to about 0.10 s. Neither is a step of the look, and neither has
+  been asked for.
+- **One opening in eleven tried half size first,** and its visitor waited 31 s for a picture that plays.
+- **The first picture still takes 25 to 28 s in software on one core,** and about 14 s on four processors.
+- **A real device without a graphics card,** a phone or a laptop, has not been measured.
+
 ## 7. What was chosen
 
 The owner left these four choices to the visualizer lane on 30 November 2026 (`DECISIONS.md`, decision 7). The lane
