@@ -78,8 +78,8 @@ export const STEPS = [
 // replayed through this rule; tests/look.test.mjs plays them). In one, whose input was not
 // recorded, half size was tried first (judged 10 s after the first moving frame) and contact
 // shade went at 31 s: most likely its first window's middle frame was one of the short gaps of
-// frames handed over together (SETTLE_LEAST). No opening fed the look a frame from before its
-// picture was built.
+// frames handed over together (SETTLE_LEAST). Of the ten recorded, none fed the look a frame
+// from before its picture was built.
 // The look only ever steps down: a slow device is not made to try again until the visitor
 // chooses the look anew.
 

@@ -894,7 +894,8 @@ on the membrane. The other three views are unchanged.
   took 3.1 s on one core, 3.0 s of it contact shade at full size, and judged by frames
   alone the first step took four minutes. Now, in ten of eleven openings measured, contact
   shade goes at the first judgement, 10 to 15 s after the first moving frame, and the run
-  then plays at about 155 ms a frame on one core (90 ms on four processors); in one, half
+  then plays at about 0.2 s a frame on one core; played again, the look reaches its lowest
+  step and the run plays at about 155 ms a frame (90 ms on four processors). In one, half
   size was tried first and contact shade went at 31 s
   (`docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`, section 6, has the numbers).
 - **The glow of flux** is drawn against the depth the contact shade has already worked

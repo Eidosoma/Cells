@@ -306,8 +306,10 @@ same in both.
   of eleven openings.
   - Its first frame without contact shade is drawn one to three frames later, because frames already handed over
     still come at the old cost.
-  - The lowest step follows about 12 s later. The run then plays at its own speed at about 155 ms a frame
-    (6.5 a second).
+  - The run then plays at its own speed, at about 0.2 s a frame, and its 3.5 s are over a few seconds later.
+  - The lowest step needs about 12 s more of moving picture, and the look judges only while the picture moves. So it
+    comes as the run is played again, three or four times. The probe started each play again at once, and there it
+    came 12 to 13 s after contact shade went. The run then plays at about 155 ms a frame (6.5 a second).
 - **Two of the eleven openings were played with the look free.**
   - One judged contact shade off at 15.3 s, drew it at 18.5 s and reached the lowest step at 28.2 s (load 4 to 15).
   - One tried half size first: judged at 10.3 s and drawn at about 20 s, with frames of about 1 s. Contact shade went
@@ -315,7 +317,10 @@ same in both.
     its first window's middle frame was one of the short gaps.
 - **The other nine were recorded with the look held,** so that what the stage told it could be replayed through the
   rule. In all nine the first judgement takes contact shade off, 10.2 to 13.3 s after the first moving frame (loads
-  between 5 and 19). In none did a frame from before the picture was built reach the look.
+  between 5 and 19).
+- **In none of the ten recorded openings was the look told a frame from before the picture was built.** For six the
+  probe recorded it directly. In the other four every frame came while the run played, which begins once the picture
+  is built.
 - `tests/look.test.mjs` plays ten of these openings.
 - **On four processors** (load 7 to 13): before, a frame came every 1.66 s and the look gave up nothing in 60 s.
   After, contact shade went at 24 s and the lowest step at 35 s, and the run then played at 89 ms a frame (11 a
@@ -344,6 +349,8 @@ same in both.
   89 ms on four processors. What is left is the view's own drawing, which no step of the look reaches. Shadows off and
   half the resolution together would bring one core to about 0.10 s. Neither is a step of the look, and neither has
   been asked for.
+- **A visitor who watches the run once** gets contact shade off and about 0.2 s a frame until it ends. The lowest step
+  comes only if the run is played again.
 - **One opening in eleven tried half size first,** and its visitor waited 31 s for a picture that plays.
 - **The first picture still takes 25 to 28 s in software on one core,** and about 14 s on four processors.
 - **A real device without a graphics card,** a phone or a laptop, has not been measured.
