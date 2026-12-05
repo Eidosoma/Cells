@@ -9,6 +9,7 @@ import numpy as np
 from cells.definitions.specs import parse_spec
 from cells.execution.runner import run
 from cells.registry.models import get_model
+from validation.liquid_routing.takeover import router_side
 from validation.tissue import secreted_species_fixtures as tissue
 from validation.tissue import wash_schedule_fixtures as wash
 
@@ -52,7 +53,7 @@ def tracer_world(schedules):
     raw["experiment"]["label_arrivals"] = [
         dict(species=wash.TRACER, schedule=[dict(time=0, label="original")])
     ]
-    return parse_spec(raw)
+    return parse_spec(router_side(raw))
 
 
 def replay():
@@ -74,19 +75,26 @@ def replay():
     _, params = get_model(spec.model).initial_values(spec)
     species = spec.model.species_ids.index(wash.TRACER)
     nodes = [node.id for node in spec.model.extracellular]
+    # The router counts simultaneous exchanges as one event. Its supply book records
+    # which wells participated, including wells whose schedules end early.
+    count = np.asarray(history.routing_events_applied)[:, 0]
+    event_rows = np.flatnonzero(np.diff(count)) + 1
+    event_count = max(map(len, schedules.values()))
+    np.testing.assert_array_equal(count[np.r_[0, event_rows]], np.arange(event_count + 1))
     results = {}
     for node, fractions in schedules.items():
         j = nodes.index(node)
-        count = np.asarray(history.wash_applied)[:, j]
-        rows = np.r_[0, np.flatnonzero(np.diff(count)) + 1]
-        np.testing.assert_array_equal(count[rows], np.arange(len(fractions) + 1))
+        supply_book = np.asarray(history.routing_supplied_fmol)[:, species, j]
+        applied = np.flatnonzero(np.diff(supply_book)) + 1
+        np.testing.assert_array_equal(applied, event_rows[:len(fractions)])
+        rows = np.r_[0, applied]
         n = (
             float(params.extracellular_amount_reference[species, j])
             + np.asarray(history.extracellular_amount_increment)[rows, species, j]
         )
         shares = np.asarray(history.label_outside_share)[rows, 0, :, j]
         removed = np.asarray(history.label_outside_removed_fmol)[rows, 0, :, j]
-        supplied = np.asarray(history.wash_supplied_fmol)[rows, species, j]
+        supplied = supply_book[rows]
         balance = n[:, None] * shares + removed - n[0] * shares[0]
         balance[:, 0] -= supplied
 

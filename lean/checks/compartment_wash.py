@@ -16,8 +16,9 @@ from cells.execution.errors import NumericalError
 from cells.execution.runner import run
 from cells.execution.schedule import control_values
 from cells.execution.state import initialise
-from cells.operators import site_occupancy, wash_schedule
+from cells.operators import liquid_routing, site_occupancy
 from cells.registry.models import get_model
+from validation.liquid_routing.takeover import router_side
 from validation.tissue import wash_schedule_fixtures as well
 
 
@@ -26,7 +27,7 @@ def prepared(fractions, free, volume, buffer, *, sites):
     raw = well.well(free=free, volume=volume, sites=sites, dt=dt, end=(len(fractions) + 2) * dt)
     times = [(i + 1) * dt for i in range(len(fractions))]
     events = [(t, "well", f, {well.TRACER: buffer}) for f, t in zip(fractions, times, strict=True)]
-    return parse_spec(well.with_wash(raw, ["well"], events)), times
+    return parse_spec(router_side(well.with_wash(raw, ["well"], events))), times
 
 
 def exchanges(fractions):
@@ -35,8 +36,8 @@ def exchanges(fractions):
     model = get_model(spec.model)
     initial, p = model.initial_values(spec)
     state = initial
-    op = next(op for op in model.events if op.LAW_ID == wash_schedule.LAW_ID)
-    event = jax.jit(lambda row, ctrl: op.event(row, ctrl, p, xp=jnp))
+    op = next(op for op in model.events if op.LAW_ID == liquid_routing.LAW_ID)
+    event = jax.jit(lambda row, ctrl, layout: op.event(row, ctrl, layout, xp=jnp))
     s = spec.model.species_ids.index(well.TRACER)
     w = [node.id for node in spec.model.extracellular].index("well")
     ions = np.array(spec.model.valence) != 0
@@ -50,19 +51,20 @@ def exchanges(fractions):
         sample += f * before
         supply += f * target
         retained *= 1 - f
-        state, valid = event(state, control)
+        state, valid = event(state, control, p)
         assert bool(valid)
         amount = float(p.extracellular_amount_reference[s, w] + state.extracellular_amount_increment[s, w])
         expected = target + retained * (free - target)
-        errors.extend((abs(amount - expected), abs(float(state.wash_collected_fmol[s, w]) - sample),
-                       abs(float(state.wash_supplied_fmol[s, w]) - supply),
-                       abs(amount + sample - supply - free)))
-        np.testing.assert_array_equal(state.wash_collected_fmol[ions, w], state.wash_supplied_fmol[ions, w])
+        removed = float(state.routing_removed_fmol[s, w])
+        supplied = float(state.routing_supplied_fmol[s, w])
+        errors.extend((abs(amount - expected), abs(removed - sample), abs(supplied - supply),
+                       abs(amount + removed - supplied - free)))
+        np.testing.assert_array_equal(state.routing_removed_fmol[ions, w], state.routing_supplied_fmol[ions, w])
         np.testing.assert_array_equal(state.extracellular_amount_increment[ions, w],
                                       initial.extracellular_amount_increment[ions, w])
         for field in site_occupancy.STATE_AXES:
             np.testing.assert_array_equal(getattr(state, field), getattr(initial, field))
-        heat = float(state.wash_last_mixing_heat_pJ[w])
+        heat = float(state.routing_last_mixing_heat_pJ[w])
         assert heat == 0.0 if f == 1 else math.isfinite(heat) and heat >= 0
     assert max(errors) <= 8 * np.spacing(free)
     return dict(fractions=fractions, final_free_fmol=amount, collected_fmol=sample,
@@ -94,7 +96,7 @@ def ion_counters(fraction):
     times = [0.02, 0.04, 0.06]
     raw = well.well(sites=False, volume=1e6, dt=0.01, end=0.08)
     events = [(t, "well", fraction, {well.TRACER: well.TRACE_mM}) for t in times]
-    spec = parse_spec(well.with_wash(raw, ["well"], events))
+    spec = parse_spec(router_side(well.with_wash(raw, ["well"], events)))
     start = initialise(spec)
     layout = start.layout
     refusal = None
@@ -120,10 +122,10 @@ def ion_counters(fraction):
     amounts = np.asarray(hist.extracellular_amount_increment)[:, ions, w]
     np.testing.assert_array_equal(amounts, np.broadcast_to(amounts[0], amounts.shape))
     initial = np.asarray(layout.extracellular_amount_reference)[ions, w] + amounts[0]
-    collected = np.asarray(hist.wash_collected_fmol)[:, ions, w]
-    supplied = np.asarray(hist.wash_supplied_fmol)[:, ions, w]
+    collected = np.asarray(hist.routing_removed_fmol)[:, ions, w]
+    supplied = np.asarray(hist.routing_supplied_fmol)[:, ions, w]
     # The fixture changes no ions and delivers the same fraction at each of three events.
-    count = np.asarray(hist.wash_applied)[:, w]
+    count = np.asarray(hist.routing_events_applied)[:, 0]
     np.testing.assert_array_equal(np.unique(count), np.arange(len(times) + 1))
     assert np.all(np.diff(count) >= 0)
     expected = count[:, None] * fraction * initial

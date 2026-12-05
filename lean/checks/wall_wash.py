@@ -10,8 +10,9 @@ import numpy as np
 from cells.definitions import pump_composite_spec as composite
 from cells.definitions.specs import parse_spec
 from cells.execution.runner import run
-from cells.operators import site_occupancy, wash_schedule
+from cells.operators import liquid_routing, site_occupancy
 from cells.registry.models import get_model
+from validation.liquid_routing.takeover import router_side
 from validation.tissue import wash_schedule_fixtures as fx
 
 EVENT_TIME = 0.05
@@ -23,7 +24,7 @@ def compare(owner, fraction, buffer, *, trajectory):
     wall_option = {"wall": "node"} if owner == "node" else {}
     well = fx.well(dt=DT, end=0.1, **wall_option)
     definition = fx.with_wash(well, ["well"], [(EVENT_TIME, "well", fraction, {fx.TRACER: buffer})])
-    spec = parse_spec(definition)
+    spec = parse_spec(router_side(definition))
     model = get_model(spec.model)
     before, p = model.initial_values(spec)
     species = list(spec.model.species_ids).index(fx.TRACER)
@@ -37,15 +38,16 @@ def compare(owner, fraction, buffer, *, trajectory):
         result = run(spec)
         before = result.checkpoint_at(EVENT_TIME).state
     control = model.CONTROL_TYPE(*(v[0] for v in composite.control_values(spec, [EVENT_TIME])))
-    wash = next(op for op in model.events if op.LAW_ID == wash_schedule.LAW_ID)
-    after, valid = jax.jit(lambda row: wash.event(row, control, p, xp=jnp))(before)
+    router = next(op for op in model.events if op.LAW_ID == liquid_routing.LAW_ID)
+    event = jax.jit(lambda row, ctrl, layout: router.event(row, ctrl, layout, xp=jnp))
+    after, valid = event(before, control, p)
     assert bool(valid)
     ref = float(p.extracellular_amount_reference[species, node])
     volume = float(p.extracellular_volume[node])
     free = float(ref + before.extracellular_amount_increment[species, node])
     liquid = float(ref + after.extracellular_amount_increment[species, node])
-    collected = float(after.wash_collected_fmol[species, node])
-    supplied = float(after.wash_supplied_fmol[species, node])
+    collected = float(after.routing_removed_fmol[species, node])
+    supplied = float(after.routing_supplied_fmol[species, node])
     bound = np.asarray(p.site_bound_anchor_fmol + before.site_bound_increment_fmol)
     vacant = np.asarray(p.site_free_anchor_fmol + before.site_free_increment_fmol)
     np.testing.assert_allclose(
@@ -92,8 +94,8 @@ def compare(owner, fraction, buffer, *, trajectory):
     np.testing.assert_allclose(times[event + 1], EVENT_TIME + DT, rtol=0, atol=1e-15)
     liquid_rows = ref + np.asarray(hist.extracellular_amount_increment)[:, species, node]
     sites_rows = np.asarray(p.site_bound_anchor_fmol) + np.asarray(hist.site_bound_increment_fmol)
-    drawn = np.asarray(hist.wash_collected_fmol)[:, species, node]
-    refill = np.asarray(hist.wash_supplied_fmol)[:, species, node]
+    drawn = np.asarray(hist.routing_removed_fmol)[:, species, node]
+    refill = np.asarray(hist.routing_supplied_fmol)[:, species, node]
     np.testing.assert_array_equal(drawn[: event + 1], 0)
     np.testing.assert_array_equal(drawn[event + 1 :], collected)
     np.testing.assert_array_equal(refill[event + 1 :], supplied)

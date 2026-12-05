@@ -1,0 +1,21 @@
+{
+  "chabanon2017_osmotic_episode@1": {
+    "doi": "10.1016/j.bpj.2017.03.018",
+    "locator": "Figure 4C–D and Movie S7",
+    "preparation": "A giant unilamellar vesicle in a hypotonic bath, with a fluorescent glucose analogue in the lumen.",
+    "observed_frame_times_s": [5.50, 5.58, 5.67],
+    "observed_pore_state": ["closed", "open with outward dye plume", "closed"],
+    "frames_per_s": 12,
+    "measurement_scope": "The frames and line scan track the same event. Figure 4B uses Movie S5. Its normalized lumen intensity cannot be assigned to the S7 pore.",
+    "uncertainty": "One frame interval is about 83 ms. No absolute cargo inventory or pointwise uncertainty for cargo amount is reported."
+  },
+  "kirchhofer2021_vesosome_episode@1": {
+    "doi": "10.25932/publishup-52842",
+    "locator": "Doctoral thesis, Figure 5.5a–b, printed page 87",
+    "preparation": "A nested vesicle with an unstable outer membrane. The preparation was osmotically balanced.",
+    "pore_visible_at_s": 24.7,
+    "lumen_signal_trace_duration_s_approx": 95,
+    "measurement_scope": "The membrane images accompany the lumen calcein trace for the same vesicle. Intensity declines before opening, falls faster at opening and continues to decline after resealing.",
+    "uncertainty": "A single trajectory in fluorescence units. Per-point measurement errors and a conversion from fluorescence to total cargo amount are unavailable."
+  }
+}
