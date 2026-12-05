@@ -17,6 +17,17 @@ variable {S : Type*} [Fintype S]
 
 def site (μ : ℝ) (n : ℕ) : ℝ := n * μ + logFactorial n
 
+/-- FR-60. At fixed counts, changing an external potential leaves the
+count-dependent part of every site's energy fixed. Work is in kBT. -/
+theorem potential_change_work {ι : Type*} [Fintype ι] (n : ι → ℕ) (μ before after : ι → ℝ) :
+    (∑ i, site (μ i + after i) (n i)) - (∑ i, site (μ i + before i) (n i)) =
+      ∑ i, (n i : ℝ) * (after i - before i) := by
+  rw [← Finset.sum_sub_distrib]
+  apply Finset.sum_congr rfl
+  intro i _
+  unfold site
+  ring
+
 theorem site_add (μ : ℝ) (n : ℕ) :
     site μ (n + 1) - site μ n = μ + Real.log ((n : ℝ) + 1) := by
   simp only [site, Nat.cast_add_one, logFactorial_succ]

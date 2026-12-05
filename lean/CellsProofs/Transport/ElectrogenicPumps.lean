@@ -63,6 +63,67 @@ theorem zero_current_iff (jNaK jCa : ℝ) :
   rw [charge_per_cycle]
   constructor <;> intro h <;> linarith only [h]
 
+section EmptyPools
+
+/-- Concentration factors of the two directional Na/K rates on maintained fuel (FR-59).
+`a` includes capacity, availability and ATP saturation. `d` is the positive
+fuel and voltage factor. Both rates share the same saturation denominator. -/
+def denominator (kmNa kmK ni ko : ℝ) : ℝ := (kmNa ^ 3 + ni ^ 3) * (kmK ^ 2 + ko ^ 2)
+
+def nakForward (a kmNa kmK ni ko : ℝ) : ℝ :=
+  a * ni ^ 3 * ko ^ 2 / denominator kmNa kmK ni ko
+
+def nakReverse (a d kmNa kmK ni no ki ko : ℝ) : ℝ :=
+  a * d * no ^ 3 * ki ^ 2 / denominator kmNa kmK ni ko
+
+theorem denominator_pos {kmNa kmK ni ko : ℝ} (hn : 0 < kmNa) (hk : 0 < kmK)
+    (hi : 0 ≤ ni) : 0 < denominator kmNa kmK ni ko := by
+  unfold denominator
+  positivity
+
+theorem directional_rates_nonneg {a d kmNa kmK ni no ki ko : ℝ}
+    (ha : 0 ≤ a) (hd : 0 ≤ d) (hn : 0 < kmNa) (hk : 0 < kmK) (hi : 0 ≤ ni)
+    (ho : 0 ≤ no) : 0 ≤ nakForward a kmNa kmK ni ko ∧ 0 ≤ nakReverse a d kmNa kmK ni no ki ko := by
+  have hD := denominator_pos (ko := ko) hn hk hi
+  unfold nakForward nakReverse
+  constructor <;> apply div_nonneg _ hD.le <;> positivity
+
+theorem empty_substrate (a d kmNa kmK ni no ki ko : ℝ) :
+    nakForward a kmNa kmK 0 ko = 0 ∧ nakForward a kmNa kmK ni 0 = 0 ∧
+    nakReverse a d kmNa kmK ni 0 ki ko = 0 ∧ nakReverse a d kmNa kmK ni no 0 ko = 0 := by
+  simp [nakForward, nakReverse]
+
+/-- In particular the rate at zero external K is its continuous limit. -/
+theorem continuous_external_k (a d no ki : ℝ) {kmNa kmK ni : ℝ}
+    (hn : 0 < kmNa) (hk : 0 < kmK) (hi : 0 ≤ ni) :
+    Continuous (fun ko => nakForward a kmNa kmK ni ko) ∧
+    Continuous (fun ko => nakReverse a d kmNa kmK ni no ki ko) := by
+  have hD : Continuous (denominator kmNa kmK ni) := by
+    change Continuous (fun ko => (kmNa ^ 3 + ni ^ 3) * (kmK ^ 2 + ko ^ 2))
+    fun_prop
+  have hne := fun ko => (denominator_pos (ko := ko) hn hk hi).ne'
+  exact ⟨Continuous.div (by fun_prop) hD hne, continuous_const.div hD hne⟩
+
+/-- At zero external K, a positive reverse rate can supply K to the empty pool. -/
+theorem reverse_at_empty_external_k {a d kmNa kmK ni no ki : ℝ}
+    (ha : 0 < a) (hd : 0 < d) (hn : 0 < kmNa) (hk : 0 < kmK)
+    (hi : 0 ≤ ni) (ho : 0 < no) (hki : 0 < ki) : 0 < nakReverse a d kmNa kmK ni no ki 0 := by
+  apply div_pos _ (denominator_pos hn hk hi)
+  positivity
+
+/-- In the interior the older law's reverse-to-forward mass-action ratio
+recovers the closed-domain rates. The division by substrate is used only here. -/
+theorem interior_net (a d no ki : ℝ) {kmNa kmK ni ko : ℝ}
+    (hn : 0 < kmNa) (hk : 0 < kmK) (hi : 0 < ni) (ho : 0 < ko) :
+    nakForward a kmNa kmK ni ko - nakReverse a d kmNa kmK ni no ki ko =
+      nakForward a kmNa kmK ni ko * (1 - d * (no / ni) ^ 3 * (ki / ko) ^ 2) := by
+  have hD := (denominator_pos (ko := ko) hn hk hi.le).ne'
+  unfold nakForward nakReverse
+  field_simp [hD, hi.ne', ho.ne']
+  ring
+
+end EmptyPools
+
 end
 
 end CellsProofs.Transport.ElectrogenicPumps

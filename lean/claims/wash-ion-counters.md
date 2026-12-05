@@ -14,7 +14,7 @@ For an unchanged ion in a well of positive volume, replacing a fraction of liqui
 
 - [CellsProofs.Tissue.CompartmentWash.same_concentration_ion](../CellsProofs/Tissue/CompartmentWash.lean#L25)
 
-Direct proof subject `cells.operator.scheduled_compartment_wash@1`
+Direct proof subject `cells.operator.scheduled_compartment_wash@1`, `cells.operator.liquid_routing@1`
 
 Proof sources [Mathlib div_mul_cancel₀ specialized in the volume identity](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L291)
 
@@ -22,7 +22,15 @@ Uses [A partial wash dilutes free tracer and preserves its inventory](compartmen
 
 ## Numerical comparison
 
-**Checked.** On the repaired compiled host, three half washes and three 3/7 washes kept Na, K and Cl inventories fixed. Collected and supplied counters agreed exactly at every saved row and both runs completed. At 68ab12e7 the 3/7 schedule left a chloride residual of −2.98 × 10⁻⁸ fmol and the outside-material ledger refused it.
+**Checked.** On the repaired compiled host, three half washes and three 3/7 washes kept Na, K and Cl inventories fixed. Collected and supplied counters agreed exactly at every saved row and both runs completed. At 68ab12e7 the 3/7 schedule left a chloride residual of −2.98 × 10⁻⁸ fmol and the outside-material ledger refused it. On the current router removal and supply agreed at each saved row for the 1/2 and 3/7 schedules.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.model.resolved_pump_tissue@3`
+
+**Operators** `cells.operator.liquid_routing@1`, `cells.operator.site_occupancy@1`
+
+[Equal-volume routing and material books](https://github.com/Eidosoma/Cells/blob/2578756de181936b9d66f886feb79509523bef39/src/cells/operators/liquid_routing.py#L1745) · [Re-declaration of the original fixtures](https://github.com/Eidosoma/Cells/blob/2578756de181936b9d66f886feb79509523bef39/validation/liquid_routing/takeover.py#L197) · [Tracer concentrations and exchange fractions](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/checks/data/vloemans2024_dilution.json) · [Starting well and site populations](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/validation/tissue/wash_schedule_fixtures.py) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/checks/compartment_wash.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/PROGRESS.md#routed-wash-replays)
+
+[Tested engine 2578756de181](https://github.com/Eidosoma/Cells/commit/2578756de181936b9d66f886feb79509523bef39) · [Evidence checkpoint 9c54a0b133de](https://github.com/Eidosoma/Cells/commit/9c54a0b133de337a2f71c2422050b770b8e46dbb)
 
 **Engine** `resolved_pump_composite@1`
 

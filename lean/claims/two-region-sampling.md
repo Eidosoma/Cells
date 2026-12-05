@@ -19,7 +19,7 @@ A finite draw has the chamber’s mean concentration exactly when the starting c
 - [CellsProofs.Tissue.RegionalSampling.representative_iff](../CellsProofs/Tissue/RegionalSampling.lean#L52)
 - [CellsProofs.Tissue.RegionalSampling.enrichment_iff](../CellsProofs/Tissue/RegionalSampling.lean#L61)
 
-Direct proof subject `cells.operator.scheduled_compartment_wash@1`
+Direct proof subject `cells.operator.scheduled_compartment_wash@1`, `cells.operator.liquid_routing@1`
 
 Proof sources [Cells single-region wash inventory, summed across a finite set](../CellsProofs/Tissue/CompartmentWash.lean#L16) · [Mathlib fraction equality for nonzero denominators, imported for the two-region criterion](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L426-L427)
 
@@ -27,7 +27,15 @@ Uses [A partial wash dilutes free tracer and preserves its inventory](compartmen
 
 ## Numerical comparison
 
-**Checked.** The three compiled 100 pL draws collected 8, 5 and 6.5 fmol above background. The corresponding regional remainders were (0, 2), (2.5, 2.5) and (2, 1.5) fmol within rounding. The compiled local inventories closed at all three recorded times in every case.
+**Checked.** The three compiled 100 pL draws collected 8, 5 and 6.5 fmol above background. The corresponding regional remainders were (0, 2), (2.5, 2.5) and (2, 1.5) fmol within rounding. The compiled local inventories closed at all three recorded times in every case. The current router reproduced all three regional sample amounts.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.model.resolved_pump_tissue@3`
+
+**Operators** `cells.operator.liquid_routing@1`
+
+[Equal-volume routing and material books](https://github.com/Eidosoma/Cells/blob/2578756de181936b9d66f886feb79509523bef39/src/cells/operators/liquid_routing.py#L1745) · [Re-declaration of the original fixtures](https://github.com/Eidosoma/Cells/blob/2578756de181936b9d66f886feb79509523bef39/validation/liquid_routing/takeover.py#L197) · [Three regional draw fixtures](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/validation/sampling/uneven_draw.py#L91) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/checks/regional_sampling.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/9c54a0b133de337a2f71c2422050b770b8e46dbb/lean/PROGRESS.md#routed-wash-replays)
+
+[Tested engine 2578756de181](https://github.com/Eidosoma/Cells/commit/2578756de181936b9d66f886feb79509523bef39) · [Evidence checkpoint 9c54a0b133de](https://github.com/Eidosoma/Cells/commit/9c54a0b133de337a2f71c2422050b770b8e46dbb)
 
 **Engine** `resolved_pump_composite@1`, `resolved_pump_tissue@3`
 

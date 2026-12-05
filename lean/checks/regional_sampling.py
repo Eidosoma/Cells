@@ -5,7 +5,10 @@ import json
 import jax
 import numpy as np
 
-from cells.operators.wash_schedule import WashProgram
+from cells.definitions.specs import parse_spec
+from cells.execution.runner import run
+from cells.operators import liquid_routing
+from validation.liquid_routing.takeover import BUFFER, SINK, router_side
 
 
 def compare(spec, result, tracer, start, drawn, expected_sample, expected_left):
@@ -15,13 +18,17 @@ def compare(spec, result, tracer, start, drawn, expected_sample, expected_left):
     nodes = [outside.index(r) for r in regions]
     volume = np.asarray([spec.model.extracellular[n].volume_pL for n in nodes])
     np.testing.assert_array_equal(volume, [100.0, 100.0])
-    (program,) = (op.data for op in spec.experiment.operators if isinstance(op.data, WashProgram))
+    (program,) = (op.data for op in spec.experiment.operators if isinstance(op.data, liquid_routing.Program))
     background = 1e-12  # mM, both starting regions and refill
-    fractions = dict.fromkeys(regions, 0.0)
-    for event in program.events:
-        assert event.time == 0.001 and dict(event.buffer_mM)[tracer] == background
-        fractions[event.node] = event.fraction
-    np.testing.assert_array_equal(drawn, volume * [fractions[r] for r in regions])
+    assert program.inlets == ((BUFFER, tracer, ((0.0, background),)),)
+    (event,) = program.events
+    assert event.time == 0.001 and not program.flows
+    portions = {(p.source, p.destination): p.fraction for p in event.portions}
+    expected = {}
+    for node, fraction in zip(regions, drawn / volume, strict=True):
+        if fraction > 0:
+            expected[node, SINK] = expected[BUFFER, node] = fraction
+    assert portions == expected
     np.testing.assert_allclose(result.times, [0.0, 0.001, 0.002], rtol=0, atol=1e-15)
 
     def history(field):
@@ -29,8 +36,9 @@ def compare(spec, result, tracer, start, drawn, expected_sample, expected_left):
 
     ref = np.asarray(result.final.layout.extracellular_amount_reference)[species, nodes]
     amount = history("extracellular_amount_increment") + ref
-    collected = history("wash_collected_fmol")
-    supplied = history("wash_supplied_fmol")
+    collected = history("routing_removed_fmol")
+    supplied = history("routing_supplied_fmol")
+    np.testing.assert_allclose(np.asarray(result.history.routing_sink_volume_pL)[-1], [sum(drawn)])
     tolerance = 16 * np.finfo(float).eps * sum(start)
     # Bookings are made on the step leaving the event time.
     np.testing.assert_array_equal(collected[:2], 0)
@@ -79,7 +87,8 @@ if __name__ == "__main__":
     )
     results = {}
     for name, start, draw, sample, left in cases:
-        spec, result = uneven_draw.run(name)
+        spec = parse_spec(router_side(uneven_draw.world(name)))
+        result = run(spec)
         results[name] = compare(
             spec, result, uneven_draw.S, np.array(start), np.array(draw), sample, left
         )

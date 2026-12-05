@@ -11,6 +11,11 @@
     "cell-physiology": "Cell physiology"
   },
   "law_categories": {
+    "cells.assembly_mechanics.area_elasticity@1": "molecular-assembly",
+    "cells.assembly_mechanics.permeating_lumen@1": "membrane-transport",
+    "cells.assembly_mechanics.pore_episode@1": "molecular-assembly",
+    "cells.cycle.ion_rotary_step@1": "pumps-and-cotransport",
+    "cells.cycle.nak_atp_mass_action_nonnegative@1": "pumps-and-cotransport",
     "cells.cycle.adenylate_kinase@1": "reactions-and-binding",
     "cells.assembly_geometry.bilayer_geometry@1": "molecular-assembly",
     "cells.rate_factor.gard_catalysis_pair_consistent@2": "molecular-assembly",
@@ -31,6 +36,262 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "routed-compartment-wash": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.liquid_routing@1",
+        "cells.operator.site_occupancy@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Equal-volume routing and material books": "src/cells/operators/liquid_routing.py#L1745",
+        "Re-declaration of the original fixtures": "validation/liquid_routing/takeover.py#L197"
+      },
+      "record_inputs": {
+        "Tracer concentrations and exchange fractions": "lean/checks/data/vloemans2024_dilution.json",
+        "Starting well and site populations": "validation/tissue/wash_schedule_fixtures.py"
+      },
+      "driver": "lean/checks/compartment_wash.py",
+      "record": "lean/PROGRESS.md#routed-wash-replays"
+    },
+    "routed-wall-retention": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.liquid_routing@1",
+        "cells.operator.site_occupancy@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Equal-volume routing and material books": "src/cells/operators/liquid_routing.py#L1745",
+        "Re-declaration of the original fixtures": "validation/liquid_routing/takeover.py#L197",
+        "Site populations and binding rates": "src/cells/operators/site_occupancy.py"
+      },
+      "record_inputs": {
+        "Starting well and site populations": "validation/tissue/wash_schedule_fixtures.py"
+      },
+      "driver": "lean/checks/wall_wash.py",
+      "record": "lean/PROGRESS.md#routed-wash-replays"
+    },
+    "routed-regional-draw": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.liquid_routing@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Equal-volume routing and material books": "src/cells/operators/liquid_routing.py#L1745",
+        "Re-declaration of the original fixtures": "validation/liquid_routing/takeover.py#L197"
+      },
+      "record_inputs": {
+        "Three regional draw fixtures": "validation/sampling/uneven_draw.py#L91"
+      },
+      "driver": "lean/checks/regional_sampling.py",
+      "record": "lean/PROGRESS.md#routed-wash-replays"
+    },
+    "routed-label-wash": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.liquid_routing@1",
+        "cells.operator.neutral_arrival_labels@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Equal-volume routing and material books": "src/cells/operators/liquid_routing.py#L1745",
+        "Re-declaration of the original fixtures": "validation/liquid_routing/takeover.py#L197",
+        "Neutral label owner": "src/cells/operators/species_labels.py"
+      },
+      "record_inputs": {
+        "Well fluorescence": "lean/checks/data/stubbington2018_wash.json",
+        "Split-and-dilute measurements": "lean/checks/data/vloemans2024_dilution.json"
+      },
+      "driver": "lean/checks/label_wash.py",
+      "record": "lean/PROGRESS.md#routed-wash-replays"
+    },
+    "routed-paired-endpoints": {
+      "kind": "engine",
+      "models": [
+        "cells.model.assembly_lineages@2",
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.assembly_geometry.bilayer_geometry@1",
+        "cells.free_energy.osmotic_lumen@1",
+        "cells.route.inward_rectifier_linear_driving_force@1"
+      ],
+      "operators": [
+        "cells.operator.liquid_routing@1",
+        "cells.operator.site_occupancy@1",
+        "cells.operator.pool_withdrawal@1",
+        "cells.operator.scheduled_species_exchange@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Equal-volume routing and material books": "src/cells/operators/liquid_routing.py#L1745",
+        "Re-declaration of the original fixtures": "validation/liquid_routing/takeover.py#L197",
+        "Site populations": "src/cells/operators/site_occupancy.py",
+        "Bilayer area": "src/cells/models/assembly_lineages_v2/geometry.py",
+        "Vesicle lumen and rupture": "src/cells/models/assembly_lineages_v2/lumen.py",
+        "Event decision": "src/cells/models/assembly_lineages_v2/kernel.py",
+        "Pool withdrawal": "src/cells/models/assembly_lineages_v2/withdrawal.py",
+        "Saturable uptake": "src/cells/operators/species_exchange.py#L336",
+        "Potassium reversal": "src/cells/laws/routes/inward_rectifier_linear_driving_force.py#L69"
+      },
+      "record_inputs": {
+        "Paired measurements": "lean/checks/data/paired_wet_lab_measurements.json",
+        "Potassium changes in Müller cells": "lean/checks/data/paired_calibration_measurements.json",
+        "Kir4.1 temperature and concentrations": "lean/checks/data/tada1998_kir41.json",
+        "POPC molecular areas": "lean/checks/data/leaflet_packing.json",
+        "First independent deflation study": "lean/checks/data/fujiwara2014_vesicle.json",
+        "Survival during a tension hold": "lean/checks/data/vesicle_rupture_holds.json",
+        "First bead-count groups": "lean/checks/data/fornell2017_partition.json",
+        "Remaining bead counts and volume observations": "lean/checks/data/pool_withdrawal_measurements.json",
+        "Bilayer area harness": "lean/checks/leaflet_packing.py",
+        "Vesicle world": "lean/checks/vesicle.py",
+        "Retained-osmole comparison": "lean/checks/vesicle_events.py",
+        "Whole draw and site stocks": "lean/checks/wall_wash.py",
+        "Pool event and count reconstruction": "lean/checks/pool_withdrawal.py"
+      },
+      "driver": "lean/checks/paired_response_endpoints.py",
+      "record": "lean/PROGRESS.md#routed-wash-replays"
+    },
+    "loaded-rotor-residual": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "One-way rates and stage solver": "src/cells/laws/mechanics/overdamped_rotor.py#L165",
+        "Ion step and direction": "src/cells/laws/cycles/ion_rotary_step.py#L1",
+        "Conversion from declared torque and drag to the root equation": "src/cells/kinds/transporter.py#L2668"
+      },
+      "driver": "lean/checks/loaded_rotor.py",
+      "record": "lean/PROGRESS.md#loaded-rotor-rate"
+    },
+    "loaded-rotor-world": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.ion_rotary_step@1"
+      ],
+      "operators": [
+        "cells.operator.cell_owned_compartments@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Turned rotor at a finite compartment and restart": "tests/unit/test_rotary_load_runs.py#L96",
+        "Independent 50-digit reference and load cases": "tests/unit/test_cycle_kind.py#L3508",
+        "Loaded cycle readout": "src/cells/kinds/transporter.py#L2673"
+      },
+      "driver": "tests/unit/test_rotary_load_runs.py",
+      "record": "lean/PROGRESS.md#loaded-rotor-rate"
+    },
+    "empty-pump-boundary": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.nak_atp_mass_action_nonnegative@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Closed-domain directional rates and signed net rate": "src/cells/laws/pumps/nak_atp_mass_action_nonnegative.py#L186",
+        "Decimal boundary oracle and interior comparison": "tests/unit/test_kinetic_pump.py#L250",
+        "Empty extracellular potassium, restart and heat/work check": "tests/unit/test_initially_empty_rows.py#L140"
+      },
+      "driver": "tests/unit/test_initially_empty_rows.py",
+      "record": "lean/PROGRESS.md#fr59-empty-pump"
+    },
+    "vesicle-swell-and-stretch": {
+      "kind": "engine",
+      "models": [
+        "cells.model.assembly_lineages@2"
+      ],
+      "laws": [
+        "cells.assembly_mechanics.area_elasticity@1",
+        "cells.assembly_mechanics.permeating_lumen@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "One-sided area elasticity": "src/cells/models/assembly_lineages_v2/area_elasticity.py#L92",
+        "Osmotic and Laplace pressures, flow and heat": "src/cells/models/assembly_lineages_v2/permeating_lumen.py#L139",
+        "Independent solution and engine swelling world": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py#L194"
+      },
+      "driver": "tests/unit/test_assembly_lineages_v2_permeating_lumen.py",
+      "record": "lean/PROGRESS.md#fr39-vesicle-mechanics"
+    },
+    "vesicle-pore-cargo-books": {
+      "kind": "engine",
+      "models": [
+        "cells.model.assembly_lineages@2"
+      ],
+      "laws": [
+        "cells.assembly_mechanics.area_elasticity@1",
+        "cells.assembly_mechanics.permeating_lumen@1",
+        "cells.assembly_mechanics.pore_episode@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Pore conductance and cargo flux": "src/cells/models/assembly_lineages_v2/pore_episode.py#L159",
+        "Convective and diffusive cargo rates": "src/cells/models/assembly_lineages_v2/rate_equations.py#L1102",
+        "Compiled episode and independent trajectory": "tests/unit/test_assembly_lineages_v2_pore_episode.py#L228"
+      },
+      "driver": "tests/unit/test_assembly_lineages_v2_pore_episode.py",
+      "record": "lean/PROGRESS.md#fr39-vesicle-mechanics"
+    },
+    "fixed-count-potential-work": {
+      "kind": "engine",
+      "models": [
+        "cells.model.assembly_lineages@2"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.potential_change@1"
+      ],
+      "engine_revision": "2578756de181936b9d66f886feb79509523bef39",
+      "record_revision": "9c54a0b133de337a2f71c2422050b770b8e46dbb",
+      "sources": {
+        "Work at held counts": "src/cells/models/assembly_lineages_v2/potential_change.py#L191",
+        "Trajectory, control and planted defects": "tests/unit/test_assembly_lineages_v2_ledger.py#L286"
+      },
+      "driver": "tests/unit/test_assembly_lineages_v2_ledger.py",
+      "record": "lean/PROGRESS.md#fr60-potential-work"
+    },
     "fr51-channel-block-material": {
       "kind": "engine",
       "models": [
@@ -4762,6 +5023,287 @@
   },
   "claims": [
     {
+      "id": "loaded-rotor-rate",
+      "category": "pumps-and-cotransport",
+      "title": "A loaded rotor has one steady rate and its residual bounds rate error",
+      "statement": "The overdamped ion step solves j = j⁺(j) − j⁻(j). Its root lies between zero and the drag-free rate. For any trial rate, the magnitude of the exact equation residual bounds the distance to that root, in cycles per second per rotor.",
+      "assumptions": [
+        "The unloaded forward prefactor and drag coefficient are nonnegative. The load share lies in [0, 1]. Torque, voltage, temperature and concentrations are fixed during the rate evaluation.",
+        "Forward and reverse rates are exponential in the load w₀ + r j. The bound uses the exact residual. Comparing a rounded solver residual also requires the engine’s evaluation-error allowance."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.LoadedRotor.reverse_rate": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.netRate_antitone": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.residual_growth": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.rate_error_le_residual": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.exists_rate_in_bracket": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.existsUnique_rate": "lean/CellsProofs/Transport/LoadedRotor.lean"
+        },
+        "about": [
+          "cells.cycle.ion_rotary_step@1"
+        ],
+        "sources": {
+          "Mathlib intermediate value theorem, specialized to the two ends of the rate bracket": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/IntermediateValue.lean#L472",
+          "Mathlib exponential order, imported for the opposing rate slopes": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L308"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "loaded-rotor-residual",
+          "loaded-rotor-world"
+        ],
+        "result": "Seven CPU float64 stage cases satisfied the residual bound against an 80-digit reference bracket. The largest absolute rate error was below 4.98 × 10⁻¹⁷ cycles/s. The compiled turned-rotor world passed its ledgers and restart check. The D459 v2 verdict and the D460 repair are recorded separately."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Rates or angular speed under measured torque, drag and ion driving force in a specified preparation.",
+        "unit": "cycles/s per rotor, rad/s and pN·nm",
+        "finding": "Bovine and ovine ATP synthase structures support an eight-subunit ring. The ovine model has shared template ancestry. These structures supply no operating torque or rate under load. [Rotor evidence and provenance](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/lean/WET_LAB_EVIDENCE.md#pair-mammalian-rotor-coupling)",
+        "evidence": []
+      }
+    },
+    {
+      "id": "empty-pool-pump-rates",
+      "category": "pumps-and-cotransport",
+      "title": "The Na/K pump has defined directional rates at zero ion concentration",
+      "statement": "The closed-domain sodium–potassium pump has a strictly positive saturation denominator. Each directional rate is nonnegative and vanishes if a substrate that it consumes is absent. At zero external potassium the reverse direction can supply potassium, and its rate is continuous there. On the positive interior their difference equals the original mass-action expression.",
+      "assumptions": [
+        "The four ion concentrations are nonnegative and both ion saturation constants are strictly positive. The capacity and availability factor is nonnegative. Maintained fuel and finite voltage give a positive thermodynamic factor.",
+        "Strict reverse flow into an empty external potassium pool requires positive external sodium, internal potassium, and an enabled pump. The rate proof concerns exact arithmetic and leaves step size and heat booking to their own checks."
+      ],
+      "uses": [
+        "electrogenic-pump-charge"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.ElectrogenicPumps.denominator_pos": "lean/CellsProofs/Transport/ElectrogenicPumps.lean",
+          "CellsProofs.Transport.ElectrogenicPumps.directional_rates_nonneg": "lean/CellsProofs/Transport/ElectrogenicPumps.lean",
+          "CellsProofs.Transport.ElectrogenicPumps.empty_substrate": "lean/CellsProofs/Transport/ElectrogenicPumps.lean",
+          "CellsProofs.Transport.ElectrogenicPumps.continuous_external_k": "lean/CellsProofs/Transport/ElectrogenicPumps.lean",
+          "CellsProofs.Transport.ElectrogenicPumps.reverse_at_empty_external_k": "lean/CellsProofs/Transport/ElectrogenicPumps.lean",
+          "CellsProofs.Transport.ElectrogenicPumps.interior_net": "lean/CellsProofs/Transport/ElectrogenicPumps.lean"
+        },
+        "about": [
+          "cells.cycle.nak_atp_mass_action_nonnegative@1"
+        ],
+        "sources": {
+          "Mathlib nonnegativity of a quotient, specialized on the physical domain": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L831",
+          "Mathlib continuity of division, specialized using the strictly positive denominator": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Algebra/GroupWithZero.lean#L192"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "empty-pump-boundary"
+        ],
+        "result": "Nine engine cases passed, including one-sided decimal rate controls, the positive-interior comparison, and an initially empty external potassium pool that filled in the compiled world. The host and device checks and restarts agreed. At a zero ion row the engine reports the affinity as undefined."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Directional ion flux at known maintained fuel and voltage with an initially empty, finite ion pool.",
+        "unit": "fmol/s and fmol",
+        "finding": "Reverse pump current and ATP isotope labelling have experimental support. Those assays leave the initially empty finite pool and its heat/work split open. [Reversed-pump evidence](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/lean/claims/electrogenic-pump-charge.md#biological-evidence)",
+        "evidence": []
+      }
+    },
+    {
+      "id": "vesicle-stretch-energy",
+      "category": "molecular-assembly",
+      "title": "Vesicle tension and stretch energy vanish on the slack side",
+      "statement": "For area strain α the tension is K max(0, α), and twice the thermal energy times the dimensionless stretch energy is the reference area times the positive strain times that tension. Stretch energy is nonnegative and is zero for α ≤ 0.",
+      "assumptions": [
+        "The reference area and thermal energy are positive and the area modulus K is nonnegative. Strain uses the projected membrane area divided by the reference area, minus one."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.VesicleMechanics.tension_energy": "lean/CellsProofs/Chemistry/VesicleMechanics.lean",
+          "CellsProofs.Chemistry.VesicleMechanics.floppy": "lean/CellsProofs/Chemistry/VesicleMechanics.lean",
+          "CellsProofs.Chemistry.VesicleMechanics.stretch_nonneg": "lean/CellsProofs/Chemistry/VesicleMechanics.lean"
+        },
+        "about": [
+          "cells.assembly_mechanics.area_elasticity@1"
+        ],
+        "sources": {
+          "Mathlib nonnegativity of a real square, specialized to the energy": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "vesicle-swell-and-stretch",
+          "vesicle-pore-cargo-books"
+        ],
+        "result": "The compiled swelling world reached its tension endpoint and its released volume agreed with the independent trajectory. The separate open-pore trajectory checked the area term with the pore open."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Tension and projected area measured together, with an independently estimated relaxed area and modulus for the same membrane.",
+        "unit": "N/m, m² and kBT",
+        "finding": "Swelling measurements already constrain positive strain beyond the optically resting radius. A preparation-specific modulus is a separate input. [Vesicle swelling measurements](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/lean/WET_LAB_EVIDENCE.md#pair-vesicle-resting-radius-cap)",
+        "evidence": []
+      }
+    },
+    {
+      "id": "vesicle-water-dissipation",
+      "category": "membrane-transport",
+      "title": "Vesicle water flow dissipates the net osmotic and Laplace pressure drive",
+      "statement": "Water enters the lumen in proportion to the inside-minus-outside osmotic pressure less the Laplace pressure. Multiplying that inward flow by its driving pressure gives nonnegative dissipation.",
+      "assumptions": [
+        "The projected area and hydraulic permeability are nonnegative and kBT is positive. Bath pressure is the reference. The result applies between discrete events."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.VesicleMechanics.water_dissipation": "lean/CellsProofs/Chemistry/VesicleMechanics.lean"
+        },
+        "about": [
+          "cells.assembly_mechanics.permeating_lumen@1"
+        ],
+        "sources": {
+          "Mathlib nonnegativity of a real square, specialized to the energy": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685",
+          "Cells hydraulic law specialized to the bath and lumen potentials": "lean/CellsProofs/Transport/OsmoticWater.lean#L69"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "vesicle-swell-and-stretch",
+          "vesicle-pore-cargo-books"
+        ],
+        "result": "The closed swelling and open-pore worlds passed their independent trajectory comparisons, including the water volume books."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Water flow, osmotic pressure difference and membrane tension measured simultaneously in a vesicle.",
+        "unit": "m³/s, Pa and kBT/s",
+        "finding": "Two intact-vesicle preparations support the direction of osmotic deflation. They leave the dissipated power for an individual trajectory unresolved. [Two-lab comparison](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/lean/WET_LAB_EVIDENCE.md#pair-vesicle-deflation-direction)",
+        "evidence": []
+      }
+    },
+    {
+      "id": "vesicle-pore-cargo-balance",
+      "category": "molecular-assembly",
+      "title": "An open pore carries solute with the liquid and down its concentration gradient",
+      "statement": "Net volume gain is transmembrane water inflow minus pore outflow. Lumen cargo lost by well-mixed convection and signed diffusion appears in the corresponding outward books. Pure convective loss cancels from the concentration slope because it removes liquid and solute together.",
+      "assumptions": [
+        "The vesicle is open with positive volume, radius and membrane thickness. Diffusivity is nonnegative. The lumen is well mixed and has no other production or consumption of the tracked solute over the interval.",
+        "Convective pore flow is outward and carries the lumen concentration. Diffusive cargo flux is positive outward when the lumen is more concentrated. Closure and rupture have separate event bookings."
+      ],
+      "uses": [
+        "vesicle-water-dissipation"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.VesicleMechanics.diffusion_down_gradient": "lean/CellsProofs/Chemistry/VesicleMechanics.lean",
+          "CellsProofs.Chemistry.VesicleMechanics.inventory_rates": "lean/CellsProofs/Chemistry/VesicleMechanics.lean",
+          "CellsProofs.Chemistry.VesicleMechanics.cargo_concentration_rate": "lean/CellsProofs/Chemistry/VesicleMechanics.lean"
+        },
+        "about": [
+          "cells.assembly_mechanics.pore_episode@1"
+        ],
+        "sources": {
+          "Mathlib positivity of π, imported for the pore conductance": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L151",
+          "Mathlib square sign, specialized to the concentration difference": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "vesicle-pore-cargo-books"
+        ],
+        "result": "The compiled episode passed its independent solve for peak pore radius and resealing, and its separate convective and diffusive cargo totals for both lumen species."
+      },
+      "biology": {
+        "status": "not_assessable",
+        "observable": "Synchronized pore opening or radius, vesicle volume and calibrated total dissolved cargo during the same osmotic episode.",
+        "unit": "s, m, m³ and molecules",
+        "finding": "Two independently obtained observations show dissolved dye leaving during a visible pore event. The reported readouts support timing. The matched quantitative osmotic trajectory remains open.",
+        "evidence": [
+          {
+            "dataset_id": "chabanon2017_osmotic_episode@1",
+            "manifest": "lean/checks/data/vesicle_pore_cargo.json",
+            "citation": "Chabanon et al. (2017), Fig. 4C–D and Movie S7",
+            "doi": "10.1016/j.bpj.2017.03.018",
+            "locator": "Fig. 4C–D and Movie S7 show the pore and dye plume. The normalized lumen signal in Fig. 4B is from Movie S5.",
+            "context": "A single giant vesicle under hypotonic stress contained a fluorescent glucose analogue.",
+            "role": "descriptive",
+            "uncertainty": "At 12 frames/s, successive frames are about 83 ms apart. Absolute dissolved cargo and uncertainty on its loss are unavailable.",
+            "assessment": "The vesicle appears closed at 5.50 s, open with a dye plume at 5.58 s, and closed at 5.67 s. The co-imaging supports the timing of solute escape.",
+            "report": "lean/PROGRESS.md#fr39-vesicle-mechanics"
+          },
+          {
+            "dataset_id": "kirchhofer2021_vesosome_episode@1",
+            "manifest": "lean/checks/data/vesicle_pore_cargo.json",
+            "citation": "Kirchhofer (2021), doctoral thesis, Fig. 5.5",
+            "doi": "10.25932/publishup-52842",
+            "locator": "Fig. 5.5a plots lumen calcein intensity and 5.5b shows the corresponding membrane images, printed page 87.",
+            "context": "An independent nested-vesicle preparation had an unstable outer membrane under osmotically balanced conditions.",
+            "role": "descriptive",
+            "uncertainty": "One roughly 95 s trace. The source gives no per-point error or calibration to a total amount.",
+            "assessment": "At 24.7 s a pore becomes visible. Fluorescence was already falling, fell faster during the opening and continued to fall after resealing.",
+            "report": "lean/PROGRESS.md#fr39-vesicle-mechanics"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "vesicle-pore-dissolved-cargo",
+            "assumption": "The open-pore cargo balance predicts the amount of dissolved cargo lost during a single osmotic episode.",
+            "datasets": [
+              "chabanon2017_osmotic_episode@1",
+              "kirchhofer2021_vesosome_episode@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Different groups collected the two records, using a hypotonic single vesicle and an osmotically balanced nested vesicle.",
+            "comparison": "Both observations link a visible pore to dye escape. Neither supplies calibrated inventory, volume and pore geometry together. The nested-vesicle signal also declines while the pore is closed.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The compiled synthetic episode closes its cargo books against an independent solve. The two experiments do not supply a same-episode input and output series for scoring the amount."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-count-potential-work",
+      "category": "molecular-assembly",
+      "title": "A scheduled potential change books the energy jump at fixed counts",
+      "statement": "An external potential change at fixed molecule counts contributes work equal to the sum, over places, of count times change in external potential. Count-dependent terms in the free energy cancel.",
+      "assumptions": [
+        "Places are finite, counts are unchanged during the instantaneous switch and potentials use kBT per molecule. The scheduled contribution is additive at each place. Binding events before or after the switch have their own bookings."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.AssemblyMixing.potential_change_work": "lean/CellsProofs/Chemistry/AssemblyMixing.lean"
+        },
+        "about": [
+          "cells.operator.potential_change@1"
+        ],
+        "sources": {
+          "Mathlib finite-sum subtraction, imported via the additive version of prod_div_distrib": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L594"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "fixed-count-potential-work"
+        ],
+        "result": "Three controls passed, covering work reconstructed at the held counts, opposite work on reversal in a frozen world, and detection of incorrect bookings. The shared fixture ran 2,568 lanes."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Externally imposed energy shifts and populations at the instant of a switch, with independent work measurements.",
+        "unit": "kBT",
+        "evidence": []
+      }
+    },
+    {
       "id": "fr65-turnover-volume",
       "category": "cell-physiology",
       "title": "Solute amount and water volume determine concentration during swelling",
@@ -4997,7 +5539,8 @@
         "status": "proved",
         "about": [
           "cells.operator.scheduled_compartment_wash@1",
-          "cells.operator.neutral_arrival_labels@1"
+          "cells.operator.neutral_arrival_labels@1",
+          "cells.operator.liquid_routing@1"
         ],
         "theorems": {
           "CellsProofs.Tissue.CompartmentWash.label_total": "lean/CellsProofs/Tissue/CompartmentWash.lean",
@@ -5017,9 +5560,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-label-wash",
           "fr44-label-wash-replay"
         ],
-        "result": "One compiled CPU float64 run on 3552e6cd applied twelve exchanges across four isolated wells. Each started with 1 fmol of tagged carrier. The largest absolute per-label balance residual was 4.44 × 10⁻¹⁶ fmol. The nine exchange controls and the compiled labelled/unlabelled twin regression also passed, including exact clearance of every non-base share on a whole wash with positive supply."
+        "result": "One compiled CPU float64 run on 3552e6cd applied twelve exchanges across four isolated wells. Each started with 1 fmol of tagged carrier. The largest absolute per-label balance residual was 4.44 × 10⁻¹⁶ fmol. The nine exchange controls and the compiled labelled/unlabelled twin regression also passed, including exact clearance of every non-base share on a whole wash with positive supply. The current router also closed each label balance over twelve exchanges in four wells."
       },
       "biology": {
         "status": "open",
@@ -6573,7 +7117,7 @@
           "fr38-producer-checkpoint",
           "fr38-producer-public-admission"
         ],
-        "result": "All 14 development-fixture checks passed on public Cells at fd2bb88c. The separate registered FR-38 comparison failed R1 and found R2 inconclusive (D313). The non-blind follow-up traced route 1 to gross cohort loss in the engine and net loss in the reference (D316). At the checkpoint, 1.0534 × 10⁻²⁶ fmol of founder RNA was inside the new cell after 1.1173 × 10⁻²⁶ fmol had returned. The combined durable RNA inventory closed within 6.01 × 10⁻²³ fmol. Exchanging two outside labels kept total RNA identical and misplaced 8.114 × 10⁻⁹ fmol. The reader detected it. The three standard retention outputs had finite bounds. Sparse-grid behavior is recorded separately."
+        "result": "All 14 development-fixture checks passed on public Cells at fd2bb88c. In registered FR-38 v1, R1 failed and R2 was inconclusive (D313). The follow-up traced the R1 discrepancy to gross cohort loss in the engine and net loss in the reference (D316). Versions 2 and 3 passed their respective registered criteria. The independent v3 checker confirmed that all nine runs passed and all 15 planted faults were caught. [Version 2 decision](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#L12777) · [Version 3 decision](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/DECISIONS.md#L1968) At the checkpoint, 1.0534 × 10⁻²⁶ fmol of founder RNA was inside the new cell after 1.1173 × 10⁻²⁶ fmol had returned. The combined durable RNA inventory closed within 6.01 × 10⁻²³ fmol. Exchanging two outside labels kept total RNA identical and misplaced 8.114 × 10⁻⁹ fmol. The reader detected it. The three standard retention outputs had finite bounds. Sparse-grid behavior is recorded separately."
       },
       "biology": {
         "status": "open",
@@ -6745,7 +7289,8 @@
         "status": "proved",
         "about": [
           "cells.operator.scheduled_compartment_wash@1",
-          "cells.operator.site_occupancy@1"
+          "cells.operator.site_occupancy@1",
+          "cells.operator.liquid_routing@1"
         ],
         "theorems": {
           "CellsProofs.Tissue.WallWash.event_retention": "lean/CellsProofs/Tissue/WallWash.lean",
@@ -6761,11 +7306,13 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-wall-retention",
+          "routed-paired-endpoints",
           "wall-wash-retention",
           "wall-wash-stand-in",
           "paired-response-endpoints"
         ],
-        "result": "Main’s stand-in and both FR-28 wall owners collected 30 fmol from 60 free. The wall held 10 fmol at the event and 9.97015402 fmol 10 ms later. Both candidate owners yielded identical traces. A matched buffer gave zero wall rate."
+        "result": "Main’s stand-in and both FR-28 wall owners collected 30 fmol from 60 free. The wall held 10 fmol at the event and 9.97015402 fmol 10 ms later. Both candidate owners yielded identical traces. A matched buffer gave zero wall rate. The current router reproduced the half exchange and retained the 10 fmol bound on the wall at the event."
       },
       "biology": {
         "status": "open",
@@ -6906,7 +7453,8 @@
       "formal": {
         "status": "proved",
         "about": [
-          "cells.operator.scheduled_compartment_wash@1"
+          "cells.operator.scheduled_compartment_wash@1",
+          "cells.operator.liquid_routing@1"
         ],
         "theorems": {
           "CellsProofs.Tissue.RegionalSampling.inventory": "lean/CellsProofs/Tissue/RegionalSampling.lean",
@@ -6923,9 +7471,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-regional-draw",
           "two-region-sampling"
         ],
-        "result": "The three compiled 100 pL draws collected 8, 5 and 6.5 fmol above background. The corresponding regional remainders were (0, 2), (2.5, 2.5) and (2, 1.5) fmol within rounding. The compiled local inventories closed at all three recorded times in every case."
+        "result": "The three compiled 100 pL draws collected 8, 5 and 6.5 fmol above background. The corresponding regional remainders were (0, 2), (2.5, 2.5) and (2, 1.5) fmol within rounding. The compiled local inventories closed at all three recorded times in every case. The current router reproduced all three regional sample amounts."
       },
       "biology": {
         "status": "open",
@@ -7279,6 +7828,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-paired-endpoints",
           "pool-withdrawal",
           "paired-response-endpoints"
         ],
@@ -9256,6 +9806,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-paired-endpoints",
           "bilayer-footprint",
           "bilayer-warm-footprint",
           "paired-response-endpoints"
@@ -9403,6 +9954,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-paired-endpoints",
           "ol5-replay-vesicle",
           "osmotic-vesicle-volume",
           "intact-vesicle-deflation",
@@ -9611,6 +10163,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-paired-endpoints",
           "ol5-replay-vesicle",
           "vesicle-lysis-repair",
           "vesicle-lysis-hold-recheck",
@@ -10304,6 +10857,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-paired-endpoints",
           "saturable-species-exchange",
           "paired-response-endpoints"
         ],
@@ -13152,6 +13706,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-paired-endpoints",
           "rectifier-reference-domain",
           "inward-rectifier-nov20",
           "inward-rectifier",
@@ -14214,7 +14769,8 @@
       "formal": {
         "status": "proved",
         "about": [
-          "cells.operator.scheduled_compartment_wash@1"
+          "cells.operator.scheduled_compartment_wash@1",
+          "cells.operator.liquid_routing@1"
         ],
         "theorems": {
           "CellsProofs.Tissue.CompartmentWash.same_concentration_ion": "lean/CellsProofs/Tissue/CompartmentWash.lean"
@@ -14226,10 +14782,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-compartment-wash",
           "wash-ion-counters-d272",
           "wash-main-nov21"
         ],
-        "result": "On the repaired compiled host, three half washes and three 3/7 washes kept Na, K and Cl inventories fixed. Collected and supplied counters agreed exactly at every saved row and both runs completed. At 68ab12e7 the 3/7 schedule left a chloride residual of −2.98 × 10⁻⁸ fmol and the outside-material ledger refused it."
+        "result": "On the repaired compiled host, three half washes and three 3/7 washes kept Na, K and Cl inventories fixed. Collected and supplied counters agreed exactly at every saved row and both runs completed. At 68ab12e7 the 3/7 schedule left a chloride residual of −2.98 × 10⁻⁸ fmol and the outside-material ledger refused it. On the current router removal and supply agreed at each saved row for the 1/2 and 3/7 schedules."
       },
       "biology": {
         "status": "open",
@@ -14251,7 +14808,8 @@
       "formal": {
         "status": "proved",
         "about": [
-          "cells.operator.scheduled_compartment_wash@1"
+          "cells.operator.scheduled_compartment_wash@1",
+          "cells.operator.liquid_routing@1"
         ],
         "theorems": {
           "CellsProofs.Tissue.CompartmentWash.inventory": "lean/CellsProofs/Tissue/CompartmentWash.lean",
@@ -14271,11 +14829,13 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "routed-compartment-wash",
           "wash-ion-counters-d272",
           "wash-main-nov21",
-          "compartment-wash-nov21", "wash-export-admission-main"
+          "compartment-wash-nov21",
+          "wash-export-admission-main"
         ],
-        "result": "Four compiled tracer schedules retained ions and site fields. The maximum tracer material discrepancy was 7.11 × 10⁻¹⁵ fmol. Whole-wash runs reached 2⁻⁵⁰ of the initial amount and reproduced the documented refusal at 2⁻⁶⁰. The repaired counter check completed at fractions 1/2 and 3/7 with exact agreement for each unchanged ion. On b06158e8 and again after FR-49 landed at cd3b7b09, all 35 wash tests passed, including named same-node gene-route refusals and a separate-node admission."
+        "result": "Four compiled tracer schedules retained ions and site fields. The maximum tracer material discrepancy was 7.11 × 10⁻¹⁵ fmol. Whole-wash runs reached 2⁻⁵⁰ of the initial amount and reproduced the documented refusal at 2⁻⁶⁰. The repaired counter check completed at fractions 1/2 and 3/7 with exact agreement for each unchanged ion. On b06158e8 and again after FR-49 landed at cd3b7b09, all 35 wash tests passed, including named same-node gene-route refusals and a separate-node admission. The current router reproduced the four tracer schedules and the precision controls under equal-volume draw and refill."
       },
       "biology": {
         "status": "open",

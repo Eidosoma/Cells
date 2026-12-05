@@ -1,5 +1,31 @@
 # Cells proof comparisons
 
+## 2 December 2026 · Routing, loaded transport and vesicle mechanics
+
+The CPU float64 replays used a clean snapshot of `2578756de`. Its engine and validation trees are those of main at `cb1a5c4d4`. The four groups of engine regression tests passed 22 cases in total. Lean 4.19 checked 20 new theorem declarations. Their axiom reports list `propext`, `Classical.choice` and `Quot.sound`.
+
+<a id="routed-wash-replays"></a>
+
+**Liquid routing.** The existing wash fixtures now enter the engine as paired draw and refill portions via the engine's takeover map. Four schedules agreed with independent tracer balances within 7.11 × 10⁻¹⁵ fmol. The 1/2 and 3/7 controls kept ion removal and supply identical at every saved row. Whole exchange retained the 2⁻⁵⁰ target and the host refused the unresolved 2⁻⁶⁰ target. In the wall fixture the half exchange drew 30 fmol of free ligand and left the bound wall stock at 10 fmol until binding resumed. The three regional samples collected 8, 5 and 6.5 fmol above background. Twelve node exchanges in four wells closed the label balances within 4.45 × 10⁻¹⁶ fmol. The paired physiology driver also ran through the new wall event. These comparisons exercise discrete draw and refill at equal volumes. [Takeover map](../validation/liquid_routing/takeover.py#L197) · [Inventory](checks/compartment_wash.py) · [Wall](checks/wall_wash.py) · [Regional draw](checks/regional_sampling.py) · [Labels](checks/label_wash.py) · [Paired endpoints](checks/paired_response_endpoints.py)
+
+<a id="loaded-rotor-rate"></a>
+
+**Loaded rotor (FR-61/62).** The exact-real rate exists between zero and the drag-free rate, is unique, and its absolute error is bounded by the absolute exact residual, both in cycles/s per rotor. Seven compiled stage cases covered forward and reverse rotation, stall and near-stall, zero drag, and load shares 0 and 1. Against an 80-digit calculation the largest observed rate error was 4.98 × 10⁻¹⁷ cycles/s (rounded up). Omitting drag missed both directional controls. Eight engine test cases also passed, including the turned-rotor composite and its restart. The registered v2 verdict remains FAIL under D459. D460 repaired the step-doubled energy check on its failing input. [Stage replay](checks/loaded_rotor.py) · [Compiled world](../tests/unit/test_rotary_load_runs.py#L96) · [Registered verdict and subsequent repair](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/DECISIONS.md#L2382)
+
+<a id="fr59-empty-pump"></a>
+
+**Empty-pool sodium–potassium pump (FR-59).** Nine engine cases passed, including the decimal directional-rate comparisons, positive-interior equivalence and a compiled world in which reverse cycling filled an initially empty external potassium pool. Device and host checks agreed across restart cuts. The Lean results establish the rate law on nonnegative ion pools with positive saturation constants. Heat and fuel work have separate numerical checks in the compiled world. [Directional-rate controls](../tests/unit/test_kinetic_pump.py#L250) · [Empty-pool world and first-law checks](../tests/unit/test_initially_empty_rows.py#L140)
+
+<a id="fr39-vesicle-mechanics"></a>
+
+**Vesicle mechanics (FR-39).** Both the swelling world and the open-pore episode passed. The latter compares the compiled trajectory with an independent differential-equation solve and checks each cargo species against its convective and diffusive books. On a continuous interval with no cargo production, pure loss of well-mixed liquid cancels from the concentration derivative. Inward water flow and diffusive cargo loss still affect it. [Swelling world](../tests/unit/test_assembly_lineages_v2_permeating_lumen.py#L263) · [Pore and cargo comparison](../tests/unit/test_assembly_lineages_v2_pore_episode.py#L228)
+
+Chabanon et al. show a dye plume during a visible osmotic opening in Fig. 4C–D and Movie S7. The normalized lumen trace in Fig. 4B comes from a different movie. Kirchhofer's Fig. 5.5 pairs one vesosome's membrane images with its own calcein trace. Its fluorescence fell before opening and continued after resealing, and the preparation was osmotically balanced. Both sources locate leakage in time. A quantitative comparison still needs synchronized pore geometry, volume and calibrated dissolved-cargo amount with uncertainty in the same osmotic episode. [Chabanon et al.](https://doi.org/10.1016/j.bpj.2017.03.018) · [Kirchhofer, Fig. 5.5](https://doi.org/10.25932/publishup-52842) · [Observation manifest](checks/data/vesicle_pore_cargo.json)
+
+<a id="fr60-potential-work"></a>
+
+**Scheduled potential work (FR-60).** At unchanged counts, summing each occupied site's change in external potential gives the change in free energy in kBT. Three engine checks passed, including work reconstructed from held counts, reversal of the schedule in frozen worlds, and deliberately incorrect bookings. [Work calculation](../src/cells/models/assembly_lineages_v2/potential_change.py#L191) · [Compiled controls](../tests/unit/test_assembly_lineages_v2_ledger.py#L286)
+
 <a id="fr64-block-replays"></a>
 
 ## 27 November 2026 · FR-51 blocker replays after the FR-64 voltage-shift move

@@ -1,6 +1,6 @@
-# Current plan (as of 2026-12-04, post-D469)
+# Current plan (as of 2026-12-05, post-D471)
 
-Status: **active operational view ([D454–D469](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
+Status: **active operational view ([D454–D471](DECISIONS.md)).** Supersedes the pre-reset working order (D145, D156, D214; archived in [CURRENT_PLAN_BEFORE_2026-11-30.md](history/CURRENT_PLAN_BEFORE_2026-11-30.md) and [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
 
 - **What this file owns:** the active execution order, parallel engineering tracks, completion criteria, and paused/parked queues.
 - **Where other state lives:** current run status and landings in [PROGRESS.md](../PROGRESS.md); per-feature status in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); long-term milestones in [ROADMAP.md](ROADMAP.md); governance and gate rules in [AGENTS.md](../AGENTS.md).
@@ -37,9 +37,9 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 6. **FR-68:** thermodynamic consistency follow-up on standard potentials, declared sources/conditions, and cycle closure.
 7. **GPU policy:** judged runs and reported timings require qualified deterministic GPU settings (such as XLA's deterministic flag where qualified, D181/D430); retain existing refusals for unqualified GPU paths (including composite device row checks, D336/D380).
 
-### Spatial Replay v2 (M0, Recorder `0.2.0` & `visualizer` viewer ALL LANDED on `main`; D455–D458, D461, D465, D467, D468)
+### Spatial Replay v2 (M0, Recorder `0.2.0` & `visualizer` viewer ALL LANDED on `main`; D455–D458, D461, D465, D467, D468, D470, D471)
 
-- **Milestone 0 (`7f0d364004bc`, D458)**, **recorder `0.2.0` (`acad935e4`, D461)**, **`visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465)**, **declarations/laws/cards refresh (`abcf7dfc7`, D467)**, and **Shared state layer return + archived source links (`5344b1f55`, D468; `526/669` links re-pointed, `995/1,001` tests, `120/120` browser scenarios / `2,831` checks, warm Lane B full gate `done=0`)** are all on `main`.
+- **Milestone 0 (`7f0d364004bc`, D458)**, **recorder `0.2.0` (`acad935e4`, D461)**, **`visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465)**, **declarations/laws/cards refresh (`abcf7dfc7`, D467)**, **Shared state layer return + archived source links (`5344b1f55`, D468)**, **dynamic Engine-map `lean/claims.json` read (`676ca3c78`, D470)**, and **software-drawing frame budget + restated adapter test + `49` source link fixes (`5e9e90dee`, D471; `999/1,005` tests, `120/120` browser scenarios / `2,831` checks)** are all on `main`. Pre-reset `CURRENT_PLAN.md` is archived at [CURRENT_PLAN_BEFORE_2026-11-30.md](history/CURRENT_PLAN_BEFORE_2026-11-30.md).
 
 ## Parallel engineering and process tracks (A1–A4 — landed on `main`, D454–D458)
 

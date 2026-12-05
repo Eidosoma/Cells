@@ -16,7 +16,8 @@ from urllib.parse import quote
 LANE = Path(__file__).resolve().parents[1]
 REPOSITORY = "https://github.com/Eidosoma/Cells"
 D351 = (
-    f"{REPOSITORY}/blob/main/docs/DECISIONS.md#d351-the-wet-lab-gap-diagnosis-"
+    f"{REPOSITORY}/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/"
+    "docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-"
     "three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user"
 )
 BEGIN = "<!-- generated: claims-index -->"
@@ -330,7 +331,7 @@ def wet_lab_register(claims):
         "[Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) "
         f"flag {len(misses)} discrepancies. Of the original eight, D351 confirmed three "
         "findings and classified five as indications. It found no errors within the laws’ "
-        f"stated domains. [D351 ruling on main]({D351})"
+        f"stated domains. [D351 ruling]({D351})"
     )
     parts = [
         NOTE,

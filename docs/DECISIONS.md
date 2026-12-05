@@ -2580,5 +2580,23 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Non-`src/` Lane B gate (`/mnt/workspaces/Cells/gate-visualizer-88d989e6e-20261204/out/gate/gate.log`):**
   - **PASS (`done=0`, `23.6 min` total, merged tree `75c042a0ba4f` verified bit-for-bit identical to gated top `f3e59f762b40`):** `preflight` 0, IDs `11,980 → 11,980` (`0` additions, `0` missing), pre-lock `7/7` guards (`58 s`, cold `0`), scope-selected Tiers 1+2 **`404/404` `0 changed`** (`397` ran + `7` reused, `1,187 s`, cold `0`), privacy scan `0/0/0/0`.
 
+## D471: `visualizer` software-drawing & links (`5e9e90dee`), `lean-neon-parity-20261202` (`603978118`) merged; pre-reset `CURRENT_PLAN.md` archived
+
+2026-12-05.
+
+- **`visualizer` merge (`c697585a5`, merged at `5e9e90dee`, 32 files strictly under `visualizer/`, `0` files outside `visualizer/`):**
+  - Software-drawing frame-time budget in `look.js`/`stage.js`: drops full-size contact shade after `10–15 s` on slow software frames (`3.1 s → ~0.2 s` per playing frame in `10/11` openings), leaving GPU rendering unchanged (`16.65 ms/frame`, step 0).
+  - Restates adapter test against `out/runs` holding every run to the run view's contract; fixes `49` additional source links by hand (including 5 species citations through their build tools, `91` remaining of which `74` cite pre-reset `docs/CURRENT_PLAN.md`).
+  - Viewer checks at `c697585a5`: `npm test` `1,005` (`999` pass, `0` fail, `6` skipped); `tools/check_all.mjs` `120 / 120` scenarios (`2,831` checks).
+  - **Passed both gates (merged tree `a7966bc54401` verified bit-for-bit identical to gated top `78a80be34779`):**
+    - Lane B non-`src/` gate (`/mnt/workspaces/Cells/gate-visualizer-c697585a5-20261205/out/gate/gate.log`): **PASS (`done=0`, `5.8 min`)** — IDs `11,980 → 11,980`, `7/7` guards, scope-selected Tiers 1+2 `50/50` `0 changed` (`199 s`), cold `0`.
+    - Lane A full restack (`/mnt/workspaces/Cells/gate-viz-and-fr71-stack-20261205/out/restack/gate/gate.log`): **PASS (`done=0`, `21.6 min`)** — IDs `11,980 → 11,980`, `7/7` guards, `crossrev` **`11/11` identical** (`98 s`), Tiers 1+2 **`527/527` `0 changed`** (`984 s`), warm G1 **`113/113` equal** (`153 s`), cold `0`, privacy `0/0/0/0`.
+- **`lean-neon-parity-20261202` merge (`5918f056c`, merged at `603978118`, 38 files strictly under `lean/`, `0` files outside `lean/`):**
+  - Adds `20` new axiom-clean Lean 4.19 theorems across `VesicleMechanics.lean`, `LoadedRotor.lean`, `ElectrogenicPumps.lean`, and `AssemblyMixing.lean`, raising verified Lean claims from **`134 → 140`** (`empty-pool-pump-rates`, `fixed-count-potential-work`, `loaded-rotor-rate`, `vesicle-pore-cargo-balance`, `vesicle-stretch-energy`, `vesicle-water-dissipation`).
+  - Because `main` landed `cells.operator_representation.site_uptake_saturable_sink@1` after the 2 Dec gate, the merged tree holds direct proofs for **`61 of 69` laws** and **`36 of 36` operators**; Lean's follow-up is regenerating `lean/registry.json`, `lean/COVERAGE.md`, and `lean/README.md`.
+  - Cold gate (`/mnt/workspaces/Cells/lean-neon-parity-20261202`, `done=0`) and `lean-ready.sh 5918f056c /mnt/workspaces/Cells/lean-neon-parity-20261202 5e9e90dee` returned **`== GO`** (`0/0` privacy).
+- **Pre-reset `CURRENT_PLAN.md` archive (`docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`):**
+  - Archived `e5dcba91c:docs/CURRENT_PLAN.md` (`561` lines; verbatim apart from one D376 privacy-scan wording trim on line 369, outside all `visualizer/` anchors) under `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md` at the user's direction so `visualizer` can mechanically re-point the remaining `74` pre-reset source links (matching `DECISIONS_D001_D400.md` and `PROGRESS_2026-11-08_TO_2026-11-25.md`).
+
 
 
