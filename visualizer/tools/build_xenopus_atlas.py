@@ -72,7 +72,7 @@ SNAPSHOT = ROOT / "data" / "proteins" / "inventory.snapshot.json"
 SPECIES_FILE = ROOT / "data" / "species" / "xenopus.json"
 STAGES_FILE = ROOT / "data" / "species" / "stages" / "xenopus.json"  # the frog's life stages, kept by hand
 # The files of the project's record that the egg's own word, "planned", rests on, in the order the block cites them.
-EGG_RECORD = ["docs/DECISIONS.md", "docs/DECISIONS.md", "docs/CELL_DIVISION_PLAN.md", "docs/CELL_DIVISION_DESIGN.md", "PROGRESS.md"]
+EGG_RECORD = ["docs/history/DECISIONS_D001_D400.md", "docs/history/DECISIONS_D001_D400.md", "docs/CELL_DIVISION_PLAN.md", "docs/CELL_DIVISION_DESIGN.md", "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md"]
 SHAPES_FILE = ROOT / "data" / "species" / "shapes" / "xenopus.json"
 ATLAS_FILE = ROOT / "data" / "proteins" / "atlases" / "xenopus.json"
 OUT_DIR = ROOT / "data" / "proteins" / "xenopus"

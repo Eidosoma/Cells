@@ -115,7 +115,8 @@ test("what Cells models of it is said plainly: the minimal-cell track by the rec
   // The note that proposes it is not in the repository, so no file of it is cited. The record behind its word cites
   // tracked files of main, and nothing else in the file names a path of the repository (the entries reader holds them tracked).
   assert.ok(!/SOTA_SYN3A/.test(speciesText), "the species file cites the note that proposes it");
-  assert.deepEqual(species.modelled.record.map((item) => item.path), ["docs/DECISIONS.md", "docs/SYN3A_MINIMAL_CELL_TRACK.md"]);
+  // D173 stands in the engine's archive of decisions D1 to D400 since its docs reset of 30 November 2026 (D454).
+  assert.deepEqual(species.modelled.record.map((item) => item.path), ["docs/history/DECISIONS_D001_D400.md", "docs/SYN3A_MINIMAL_CELL_TRACK.md"]);
   assert.match(species.modelled.record[0].where, /^D173\b/);
   assert.ok(!/docs\//.test(JSON.stringify({ ...species, modelled: { ...species.modelled, record: [] } })), "the species file cites a path of the repository outside its record");
 });
