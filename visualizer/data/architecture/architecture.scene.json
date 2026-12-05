@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-04T22:53:11Z",
+  "generated_at": "2026-12-05T00:51:40Z",
   "revision": "1c75ec300",
   "revision_date": "2026-12-04",
   "dirty": false,
@@ -4065,7 +4065,7 @@
      },
      {
       "path": "docs/HUMAN_CARDIAC_LAWS_DESIGN.md",
-      "where": "Status: PROPOSED, 16 November 2026; its choices decided by D184"
+      "where": "Status: PROPOSED, 16 November 2026; its choices for the user decided by D184 the same day."
      }
     ]
    },
@@ -4385,7 +4385,7 @@
        },
        {
         "path": "docs/HUMAN_CARDIAC_LAWS_DESIGN.md",
-        "where": "Status: PROPOSED, 16 November 2026; its choices decided by D184"
+        "where": "Status: PROPOSED, 16 November 2026; its choices for the user decided by D184 the same day."
        }
       ]
      },
@@ -5163,23 +5163,23 @@
        "text": "The project's record decides that the frog's early cleavage, from one cell to four, is the first subject of its cell-division work (D141, D144, the cell-division plan). That work's design note is on main, and so far the engine has carried an egg-scale cell through prescribed division against independently written references (the Engine view's Cell division S2–S5a). The record's first prediction for the egg itself, J1, its membrane potential at the onset of second cleavage, was made with an independent reference model and misses the measured value (12 November 2026); no engine run of it exists. No model of this egg is registered, so the word here is the lower one the record allows: planned. What is drawn is a generic cell's parts at the egg's size.",
        "record": [
         {
-         "path": "docs/DECISIONS.md",
+         "path": "docs/history/DECISIONS_D001_D400.md",
          "where": "D141: Cell division, high priority"
         },
         {
-         "path": "docs/DECISIONS.md",
+         "path": "docs/history/DECISIONS_D001_D400.md",
          "where": "D144: Qualify the simulator for many uses, not one experiment"
         },
         {
          "path": "docs/CELL_DIVISION_PLAN.md",
-         "where": "Order of work (lead's ranking under D141), item 2: Xenopus early cleavage first, from 1 to 4 cells"
+         "where": "Xenopus early cleavage first, from 1 to 4 cells."
         },
         {
          "path": "docs/CELL_DIVISION_DESIGN.md",
-         "where": "Its status line: draft for review; nothing here is built or qualified"
+         "where": "Status: draft for review by the lead and the advisor, before any engine code"
         },
         {
-         "path": "PROGRESS.md",
+         "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
          "where": "Cell division S0b: J1 prediction of record and verdict; J1 fails on the reference (12 November; development)"
         }
        ]
@@ -6033,7 +6033,7 @@
     "text": "JCVI-syn3A is the project's minimal-cell track (decision D173, 14 November 2026), taken up from a note that proposes it as the first whole-cell validation organism for Cells: the decision adopted it as a track, run beside the current work. Nothing of it is in the engine yet: the project's record holds an evidence audit, capability probes of the engine as it stands, and a proposed first milestone, with no engine code written for it and nothing accepted. That milestone, on protein-free vesicles, tests membrane physics and not Syn3A.",
     "record": [
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D173: Syn3A becomes the minimal-cell track; no contact with authors"
      },
      {
@@ -6447,7 +6447,7 @@
       "text": "JCVI-syn3A is the project's minimal-cell track (decision D173, 14 November 2026), taken up from a note that proposes it as the first whole-cell validation organism for Cells: the decision adopted it as a track, run beside the current work. Nothing of it is in the engine yet: the project's record holds an evidence audit, capability probes of the engine as it stands, and a proposed first milestone, with no engine code written for it and nothing accepted. That milestone, on protein-free vesicles, tests membrane physics and not Syn3A.",
       "record": [
        {
-        "path": "docs/DECISIONS.md",
+        "path": "docs/history/DECISIONS_D001_D400.md",
         "where": "D173: Syn3A becomes the minimal-cell track; no contact with authors"
        },
        {
@@ -6796,12 +6796,12 @@
     "text": "Its public measurements were audited beside the minimal-cell track on JCVI-syn3A (decision D173; the track's note of 15 November 2026), which recommends it to lead a later stage on energy, transport and pH. Nothing of it is in the engine, and no model of it has run.",
     "record": [
      {
-      "path": "docs/DECISIONS.md",
-      "where": "D173: M. pneumoniae is audited soon"
+      "path": "docs/history/DECISIONS_D001_D400.md",
+      "where": "*M. pneumoniae* is audited soon"
      },
      {
       "path": "docs/SYN3A_MINIMAL_CELL_TRACK.md",
-      "where": "9.3 Should M. pneumoniae lead a stage?"
+      "where": "9.3 Should *M. pneumoniae* lead a stage?"
      }
     ]
    },
@@ -7333,12 +7333,12 @@
       "text": "Its public measurements were audited beside the minimal-cell track on JCVI-syn3A (decision D173; the track's note of 15 November 2026), which recommends it to lead a later stage on energy, transport and pH. Nothing of it is in the engine, and no model of it has run.",
       "record": [
        {
-        "path": "docs/DECISIONS.md",
-        "where": "D173: M. pneumoniae is audited soon"
+        "path": "docs/history/DECISIONS_D001_D400.md",
+        "where": "*M. pneumoniae* is audited soon"
        },
        {
         "path": "docs/SYN3A_MINIMAL_CELL_TRACK.md",
-        "where": "9.3 Should M. pneumoniae lead a stage?"
+        "where": "9.3 Should *M. pneumoniae* lead a stage?"
        }
       ]
      },
@@ -7735,7 +7735,7 @@
     "text": "The project's record adds it as a data-only organism, for a proposed track whose first stage is bacterial chemotaxis in a well-mixed cell; the track is on hold (decision D179, 15 November 2026). Nothing of it is in the engine: no organism definition, no model and no run.",
     "record": [
      {
-      "path": "docs/DECISIONS.md",
+      "path": "docs/history/DECISIONS_D001_D400.md",
       "where": "D179: The FEP track's decisions: on hold, E. coli as data only"
      }
     ]
@@ -8266,7 +8266,7 @@
       "text": "The project's record adds it as a data-only organism, for a proposed track whose first stage is bacterial chemotaxis in a well-mixed cell; the track is on hold (decision D179, 15 November 2026). Nothing of it is in the engine: no organism definition, no model and no run.",
       "record": [
        {
-        "path": "docs/DECISIONS.md",
+        "path": "docs/history/DECISIONS_D001_D400.md",
         "where": "D179: The FEP track's decisions: on hold, E. coli as data only"
        }
       ]
@@ -9301,8 +9301,8 @@
      "text": "As D192 records the checked finding: in a closed two-type world, the preprint's single-event kernel generically fails Kolmogorov's cycle criterion (a rank-one catalysis matrix is the exception); the original authors' kernel is not established either way; the preprint's vector-Poisson contracts were not tested; the preprint's driven runs are not affected; the pair-consistent form is exactly reversible. The engine builds both forms, and its first experiment measures the difference. The viewer shows the two side by side only for two runs of the engine of one world, and judges neither.",
      "record": [
       {
-       "path": "docs/DECISIONS.md",
-       "where": "D192: the reversibility finding, as checked"
+       "path": "docs/history/DECISIONS_D001_D400.md",
+       "where": "D192: GARD: the design choices, and the comparison approved"
       }
      ]
     },
@@ -21783,8 +21783,8 @@
      "path": "docs/SHARED_INVENTORY_REACTIONS_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
-     "where": "Reactions on the shared inventory (D152 v1), milestones 1 and 2, landed"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Reactions on the shared inventory (D152 v1): `local_species_reactions@1`, milestones 1 and 2, landed (14 November)."
     },
     {
      "path": "docs/CURRENT_PLAN.md",
@@ -22314,8 +22314,8 @@
      "path": "src/cells/operators/cell_replacement_v2.py"
     },
     {
-     "path": "PROGRESS.md",
-     "where": "Water plus replacement (13 November)"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Water plus replacement: `scheduled_cell_replacement@2`, the volume ledger (composite v2 §2; 13 November)."
     },
     {
      "path": "docs/CURRENT_PLAN.md",
@@ -23172,8 +23172,8 @@
    "plain": "One GPU runs many independent worlds at once. All 12 BETSE parity protocols also pass on it, under registered GPU variants. Under a deterministic setting, repeated runs of the 825-node tissue are identical bit for bit; the rework's GPU checks ran in it as a declared mode (D181), and passed with none failing, the ten parity cases among them, before the rework landed on 16 November 2026.",
    "sources": [
     {
-     "path": "PROGRESS.md",
-     "where": "Plan table, step 5"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
     },
     {
      "path": "docs/ARCHITECTURE_REVIEW_NOTES.md",
@@ -23244,8 +23244,8 @@
    "plain": "A supercomputer allocation of 10,000 GPU-hours. The recipe and runbook are ready; nothing has run there, and its speed is unmeasured.",
    "sources": [
     {
-     "path": "PROGRESS.md",
-     "where": "Plan table, step 6"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
     },
     {
      "path": "docs/JUPITER_RUNBOOK.md"
@@ -24182,8 +24182,8 @@
      "where": "Gate: execution"
     },
     {
-     "path": "docs/DECISIONS.md",
-     "where": "D154"
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D154: Every experiment must eventually be visualizable, through one run-view output"
     },
     {
      "path": "docs/RUN_VIEW_DESIGN.md"
@@ -24697,8 +24697,8 @@
      "path": "docs/CHECKPOINT_CONTINUITY_DESIGN.md"
     },
     {
-     "path": "PROGRESS.md",
-     "where": "Checkpoint continuity, first landing (D153)"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Checkpoint continuity, first landing (D153; 14 November)."
     },
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -25883,7 +25883,7 @@
    "sources": [
     {
      "path": "docs/ROADMAP.md",
-     "where": "Current development priorities, item 9"
+     "where": "Golgi apparatus and membrane trafficking (planned, not started)."
     },
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -26493,7 +26493,7 @@
     },
     {
      "path": "README.md",
-     "where": "Where things stand (17 November 2026): Engine restructure"
+     "where": "Engine restructure"
     },
     {
      "path": "docs/COMPARTMENT_PH_TRANSFER_DESIGN.md",
@@ -26886,7 +26886,7 @@
     },
     {
      "path": "README.md",
-     "where": "Where things stand (17 November 2026): Engine restructure"
+     "where": "Engine restructure"
     },
     {
      "path": "docs/CURRENT_PLAN.md",
@@ -27115,8 +27115,8 @@
    ],
    "sources": [
     {
-     "path": "PROGRESS.md",
-     "where": "Plan table, steps 3 to 5"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
     },
     {
      "path": "docs/FR64_VOLTAGE_SHIFT_DESIGN.md"
@@ -27302,8 +27302,8 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
-     "where": "The composite's L4 agreement"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "The composite's L4 agreement under the three-repeat rule: the variants are registered and C is next (14 November)."
     },
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -27387,7 +27387,7 @@
     },
     {
      "path": "README.md",
-     "where": "Where things stand (17 November 2026): Engine restructure"
+     "where": "Engine restructure"
     },
     {
      "path": "AGENTS.md",
@@ -28164,7 +28164,7 @@
    "sources": [
     {
      "path": "docs/ROADMAP.md",
-     "where": "Milestones, M7"
+     "where": "M7: first whole-organ preset"
     }
    ],
    "weight": 0
@@ -28179,7 +28179,7 @@
    "sources": [
     {
      "path": "docs/ROADMAP.md",
-     "where": "Milestones, M8"
+     "where": "M8: coupled organ presets"
     }
    ],
    "weight": 0
@@ -28660,7 +28660,7 @@
     },
     {
      "path": "README.md",
-     "where": "Where things stand (17 November 2026): Engine restructure"
+     "where": "Engine restructure"
     },
     {
      "path": "docs/COMPARTMENT_PH_TRANSFER_DESIGN.md",
@@ -28915,8 +28915,8 @@
    "plain": "Cells' own physics compared with saved output from the BETSE simulator, one mechanism family at a time. Every family tested so far passes, on CPU and GPU. Before the rework landed on 16 November 2026, the ten parity cases that run on the tissue model @3 passed again on the L4, and their runs again on the CPU were bit for bit the same as their registered judged results.",
    "sources": [
     {
-     "path": "PROGRESS.md",
-     "where": "Plan table"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
     },
     {
      "path": "docs/BETSE_CAPABILITY_ROADMAP.md"
@@ -29040,8 +29040,8 @@
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
-     "path": "PROGRESS.md",
-     "where": "The composite's L4 agreement"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "The composite's L4 agreement under the three-repeat rule: the variants are registered and C is next (14 November)."
     },
     {
      "path": "docs/history/DECISIONS_D001_D400.md",
@@ -29256,7 +29256,7 @@
     },
     {
      "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-     "where": "Regulation: The switch, in plain words"
+     "where": "The switch, in plain words."
     }
    ],
    "weight": 6412
@@ -29461,8 +29461,8 @@
      "path": "docs/PAPER_BACKLOG.md"
     },
     {
-     "path": "docs/DECISIONS.md",
-     "where": "D155"
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D155: The Myc–cyclin T1 heart paper is modelled in two tracks; excitable tissue and coupling out of the inventory are designed now"
     }
    ],
    "weight": 0
@@ -30575,7 +30575,7 @@
    "sources": [
     {
      "path": "AGENTS.md",
-     "where": "Milestones and provenance"
+     "where": "Milestones, provenance and gates"
     },
     {
      "path": "scripts/test_tiers.py"
@@ -31028,8 +31028,8 @@
      "where": "What Cells can do"
     },
     {
-     "path": "PROGRESS.md",
-     "where": "Plan table, step 3"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
     },
     {
      "path": "docs/ARCHITECTURE.md",
@@ -31062,7 +31062,7 @@
     },
     {
      "path": "README.md",
-     "where": "Where things stand: Checking the physics against BETSE"
+     "where": "Checking the physics against BETSE"
     },
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -31095,8 +31095,8 @@
    "plain": "The sodium–potassium pump and calcium pumps move ions uphill and spend ATP. Each is a population with a rate law. The calcium pump's comparison passed on a second protocol, after the first failed on one item. In the tissue model their fuel is held constant. Designed, not yet on main: pumps draw ATP from the same shared amounts that reactions make and spend (D176). Since the rework landed on 16 November 2026, a transporter that spends ATP to move a species across a membrane is on main, and with it the proton pump that acidifies a compartment, for feature request FR-4: both run on fuel held constant and are implemented and guarded; the proton pump ran in FR-4's judged acceptance on 17 November 2026, which passed, and its scope line names the compartment operator as built at 32a1d439.",
    "sources": [
     {
-     "path": "PROGRESS.md",
-     "where": "Plan table, steps 3 and 3b"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
     },
     {
      "path": "docs/ARCHITECTURE.md",
@@ -31115,7 +31115,7 @@
     },
     {
      "path": "README.md",
-     "where": "Where things stand (17 November 2026): Engine restructure"
+     "where": "Engine restructure"
     },
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -31140,8 +31140,8 @@
    "plain": "Neighbouring cells exchange ions through gated junctions, and a new cell forms its junctions over time. Since 15 November 2026 the amount of a molecule can set how available a junction is, numerically qualified in its scope. Planned as follow-on physics, now that the rework of the tissue model has landed: a junction law without a gate, for excitable tissue (D176).",
    "sources": [
     {
-     "path": "PROGRESS.md",
-     "where": "Parity P3 (scheduled interventions)"
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Parity P3 (scheduled interventions, first subset) passes (10 November)."
     },
     {
      "path": "docs/CELL_REPLACEMENT.md"
@@ -31327,7 +31327,7 @@
    "sources": [
     {
      "path": "visualizer/docs/CELL_STRUCTURES.md",
-     "where": "What each status rests on: Nucleus"
+     "where": "What each status rests on"
     }
    ]
   },
@@ -31347,7 +31347,7 @@
    "sources": [
     {
      "path": "README.md",
-     "where": "What Cells can do: Regulatory cell state"
+     "where": "Regulatory cell state"
     },
     {
      "path": "docs/history/DECISIONS_D001_D400.md",
@@ -31394,11 +31394,11 @@
    "sources": [
     {
      "path": "visualizer/docs/CELL_STRUCTURES.md",
-     "where": "What each status rests on: Golgi apparatus"
+     "where": "What each status rests on"
     },
     {
      "path": "docs/ROADMAP.md",
-     "where": "Current development priorities, item 9"
+     "where": "Golgi apparatus and membrane trafficking (planned, not started)."
     }
    ]
   },
@@ -31416,7 +31416,7 @@
    "sources": [
     {
      "path": "visualizer/docs/CELL_STRUCTURES.md",
-     "where": "What each status rests on: Ribosomes"
+     "where": "What each status rests on"
     }
    ]
   },
@@ -31433,7 +31433,7 @@
    "sources": [
     {
      "path": "docs/ROADMAP.md",
-     "where": "Current development priorities, item 9"
+     "where": "Golgi apparatus and membrane trafficking (planned, not started)."
     },
     {
      "path": "docs/FEATURE_REQUESTS.md",
@@ -31743,7 +31743,7 @@
    "sources": [
     {
      "path": "docs/ROADMAP.md",
-     "where": "Milestones, M7"
+     "where": "M7: first whole-organ preset"
     }
    ]
   },
@@ -31763,7 +31763,7 @@
     },
     {
      "path": "docs/ROADMAP.md",
-     "where": "Milestones, M8"
+     "where": "M8: coupled organ presets"
     }
    ]
   },

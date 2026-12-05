@@ -10,7 +10,7 @@
 //
 // To check a folder of real output with the same eyes, name it:
 //
-//   CELLS_REPLAY_OUT=out/runs-adapter node --test tests/adapt_run.test.mjs
+//   CELLS_REPLAY_OUT=out/runs node --test tests/adapt_run.test.mjs
 
 import test from "node:test";
 import assert from "node:assert/strict";

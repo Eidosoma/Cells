@@ -881,7 +881,23 @@ on the membrane. The other three views are unchanged.
   (`schema/QUANTITY_LAYERS.md`, rule 12).
 - **A switch** ("Look": Rich or Plain) turns it off, and `look=plain` in the address
   opens the page without it. A device that cannot keep the picture moving smoothly sheds
-  the costly effects in steps, and the page says which.
+  the costly effects in steps, and the page says which: contact shade at half size, then
+  contact shade, then soft translucency, surface texture, drift and shimmer; studio
+  reflections and filmic light stay. While the picture moves it lets the frames after a
+  change pass (30 of them, or three seconds of them), then judges the middle frame of a
+  window (45 frames, or nine seconds of them) against 40 ms, never on fewer than two
+  frames let pass and three judged; a slow window steps down to the first step that could
+  bring a frame under 40 ms. Half size, which draws contact shade on a quarter of its
+  pixels, is passed over by a device more than four times too slow (`src/core/look.js`).
+  Near 40 ms a frame this is the judgement it always was, and on the graphics card nothing
+  changed. Drawn in software, without a graphics card, a frame of the spatial replay's view
+  took 3.1 s on one core, 3.0 s of it contact shade at full size, and judged by frames
+  alone the first step took four minutes. Now, in ten of eleven openings measured, contact
+  shade goes at the first judgement, 10 to 15 s after the first moving frame, and the run
+  then plays at about 0.2 s a frame on one core; played again, the look reaches its lowest
+  step and the run plays at about 155 ms a frame (90 ms on four processors). In one, half
+  size was tried first and contact shade went at 31 s
+  (`docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`, section 6, has the numbers).
 - **The glow of flux** is drawn against the depth the contact shade has already worked
   out, so the cell's parts are drawn once, not twice, while beads shine; the picture is
   the same to the pixel. In the plain look the glow still draws the parts in front of the

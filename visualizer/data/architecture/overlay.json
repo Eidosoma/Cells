@@ -175,8 +175,8 @@
       "plain": "One GPU runs many independent worlds at once. All 12 BETSE parity protocols also pass on it, under registered GPU variants. Under a deterministic setting, repeated runs of the 825-node tissue are identical bit for bit; the rework's GPU checks ran in it as a declared mode (D181), and passed with none failing, the ten parity cases among them, before the rework landed on 16 November 2026.",
       "sources": [
         {
-          "path": "PROGRESS.md",
-          "where": "Plan table, step 5"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
         },
         {
           "path": "docs/ARCHITECTURE_REVIEW_NOTES.md",
@@ -227,8 +227,8 @@
       "plain": "A supercomputer allocation of 10,000 GPU-hours. The recipe and runbook are ready; nothing has run there, and its speed is unmeasured.",
       "sources": [
         {
-          "path": "PROGRESS.md",
-          "where": "Plan table, step 6"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
         },
         {
           "path": "docs/JUPITER_RUNBOOK.md"
@@ -921,8 +921,8 @@
           "where": "Gate: execution"
         },
         {
-          "path": "docs/DECISIONS.md",
-          "where": "D154"
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "D154: Every experiment must eventually be visualizable, through one run-view output"
         },
         {
           "path": "docs/RUN_VIEW_DESIGN.md"
@@ -1331,8 +1331,8 @@
           "path": "docs/CHECKPOINT_CONTINUITY_DESIGN.md"
         },
         {
-          "path": "PROGRESS.md",
-          "where": "Checkpoint continuity, first landing (D153)"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Checkpoint continuity, first landing (D153; 14 November)."
         },
         {
           "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -2220,7 +2220,7 @@
       "sources": [
         {
           "path": "docs/ROADMAP.md",
-          "where": "Current development priorities, item 9"
+          "where": "Golgi apparatus and membrane trafficking (planned, not started)."
         },
         {
           "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -2624,7 +2624,7 @@
         },
         {
           "path": "README.md",
-          "where": "Where things stand (17 November 2026): Engine restructure"
+          "where": "Engine restructure"
         },
         {
           "path": "docs/COMPARTMENT_PH_TRANSFER_DESIGN.md",
@@ -2914,7 +2914,7 @@
         },
         {
           "path": "README.md",
-          "where": "Where things stand (17 November 2026): Engine restructure"
+          "where": "Engine restructure"
         },
         {
           "path": "docs/CURRENT_PLAN.md",
@@ -3129,8 +3129,8 @@
       "plain": "The tissue model behind the BETSE comparisons: pumps, channels, junctions and the space between cells. It passes parity on CPU and on the GPU. Its version @3 was rebuilt in place on 16 November 2026 as the modular inner model, under its own name; before the rework landed, every registered small protocol run again on it passed, and so did its ten parity cases on the L4. A finding of the test audit reached it: one refusal had been missing since a change of 9 November in shared field code (D187). The core's fixes closed it on 16 November 2026, with no registered world affected. On 18 November 2026 its version @3 gained the core pass's host table and seam D's switch for its classes of mover; at each landing tiers 1 and 2 showed no changed outcome, G1 passed on all 113 saved worlds and crossrev's sets were identical, and nothing was judged again. On 19 November 2026 its version @3 gained seam D's heat bookings, a channel table read from the law registry, with the five Kv1 laws and a chloride leak, chloride admitted at −1 in its table of valences, and the third external review's fix of its trace estimate; each merge's message records its gates, and nothing was judged again. On 20 November 2026 the fourth external review's fix made its version @3's batch signature carry each kind's axis sizes; nothing was judged again.",
       "sources": [
         {
-          "path": "PROGRESS.md",
-          "where": "Plan table, steps 3 to 5"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
         },
         {
           "path": "docs/FR64_VOLTAGE_SHIFT_DESIGN.md"
@@ -3236,8 +3236,8 @@
           "where": "Status on 14 November 2026, and the working order (D156)"
         },
         {
-          "path": "PROGRESS.md",
-          "where": "The composite's L4 agreement"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "The composite's L4 agreement under the three-repeat rule: the variants are registered and C is next (14 November)."
         },
         {
           "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -3315,7 +3315,7 @@
         },
         {
           "path": "README.md",
-          "where": "Where things stand (17 November 2026): Engine restructure"
+          "where": "Engine restructure"
         },
         {
           "path": "AGENTS.md",
@@ -3862,7 +3862,7 @@
       "sources": [
         {
           "path": "docs/ROADMAP.md",
-          "where": "Milestones, M7"
+          "where": "M7: first whole-organ preset"
         }
       ]
     },
@@ -3875,7 +3875,7 @@
       "sources": [
         {
           "path": "docs/ROADMAP.md",
-          "where": "Milestones, M8"
+          "where": "M8: coupled organ presets"
         }
       ]
     },
@@ -4305,7 +4305,7 @@
         },
         {
           "path": "README.md",
-          "where": "Where things stand (17 November 2026): Engine restructure"
+          "where": "Engine restructure"
         },
         {
           "path": "docs/COMPARTMENT_PH_TRANSFER_DESIGN.md",
@@ -4526,8 +4526,8 @@
       "plain": "Cells' own physics compared with saved output from the BETSE simulator, one mechanism family at a time. Every family tested so far passes, on CPU and GPU. Before the rework landed on 16 November 2026, the ten parity cases that run on the tissue model @3 passed again on the L4, and their runs again on the CPU were bit for bit the same as their registered judged results.",
       "sources": [
         {
-          "path": "PROGRESS.md",
-          "where": "Plan table"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
         },
         {
           "path": "docs/BETSE_CAPABILITY_ROADMAP.md"
@@ -4643,8 +4643,8 @@
           "where": "Status on 14 November 2026, and the working order (D156)"
         },
         {
-          "path": "PROGRESS.md",
-          "where": "The composite's L4 agreement"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "The composite's L4 agreement under the three-repeat rule: the variants are registered and C is next (14 November)."
         },
         {
           "path": "docs/history/DECISIONS_D001_D400.md",
@@ -4836,7 +4836,7 @@
         },
         {
           "path": "docs/GAP_JUNCTION_CANCER_REPLICATION.md",
-          "where": "Regulation: The switch, in plain words"
+          "where": "The switch, in plain words."
         }
       ]
     },
@@ -5029,8 +5029,8 @@
           "path": "docs/PAPER_BACKLOG.md"
         },
         {
-          "path": "docs/DECISIONS.md",
-          "where": "D155"
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "D155: The Myc–cyclin T1 heart paper is modelled in two tracks; excitable tissue and coupling out of the inventory are designed now"
         }
       ]
     },
@@ -5849,7 +5849,7 @@
       "sources": [
         {
           "path": "AGENTS.md",
-          "where": "Milestones and provenance"
+          "where": "Milestones, provenance and gates"
         },
         {
           "path": "scripts/test_tiers.py"
@@ -6190,8 +6190,8 @@
         "plain": "Cell replacement in a tissue whose volumes change: the newcomer brings its own volume, booked in water's accounts. Implemented and guarded; not qualified on the heredity sheet.",
         "sources": [
           {
-            "path": "PROGRESS.md",
-            "where": "Water plus replacement (13 November)"
+            "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+            "where": "Water plus replacement: `scheduled_cell_replacement@2`, the volume ledger (composite v2 §2; 13 November)."
           },
           {
             "path": "docs/CURRENT_PLAN.md",
@@ -6396,8 +6396,8 @@
             "path": "docs/SHARED_INVENTORY_REACTIONS_DESIGN.md"
           },
           {
-            "path": "PROGRESS.md",
-            "where": "Reactions on the shared inventory (D152 v1), milestones 1 and 2, landed"
+            "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+            "where": "Reactions on the shared inventory (D152 v1): `local_species_reactions@1`, milestones 1 and 2, landed (14 November)."
           },
           {
             "path": "docs/CURRENT_PLAN.md",
@@ -6870,8 +6870,8 @@
           "where": "What Cells can do"
         },
         {
-          "path": "PROGRESS.md",
-          "where": "Plan table, step 3"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
         },
         {
           "path": "docs/ARCHITECTURE.md",
@@ -6908,7 +6908,7 @@
         },
         {
           "path": "README.md",
-          "where": "Where things stand: Checking the physics against BETSE"
+          "where": "Checking the physics against BETSE"
         },
         {
           "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -6942,8 +6942,8 @@
       ],
       "sources": [
         {
-          "path": "PROGRESS.md",
-          "where": "Plan table, steps 3 and 3b"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
         },
         {
           "path": "docs/ARCHITECTURE.md",
@@ -6962,7 +6962,7 @@
         },
         {
           "path": "README.md",
-          "where": "Where things stand (17 November 2026): Engine restructure"
+          "where": "Engine restructure"
         },
         {
           "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -6989,8 +6989,8 @@
       ],
       "sources": [
         {
-          "path": "PROGRESS.md",
-          "where": "Parity P3 (scheduled interventions)"
+          "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+          "where": "Parity P3 (scheduled interventions, first subset) passes (10 November)."
         },
         {
           "path": "docs/CELL_REPLACEMENT.md"
@@ -7188,7 +7188,7 @@
       "sources": [
         {
           "path": "visualizer/docs/CELL_STRUCTURES.md",
-          "where": "What each status rests on: Nucleus"
+          "where": "What each status rests on"
         }
       ]
     },
@@ -7209,7 +7209,7 @@
       "sources": [
         {
           "path": "README.md",
-          "where": "What Cells can do: Regulatory cell state"
+          "where": "Regulatory cell state"
         },
         {
           "path": "docs/history/DECISIONS_D001_D400.md",
@@ -7258,11 +7258,11 @@
       "sources": [
         {
           "path": "visualizer/docs/CELL_STRUCTURES.md",
-          "where": "What each status rests on: Golgi apparatus"
+          "where": "What each status rests on"
         },
         {
           "path": "docs/ROADMAP.md",
-          "where": "Current development priorities, item 9"
+          "where": "Golgi apparatus and membrane trafficking (planned, not started)."
         }
       ]
     },
@@ -7280,7 +7280,7 @@
       "sources": [
         {
           "path": "visualizer/docs/CELL_STRUCTURES.md",
-          "where": "What each status rests on: Ribosomes"
+          "where": "What each status rests on"
         }
       ]
     },
@@ -7299,7 +7299,7 @@
       "sources": [
         {
           "path": "docs/ROADMAP.md",
-          "where": "Current development priorities, item 9"
+          "where": "Golgi apparatus and membrane trafficking (planned, not started)."
         },
         {
           "path": "docs/FEATURE_REQUESTS.md",
@@ -7671,7 +7671,7 @@
       "sources": [
         {
           "path": "docs/ROADMAP.md",
-          "where": "Milestones, M7"
+          "where": "M7: first whole-organ preset"
         }
       ]
     },
@@ -7689,7 +7689,7 @@
         },
         {
           "path": "docs/ROADMAP.md",
-          "where": "Milestones, M8"
+          "where": "M8: coupled organ presets"
         }
       ]
     }
