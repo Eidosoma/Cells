@@ -1327,9 +1327,17 @@ def _buffer_energy_change(h0, h1, n0, dn, buf, net, *, xp):
     safe_H1 = safe_H0 + safe_dH
     k = buf.k_mM[:, None]
     b = xp.where(buf.member, buf.binder_mM, 0.0)
-    denom = 1.0 + xp.sum(b * k / ((k + safe_h0[None, :]) * (k + safe_h1[None, :])), axis=0)
+    denom = 1.0 + species_sum(
+        b * k / ((k + safe_h0[None, :]) * (k + safe_h1[None, :])),
+        xp=xp,
+        barrier=ROW_BARRIER,
+    )
     dh = safe_dH / denom
-    bound_term = xp.sum(b * xp.log1p(dh[None, :] / (k + safe_h0[None, :])), axis=0)
+    bound_term = species_sum(
+        b * xp.log1p(dh[None, :] / (k + safe_h0[None, :])),
+        xp=xp,
+        barrier=ROW_BARRIER,
+    )
     primitive = (
         safe_dH * xp.log(safe_h0 / safe_H0)
         + safe_H1 * (xp.log1p(dh / safe_h0) - xp.log1p(safe_dH / safe_H0))
