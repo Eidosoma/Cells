@@ -1,6 +1,6 @@
-# Current plan (as of 2026-12-04, post-D468)
+# Current plan (as of 2026-12-04, post-D469)
 
-Status: **active operational view ([D454–D468](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
+Status: **active operational view ([D454–D469](DECISIONS.md)).** Supersedes the 12–17 November working order (D145, D156, D214; archived in [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
 
 - **What this file owns:** the active execution order, parallel engineering tracks, completion criteria, and paused/parked queues.
 - **Where other state lives:** current run status and landings in [PROGRESS.md](../PROGRESS.md); per-feature status in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); long-term milestones in [ROADMAP.md](ROADMAP.md); governance and gate rules in [AGENTS.md](../AGENTS.md).
@@ -23,14 +23,15 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 
 - Landed on `main` at `028172347` (`fr59-landing-2-2026-12-01`): `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` on top of Landing 1 (`d299b46f`, `cells.heat.exact_free_energy_heat@1`), passing D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants; v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s`).
 
-### B3 (active queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454–D467)
+### B3 (active queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454–D469)
 
 1. **Minimum D299 item 3 CPU cost campaign (complete, audited & recomputed `36/36`; D465, D467):** `scripts/profile_world_cost.py` landed at `d9615afe0` (D456), hardened at `436a5030d` (D464), and fixed for `window_device_row_check_seconds` double-counting at `545797142` (D467); untimed triples (`3a–3g`) and the strictly cold timed core campaign (`/mnt/workspaces/Cells/d299-cost-20261201/TABLES.md`, non-destructively recomputed in `TABLES_RECOMPUTED_20261203.md` with `36/36` additivity) passed direct on-disk hardened audit (`84/85` valid; sole voided run `a1-m4-today-dev-16384-r3` caught a `0.0777` sibling spike). Provides the measured CPU baseline for FR-43 sparse reaction layout and packed GPU / GH200 planning.
 2. **Executable static level-of-detail pair (landed & hardened; D299 item 4, D301, D456, D462, D464):** [STATIC_LOD_CONTRACT_DESIGN.md](STATIC_LOD_CONTRACT_DESIGN.md) (`b1396d5d0`) and `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened at `e88d96a29` D464) are on `main` — static, opt-in, definition-time lowering of `site_occupancy@1` into `scheduled_species_exchange@1` saturable sinks through one physical interface (never runtime switching), enforcing collective E1 with passive-buffer and post-active frozen bound-pool retention, collective E3 (`delta_init_node + switch_bolus_node <= epsilon_node`), `21/21` named refusals, `6/6` plants caught, `51/51` Round 2 adversarial ODE stress cases (`0` breaks, `APPROVE`), cold D148 static-absence bitwise identity, and warm Lane A full gates (`done=0`).
-3. **Profiling-led scaling (Rank #1 FR-43 sparse reactions LANDED `a940280c8` D466; Rank #2a cost/preflight fix LANDED `545797142` D467; Rank #2b starting next):**
+3. **Profiling-led scaling (Rank #1 FR-43 sparse reactions LANDED `a940280c8` D466; Rank #2a cost/preflight fix LANDED `545797142` D467; Rank #2b `vector_windows` selective `SharedLeaf` LANDED `b9484bc7e` D469):**
    - Rank #1 (`a940280c8`, tag `fr43-sparse-reactions-landed-2026-12-03`): D328 factor-width `fixed_working_size` (`436a5030d`) and per-entry sparse `[R, M]` reaction layout deliver **`206.14×`** speedup at `K=1024` (`636.8 → 3.09 ms/step`, `215×` smaller layout) and **`26.64×`** at `K=256` (`30.1 → 1.13 ms/step`), **`0 ULP` bitwise identical** (`113/113` G1, `527/527` Tiers 1+2, `done=0`).
    - Rank #2a (`545797142`, D467): `profile_world_cost.py` double-count fix, `batched_worlds_study.py` preflight subtraction, and weakref `_PARSED_SPECS` fast path delivering `10.78×` (`W=16` plan) / `13.80×` (`W=4` run) preflight speedup with `11/11` crossrev and `113/113` G1 bit-for-bit identical.
-   - Next: **Rank #2b** (`_vector_window` unfused device checks + shared-topology `in_axes=None` in `vector_windows.py`) followed by **Rank #3** (FR-17 sparse field `int32` pattern slimming / D181+D336 deterministic GPU qualification of composite checks).
+   - Rank #2b (`b9484bc7e`, D469): selective `SharedLeaf` (`>= 256 KiB`) `in_axes=None` sharing and `device_stack` identity fast-path in `vector_windows.py` delivering `-86.5% to -90.9%` arg bytes, `-1.70 GB` (`-40.4%`) XLA memory, `-1.88 to -1.92 GiB` Peak RSS, and `1.22×–1.31×` hetero execute speedup at `W=16–64` (`11/11` crossrev, `527/527` Tiers 1+2, `113/113` G1 equal, `done=0`).
+   - Next: **FR-71** (generalized composition of ion-coupled rotors, rapid proton buffers, passive proton leak, and passive shared-inventory reactions; in verification), **FR-72** (`cells.heat.trapezoid_nonnegative@1` beside public rotors; queued), and **Rank #3** (FR-17 sparse field `int32` pattern slimming / D181+D336 deterministic GPU qualification of composite checks).
 4. **FR-39 / FR-31 consolidation (done, D456):** unified as-built design note landed in [VESICLE_PORES.md](VESICLE_PORES.md) (`b1396d5d0`) covering tension-driven pore opening that either reseals after leaking or ruptures.
 5. **FR-67 and FR-69:** scheduled by the next concrete lane blocker (FR-67 compliant tube flow checked against FR-57 liquid routing; FR-69 conservative bulk–surface binding and lateral membrane diffusion).
 6. **FR-68:** thermodynamic consistency follow-up on standard potentials, declared sources/conditions, and cycle closure.
@@ -75,7 +76,7 @@ The ownership contract to make explicit, consolidating the division design's ent
 - an event may replace a value, but books what it removed and supplied;
 - every derived observation has exactly one declared owner.
 
-## Current platform baseline (as of 2026-12-04, post-D468)
+## Current platform baseline (as of 2026-12-04, post-D469)
 
 - **Core architecture & IDs:** unified modular tissue model `cells.model.resolved_pump_tissue@3`, composite `cells.model.resolved_pump_composite@1`, law/operator/representation registries, declarations manifest (`cells.declarations@3`), plain-language library pages (`docs/library/`), run-view writer (`cells.run_view@1`), Spatial Replay v2 recorder & validator (`0.2.0`, frozen contract rev 1.6, D458/D461), relationship tables (`cells.relations@1`), and clean post-legacy-cleanup `cells.<family>.<name>@major` IDs (D390).
 - **Qualified & landed mechanism highlights (CPU, each within its registered/accepted scope):**

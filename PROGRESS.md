@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-04 UTC (post-D468).
+Last updated: 2026-12-05 UTC (post-D470).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D468; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D470; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-04 (D468)
+## Active tracks as of 2026-12-05 (D470)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -21,18 +21,26 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All 62 strictly cold registered runs (`cold_check=0`), frozen tagged judge (`edfff2666`), and independent two-phase code-blind checker (`CHECKER-RECOMPUTATION-SHA256 = d7a90dff...`) agree with `0` discrepancies: `Arm 3 = PASS`, `Arm 4 = PASS`, `Arm 5 = PASS`, `Arm 6 = PASS`, `16,740/16,740` entries PASS (`16,690` readouts + `50` `D`), `22/22` plants CAUGHT (incl. D453 `P22`), `retry_owed = []`, strict 80-digit C0 `0/0/0/0/0` (`38,863` fields), `4,495/4,495` snapshot files & `10/10` AST constants verified — **`FR-61 = PASS`, `FR-62 = PASS`** within registered generic-rotor scope. Failed `rotary-load-v1` (D439, D441) and failed `rotary-load-v2` (D459) stay permanently on record.
 - **B2 — FR-59 Q2(a) true-zero Landing 2 LANDED (`028172347`, tag `fr59-landing-2-2026-12-01`; D436, D457):**
   `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` passed D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants, v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s` total, warm G1 `296 s`).
-- **B3 — Architecture, scaling and GPU policy (FR-43 sparse reaction layout LANDED `a940280c8` `206×` at `K=1024` D466; Rank #2a cost-profiler & `vector_windows` preflight LANDED `545797142` D467; D299 tables audited D465 & recomputed `36/36`; Static LoD hardened D464; Rank #2b starting next; D299, D454–D467):**
-  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md), hardened `scripts/profile_world_cost.py`, D328 factor-width + FR-43 per-entry sparse `species_reactions` (`a940280c8` D466: `206.14×` speedup at `K=1024`, `26.64×` at `K=256`, `0 ULP` bitwise parity), Rank #2a cost-profiler double-count & weakref `vector_windows` preflight fix (`545797142` D467: `10.78×` `W=16` plan / `13.80×` `W=4` run preflight speedup, `36/36` recomputed D299 table additivity), and executable Static LoD pair `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened `e88d96a29` D464) are all on `main`. Next: Rank #2b (unfused `_vector_window` device checks + shared-topology `in_axes=None`).
+- **B3 — Architecture, scaling and GPU policy (FR-43 sparse reaction layout LANDED `a940280c8` `206×` at `K=1024` D466; Rank #2a cost-profiler & `vector_windows` preflight LANDED `545797142` D467; Rank #2b `vector_windows` selective `SharedLeaf` LANDED `b9484bc7e` D469; FR-71 generalized buffered rotor-reaction composition in verification; FR-72 trapezoid heat on rotors queued; D299, D454–D469):**
+  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md), hardened `scripts/profile_world_cost.py`, D328 factor-width + FR-43 per-entry sparse `species_reactions` (`a940280c8` D466: `206.14×` speedup at `K=1024`, `26.64×` at `K=256`, `0 ULP` bitwise parity), Rank #2a cost-profiler & weakref preflight fix (`545797142` D467: `10.78×` `W=16` plan / `13.80×` `W=4` run preflight speedup, `36/36` D299 table additivity), Rank #2b selective `SharedLeaf` `in_axes=None` (`b9484bc7e` D469: `W=64` arg bytes `-90.9%`, XLA `-1.70 GB` / `-40.4%`, Peak RSS `-1.88 to -1.92 GiB`, `1.22×–1.31×` hetero speedup), and executable Static LoD pair `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened `e88d96a29` D464) are all on `main`. Active build: FR-71 generalized composition of ion-coupled rotors, rapid proton buffers, passive proton leak, and passive shared-inventory reactions. Queued follow-up: FR-72 (`cells.heat.trapezoid_nonnegative@1` beside public rotors) and Rank #3 (FR-17 sparse field `int32` pattern slimming / GPU composite qualification).
 - **A1–A4 — Hygiene, gate speed, scope pilot and process reset (all landed on `main`; D454–D458):**
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`; D458, D461, D465, D467, D468):**
-  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), the declarations/laws/cards refresh (`abcf7dfc7`, D467), and the Shared state layer return + archived source links (`5344b1f55`, D468; `526/669` anchors re-pointed, `995/1,001` tests, `120/120` browser scenarios / `2,831` checks) are all on `main`.
+- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`; D458, D461, D465, D467, D468, D470):**
+  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refresh (`abcf7dfc7`, D467), Shared state layer return + archived source links (`5344b1f55`, D468), and dynamic Engine-map reading of `lean/claims.json` (`676ca3c78`, D470; `134` claims / `134` proved, `996/1,002` tests, `120/120` browser scenarios / `2,831` checks) are all on `main`.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
+## 5 December 2026
+
+- **`visualizer` dynamic `lean/claims.json` Engine-map read merged (`676ca3c78`; D470):**
+  Merged `origin/visualizer` (`88d989e6e`, 4 files strictly under `visualizer/`, `0` outside, `lean/` untouched): Engine map's Lean proofs part reads `lean/claims.json` dynamically (`134` claims, `134` proved, `128` checked / `2` failed / `4` open; `npm test` `996/1,002` pass / `0` fail / `6` skipped, `check_all.mjs` `120/120` scenarios / `2,831` checks). [Non-`src/` Lane B gate](/mnt/workspaces/Cells/gate-visualizer-88d989e6e-20261204/out/gate/gate.log) **PASS (`done=0`, `23.6 min`)**: IDs `11,980 → 11,980`, pre-lock `7/7` guards, scope-selected Tiers 1+2 `404/404` `0 changed`, cold `0`, privacy `0/0/0/0`.
+
 ## 4 December 2026
+
+- **Rank #2b `vector_windows` selective `SharedLeaf` (`in_axes=None`) landed (`b9484bc7e`; D469) & FR-71 / FR-72 logged:**
+  Merged `vector-shared-leaves` (`96a9b9c67`, 3 files, `0` new test files, `0` physics/model/crossrev changes): shares cohort-identical resident leaves `>= 256 KiB` (`SHARED_LEAF_MIN_BYTES`) via registered JAX pytree `SharedLeaf` mapped with `in_axes=None`, keeping the fused `_vector_window` scan intact (interleaved probes showed unfusing regressed speed & added `0.93–5.83 GB` history buffers, and sharing small leaves regressed SIMD). Evidence: [cold E825 benchmark](/mnt/workspaces/Cells/vector-shared-leaves-20261204/bench_probe.json) (`W=16` hetero arg `-86.5%`, XLA `-38.9%`, Peak RSS `-521 MiB`, `1.22×` execute; `W=64` replica/hetero arg `-90.9%`, XLA `-1.70 GB` / `-40.4%`, Peak RSS `-1.92 / -1.88 GiB`, `1.31×` hetero execute), independent review ([REVIEW.md](/mnt/workspaces/Cells/vector-shared-leaves-20261204/review/REVIEW.md): **`APPROVE`**, `0` blocking bugs, `@3` dense & FR-17 sparse `0 ULP` bitwise under disabled algsimp/fusion), and [warm Lane A full `src/` gate](/mnt/workspaces/Cells/gate-vector-shared-leaves-20261204/out/gate/gate.log) **PASS (`done=0`, `37.7 min`)**: IDs `11,979 → 11,980` (`+1` in `test_vector_window_seams.py`, ~`38–51 s` cold), `11/11` `crossrev` identical, `527/527` Tiers 1+2 `0 changed`, `113/113` warm G1 equal, cold `0`, privacy `0/0/0/0`. Logged FR-71 (buffered proton-rotor-reaction composition, in active verification) and FR-72 (`cells.heat.trapezoid_nonnegative@1` beside public rotors) in `docs/FEATURE_REQUESTS.md`.
 
 - **`visualizer` shared-state layer return & archived source links merged (`5344b1f55`; D468):**
   Merged `origin/visualizer` (`b1fe88f39`, 16 files strictly under `visualizer/`, `0` outside): restores the Engine map's Shared state layer (`6` parts, `48` links) from `1c75ec300` while keeping retired 12-Nov gates out, re-points `526/669` anchors into `docs/history/` (unplaced card sources `128 → 20`), `npm test` `995/1,001` pass / `0` fail / `6` skipped, `check_all.mjs` `120/120` scenarios (`2,831` checks). [Warm Lane B full gate](/mnt/workspaces/Cells/gate-visualizer-b1fe88f39-20261204/out/gate/gate.log) **PASS (`done=0`, `26.1 min`)**: IDs `11,979 → 11,979`, `11/11` `crossrev` identical, `527/527` Tiers 1+2 `0 changed`, `113/113` warm G1 equal, cold `0`, privacy `0/0/0/0`.

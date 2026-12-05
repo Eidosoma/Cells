@@ -100,6 +100,95 @@ FAILURE_SHIFT = 1
 MAX_DEVICE_CHECKS = jnp.iinfo(FAILURE_MASK_DTYPE).bits - FAILURE_SHIFT  # 31.
 MIN_CONTROL_ROWS = 2  # One held control change per window keeps one executable.
 REFUSALS = ("batch", "world")  # A failing world refuses the batch, or is refused alone.
+# Cohort-identical resident leaves at or above this byte size (e.g. dense/sparse field matrices)
+# are passed once without a world axis (SharedLeaf, vmap in_axes=None) when worlds > 1, avoiding
+# W-fold replication while keeping small per-world leaves batched for SIMD and value-twin reuse.
+SHARED_LEAF_MIN_BYTES = 256 * 1024
+
+
+@jax.tree_util.register_pytree_node_class
+class SharedLeaf:
+    """One array leaf identical across every world in a cohort, carried without a world axis.
+
+    Registered as a one-child JAX pytree node so jax.tree.leaves() yields the underlying array
+    (or ShapeDtypeStruct), jax.tree.structure() distinguishes shared from batched leaves in
+    jit/window_key, and _vector_window maps it with in_axes=None instead of replicating it.
+    """
+
+    __slots__ = ("value",)
+
+    def __init__(self, value):
+        if isinstance(value, SharedLeaf):
+            raise TypeError("SharedLeaf cannot wrap another SharedLeaf")
+        self.value = value
+
+    def tree_flatten(self):
+        return (self.value,), None
+
+    @classmethod
+    def tree_unflatten(cls, aux_data, children):
+        return cls(children[0])
+
+    def __repr__(self):
+        return f"SharedLeaf({self.value!r})"
+
+
+def _is_shared(value):
+    return isinstance(value, SharedLeaf)
+
+
+def _vmap_axes(tree):
+    """Per-leaf vmap in_axes for a resident tree: None for SharedLeaf, 0 for batched leaves."""
+    return jax.tree.map(
+        lambda v: None if isinstance(v, SharedLeaf) else 0, tree, is_leaf=_is_shared
+    )
+
+
+def _unwrap_shared(tree):
+    """Replace every SharedLeaf(v) in tree with its underlying array v."""
+    return jax.tree.map(
+        lambda v: v.value if isinstance(v, SharedLeaf) else v, tree, is_leaf=_is_shared
+    )
+
+
+def _bytes_equal(a, b):
+    """Exact bit-for-bit equality of two array-like leaves (distinguishes -0.0 and NaN bits)."""
+    if a is b:
+        return True
+    a, b = np.asarray(a), np.asarray(b)
+    if a.shape != b.shape or a.dtype != b.dtype:
+        return False
+    va = np.ascontiguousarray(a).ravel().view(np.uint8)
+    vb = np.ascontiguousarray(b).ravel().view(np.uint8)
+    return memoryview(va) == memoryview(vb)
+
+
+def _shared_leaf_info(trees, *, total_worlds, share_min_bytes):
+    """Validate tree homogeneity and decide which leaves share one unbatched copy.
+
+    Returns (treedef, per_tree_leaves, shared_flags). Raises ConfigError on shape or tree
+    mismatch, matching core.batch._stack.
+    """
+    flattened = [jax.tree.flatten(value) for value in trees]
+    first_leaves, treedef = flattened[0]
+    if any(
+        tree != treedef
+        or any(np.shape(a) != np.shape(b) for a, b in zip(first_leaves, row, strict=True))
+        for row, tree in flattened[1:]
+    ):
+        raise ConfigError("World parameter/state layouts are not homogeneous")
+    rows = [row for row, _ in flattened]
+    allow_share = share_min_bytes is not None and total_worlds > 1
+    shared = []
+    for idx in range(len(first_leaves)):
+        if not allow_share:
+            shared.append(False)
+            continue
+        first = np.asarray(rows[0][idx])
+        shared.append(
+            first.nbytes >= share_min_bytes and all(_bytes_equal(first, r[idx]) for r in rows[1:])
+        )
+    return treedef, rows, shared
 
 
 class WorldCheckError(NumericalError):
@@ -378,7 +467,14 @@ def _vector_window(
     global accepted-step index at row 0; the checks see first_step + row, the
     host check's count for that row.
     """
-    stepped, checked = jax.vmap(step), jax.vmap(checks)
+    p_axes, a_axes, c_axes = _vmap_axes(params), _vmap_axes(active), _vmap_axes(constants)
+    params, active, constants = (
+        _unwrap_shared(params),
+        _unwrap_shared(active),
+        _unwrap_shared(constants),
+    )
+    stepped = jax.vmap(step, in_axes=(0, 0, 0, p_axes, a_axes))
+    checked = jax.vmap(checks, in_axes=(0, 0, p_axes, c_axes, 0))
     worlds = counts.shape[0]
     failed, values = checked(state, state, params, constants, first_step)
     bits = _pack(failed, FAILURE_SHIFT)
@@ -472,8 +568,19 @@ def spec_world_key(model, spec, start):
 
 
 def _one_world(tree):
-    """A stacked [world, ...] tree's per-world shapes and dtypes (jax.ShapeDtypeStruct leaves)."""
-    return jax.tree.map(lambda v: jax.ShapeDtypeStruct(tuple(v.shape[1:]), v.dtype), tree)
+    """A stacked [world, ...] tree's per-world shapes and dtypes (jax.ShapeDtypeStruct leaves).
+
+    SharedLeaf leaves carry no leading world axis and keep their full per-world shape.
+    """
+    return jax.tree.map(
+        lambda v: (
+            jax.ShapeDtypeStruct(tuple(v.value.shape), v.value.dtype)
+            if isinstance(v, SharedLeaf)
+            else jax.ShapeDtypeStruct(tuple(v.shape[1:]), v.dtype)
+        ),
+        tree,
+        is_leaf=_is_shared,
+    )
 
 
 def window_key(model, args, rows):
@@ -481,22 +588,32 @@ def window_key(model, args, rows):
 
     The window's part is the stored observation rows, the per-world shapes and dtypes of the
     round arrays (step sizes, counts, held control table, control index, observation slots, first
-    step: the window width and held control rows), the world count and every leaf's placement.
-    Together with world_key this is the arguments' whole tree, shapes, dtypes and placement.
+    step: the window width and held control rows), the world count, the shared-leaf tree layout
+    of (params, active, constants), and every leaf's placement. Together with world_key this is
+    the arguments' whole tree, shapes, dtypes and placement.
     """
     state, steps, counts, table, index, slots, first_step, params, active, constants = args
-    leaves = jax.tree.leaves(args)
-    worlds = {v.shape[0] for v in leaves}
+    rounds = (steps, counts, table, index, slots, first_step)
+    if any(isinstance(v, SharedLeaf) for v in jax.tree.leaves((state, rounds), is_leaf=_is_shared)):
+        raise ValueError("State and round arguments cannot use SharedLeaf")
+    batched = [
+        v for v in jax.tree.leaves(args, is_leaf=_is_shared) if not isinstance(v, SharedLeaf)
+    ]
+    if not batched or any(len(v.shape) == 0 for v in batched):
+        raise ValueError("Vector-window arguments must share one leading world axis")
+    worlds = {v.shape[0] for v in batched}
     if len(worlds) != 1:
         raise ValueError("Vector-window arguments must share one leading world axis")
-    rounds = (steps, counts, table, index, slots, first_step)
+    leaves = jax.tree.leaves(args)
     round_leaves, round_tree = jax.tree.flatten(_one_world(rounds))
+    shared_tree = jax.tree.structure((params, active, constants))
     return (
         world_key(model, *map(_one_world, (state, params, active, constants))),
         rows,
         round_tree,
         tuple(_shape_dtype(v) for v in round_leaves),
         worlds.pop(),
+        shared_tree,
         tuple(v.sharding for v in leaves),
     )
 
@@ -538,18 +655,45 @@ def compile_window(model, args, rows):
     return compiled, seconds, memory
 
 
-def device_stack(trees, groups, device):
+_gather_tree = jax.jit(lambda tree, index: jax.tree.map(lambda v: v[index], tree))
+
+
+def device_stack(trees, groups, device, *, share_min_bytes=None):
     """[world, ...] device arrays from one host tree per group of identical worlds.
 
     Each group's tree is transferred once and gathered per world on the device,
-    so replicas never stack host copies; every world still owns its arrays.
+    so replicas never stack host copies; every world still owns its arrays. When
+    ``groups`` is already the identity order (every world unique), the stacked
+    device arrays are returned directly without a duplicate gather copy. When
+    ``share_min_bytes`` is set and there are multiple worlds, leaves at or above
+    that byte size that are bit-for-bit identical across all worlds are placed
+    once as SharedLeaf without a world axis.
     """
-    owner = np.empty(sum(len(g) for g in groups), dtype=np.int32)
-    for k, group in enumerate(groups):
-        owner[list(group)] = k
-    stacked = jax.device_put(_stack(trees), device)
-    gather = jax.jit(lambda tree, index: jax.tree.map(lambda v: v[index], tree))
-    return gather(stacked, jax.device_put(owner, device))
+    total = sum(len(g) for g in groups)
+    identity = len(trees) == total and all(
+        len(group) == 1 and group[0] == k for k, group in enumerate(groups)
+    )
+    treedef, rows, shared = _shared_leaf_info(
+        trees, total_worlds=total, share_min_bytes=share_min_bytes
+    )
+    out = [None] * len(shared)
+    batched_indices, batched_host = [], []
+    for idx, is_shared in enumerate(shared):
+        if is_shared:
+            out[idx] = SharedLeaf(jax.device_put(np.asarray(rows[0][idx]), device))
+        else:
+            batched_indices.append(idx)
+            batched_host.append(np.stack([row[idx] for row in rows]))
+    if batched_host:
+        batched = jax.device_put(batched_host, device)
+        if not identity:
+            owner = np.empty(total, dtype=np.int32)
+            for k, group in enumerate(groups):
+                owner[list(group)] = k
+            batched = _gather_tree(batched, jax.device_put(owner, device))
+        for idx, value in zip(batched_indices, batched, strict=True):
+            out[idx] = value
+    return jax.tree.unflatten(treedef, out)
 
 
 @dataclass(frozen=True)
@@ -733,11 +877,12 @@ class _Round:
         self.observing = any(r > 0 for rows in self.rows for r in rows)
 
 
-def resident_inputs(plan, starts, model, device):
-    """(state, params, active, constants, host layouts by id) for a cohort's starts.
+def _resident_host_trees(plan, starts, model):
+    """Host (states, params, actives, constants, host_layouts) aligned with plan.spec.worlds.
 
-    Device arrays are [world, ...]; identical host objects (shared fresh starts
-    and their layouts) are transferred once. Observers read the host layouts.
+    Deduplicates layout conversion, model.parameters and device_check_constants by object
+    identity so replica cohorts build each host tree once while differing checkpoints stay
+    distinct.
     """
     ids = [w.world_id for w in plan.spec.worlds]
     host_layouts = {}
@@ -745,30 +890,57 @@ def resident_inputs(plan, starts, model, device):
         layout = starts[identity].layout
         if id(layout) not in host_layouts:
             host_layouts[id(layout)] = type(layout)(*(np.asarray(v) for v in layout))
-
-    def resident(trees):
-        position, unique, members = {}, [], []
-        for i, tree in enumerate(trees):
-            if id(tree) not in position:
-                position[id(tree)] = len(unique)
-                unique.append(tree)
-                members.append([])
-            members[position[id(tree)]].append(i)
-        return device_stack(unique, members, device)
-
     layouts = [host_layouts[id(starts[i].layout)] for i in ids]
-    constants = {g[0]: model.device_check_constants(plan.worlds[g[0]].spec) for g in plan.groups}
-    lead = {i: g[0] for g in plan.groups for i in g}
+    params_cache = {}
+    params = []
+    for local, layout in zip(plan.worlds, layouts, strict=True):
+        key = (id(local.spec), id(layout))
+        if key not in params_cache:
+            params_cache[key] = model.parameters(local.spec, layout)
+        params.append(params_cache[key])
+    constants_cache = {}
+    constants = []
+    for local in plan.worlds:
+        key = id(local.spec)
+        if key not in constants_cache:
+            constants_cache[key] = model.device_check_constants(local.spec)
+        constants.append(constants_cache[key])
+    states = [starts[i].state for i in ids]
+    actives = [layout.active for layout in layouts]
+    return states, params, actives, constants, host_layouts
+
+
+def _unique_groups(trees):
+    """(unique trees, member index lists) grouped by object identity."""
+    position, unique, members = {}, [], []
+    for i, tree in enumerate(trees):
+        if id(tree) not in position:
+            position[id(tree)] = len(unique)
+            unique.append(tree)
+            members.append([])
+        members[position[id(tree)]].append(i)
+    return unique, members
+
+
+def resident_inputs(plan, starts, model, device):
+    """(state, params, active, constants, host layouts by id) for a cohort's starts.
+
+    State leaves are always [world, ...]; cohort-identical resident leaves in (params, active,
+    constants) at or above SHARED_LEAF_MIN_BYTES (for cohorts with > 1 world) are placed once
+    as SharedLeaf without a world axis. Identical host objects are transferred once. Observers
+    read the host layouts.
+    """
+    states, params, actives, constants, host_layouts = _resident_host_trees(plan, starts, model)
+
+    def resident(trees, *, share_min_bytes):
+        unique, members = _unique_groups(trees)
+        return device_stack(unique, members, device, share_min_bytes=share_min_bytes)
+
     values = (
-        resident([starts[i].state for i in ids]),
-        resident(
-            [
-                model.parameters(local.spec, layout)
-                for local, layout in zip(plan.worlds, layouts, strict=True)
-            ]
-        ),
-        resident([layout.active for layout in layouts]),
-        resident([constants[lead[i]] for i in range(len(ids))]),
+        resident(states, share_min_bytes=None),
+        resident(params, share_min_bytes=SHARED_LEAF_MIN_BYTES),
+        resident(actives, share_min_bytes=SHARED_LEAF_MIN_BYTES),
+        resident(constants, share_min_bytes=SHARED_LEAF_MIN_BYTES),
     )
     jax.block_until_ready(values)
     return (*values, host_layouts)
@@ -808,28 +980,36 @@ class WindowArguments:
 
 
 def _abstract_resident(plan, starts, model, sharding):
-    """resident_inputs' (state, params, active, constants) as jax.ShapeDtypeStruct leaves
-    [world, ...], placing nothing on the device. Each group's lead world gives the trees; the
-    cohort's trees are homogeneous (core.batch._stack refuses them otherwise, as the real
-    path's stacking does)."""
-    trees = []
-    for group in plan.groups:
-        local, start = plan.worlds[group[0]], starts[plan.spec.worlds[group[0]].world_id]
-        layout = type(start.layout)(*(np.asarray(v) for v in start.layout))
-        trees.append(
-            (
-                start.state,
-                model.parameters(local.spec, layout),
-                layout.active,
-                model.device_check_constants(local.spec),
-            )
-        )
+    """resident_inputs' (state, params, active, constants) as jax.ShapeDtypeStruct leaves,
+    placing nothing on the device and matching resident_inputs' SharedLeaf layout exactly."""
+    states, params, actives, constants, _ = _resident_host_trees(plan, starts, model)
     count = len(plan.spec.worlds)
-    return jax.tree.map(
-        lambda v: jax.ShapeDtypeStruct(
-            (count, *v.shape[1:]), jax.dtypes.canonicalize_dtype(v.dtype), sharding=sharding
-        ),
-        _stack(trees),
+
+    def abstract_tree(trees, *, share_min_bytes):
+        unique, _ = _unique_groups(trees)
+        treedef, rows, shared = _shared_leaf_info(
+            unique, total_worlds=count, share_min_bytes=share_min_bytes
+        )
+        leaves = []
+        for idx, is_shared in enumerate(shared):
+            first = np.asarray(rows[0][idx])
+            if is_shared:
+                dtype = jax.dtypes.canonicalize_dtype(first.dtype)
+                leaves.append(
+                    SharedLeaf(jax.ShapeDtypeStruct(first.shape, dtype, sharding=sharding))
+                )
+            else:
+                dtype = jax.dtypes.canonicalize_dtype(
+                    np.result_type(*(np.asarray(row[idx]).dtype for row in rows))
+                )
+                leaves.append(jax.ShapeDtypeStruct((count, *first.shape), dtype, sharding=sharding))
+        return jax.tree.unflatten(treedef, leaves)
+
+    return (
+        abstract_tree(states, share_min_bytes=None),
+        abstract_tree(params, share_min_bytes=SHARED_LEAF_MIN_BYTES),
+        abstract_tree(actives, share_min_bytes=SHARED_LEAF_MIN_BYTES),
+        abstract_tree(constants, share_min_bytes=SHARED_LEAF_MIN_BYTES),
     )
 
 
