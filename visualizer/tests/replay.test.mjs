@@ -260,29 +260,35 @@ test("adapted runs, when present, are read by the loader", { skip: unmade }, asy
     assert.equal(run.pending.size, 0, `${item.id}: a record waits for a file the run does not list`);
 
     // Its card: the catalogue's arm, seed, length and saved records, and the engine models that a run of the engine names
-    // (RUN_VIEW.md, `run`); a run of invented numbers names none (`view.example`).
+    // (RUN_VIEW.md, `run`); a run of invented numbers names none (`view.example`). A run of the engine's card has more than
+    // four facts, as before; the test sheet of invented numbers has three (no seed, label, engine model or revision).
     const facts = new Map(catalogue.describe(RUN + item.id, run).facts);
     const seed = item.seed === null || item.seed === undefined ? undefined : String(item.seed);
     assert.deepEqual([facts.get("Arm"), facts.get("Seed"), facts.get("Length of the run"), facts.get("Saved records")], [item.arm, seed, clock(item.end_s), String(item.records)], item.id);
     assert.equal(facts.has("Engine models"), !data.view.example, `${item.id}: a run of the engine names its engine models, and a run of invented numbers none`);
+    if (!data.view.example) assert.ok(facts.size > 4, `${item.id}: ${facts.size} facts`);
 
     // Something to colour its cells by, as the replay view opens a run (src/lenses/replay.js, open): a record over the cells
     // in the run's own file, neither quantised nor of states; or, where its experiment opens on a record (opens.record),
     // parts that bring it.
+    const entry = overlay.experiments[item.experiment] || {};
     const colours = data.view.records.filter((record) => record.set === "cell" && record.axes.length === 2 && record.part === undefined && !record.quantised && !record.words);
-    const opens = overlay.experiments[item.experiment]?.opens?.record;
-    assert.ok(colours.length || (opens && run.parts.size), `${item.id}: nothing over its cells to colour them by`);
+    assert.ok(colours.length || (entry.opens?.record && run.parts.size), `${item.id}: nothing over its cells to colour them by`);
 
-    // The voltage, where the run records one: there once its parts are in, in volts, and not quantised. A cell's voltage
-    // and its membrane's are one array, declared twice, exactly where every cell has one membrane, in the cells' order
-    // (RUN_VIEW.md, `same_as`, and "A voltage for a cell"): no voltage is dropped, and none is averaged.
+    // The voltage, where the run records one: there once its parts are in, in volts, and not quantised. It is in the run's
+    // own file, except in a part of an example whose picture opens on a quantity its driver states (`part_of` and
+    // `opens.record`), which has its voltages in a file of their own (RUN_VIEW.md). A cell's voltage and its membrane's are
+    // one array, declared twice, exactly where every cell has one membrane, in the cells' order (RUN_VIEW.md, `same_as`,
+    // and "A voltage for a cell"): no voltage is dropped, and none is averaged.
     const cells = run.sets.get("cell"), membranes = run.sets.get("membrane");
     const one = Boolean(cells && membranes?.geometry?.kind === "on" && membranes.geometry.set === "cell" && membranes.ids.length === cells.ids.length && membranes.geometry.index.every((cell, k) => cell === k));
+    const apart = Boolean(entry.part_of && entry.opens?.record);
     const voltages = ["vm", "membrane_voltage_V"].filter((id) => data.view.records.some((record) => record.id === id));
     for (const id of voltages) {
       const voltage = run.records.get(id);
       assert.ok(voltage, `${item.id}: ${id} is declared and not there`);
       assert.deepEqual([voltage.set, voltage.dtype, voltage.unit, Boolean(voltage.quantised), voltage.scale], [id === "vm" ? "cell" : "membrane", "float32", "V", false, undefined], `${item.id}: ${id}`);
+      assert.equal(voltage.part !== undefined, apart, `${item.id}: ${id} is ${voltage.part ? `in its part ${voltage.part}` : "in the run's own file"}`);
     }
     if (voltages.length) {
       assert.equal(voltages.length, one ? 2 : 1, `${item.id}: ${voltages.join(" and ")} declared, and ${one ? "" : "not "}one membrane on each cell`);
