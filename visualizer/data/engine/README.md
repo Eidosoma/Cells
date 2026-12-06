@@ -75,6 +75,13 @@ where the plan as it stood before the docs reset is archived
 (`docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`). Its export lists the same 69 laws, six
 kinds, 36 operators and 14 active models as the 4 December one.
 
+The 6 December refresh uses clean main revision `b74e713dd6c96dcf09d6213586a61bd299394332`,
+after FR-71 (D472) and FR-73 to FR-75 (D473). Its export lists the same 69 laws, six kinds,
+36 operators and 14 active models as the 5 December one. Two declarations changed:
+`cells.cycle.ion_rotary_step@1` now declares that it reads `cells.binding.rapid_binding@1` and
+that its forms are `base`, and `cells.operator.size_threshold_division@1` admits a second
+continuation, `both`, beside `first`. Its rename map is the same as the 5 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
