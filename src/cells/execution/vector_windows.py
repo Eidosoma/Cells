@@ -304,22 +304,42 @@ def cohort_limits(spec):
 
 
 def refuse_unqualified_gpu(simulation):
-    """Refuse a GPU backend for a model whose device checks failed their GPU qualification.
+    """Refuse a GPU backend for vector windows outside qualified deterministic settings.
 
-    D330 measured cells.model.resolved_pump_composite@1's device checks on a GPU and they failed (D336): in the
-    first window the device's reading of the global material ledger departed from the host's beyond
-    the declared bound, and without XLA's deterministic ops the composite's scatter-adds accumulate
-    in an order that varies between runs. Vector windows decide on the device's word alone, so the
-    composite is refused there under every field solver, before any device is touched. Other models
-    keep their GPU path (their earlier evidence's re-check is a logged follow-up, D336)."""
-    from cells.definitions.pump_composite_spec import MODEL_ID, CompositeModel  # noqa: PLC0415
+    Vector windows decide on the device's word alone. Under compensated global material summation
+    and XLA's deterministic ops (--xla_gpu_deterministic_ops=true, D335), the qualified pump and
+    composite models under dense @2 and FR-17 sparse @1 field solvers are admitted on GPU
+    (docs/GPU_DEVICE_CHECKS_QUALIFICATION.md); missing the flag or declaring an unqualified field
+    solver or unqualified composite model fails closed before any device is touched."""
+    from cells.definitions.pump_composite_spec import CompositeModel  # noqa: PLC0415
+    from cells.execution.row_checks import (  # noqa: PLC0415
+        GPU_DETERMINISTIC_FLAG,
+        GPU_QUALIFIED_FIELD_SOLVERS,
+        GPU_QUALIFIED_MODELS,
+        has_gpu_deterministic_ops_flag,
+    )
 
-    if simulation.execution.backend != "cpu" and isinstance(simulation.model, CompositeModel):
+    if simulation.execution.backend == "cpu":
+        return
+    model = get_model(simulation.model)
+    model_id = getattr(model, "MODEL_ID", None)
+    if model_id in GPU_QUALIFIED_MODELS:
+        if not has_gpu_deterministic_ops_flag():
+            raise ConfigError(
+                "vector windows on a GPU require XLA_FLAGS to include "
+                f"{GPU_DETERMINISTIC_FLAG} for {model_id} (D335, D336)"
+            )
+        solver = getattr(simulation.execution, "field_solver", None)
+        if solver not in GPU_QUALIFIED_FIELD_SOLVERS:
+            raise ConfigError(
+                f"vector windows on a GPU are not qualified for {model_id} with field_solver "
+                f"{solver!r}; a GPU backend is refused"
+            )
+        return
+    if isinstance(simulation.model, CompositeModel):
         raise ConfigError(
-            f"vector windows' device checks are not qualified on a GPU for {MODEL_ID} (D330, "
-            "D336): the device's first-window reading of its global material ledger departs from "
-            "the host's beyond the declared bound, and its scatter-adds accumulate "
-            "nondeterministically without XLA's deterministic ops; a GPU backend is refused"
+            f"vector windows' device checks are not qualified on a GPU for {model_id!r}; "
+            "a GPU backend is refused"
         )
 
 

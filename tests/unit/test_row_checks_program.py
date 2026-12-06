@@ -175,26 +175,45 @@ def test_device_mode_refuses_what_it_cannot_serve(monkeypatch):
             next(iter(iter_windows(spec, policy)))
 
 
-def test_device_mode_is_refused_on_a_gpu_backend():
-    """Not yet qualified (no GPU measurement): refused before any device is touched."""
+def test_device_mode_is_refused_on_a_gpu_backend(monkeypatch):
+    """GPU device mode requires XLA_FLAGS to include the exact --xla_gpu_deterministic_ops=true
+    token and a qualified model/field solver; refused fail-closed otherwise before touching CUDA."""
     spec = parse_spec(definition(backend="gpu"))
-    with pytest.raises(ConfigError, match="qualified on the CPU only"):
-        plan_windows(spec, WindowPolicy(3, "checkpoints", "device"))
+    policy = WindowPolicy(3, "checkpoints", "device")
+    for flags in ("", "--xla_gpu_deterministic_ops=true_extra", "--xla_gpu_deterministic_ops=\""):
+        monkeypatch.setenv("XLA_FLAGS", flags)
+        with pytest.raises(ConfigError, match="--xla_gpu_deterministic_ops=true"):
+            plan_windows(spec, policy)
     plan_windows(spec, WindowPolicy(3, "checkpoints"))  # Host mode admits it.
+    monkeypatch.setenv("XLA_FLAGS", "--xla_gpu_deterministic_ops=true")
+    plan_windows(spec, policy)  # Admitted with exact deterministic-ops flag on qualified model.
+    unqualified = definition(backend="gpu")
+    unqualified["execution"]["field_solver"] = (
+        "cells.solver.capacitive_reduction_gauged_damped_newton@3"
+    )
+    with pytest.raises(ConfigError, match="not qualified for field_solver"):
+        plan_windows(parse_spec(unqualified), policy)
 
 
 SPARSE = "cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1"
 
 
-def test_vector_windows_refuse_the_composite_on_a_gpu():
-    """D336: D330 measured the composite's device checks on a GPU and they failed, so the vector
-    path, which decides on the device's word alone, refuses cells.model.resolved_pump_composite@1 on a GPU under
-    every field solver, before any device is touched; on the CPU it is planned as before. The
-    composite is GJ-N1's line (not blind), planned only."""
+def test_vector_windows_refuse_the_composite_on_a_gpu(monkeypatch):
+    """GPU vector windows require XLA_FLAGS=--xla_gpu_deterministic_ops=true on qualified pump and
+    composite models (dense @2 and FR-17 sparse @1), failing closed without the flag before any
+    device is touched; on CPU they plan regardless of XLA_FLAGS."""
     from validation.gap_junction_tissue import neither
 
     dt = neither.step(1e-13, 2)
     raw = neither.coupled_world(1e-13, neither.STAGE1_END_UNITS, end=4 * dt, shape="line")
+    monkeypatch.delenv("XLA_FLAGS", raising=False)
+    # Without the deterministic-ops flag, GPU planning is refused for both @1 and composite.
+    pump_gpu = parse_spec(definition(backend="gpu"))
+    with pytest.raises(ConfigError, match="--xla_gpu_deterministic_ops=true"):
+        plan_vector_windows(
+            BatchSpec((WorldSpec(1, pump_gpu),), 1, 2**53 - 1, 2**53 - 1),
+            WindowPolicy(3, "checkpoints"),
+        )
     for solver in ("cells.solver.capacitive_reduction_gauged_damped_newton@2", SPARSE):
         for backend in ("gpu", "cpu"):
             raw["execution"].update(field_solver=solver, backend=backend)
@@ -202,8 +221,14 @@ def test_vector_windows_refuse_the_composite_on_a_gpu():
             if backend == "cpu":
                 plan_vector_windows(batch, WindowPolicy(3, "checkpoints"))
                 continue
-            with pytest.raises(ConfigError, match=r"not qualified on a GPU for \S*resolved_pump_c"):
+            with pytest.raises(ConfigError, match="--xla_gpu_deterministic_ops=true"):
                 plan_vector_windows(batch, WindowPolicy(3, "checkpoints"))
+    # With the exact flag, qualified GPU dense @2 and sparse @1 composite cohorts plan cleanly.
+    monkeypatch.setenv("XLA_FLAGS", "--xla_gpu_deterministic_ops=true")
+    for solver in ("cells.solver.capacitive_reduction_gauged_damped_newton@2", SPARSE):
+        raw["execution"].update(field_solver=solver, backend="gpu")
+        batch = BatchSpec((WorldSpec(1, parse_spec(raw)),), 1, 2**53 - 1, 2**53 - 1)
+        plan_vector_windows(batch, WindowPolicy(3, "checkpoints"))
 
 
 def test_device_mode_is_refused_for_a_live_retiring_composition():
