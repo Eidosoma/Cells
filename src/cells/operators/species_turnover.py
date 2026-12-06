@@ -103,6 +103,7 @@ from cells.definitions import pump_composite_spec as composite_spec
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
 from cells.models import pump_composite_adapter as adapter
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators.contract import Operator, Read
@@ -770,9 +771,8 @@ class ScheduledSpeciesTurnover(Operator):
         outside = row.turnover_outside_cleared_fmol
         result["local"] = result["local"] + net
         result["outside"] = result["outside"] + outside
-        result["total"] = (
-            result["total"] + entity_sum(net, axis=1, xp=xp) + entity_sum(outside, axis=1, xp=xp)
-        )
+        add_total_term(result, net, xp=xp)
+        add_total_term(result, outside, xp=xp)
         result["energy"] = (
             result["energy"]
             - entity_sum(row.turnover_work_pJ, axis=None, xp=xp)

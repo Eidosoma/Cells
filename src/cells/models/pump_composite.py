@@ -62,6 +62,7 @@ from cells.models import surface_pump
 from cells.models.surface_pump import DOMAIN_MESSAGE
 from cells.models.surface_pump_checks import row_checks
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
+from cells.numerics.compensated_sum import finalize_total
 from cells.numerics.fixed_step import rk4_checked_step
 from cells.numerics.surface_field import SPARSE_SOLVER_ID
 from cells.operators.contract import (
@@ -2496,11 +2497,14 @@ class Composition:
         adjust=False: state is already the adjusted row (a retiring composition's checks)."""
         row = self._adjusted(state, p, xp=xp) if adjust else state
         inner = self.inner.balances if xp is np else self.inner.device_balances
-        result = inner(self.inner.inner_state(row), self.inner.inner_layout(p))
+        result = inner(
+            self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
+        )
         extra = {}
         for op in self.operators:
             result, ledgers = op.ledger_terms(result, row, p, xp=xp)
             extra |= ledgers
+        finalize_total(result)
         if self.owns_view_energy and self._live_closers(p):
             energy, electrode = self._view_energy_terms(row, p, xp=xp)[:2]
             result["energy"] = result["energy"] + energy

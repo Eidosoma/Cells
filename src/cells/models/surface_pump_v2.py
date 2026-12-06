@@ -625,13 +625,17 @@ class StepChecks(first.StepChecks):
             raise ConfigError("IMEX step exceeds the explicit calcium pump rate bound")
 
 
-def balances(state, p):
+def balances(state, p, *, keep_total_pair=False):
     total = (
         state.membrane_transferred
         - p.stoichiometry * state.pump_cycles
         - p.calcium_stoichiometry * state.calcium_pump_cycles
     )
-    result = tissue.balances(kinetic.passive_state(state)._replace(membrane_transferred=total), p)
+    result = tissue.balances(
+        kinetic.passive_state(state)._replace(membrane_transferred=total),
+        p,
+        keep_total_pair=keep_total_pair,
+    )
     result["energy"] += (
         np.sum(state.pump_dissipated_energy_pJ)
         + np.sum(state.calcium_pump_dissipated_energy_pJ)
@@ -691,7 +695,7 @@ device_failure_message = first.device_failure_message
 device_check_constants = first.device_check_constants
 
 
-def device_balances(state, p):
+def device_balances(state, p, *, keep_total_pair=False):
     """balances() with jax.numpy: the same calcium terms in the same order."""
     from cells.models.surface_pump_checks import tissue_balances
 
@@ -700,7 +704,7 @@ def device_balances(state, p):
         - p.stoichiometry * state.pump_cycles
         - p.calcium_stoichiometry * state.calcium_pump_cycles
     )
-    result = tissue_balances(state, total, p)
+    result = tissue_balances(state, total, p, keep_total_pair=keep_total_pair)
     result["energy"] += (
         jnp.sum(state.pump_dissipated_energy_pJ)
         + jnp.sum(state.calcium_pump_dissipated_energy_pJ)
