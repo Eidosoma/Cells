@@ -4075,9 +4075,9 @@ def imex_step(
         end_rates, end_ok, *_ = explicit_rates(stage, at, control, p, xp=xp, **whole)
         valid &= end_ok
     if booked:
-        # The trapezoid, written once: each booked class's heat rates at the end state, averaged
-        # with stage 0's. Only those heat fields change; the state is the tableau's. Junctions
-        # keep their own switch above.
+        # The trapezoid, written once: each booked class's heat rates (and any declared companion
+        # work fields, FR-72) at the end state, averaged with stage 0's. Only those booked ledger
+        # fields change; the physical state is the tableau's. Junctions keep their own switch above.
         start_rates = explicit[0]
         if n2:  # Stage 0's explicit rates hold the remainder alone: the start's whole rates.
             start_rates, start_ok, *_ = explicit_rates(state, start, control, p, xp=xp, **whole)
@@ -5742,11 +5742,12 @@ OWN_HEAT_FIELDS = MappingProxyType(
 
 
 def trapezoid_fields(structure):
-    """The heat fields the step books by cells.heat.trapezoid_nonnegative@1 (seam D, §6.2), in the
-    structure's class order: each picked own class's (OWN_HEAT_FIELDS), and each picked kind's
-    state fields whose energy role is heat (kind_registry.energy_role). () by default, so the
-    step's branch is static and today's programs are unchanged. A kind that admits another
-    booking books it itself."""
+    """The fields the step books by cells.heat.trapezoid_nonnegative@1 (seam D, §6.2; FR-72), in
+    the structure's class order: each picked own class's (OWN_HEAT_FIELDS), and each picked kind's
+    state fields whose energy role is heat (kind_registry.energy_role) plus any declared
+    trapezoid_companion_fields (e.g. rotor works booked jointly with rotor drag heat so rotor_energy
+    remains closed). () by default, so the step's branch is static and today's programs are
+    unchanged. A kind that admits another booking books it itself."""
     if structure is None or not structure.heat_bookings:
         return ()
     kinds = {kind_registry.qualified(kind.kind_id): kind for kind in _kinds(structure)}
@@ -5763,6 +5764,7 @@ def trapezoid_fields(structure):
             for name in kind.state_fields
             if (role := kind_registry.energy_role(kind, name)) is not None and role.role == "heat"
         ]
+        out += [name for name in kind.trapezoid_companion_fields if name not in out]
     return tuple(out)
 
 
