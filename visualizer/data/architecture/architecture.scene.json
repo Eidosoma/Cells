@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-05T00:51:40Z",
-  "revision": "1c75ec300",
-  "revision_date": "2026-12-04",
+  "generated_at": "2026-12-05T15:47:39Z",
+  "revision": "c2de9fc1f",
+  "revision_date": "2026-12-05",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/1c75ec300d3115b9bcb77960029d859910c583fa/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/c2de9fc1f4c6ac7d49954145ea03118f96acc7c6/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "1c75ec300d3115b9bcb77960029d859910c583fa",
+   "revision": "c2de9fc1f4c6ac7d49954145ea03118f96acc7c6",
    "pieces": {
     "kind": 6,
     "law": 69,
@@ -38,12 +38,12 @@
     "unit": 48
    },
    "by_status": {
-    "qualified": 50,
-    "unstated": 64,
+    "qualified": 51,
+    "unstated": 69,
     "landed": 56,
     "established": 46,
-    "planned": 29,
-    "designed": 19,
+    "planned": 24,
+    "designed": 18,
     "failed": 1,
     "external": 5
    }
@@ -566,7 +566,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "1c75ec300"
+   "checked_at": "c2de9fc1f"
   },
   "counts": {
    "units": 48,
@@ -21787,7 +21787,7 @@
      "where": "Reactions on the shared inventory (D152 v1): `local_species_reactions@1`, milestones 1 and 2, landed (14 November)."
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -22318,7 +22318,7 @@
      "where": "Water plus replacement: `scheduled_cell_replacement@2`, the volume ledger (composite v2 §2; 13 November)."
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     }
    ],
@@ -22628,7 +22628,7 @@
      "where": "Secreted-species transport (D150 v1) is numerically qualified"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -22644,7 +22644,7 @@
      "where": "FR-1 judged: passed (18 November 2026, 00:57–01:08 UTC)"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Exchange is qualified within FR-1's scope line since FR-1's judged acceptance"
     }
    ],
@@ -22711,7 +22711,7 @@
      "where": "Secreted-species transport (D150 v1) is numerically qualified"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -23259,11 +23259,15 @@
    "kind": "component",
    "group": "compute",
    "status": "planned",
-   "plain": "Splitting one large interacting tissue across several devices. No code does this; it is added only if single-device measurements justify it.",
+   "plain": "Splitting one large interacting tissue across several devices. No code does this. The roadmap names coupled spatial partitions in its milestone M4, after qualified one-GPU execution and multi-GPU ensembles, and asks that memory, numerical work, coupling, output and transfers be profiled before spatial partitioning or several devices are chosen.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
-     "where": "Gate: compute limits"
+     "path": "docs/ROADMAP.md",
+     "where": "M4: GPU execution"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "Profile memory, numerical work, coupling, output, and transfers before selecting spatial partitioning"
     }
    ],
    "weight": 0
@@ -23368,7 +23372,7 @@
     ],
     [
      "Lines of Python",
-     "6,699"
+     "6,725"
     ],
     [
      "Model identifiers",
@@ -23399,7 +23403,7 @@
      "where": "D188's move 2 landed on main (18 November 2026)."
     }
    ],
-   "weight": 6699
+   "weight": 6725
   },
   {
    "id": "exec.registry",
@@ -23445,20 +23449,34 @@
    "label": "Declarative registry",
    "kind": "component",
    "group": "execution",
-   "status": "planned",
-   "plain": "One table saying how each model takes part in parsing, saving, controls, execution and checkpoints. The kind and species registries of the tissue model landed with the rework on 16 November 2026; the plan still lists this model-level registry as not started. Its minimal form, a static table of every active model, landed on 17 November 2026 (a part of its own); the rest, which replaces the chains of type checks, is not built.",
+   "plain": "One table saying how each model takes part in parsing, saving, controls, execution and checkpoints. The plan before the reset of 30 November 2026 listed this model-level registry as not started, placed after execution and composition. The present plan supersedes that working order, and neither it nor the roadmap names this registry, so the record states none of this map's levels for it now. Among its current platform baseline the present plan lists the registries of laws, operators and representations and the declarations manifest, cells.declarations@3; the kind and species registries landed with the rework on 16 November 2026, and all of them are in the engine's registry package. The registry's minimal form, a static table of every active model, landed on 17 November 2026 (a part of its own); the rest, which replaces the chains of type checks, is not built.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "A declarative registry"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "One production execution path, compile policy, registry"
     },
     {
      "path": "docs/CORE_SEAMS_DESIGN.md",
      "where": "Built in its minimal form (17 November 2026, §15)"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "law/operator/representation registries, declarations manifest"
+    },
+    {
+     "path": "src/cells/registry/declarations.py"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Current platform baseline"
     }
    ],
    "weight": 0
@@ -23470,7 +23488,7 @@
    "group": "execution",
    "status": "designed",
    "as_of": "2026-11-18",
-   "plain": "Packages maintained outside Cells could add laws and mechanisms that meet the same checks, accounting and execution contracts as the engine's own. Cells stays under the MIT licence, aiming at broad use (the user's direction, D180, 15 November 2026). Each part would be registered explicitly for one model build, then checked, assembled, compiled and run; registering a module that a model does not use changes nothing. The design note is still marked proposed. On 16 November 2026 the user, asking that others can easily add modules and laws by pull request, confirmed its five open decisions (D185). Contributed modules come first inside Cells, each in its own folder and namespace, under the MIT licence and with a named owner. A conformance kit shipped in Cells checks a module before its pull request; passing it means the kit's checks passed, not that the science is qualified. New physics still goes into the engine's source, as modules of its structure. The example module lives in this repository and is the template contributors copy. Development runs record an outside module's identity, and registered and judged runs also freeze its files. Two additions: the engine will write a declarations manifest, a list of every registered law, operator and kind with what it reads, writes and conserves, so that new modules appear in the documents and in this viewer's laws library without hand edits; and a contributor guide with a pull-request template. The four openings the design asked of the rework landed with it on 16 November 2026: kinds of piece are registered for one model build, exactly as an outside package would register them. Since 17 November 2026 laws and operators register the same way. Its first stage, one law from a separately installed package, is fifth in the plan's order after the landing, with the manifest and the guide. Since 17 November 2026 the import surface a module uses is on main, provisional, with no promise of stability until a first outside module arrives (D195), and the manifest is written (FR-12); since the evening of the same day the surface also exports the declaration types a family of its own needs: the law template, the family operator template and the record of a cited work; the kit, the example module and the guide come with the first stage. Still open: whether the project lists the modules that pass, and automatic checks on GitHub for outside pull requests. On 17 November 2026 the user set its first stage, with one installed external module and the question of a public stability promise, at low priority (D214); the plan keeps it in view as incomplete until its acceptance case passes. On 18 November 2026, with seam F's laws as modules, the surface became lazy: each name resolves on first use, so that a law's module can import it without importing the engine's internals, and a guard holds every module in the laws' folder to importing from Cells only the surface and other laws.",
+   "plain": "Packages maintained outside Cells could add laws and mechanisms that meet the same checks, accounting and execution contracts as the engine's own. Cells stays under the MIT licence, aiming at broad use (the user's direction, D180, 15 November 2026). Each part would be registered explicitly for one model build, then checked, assembled, compiled and run; registering a module that a model does not use changes nothing. The design note is still marked proposed. On 16 November 2026 the user, asking that others can easily add modules and laws by pull request, confirmed its five open decisions (D185). Contributed modules come first inside Cells, each in its own folder and namespace, under the MIT licence and with a named owner. A conformance kit shipped in Cells checks a module before its pull request; passing it means the kit's checks passed, not that the science is qualified. New physics still goes into the engine's source, as modules of its structure. The example module lives in this repository and is the template contributors copy. Development runs record an outside module's identity, and registered and judged runs also freeze its files. Two additions: the engine will write a declarations manifest, a list of every registered law, operator and kind with what it reads, writes and conserves, so that new modules appear in the documents and in this viewer's laws library without hand edits; and a contributor guide with a pull-request template. The four openings the design asked of the rework landed with it on 16 November 2026: kinds of piece are registered for one model build, exactly as an outside package would register them. Since 17 November 2026 laws and operators register the same way. Its first stage, one law from a separately installed package, was fifth in the order after the landing of the plan before the reset of 30 November 2026, with the manifest and the guide; the present plan lists the first stage, one installed external module, among its deferred items of lower priority (D185, D214). Since 17 November 2026 the import surface a module uses is on main, provisional, with no promise of stability until a first outside module arrives (D195), and the manifest is written (FR-12); since the evening of the same day the surface also exports the declaration types a family of its own needs: the law template, the family operator template and the record of a cited work; the kit, the example module and the guide come with the first stage. Still open: whether the project lists the modules that pass, and automatic checks on GitHub for outside pull requests. On 17 November 2026 the user set its first stage, with one installed external module and the question of a public stability promise, at low priority (D214); the plan keeps it in view as incomplete until its acceptance case passes. On 18 November 2026, with seam F's laws as modules, the surface became lazy: each name resolves on first use, so that a law's module can import it without importing the engine's internals, and a guard holds every module in the laws' folder to importing from Cells only the surface and other laws.",
    "detail": "cells.modules: the import surface for laws, kinds and modules. PROVISIONAL (D195).",
    "facts": [
     [
@@ -23506,7 +23524,7 @@
      "path": "src/cells/registry/kind_registry.py"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Now, after the landing, in order"
     },
     {
@@ -23534,7 +23552,7 @@
      "where": "D214: An external adviser's architecture follow-up: two fixes now, the rest to the core backlog"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 17 November 2026, and the core-completion lane (D214)"
     },
     {
@@ -23543,6 +23561,10 @@
     },
     {
      "path": "tests/unit/test_modules_surface.py"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Deferred / lower priority"
     }
    ],
    "files": [
@@ -23570,7 +23592,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at 1c75ec30"
+     "cells.declarations@3, written at c2de9fc1"
     ],
     [
      "Laws, kinds and operators",
@@ -23740,7 +23762,7 @@
      "where": "D188: The engine's source tree takes the modular layout by two scripted moves; older families go to src/cells/legacy/"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Merging the lanes built on the round"
     },
     {
@@ -23975,7 +23997,7 @@
    ],
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -24003,7 +24025,7 @@
     ],
     [
      "Lines of Python",
-     "1,146"
+     "1,166"
     ]
    ],
    "sources": [
@@ -24021,7 +24043,7 @@
     "src/cells/execution/runner.py",
     "src/cells/execution/windows.py"
    ],
-   "weight": 1146
+   "weight": 1166
   },
   {
    "id": "exec.batch",
@@ -24038,7 +24060,7 @@
     ],
     [
      "Lines of Python",
-     "607"
+     "635"
     ]
    ],
    "sources": [
@@ -24049,7 +24071,7 @@
    "files": [
     "src/cells/execution/batch.py"
    ],
-   "weight": 607
+   "weight": 635
   },
   {
    "id": "exec.batch_windows",
@@ -24094,7 +24116,7 @@
     ],
     [
      "Lines of Python",
-     "1,181"
+     "1,368"
     ]
    ],
    "sources": [
@@ -24115,7 +24137,7 @@
      "where": "D214's two core boundary fixes on main (18 November 2026, early)"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "More than 31 model checks are refused at admission."
     },
     {
@@ -24125,19 +24147,42 @@
    "files": [
     "src/cells/execution/vector_windows.py"
    ],
-   "weight": 1181
+   "weight": 1368
   },
   {
    "id": "exec.one_path",
    "label": "One production path",
    "kind": "component",
    "group": "execution",
-   "status": "planned",
-   "plain": "Naming one execution path for production and declaring the others as reference paths, with shared admission and checkpoint checks.",
+   "plain": "Naming one execution path for production and declaring the others as reference paths, with shared admission and checkpoint checks. The plan before the reset of 30 November 2026 listed it among the deliverables of its execution gate. The reset dropped that plan's eight gates on purpose (D454, as D467 records), and no item of the present plan or the roadmap makes one path of the engine's runners, so the record states none of this map's levels for it now. The runners stand side by side on main: the plain runner, the windowed runner, batches of worlds and vector windows. Since 4 December 2026 the windowed, batch and vector-window paths check a cohort's definitions before a run through one shared registry of parsed definitions (D467).",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Gate: execution"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D454 intentionally dropped the retired 12-Nov eight gates"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "replaces repeated parse_spec(spec.to_dict()) calls during cohort validation"
+    },
+    {
+     "path": "src/cells/execution/runner.py"
+    },
+    {
+     "path": "src/cells/execution/windows.py"
+    },
+    {
+     "path": "src/cells/execution/batch.py"
+    },
+    {
+     "path": "src/cells/execution/vector_windows.py"
     }
    ],
    "weight": 0
@@ -24147,12 +24192,39 @@
    "label": "Compile policy",
    "kind": "component",
    "group": "execution",
-   "status": "planned",
-   "plain": "A rule for what is compiled into a program and what is passed in, with a budget for compile time and memory.",
+   "plain": "A rule for what is compiled into a program and what is passed in, with a budget for compile time and memory. The plan before the reset of 30 November 2026 listed it among the deliverables of its execution gate, and recorded that D147's policy for composite definitions, the rule for which version of the field solver a definition with free field offsets declares, had landed on 14 November 2026. The reset dropped that plan's eight gates on purpose (D454, as D467 records), and the present plan holds no compile policy as a deliverable of its own, so the record states none of this map's levels for it now. What stands is a rule for the compilation cache: since 1 December 2026 the ordinary test gates use a shared CPU compilation cache by default, after a concurrent replay on two lanes and two trees qualified it (D321's step 2, D456); measured tier timings, the cold nightly control and registered or judged runs keep the cache off, and any new cache of compiled programs needs complete keys, bounded memory and an explicit reset.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Gate: execution"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
+     "where": "D147's policy for composite definitions landed on 14 November"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D147: Definitions with free field offsets declare field solver version 3"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D454 intentionally dropped the retired 12-Nov eight gates"
+    },
+    {
+     "path": "AGENTS.md",
+     "where": "CPU compilation cache (D321, D454 A2)"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D321 Step 2 warm gate default activated"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "any new executable cache requires complete keys, bounded memory and explicit reset"
     }
    ],
    "weight": 0
@@ -24178,7 +24250,7 @@
    ],
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Gate: execution"
     },
     {
@@ -24309,7 +24381,7 @@
      "path": "docs/RELATIONSHIPS_DESIGN.md"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Relationship tracking (D200)"
     },
     {
@@ -24376,7 +24448,7 @@
      "where": "D184: The human cardiac law set's choices, and the whole-cell comparison approved for O'Hara–Rudy 2011"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Operator composition: operators reading each other's current state"
     },
     {
@@ -24515,7 +24587,7 @@
    "group": "execution",
    "status": "designed",
    "as_of": "2026-11-16",
-   "plain": "What the rebuilt core must still show on a GPU. In production, stepping, step checks and refusals stay on the device, with no Python per cell and no CPU solver in the loop. What a world's program is built from, the values it runs on and the host's own work are declared apart. Compile time, memory and end-to-end time are measured on representative worlds; these measurements are also owed from the rework's acceptance plan. Steps and their checks already run inside one compiled program in the vector-window path, and the audit lists the exceptions. Checking a window's rows on the device in a run of one world landed on the CPU only: on a GPU it stays refused until a measurement there shows how far the device's checks and the host's can differ. Targets; not on main.",
+   "plain": "What the rebuilt core must still show on a GPU. In production, stepping, step checks and refusals stay on the device, with no Python per cell and no CPU solver in the loop. What a world's program is built from, the values it runs on and the host's own work are declared apart. Compile time, memory and end-to-end time are measured on representative worlds; the plan before the reset of 30 November 2026 also listed these measurements as owed from the rework's acceptance plan, which the present plan does not hold. Steps and their checks already run inside one compiled program in the vector-window path, and the audit lists the exceptions. Checking a window's rows on the device in a run of one world landed on the CPU only: on a GPU it stays refused until a measurement there shows how far the device's checks and the host's can differ. Targets; not on main.",
    "sources": [
     {
      "path": "docs/ARCHITECTURE.md",
@@ -24534,8 +24606,12 @@
      "where": "9.2 The switch and its refusals"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Owed from the landing's acceptance plan"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ],
    "weight": 0
@@ -24547,14 +24623,14 @@
    "group": "execution",
    "status": "designed",
    "as_of": "2026-11-16",
-   "plain": "Many worlds of one structure packed into one batch on the GPU, to keep it busy. On the L4, one world of the 825-node tissue keeps about a quarter of the GPU's processors active; 128 worlds or more keep about 90% active. The same planner is meant to serve production ensembles. Its design was proposed on 15 November 2026, at the user's request, and a planner is built on a branch of its own. In a development run on the L4 on 16 November 2026, packed repeats were identical bit for bit, but packing alone moved some small flux and ledger values by up to 1.6e-8 relative, more than the criterion set for it. The same day this was traced to rounding amplified by the conditioning of the field solve: the moved values are small differences of potentials. The direction ruled judges each field at 1e-12 of the scale it is computed from, with an empirical cap for the outside network's ledgers and an exact check of what the host computes from the state; it is not frozen until a held-out pass on the merged code. The four seams it asked of the core landed with the windows lane on the evening of 16 November 2026: arguments built for each window, a world named on every refusal, a typed refusal for memory, and an opt-in mode that sets a refused world aside and carries on with the others. The planner merges after its own gate, and its one-time GPU qualification runs on the merged code. Not on main.",
+   "plain": "Many worlds of one structure packed into one batch on the GPU, to keep it busy. On the L4, one world of the 825-node tissue keeps about a quarter of the GPU's processors active; 128 worlds or more keep about 90% active. The same planner is meant to serve production ensembles. Its design was proposed on 15 November 2026, at the user's request, and a planner is built on a branch of its own. In a development run on the L4 on 16 November 2026, packed repeats were identical bit for bit, but packing alone moved some small flux and ledger values by up to 1.6e-8 relative, more than the criterion set for it. The same day this was traced to rounding amplified by the conditioning of the field solve: the moved values are small differences of potentials. The direction ruled judges each field at 1e-12 of the scale it is computed from, with an empirical cap for the outside network's ledgers and an exact check of what the host computes from the state; it is not frozen until a held-out pass on the merged code. The four seams it asked of the core landed with the windows lane on the evening of 16 November 2026: arguments built for each window, a world named on every refusal, a typed refusal for memory, and an opt-in mode that sets a refused world aside and carries on with the others. In the plan before the reset of 30 November 2026 its one-time GPU qualification was to run on the merged code; the present plan does not hold that step. On 28 November 2026 the record set the GPU planner and the GH200 to wait for the CPU cost table (D430), and the present plan lists that campaign as complete (D465, D467). Not on main.",
    "sources": [
     {
      "path": "docs/PACKED_GPU_EXECUTION_DESIGN.md",
      "where": "Where we are on the L4 (records)"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The packed GPU planner"
     },
     {
@@ -24562,7 +24638,7 @@
      "where": "Packed GPU execution, a design point (proposed)"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The D172 restructure"
     },
     {
@@ -24572,6 +24648,14 @@
     {
      "path": "docs/WINDOW_DEVICE_CHECKS_DESIGN.md",
      "where": "5. Ask 2: the packed planner's seams"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D430: the user's answers of 28 November: a fresh judge for liquid routing, the three small builds first, and the lead's rulings on the rest"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Minimum D299 item 3 CPU cost campaign"
     }
    ],
    "weight": 0
@@ -24705,7 +24789,7 @@
      "where": "Checkpoint continuity's GPU extension of case 1 landed (D153"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -24942,14 +25026,41 @@
    "group": "numerics",
    "status": "designed",
    "as_of": "2026-11-14",
-   "plain": "An interface that keeps the field law and its checks while allowing sparse or matrix-free solvers. Designed; its code waits for the GH200 measurements.",
+   "plain": "An interface that keeps the field law and its checks while allowing sparse or matrix-free solvers. Its design note proposes, behind one interface, sparse direct solves with a fill-reducing ordering, matrix-free preconditioned conjugate gradients and the reuse of a factorisation; its status line still reads proposed, with no code, and the field-solver code waits for the GH200 numbers. One part of it has landed since: FR-17's stage 1, cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1, on 24 November 2026 (D317), builds the note's sparse direct solve on its interface (the note's section 8). FR-17's qualification on a GPU closed as failed (D336). Designed: the matrix-free solve and the reuse of a factorisation have no code.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
-     "where": "Status on 14 November 2026, and the working order (D156)"
+     "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+     "where": "Field-solver code waits for the GH200 numbers"
     },
     {
-     "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md"
+     "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+     "where": "6. The interface"
+    },
+    {
+     "path": "docs/FEATURE_REQUESTS.md",
+     "where": "Stage 1 landed 24 November 2026 at 8760d5b3 (D317)"
+    },
+    {
+     "path": "src/cells/numerics/surface_field.py"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "FR-17's GPU qualification closes as failed, with the field's longest points on CPUs"
+    },
+    {
+     "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+     "where": "It builds §6.1 on §6's interface."
+    },
+    {
+     "path": "src/cells/numerics/sparse_cholesky.py"
+    },
+    {
+     "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+     "where": "6.2 Matrix-free preconditioned CG"
+    },
+    {
+     "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
+     "where": "6.3 Factorisation reuse and rank updates"
     }
    ],
    "weight": 0
@@ -25104,12 +25215,12 @@
    "label": "Long-time methods",
    "kind": "component",
    "group": "numerics",
-   "status": "designed",
-   "as_of": "2026-11-20",
-   "plain": "Multirate or quasi-steady stepping for hours to months of biology. A verdict on them is a deliverable of the compute-limits gate; its acceptance now includes an intervention applied during the slow phase (feature request FR-8, D164). A design note for FR-8, a long-time path for composite operators, was proposed on 18 November 2026 with options and the user's questions, written before the GH200 numbers (D216). The user answered it the same evening (D217): only its stage 0 is approved, five measurements and a small numerical harness on an existing case of today's fine engine, each measurement's criteria and tolerances declared before its comparison; the method is chosen after stage 0's results and the core's probe of the composite's energy check. Its stage 0, the measurements and the harness on today's fine engine (a part of its own), landed on 19 November 2026, and a ladder of rungs was then decided, with the user's agreement (D224): rung 0 explains the fine engine's order drop through a switch, and ran the same day; rung 1, the first method, the design note's N2, linearly implicit membranes and junctions, with the junction gates updated exponentially, as one new opt-in identifier, came after the energy check X2, which landed on 19 November 2026; rung 2, a slow integrator, is to be designed inside the existing long-horizon family. After rung 1's registered control on today's integrator (D232), N2 was chosen on 20 November 2026 as rung 1 as registered, built by the tissue model's owner, and then C, a fine-window executor, required and not optional, since N2 alone is predicted to gain about 1 through the cue (D235). Designed: no long-duration method is on main.",
+   "status": "qualified",
+   "as_of": "2026-11-21",
+   "plain": "Multirate or quasi-steady stepping for hours to months of biology. A verdict on them was a deliverable of the compute-limits gate of the plan before the reset of 30 November 2026, which the present plan does not hold; the acceptance FR-8 asks for includes an intervention applied during the slow phase (feature request FR-8, D164). A design note for FR-8, a long-time path for composite operators, was proposed on 18 November 2026 with options and the user's questions, written before the GH200 numbers (D216). The user answered it the same evening (D217): only its stage 0 is approved, five measurements and a small numerical harness on an existing case of today's fine engine, each measurement's criteria and tolerances declared before its comparison; the method is chosen after stage 0's results and the core's probe of the composite's energy check. Its stage 0, the measurements and the harness on today's fine engine (a part of its own), landed on 19 November 2026, and a ladder of rungs was then decided, with the user's agreement (D224): rung 0 explains the fine engine's order drop through a switch, and ran the same day; rung 1, the first method, the design note's N2, linearly implicit membranes and junctions, with the junction gates updated exponentially, as one new opt-in identifier, came after the energy check X2, which landed on 19 November 2026; rung 2, a slow integrator, is to be designed inside the existing long-horizon family. After rung 1's registered control on today's integrator (D232), N2 was chosen on 20 November 2026 as rung 1 as registered, built by the tissue model's owner, and then C, a fine-window executor, required and not optional, since N2 alone is predicted to gain about 1 through the cue (D235). FR-8's rung 1 was then judged. C, the fine-window executor, passed its own registered acceptance on 20 November 2026 (tag fr8-c-judged-2026-11-20), and the arm registered in section 10.20 of rung 1's registration, N2 with C at a 100 ms step with a 1 ms window around the cue, passed its criteria (a), (b) and (c) on 21 November 2026 and was re-judged independently (tag fr8-n2c-judged-2026-11-21). Qualified, in the scope the record gives: one cue on one world, H2, of the tissue model's version 3. The registration itself calls this development work, not a judged study, because its references are the engine's own fine runs. Rung 2, a slow integrator, is FR-8's next step, and the composite's long-time path is open: FR-8's entry records that the coarse modes cover the tissue model's versions 1 to 3 only, so no composite operator has a long-time path.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Gate: compute limits"
     },
     {
@@ -25147,6 +25258,50 @@
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
      "where": "FR-8 rung 1's control"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/FEATURE_REQUESTS.md",
+     "where": "Rung 1's C judged and passed"
+    },
+    {
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "FR-8 rung 1: C, the fine-window executor, judged and passed (20 November 2026)."
+    },
+    {
+     "path": "validation/long_duration/RUNG1_20261119.md",
+     "where": "On H2: resolved_pump_tissue@3"
+    },
+    {
+     "path": "validation/long_duration/RUNG1_20261119.md",
+     "where": "N2 with C, a new dated arm, registered before it runs"
+    },
+    {
+     "path": "validation/long_duration/RUNG1_20261119.md",
+     "where": "§10.20 read: N2 with C passes"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "FR-8's section 10.20 reading passed."
+    },
+    {
+     "path": "validation/long_duration/RUNG1_20261119.md",
+     "where": "This is development work, not a judged study."
+    },
+    {
+     "path": "validation/long_duration/RUNG1_20261119.md",
+     "where": "The references are the engine's own fine arms, so the work is development."
+    },
+    {
+     "path": "docs/FEATURE_REQUESTS.md",
+     "where": "The coarse modes cover resolved_pump_tissue@1 to @3 only, so no composite operator has a long-time path."
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "FR-8 rung 1 long-duration mode (fine-window executor + implicit conductances)"
     }
    ],
    "weight": 0
@@ -25713,7 +25868,7 @@
      "where": "D155 and D156"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -25792,7 +25947,7 @@
      "where": "Track E (excitable tissue, D155): the design note accepted narrowly"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -25840,7 +25995,7 @@
      "where": "5. Verification"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -26010,7 +26165,7 @@
      "where": "D174: The external architecture review adopted into D172; the architecture document first"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The D172 restructure"
     },
     {
@@ -26504,11 +26659,11 @@
      "where": "6. The proton-pump transporter law"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Now, after the landing, in order"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Feature requests (D157–D167)"
     },
     {
@@ -26717,7 +26872,7 @@
      "where": "D182: A7's summation order"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The D172 restructure"
     },
     {
@@ -26763,7 +26918,7 @@
    "group": "laws",
    "status": "designed",
    "as_of": "2026-11-16",
-   "plain": "Decided on 15 November 2026 (D176): ATP, ADP and phosphate become ordinary species of the shared inventory. Reactions make and spend them, pumps draw from the same amounts, and the standard chemical potential of each is declared in one place. In the design, finite fuel is a transporter's default, and fuel held constant is the special case: a held row of that inventory, not a parameter of a pump. Since the rework landed on 16 November 2026, the species registry holds those standard potentials, and the transporters on main read their fuel as held rows of the inventory; finite fuel is refused there until a later step. The terms finite fuel needs in the kind interface's energy accounts landed the same evening, with the core's next lane; the transporter's own change is still to come. The first case is small: one regeneration reaction and one pump share a finite amount of fuel, and show depletion, a slower pump and recovery. Its independent reference landed on main on 15 November 2026: with regeneration stopped for 200 s, ATP falls almost to nothing and the pump to about 0.2% of its rate; two seconds after regeneration resumes the pump is back within 1%, and every account closes. Its design on the kind interface is accepted, ruled by the lead on 16 November 2026: the transporter gains a second kind of fuel that it moves, one ATP to ADP and phosphate per cycle, so fuel can run down and recover; the first world is the reference's pump of an uncharged molecule, with its store a compartment the cell owns, and the proton pump on finite fuel follows later. The engine's own case, checked against the reference, is built in step 3 of the order the user set on 16 November 2026 (D194), after one pass over the core's shared seams. Where this meets explicit proton chemistry, the boundary is declared for fuel held constant: the fuel's free energy is taken at its node's reference pH, and a stage whose pH strays beyond a declared band is refused. For finite fuel at a node whose protons change it is still open, and refused. That work booked by a reaction is not fuel is still to be declared. Finite fuel runs today only in the earlier tissue families, and the tissue model's own pumps hold their fuel constant. Designed; not on main.",
+   "plain": "Decided on 15 November 2026 (D176): ATP, ADP and phosphate become ordinary species of the shared inventory. Reactions make and spend them, pumps draw from the same amounts, and the standard chemical potential of each is declared in one place. In the design, finite fuel is a transporter's default, and fuel held constant is the special case: a held row of that inventory, not a parameter of a pump. Since the rework landed on 16 November 2026, the species registry holds those standard potentials, and the transporters on main read their fuel as held rows of the inventory; finite fuel is refused there until a later step. The terms finite fuel needs in the kind interface's energy accounts landed the same evening, with the core's next lane; the transporter's own change was still to come in the plan before the reset of 30 November 2026, which the present plan does not hold. The first case is small: one regeneration reaction and one pump share a finite amount of fuel, and show depletion, a slower pump and recovery. Its independent reference landed on main on 15 November 2026: with regeneration stopped for 200 s, ATP falls almost to nothing and the pump to about 0.2% of its rate; two seconds after regeneration resumes the pump is back within 1%, and every account closes. Its design on the kind interface is accepted, ruled by the lead on 16 November 2026: the transporter gains a second kind of fuel that it moves, one ATP to ADP and phosphate per cycle, so fuel can run down and recover; the first world is the reference's pump of an uncharged molecule, with its store a compartment the cell owns, and the proton pump on finite fuel follows later. The engine's own case, checked against the reference, is built in step 3 of the order the user set on 16 November 2026 (D194), after one pass over the core's shared seams. Where this meets explicit proton chemistry, the boundary is declared for fuel held constant: the fuel's free energy is taken at its node's reference pH, and a stage whose pH strays beyond a declared band is refused. For finite fuel at a node whose protons change it is still open, and refused. That work booked by a reaction is not fuel is still to be declared. Finite fuel runs today only in the earlier tissue families, and the tissue model's own pumps hold their fuel constant. Designed; not on main.",
    "sources": [
     {
      "path": "docs/ARCHITECTURE.md",
@@ -26786,7 +26941,7 @@
      "where": "The results baseline tool, the protocol scan and the matched-arm export driver landed"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Now, after the landing, in order"
     },
     {
@@ -26807,6 +26962,10 @@
     {
      "path": "docs/COMPARTMENT_PH_TRANSFER_DESIGN.md",
      "where": "17. Finite fuel on the kind interface"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ],
    "weight": 0
@@ -26889,14 +27048,14 @@
      "where": "Engine restructure"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Queued follow-ups"
     },
     {
      "path": "tests/unit/test_passive_routes_kind.py"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Feature requests (D157–D167)"
     },
     {
@@ -27298,7 +27457,7 @@
      "path": "docs/PUMP_COMPOSITE.md"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -27366,7 +27525,7 @@
      "where": "The decisions, in plain terms"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The D172 restructure"
     },
     {
@@ -27425,7 +27584,7 @@
      "where": "0. The plan"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "D195 (17 November)"
     },
     {
@@ -27445,7 +27604,7 @@
      "where": "D214: An external adviser's architecture follow-up: two fixes now, the rest to the core backlog"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 17 November 2026, and the core-completion lane (D214)"
     },
     {
@@ -27731,7 +27890,7 @@
      "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Also started on 17 November, at the user's request"
     },
     {
@@ -27759,7 +27918,7 @@
      "where": "Standing (D192, D197): these are development runs, not judged."
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Landed on main, 17 November"
     },
     {
@@ -28024,7 +28183,7 @@
    "group": "models",
    "status": "designed",
    "as_of": "2026-11-19",
-   "plain": "Cells' own engine for the origin of life, with laws from physical chemistry: catalysis that keeps detailed balance, physical assemblies and explicit sources of free energy, on the general machinery built for GARD (D197). Its first choices were decided on 17 November 2026 (D199): amphiphile assemblies first, then oligomers, then templating; selection through a finite shared pool and serial transfer; one free-energy function for every law; and two experimental anchors to be judged. The whole programme, milestones OL0 to OL9, is built in order. On the evening of 17 November 2026 the user started it (D212): its laws (OL1) and its independent references (OL5) started then, under D199, aimed at the user's first target, a simulation from first principles of lipid assemblies with lipids and chemicals going in and out, and fission: the protocell, in this viewer's words. OL1 first checked, in its design, how its laws fit the assembly family's kernel, frozen that day, without changing any of that family's worlds; OL5 wrote its reference designs in files before any engine output existed. The lead's rulings for OL1, and for the exchange, the lumen, lysis, the floor and division of OL2 and OL3, are written into the design note. It was decided the same evening that the core may change while these first experiments run, and that gates do not (D215): OL1 keeps a package of its own for now, and at OL3 one shared run loop behind the first version's invariance gate is the default. The GARD limit is exact only under the declared measure of GARD's first build (D215, amending D199). OL1 landed on 18 November 2026, for development and not judged: the assembly family's second major, cells.assembly_lineages@2, with four laws, verified 6 of 6 against OL5's references; the laws, the family and the references are each a part of their own on this map. The same day the lead ruled on the design check of OL2 and OL3, the physical assemblies and their division, and on OL5's questions for their references; those references were registered before any of their engine output, and their code comes after the second source move, which landed that day. On the evening of 18 November 2026 the user put the core and the feature requests first (D222): OL2 still lands when its gate passes, and OL3 waits for free seats and lanes. On 19 November 2026 the user resumed OL2 and OL3 at low priority, behind the core and FR-1 to FR-10 (D230). OL2's first milestone, built on a branch and not on main, holds the bilayer geometry, the exchange between phases and the permeation of membranes, for development and not yet compared with OL5's references; next, on one branch, come OL2's osmotic lumen and lysis, OL3's division of a single lineage, OL2's shared pool and serial transfer, and OL5's probe roles. Designed: the design note's own status line still reads proposed, and of the engine only OL1 is built.",
+   "plain": "Cells' own engine for the origin of life, with laws from physical chemistry: catalysis that keeps detailed balance, physical assemblies and explicit sources of free energy, on the general machinery built for GARD (D197). Its first choices were decided on 17 November 2026 (D199): amphiphile assemblies first, then oligomers, then templating; selection through a finite shared pool and serial transfer; one free-energy function for every law; and two experimental anchors to be judged. The plan before the reset of 30 November 2026 placed the whole programme, milestones OL0 to OL9, after G1 and seam F landed; the present plan does not hold that order. On the evening of 17 November 2026 the user started it (D212): its laws (OL1) and its independent references (OL5) started then, under D199, aimed at the user's first target, a simulation from first principles of lipid assemblies with lipids and chemicals going in and out, and fission: the protocell, in this viewer's words. OL1 first checked, in its design, how its laws fit the assembly family's kernel, frozen that day, without changing any of that family's worlds; OL5 wrote its reference designs in files before any engine output existed. The lead's rulings for OL1, and for the exchange, the lumen, lysis, the floor and division of OL2 and OL3, are written into the design note. It was decided the same evening that the core may change while these first experiments run, and that gates do not (D215): OL1 keeps a package of its own for now, and at OL3 one shared run loop behind the first version's invariance gate is the default. The GARD limit is exact only under the declared measure of GARD's first build (D215, amending D199). OL1 landed on 18 November 2026, for development and not judged: the assembly family's second major, cells.assembly_lineages@2, with four laws, verified 6 of 6 against OL5's references; the laws, the family and the references are each a part of their own on this map. The same day the lead ruled on the design check of OL2 and OL3, the physical assemblies and their division, and on OL5's questions for their references; those references were registered before any of their engine output, and their code comes after the second source move, which landed that day. On the evening of 18 November 2026 the user put the core and the feature requests first (D222): OL2 still lands when its gate passes, and OL3 waits for free seats and lanes. On 19 November 2026 the user resumed OL2 and OL3 at low priority, behind the core and FR-1 to FR-10 (D230). OL2's first milestone, built on a branch and not on main, holds the bilayer geometry, the exchange between phases and the permeation of membranes, for development and not yet compared with OL5's references; next, on one branch, come OL2's osmotic lumen and lysis, OL3's division of a single lineage, OL2's shared pool and serial transfer, and OL5's probe roles. By milestone, the record now states: OL1, the laws, landed on 18 November 2026 for development and is not judged under a registered protocol; OL2 and OL3 followed, geometry, an osmotic lumen and division, their stack landed ahead of its order (D238); OL4, energy, is not declared yet: the family declares no source of free energy, and refuses every driven law until OL4 brings its sources; OL5's references, read against the engine on OL2's and OL3's ten registered rows, passed 9 of 10 at their second judging, the tenth on a pool convention the format had not stated (D285); OL6's GARD limit, Protocol G, passed in both scopes (D322), and its comparison of the deterministic representation with exact events, Protocol D version 2, passed its independent check (D368), its development label lifted (D393); OL7 to OL9, the anchors, the oligomers and the first experiment, are not built. The design note's own status line still reads proposed.",
    "sources": [
     {
      "path": "docs/history/DECISIONS_D001_D400.md",
@@ -28039,7 +28198,7 @@
      "where": "10. The lead's review and the user's decisions (17 November 2026)"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Origin of life (D197, D199)"
     },
     {
@@ -28088,6 +28247,46 @@
     {
      "path": "docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md",
      "where": "0.2e The lead's rulings for OL2's remaining milestones and OL3 (19 November 2026)"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
+     "where": "Nothing is judged under a registered protocol"
+    },
+    {
+     "path": "README.md",
+     "where": "followed by geometry, an osmotic lumen and division (OL2 and OL3)"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "The origin-of-life stack (ol3-engine at 09f4cb58, landing-ready) lands at the next free lane"
+    },
+    {
+     "path": "src/cells/models/assembly_lineages_v2/interfaces.py",
+     "where": "declares none (sources come with OL4), so every such declaration is refused at registration"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D285: OL5's second judging, after D281's precision fix: 9 of 10 rows pass"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D322: OL6 Protocol G passes in both scopes"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D368: OL6 Protocol D v2 passes its independent check on the first seed set"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "Protocol D's development label is lifted"
+    },
+    {
+     "path": "docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md",
+     "where": "8. Milestones, estimate and order"
     }
    ],
    "weight": 0
@@ -28130,11 +28329,27 @@
    "kind": "component",
    "group": "models",
    "status": "planned",
-   "plain": "One cell in which many processes share the same inventories and predict several measured responses.",
+   "plain": "One cell in which many processes share the same inventories and predict several measured responses. The roadmap's wider target is integrated cell physiology, molecular assembly, tissues and organs, and for its tissue units and organs (milestones M6 to M8) it asks that one cell or a small functional tissue unit be qualified first, before an assembled organ is tested under held-out conditions. Planned. The plan before the reset of 30 November 2026 also named it the first step of its longer progression; the present plan does not hold that progression.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The longer progression"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "Cells' wider target is integrated cell physiology, molecular assembly, tissues and organs"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "M6 to M8: tissue units, organs, and coupled organs"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "Qualify one cell or small functional tissue unit first"
     }
    ],
    "weight": 0
@@ -28145,11 +28360,19 @@
    "kind": "component",
    "group": "models",
    "status": "planned",
-   "plain": "Mechanics, transport and the cell lifecycle together on changing geometry.",
+   "plain": "A tissue unit: the roadmap's milestone M6 is a multiscale tissue unit, detailed regions coupled to fields and compartments or to validated reduced models. The plan before the reset of 30 November 2026 named an integrated tissue unit, mechanics, transport and the cell lifecycle together on changing geometry, as its last gate; the present plan does not hold it.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Gate: an integrated tissue unit"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "M6: multiscale tissue unit"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ],
    "weight": 0
@@ -28208,7 +28431,7 @@
      "path": "docs/PUMP_COMPOSITE_V2_DESIGN.md"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -28224,7 +28447,7 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Run-view output (D154)"
     },
     {
@@ -28276,7 +28499,7 @@
      "where": "8. Scoped composition: door S's runtime merge (list (a))"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The D172 restructure"
     },
     {
@@ -28357,15 +28580,23 @@
    "kind": "component",
    "group": "operators",
    "status": "planned",
-   "plain": "Division triggered by a cell's own growth or regulation, with repeated births and deaths. Its first milestone is set (D176, 15 November 2026): division timed by the cell's state, on a tree of daughters declared in advance, with fixed fractions and anchors. It is queued behind the core work and the priority features, unless it can proceed independently. Mitosis itself is further down the road.",
+   "plain": "Division triggered by a cell's own growth or regulation, with repeated births and deaths. Its first milestone is set (D176, 15 November 2026): division timed by the cell's state, on a tree of daughters declared in advance, with fixed fractions and anchors. On 15 November 2026 it was queued behind the core work and the priority features, unless it could proceed independently (D176); the present plan supersedes that working order and does not list it. The roadmap names the endogenous lifecycle, with nothing built for it now (item 7). Mitosis itself is further down the road.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Gate: lifecycle operators"
     },
     {
      "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "Mitosis (chromosomes, spindle, kinetochores) is in scope down the road"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ],
    "weight": 0
@@ -28380,7 +28611,7 @@
    "plain": "Four general cases where one operator must read what another has just changed, each refused by the engine today: production that reads a cell's current volume, with a dividing cell's daughter volumes taken from the current volume beside water; water that reads the current membrane area beside an operator that adds membrane; turnover that reads which cells and nodes are still open beside the operators that close them; and pumps on a dividing cell, with pump capacity as state. A probe of the minimal cells' cycle for the living-cell loops found them on 16 November 2026; that cycle needs all four, and division with water needs the first. The user queued them at high priority after the landing, and the design was decided on 16 November 2026 (D191): one general rule. Each operator declares, for each field, whether it reads the current value or the declared one, and the composite settles each read when the model is built: the current value where some operator of the composition changes the field, the declared value otherwise. Worlds that do not compose keep their programs bit for bit. It is to be qualified numerically only, since no judged experiment needs it yet, and is built in step 3 of the order the user set the same evening (D194). Four is a lower bound until every refusal of the full cycle is collected. Its first milestone was built and landed on 18 November 2026: the composite's rules for current, fixed and reference reads (C1 to C4), with one table of every change of a view field, from which the composite settles each read. Every operator is unchanged, no registered composition is newly refused or admitted, and the four cases wait for the next milestones, M2 to M5, which follow B1; B1's last slice landed on 19 November 2026. Designed: of its milestones only M1 is built. On 19 November 2026 a factor operator gained a current read at the control view (R2), FR-7's prerequisite, which the coupling operator's version 2 uses for a population's abundance.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Operator composition: operators reading each other's current state"
     },
     {
@@ -28651,7 +28882,7 @@
      "where": "D172's round on the evening of 15 November 2026"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Now, after the landing, in order"
     },
     {
@@ -28667,7 +28898,7 @@
      "where": "7.3 The implicit patch: design"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Feature requests (D157–D167)"
     },
     {
@@ -28756,7 +28987,7 @@
      "path": "validation/compartment_ph/REFERENCES_USAGE.md"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Now, after the landing, in order"
     },
     {
@@ -28985,7 +29216,7 @@
      "where": "Combined landing (14 November 2026)"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -29036,7 +29267,7 @@
    "plain": "Does the composite model give the same answers on the L4 GPU as on the CPU, within a registered tolerance? On the judged run, W1 and W2 pass and G2-Q1 passes Q1 to Q6. Q7, which asks for bitwise equality, failed on that run because of the L4's own nondeterminism at 825 nodes, and that verdict stands, since the protocol judges once. Under a deterministic GPU setting, repeated runs became identical bit for bit, and Q7, judged alone in that setting on 16 November 2026, passed. That pass holds in the deterministic setting only (D168, D181). Before the rework landed on 16 November 2026, the same setting's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1 on the rework's candidate, with none failing.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -29088,7 +29319,7 @@
    "plain": "Prescribed division of an egg-scale cell, from one cell to two to four, judged against independently written references. Stages through S5a passed. The registered protocols of S3, current injection and S5a were each run again on the rebuilt tissue model before the rework landed on 16 November 2026, and passed. The division work's first subject is Xenopus early cleavage, with a frog parameter set (D141, the cell-division plan); what passed is the engine against its references. The record's first prediction for the egg itself, J1, its membrane potential at the onset of second cleavage, was registered before any model computed it and made with the independent reference model, not the engine: it misses the measured value, a fail within its declared ranges (12 November 2026). No engine run of J1 exists, its cause is not isolated, and no model computes the next prediction until a revised model is frozen.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Gate: lifecycle operators"
     },
     {
@@ -29152,14 +29383,18 @@
    "group": "experiments",
    "status": "designed",
    "as_of": "2026-11-14",
-   "plain": "The follow-up heredity experiment: write a state, clear the cue, then challenge the tissue. Drafted as proposed; three questions wait for the user.",
+   "plain": "The follow-up heredity experiment: write a state, clear the cue, then challenge the tissue. Drafted as proposed. The plan before the reset of 30 November 2026 said three questions were waiting for the user; the present plan lists E07-v2 as proposed, among its deferred items of lower priority (D181).",
    "sources": [
     {
      "path": "docs/E07_V2_DESIGN.md"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "E07-v2 is proposed, with three questions waiting for the user"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Deferred / lower priority"
     }
    ],
    "weight": 0
@@ -29412,7 +29647,7 @@
    "group": "experiments",
    "status": "designed",
    "as_of": "2026-11-16",
-   "plain": "Four small cases that test whether the same laws and state serve different biology through configuration alone. One holds today: a molecule's amount regulating an electrical response, which is the coupling operator's qualification of 15 November 2026. The other three are targets. A dose in the bath taken up into a compartment and reacting there is door S's own test world: since the rework landed on 16 November 2026 it runs with every ledger closing, guarded and not numerically qualified. A reaction and a pump sharing a finite amount of fuel comes after FR-4 and FR-5 in the plan's order. A neutral molecule with water in a vesicle needs the passive law, which landed with the rework; the law's composition with water does not exist yet. Each joins the results gate as it lands. A new organism or experiment should add engine physics only for a mechanism the engine lacks.",
+   "plain": "Four small cases that test whether the same laws and state serve different biology through configuration alone. One holds today: a molecule's amount regulating an electrical response, which is the coupling operator's qualification of 15 November 2026. The other three are targets. A dose in the bath taken up into a compartment and reacting there is door S's own test world: since the rework landed on 16 November 2026 it runs with every ledger closing, guarded and not numerically qualified. A reaction and a pump sharing a finite amount of fuel came after FR-4 and FR-5 in the order of the plan before the reset of 30 November 2026, which the present plan does not hold. A neutral molecule with water in a vesicle needs the passive law, which landed with the rework; the law's composition with water does not exist yet. Each joins the results gate as it lands. A new organism or experiment should add engine physics only for a mechanism the engine lacks.",
    "sources": [
     {
      "path": "docs/ARCHITECTURE.md",
@@ -29439,11 +29674,15 @@
      "where": "D172's round landed on main"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Now, after the landing, in order"
     },
     {
      "path": "tests/unit/test_delivery_world.py"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ],
    "weight": 0
@@ -29484,7 +29723,7 @@
      "where": "D179: The FEP track's decisions"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "the FEP track (D179)"
     }
    ],
@@ -29679,14 +29918,23 @@
    "group": "references",
    "status": "planned",
    "as_of": "2026-11-14",
-   "plain": "A curated list giving each modelled channel, pump and junction a stable identity linked to UniProt, the Human Protein Atlas, PDB and Reactome. Metadata only. Its facts are verified and the law inventory is made; its design has not begun and is held (D145).",
+   "plain": "A curated list giving each modelled channel, pump and junction a stable identity linked to UniProt, the Human Protein Atlas, PDB and Reactome. Metadata only. The catalogue's plan reads stages 1 and 2 done, design not begun (12 November 2026): stage 1 checked the review's facts and stage 2 made the inventory of what the engine models, and the roadmap lists protein identity and atlas data as a path started (item 8). The plan before the reset of 30 November 2026 held its stage 3 (D145); the present plan does not hold it. Planned: its design has not begun.",
    "sources": [
     {
-     "path": "docs/PROTEIN_CATALOGUE_PLAN.md"
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
+     "where": "Status on 14 November 2026, and the working order (D156)"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "Protein identity and atlas data (path started)."
     },
     {
      "path": "docs/CURRENT_PLAN.md",
-     "where": "Status on 14 November 2026, and the working order (D156)"
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/PROTEIN_CATALOGUE_PLAN.md",
+     "where": "stages 1 and 2 done, design not begun"
     }
    ],
    "weight": 0
@@ -30302,32 +30550,32 @@
    "label": "Lean proofs of the laws' properties",
    "kind": "component",
    "group": "references",
-   "as_of": "2026-11-27",
+   "as_of": "2026-12-05",
    "plain": "Not engine code: the record states none of this map's levels for it. A library of proofs in Lean, in the repository's lean/ folder since 19 November 2026, kept by a project of its own, the Lean proofs project, which commits to main from the same checkout (D227). In its own words, it lets one browse the engine's laws by scientific topic, and each claim links its Lean proofs, tested engine code and biological measurements. Its claims are properties of the laws, such as the direction of a flux and the conservation of what it moves. The counts here are read from its own index at the revision the map reads. On 19 and 20 November 2026 the record credits it with two findings fixed in the engine, the inward rectifier's square-root ratio and the K–anion cotransport's step bound, and two corrected statements of the GARD design note. The map takes none of this as a level of the engine's parts.",
    "facts": [
     [
      "Files",
-     "462"
+     "472"
     ],
     [
      "Lines of Python",
-     "19,666"
+     "19,760"
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at 1c75ec30"
+     "lean/claims.json, its index, at c2de9fc1"
     ],
     [
      "Claims",
-     "134"
+     "140"
     ],
     [
      "In Lean",
-     "134 proved, 0 open"
+     "140 proved, 0 open"
     ],
     [
      "Numerical checks against the engine",
-     "128 checked, 2 failed, 4 open"
+     "134 checked, 2 failed, 4 open"
     ],
     [
      "Numerical checks that failed",
@@ -30335,7 +30583,7 @@
     ],
     [
      "Paired wet-lab evidence, in its coverage page's words",
-     "Paired wet-lab evidence covers 49 of 134 claims. Across 74 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10."
+     "Paired wet-lab evidence covers 50 of 140 claims. Across 75 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10."
     ]
    ],
    "sources": [
@@ -30375,7 +30623,7 @@
      "where": "Corrected 19 November 2026 from the Lean proofs project's finding"
     }
    ],
-   "weight": 19666
+   "weight": 19760
   },
   {
    "id": "val.fr_references",
@@ -30557,7 +30805,7 @@
     ],
     [
      "Lines of Python",
-     "184,331"
+     "184,651"
     ],
     [
      "Tier 1 test files",
@@ -30589,7 +30837,7 @@
      "where": "D187: Testing as little as possible but enough for the science; old regression tests not kept indefinitely"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The test-suite audit (D187)"
     },
     {
@@ -30627,7 +30875,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 184331
+   "weight": 184651
   },
   {
    "id": "val.results_gate",
@@ -30636,7 +30884,7 @@
    "group": "references",
    "status": "landed",
    "as_of": "2026-11-20",
-   "plain": "How the rework was accepted, and, through its comparison of saved worlds, how changes built on it are checked. A machine-readable list names every scientific result that must still hold, and the gate fails if any of them did not actually run. Every saved world is run before and after on the CPU and compared field by field (G1). At the landing, every registered protocol that uses the tissue model was also run again and had to keep its verdict (G2); the user held E07-v1's re-run, whose worlds the comparison covers instead (D181). The rework landed through it on 16 November 2026: all 113 saved worlds were the same bit for bit before the round's last change, and within its declared tolerance after it, and every registered small protocol run again passed. The comparison of saved worlds is what is in use since: it ran again at the core's next lane, at the core's fixes and on main a83d8f15, all 113 worlds the same bit for bit each time. The protocols' re-run (G2) ran at the landing and is not repeated for each lane: a lane whose comparison of saved worlds is bit for bit moves no registered result. Two parts are still owed, each shown as a part of its own: the planted changes that it must catch (G3), and the measurements of compile time, memory and run time (G4). Both run once with tier 3 of the tests on the source tree as D188's moves leave it (D194). Since 18 November 2026 a gate is sized to what a landing changes: one that changes the engine's source runs the full gate, as before: tiers 1 and 2, G1's 113 worlds, crossrev's eleven sets and the IDs; one that does not runs G1 and crossrev only where a changed file is in their harnesses' import closures, computed at the landing's head (D223). On 19 November 2026 the gate tooling moved into the repository (D220, D222): the lane check, the snapshot freeze, the feature-request lane's bitwise landing set, crossrev's set runner, which fails closed, and the fingerprint check through a move map, each tool with tests that plant failures. The same day the user amended the sizing (D229): a landing that changes no engine source runs the files of tiers 1 and 2 it can reach, found from recorded imports and file reads, an always-run set of guards and the IDs, and tiers 1 and 2 run in full each night; once the plan's fail-fast steps are in, queued heads may be gated together as a stack of two or three. The comparison's own planted-difference self-test is a test on main, and the routine test gate also flags a test file whose count of passing tests falls or whose count of skipped tests rises. On 20 November 2026 the next part of the gate tooling landed: a gate that fails fast, gates stacked over queued heads, the map of what a landing that changes no engine source can reach, a qualifier of the gates' cache, and the nightly run of tiers 1 and 2, with its timer installed.",
+   "plain": "How the rework was accepted, and, through its comparison of saved worlds, how changes built on it are checked. A machine-readable list names every scientific result that must still hold, and the gate fails if any of them did not actually run. Every saved world is run before and after on the CPU and compared field by field (G1). At the landing, every registered protocol that uses the tissue model was also run again and had to keep its verdict (G2); the user held E07-v1's re-run, whose worlds the comparison covers instead (D181). The rework landed through it on 16 November 2026: all 113 saved worlds were the same bit for bit before the round's last change, and within its declared tolerance after it, and every registered small protocol run again passed. The comparison of saved worlds is what is in use since: it ran again at the core's next lane, at the core's fixes and on main a83d8f15, all 113 worlds the same bit for bit each time. The protocols' re-run (G2) ran at the landing and is not repeated for each lane: a lane whose comparison of saved worlds is bit for bit moves no registered result. Two parts were still owed in the plan before the reset of 30 November 2026, each shown as a part of its own: the planted changes that it must catch (G3), and the measurements of compile time, memory and run time (G4), both to run once with tier 3 of the tests on the source tree as D188's moves would leave it (D194). The present plan does not hold them, and the architecture note records no run of either. Since 18 November 2026 a gate is sized to what a landing changes: one that changes the engine's source runs the full gate, as before: tiers 1 and 2, G1's 113 worlds, crossrev's eleven sets and the IDs; one that does not runs G1 and crossrev only where a changed file is in their harnesses' import closures, computed at the landing's head (D223). On 19 November 2026 the gate tooling moved into the repository (D220, D222): the lane check, the snapshot freeze, the feature-request lane's bitwise landing set, crossrev's set runner, which fails closed, and the fingerprint check through a move map, each tool with tests that plant failures. The same day the user amended the sizing (D229): a landing that changes no engine source runs the files of tiers 1 and 2 it can reach, found from recorded imports and file reads, an always-run set of guards and the IDs, and tiers 1 and 2 run in full each night; once the plan's fail-fast steps are in, queued heads may be gated together as a stack of two or three. The comparison's own planted-difference self-test is a test on main, and the routine test gate also flags a test file whose count of passing tests falls or whose count of skipped tests rises. On 20 November 2026 the next part of the gate tooling landed: a gate that fails fast, gates stacked over queued heads, the map of what a landing that changes no engine source can reach, a qualifier of the gates' cache, and the nightly run of tiers 1 and 2, with its timer installed.",
    "facts": [
     [
      "Files",
@@ -30676,7 +30924,7 @@
      "path": "scripts/test_tiers.py"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Merging the lanes built on the round"
     },
     {
@@ -30687,7 +30935,7 @@
      "where": "The results gate for D172"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The D172 restructure"
     },
     {
@@ -30695,7 +30943,7 @@
      "where": "core-next merged into main"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Owed from the landing's acceptance plan"
     },
     {
@@ -30703,7 +30951,7 @@
      "where": "D194: The order after 16 November"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "G2, the affected registered protocols, ran at the landing and is not repeated per lane"
     },
     {
@@ -30744,6 +30992,14 @@
     },
     {
      "path": "tests/unit/test_gates_gate.py"
+    },
+    {
+     "path": "docs/ARCHITECTURE.md",
+     "where": "PROGRESS records no run of the planted changes (G3) or of the measurements (G4)"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ],
    "weight": 4622
@@ -30753,12 +31009,11 @@
    "label": "Planted changes (G3)",
    "kind": "component",
    "group": "references",
-   "status": "planned",
-   "as_of": "2026-11-16",
-   "plain": "Deliberate errors planted in the engine, each of which the results gate must catch: the gate's design asks for them before it counts as complete. Owed from the rework's acceptance plan: they were not run as a separate step of its end game. They run once, with tier 3 of the tests, on the source tree as D188's moves leave it (D194), about one to two hours of processor time. Meanwhile the round's tests of each commit's contract ran in the routine tiers, and the comparison's own planted difference is a test on main. Planned.",
+   "as_of": "2026-12-05",
+   "plain": "Deliberate errors planted in the engine, each of which the results gate must catch: the gate's design asks for them before it counts as complete. The plan before the reset of 30 November 2026 listed them as owed from the rework's acceptance plan: they were not run as a separate step of its end game, and were to run once, with tier 3 of the tests, on the source tree as D188's moves would leave it (D194), about one to two hours of processor time. The present plan does not hold them, and the architecture note records no run of them. Meanwhile the round's tests of each commit's contract ran in the routine tiers, and the comparison's own planted difference is a test on main. Since the reset, planted failures go with acceptance itself: algebraic identities and closed-form claims are accepted by a reviewer who is not the builder, with planted failures (D430, the reset's track A4), while new dynamics and numerical behaviour still need independent references and criteria set in advance. The record states none of this map's levels for them now.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Owed from the landing's acceptance plan"
     },
     {
@@ -30770,12 +31025,28 @@
      "where": "3. The results gate"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The D172 restructure"
     },
     {
      "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
+    },
+    {
+     "path": "docs/ARCHITECTURE.md",
+     "where": "PROGRESS records no run of the planted changes (G3) or of the measurements (G4)"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "algebraic identities and closed-form claims use independent acceptance (non-builder reviewer plus planted failures)"
+    },
+    {
+     "path": "AGENTS.md",
+     "where": "Risk-based acceptance (D430, D454 A4)"
     }
    ],
    "weight": 0
@@ -30785,12 +31056,11 @@
    "label": "Cost measurements (G4)",
    "kind": "component",
    "group": "references",
-   "status": "planned",
-   "as_of": "2026-11-16",
-   "plain": "Compile time, memory and end-to-end time of the rebuilt engine, measured on representative worlds on a quiet machine. Owed from the rework's acceptance plan: not run as a separate step of its end game, and not run since. They run once, with tier 3 of the tests, on the source tree as D188's moves leave it (D194). They are also the measurements that GPU-native production asks for. Planned.",
+   "as_of": "2026-12-05",
+   "plain": "Compile time, memory and end-to-end time of the rebuilt engine, measured on representative worlds on a quiet machine. The plan before the reset of 30 November 2026 listed them as owed from the rework's acceptance plan: not run as a separate step of its end game, and to run once, with tier 3 of the tests, on the source tree as D188's moves would leave it (D194). The present plan does not hold them, and the architecture note records no run of them. They are also the measurements that GPU-native production asks for. Separately, the first item of the present plan's architecture queue, the minimum D299 item 3 CPU cost campaign, is complete and audited (D465, D467): its profiler, landed on 1 December 2026 (D456), times each saved world in a fresh process as a fixed part, which holds every compile, and a marginal part per simulated second, and its tables give the measured CPU baseline for sparse reaction layouts and for planning packed GPU and GH200 runs. The record states none of this map's levels for them now.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Owed from the landing's acceptance plan"
     },
     {
@@ -30802,12 +31072,28 @@
      "where": "3. The results gate"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The D172 restructure"
     },
     {
      "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D194: The order after 16 November"
+    },
+    {
+     "path": "docs/ARCHITECTURE.md",
+     "where": "PROGRESS records no run of the planted changes (G3) or of the measurements (G4)"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Minimum D299 item 3 CPU cost campaign"
+    },
+    {
+     "path": "scripts/profile_world_cost.py",
+     "where": "D299 item 3's cost driver"
     }
    ],
    "weight": 0
@@ -30858,10 +31144,10 @@
     ],
     [
      "Lines of Python",
-     "180,596"
+     "180,623"
     ]
    ],
-   "weight": 180596
+   "weight": 180623
   },
   {
    "id": "state.compartment",
@@ -31263,7 +31549,7 @@
    ],
    "part": "atp",
    "scale": "cell",
-   "plain": "Pumps draw on a finite pool of ATP that has to be regenerated. That runs in the earlier tissue families; in the composite model fuel is held constant. Designed, not yet on main: ATP, ADP and phosphate become ordinary species of the shared inventory, made and spent by reactions and drawn on by pumps (D176, 15 November 2026). Since the rework landed on 16 November 2026, the transporters on main read them as held rows of that inventory, never used up. The first case of finite fuel is one regeneration reaction and one pump sharing a finite amount; it comes after FR-4 and FR-5 in the plan's order.",
+   "plain": "Pumps draw on a finite pool of ATP that has to be regenerated. That runs in the earlier tissue families; in the composite model fuel is held constant. Designed, not yet on main: ATP, ADP and phosphate become ordinary species of the shared inventory, made and spent by reactions and drawn on by pumps (D176, 15 November 2026). Since the rework landed on 16 November 2026, the transporters on main read them as held rows of that inventory, never used up. The first case of finite fuel is one regeneration reaction and one pump sharing a finite amount; it came after FR-4 and FR-5 in the order of the plan before the reset of 30 November 2026, which the present plan does not hold.",
    "sources": [
     {
      "path": "docs/FINITE_ENERGY_POOLS.md"
@@ -31280,8 +31566,12 @@
      "path": "src/cells/kinds/transporter.py"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Now, after the landing, in order"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ]
   },
@@ -31502,7 +31792,7 @@
      "where": "MG0c judged: the reactions operator `local_species_reactions@1` (D152 v1) is numerically"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Status on 14 November 2026, and the working order (D156)"
     },
     {
@@ -31600,7 +31890,7 @@
    ],
    "part": "furrow",
    "scale": "cell",
-   "plain": "A cell divides into two daughters on a set schedule, splitting its contents, membrane and channels with closed accounts. Division triggered by the cell itself is planned: its first milestone, timing by the cell's state on a tree of daughters declared in advance, is set (D176) and queued behind the core work and the priority features. Division with water, and pumps on a dividing cell, wait on operators that read each other's current state, queued at high priority after the rework's landing.",
+   "plain": "A cell divides into two daughters on a set schedule, splitting its contents, membrane and channels with closed accounts. Division triggered by the cell itself belongs to the endogenous lifecycle, which the roadmap names with nothing built for it now (item 7). Its first milestone, timing by the cell's state on a tree of daughters declared in advance, was set on 15 November 2026 and queued behind the core work and the priority features (D176). In the plan before the reset of 30 November 2026, division with water, and pumps on a dividing cell, waited on operators that read each other's current state, queued at high priority after the rework's landing. The present plan holds neither order.",
    "sources": [
     {
      "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
@@ -31611,8 +31901,16 @@
      "where": "D176: The modular rework proceeds, with FR-4 and FR-5 as its priority consumers"
     },
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Operator composition: operators reading each other's current state"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "Mitosis (chromosomes, spindle, kinetochores) is in scope down the road"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ]
   },
@@ -31707,12 +32005,28 @@
    "kind": "scale",
    "group": "biology",
    "order": 1,
-   "plain": "The current focus: a coherent model of one cell, where many processes share the same inventories.",
+   "plain": "A coherent model of one cell, where many processes share the same inventories. The roadmap's wider target is integrated cell physiology, molecular assembly, tissues and organs, and for its tissue units and organs (milestones M6 to M8) it asks that one cell or a small functional tissue unit be qualified first, before an assembled organ is tested under held-out conditions. The plan before the reset of 30 November 2026 also named such a cell model the first step of its longer progression; the present plan does not hold that progression.",
    "note": "The cell is drawn in the shape that the species shown gives it. The engine gives a cell a volume and a membrane area, not a shape. The cut removes the cell's top, which is kept as a dashed outline. Where the cell is one of a layer, its neighbours and the lined plate under the layer are scenery.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "The longer progression"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "Cells' wider target is integrated cell physiology, molecular assembly, tissues and organs"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "M6 to M8: tissue units, organs, and coupled organs"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "Qualify one cell or small functional tissue unit first"
     }
    ]
   },
@@ -31722,12 +32036,20 @@
    "kind": "scale",
    "group": "biology",
    "order": 2,
-   "plain": "Sheets of coupled cells run today. An integrated tissue unit with mechanics and the lifecycle is a later gate.",
+   "plain": "Sheets of coupled cells run today. The roadmap's milestone M6 is a multiscale tissue unit; an integrated tissue unit with mechanics and the lifecycle was the last gate of the plan before the reset of 30 November 2026, which the present plan does not hold.",
    "note": "The sheet is a single layer of the cells of the species shown. The cells outlined beyond the sheet's edge are scenery.",
    "sources": [
     {
-     "path": "docs/CURRENT_PLAN.md",
+     "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
      "where": "Gate: an integrated tissue unit"
+    },
+    {
+     "path": "docs/ROADMAP.md",
+     "where": "M6: multiscale tissue unit"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Supersedes the pre-reset working order"
     }
    ]
   },
@@ -82855,7 +83177,7 @@
    "from": "exec.batch",
    "to": "exec.runner",
    "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "exec.batch",
