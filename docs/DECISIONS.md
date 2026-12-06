@@ -2644,6 +2644,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane A 2-head full `src/` stack gate (`/mnt/workspaces/Cells/gate-fr73-74-75-stack-20261205/out/gate/gate.log`):**
   - **PASS (`done = 0`, `26.8 min` total, merged tree `6b80bbcb5121` verified bit-for-bit identical to gated stack top `20edde914cc9`):** `preflight` 0, `ruff` 0 (`11` changed `.py` files), IDs `11,983 → 11,986` (`+3`, `0` missing), pre-lock `10/10` (`213 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `136 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`517` ran + `10` reused, `1,067 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `158 s`, cold `0`), privacy scan `0/0/0/0`.
 
+## D474: `visualizer` old-plan link archive and Engine map refresh merged (`14ad28e87`); OL4 Engine-map ruling recorded
+
+2026-12-06.
+
+- **Merged `origin/visualizer` (`66032d484` → `14ad28e87`, 11 files strictly under `visualizer/`, `0` outside):**
+  - Re-points `72` pre-reset plan citations in `visualizer/` data files to `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`, refreshes the Engine map and viewer declarations against `main` (`961ac50c7`, `140` Lean claims, `66` cards), and preserves the Round 6 pre-reset wording audit handoff.
+  - Verification: `npm test` `971` pass / `0` fail / `34` sandbox skips (`1,005` total), privacy scan `0/0/0/0`, and [Lane B non-`src/` gate](/mnt/workspaces/Cells/gate-visualizer-66032d484-20261206/out/gate/gate.log) **PASS (`done = 0`, `19.6 min`, merged tree `e1f22e6c0d88` verified bit-for-bit identical to gated top `dcaf7a4f5060`):** `preflight` 0, IDs `11,986 → 11,986` (`0` changes), pre-lock `7/7` guards (`105 s`, cold `0`), full warm Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,028 s`, cold `0`).
+- **Origin-of-life OL4 factual ruling & `docs/CURRENT_PLAN.md` tightening:**
+  - Verified on `main` (`961ac50c7`): `src/cells/models/assembly_lineages_v2/interfaces.py` still refuses every driven law (`"none is declared in this family yet (OL4): refused (U2, D199)"`), and `docs/ORIGIN_OF_LIFE_FUEL_DESIGN.md` confirms OL4 was designed only (option (d), D245/D247) and never built (only L1's pool/lumen refusal landed in `transition_state.py`).
+  - Ruling relayed for the Engine map: **`qualified` within `OL1–OL3, OL5, and OL6`; `OL4` designed only (`D245/D247`, not built); `OL7–OL9` not built**. Tightened `docs/CURRENT_PLAN.md` line 88 from shorthand `"OL1–OL6"` to `"OL1–OL3, OL5, and OL6 (OL4 designed only, D245/D247, not built)"`.
+
+
 
 
 

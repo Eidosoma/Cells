@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-06 UTC (post-D473).
+Last updated: 2026-12-06 UTC (post-D474).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D473; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D474; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-06 (D473)
+## Active tracks as of 2026-12-06 (D474)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,14 +27,17 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`; D458, D461, D465, D467, D468, D470, D471):**
-  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refresh (`abcf7dfc7`, D467), Shared state layer return + archived source links (`5344b1f55`, D468), dynamic Engine-map reading of `lean/claims.json` (`676ca3c78`, D470), and software-drawing frame-time budget + adapter contract test + `49` hand-fixed source links (`5e9e90dee`, D471; `999/1,005` tests, `120/120` browser scenarios / `2,831` checks) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
+- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`; D458, D461, D465, D467, D468, D470, D471, D474):**
+  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refresh (`abcf7dfc7`, D467), Shared state layer return + archived source links (`5344b1f55`, D468), dynamic Engine-map reading of `lean/claims.json` (`676ca3c78`, D470), software-drawing frame-time budget + adapter contract test + `49` hand-fixed source links (`5e9e90dee`, D471), and the `72` archived pre-reset plan links + `main` Engine-map refresh (`14ad28e87`, D474) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
 - **Lean formal proofs (`603978118`; D471):**
   `lean-neon-parity-20261202` (`5918f056c`) merged: **`140`** verified claims (`+6`, `20` new Lean 4.19 theorems), direct proofs for `61/69` laws and `36/36` operators on `main` (Lean follow-up: regenerate `lean/registry.json`, `lean/COVERAGE.md`, `lean/README.md`).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 6 December 2026
+
+- **`visualizer` old-plan links & Engine map refresh merged (`14ad28e87`) and OL4 ruling recorded (D474):**
+  Merged `origin/visualizer` (`66032d484`, 11 files strictly under `visualizer/`, `0` outside): re-points `72` pre-reset plan citations to `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md` and refreshes the Engine map and viewer declarations at `961ac50c7` (`140` Lean claims). Evidence: `npm test` (`971` pass / `0` fail / `34` sandbox skips), privacy `0/0/0/0`, and [Lane B non-`src/` gate](/mnt/workspaces/Cells/gate-visualizer-66032d484-20261206/out/gate/gate.log) **PASS (`done = 0`, `19.6 min`)**: IDs `11,986 → 11,986`, pre-lock `7/7` guards, full warm Tiers 1+2 `527/527` `0 changed`, cold `0`. Tightened `docs/CURRENT_PLAN.md` line 88 to reflect the verified OL4 ruling (`qualified` within `OL1–OL3, OL5, and OL6`; `OL4` designed only, D245/D247, not built).
 
 - **FR-73 (`09a34f2e1`) and FR-74/FR-75 (`85623525c`) landed via 2-head Lane A full `src/` stack gate (D473):**
   - **FR-73 (`fr73-size-division-both-daughters` `2499920f1` → `09a34f2e1`, 5 files, `0` new test files):** adds opt-in `continuation="both"` with `slots` to `cells.operator.size_threshold_division@1` in `cells.model.assembly_lineages@2` (CPU only), preserving `continuation="first"` bit-for-bit; single exact domain-2 partition, shared finite pool, signed external split work (`sink = 0.0`), extinct descendants retained in the life table denominator with exact boundary heat, self-describing `cells.relations@2` bundles (`s:c` sub-lineage keys), and `status="incomplete"` (`incomplete_reason="slots_exhausted"`) when slots run out.
