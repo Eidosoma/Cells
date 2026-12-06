@@ -1168,6 +1168,29 @@ class Rates(NamedTuple):
 def route_rates(amounts, net, p, *, xp, one_way=False):
     """Each route's rate at the node amounts [rows, node] (§2.2, Appendix A); with one_way (FR-42,
     static) (Rates, its one-way rates: ([route] forward, [route] reverse) fmol/s)."""
+    if hasattr(p, "empty_outside_rows"):
+        # FR-74 (static): admission restricts neutral initially_empty networks to driven mass
+        # action without catalysts; zero substrates give exact zero rate and Hill factors evaluate
+        # cleanly at zero concentration (0 for activation, 1 for inhibition).
+        c = amounts[net.entry_row, net.node[:, None]] / net.route_volume[:, None]
+        safe_c = xp.where(c == 0, 1.0, c)
+        terms = xp.where(net.entry_alpha == 0, 1.0, xp.where(c == 0, 0.0, safe_c**net.entry_alpha))
+        driven = net.driven_scale * xp.prod(terms, axis=1)
+        kind, slots = p.reaction_factor_kind, p.reaction_factor_slots
+        route = slots // max(kind.shape[1], 1)
+        row = p.reaction_factor_species.reshape(-1)[slots]
+        x = amounts[row, net.node[route]] / net.route_volume[route]
+        half = p.reaction_factor_half_saturation_mM.reshape(-1)[slots]
+        power = p.reaction_factor_coefficient.reshape(-1)[slots]
+        activate = kind.reshape(-1)[slots] == 1
+        z = power * (xp.log(xp.where(x == 0, 1.0, x)) - xp.log(half))
+        factor = xp.exp(-xp.logaddexp(0.0, xp.where(activate, -z, z)))
+        factor = xp.where(x == 0, xp.where(activate, 0.0, 1.0), factor)
+        factors = xp.where(kind != 0, _placed(factor, slots, kind.shape, xp=xp), 1.0)
+        driven = driven * xp.prod(factors, axis=1)
+        zero = xp.zeros_like(driven)
+        out = Rates(driven, zero, xp.maximum(-net.entry_nu, 0.0) * driven[:, None])
+        return (out, (driven, zero)) if one_way else out
     node_col = net.node[:, None]  # [route, 1]
     log_n = xp.log(amounts)  # [rows, node]
     log_vol = xp.log(net.route_volume)  # [route]
@@ -1392,10 +1415,14 @@ def stage_rates(amounts, net, p, h, *, xp, one_way=False):
     (FR-42, static) the stage's one-way rates last."""
     rates = route_rates(amounts, net, p, xp=xp, one_way=one_way)
     rates, *gross = rates if one_way else (rates,)
-    load = (
-        _scatter_entries(rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=xp)
-        / amounts
+    consumed = _scatter_entries(
+        rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=xp
     )
+    if hasattr(p, "empty_outside_rows"):
+        load = consumed / xp.where(amounts == 0, 1.0, amounts)
+        load = xp.where((amounts == 0) & (consumed != 0), xp.inf, load)
+    else:
+        load = consumed / amounts
     hl = xp.where(net.mask[None, :], h * load, 0.0)
     return (rates, xp.all(hl <= THETA), xp.max(hl, initial=0.0), *gross)
 
@@ -1474,8 +1501,21 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
     end = n + dn
     rows = net.mask[None, :]
     valid = ok1 & ok2 & ok3
-    for amounts in (y2, y3, end):
-        valid &= xp.all(xp.where(rows, xp.isfinite(amounts) & (amounts > 0), True))
+    if hasattr(p, "empty_outside_rows"):
+        allowed_empty = xp.concatenate(
+            (p.empty_cell_rows, p.empty_outside_rows), axis=1
+        )[p.reaction_rows]
+        for amounts in (y2, y3, end):
+            valid &= xp.all(
+                xp.where(
+                    rows,
+                    xp.isfinite(amounts) & ((amounts > 0) | (allowed_empty & (amounts == 0))),
+                    True,
+                )
+            )
+    else:
+        for amounts in (y2, y3, end):
+            valid &= xp.all(xp.where(rows, xp.isfinite(amounts) & (amounts > 0), True))
     # The node's class in this step, from its multipliers (§3.3).
     on = xp.where(net.on, 1.0, 0.0)
     driven_on = _node_sum(xp.where(net.passive, 0.0, on), net.node, net.size, xp=xp) > 0
@@ -1496,12 +1536,33 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
     # The exact dG of the rows written, anchored at the half-step's start (@3's own term, one row at
     # a time, plus the owned standard-potential term), with its absolute terms.
     change = xp.where(written, dn, 0.0)
+    if hasattr(p, "empty_outside_rows"):
+        n_end = n + change
+        born = (n == 0) & (change > 0)
+        emptied = (n > 0) & (n_end == 0)
+        anchor = xp.where((n == 0) | emptied, 1.0, n)
+        increment = xp.where((n == 0) | emptied, 0.0, change)
+    else:
+        anchor, increment = n, change
     chemical = adapter.species_chemical_free_energy_pJ(
-        n, change, net.volume[None, :], p.temperature, xp=xp
+        anchor, increment, net.volume[None, :], p.temperature, xp=xp
     )
     chemical_terms = adapter.species_chemical_magnitude_pJ(
-        n, change, net.volume[None, :], p.temperature, xp=xp
+        anchor, increment, net.volume[None, :], p.temperature, xp=xp
     )
+    if hasattr(p, "empty_outside_rows"):
+        from_empty = (
+            net.RT
+            * change
+            * (xp.log(xp.where(born, change, 1.0) / net.volume[None, :]) - 1.0)
+        )
+        to_empty = (
+            -net.RT * n * (xp.log(xp.where(emptied, n, 1.0) / net.volume[None, :]) - 1.0)
+        )
+        chemical = xp.where(born, from_empty, xp.where(emptied, to_empty, chemical))
+        chemical_terms = xp.where(
+            born, xp.abs(from_empty), xp.where(emptied, xp.abs(to_empty), chemical_terms)
+        )
     standard_rows = net.standard_pJ[:, None] * change
     free_energy = species_sum(chemical + standard_rows, xp=xp, barrier=ROW_BARRIER)
     standard = species_sum(standard_rows, xp=xp, barrier=ROW_BARRIER)
@@ -1510,7 +1571,9 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
     # the step (three stage rates and the end-state affinity of one nonzero sign), else its stage
     # quadrature of RT A J, which is non-negative by construction.
     if buf is None:
-        end_for_affinity = end
+        end_for_affinity = (
+            xp.where(end == 0, 1.0, end) if hasattr(p, "empty_outside_rows") else end
+        )
     else:
         end_for_affinity, h_end, end_free_ok = _free_proton_amounts(end, buf, net, xp=xp)
         valid &= end_free_ok
@@ -1538,7 +1601,7 @@ def half_step_terms(state, multiplier, h, p, *, xp, one_way=False, volumes=None,
         & (xp.sign(s3.rate) == sign)
         & (xp.sign(end_affinity) == sign)
     )
-    potential = divided_potential(n, change, net, xp=xp)
+    potential = divided_potential(anchor, increment, net, xp=xp)
     entry_potential = potential[net.entry_row, net.node[:, None]]
     share = -extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
     quadrature = (
@@ -1612,7 +1675,17 @@ def reactions_domain_valid(state, p, *, xp):
     cells = p.amount_reference[rows] + state.amount_increment[rows]
     nodes = p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
     valid &= xp.all(xp.where(p.active[None, :], xp.isfinite(cells) & (cells > 0), True))
-    valid &= xp.all(xp.where(finite[None, :], xp.isfinite(nodes) & (nodes > 0), True))
+    if hasattr(p, "empty_outside_rows"):
+        allowed_empty = p.empty_outside_rows[rows]
+        valid &= xp.all(
+            xp.where(
+                finite[None, :],
+                xp.isfinite(nodes) & ((nodes > 0) | (allowed_empty & (nodes == 0))),
+                True,
+            )
+        )
+    else:
+        valid &= xp.all(xp.where(finite[None, :], xp.isfinite(nodes) & (nodes > 0), True))
     return valid
 
 
@@ -1767,12 +1840,15 @@ def stage_report(state, control, p, dt, volumes=None):
             np.minimum(safe_n, eff_proton_fmol[None, :]),
             n,
         )
-    load = np.where(
-        net.mask[None, :],
-        _scatter_entries(rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=np)
-        / denom,
-        0,
+    consumed = _scatter_entries(
+        rates.consumption, net.entry_row, net.node, net.rows, net.size, xp=np
     )
+    if hasattr(p, "empty_outside_rows"):
+        raw_load = consumed / np.where(denom == 0, 1.0, denom)
+        raw_load = np.where((denom == 0) & (consumed != 0), np.inf, raw_load)
+    else:
+        raw_load = consumed / denom
+    load = np.where(net.mask[None, :], raw_load, 0)
     largest = float(np.max(load, initial=0.0))
     return dict(
         max_hL=float(step.max_hl),

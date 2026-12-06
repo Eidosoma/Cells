@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-05 UTC (post-D472).
+Last updated: 2026-12-06 UTC (post-D473).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D472; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D473; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-05 (D472)
+## Active tracks as of 2026-12-06 (D473)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -21,8 +21,8 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All 62 strictly cold registered runs (`cold_check=0`), frozen tagged judge (`edfff2666`), and independent two-phase code-blind checker (`CHECKER-RECOMPUTATION-SHA256 = d7a90dff...`) agree with `0` discrepancies: `Arm 3 = PASS`, `Arm 4 = PASS`, `Arm 5 = PASS`, `Arm 6 = PASS`, `16,740/16,740` entries PASS (`16,690` readouts + `50` `D`), `22/22` plants CAUGHT (incl. D453 `P22`), `retry_owed = []`, strict 80-digit C0 `0/0/0/0/0` (`38,863` fields), `4,495/4,495` snapshot files & `10/10` AST constants verified — **`FR-61 = PASS`, `FR-62 = PASS`** within registered generic-rotor scope. Failed `rotary-load-v1` (D439, D441) and failed `rotary-load-v2` (D459) stay permanently on record.
 - **B2 — FR-59 Q2(a) true-zero Landing 2 LANDED (`028172347`, tag `fr59-landing-2-2026-12-01`; D436, D457):**
   `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` passed D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants, v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s` total, warm G1 `296 s`).
-- **B3 — Architecture, scaling and GPU policy (FR-43 sparse reactions LANDED `a940280c8` D466; Rank #2a preflight fix LANDED `545797142` D467; Rank #2b `vector_windows` `SharedLeaf` LANDED `b9484bc7e` D469; FR-71 generalized buffered rotor-reaction composition LANDED `4bb93a34b` D472; FR-72 trapezoid heat on rotors queued; D299, D454–D472):**
-  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md), hardened `scripts/profile_world_cost.py`, FR-43 per-entry sparse `species_reactions` (`a940280c8` D466: `206.14×` speedup at `K=1024`, `0 ULP`), Rank #2a cost-profiler & weakref preflight fix (`545797142` D467: `10.78×–13.80×` preflight speedup, `36/36` D299 additivity), Rank #2b selective `SharedLeaf` `in_axes=None` (`b9484bc7e` D469: `W=64` arg bytes `-90.9%`, XLA `-1.70 GB`, Peak RSS `-1.88 to -1.92 GiB`, `1.22×–1.31×` hetero speedup), executable Static LoD pair `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened `e88d96a29` D464), and **FR-71 generalized composition of ion-coupled rotors, monoprotic rapid proton buffers, passive proton leak, and passive shared-inventory reactions** (`4bb93a34b` D472) are all on `main`. Queued next: FR-72 (`cells.heat.trapezoid_nonnegative@1` beside public rotors) and Rank #3 (FR-17 sparse field `int32` pattern slimming / GPU composite qualification).
+- **B3 — Architecture, scaling and GPU policy (FR-43 sparse reactions LANDED `a940280c8` D466; Rank #2a preflight fix LANDED `545797142` D467; Rank #2b `vector_windows` `SharedLeaf` LANDED `b9484bc7e` D469; FR-71 generalized buffered rotor-reaction composition LANDED `4bb93a34b` D472; FR-73/FR-74/FR-75 LANDED `09a34f2e1`/`85623525c` D473; FR-72 trapezoid heat on rotors queued; D299, D454–D473):**
+  [VESICLE_PORES.md](docs/VESICLE_PORES.md), [STATIC_LOD_CONTRACT_DESIGN.md](docs/STATIC_LOD_CONTRACT_DESIGN.md), hardened `scripts/profile_world_cost.py`, FR-43 per-entry sparse `species_reactions` (`a940280c8` D466: `206.14×` speedup at `K=1024`, `0 ULP`), Rank #2a cost-profiler & weakref preflight fix (`545797142` D467: `10.78×–13.80×` preflight speedup, `36/36` D299 additivity), Rank #2b selective `SharedLeaf` `in_axes=None` (`b9484bc7e` D469: `W=64` arg bytes `-90.9%`, XLA `-1.70 GB`, Peak RSS `-1.88 to -1.92 GiB`, `1.22×–1.31×` hetero speedup), executable Static LoD pair `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5` D462, hardened `e88d96a29` D464), **FR-71** generalized buffered proton-rotor-reaction composition (`4bb93a34b` D472), **FR-73** both-daughters shared-pool size-threshold division (`09a34f2e1` D473), and **FR-74/FR-75** neutral `initially_empty` extracellular driven mass-action reactions & exact-zero neutral partial-wash inlets (`85623525c` D473) are all on `main`. Queued next: FR-72 (`cells.heat.trapezoid_nonnegative@1` beside public rotors) and Rank #3 (FR-17 sparse field `int32` pattern slimming / GPU composite qualification).
 - **A1–A4 — Hygiene, gate speed, scope pilot and process reset (all landed on `main`; D454–D458):**
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
@@ -33,6 +33,13 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   `lean-neon-parity-20261202` (`5918f056c`) merged: **`140`** verified claims (`+6`, `20` new Lean 4.19 theorems), direct proofs for `61/69` laws and `36/36` operators on `main` (Lean follow-up: regenerate `lean/registry.json`, `lean/COVERAGE.md`, `lean/README.md`).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 6 December 2026
+
+- **FR-73 (`09a34f2e1`) and FR-74/FR-75 (`85623525c`) landed via 2-head Lane A full `src/` stack gate (D473):**
+  - **FR-73 (`fr73-size-division-both-daughters` `2499920f1` → `09a34f2e1`, 5 files, `0` new test files):** adds opt-in `continuation="both"` with `slots` to `cells.operator.size_threshold_division@1` in `cells.model.assembly_lineages@2` (CPU only), preserving `continuation="first"` bit-for-bit; single exact domain-2 partition, shared finite pool, signed external split work (`sink = 0.0`), extinct descendants retained in the life table denominator with exact boundary heat, self-describing `cells.relations@2` bundles (`s:c` sub-lineage keys), and `status="incomplete"` (`incomplete_reason="slots_exhausted"`) when slots run out.
+  - **FR-74/FR-75 (`fr74-fr75-neutral-empty-and-zero-inlet` `624d665bb` → `85623525c`, 6 files, `0` new test files, `0` new `LAYOUT_FIELDS`):** admits neutral-only `model.initially_empty` rows at finite extracellular nodes on CPU beside driven `mass_action` `cells.operator.local_species_reactions@1` (zero uptake on missing substrate, absent product creation from exact zero with closed chemical free-energy ledgers, Hill factors finite at zero, sterile blanks) and exact-zero (`0.0 mM`) neutral inlet concentrations on balanced partial single-node washes (`0 < f < 1`) in `cells.operator.liquid_routing@1` on CPU (exact `(1 - f)` retention, zero sterile supply, exact ideal-solution dilution mixing heat), keeping FR-59 charged refusals and D148 static-absence intact.
+  - Evidence: cold qualification ([qualification_results.json](/mnt/workspaces/Cells/fr73-74-75-20261205/qualification_results.json): stock SHA-256 bitwise parity on batch/routed/`first`, positive control diff `0`, two 90% sterile passages C/N/S residual `<= 1.69e-14` & sterile supply `0.0` & mixing heat err `<= 2.11e-15 pJ`, FR-73 growth `160` ev/`10` splits/`20` daughters/gen `5` residual `5.68e-14 k_BT`, loss `24/46` extinct `5.33e-15 k_BT`, `slots=1` `incomplete`, held-pool `1.14e-13 k_BT`, `regular_mixing` `6.22e-14 k_BT`, all planted faults caught, `test_composite_crossrev.py` `16/16`), Round 2 independent review ([REVIEW.md](/mnt/workspaces/Cells/fr73-74-75-20261205/review/REVIEW.md): **`APPROVE`** on both branches after fixing FR-73 `B1` terminal uncommitted `event_uniforms`), and [warm Lane A 2-head full `src/` stack gate](/mnt/workspaces/Cells/gate-fr73-74-75-stack-20261205/out/gate/gate.log) **PASS (`done=0`, `26.8 min`)**: `ruff` `0` (`11` files), IDs `11,983 → 11,986` (`+3`; `test_assembly_lineages_v2_size_division.py` new test `~27.0 s` cold, file `81.3 s` Tier 2), pre-lock `10/10`, `crossrev` `11/11` identical, Tiers 1+2 `527/527` `0 changed`, warm G1 `113/113` equal, cold `0`, privacy `0/0/0/0`.
 
 ## 5 December 2026
 

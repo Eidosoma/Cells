@@ -714,6 +714,16 @@ def run(spec, *, start=None, stop=None):
         from cells.models.assembly_lineages_v2 import population
 
         return population.run(spec, start=start, stop=stop)
+    if (
+        spec.model.world.size_division is not None
+        and spec.model.world.size_division.get("continuation") == "both"
+    ):
+        if start is not None or stop is not None:
+            raise ConfigError(
+                "Checkpoints, a start or a stop, are refused for size-division continuation='both' "
+                "in version 1"
+            )
+        return size_division.run_both_daughters(spec)
     if start is not None or stop is not None:
         raise ConfigError(
             "Checkpoints, a start or a stop, are built for population runs (FR-22 rung P); a "
@@ -741,6 +751,15 @@ def run_lanes(specs):
         )
     if any(s.execution.mode != MODE for s in specs):
         raise ConfigError(f"run_lanes runs {MODE} worlds")
+    if any(
+        s.model.world.size_division is not None
+        and s.model.world.size_division.get("continuation") == "both"
+        for s in specs
+    ):
+        raise ConfigError(
+            f"{size_division.SIZE_THRESHOLD_DIVISION} with continuation='both' runs via "
+            "runner.run(spec)"
+        )
     structures = {model.structure(s) for s in specs}
     if len(structures) != 1:
         raise ConfigError("Lanes share one structure (capacities, laws, conventions, recording)")

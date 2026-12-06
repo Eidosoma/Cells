@@ -5954,6 +5954,7 @@ def _check_initially_empty(spec, structure):
         )
     outside_by_id = {o.id: o for o in m.extracellular}
     valence_by_species = dict(zip(m.species_ids, m.valence, strict=True))
+    has_charged = any(valence_by_species[s] != 0 for _, s in empty)
     for node_id, species_id in empty:
         if node_id in outside_by_id and outside_by_id[node_id].reservoir:
             raise ConfigError(
@@ -5964,10 +5965,21 @@ def _check_initially_empty(spec, structure):
                 "electrode or pump, or a large finite pool)"
             )
         if valence_by_species[species_id] == 0:
-            raise ConfigError(
-                f"initially_empty refuses neutral species {species_id} at {node_id} in version 1 "
-                "(charged rows only)"
-            )
+            if has_charged:
+                raise ConfigError(
+                    f"initially_empty refuses neutral species {species_id} at {node_id} beside "
+                    "charged initially_empty rows"
+                )
+            if node_id not in outside_by_id:
+                raise ConfigError(
+                    f"initially_empty refuses neutral species {species_id} at cell node {node_id} "
+                    "(finite extracellular nodes only)"
+                )
+            if getattr(spec.execution, "backend", None) != "cpu":
+                raise ConfigError(
+                    f"initially_empty neutral row ({node_id}, {species_id}) is qualified on the "
+                    "cpu backend only"
+                )
     nodes_by_id = {n.id: n for n in (*m.cells, *m.extracellular)}
     for node_id in sorted({n for n, _ in empty}):
         node = nodes_by_id[node_id]
@@ -6027,6 +6039,11 @@ def _check_initially_empty(spec, structure):
                 for node in nodes:
                     if (node, species) not in empty_set:
                         continue
+                    if valence_by_species[species] == 0 and mover in INNER_MOVERS:
+                        raise ConfigError(
+                            f"initially_empty refuses {mover} {entity} moving neutral row "
+                            f"({node}, {species})"
+                        )
                     if mover == "membrane":
                         if law_id not in inner_laws.EMPTY_ROW_ROUTE_LAWS[inner_laws.MEMBRANES]:
                             raise ConfigError(

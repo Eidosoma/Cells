@@ -253,8 +253,8 @@ REFUSALS = {
         _named(lr.INLET, "inlet buffer declares 'K', which is no neutral species"),
     ),
     "an exact zero": (
-        lambda: washed(events=[_event(buffer={S: 0.0})]),
-        _named(lr.INLET, "inlet buffer's S is 0 mM from 0 s; no species is set to an exact zero"),
+        lambda: washed(events=[_event(fraction=1.0, buffer={S: 0.0})]),
+        _named(lr.INLET, "exact neutral zeros require balanced partial single-node wash events"),
     ),
     "a fraction of 0": (
         lambda: washed(events=[_event(fraction=0.0)]),
@@ -913,3 +913,70 @@ def test_it_registers_with_its_run_view():
             ({"routing_sink": "sample"}, {"outside": "well"}),
         )
     ]
+
+
+def test_exact_zero_neutral_inlet_balanced_partial_wash_and_sterile_rows():
+    """FR-75: exact-zero neutral inlet concentrations on balanced partial single-node washes
+    retain (1 - f) of resident material, book exact zero supply on sterile rows, match independent
+    ideal-solution dilution mixing heat, close material and energy ledgers, and refuse negative
+    concentrations, full replacement (f=1), site-occupancy ligand zero, and non-CPU backends."""
+    # 1. Positive resident S with 90% partial wash at exact 0 mM inlet -> 10% retained, 0 supply
+    raw = washed(wfx.well(sites=False), events=[_event(time=0.5, fraction=0.9, buffer={S: 0.0})])
+    spec, model, state, p, ctrl, new, ok = at_event(raw, time=0.5)
+    op = OPERATORS[lr.LAW_ID]
+    assert bool(ok) and bool(op.control_valid(ctrl, p, xp=np))
+    assert bool(op.domain_valid(new, p, True, xp=np))
+    assert bool(model.domain_valid(new, p, p.active, xp=np))
+    s_idx = spec.model.species_ids.index(S)
+    w_idx = [c.id for c in spec.model.extracellular].index("well")
+    n0 = float(p.extracellular_amount_reference[s_idx, w_idx]) + float(
+        state.extracellular_amount_increment[s_idx, w_idx]
+    )
+    n_after = float(
+        p.extracellular_amount_reference[s_idx, w_idx]
+        + new.extracellular_amount_increment[s_idx, w_idx]
+    )
+    assert abs(n_after - 0.1 * n0) <= 1e-15 * n0
+    assert float(new.routing_supplied_fmol[s_idx, w_idx]) == 0.0
+    assert abs(float(new.routing_removed_fmol[s_idx, w_idx]) - 0.9 * n0) <= 1e-15 * n0
+    # Independent ideal-solution dilution mixing heat: -RT * (0.1 * n0) * ln(0.1)
+    rt = 1e-3 * R * float(p.temperature)
+    expected_heat = -rt * (0.1 * n0) * math.log(0.1)
+    assert abs(float(new.routing_last_mixing_heat_pJ[w_idx]) - expected_heat) <= (
+        1e-14 * expected_heat
+    )
+    res, bound, _ = energy(spec, model, new, p)
+    assert abs(res) <= bound and abs(res) <= 1e-12
+
+    # 2. Sterile initially_empty neutral row + exact 0 mM inlet -> stays exact 0, 0 supply, 0 heat
+    sterile = washed(
+        wfx.well(sites=False), events=[_event(time=0.5, fraction=0.9, buffer={S: 0.0})]
+    )
+    well = next(n for n in sterile["model"]["extracellular"] if n["id"] == "well")
+    well["initial_amount_fmol"][S] = 0.0
+    sterile["model"]["initially_empty"] = {"well": [S]}
+    spec_s, model_s, _, p_s, ctrl_s, new_s, ok_s = at_event(sterile, time=0.5)
+    assert bool(ok_s) and bool(op.control_valid(ctrl_s, p_s, xp=np))
+    assert bool(op.domain_valid(new_s, p_s, True, xp=np))
+    assert bool(model_s.domain_valid(new_s, p_s, p_s.active, xp=np))
+    assert float(new_s.extracellular_amount_increment[s_idx, w_idx]) == 0.0
+    assert float(new_s.routing_supplied_fmol[s_idx, w_idx]) == 0.0
+    assert float(new_s.routing_last_mixing_heat_pJ[w_idx]) == 0.0
+    res_s, bound_s, _ = energy(spec_s, model_s, new_s, p_s)
+    assert abs(res_s) <= bound_s and abs(res_s) <= 1e-12
+
+    # 3. Refusals: negative inlet, full replacement f=1.0, site_occupancy ligand trace, GPU backend
+    with pytest.raises(ConfigError, match="negative"):
+        parse_spec(
+            washed(wfx.well(sites=False), events=[_event(time=0.5, fraction=0.9, buffer={S: -0.1})])
+        )
+    with pytest.raises(ConfigError, match="balanced partial single-node wash events"):
+        parse_spec(
+            washed(wfx.well(sites=False), events=[_event(time=0.5, fraction=1.0, buffer={S: 0.0})])
+        )
+    with pytest.raises(ConfigError, match="below its declared trace"):
+        parse_spec(washed(events=[_event(time=0.5, fraction=0.9, buffer={S: 0.0})]))
+    gpu = washed(wfx.well(sites=False), events=[_event(time=0.5, fraction=0.9, buffer={S: 0.0})])
+    gpu["execution"]["backend"] = "gpu"
+    with pytest.raises(ConfigError, match="cpu backend only"):
+        parse_spec(gpu)
