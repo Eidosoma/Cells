@@ -437,12 +437,12 @@ def _bind_sparse(p, gauge, active, fixed, entries, basis, offset_free):
         capacitor_values=c_values,
         capacitor_factor_values=factor,
         operator_capacitor_values=m_capacitor,
-        operator_laplacian_face=np.asarray(face, dtype=np.int64),
+        operator_laplacian_face=sparse.index_array(face),
         operator_laplacian_sign=np.asarray(sign, dtype=float),
         operator_laplacian_pairs=l_pairs,
         operator_laplacian_out=l_out,
         operator_assembly_position=sparse.positions(operator, *_coordinates(from_m)),
-        operator_assembly_entry=np.asarray([m_index[key] for key in from_m], dtype=np.int64),
+        operator_assembly_entry=sparse.index_array([m_index[key] for key in from_m]),
         operator_assembly_ones=sparse.positions(operator, held, held),
     )
     for prefix, plan in (

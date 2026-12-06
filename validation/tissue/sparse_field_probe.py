@@ -139,11 +139,13 @@ def probe(name):
             operator_product=imex.operator_product(operator, xp.asarray(x), xp=xp),
         )
 
+    from cells.numerics import sparse_cholesky as sparse
+
     out = dict(
         nodes=n + o,
         bind_s=round(bind_s, 3),
-        operator_levels=int(np.asarray(sparse_layout.operator_solve_node).shape[0]),
-        capacitor_levels=int(np.asarray(sparse_layout.capacitor_solve_node).shape[0]),
+        operator_levels=sparse.solve_levels(field.operator_solve_plan(sparse_layout)),
+        capacitor_levels=sparse.solve_levels(field.capacitor_solve_plan(sparse_layout)),
         operator_factor_entries=int(np.asarray(sparse_layout.operator_factor_column).size),
         coefficient=coefficient,
         cases={},

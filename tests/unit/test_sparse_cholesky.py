@@ -262,3 +262,54 @@ def test_bind_refuses_a_malformed_pattern(args):
 def test_bind_refuses_an_order_that_is_not_a_permutation():
     with pytest.raises(ValueError):
         sc.bind(3, [0], [1], order=[0, 0, 1])
+
+
+def test_int32_and_banded_plans_match_single_band_bitwise_and_shrink_entries(monkeypatch):
+    """Rank #3: sparse plan indices are int32 (guarded against overflow), small patterns stay
+    single-band, and large multi-level patterns split into <= MAX_BANDS contiguous level bands
+    that shrink total entries and match single-band factor/solve bit-for-bit on host and device
+    (including forced lax.fori_loop). No world is compiled: about 1.5 s."""
+    # 1. Small patterns stay single-band with int32 indices.
+    for name in ("diagonal", "arrowhead_hub_first", "random_40"):
+        s, fp, sp = plans(PATTERNS[name])
+        pp = sc.product_plan(*coordinates(PATTERNS[name]))
+        for arr in (*fp, *sp, *pp):
+            if np.issubdtype(arr.dtype, np.integer):
+                assert arr.dtype == sc.INDEX_DTYPE
+        assert fp.b1_entry.shape[0] == 0 and fp.b2_entry.shape[0] == 0
+        assert sp.b1_node.shape[0] == 0 and sp.b2_node.shape[0] == 0
+        assert sc.factor_levels(fp) == sc.solve_levels(sp) == int(s.level.max()) + 1
+
+    # 2. 14x14 grid (196 nodes) triggers automatic multi-band DP, shrinks entries > 1.5x, and
+    #    reproduces single-band factor and solve bit-for-bit on host, eager JAX, and jitted JAX.
+    pattern = grid(14)
+    a = spd(pattern, seed=17)
+    b = np.random.default_rng(19).uniform(-1.0, 1.0, (pattern.shape[0], 2))
+    s = sc.bind(*coordinates(pattern))
+    fp1, sp1 = sc.factor_plan(s, max_bands=1), sc.solve_plan(s, max_bands=1)
+    fp3, sp3 = sc.factor_plan(s), sc.solve_plan(s)
+    assert fp3.b1_entry.shape[0] > 0 and sp3.b1_node.shape[0] > 0
+    assert sc.factor_levels(fp3) == sc.solve_levels(sp3) == int(s.level.max()) + 1
+    e1 = sum(arr.size for arr in (*fp1, *sp1))
+    e3 = sum(arr.size for arr in (*fp3, *sp3))
+    assert e3 < e1 / 1.5
+
+    ref_np = [np.asarray(v).tobytes() for v in run(np, a, b, s, fp1, sp1)]
+    got_np = [np.asarray(v).tobytes() for v in run(np, a, b, s, fp3, sp3)]
+    assert got_np == ref_np
+
+    ref_jit = [np.asarray(v).tobytes() for v in run(jnp, a, b, s, fp1, sp1, jit=True)]
+    got_eager = [np.asarray(v).tobytes() for v in run(jnp, a, b, s, fp3, sp3, jit=False)]
+    got_jit = [np.asarray(v).tobytes() for v in run(jnp, a, b, s, fp3, sp3, jit=True)]
+    assert got_eager == ref_jit and got_jit == ref_jit
+    monkeypatch.setattr(sc, "UNROLLED_LEVELS", 0)
+    assert [np.asarray(v).tobytes() for v in run(jnp, a, b, s, fp3, sp3, jit=True)] == ref_jit
+
+    # 3. Overflow and invalid max_bands guards fail closed.
+    with pytest.raises(ValueError, match="exceeds int32 limit"):
+        sc._check_index_bound(sc.INDEX_MAX + 1)
+    with pytest.raises(ValueError, match="non-negative"):
+        sc.index_array([-1])
+    with pytest.raises(ValueError, match="max_bands"):
+        sc.factor_plan(s, max_bands=sc.MAX_BANDS + 1)
+
