@@ -2649,7 +2649,7 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 2026-12-06.
 
 - **Merged `origin/visualizer` (`66032d484` → `14ad28e87`, 11 files strictly under `visualizer/`, `0` outside):**
-  - Re-points `72` pre-reset plan citations in `visualizer/` data files to `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`, refreshes the Engine map and viewer declarations against `main` (`961ac50c7`, `140` Lean claims, `66` cards), and preserves the Round 6 pre-reset wording audit handoff.
+  - Re-points `72` pre-reset plan citations in `visualizer/` data files to `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`, refreshes the Engine map and viewer declarations against `main` (`c2de9fc1f` — corrected from `961ac50c7` per D477; `140` Lean claims, `66` cards), and preserves the Round 6 pre-reset wording audit handoff.
   - Verification: `npm test` `971` pass / `0` fail / `34` sandbox skips (`1,005` total), privacy scan `0/0/0/0`, and [Lane B non-`src/` gate](/mnt/workspaces/Cells/gate-visualizer-66032d484-20261206/out/gate/gate.log) **PASS (`done = 0`, `19.6 min`, merged tree `e1f22e6c0d88` verified bit-for-bit identical to gated top `dcaf7a4f5060`):** `preflight` 0, IDs `11,986 → 11,986` (`0` changes), pre-lock `7/7` guards (`105 s`, cold `0`), full warm Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,028 s`, cold `0`).
 - **Origin-of-life OL4 factual ruling & `docs/CURRENT_PLAN.md` tightening:**
   - Verified on `main` (`961ac50c7`): `src/cells/models/assembly_lineages_v2/interfaces.py` still refuses every driven law (`"none is declared in this family yet (OL4): refused (U2, D199)"`), and `docs/ORIGIN_OF_LIFE_FUEL_DESIGN.md` confirms OL4 was designed only (option (d), D245/D247) and never built (only L1's pool/lumen refusal landed in `transition_state.py`).
@@ -2690,6 +2690,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Single-world `t825` on L4: dense `15.47 ms/step` (`57.6 MB` VRAM), `main` sparse `33.42 ms` (`45.0 MB`), **Rank #3 sparse `24.31 ms` (`1.38×` faster, `22.3 MB` / `2.01×` lower VRAM, `0 ULP` CUDA parity vs `main` sparse)**, all 2-repeat bitwise deterministic.
   - Batched `vector_windows` (`SharedLeaf`, heterogeneous) on L4: `e825` dense `W=64` achieves **`26.66 ms/world-step`** (`5.10 GB` VRAM, ~`2.0–2.5×` faster than 1-core CPU).
   - D336 `G2` root-cause verification on `@3` and `825`-node `resolved_pump_composite@1`: all ledger spreads `<= 3.32e-4`, and **Neumaier compensated summation** on `total` reduces L4 summation error vs exact `math.fsum` from `4.23e-7` to **`8.67e-23` of `atol`** (`1.52e-23` on composite) at only `100.2 µs/step` (`2.3%` of `device_checks`). Existing GPU refusals stay intact pending a fresh pre-registered qualification.
+
+## D477: `visualizer` OL4 Engine-map ruling and FR-71 to FR-75 refresh merged (`22d9621ef`)
+
+2026-12-06.
+
+- **Merged `origin/visualizer` (`66c7625e2` → `22d9621ef`, 10 files strictly under `visualizer/`, `0` outside):**
+  - Applies D474's verified OL4 Engine-map ruling (`qualified` within `OL1–OL3, OL5, and OL6`, `OL4` designed only / not built, `OL7–OL9` not built; map counts move from `18 → 17` designed and `51 → 52` qualified), refreshes the Engine map, Laws library, viewer declarations, and Experiments cards against `main` (`b74e713dd`, covering FR-71 and FR-73–FR-75, with FR-72 merged at `66c7625e2`), and clarifies the FR-75 zero-inlet refusal wording on liquid routing.
+  - Verification: `npm test` at `66c7625e2` (`1,005` total: `997` pass, `0` fail, `8` skipped; `999/1,005` or `1,004/1,005` with engine checkout; `tools/check_all.mjs` `120/120` scenarios / `2,831` checks on graphics card), privacy scan `0/0/0/0`, and [Lane B scope-selected non-`src/` gate](/mnt/workspaces/Cells/gate-visualizer-66c7625e2-20261206/out/gate/gate.log) **PASS (`done = 0`, `16.7 min`, merged tree `c8cd9779beed` verified bit-for-bit identical to gated top `84c9f5a43fbe`):** `preflight` 0, IDs `11,988 → 11,988` (`0` changes), pre-lock `7/7` guards (`102 s`, cold `0`), scope-selected warm Tiers 1+2 **`400/400` `0 changed`** (`393` ran + `7` reused, `857 s`, cold `0`).
+- **Correction to D474 & D433 OL5 probe status:**
+  - Corrected D474's Engine-map revision citation from `961ac50c7` to `c2de9fc1f` (verified from `visualizer/data/engine/README.md`; this D477 merge refreshes at `b74e713dd`, so the next refresh will pick up FR-72 / D475 and Rank #3 / D476).
+  - D433's two origin-of-life items: item 1 (invariance gate's frozen probe sets predating the 25 Nov law-ID rename) was settled and renewed at `f49d68417` (29 Nov 2026); item 2 (**OL5's stored probe world predating the founder rule**) remains **unsettled / not renewed** on `main` (it is a stale pre-founder-rule probe artifact only, not a defect in OL5's engine code or Protocol G qualification).
 
 
 
