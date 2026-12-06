@@ -2691,6 +2691,14 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Batched `vector_windows` (`SharedLeaf`, heterogeneous) on L4: `e825` dense `W=64` achieves **`26.66 ms/world-step`** (`5.10 GB` VRAM, ~`2.0–2.5×` faster than 1-core CPU).
   - D336 `G2` root-cause verification on `@3` and `825`-node `resolved_pump_composite@1`: all ledger spreads `<= 3.32e-4`, and **Neumaier compensated summation** on `total` reduces L4 summation error vs exact `math.fsum` from `4.23e-7` to **`8.67e-23` of `atol`** (`1.52e-23` on composite) at only `100.2 µs/step` (`2.3%` of `device_checks`). Existing GPU refusals stay intact pending a fresh pre-registered qualification.
 
+## D477: `visualizer` OL4 Engine-map ruling and FR-71 to FR-75 refresh merged (`22d9621ef`)
+
+2026-12-06.
+
+- **Merged `origin/visualizer` (`66c7625e2` → `22d9621ef`, 10 files strictly under `visualizer/`, `0` outside):**
+  - Applies D474's verified OL4 Engine-map ruling (`qualified` within `OL1–OL3, OL5, and OL6`, `OL4` designed only / not built, `OL7–OL9` not built; map counts move from `18 → 17` designed and `51 → 52` qualified), refreshes the Engine map, Laws library, viewer declarations, and Experiments cards against `main` (`b74e713dd`, covering FR-71 and FR-73–FR-75, with FR-72 merged at `66c7625e2`), and clarifies the FR-75 zero-inlet refusal wording on liquid routing.
+  - Verification: `npm test` at `66c7625e2` (`1,005` total: `997` pass, `0` fail, `8` skipped), privacy scan `0/0/0/0`, and [Lane B scope-selected non-`src/` gate](/mnt/workspaces/Cells/gate-visualizer-66c7625e2-20261206/out/gate/gate.log) **PASS (`done = 0`, `16.7 min`, merged tree `c8cd9779beed` verified bit-for-bit identical to gated top `84c9f5a43fbe`):** `preflight` 0, IDs `11,988 → 11,988` (`0` changes), pre-lock `7/7` guards (`102 s`, cold `0`), scope-selected warm Tiers 1+2 **`400/400` `0 changed`** (`393` ran + `7` reused, `857 s`, cold `0`).
+
 
 
 

@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-06 UTC (post-D476).
+Last updated: 2026-12-06 UTC (post-D477).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D476; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D477; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-06 (D476)
+## Active tracks as of 2026-12-06 (D477)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,14 +27,17 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`; D458, D461, D465, D467, D468, D470, D471, D474):**
-  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refresh (`abcf7dfc7`, D467), Shared state layer return + archived source links (`5344b1f55`, D468), dynamic Engine-map reading of `lean/claims.json` (`676ca3c78`, D470), software-drawing frame-time budget + adapter contract test + `49` hand-fixed source links (`5e9e90dee`, D471), and the `72` archived pre-reset plan links + `main` Engine-map refresh (`14ad28e87`, D474) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
+- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`; D458, D461, D465, D467, D468, D470, D471, D474, D477):**
+  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refresh (`abcf7dfc7`, D467), Shared state layer return + archived source links (`5344b1f55`, D468), dynamic Engine-map reading of `lean/claims.json` (`676ca3c78`, D470), software-drawing frame-time budget + adapter contract test + `49` hand-fixed source links (`5e9e90dee`, D471), `72` archived pre-reset plan links + `main` Engine-map refresh (`14ad28e87`, D474), and the D474 OL4 Engine-map ruling + FR-71–FR-75 refresh (`22d9621ef`, D477) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
 - **Lean formal proofs (`603978118`; D471):**
   `lean-neon-parity-20261202` (`5918f056c`) merged: **`140`** verified claims (`+6`, `20` new Lean 4.19 theorems), direct proofs for `61/69` laws and `36/36` operators on `main` (Lean follow-up: regenerate `lean/registry.json`, `lean/COVERAGE.md`, `lean/README.md`).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 6 December 2026
+
+- **`visualizer` OL4 Engine-map ruling & FR-71–FR-75 refresh merged (`22d9621ef`; D477):**
+  Merged `origin/visualizer` (`66c7625e2`, 10 files strictly under `visualizer/`, `0` outside): updates the origin-of-life Engine-map status per D474 (`qualified` within `OL1–OL3, OL5, and OL6`; `OL4` designed only / not built; `OL7–OL9` not built; `18 → 17` designed, `51 → 52` qualified) and refreshes the Engine map, Laws library, declarations, and Experiments cards through FR-71–FR-75. Evidence: `npm test` (`1,005` total: `997` pass, `0` fail, `8` skipped), privacy `0/0/0/0`, and [Lane B scope-selected non-`src/` gate](/mnt/workspaces/Cells/gate-visualizer-66c7625e2-20261206/out/gate/gate.log) **PASS (`done = 0`, `16.7 min`)**: IDs `11,988 → 11,988`, pre-lock `7/7` guards, scope-selected warm Tiers 1+2 `400/400` `0 changed`, cold `0`.
 
 - **Rank #3 FR-17 sparse Cholesky `int32` + `<= 3`-band level slimming landed (`606aae27b`; D476) & L4 GPU probe completed:**
   Merged `rank3-sparse-cholesky-bands` (`0f80c7d08`, 4 files, `0` new test files, `0` dense layout/jaxpr changes): slims sparse plan indices to `int32` with overflow/sign guards and partitions large multi-level elimination trees via exact `O(K · L^2)` DP into `<= 3` flat contiguous level bands (`factor_levels`/`solve_levels` helpers). Evidence: cold verification ([verify_rank3_results.json](/mnt/workspaces/Cells/rank3-sparse-cholesky-20261206/verify_rank3_results.json): `t825-sparse` layout `31.16 → 9.12 MB` / `3.42×`, `0` `int64` bytes, `1.48×–1.57×` CPU / `1.38×` L4 step speedup at `0 ULP` bitwise parity, `50×50` `2,500`-node grid `28.17M → 10.72M < SPARSE_MAX_ENTRIES`, 1/3-band checkpoint restart SHA-256 identical, dense D148 parity), independent adversarial review ([REVIEW.md](/mnt/workspaces/Cells/rank3-sparse-cholesky-20261206/review/REVIEW.md): **`APPROVE`**, `0` blocking findings, `0/1,848` DP mismatches, `100%` brute-force optimal, `0 ULP` across host/device/`row_checks="device"`/`vector_windows` `W=2`/`run_batch`/checkpoints/2-band/3-band, `7/7` dense D148 parity), and [warm Lane A full `src/` gate](/mnt/workspaces/Cells/gate-rank3-sparse-cholesky-20261206/out/gate/gate.log) **PASS (`done = 0`, `27.6 min`)**: `ruff` 0 (`4` files), IDs `11,987 → 11,988` (`+1` in `test_sparse_cholesky.py`, `~1.5 s`), pre-lock `8/8`, `crossrev` `11/11` identical, Tiers 1+2 `527/527` `0 changed`, warm G1 `113/113` equal, cold `0`, privacy `0/0/0/0`. Read-only L4 probe ([probe_l4_results.json](/mnt/workspaces/Cells/gpu-l4-probe-20261206/probe_l4_results.json), [probe_l4_composite_g2_results.json](/mnt/workspaces/Cells/gpu-l4-probe-20261206/probe_l4_composite_g2_results.json)) verified `e825` dense `W=64` at `26.66 ms/world-step` and Neumaier compensated `total` summation collapsing L4 rounding error vs `math.fsum` to `<= 8.67e-23` of `atol` (`100 µs/step`).
