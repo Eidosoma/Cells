@@ -258,7 +258,7 @@ from cells.modules import (
     Schedule,
     bounded_integer,
     close_one_way,
-    compensated_axis_sum,
+    compensated_axis_pair,
     declared_schedule,
     entity_sum,
     finite_number,
@@ -3024,13 +3024,14 @@ def _population_ledger_terms(state, p, *, xp):
     counted = entity_sum(p.cycle_nu * state.cycle_count[:, None, :], axis=0, xp=xp)
     rows = xp.where(moved, counted, 0.0)
     nodes = _flat_scatter(rows, p.cycle_row_species, row_node, (species, n + o), xp=xp)
-    produced = compensated_axis_sum(nodes, axis=1, xp=xp)
+    produced, produced_compensation = compensated_axis_pair(nodes, axis=1, xp=xp)
     rt = R * p.temperature
     stored = 1e-3 * rt * entity_sum(state.cycle_count * p.cycle_moved_standard_RT, axis=0, xp=xp)
     terms = dict(
         cell=nodes[:, :n],
         outside=nodes[:, n:],
         produced=produced,
+        produced_compensation=produced_compensation,
         heat_pJ=state.cycle_dissipated_energy_pJ,
         work_pJ=state.cycle_metabolic_work_pJ,
         stored_pJ=stored,

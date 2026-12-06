@@ -116,7 +116,7 @@ from cells.numerics import one_way_split
 from cells.numerics import surface_field as field
 from cells.numerics import surface_imex as imex
 from cells.numerics import surface_transport as surface
-from cells.numerics.compensated_sum import add_total_vector, finalize_total
+from cells.numerics.compensated_sum import add_total_pair, add_total_vector, finalize_total
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.fixed_step import rk4_checked_step
 from cells.numerics.species_sums import entity_sum, species_sum
@@ -4684,7 +4684,16 @@ def _check_held_rows(spec, kinds):
                 )
 
 
-LEDGER_TERM_KEYS = ("cell", "outside", "produced", "heat_pJ", "work_pJ", "stored_pJ")
+PRODUCED_COMPENSATION_KEY = "produced_compensation"
+LEDGER_TERM_KEYS = (
+    "cell",
+    "outside",
+    "produced",
+    PRODUCED_COMPENSATION_KEY,
+    "heat_pJ",
+    "work_pJ",
+    "stored_pJ",
+)
 
 
 def _check_device_hooks(kinds, state, p, control, *, ledgers=(), tol=None):
@@ -4710,6 +4719,7 @@ def _check_device_hooks(kinds, state, p, control, *, ledgers=(), tol=None):
         cell=np.shape(state.amount_increment),
         outside=np.shape(state.extracellular_amount_increment),
         produced=np.shape(state.amount_increment)[:1],
+        produced_compensation=np.shape(state.amount_increment)[:1],
     )
     tree = jax.tree.structure(state)
     for kind in kinds:
@@ -4739,6 +4749,12 @@ def _check_device_hooks(kinds, state, p, control, *, ledgers=(), tol=None):
             for key, shape in shapes.items():
                 if key in terms and tuple(terms[key].shape) != shape:
                     refuse(kind, "ledger_terms", f"returns {key} of shape {terms[key].shape}")
+            if PRODUCED_COMPENSATION_KEY in terms and "produced" not in terms:
+                refuse(
+                    kind,
+                    "ledger_terms",
+                    f"returns {PRODUCED_COMPENSATION_KEY} without produced",
+                )
             missing = [ledger for ledger in own if ledger not in terms]
             if missing:  # E (§7.3): each declared ledger is valued under its own name.
                 refuse(kind, "ledger_terms", f"values none of its declared ledgers {missing}")
@@ -5671,7 +5687,15 @@ def _fold_kind_ledgers(result, state, p, kinds, *, xp, ledgers=()):
         if "outside" in terms:
             result["outside"] = result["outside"] - terms["outside"]
         if "produced" in terms:
-            add_total_vector(result, terms["produced"], xp=xp, sign=-1)
+            if PRODUCED_COMPENSATION_KEY in terms:
+                add_total_pair(
+                    result,
+                    (terms["produced"], terms[PRODUCED_COMPENSATION_KEY]),
+                    xp=xp,
+                    sign=-1,
+                )
+            else:
+                add_total_vector(result, terms["produced"], xp=xp, sign=-1)
         if "heat_pJ" in terms:
             result["energy"] = result["energy"] + entity_sum(terms["heat_pJ"], axis=None, xp=xp)
         if "work_pJ" in terms:

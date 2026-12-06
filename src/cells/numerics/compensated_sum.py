@@ -17,8 +17,9 @@ so XLA cannot contract or algebraically fold TwoSum error terms. Consequently:
 - host NumPy, XLA CPU, and XLA GPU (scalar scan and vmapped cohorts) execute
   the exact same reduction tree and agree bit for bit;
 - rounding error scales as O(log2(N) * eps^2) rather than O(sqrt(N) * eps);
-- chaining (s, c) across cancelling arrays (such as cell increments and local
-  reaction terms) preserves double-double precision until final collapse.
+- chaining (s, c) across cancelling arrays (such as cell increments, local
+  reaction terms, and finite-fuel transporter production) preserves double-double
+  precision until final collapse.
 
 All helpers in this module sum strictly over entity axes (never the species axis).
 """
@@ -37,6 +38,11 @@ def _barrier(value, xp):
     return jax.lax.optimization_barrier(value)
 
 
+def _check_sign(sign):
+    if sign not in (1, -1):
+        raise ValueError(f"sign must be 1 or -1, got {sign}")
+
+
 def two_sum(a, b, *, xp):
     """Knuth's error-free transformation (s, e) with s + e == a + b for finite binary64."""
     if xp is np:
@@ -47,7 +53,7 @@ def two_sum(a, b, *, xp):
         return s, e
     s = _barrier(a + b, xp)
     v = _barrier(s - a, xp)
-    e = _barrier(a - _barrier(s - v, xp), xp) + _barrier(b - v, xp)
+    e = _barrier(_barrier(a - _barrier(s - v, xp), xp) + _barrier(b - v, xp), xp)
     return s, e
 
 
@@ -56,7 +62,11 @@ def pair_add(a, b, *, xp):
     sa, ca = a
     sb, cb = b
     s, e = two_sum(sa, sb, xp=xp)
-    c = _barrier(ca + cb, xp) + e
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            c = (ca + cb) + e
+    else:
+        c = _barrier(_barrier(ca + cb, xp) + e, xp)
     return two_sum(s, c, xp=xp)
 
 
@@ -102,7 +112,13 @@ def compensated_axis_pair(values, *, axis=1, xp):
 
 def compensated_axis_sum(values, *, axis=1, xp):
     """Compensated fixed-tree sum over one entity axis (collapsed to binary64)."""
-    s, c = compensated_axis_pair(values, axis=axis, xp=xp)
+    arr = xp.asarray(values, dtype=xp.float64)
+    norm_axis = axis + arr.ndim if axis < 0 else axis
+    if norm_axis < 0 or norm_axis >= arr.ndim:
+        raise ValueError(f"axis {axis} out of range for array with {arr.ndim} dimensions")
+    if arr.shape[norm_axis] == 1:
+        return xp.squeeze(arr, axis=norm_axis)
+    s, c = compensated_axis_pair(arr, axis=norm_axis, xp=xp)
     return s + c
 
 
@@ -117,6 +133,22 @@ def compensated_total_pair(arrays, *, xp):
     return pair
 
 
+def add_total_pair(result, pair, *, xp, sign=1):
+    """Fold a compensated (s, c) [S] pair into result['total'] with full pair chaining."""
+    _check_sign(sign)
+    s = xp.asarray(pair[0], dtype=xp.float64)
+    c = xp.asarray(pair[1], dtype=xp.float64)
+    term = (-s, -c) if sign < 0 else (s, c)
+    if TOTAL_PAIR_KEY in result:
+        acc = pair_add(result[TOTAL_PAIR_KEY], term, xp=xp)
+        result[TOTAL_PAIR_KEY] = acc
+    else:
+        base = xp.asarray(result["total"], dtype=xp.float64)
+        acc = pair_add((base, xp.zeros_like(base)), term, xp=xp)
+    result["total"] = acc[0] + acc[1]
+    return result["total"]
+
+
 def add_total_term(result, values, *, xp, sign=1):
     """Fold a [S, N] entity array along axis=1 into result['total'] with compensation.
 
@@ -124,30 +156,17 @@ def add_total_term(result, values, *, xp, sign=1):
     otherwise falls back to pair_add against result['total'] so standalone callers work
     without extra keys.
     """
-    arr = -values if sign < 0 else values
-    term = compensated_axis_pair(arr, axis=1, xp=xp)
-    if TOTAL_PAIR_KEY in result:
-        pair = pair_add(result[TOTAL_PAIR_KEY], term, xp=xp)
-        result[TOTAL_PAIR_KEY] = pair
-    else:
-        base = xp.asarray(result["total"], dtype=xp.float64)
-        pair = pair_add((base, xp.zeros_like(base)), term, xp=xp)
-    result["total"] = pair[0] + pair[1]
-    return result["total"]
+    _check_sign(sign)
+    arr = xp.asarray(values, dtype=xp.float64)
+    term = compensated_axis_pair(-arr if sign < 0 else arr, axis=1, xp=xp)
+    return add_total_pair(result, term, xp=xp, sign=1)
 
 
 def add_total_vector(result, vec, *, xp, sign=1):
     """Fold a per-species [S] vector into result['total'] with compensation."""
-    v = xp.asarray(-vec if sign < 0 else vec, dtype=xp.float64)
-    term = (v, xp.zeros_like(v))
-    if TOTAL_PAIR_KEY in result:
-        pair = pair_add(result[TOTAL_PAIR_KEY], term, xp=xp)
-        result[TOTAL_PAIR_KEY] = pair
-    else:
-        base = xp.asarray(result["total"], dtype=xp.float64)
-        pair = pair_add((base, xp.zeros_like(base)), term, xp=xp)
-    result["total"] = pair[0] + pair[1]
-    return result["total"]
+    _check_sign(sign)
+    v = xp.asarray(vec, dtype=xp.float64)
+    return add_total_pair(result, (v, xp.zeros_like(v)), xp=xp, sign=sign)
 
 
 def finalize_total(result):

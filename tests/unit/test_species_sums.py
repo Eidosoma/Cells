@@ -20,8 +20,10 @@ import pytest
 
 from cells.numerics.compensated_sum import (
     TOTAL_PAIR_KEY,
+    add_total_pair,
     add_total_term,
     add_total_vector,
+    compensated_axis_pair,
     compensated_axis_sum,
     compensated_total_pair,
     finalize_total,
@@ -125,10 +127,44 @@ def test_compensated_tree_sum_matches_fsum_and_is_bitwise_host_vs_device():
     finalize_total(res)
     assert TOTAL_PAIR_KEY not in res
     assert res["total"][0] == 1.0 and abs(res["total"][1] - 2e-12) <= 1e-26
-    # Standalone fallback without _total_pair still folds cleanly.
+    # Chained add_total_pair cancels finite-fuel transporter production to exact 0.0 even when
+    # collapsed binary64 vector addition would leak base_c (non-vacuous B1 regression guard).
+    nodes = np.array([[1e16, 0.25, 0.25, 0.0], rng.uniform(-0.5, -0.49, 4)], dtype=np.float64)
+    base_pair = compensated_total_pair((nodes,), xp=np)
+    prod_pair = compensated_axis_pair(nodes, axis=1, xp=np)
+    res_pair = {"total": base_pair[0] + base_pair[1], TOTAL_PAIR_KEY: base_pair}
+    add_total_pair(res_pair, prod_pair, xp=np, sign=-1)
+    assert np.all(res_pair["total"] == 0.0)
+    res_vec = {"total": base_pair[0] + base_pair[1], TOTAL_PAIR_KEY: base_pair}
+    add_total_vector(res_vec, prod_pair[0], xp=np, sign=-1)
+    assert res_vec["total"][0] != 0.0  # Non-vacuous: collapsed vector leaks the low word (0.5).
+    dev_pair = jax.jit(
+        lambda x: add_total_pair(
+            {
+                "total": compensated_total_pair((x,), xp=jnp)[0],
+                TOTAL_PAIR_KEY: compensated_total_pair((x,), xp=jnp),
+            },
+            compensated_axis_pair(x, axis=1, xp=jnp),
+            xp=jnp,
+            sign=-1,
+        )
+    )(nodes)
+    assert same(res_pair["total"], dev_pair)
+    # Standalone N=1 preserves -0.0 signbit identically on host and device.
+    neg_zero = np.array([[-0.0]], dtype=np.float64)
+    assert same(
+        compensated_axis_sum(neg_zero, axis=1, xp=np),
+        jax.jit(lambda x: compensated_axis_sum(x, axis=1, xp=jnp))(neg_zero),
+    )
+    # Standalone fallback without _total_pair works on list inputs too; invalid sign raises.
     plain = {"total": np.zeros(2, dtype=np.float64)}
-    add_total_term(plain, np.array([[1.0, 2.0], [3.0, 4.0]]), xp=np, sign=-1)
+    add_total_term(plain, [[1.0, 2.0], [3.0, 4.0]], xp=np, sign=-1)
     assert plain["total"].tolist() == [-3.0, -7.0]
+    for bad_sign in (0, 2, -2):
+        with pytest.raises(ValueError, match="sign must be 1 or -1"):
+            add_total_term(plain, [[1.0]], xp=np, sign=bad_sign)
+        with pytest.raises(ValueError, match="sign must be 1 or -1"):
+            add_total_pair(plain, (np.zeros(2), np.zeros(2)), xp=np, sign=bad_sign)
     # Non-finite values stay non-finite (never masked into finite values) and bad axes raise.
     for bad in (np.nan, np.inf, -np.inf):
         arr = np.array([[1.0, bad, -1.0]], dtype=np.float64)

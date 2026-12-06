@@ -117,7 +117,7 @@ HOMES = MappingProxyType(
         "cells.models.surface_pump": ("EXPLICIT_STEP_BOUND", "floating_nodes"),
         "cells.numerics.extracellular_field": ("scatter",),
         "cells.numerics.species_sums": ("species_sum", "entity_sum"),
-        "cells.numerics.compensated_sum": ("compensated_axis_sum",),
+        "cells.numerics.compensated_sum": ("compensated_axis_pair",),
         "cells.numerics.one_way_split": ("step_one_way_amounts", "close_one_way"),
         "cells.models.surface_tissue": ("physical_amounts",),
         "cells.models.surface_pump_v3": (
@@ -194,7 +194,7 @@ __all__ = (
     "scatter",
     "species_sum",
     "entity_sum",
-    "compensated_axis_sum",
+    "compensated_axis_pair",
     "physical_amounts",
     "step_one_way_amounts",  # FR-42's and FR-50's step rule (numerics/one_way_split.py).
     "close_one_way",

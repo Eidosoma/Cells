@@ -21,6 +21,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CELLS = ROOT / "src" / "cells"
 ALLOW = ROOT / "tests" / "species_sum_entity_sums.json"
+ENTITY_HELPERS = (
+    "entity_sum",
+    "compensated_axis_sum",
+    "compensated_axis_pair",
+    "compensated_total_pair",
+)
 
 
 def scope():
@@ -60,7 +66,7 @@ def calls(path, base=CELLS):
                 and isinstance(node.args[0], (ast.GeneratorExp, ast.ListComp, ast.List))
             ):
                 refused.append((node.lineno, f"{module}:{node.lineno}: {text}"))
-        elif isinstance(f, ast.Name) and name == "entity_sum":
+        elif isinstance(f, ast.Name) and name in ENTITY_HELPERS:
             entity.append((module, enclosing(node), text))
         elif isinstance(f, ast.Name) and name == "species_sum":
             species += 1
@@ -97,7 +103,8 @@ def test_every_entity_sum_is_in_the_frozen_allow_list():
 
 def test_the_scan_refuses_a_planted_bypass(tmp_path):
     """Non-vacuous: a planted xp.sum, an array's .sum, an einsum and a builtin sum over a name are
-    each refused; species_sum, entity_sum and sum over a generator pass."""
+    each refused; species_sum, entity_sum, compensated entity-axis helpers (allow-listed like
+    entity_sum) and sum over a generator pass the refusal scan."""
     planted = tmp_path / "planted.py"
     planted.write_text(
         "def f(xp, a, rows):\n"
@@ -108,7 +115,9 @@ def test_the_scan_refuses_a_planted_bypass(tmp_path):
         "    g = sum(r for r in rows)\n"
         "    h = species_sum(a, xp=xp)\n"
         "    k = entity_sum(a, axis=None, xp=xp)\n"
-        "    return b, c, d, e, g, h, k\n"
+        "    m = compensated_axis_sum(a, axis=0, xp=xp)\n"
+        "    n = compensated_axis_pair(a, axis=0, xp=xp)\n"
+        "    return b, c, d, e, g, h, k, m, n\n"
     )
     refused, entity, species = calls(planted, base=tmp_path)
     assert [r.split(": ", 1)[1] for r in refused] == [
@@ -117,4 +126,8 @@ def test_the_scan_refuses_a_planted_bypass(tmp_path):
         "xp.einsum('ij->j', a)",
         "sum(rows)",
     ]
-    assert entity == [("planted.py", "f", "entity_sum(a, axis=None, xp=xp)")] and species == 1
+    assert entity == [
+        ("planted.py", "f", "entity_sum(a, axis=None, xp=xp)"),
+        ("planted.py", "f", "compensated_axis_sum(a, axis=0, xp=xp)"),
+        ("planted.py", "f", "compensated_axis_pair(a, axis=0, xp=xp)"),
+    ] and species == 1
