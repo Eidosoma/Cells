@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-05T15:47:39Z",
+  "generated_at": "2026-12-06T15:12:20Z",
   "revision": "c2de9fc1f",
   "revision_date": "2026-12-05",
   "dirty": false,
@@ -38,12 +38,12 @@
     "unit": 48
    },
    "by_status": {
-    "qualified": 51,
+    "qualified": 52,
     "unstated": 69,
     "landed": 56,
     "established": 46,
     "planned": 24,
-    "designed": 18,
+    "designed": 17,
     "failed": 1,
     "external": 5
    }
@@ -28181,9 +28181,9 @@
    "label": "Origin-of-life engine",
    "kind": "component",
    "group": "models",
-   "status": "designed",
-   "as_of": "2026-11-19",
-   "plain": "Cells' own engine for the origin of life, with laws from physical chemistry: catalysis that keeps detailed balance, physical assemblies and explicit sources of free energy, on the general machinery built for GARD (D197). Its first choices were decided on 17 November 2026 (D199): amphiphile assemblies first, then oligomers, then templating; selection through a finite shared pool and serial transfer; one free-energy function for every law; and two experimental anchors to be judged. The plan before the reset of 30 November 2026 placed the whole programme, milestones OL0 to OL9, after G1 and seam F landed; the present plan does not hold that order. On the evening of 17 November 2026 the user started it (D212): its laws (OL1) and its independent references (OL5) started then, under D199, aimed at the user's first target, a simulation from first principles of lipid assemblies with lipids and chemicals going in and out, and fission: the protocell, in this viewer's words. OL1 first checked, in its design, how its laws fit the assembly family's kernel, frozen that day, without changing any of that family's worlds; OL5 wrote its reference designs in files before any engine output existed. The lead's rulings for OL1, and for the exchange, the lumen, lysis, the floor and division of OL2 and OL3, are written into the design note. It was decided the same evening that the core may change while these first experiments run, and that gates do not (D215): OL1 keeps a package of its own for now, and at OL3 one shared run loop behind the first version's invariance gate is the default. The GARD limit is exact only under the declared measure of GARD's first build (D215, amending D199). OL1 landed on 18 November 2026, for development and not judged: the assembly family's second major, cells.assembly_lineages@2, with four laws, verified 6 of 6 against OL5's references; the laws, the family and the references are each a part of their own on this map. The same day the lead ruled on the design check of OL2 and OL3, the physical assemblies and their division, and on OL5's questions for their references; those references were registered before any of their engine output, and their code comes after the second source move, which landed that day. On the evening of 18 November 2026 the user put the core and the feature requests first (D222): OL2 still lands when its gate passes, and OL3 waits for free seats and lanes. On 19 November 2026 the user resumed OL2 and OL3 at low priority, behind the core and FR-1 to FR-10 (D230). OL2's first milestone, built on a branch and not on main, holds the bilayer geometry, the exchange between phases and the permeation of membranes, for development and not yet compared with OL5's references; next, on one branch, come OL2's osmotic lumen and lysis, OL3's division of a single lineage, OL2's shared pool and serial transfer, and OL5's probe roles. By milestone, the record now states: OL1, the laws, landed on 18 November 2026 for development and is not judged under a registered protocol; OL2 and OL3 followed, geometry, an osmotic lumen and division, their stack landed ahead of its order (D238); OL4, energy, is not declared yet: the family declares no source of free energy, and refuses every driven law until OL4 brings its sources; OL5's references, read against the engine on OL2's and OL3's ten registered rows, passed 9 of 10 at their second judging, the tenth on a pool convention the format had not stated (D285); OL6's GARD limit, Protocol G, passed in both scopes (D322), and its comparison of the deterministic representation with exact events, Protocol D version 2, passed its independent check (D368), its development label lifted (D393); OL7 to OL9, the anchors, the oligomers and the first experiment, are not built. The design note's own status line still reads proposed.",
+   "status": "qualified",
+   "as_of": "2026-12-06",
+   "plain": "Cells' own engine for the origin of life, with laws from physical chemistry: catalysis that keeps detailed balance, physical assemblies and explicit sources of free energy, on the general machinery built for GARD (D197). Its first choices were decided on 17 November 2026 (D199): amphiphile assemblies first, then oligomers, then templating; selection through a finite shared pool and serial transfer; one free-energy function for every law; and two experimental anchors to be judged. The plan before the reset of 30 November 2026 placed the whole programme, milestones OL0 to OL9, after G1 and seam F landed; the present plan does not hold that order. On the evening of 17 November 2026 the user started it (D212): its laws (OL1) and its independent references (OL5) started then, under D199, aimed at the user's first target, a simulation from first principles of lipid assemblies with lipids and chemicals going in and out, and fission: the protocell, in this viewer's words. OL1 first checked, in its design, how its laws fit the assembly family's kernel, frozen that day, without changing any of that family's worlds; OL5 wrote its reference designs in files before any engine output existed. The lead's rulings for OL1, and for the exchange, the lumen, lysis, the floor and division of OL2 and OL3, are written into the design note. It was decided the same evening that the core may change while these first experiments run, and that gates do not (D215): OL1 keeps a package of its own for now, and at OL3 one shared run loop behind the first version's invariance gate is the default. The GARD limit is exact only under the declared measure of GARD's first build (D215, amending D199). OL1 landed on 18 November 2026, for development and not judged: the assembly family's second major, cells.assembly_lineages@2, with four laws, verified 6 of 6 against OL5's references; the laws, the family and the references are each a part of their own on this map. The same day the lead ruled on the design check of OL2 and OL3, the physical assemblies and their division, and on OL5's questions for their references; those references were registered before any of their engine output, and their code comes after the second source move, which landed that day. On the evening of 18 November 2026 the user put the core and the feature requests first (D222): OL2 still lands when its gate passes, and OL3 waits for free seats and lanes. On 19 November 2026 the user resumed OL2 and OL3 at low priority, behind the core and FR-1 to FR-10 (D230). OL2's first milestone, built on a branch and not on main, holds the bilayer geometry, the exchange between phases and the permeation of membranes, for development and not yet compared with OL5's references; next, on one branch, come OL2's osmotic lumen and lysis, OL3's division of a single lineage, OL2's shared pool and serial transfer, and OL5's probe roles. Qualified within OL1 to OL3, OL5 and OL6, as the lead ruled on 6 December 2026; OL4 is designed only and not built, and OL7 to OL9 are not built. The plan's platform baseline lists OL1 to OL6 among the mechanisms qualified and landed, each within its registered or accepted scope. By milestone, the record states: OL1, the laws, landed on 18 November 2026 for development and is not judged under a registered protocol; OL2 and OL3 followed, geometry, an osmotic lumen and division, their stack landed ahead of its order (D238); OL4, energy, is designed only: its fuel note's option (d) was chosen (D245) and the note merged with the lead's rulings (D247), a note of desk work that contains no engine code, and the family declares no source of free energy, so it refuses every driven law until OL4 brings its sources; OL5's references, read against the engine on OL2's and OL3's ten registered rows, passed 9 of 10 at their second judging, the tenth on a pool convention the format had not stated (D285); OL6's GARD limit, Protocol G, passed in both scopes (D322), and its comparison of the deterministic representation with exact events failed as registered in its first version, on one criterion of one world alone (D318), a failure that stays on record, then passed its independent check as Protocol D version 2 (D368), its development label lifted (D393); OL7 to OL9, the anchors, the oligomers and the first experiment, are not built. The design note's own status line still reads proposed.",
    "sources": [
     {
      "path": "docs/history/DECISIONS_D001_D400.md",
@@ -28287,6 +28287,34 @@
     {
      "path": "docs/ORIGIN_OF_LIFE_ENGINE_DESIGN.md",
      "where": "8. Milestones, estimate and order"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D245: Fuel option (d), a second inheritance reading beside F12, and the review's two gaps"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D247: Breaks both induced and spontaneous; the blocked timing measurement may run; the fuel note is merged"
+    },
+    {
+     "path": "docs/ORIGIN_OF_LIFE_FUEL_DESIGN.md",
+     "where": "Status: option (d) chosen (D245), conditional on the desk probe"
+    },
+    {
+     "path": "docs/ORIGIN_OF_LIFE_FUEL_DESIGN.md",
+     "where": "It contains no engine code, and no engine or fueled world was run."
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D318: OL6 Protocol D fails as registered, on D6's M alone; everything else passes"
+    },
+    {
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D318's failure stays on record"
+    },
+    {
+     "path": "docs/CURRENT_PLAN.md",
+     "where": "Origin of life & assemblies: OL1–OL6 deterministic representation"
     }
    ],
    "weight": 0
