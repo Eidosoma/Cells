@@ -56,7 +56,7 @@
       },
       "driver": "lean/checks/reversible_symport.py",
       "record": "lean/PROGRESS.md#reversible-symport",
-      "record_revision": "50affd580d46e7432ec8fd3aaa411c3dacbe5876",
+      "record_revision": "d810864b5e7f53050b94ac891ec649a09c29b611",
       "record_inputs": {
         "Lean proof": "lean/CellsProofs/Transport/ReversibleSymport.lean",
         "Initial concentrations and graph-read net sodium": "lean/checks/data/haas1982_symport_reversal.json"
