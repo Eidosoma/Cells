@@ -33,10 +33,9 @@ orientation, a material frame) stores the identity quaternion instead of 0. A ma
 only for a segment that needs one, and a producer's own mask (``validity``) is cut with it.
 
 **Curves and their epochs** (sections 8.2, 8.3 and 8.5). A domain (``Domain``) is the contract's
-declaration, of the one kind revision 1.6 reads, ``material_curve``, with the ids of each epoch's
-points beside it (``ids``), which the curve, its material frames and a quantity on its points all
-list. A curve's epochs have no static arrays of their own: its material coordinates are its
-track's.
+declaration. One of the kind ``material_curve`` gives the ids of each epoch's points beside it
+(``ids``), which the curve, its material frames and a quantity on its points all list. A curve's
+epochs have no static arrays of their own: its material coordinates are its track's.
 
 **Tracks on a curve's points**: a curve, its material frames, a quantity on its points. The number
 of points is fixed only within an epoch, so each array comes as one for each epoch the track has
@@ -56,12 +55,26 @@ producer cuts the stream wherever an epoch of the domain starts or ends inside i
 that is not cut there is refused with the time: a cut changes every track on its stream, and
 which row each saves there is its producer's to say.
 
-**Only revision 1.6.** Its validator passes over a field it does not know, so the recorder refuses
-by name, before anything is written, what revision 1.6 does not have: a domain of another kind, a
-track that lies on anything but its entities or a curve's points, a view section the contract has
-not, the fields in ``UNREAD``, which a reader of revision 1.6 would pass over in silence, and a
-relationship of a kind in ``UNREAD_RELATIONSHIPS``, a later proposal's name, which a reader of
-revision 1.6 would read as plain words and a later reader would require a capability for.
+**Surfaces, members, junctions and forms** (revision 1.7 of the contract). A domain of the kind
+``surface`` (``flat`` where it says so) gives each epoch's static arrays beside it by role
+(``Domain.arrays``: its ``face_offsets``, ``face_vertices`` and, where it does not move,
+``vertices``), each one chunk with no time bounds, of the dtype and axes its kind's class in the
+validator names (``DOMAINS[kind].STATICS``), held to the epoch's counts before anything is written
+and named by the recorder in the epoch's ``arrays``; its epoch lists the ids of its vertices and
+faces itself, so no array maps them. A surface that moves and a quantity on its faces or vertices
+are tracks on its elements, laid as a curve's are. A quantity of numbers that lists ``members``
+gives its arrays one more axis, last: ``[T, entity, member]``, or ``[rows, element, member]`` for
+each epoch on a domain's elements, its length the number of members the list holds (the
+validator's ``axis_length``) and not mapped; a mask stays ``[T, entity]``. A quantity's
+``directed``, relationships of the kinds ``junction_from`` and ``junction_to``, a shape's
+``see_through``, the six forms of ``shape_forms@1``, and a segment and a surface drawn pass as
+declared.
+
+**Only revision 1.7.** Its validator passes over a field it does not know, so the recorder refuses
+by name, before anything is written, what revision 1.7 does not have: a domain of another kind, a
+track that lies on anything but its entities, a curve's points or a surface's faces or vertices, a
+view section the contract has not, and the fields in ``UNREAD``, which a reader would pass over in
+silence (a curve said to be flat).
 
 **Files** (sections 5.2, 5.5 and 11), for each run: ``runs/<run_id>/view.json``,
 ``source_arrays.json``, ``evidence.json``, ``events.json`` where there are events, and one raw
@@ -69,14 +82,16 @@ data file, ``data/arrays.bin``: every array little-endian in C order, each at an
 located by ``{kind: "raw", resource, byte_offset, byte_length}``, with the file's length and SHA-256
 in the index's ``resources``. Axes come from the validator's own table of track kinds
 (``TRACKS[kind]["arrays"]``) and index maps by axis: an entity axis to the track's ``entity_ids``,
-a component axis to its components, a curve's points to their ids. The manifest,
-``experiment_package.json``, is written for one run or several. Documents are canonical JSON (the
-contract's ``json_bytes``) and ``created_utc`` is the caller's, so the same input gives the same
-bytes.
+a component axis to its components, a curve's points to their ids, and a surface's faces and
+vertices to none. The manifest, ``experiment_package.json``, is written for one run or several.
+Documents are canonical JSON (the contract's ``json_bytes``) and ``created_utc`` is the caller's,
+so the same input gives the same bytes.
 
 **Capabilities**, where a view gives none, are worked out from what the run holds, by the
-validator's own entries: each track's (its kind, and where a quantity's values lie), an entity
-born or retired within the run, events, and arrays. Relationships and shapes pass as declared.
+validator's and the name table's own entries: each track's (its kind, where a quantity's values
+lie, its quantity's members and ``directed``), a relationship of a junction's kinds, each domain's
+kind's, each shape's (its form, a segment's too, and ``see_through``), an entity born or retired
+within the run, events, and arrays. Relationships and shapes pass as declared.
 
 **Provenance** (section 14). A package says where it comes from in ``provenance.source`` and in
 each run's evidence, in one of three forms (``source_statement``). A run of the engine names its
@@ -118,7 +133,10 @@ from cells.records import spatial_replay_validate as V
 
 # 0.2.0: curves, their material frames and quantities on their points, over topology epochs. A run
 # on entities alone is written as 0.1.0 wrote it, but for this version in its provenance.
-RECORDER = {"module": "cells.records.spatial_replay", "version": "0.2.0"}
+# 0.3.0: what revision 1.7 of the contract promoted: surfaces and quantities on their faces and
+# vertices, a quantity's members and how it is signed, junctions, the six forms and a see-through
+# shape. A run on entities or curves is written as 0.2.0 wrote it, but for this version.
+RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0"}
 LEVEL = "source"
 DATA_FILE = "data/arrays.bin"
 AT_BOUNDARY = ("same", "after", "before")
@@ -150,27 +168,27 @@ VIEW_SECTIONS = (
 )
 RECORDED = ("domains", "streams", "tracks", "events")
 VIEW_OPTIONAL = ("laws", "constants", "unstated")  # Shown by a reader, drawn from by none.
-# Fields revision 1.6 does not have, which its reader would pass over in silence, by what gives
-# them: a domain said to be flat, a quantity's members (one more axis of its values) and how it is
-# signed, and a shape drawn so that what lies inside it shows. Refused by name.
-UNREAD = {"domain": ("flat",), "quantity": ("members", "directed"), "shape": ("see_through",)}
-# Kinds of relationship a later proposal gives a meaning to (a junction's two ends), and a later
-# reader requires a capability for wherever they are present. Revision 1.6 reads a relationship's
-# kind as plain words, so its validator would pass them: refused by name, as UNREAD's fields are.
-UNREAD_RELATIONSHIPS = ("junction_from", "junction_to")
-# The kinds of domain and the places of a quantity that this version writes. The name table lists
-# revision 1.7's too (a surface, its faces and its vertices): those are refused by name here.
-WRITTEN_DOMAINS = ("material_curve",)
-WRITTEN_ASSOCIATIONS = ("entity", "material_point")
+# Fields revision 1.7 does not have, which its reader would pass over in silence, by the kind of
+# domain that gives them: a curve said to be flat (a surface may say it). Refused by name. A
+# quantity's members and directed, a shape's see_through and a junction's two kinds of relationship
+# are revision 1.7's, and are written.
+UNREAD = {"material_curve": ("flat",), "surface": ()}
 # The static arrays of a track's entry, beside its arrays over time, by the track's kind: a curve's
 # material coordinates (section 8.2), float64 over its points, their ids mapped; none where its
 # coordinate is the point's index. The validator holds them in CurveDomain.entry_ids, in no table,
 # so this is the one entry the recorder keeps of a kind.
 ENTRY_STATICS = {"curve": {"material": ("float64", ("point",))}}
-# The element axis of the one kind of domain revision 1.6 reads, a material curve (section 8.3):
-# its points, the field of an epoch that counts them, and their words. The arrays over them list
-# their ids.
-ELEMENTS = {"point": {"count": "point_count", "words": "a curve's points"}}
+# The element axes of each kind of domain (section 8.3): a material curve's points, the field of
+# an epoch that counts them, and their words, the arrays over them listing their ids; and a
+# surface's vertices and faces, whose ids its epoch lists itself where it lists them (``ids``: the
+# field that does), so that no array maps them.
+ELEMENTS = {
+    "point": {"count": "point_count", "words": "a curve's points"},
+    "vertex": {"count": "vertex_count", "words": "a surface's vertices", "ids": "vertex_ids"},
+    "face": {"count": "face_count", "words": "a surface's faces", "ids": "face_ids"},
+}
+# The element axes of each kind of domain, in order.
+AXES_OF = {"material_curve": ("point",), "surface": ("vertex", "face")}
 SNAPSHOT_KEYS = (
     "git_revision",
     "clean",
@@ -220,11 +238,11 @@ class Track:
     (``values``, and optionally the producer's own ``validity`` mask of 0 and 1), the
     interpolation of every segment, and which row a cut's saved value is (``at_boundary``). On
     entities each array runs over its stream's times (``{"value": [T, entity]}``, a mask
-    [T, entity]); on a curve's points it is one array for each epoch the track has values in, by
-    the epoch's id (``{"points": {"e0": [rows, point, xyz], ...}}``, a mask [rows, point]), with a
-    curve's material coordinates beside them (``"material": {"e0": [point], ...}``).
+    [T, entity]); on a domain's elements it is one array for each epoch the track has values in,
+    by the epoch's id (``{"points": {"e0": [rows, point, xyz], ...}}``, a mask [rows, point]),
+    with a curve's material coordinates beside them (``"material": {"e0": [point], ...}``).
     ``at_boundary`` not given (None) is ``same`` at every cut but a change of epoch beside which
-    a track on a curve's points has values: there it is stated, or refused."""
+    a track on a domain's elements has values: there it is stated, or refused."""
 
     fields: dict
     values: dict
@@ -235,10 +253,11 @@ class Track:
 @dataclass(frozen=True)
 class Domain:
     """A domain: the contract's fields, its epochs without ``arrays`` (``fields``), of the kind
-    ``material_curve``; each epoch's static arrays by role (``arrays``), which a curve's epochs do
-    not have, so it is left empty; and the ids of each epoch's points (``ids``,
-    ``{epoch_id: {"point": [id, ...]}}``), which its curve, its material frames and a quantity on
-    them all list."""
+    ``material_curve`` or ``surface``; each epoch's static arrays by role (``arrays``,
+    ``{epoch_id: {role: array}}``: a surface's face_offsets, face_vertices and, where it does not
+    move, vertices), which a curve's epochs do not have, so it is left empty there; and the ids of
+    each epoch's points (``ids``, ``{epoch_id: {"point": [id, ...]}}``), which its curve, its
+    material frames and a quantity on them all list (a surface's epoch lists its own)."""
 
     fields: dict
     arrays: dict = field(default_factory=dict)
@@ -501,12 +520,12 @@ def document(data):
 
 
 def unread(fields, what, name):
-    """Refuse, by name, any field of UNREAD[what] that `fields` gives: revision 1.6 does not have
+    """Refuse, by name, any field of UNREAD[what] that `fields` gives: revision 1.7 does not have
     it, and its reader would pass it over in silence."""
     given = [key for key in UNREAD[what] if isinstance(fields, dict) and key in fields]
     if given:
         raise RecordingRefused(
-            f"{name} gives {', '.join(given)}, which revision 1.6 of the contract does not have "
+            f"{name} gives {', '.join(given)}, which revision 1.7 of the contract does not have "
             "and its reader would pass over in silence: it is not written"
         )
 
@@ -633,17 +652,18 @@ def padded(values, rows, short):
     return np.concatenate([values, row] if short == "end" else [row, values])
 
 
-# ------------------------------------------------------------------ curves and their epochs
+# ------------------------------------------------------------------ domains and their epochs
 
 
 @dataclass(frozen=True)
 class Epochs:
     """A domain as the tracks on it are laid: its id, its epochs in order (their counts as the
-    integers they are) and, by epoch, the ids its arrays list."""
+    integers they are), by epoch the ids its arrays list, and its kind."""
 
     domain_id: str
     epochs: tuple
     ids: dict
+    kind: str
 
     def lying(self, stream, track_id):
         """The id of the epoch each segment of `stream` lies in, by the validator's own rule
@@ -731,61 +751,98 @@ def declared(view):
     return entities, frames, start if timed else None, end if timed else None
 
 
-def domain_written(domain, view):
-    """One domain as its view writes it, and as the tracks on it are laid (``Epochs``). The
-    declaration is held first by its kind's own rule in the validator (``DOMAINS[kind].sound``),
-    so that its epochs can be read; then the ids of each epoch's points against its count."""
+def domain_written(domain, view, arrays):
+    """One domain as its view writes it, and as the tracks on it are laid (``Epochs``): a
+    surface's static arrays added to `arrays`, one chunk each with no time bounds, and named in
+    its epochs' ``arrays``. The declaration is held first by its kind's own rule in the validator
+    (``DOMAINS[kind].sound``), so that its epochs can be read; then each static array and the ids
+    of each epoch's points against its counts."""
     if not (isinstance(domain, Domain) and isinstance(domain.fields, dict)):
         raise RecordingRefused("a run's domains are Domain carriers of the contract's fields")
     fields = plain(domain.fields, "a domain")
     name, said, epochs = fields.get("domain_id"), fields.get("kind"), fields.get("epochs")
-    if not (isinstance(said, str) and said in WRITTEN_DOMAINS):
+    if not (isinstance(said, str) and said in C.DOMAIN_KINDS):
         raise RecordingRefused(
-            f"the domain {name!r} is of the kind {said!r}, which revision 1.6 of the contract does "
-            f"not read: a domain is of the kind {', '.join(WRITTEN_DOMAINS)}"
+            f"the domain {name!r} is of the kind {said!r}, which revision 1.7 of the contract does "
+            f"not read: a domain is of the kind {', '.join(C.DOMAIN_KINDS)}"
         )
     good = isinstance(name, str) and re.fullmatch(C.ID_PATTERN, name) and isinstance(epochs, list)
     good = good and all(isinstance(e, dict) and isinstance(e.get("epoch_id"), str) for e in epochs)
     if not good:
         raise RecordingRefused(
-            f"the domain {name!r} gives an id, a kind of {', '.join(WRITTEN_DOMAINS)} and its "
+            f"the domain {name!r} gives an id, a kind of {', '.join(C.DOMAIN_KINDS)} and its "
             "epochs, each with an id"
         )
-    unread(fields, "domain", f"the domain {name!r}")
-    if domain.arrays or any("arrays" in epoch for epoch in epochs):
+    unread(fields, said, f"the domain {name!r}")
+    kind = V.DOMAINS[said]  # Its kind's class in the validator: its rule and its static arrays.
+    if not kind.STATICS and (domain.arrays or any("arrays" in epoch for epoch in epochs)):
         raise RecordingRefused(
             f"the domain {name!r} gives static arrays for its epochs, and a curve's epochs have "
             "none: its material coordinates are its curve track's"
         )
-    stray = set(domain.ids) - {epoch["epoch_id"] for epoch in epochs}
+    stray = (set(domain.arrays) | set(domain.ids)) - {epoch["epoch_id"] for epoch in epochs}
     if stray:
+        given = "static arrays and ids" if kind.STATICS else "ids"
         raise RecordingRefused(
-            f"the domain {name!r} gives ids for its own epochs only, not {sorted(stray, key=str)}"
+            f"the domain {name!r} gives {given} for its own epochs only, not "
+            f"{sorted(stray, key=str)}"
         )
+    required = [role for role, spec in kind.STATICS.items() if spec["required"]]
+    written = []
+    for epoch in epochs:
+        eid, statics = epoch["epoch_id"], domain.arrays.get(epoch["epoch_id"], {})
+        if "arrays" in epoch or set(statics) - set(kind.STATICS) or set(required) - set(statics):
+            raise RecordingRefused(
+                f"the epoch {eid!r} of the {said} {name!r} gives the static arrays "
+                f"{sorted(statics)} beside it (Domain.arrays): its kind's are "
+                f"{list(kind.STATICS)}, of which {required} are required, and the epoch names "
+                "none itself (the recorder names them)"
+            )
+        roles = {role: f"{name}-{eid}-{role}" for role in kind.STATICS if role in statics}
+        written.append({**epoch, "arrays": roles} if roles else epoch)
+    fields = {**fields, "epochs": written}
     entities, frames, start, end = declared(view)
-    if not V.DOMAINS[said].sound(fields, entities, frames, start, end):
+    if not kind.sound(fields, entities, frames, start, end):
         raise RecordingRefused(
             f"the domain {name!r} needs a declared entity and frame, and its epochs in time order "
             "inside the run with no gap and no overlap, each with an id of its own, start_s, end_s "
-            "(None: the run's end, the last only) and a point_count of at least 2"
+            f"(None: the run's end, the last only) and {kind.wants()}"
         )
+    axes = {axis: ELEMENTS[axis] for axis in AXES_OF[said]}
     counted = [
-        {**epoch, **{spec["count"]: int(epoch[spec["count"]]) for spec in ELEMENTS.values()}}
-        for epoch in epochs
+        {**epoch, **{spec["count"]: int(epoch[spec["count"]]) for spec in axes.values()}}
+        for epoch in written
     ]
     listed = {}
     for epoch in counted:
         what = f"the epoch {epoch['epoch_id']!r} of the {said} {name!r}"
-        listed[epoch["epoch_id"]] = epoch_ids(epoch, domain.ids.get(epoch["epoch_id"]), what)
-    return fields, Epochs(name, tuple(counted), listed)
+        listed[epoch["epoch_id"]] = epoch_ids(epoch, domain.ids.get(epoch["epoch_id"]), what, axes)
+        for role, values in domain.arrays.get(epoch["epoch_id"], {}).items():
+            spec = kind.STATICS[role]
+            rows = spec["rows"](epoch) if spec["rows"] else None
+            want = [rows] + [len(C.COMPONENT_AXES.get(a, ())) or None for a in spec["axes"][1:]]
+            counts = [f"{e['count']} of {epoch[e['count']]}" for e in axes.values()]
+            why = f", from its {' and '.join(counts)}" + (" (None: any)" if None in want else "")
+            values = fitted(values, (spec["dtype"],), want, f"the {spec['words']} of {what}", why)
+            maps = maps_of(spec["axes"], None, None)
+            arrays.add(epoch["arrays"][role], values, list(spec["axes"]), maps)
+    return fields, Epochs(name, tuple(counted), listed, said)
 
 
-def epoch_ids(epoch, given, what):
-    """{axis: ids} of an epoch, for each element axis (a curve's points), held to the epoch's
-    count: given beside the epoch for those axes, for no other."""
+def epoch_ids(epoch, given, what, axes):
+    """{axis: ids} of an epoch, for each element axis of its kind (`axes`) whose ids the arrays
+    over it list (a curve's points), held to the epoch's count: given beside the epoch for those
+    axes, for no other (a surface's epoch lists its own)."""
     given, listed = dict(given or {}), {}
-    for axis, spec in ELEMENTS.items():
+    for axis, spec in axes.items():
         ids, count = given.pop(axis, None), epoch[spec["count"]]
+        if "ids" in spec:
+            if ids is not None:
+                raise RecordingRefused(
+                    f"{what} lists the ids of {spec['words']} itself ({spec['ids']}), and they are "
+                    "given beside it"
+                )
+            continue
         if not (isinstance(ids, (list, tuple)) and len(ids) == count):
             raise RecordingRefused(
                 f"{what} gives one id for each of its {count} of {spec['words']} "
@@ -798,28 +855,30 @@ def epoch_ids(epoch, given, what):
 
 
 def lies_on(fields):
-    """Where a track's values lie: on its entities ({"axis": "entity"}), or on a curve's points,
-    with the field that says where (``by``): a curve its domain, and its material frames and a
-    quantity on its points the curve whose points they share (``follows``). A quantity that says
-    it lies on anything else is refused: revision 1.6 has no other place."""
+    """Where a track's values lie: on its entities ({"axis": "entity"}), or on a domain's
+    elements, with the field that says where (``by``): a curve its domain, its material frames and
+    a quantity on its points the curve whose points they share (``follows``), and a surface that
+    moves and a quantity on its faces or vertices their domain. A quantity that says it lies on
+    anything else is refused: revision 1.7 has no other place."""
     said = fields.get("association", "entity") if fields.get("kind") == "quantity" else "entity"
-    if not (isinstance(said, str) and said in WRITTEN_ASSOCIATIONS):
+    if not (isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS):
         raise RecordingRefused(
-            f"the quantity track {fields.get('track_id')!r} lies on {said!r}, which revision 1.6 "
-            "of the contract does not have: a track lies on its entities or on a curve's points "
-            f"(association {' or '.join(WRITTEN_ASSOCIATIONS)})"
+            f"the quantity track {fields.get('track_id')!r} lies on {said!r}, which revision 1.7 "
+            "of the contract does not have: a track lies on its entities, a curve's points or a "
+            f"surface's faces or vertices (association {' or '.join(C.QUANTITY_ASSOCIATIONS)})"
         )
-    if V.element_axis(fields) == "entity":
+    axis = V.element_axis(fields)
+    if axis == "entity":
         return {"axis": "entity"}
-    if fields.get("kind") == "curve":
-        return {"axis": "point", "by": "domain_id"}
+    if fields.get("kind") == "curve" or axis in AXES_OF["surface"]:
+        return {"axis": axis, "by": "domain_id"}
     return {"axis": "point", "by": "curve_track_id", "follows": "curve"}
 
 
 def domain_of(fields, tracks, domains):
-    """Where a track on a curve's points lies (lies_on): its domain_id, or the domain of the curve
-    whose points it shares (for its material frames and a quantity on its points). None for a
-    track on its entities."""
+    """Where a track on a domain's elements lies (lies_on): its domain_id, or the domain of the
+    curve whose points it shares (for its material frames and a quantity on its points), of the
+    kind its elements are of. None for a track on its entities."""
     on = lies_on(fields)
     by = on.get("by")
     if by is None:
@@ -839,6 +898,11 @@ def domain_of(fields, tracks, domains):
             f"the {kind} track {name!r} lies on {ELEMENTS[on['axis']]['words']} in the domain "
             f"{named!r}, which the run does not have"
         )
+    if on["axis"] not in AXES_OF[epochs.kind]:
+        raise RecordingRefused(
+            f"the {kind} track {name!r} lies on {ELEMENTS[on['axis']]['words']}, and its domain "
+            f"{named!r} is a {epochs.kind}"
+        )
     return epochs
 
 
@@ -848,14 +912,12 @@ def domain_of(fields, tracks, domains):
 def track_arrays(arrays, track, stream, epochs=None):
     """Cut one track's arrays at its stream's segments and add them; returns its entries.
     `stream`: its id, times, the rows and supports of its segments. `epochs`: the domain a track
-    on a curve's points lies in (``domain_of``), else None."""
+    on a domain's elements lies in (``domain_of``), else None."""
     fields = track.fields
     name = fields.get("track_id")
     if "segments" in fields:
         raise RecordingRefused(f"the track {name!r} gives its fields without segments")
     roles, unit_role = roles_of(fields)
-    if fields["kind"] == "quantity":
-        unread(fields.get("quantity"), "quantity", f"the quantity of the track {name!r}")
     ids = fields.get("entity_ids")
     if not (isinstance(ids, list) and ids and all(isinstance(item, str) for item in ids)):
         raise RecordingRefused(f"the track {name!r} names its entities (entity_ids)")
@@ -917,11 +979,16 @@ def track_arrays(arrays, track, stream, epochs=None):
         own = None if group["validity"] is None else padded(group["validity"], rows, short)
         cuts = {}
         for role, (axes, dtypes) in roles.items():
-            # The element axis this group's count (its entities, or its epoch's points), and a
-            # component axis its components'.
-            want = [rows] + [count if a == axis else len(C.COMPONENT_AXES[a]) for a in axes]
+            # The element axis this group's count (its entities, or its epoch's elements), and
+            # another by the validator's own word for its length (axis_length): a component axis
+            # its components', a member axis its quantity's members' (None where they are not
+            # listed as the contract does: the validator refuses that, after).
+            want = [rows] + [count if a == axis else V.axis_length(a, fields, ids) for a in axes]
             what = f"the {role} of the track {name!r}{where}"
-            values = fitted(padded(group["values"][role], rows, short), dtypes, want, what, why)
+            members = V.axis_length(V.MEMBER_AXIS, fields, ids) if V.MEMBER_AXIS in axes else None
+            said = f"; its quantity lists {members} members" if members else ""
+            values = padded(group["values"][role], rows, short)
+            values = fitted(values, dtypes, want, what, why + said)
             fill = np.array([0.0, 0.0, 0.0, 1.0]) if role == unit_role else 0.0
             cuts[role] = segment_rows(values, local, at, own, fill=fill, **ends)
         static = {}
@@ -962,10 +1029,15 @@ def track_arrays(arrays, track, stream, epochs=None):
     return entries
 
 
-def capabilities_of(view, tracks, events, arrays):
+def capabilities_of(view, tracks, events, arrays, domains):
     """The capabilities a run needs of its reader, from what it holds (if its view gives none), by
-    the validator's own entries. A curve's domain needs none of its own: its curve track does."""
-    needed = {V.capability_of(track) for track in tracks}
+    the validator's and the name table's own entries. A curve's domain needs none of its own: its
+    curve track does; a surface's needs its kind's."""
+    needed = {need for track in tracks for need in V.track_needs(track)}
+    needed |= V.relationship_needs(view)
+    needed |= {V.DOMAINS[domain["kind"]].CAPABILITY for domain in domains} - {None}
+    shapes = V.section(view, "representations")
+    needed |= {need for shape in shapes for need in V.shape_needs(shape)}
     needed |= {C.ARRAYS_CAPABILITY} if arrays.items else set()
     needed |= {C.EVENTS_CAPABILITY} if events else set()
     lives = [
@@ -990,21 +1062,9 @@ def run_files(run):
             f"the view of {run.run_id!r} gives {sorted(stray)}: the recorder writes them, or the "
             "contract has no such section"
         )
-    for shape in V.section(view, "representations"):
-        if isinstance(shape, dict):
-            unread(shape, "shape", f"the shape {shape.get('representation_id')!r}")
-    for r, relation in enumerate(V.section(view, "relationships")):
-        kind = relation.get("kind") if isinstance(relation, dict) else None
-        if isinstance(kind, str) and kind in UNREAD_RELATIONSHIPS:
-            raise RecordingRefused(
-                f"the relationship relationships[{r}], from {relation.get('from')!r} to "
-                f"{relation.get('to')!r}, is of the kind {kind!r}, which revision 1.6 of the "
-                "contract does not have (its reader would read it as plain words, and a later "
-                "reader requires a capability for it): it is not written"
-            )
     arrays, domains, laid = Arrays(), [], {}
     for domain in run.domains:
-        data, epochs = domain_written(domain, view)
+        data, epochs = domain_written(domain, view, arrays)
         if epochs.domain_id in laid:
             raise RecordingRefused(f"the domain {epochs.domain_id!r} is given twice")
         domains.append(data)
@@ -1072,7 +1132,7 @@ def run_files(run):
         elif key in view:
             written[key] = view[key]
         elif key == "required_capabilities":
-            written[key] = capabilities_of(view, tracks, events, arrays)
+            written[key] = capabilities_of(view, tracks, events, arrays, domains)
         elif key == "optional_capabilities":
             written[key] = []  # Nothing optional unless it is said.
     written.update({key: view[key] for key in VIEW_OPTIONAL if key in view})
