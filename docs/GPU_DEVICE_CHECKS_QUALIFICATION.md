@@ -1,8 +1,10 @@
 # Pre-Registered L4 GPU Device-Checks and Composite Qualification Protocol
 
-Date: 2026-12-06 (UTC)  
-Status: **PRE-REGISTERED — tagged before any L4 qualification run (D308, D336, D454)**  
+Date: 2026-12-07 (UTC; initial pre-registration tagged 2026-12-06, driver harness fix tagged 2026-12-07 with zero `src/` or threshold changes)  
+Status: **PRE-REGISTERED — tagged before the complete L4 qualification run (D308, D336, D454)**  
 Supersedes: D330 / D335 / D336 (which closed as failed on `G2` and remains permanently on record in `docs/WINDOW_DEVICE_CHECKS_DESIGN.md §10`).
+
+> Harness fix note (2026-12-07): The initial 2026-12-06 run from `gpu-l4-device-checks-qualify-2026-12-06` (`2405345fe`) passed `G1`/`G2` on `W_GJ_13` (`total` spread `6.94e-18`, worst `1.20e-13`, `c1=True`) and `W_GJ_0` (`total` spread `0.0`, worst `9.05e-18`, `c1=True`), then exited on `W_T825_D` inside the validation driver (`validation/execution/gpu_row_checks.py:host_ratios` calling `model.magnitudes` on `cells.model.resolved_pump_tissue@3`, which exposes `channel_magnitudes`). Fixing that driver lookup and re-tagging `gpu-l4-device-checks-qualify-2026-12-07` changes zero `src/` lines and zero `G1`–`G7` criteria.
 
 ---
 
@@ -51,7 +53,7 @@ Plain host-checked GPU runs (`row_checks="host"`) retain their existing D380 pol
 1. **`W_GJ_13` (D336 failed world):** `neither.coupled_world(1e-13, neither.STAGE1_END_UNITS, shape="field")`, `625` cells, `1,200` junctions, `cells.operator.local_species_reactions@1`, `dt = 1/128 s`, FR-17 sparse solver.
 2. **`W_GJ_0`:** `neither.coupled_world(0.0, neither.STAGE1_END_UNITS, shape="field")`, `625` cells, `dt = 1/8 s`, FR-17 sparse solver.
 3. **`W_T825_D` and `W_T825_S`:** `surface_pump_v3_study.tissue_definition(dt=1e-3)` (`825` nodes, `cells.model.resolved_pump_tissue@3`) under dense `@2` and FR-17 sparse `@1`.
-4. **`W_C825_S`:** `825`-node `cells.model.resolved_pump_composite@1` with `cells.operator.local_species_reactions@1` under FR-17 sparse `@1` (`dt = 1e-3 s`, `atol = 1e-20 fmol` on `M`).
+4. **`W_C825_S`:** `825`-node `cells.model.resolved_pump_composite@1` with `cells.operator.local_species_reactions@1` (neutral passive pair `A <-> B` on all `225` cells, since `M` is already an anion in `surface_pump_v3_study`) under FR-17 sparse `@1` (`dt = 1e-3 s`, `atol = 1e-20 fmol` on `A` and `B`).
 5. **`W_VEC_E825`:** Heterogeneous `vector_windows` cohort of `W in {1, 4, 16, 64}` charge-balanced K-perturbed `W_T825_D` worlds (`SharedLeaf` Rank #2b) under dense `@2`.
 6. **`W_VEC_GJ`:** Heterogeneous `vector_windows` cohort of `W in {1, 4, 16}` charge-balanced K-perturbed `W_GJ_13` composite worlds (`SharedLeaf` Rank #2b) under FR-17 sparse `@1`.
 
