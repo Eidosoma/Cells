@@ -72,6 +72,36 @@ def test_breakpoints_join_the_change_times_and_split_the_step_grid():
         assert tuple(
             control_values(spec, [0.0021, 0.0024, 0.0026, 0.0039]).exchange_availability[:, 0]
         ) == (0.25, 0.25, 0.0, 0.5)
+        # FR-76: bulk Schedule.values expansion matches scalar Schedule.at bit-for-bit across
+        # multiple kinds and unequal multi-series breakpoints (including -0.0 signbit).
+        import math
+        from dataclasses import replace
+
+        n = 512
+        ts = tuple(i * 0.0001953125 for i in range(n))
+        vals = tuple((i % 43) / 42.0 for i in range(n))
+        s1 = kind_registry.Schedule(
+            (
+                ("high", tuple(zip(ts, (1.0 - v for v in vals), strict=True))),
+                ("low", tuple(zip(ts[::2], vals[::2], strict=True))),
+                ("neg_zero", ((0.0, -0.0), (ts[17], 0.5))),
+            )
+        )
+        s2 = kind_registry.Schedule((("const", ((0.0, 0.25),)),))
+        exp = replace(
+            spec.experiment,
+            end_time=ts[-1] + 1.0,
+            kinds=(("tests.kind.a@1", s1), ("tests.kind.b@1", s2)),
+        )
+        bulk = exp._held_availabilities()
+        assert len(bulk) == n
+        for rec in bulk:
+            expected = tuple(sch.at(rec.time) for _, sch in exp.kinds)
+            assert rec.kinds == expected
+            for got_k, exp_k in zip(rec.kinds, expected, strict=True):
+                assert [math.copysign(1.0, x) for x in got_k] == [
+                    math.copysign(1.0, x) for x in exp_k
+                ]
 
 
 def test_the_definition_round_trips_and_an_omitted_key_is_the_default():
