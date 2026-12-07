@@ -390,7 +390,7 @@ export class SpatialLens {
   }
 
   get pending() {
-    return Boolean(this.waiting) || Boolean(this.reading);
+    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing; // or a body model's level of detail is still to be built
   }
 
   // ------------------------------------------------------------ the lens's life

@@ -227,18 +227,28 @@ export class BodyModel {
     return found;
   }
 
-  /** Show a level (its number among `levels`): its layers are built where they are not yet, and the others hidden. Returns whether it changed. */
-  setLevel(level) {
-    if (level === this.level) return false;
-    this.level = level;
-    const wanted = this.constructor.levels[level].layers;
-    for (const name of wanted) {
+  /** Whether every layer of a level (its number among `levels`) is built. */
+  has(level) {
+    return this.constructor.levels[level].layers.every((name) => this.layers.get(name)?.built);
+  }
+
+  /** Build the layers of a level that are not built yet, without showing it: for whoever builds a level ahead of the frame that shows it. */
+  build(level) {
+    for (const name of this.constructor.levels[level].layers) {
       if (!this.layers.has(name)) this.layers.set(name, { built: false, groups: [] });
       const layer = this.layers.get(name);
       if (layer.built) continue;
       layer.built = true;
       this.buildLayer(name);
     }
+  }
+
+  /** Show a level (its number among `levels`): its layers are built where they are not yet, and the others hidden. Returns whether it changed. */
+  setLevel(level) {
+    if (level === this.level) return false;
+    this.build(level);
+    this.level = level;
+    const wanted = this.constructor.levels[level].layers;
     for (const [name, layer] of this.layers) for (const group of layer.groups) group.visible = wanted.includes(name);
     this.dressed();
     return true;

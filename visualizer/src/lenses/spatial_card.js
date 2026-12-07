@@ -109,12 +109,13 @@ export class SpatialCard {
   /**
    * "Drawn as": the runs' own recorded shapes, as every package opens, or one of the viewer's body models that fits
    * the runs shown (src/lenses/spatial_body.js; decision 15). A model that does not fit is listed, not offered, with
-   * the reason; one asked for by the page's address that does not fit says so under the control.
+   * the reason; one asked for by the page's address that does not fit says so under the control. Runs with no body at
+   * all are given no control, and only the words of a model the address asked for in vain.
    */
   drawnAs() {
     const view = this.view, choices = view.bodies.choices();
-    if (!choices.length) return null;
     const refused = view.bodies.refusal ? h("p", { class: "sp-refused", role: "status" }, view.bodies.refusal) : null;
+    if (!choices.length) return refused;
     return [h(
       "label",
       { class: "sp-choice sp-drawn" },

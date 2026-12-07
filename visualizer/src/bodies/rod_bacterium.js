@@ -68,7 +68,7 @@ export class RodBacterium extends BodyModel {
   // more level here (`from: { machine }`) and one more layer.
   static levels = Object.freeze([
     Object.freeze({ id: "far", layers: Object.freeze(["silhouette", "lines"]) }),
-    Object.freeze({ id: "whole", layers: Object.freeze(["whole", "lines"]), from: Object.freeze({ body: 56 }) }),
+    Object.freeze({ id: "whole", layers: Object.freeze(["whole", "lines"]), from: Object.freeze({ body: 36 }) }),
     Object.freeze({ id: "near", layers: Object.freeze(["whole", "tubes"]), from: Object.freeze({ body: 125 }) }),
   ]);
 
@@ -169,7 +169,7 @@ export class RodBacterium extends BodyModel {
       return group;
     });
     // What each thread is drawn with, how much of it shows, and what colours it (undefined: its own dress).
-    this.threads = binding.turning.map(() => ({ line: null, tube: null, share: 1, tint: undefined, kept: new T.Color() }));
+    this.threads = binding.turning.map(() => ({ line: null, tube: null, proxy: null, share: 1, tint: undefined, kept: new T.Color() }));
     this.skin = null; // the envelope as a quantity's colour shows on it, made when first wanted
     this.skinTint = null; // its colour, or null for the look of no value
     this.skinKept = new T.Color();
@@ -245,12 +245,26 @@ export class RodBacterium extends BodyModel {
     });
   }
 
-  /** What a press on the rod chooses: the run's own body, by the outside of its envelope, which draws nothing itself. */
+  /**
+   * What a press chooses, at every level of detail, by forms that draw nothing themselves: on the rod the run's own
+   * body, by the outside of its envelope; on a thread its turning part, by the room the thread turns in (a cylinder
+   * about its axis as wide as its helix), since a thread drawn as a line a pixel wide is too thin to press.
+   */
   buildProxy() {
     if (this.proxy) return;
-    this.proxy = new T.Mesh(shellSolid(this.layout, this.outermost), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    const unseen = (this.unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    this.proxy = new T.Mesh(shellSolid(this.layout, this.outermost), unseen);
     this.proxy.userData.pick = () => this.pick?.(this.binding.body.entity) ?? null;
     this.outside.add(this.proxy);
+    const { length: long, radius, wave } = this.thread, room = new T.CylinderGeometry(wave.reach + radius, wave.reach + radius, long, 8, 1, true);
+    this.binding.turning.forEach((part, k) => {
+      const proxy = new T.Mesh(room, unseen);
+      proxy.quaternion.setFromUnitVectors(Y, this.out[k]);
+      proxy.position.copy(this.out[k]).multiplyScalar(long / 2);
+      proxy.userData.pick = () => this.pick?.(part.entity) ?? null;
+      this.threads[k].proxy = proxy;
+      this.inMount[k].add(proxy);
+    });
   }
 
   /** Nearer: the whole cell as the Scope view draws it to scale, uncut, with a foot on the mount of each turning part of the run. */
@@ -430,7 +444,7 @@ export class RodBacterium extends BodyModel {
   }
 
   dispose() {
-    this.proxy?.material.dispose();
+    this.unseen?.dispose();
     this.skin?.material.dispose();
     super.dispose();
   }

@@ -35,8 +35,12 @@ export const PER_MICRON = Object.freeze({ m: 1e-6, mm: 1e-3, um: 1, nm: 1e3 });
  */
 export const CONVENTION = Object.freeze({ sizeFactor: 2, mountGive: 0.1 });
 
-/** A binding that could not be made: why, in words that can follow "This run cannot be drawn with the model:". */
-const refuse = (why) => ({ refused: why });
+/**
+ * A binding that could not be made: why, in words that can follow "This run cannot be drawn with the model:".
+ * `noBody` is true where the run has no entity that a recorded pose moves: it has no body at all, and a view may then
+ * offer it no model and list none, where every other refusal is to be listed with its reason.
+ */
+const refuse = (why, noBody = false) => ({ refused: why, noBody });
 
 const said = (items) => items.map((item) => `“${item.label ?? item.id}”`).join(", ");
 
@@ -51,7 +55,7 @@ const said = (items) => items.map((item) => `“${item.label ?? item.id}”`).jo
  *                                                      and the package's own phase attachment (mount, axis, rest)
  *     entities }                                       the ids of every entity bound, the body's first
  *
- * or { refused } with the reason, where the run has no one body to bind.
+ * or { refused, noBody } with the reason, where the run has no one body to bind.
  */
 export function bindByConvention(run) {
   const unit = run.view?.coordinates?.length_unit, perMicron = PER_MICRON[unit];
@@ -60,7 +64,7 @@ export function bindByConvention(run) {
   const posed = frames.filter((frame) => frame.pose_track_id && frame.parent_frame_id === "world" && run.tracks.get(frame.pose_track_id)?.kind === "rigid_pose");
   const entities = [...run.entities.values()];
   const bodies = entities.filter((entity) => posed.some((frame) => frame.frame_id === entity.frame_id));
-  if (!bodies.length) return refuse("no entity's frame is moved in the world by a recorded pose, so it has no body for a model to be moved by");
+  if (!bodies.length) return refuse("no entity's frame is moved in the world by a recorded pose, so it has no body for a model to be moved by", true);
   if (bodies.length > 1) return refuse(`${bodies.length} of its entities are each moved by a recorded pose (${said(bodies)}), and the convention binds one body and cannot tell which`);
   const entity = bodies[0], frame = posed.find((item) => item.frame_id === entity.frame_id), pose = run.tracks.get(frame.pose_track_id);
   if (pose.declared?.origin?.kind === "illustrative") return refuse(`the pose of ${said([entity])} is an illustration, not a recorded state`);

@@ -62,6 +62,8 @@ export class BodyScene {
     // What each turning part sweeps, drawn by the view's own rule: made for a scale, when the scene gives one.
     this.swept = binding.turning.map(() => null);
     this.scale = null;
+    this.wanted = 0; // the level of detail the screen last asked for
+    this.later = null; // given by the view where it can build a level after a frame: (this scene) => void
     // A turning part's recorded state, where the run records one: its tones are a category's, as colour by value gives them.
     this.stateTrack = run.tracks.get(binding.turning.find((part) => part.state)?.state) ?? null;
     this.stateScale = null;
@@ -124,7 +126,12 @@ export class BodyScene {
     this.swept[k] = null;
   }
 
-  /** The level of detail that fits the screen, judged where the camera is nearest: at the body, or at a turning part's foot. */
+  /**
+   * The level of detail that fits the screen, judged where the camera is nearest: at the body, or at a turning part's
+   * foot. A level whose layers are not built yet is not built in this frame where the view can build it after one
+   * (`later`, the BodyChoice's): the frame is drawn with the level the model has, or its first, and no picture waits
+   * for a whole cell to be built.
+   */
   fit(scene) {
     const model = this.model;
     if (!scene.view || !model.bodyShown) {
@@ -134,7 +141,12 @@ export class BodyScene {
     const { bodyAt, partAt, partShown } = model;
     let pixels = scene.pixelsPerUnit(this.at.set(bodyAt[0], bodyAt[1], bodyAt[2]));
     for (let k = 0; k < model.count; k += 1) if (partShown[k]) pixels = Math.max(pixels, scene.pixelsPerUnit(this.at.set(partAt[3 * k], partAt[3 * k + 1], partAt[3 * k + 2])));
-    return model.setLevel(model.levelFor(pixels * scene.scale));
+    const level = (this.wanted = model.levelFor(pixels * scene.scale));
+    if (this.later && !model.has(level)) {
+      this.later(this);
+      return model.level === null ? model.setLevel(0) : false;
+    }
+    return model.setLevel(level);
   }
 
   /**
@@ -225,6 +237,44 @@ export class BodyChoice {
     this.scenes = new Map(); // a run -> its BodyScene, for the model drawn
     this.bindings = new Map(); // a run -> its binding by the convention
     this.followed = null; // the part kept in the middle because a model was chosen, and by nobody's own choice
+    this.owed = new Set(); // the BodyScenes whose model wants a level of detail it has not built yet
+    this.building = null; // what waits to build one: the stage's next frame drawn, then a task of its own
+  }
+
+  /** Whether a level of detail is still to be built: the lens is not at rest until it is (its `pending`). */
+  get owing() {
+    return this.owed.size > 0;
+  }
+
+  /**
+   * A level of detail a model wants and has not built is built after the frame that first wanted it and not in it,
+   * one model at a time, each in a task of its own: that frame is drawn with the level the model had, and the frame
+   * after the build with the one it wanted. So a package that opens with a model shows its first picture before a
+   * whole cell is built.
+   */
+  owe(scene) {
+    this.owed.add(scene);
+    const stage = this.view.stage;
+    if (this.building || !stage) return;
+    const drawn = () => {
+      stage.afterRender.delete(drawn);
+      this.building = setTimeout(() => this.build(), 0);
+    };
+    this.building = drawn;
+    stage.afterRender.add(drawn);
+    stage.invalidate();
+  }
+
+  /** Build the level one owed scene's model wants now, show it, and ask for the frame that draws it. */
+  build() {
+    this.building = null;
+    const scene = this.owed.values().next().value;
+    if (!scene) return;
+    this.owed.delete(scene);
+    scene.model.setLevel(scene.wanted);
+    this.view.stage?.invalidate();
+    const next = this.owed.values().next().value;
+    if (next) this.owe(next);
   }
 
   /** A run's binding by the convention (src/bodies/binding.js), made once. */
@@ -246,6 +296,9 @@ export class BodyChoice {
   /** What "Drawn as" offers beside the run's own shapes: [{ id, label, offered, why }], a model that does not fit listed with the reason. */
   choices() {
     if (!this.view.built || this.view.traced) return [];
+    // Runs in which no recorded pose moves anything have no body at all: they are offered no model and none is
+    // listed, and their card is as it was before there were models. Every other misfit is listed with its reason.
+    if (this.view.arms.every((arm) => this.bindingOf(arm.run).noBody)) return [];
     return this.all().map((choice) => {
       const why = this.misfit(choice);
       return { id: choice.id, label: choice.label, offered: !why, why };
@@ -317,13 +370,17 @@ export class BodyChoice {
     if (!this.scenes.has(arm.run)) {
       const stage = this.view.stage, scene = new BodyScene(arm.run, choice, this.bindingOf(arm.run), { numbers: stage?.numbers ?? null, dark: Boolean(stage?.palette?.dark) });
       scene.setPalette(stage?.palette ?? {});
+      if (stage?.afterRender) scene.later = (owing) => this.owe(owing);
       this.scenes.set(arm.run, scene);
     }
     return this.scenes.get(arm.run);
   }
 
   drop(run) {
-    this.scenes.get(run)?.dispose();
+    const scene = this.scenes.get(run);
+    if (!scene) return;
+    this.owed.delete(scene);
+    scene.dispose();
     this.scenes.delete(run);
   }
 
@@ -412,6 +469,9 @@ export class BodyChoice {
 
   dispose() {
     this.forget();
+    if (typeof this.building === "function") this.view.stage?.afterRender.delete(this.building);
+    else if (this.building !== null) clearTimeout(this.building);
+    this.building = null;
   }
 }
 
@@ -429,7 +489,7 @@ export function bodyLegend(view) {
     items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true }],
     notes: [
       `${ILLUSTRATION}. The body is drawn as ${lower(says.form)}`,
-      `${says.moved} The rest is the model's: its sizes are the species' file's, from ${cited.length} sources (${cited.slice(0, 2).join("; ")}${cited.length > 2 ? "; and others" : ""}), which a part's panel lists with the picture's own choices.`,
+      `${says.moved} The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from ${cited.length} sources (${cited.slice(0, 2).join("; ")}${cited.length > 2 ? "; and others" : ""}), which a part's panel lists with the picture's own choices.`,
       // The key to a state's tones has no room for words of its own: they stand here, for while it is shown.
       ...(state && steps ? [`Each thread takes the tone of its turning part's recorded state: the key gives each tone its word.`] : []),
       "The run's own recorded shapes are a press away: “Drawn as” on the card.",
