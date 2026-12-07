@@ -783,7 +783,6 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `surface_quantity@1` | Quantities on the faces or the vertices of a surface |
 | `lifetimes@1` | Entities that are born or retired within the run |
 | `shape_forms@1` | Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen |
-| `camera_presets@1` | Places to look at the run from, each given in a frame and going with it |
 | `quantity_members@1` | Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together |
 | `junctions@1` | Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge |
 <!-- end of capabilities -->
@@ -925,7 +924,7 @@ makes a package unreadable; a note does not.
 | `capability.form` | problem | A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1. |
 | `capability.unknown` | problem | A required capability is not one this contract defines; a reserved one is named as reserved. |
 | `capability.optional` | note | An optional capability is not one this contract defines: what needs it is left out. |
-| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
+| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
 | `capability.scope` | problem | The manifest requires a capability that one of its runs does not require: a package requires only what every run requires. |
 | `run.entry` | problem | A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level. |
 | `run.twice` | problem | Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused. |
@@ -951,7 +950,6 @@ makes a package unreadable; a note does not.
 | `relationship.field` | problem | A relationship names an entity that is not declared, or its intervals are not valid. |
 | `junction.ends` | problem | An entity that has a relationship of the kind junction_from or junction_to (a junction) does not have exactly one of each, over the same intervals, to two different entities, neither of them itself. |
 | `representation.field` | problem | A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis, a segment's two ends one place), or it says see_through other than as true or false or where it has no inside, or a position where its kind has none (a segment), or a track it follows is not one of the right kind that records its entity in its frame. |
-| `camera.preset` | problem | A view's camera_presets is not a list, or a preset is not an object of an id of its own, a label in words, a frame (world or a declared one), a position and a target of three numbers that are not one place, and an up of three numbers that is not along the line from the position to the target. |
 | `origin.kind` | problem | An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative. |
 | `detail.field` | problem | A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging. |
 | `detail.applies` | problem | A declaration of detail applies to a track, an entity or a shape the view does not declare. |

@@ -18,17 +18,18 @@ What it keeps to:
   * Times are compared as 64-bit numbers with no tolerance (section 9.1), and where two differ both places are named.
   * It judges no science: it says whether a package can be read, never whether a run is right.
 
-Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.6, agreed
-1 December 2026); canonical validator under ``src/cells/records/``. This reader holds the documents and the tracks
-built so far: the manifest, a run's view (time, frames, entities and their lifetimes, relationships and the junctions
-they make, shapes of fifteen kinds, camera presets, streams, phase tracks, quantities on entities with their masks
-(numbers, numbers over named members, vectors and categories, and how a quantity of junctions is signed), poses,
-positions, directions, curves in their domains and topology epochs with their material frames and the quantities on
-their points, surfaces of polygons in their epochs, and events), its array index and its data. A track of a kind it
-does not read yet is a problem, never passed in silence. Each kind of domain is a class (Domain, and one class for each
-kind, named in DOMAINS); each kind of shape is an entry of a table (SHAPES, its dimensions by their rules). Standard
-library only. Surfaces, the six forms of shape_forms@1, the camera presets, a quantity's members and junctions are
-later than revision 1.6: proposals of the viewer's lane, built on a branch and not yet in the contract's text.
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision 1.6, agreed
+1 December 2026, with the rows promoted on 7 December 2026); canonical validator under ``src/cells/records/``. This
+reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames, entities and their
+lifetimes, relationships and the junctions they make, shapes of fifteen kinds, streams, phase tracks, quantities on
+entities with their masks (numbers, numbers over named members, vectors and categories, and how a quantity of
+junctions is signed), poses, positions, directions, curves in their domains and topology epochs with their material
+frames and the quantities on their points, surfaces of polygons in their epochs with the quantities on their faces and
+vertices, and events), its array index and its data. A track of a kind it does not read yet is a problem, never passed
+in silence. Each kind of domain is a class (Domain, and one class for each kind, named in DOMAINS); each kind of shape
+is an entry of a table (SHAPES, its dimensions by their rules). Standard library only. Revision 1.7 added to revision
+1.6: surfaces (sheet_geometry@1, surface_quantity@1), the six forms and see_through of shape_forms@1, a quantity's
+members (quantity_members@1) and junctions (junctions@1).
 """
 
 from __future__ import annotations
@@ -157,7 +158,7 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a camera preset (camera_presets@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
@@ -184,7 +185,6 @@ CODES = {
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
     "junction.ends": ("problem", "An entity that has a relationship of the kind junction_from or junction_to (a junction) does not have exactly one of each, over the same intervals, to two different entities, neither of them itself."),
     "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis, a segment's two ends one place), or it says see_through other than as true or false or where it has no inside, or a position where its kind has none (a segment), or a track it follows is not one of the right kind that records its entity in its frame."),
-    "camera.preset": ("problem", "A view's camera_presets is not a list, or a preset is not an object of an id of its own, a label in words, a frame (world or a declared one), a position and a target of three numbers that are not one place, and an up of three numbers that is not along the line from the position to the target."),
     "origin.kind": ("problem", "An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
     # a view's three declarations of detail (section 10.3)
     "detail.field": ("problem", "A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging."),
@@ -2011,57 +2011,6 @@ def check_shapes(report, view, entities, frames, tracks, domains, file, required
         origin(report, shape.get("origin"), file, f"{at}.origin")
 
 
-def along(up, position, target):
-    """Whether a camera's `up` lies along the line from its `position` to its `target`, either way: the sine of the angle
-    between them within rule 7's bound of 0. The line is taken as half the target less half the position, and scaled by
-    its largest part, so that neither a long line overflows nor a short one vanishes; each product is written out, term
-    by term, as the reader's validator writes it. The two places are not one (where they are, there is no line)."""
-    d = [0.5 * float(target[k]) - 0.5 * float(position[k]) for k in range(3)]
-    m = max(abs(d[0]), abs(d[1]), abs(d[2]))
-    e, u = [d[0] / m, d[1] / m, d[2] / m], [float(v) for v in up]
-    c = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]]
-    return math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) <= C.UNIT_NORM_BOUND["json"] * math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2])
-
-
-def one_place(position, target):
-    """Whether a camera's position and target are one place: half the one less half the other is nought in every part."""
-    return all(0.5 * float(target[k]) - 0.5 * float(position[k]) == 0 for k in range(3))
-
-
-def check_presets(report, view, frames, file, required):
-    """A view's camera presets (camera_presets@1, section 13), in this order, so that one fault gives one code: the
-    capability, wherever the view lists any (capability.undeclared); each preset's id (once in the view), label, frame
-    (world or a declared one), position, target and up, each of three numbers, and its position and target not one place
-    (camera.preset, and nothing more of it is read); its up a unit vector (rule 7, unit.norm); and, where it is one, not
-    along the line of sight (camera.preset). Absent, a view has none; a value that is not a list is refused."""
-    if "camera_presets" not in view:
-        return
-    presets = view["camera_presets"]
-    if not isinstance(presets, list):
-        report.add("camera.preset", f"{file}: camera_presets is not a list of presets.", file, "camera_presets")
-        return
-    if presets and C.CAMERA_CAPABILITY not in required:
-        report.add("capability.undeclared", f"{file}: the view lists {len(presets)} camera presets, which need {C.CAMERA_CAPABILITY}, and the run does not require it.", file, "camera_presets")
-    seen = set()
-    for p, preset in enumerate(presets):
-        at = f"camera_presets[{p}]"
-        if not (isinstance(preset, dict) and is_id(preset.get("preset_id")) and preset["preset_id"] not in seen):
-            report.add("camera.preset", f"{file}: the camera preset at {at} has no id of its own.", file, at)
-            continue
-        name, frame = preset["preset_id"], preset.get("frame_id")
-        seen.add(name)
-        good = is_text(preset.get("label")) and isinstance(frame, str) and (frame == "world" or frame in frames)
-        good = good and all(isinstance(preset.get(key), list) and len(preset[key]) == 3 and all(C.number(v) for v in preset[key]) for key in ("position", "target", "up"))
-        if not good:
-            report.add("camera.preset", f"{file}: the camera preset {name!r} needs a label in words, a frame (world or a declared one), and a position, a target and an up, each of three numbers.", file, at)
-            continue
-        if one_place(preset["position"], preset["target"]):
-            report.add("camera.preset", f"{file}: the camera preset {name!r} looks from {preset['position']!r} at {preset['target']!r}, one place: it looks at nothing.", file, f"{at}.target")
-            continue
-        if unit(report, preset["up"], 3, file, f"{at}.up", f"the up of the camera preset {name!r}") and along(preset["up"], preset["position"], preset["target"]):
-            report.add("camera.preset", f"{file}: the up {preset['up']!r} of the camera preset {name!r} lies along its line of sight, from {preset['position']!r} to {preset['target']!r}: it says no way up.", file, f"{at}.up")
-
-
 def relationship_needs(view):
     """The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given
     (the name table's relationship_capability: a reader of revision 1.6 holds a relationship's kind to no list)."""
@@ -2282,7 +2231,6 @@ def check_run(package, manifest, k, run, ids):
     check_on_domains(report, view, index, tracks, points, domains, file, used)
     check_lives(report, sampled, lives, file)
     check_shapes(report, view, entities, frames, tracks, domains, file, required)
-    check_presets(report, view, frames, file, required)
     _, named = check_relationships(report, view, entities, file, required)
     check_directed(report, view, tracks, entities, named, file)
     events, events_file = read_events(package, view, file, run_id)

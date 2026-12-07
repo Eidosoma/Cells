@@ -7,7 +7,7 @@ Each fixture is one source package (cells.experiment_package@2, level "source") 
 bytes every time. No engine runs: every number is invented, every package says so (`example`), and nothing in one is
 a result. The fixtures are what the packager (tools/pack_replay.py), the two validators and the reader's tests read.
 
-The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.6 of docs/spatial_replay_v2/SPECIFICATION.md.
+The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md.
 Standard library only.
 """
 
@@ -1139,8 +1139,8 @@ def surface(out):
 
 
 def forms(out):
-    """A body drawn in the six forms of shape_forms@1, with a wheel and a filament turned on it by a recorded angle, a core
-    seen inside it, and two camera presets.
+    """A body drawn in the six forms of shape_forms@1, with a wheel and a filament turned on it by a recorded angle, and a
+    core seen inside it.
 
     In nm, from 0 to 1 s, nine samples n/8 s apart. Only the wheel's angle is recorded (invented): an eighth of a turn
     each sample, n pi/4, so a whole turn by 1 s. It turns the frame wheel-frame about the +z of a mount at (0, 0, 4) in
@@ -1150,8 +1150,7 @@ def forms(out):
     length 1 and radius 0.75 at (0, 0, 3.5), a tip a cone of length 3 and radius 1 at (-7.5, 0, 0) pointing along -x
     (its base at x = -6, on the body, and its tip at x = -9); on the wheel's frame, the wheel a ring about +z of radius 2
     and tube 0.25, and a filament a right-handed helix along +z of radius 0.5, pitch 1, length 4 and tube 0.125 at
-    (2, 0, 2), starting from its axis towards +x at its low end. The camera presets look at the body from the world and
-    ride with the wheel.
+    (2, 0, 2), starting from its axis towards +x at its low end.
     """
     run_id, dt, samples = "forms-a", 1.0 / 8.0, 9
     times = [n * dt for n in range(samples)]
@@ -1183,7 +1182,7 @@ def forms(out):
         {"id": "filament-drawn", "applies_to": {"representations": ["filament-shape"]}, "says": "The helix is a picture of a filament on the turning wheel: no curve of it is recorded, only the wheel's angle.", "primitive": "A tube along a helix", "context_only": True},
         {"id": "body-seen-through", "applies_to": {"representations": ["body-shape"]}, "says": "The body is drawn so that the core inside it can be seen; what lies inside what is the relationships'."},
     ]
-    capabilities = ["raw_binary@1", "phase_attachment@1", "shape_forms@1", "camera_presets@1"]
+    capabilities = ["raw_binary@1", "phase_attachment@1", "shape_forms@1"]
     view = view_of(
         run_id,
         0.0,
@@ -1197,16 +1196,12 @@ def forms(out):
         streams=[{"stream_id": "wheel", "label": "The wheel, every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "wheel-time"}]}],
         tracks=[{"track_id": "wheel-phase", "kind": "phase", "label": "The wheel's angle", "entity_ids": ["wheel-0"], "unit": "rad", "unwrapped": True, "stream_id": "wheel", "direction_words": WORDS, "zero_definition": "The wheel's angle at the first sample", "segments": [{"segment_id": "s0", "arrays": {"value": "wheel-phase-values"}, "interpolation": {"value": "phase_linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": INVENTED}],
     )
-    view["camera_presets"] = [
-        {"preset_id": "overview", "label": "The body from the side", "frame_id": "world", "position": [0.0, -24.0, 8.0], "target": [0.0, 0.0, 2.0], "up": up},
-        {"preset_id": "riding", "label": "Riding with the wheel", "frame_id": "wheel-frame", "position": [6.0, 0.0, 3.0], "target": [0.0, 0.0, 2.0], "up": up},
-    ]
     folder = out / "forms"
     write_run(folder, run_id, view, arrays)
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
-            {"id": "fixture-forms", "title": "Forms of shapes (conformance fixture)", "question": "Can a package say what its picture is of, in six forms, see inside one, and name where to look from?", "description": "An invented body drawn as an ellipsoid with a core inside it, a collar, a tip, and a wheel and a filament that a recorded angle turns. Nothing here is a result."},
+            {"id": "fixture-forms", "title": "Forms of shapes (conformance fixture)", "question": "Can a package say what its picture is of, in six forms, and see inside one?", "description": "An invented body drawn as an ellipsoid with a core inside it, a collar, a tip, and a wheel and a filament that a recorded angle turns. Nothing here is a result."},
             [{"id": "subject-0", "label": "An invented body with a turning wheel"}],
             [run_entry(run_id, "a", "An eighth of a turn each sample", {"sample_interval_s": dt})],
             capabilities,

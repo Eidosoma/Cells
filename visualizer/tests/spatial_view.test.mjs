@@ -22,7 +22,6 @@ import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/
 import { kindOf } from "../src/lenses/spatial_kinds.js";
 import { Stage } from "../src/core/stage.js";
 import { OrbitRig } from "../src/core/controls.js";
-import { moves, presetPose, presetsOf } from "../src/lenses/spatial_presets.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { EpochMesh, SLAB, SlabMesh, cutFaces, sheetDepth } from "../src/lenses/spatial_surface.js";
 import { BLANK, SEE_ORDER } from "../src/lenses/spatial_finish.js";
@@ -1032,31 +1031,13 @@ function standInStage({ reducedMotion = true } = {}) {
   return { camera, rig, reducedMotion, width: 800, height: 600, insets: {}, invalidate() {} };
 }
 
-test("a camera preset stands where its frame puts it at the playhead, rides with a frame that moves, and is left by a move of the camera", async () => {
-  // By hand (make_replay_fixtures.py, forms). "overview", in the world: the camera at (0, -24, 8), looking at (0, 0, 2),
-  // +z up, at every time. "riding", in the wheel's frame, which turns by 2 pi t about +z of its mount at (0, 0, 4): at
-  // (6, 0, 3) of that frame, looking at (0, 0, 2) of it, its +z up. At 1/4 s, a quarter turn on (x, y goes to -y, x):
-  // the camera at (0, 6, 7), looking at (0, 0, 6); at 1/2 s, half a turn on: at (-6, 0, 7), looking at (0, 0, 6). Up is
-  // +z throughout: the turn is about it.
-  const run = await open("forms", "forms-a"), [overview, riding] = run.view.camera_presets;
-  for (const [preset, time, position, target] of [[overview, 0, [0, -24, 8], [0, 0, 2]], [overview, 0.5, [0, -24, 8], [0, 0, 2]], [riding, 0.25, [0, 6, 7], [0, 0, 6]], [riding, 0.5, [-6, 0, 7], [0, 0, 6]]]) {
-    await run.prepare(time);
-    const pose = presetPose(run, preset, time);
-    near([...pose.position, ...pose.target, ...pose.up], [...position, ...target, 0, 0, 1], 1e-12);
-  }
-  // Outside the run the wheel's frame has no state: the preset says why, and gives no place.
-  assert.match(presetPose(run, riding, 1.5).none, /./);
-  assert.deepEqual([moves(run, "world"), moves(run, "body-frame"), moves(run, "wheel-frame")], [false, false, true]);
-
-  // In the view, on a stand-in stage that asks for reduced motion: the card offers both by their labels, beside the
-  // opening view; the opening view is not a preset.
+test("the words that the numbers are invented stand at the picture's top in the opening view, and stay there under a camera the visitor turned", async () => {
+  // In the view, on a stand-in stage, the forms package opens: the view draws shape_forms@1.
   const labels = { add: (spec) => ({ ...spec }), clear() {} }; // a stand-in for the page's labels: each keeps its anchor
   const stage = standInStage(), lens = new SpatialLens(stage, labels, { resolver: folderResolver(path.join(packages, "forms")), document: null, autoplay: false });
   await lens.ready;
-  await new Promise((resolve) => setTimeout(resolve, 60));
-  assert.equal(lens.failed, null, "the forms package opens: the view draws shape_forms@1 and camera_presets@1");
-  assert.deepEqual(lens.presets().map((item) => [item.id, item.label]), [["forms-a/overview", "The body from the side"], ["forms-a/riding", "Riding with the wheel"]]);
-  assert.equal(lens.preset, null);
+  for (let k = 0; k < 200 && !lens.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(lens.failed, null, "the forms package opens: the view draws shape_forms@1");
   // The opening view, and the words that the numbers are invented on the picture: where they stand on the screen there
   // (as a point of the screen, -1 to 1 each way), where their anchor above the picture's middle, (0, 1.15 x 3.2, 0) in
   // the picture, stands: above its middle, in its top half.
@@ -1066,63 +1047,21 @@ test("a camera preset stands where its frame puts it at the playhead, rides with
     stage.camera.updateMatrixWorld();
     return point.clone().project(stage.camera).toArray().slice(0, 2);
   };
-  const noteOnScreen = () => onScreen(lens.noteAt), opening = noteOnScreen();
-  near(opening, onScreen(new T.Vector3(0, 1.15 * 3.2, 0)), 1e-9);
+  const given = new T.Vector3(0, 1.15 * 3.2, 0), noteOnScreen = () => onScreen(lens.noteAt), opening = noteOnScreen();
+  near(opening, onScreen(given), 1e-9);
   assert.ok(Math.abs(opening[0]) < 1e-9 && opening[1] > 0.5, JSON.stringify(opening));
-  // Where the camera stands, read back into the run's world: the picture is drawn about the arm's middle, at its scale.
-  const arm = lens.arms[0], world = (v) => [(v.x - arm.offset) / lens.scale + arm.centre[0], v.y / lens.scale + arm.centre[1], v.z / lens.scale + arm.centre[2]];
-  const looking = () => ({ position: world(stage.camera.position), target: world(stage.rig.target), up: stage.camera.up.toArray(), aim: stage.camera.getWorldDirection(new T.Vector3()).toArray() });
-  const seen = (wanted) => {
-    const found = looking(), aim = new T.Vector3(...wanted.target).sub(new T.Vector3(...wanted.position)).normalize().toArray();
-    near([...found.position, ...found.target, ...found.up, ...found.aim], [...wanted.position, ...wanted.target, 0, 0, 1, ...aim], 1e-9);
-  };
-  await arm.run.prepare(0);
-  lens.seek(0);
-  lens.setPreset("forms-a/overview");
-  assert.equal(lens.flight, null, "with reduced motion the camera stands there at once");
-  seen({ position: [0, -24, 8], target: [0, 0, 2] });
-  // The preset in the turning frame, at two times: it rides with the wheel as the playhead moves.
-  lens.setPreset("forms-a/riding");
-  for (const [time, position, target] of [[0.25, [0, 6, 7], [0, 0, 6]], [0.5, [-6, 0, 7], [0, 0, 6]]]) {
-    await arm.run.prepare(time);
-    lens.seek(time);
-    lens.aim(16);
-    seen({ position, target });
-  }
-  assert.equal(lens.presetWords(), "It goes with the frame “wheel-frame” as the playhead moves. Moving the camera leaves it.");
-  // From the preset, its up the run's +z, the words still stand at the picture's top, where they stood in the opening view.
+  // The visitor turns the camera round and under the picture, comes closer and looks at another point (a drag and a
+  // wheel move the rig): the words still stand at the picture's top, where they stood in the opening view, and no
+  // longer over the point they were given, which is elsewhere on the screen now.
+  stage.rig.setView({ target: new T.Vector3(1, -0.5, 0.25), distance: stage.rig.distance * 0.6, azimuth: 2.6, polar: 2.3 });
   lens.watch();
   near(noteOnScreen(), opening, 1e-9);
-  // A move of the camera by the visitor (a drag turns the rig) leaves the preset: the camera stays where the drag put it,
-  // the card says which preset was left, and the camera's up is the page's again (at once, with reduced motion).
-  stage.rig.azimuth += 0.3;
-  stage.rig.apply();
-  const dragged = stage.camera.position.clone();
-  lens.aim(16);
-  lens.easeUp(16);
-  assert.deepEqual([lens.preset, lens.presetLeft, stage.camera.position.equals(dragged), stage.camera.up.toArray()], [null, "Riding with the wheel", true, [0, 1, 0]]);
-  // The playhead moves on, and the camera with it no more.
-  await arm.run.prepare(0.75);
-  lens.seek(0.75);
-  lens.aim(16);
-  assert.ok(stage.camera.position.equals(dragged));
-  // Without reduced motion the camera flies there, from where it stood, over 0.7 s.
-  stage.reducedMotion = false;
-  lens.setPreset("forms-a/overview");
-  assert.ok(lens.flight && stage.camera.position.distanceTo(dragged) < 1e-9, "the flight begins where the camera stood");
-  lens.aim(700);
-  assert.equal(lens.flight, null);
-  seen({ position: [0, -24, 8], target: [0, 0, 2] });
-  // The opening view is chosen again: no preset, the page's up.
-  lens.setPreset(null);
-  assert.deepEqual([lens.preset, lens.presetLeft, stage.camera.up.toArray()], [null, null, [0, 1, 0]]);
+  const moved = onScreen(given);
+  assert.ok(Math.hypot(moved[0] - opening[0], moved[1] - opening[1]) > 0.05, JSON.stringify({ moved, opening }));
+  // The opening view again: over the point they were given.
+  lens.fit();
+  near(noteOnScreen(), onScreen(given), 1e-9);
   lens.dispose();
-
-  // With two runs, each run's presets are offered, named by their run as well; one chosen stands in its own run's picture,
-  // and the card says the other stays beside it, at its own time.
-  const two = [{ run: { id: "a", view: { camera_presets: [overview] }, frames: new Map() }, label: "Run A" }, { run: { id: "b", view: { camera_presets: [overview] }, frames: new Map() }, label: "Run B" }];
-  assert.deepEqual(presetsOf(two).map((item) => [item.id, item.label]), [["a/overview", "The body from the side · Run A"], ["b/overview", "The body from the side · Run B"]]);
-  assert.equal(SpatialLens.prototype.presetWords.call({ preset: { arm: two[1], preset: overview, none: null }, arms: two }), "The camera stands in Run B's picture; Run A stays beside it, at its own time. Moving the camera leaves it.");
 });
 
 test("the panel of an illustrated form says plainly that it is an illustration and what of it the run records, and the legend keys the see-through body", async () => {

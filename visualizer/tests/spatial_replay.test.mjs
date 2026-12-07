@@ -225,15 +225,16 @@ cpSync(path.join(play, "sheet"), wholeCounts, { recursive: true });
 }
 restamp(wholeCounts);
 // The forms once more, with what else a package may say: the body seen through says false, the helix is left-handed,
-// and the view lists no camera preset (an empty list), so it needs no camera_presets@1 and requires none. A sound package.
+// and the view carries `camera_presets`, a section the contract does not name (camera presets left the run's view on
+// 7 December 2026: docs/spatial_replay_v2/SHAPES.md). It is passed over as any field the contract does not name is,
+// whatever it holds: here a frame that is not declared, a position that is its target and an up of no length. A sound
+// package.
 const otherForms = path.join(play, "forms-other");
 cpSync(path.join(play, "forms"), otherForms, { recursive: true });
-edit(path.join(otherForms, NAMES.manifest_file), (m) => (m.required_capabilities = m.required_capabilities.filter((name) => name !== "camera_presets@1")));
 edit(path.join(otherForms, "runs", "forms-a", "view.json"), (v) => {
-  v.required_capabilities = v.required_capabilities.filter((name) => name !== "camera_presets@1");
   v.representations.find((shape) => shape.representation_id === "body-shape").see_through = false;
   v.representations.find((shape) => shape.representation_id === "filament-shape").hand = "left";
-  v.camera_presets = [];
+  v.camera_presets = [{ preset_id: "above", label: "From above", frame_id: "another", position: [0, 0, 9], target: [0, 0, 9], up: [0, 0, 0] }];
 });
 restamp(otherForms);
 // The body with a part once more, its pose held (both of its arrays) and broken by an exact event at its sample 1: a
@@ -279,15 +280,14 @@ const withoutVertices = (view) => {
   for (const event of view.events) event.continuity = event.continuity.filter((item) => item.track_id !== "body-0-vertices");
 };
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
-// The forms (shape_forms@1 and camera_presets@1, a proposal: docs/spatial_replay_v2/SHAPES.md). The body is an ellipsoid
-// seen through, its core a box, its collar a cylinder, its tip a cone; the wheel a ring and the filament a helix on the
-// frame the wheel's angle turns; two camera presets, overview in the world and riding in the wheel's frame.
+// The forms (shape_forms@1, promoted at revision 1.7: docs/spatial_replay_v2/SHAPES.md). The body is an ellipsoid seen
+// through, its core a box, its collar a cylinder, its tip a cone; the wheel a ring and the filament a helix on the frame
+// the wheel's angle turns.
 const FORMS = { of: "forms", run: "forms-a" };
 const shapeOf = (view, id) => view.representations.find((shape) => shape.representation_id === id);
-const presetOf = (view, id) => view.camera_presets.find((preset) => preset.preset_id === id);
 /** A capability taken from what the manifest and the view require (from both, so that capability.scope is not said). */
 const dropped = (name) => (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((item) => item !== name))));
-// Members and junctions (quantity_members@1 and junctions@1, proposals: docs/spatial_replay_v2/SURFACES.md). The flat
+// Members and junctions (quantity_members@1 and junctions@1, promoted at revision 1.7: docs/spatial_replay_v2/SURFACES.md). The flat
 // sheet of four cells at z = 0.5 (junctions-a): cell-amount lists three members on the cells; seven junctions, j-0-1 from
 // cell-0 (junction_from) to cell-1 (junction_to) among them, each over [0, the run's end); junction-flow is directed
 // from_to; the seam of j-0-3 is the segment j-0-3-seam. The flat body (members-b) grows in its plane at z = -1, and
@@ -597,19 +597,12 @@ const BREACHES = [
   // see_through: true or false, on a shape with an inside. Many turns' shaft-mark is a marker.
   { ...TURNS, name: "see_through on a marker", code: "representation.field", make: (b) => (b.manifest((m) => m.required_capabilities.push("shape_forms@1")), b.view((v) => (v.required_capabilities.push("shape_forms@1"), (v.representations[2].see_through = true)))) },
   { ...FORMS, name: "see_through as a number", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "body-shape").see_through = 1)) },
-  // The capabilities: a form alone (many turns' shaft drawn as a cylinder), see_through alone (on its body's sphere), and
-  // the presets.
+  // The capabilities: a form alone (many turns' shaft drawn as a cylinder), and see_through alone (on its body's sphere).
   { ...TURNS, name: "a cylinder and no shape_forms@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.representations[1].kind = "cylinder")) },
   { ...TURNS, name: "see_through on a sphere and no shape_forms@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.representations[0].see_through = true)) },
-  { ...FORMS, name: "camera presets and no camera_presets@1", code: "capability.undeclared", make: dropped("camera_presets@1") },
-  // Camera presets. Overview looks from (0, -24, 8) at (0, 0, 2), its up +z.
-  { ...FORMS, name: "two camera presets with one id", code: "camera.preset", make: (b) => b.view((v) => (presetOf(v, "riding").preset_id = "overview")) },
-  { ...FORMS, name: "a camera preset in a frame that is not declared", code: "camera.preset", make: (b) => b.view((v) => (presetOf(v, "overview").frame_id = "another")) },
-  { ...FORMS, name: "a camera preset whose position is its target", code: "camera.preset", make: (b) => b.view((v) => (presetOf(v, "overview").target = [0, -24, 8])) },
-  { ...FORMS, name: "a camera preset whose up lies along its line of sight", code: "camera.preset", make: (b) => b.view((v) => (presetOf(v, "overview").target = [0, -24, 2])) },
-  { ...FORMS, name: "a camera preset whose up is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (presetOf(v, "overview").up = [0, 0, 2])) },
-  { ...FORMS, name: "a camera preset with no label", code: "camera.preset", make: (b) => b.view((v) => delete presetOf(v, "riding").label) },
-  { ...FORMS, name: "camera presets that are not a list", code: "camera.preset", make: (b) => b.view((v) => (v.camera_presets = {})) },
+  // The capability of camera presets is not the contract's (they left the run's view on 7 December 2026): a package and
+  // a run that require it are refused by its name.
+  { ...FORMS, name: "camera_presets@1 required", code: "capability.unknown", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => d.required_capabilities.push("camera_presets@1"))) },
   // Members (quantity_members@1). Two-clocks' slow-vector is a vector and its slow-state a category.
   { ...JOINED, name: "a quantity whose list of members is empty", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "cell-amount").quantity.members = [])) },
   { ...JOINED, name: "a quantity whose members give one id twice", code: "quantity.field", make: (b) => b.view((v) => (membersOf(v, "cell-amount")[2].member_id = "m0")) },
@@ -1361,11 +1354,11 @@ test("a surface that moves gives its vertices by its track's policy, with what j
   assert.deepEqual(run.events.map((event) => [event.event_id, event.time]), [["surface-described-anew", 0.5]]);
 });
 
-test("a body in the six forms is read as declared: its shapes in their frames, the filament turned with its wheel, and two camera presets", async () => {
+test("a body in the six forms is read as declared: its shapes in their frames, and the filament turned with its wheel", async () => {
   // By hand (make_replay_fixtures.py, forms): the wheel turns an eighth of a turn each sample, n pi/4 at n/8 s, about the
   // +z of its mount at (0, 0, 4) in the body's frame, which is the world's.
   const pkg = await openPackage(folderResolver(path.join(play, "forms")));
-  assert.equal(pkg.blocked, null, "the reader reads shape_forms@1 and camera_presets@1");
+  assert.equal(pkg.blocked, null, "the reader reads shape_forms@1");
   const run = await pkg.openRun("forms-a");
   assert.equal(run.blocked, null);
   assert.deepEqual([...run.shapes.values()].map((shape) => [shape.representation_id, shape.kind, shape.frame_id, shape.see_through ?? null]), [
@@ -1392,11 +1385,6 @@ test("a body in the six forms is read as declared: its shapes in their frames, t
   // The body's frame does not move: the core stays where it is drawn, inside the body seen through.
   near(apply(run.frame("body-frame", 0.5), [-2, 0, 0]), [-2, 0, 0]);
   assert.deepEqual(run.view.relationships.find((item) => item.from === "core-0"), { kind: "located_in", from: "core-0", to: "body-0", intervals: [{ start_s: 0, end_s: null }] });
-  // The presets, as the view gives them: one in the world, one riding with the wheel.
-  assert.deepEqual(run.view.camera_presets.map((preset) => [preset.preset_id, preset.frame_id, preset.position, preset.target, preset.up]), [
-    ["overview", "world", [0, -24, 8], [0, 0, 2], [0, 0, 1]],
-    ["riding", "wheel-frame", [6, 0, 3], [0, 0, 2], [0, 0, 1]],
-  ]);
 });
 
 test("a flat sheet of cells joined by junctions: each cell's members, each junction's two ends and its sign, and one height", async () => {
@@ -1704,6 +1692,7 @@ const SCHEMA_BREACHES = {
   "a required capability at a major the contract does not define": "manifest",
   "a required capability with no major version": "manifest",
   "a required capability whose major version is 0": "manifest",
+  "camera_presets@1 required": "manifest",
   "an optional capability of a view in capital letters": "view",
   "a judgement with an answer and no judging": "manifest",
   "no licence": "manifest",
@@ -1780,8 +1769,6 @@ const SCHEMA_BREACHES = {
   "a helix of another hand": "view",
   "see_through on a marker": "view",
   "see_through as a number": "view",
-  "a camera preset with no label": "view",
-  "camera presets that are not a list": "view",
   "a quantity whose list of members is empty": "view",
   "a member whose label is no words": "view",
   "members on a vector": "view",
@@ -2347,12 +2334,11 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 // The producer's guide (docs/spatial_replay_v2/PRODUCER_GUIDE.md) prints one shared part and an example for each kind
 // of run. Each example is run here as the guide prints it: the guide's first Python block, then the example's own, as
 // one file, with the engine's recorder. The package it writes is packed, passes the reader's own validator and opens.
-// Each example needs one of three things of the recorder, read from its own text: nothing beyond tracks on entities;
-// curves (it gives a domain); or the proposals for after Milestone 1 (it gives a surface). What this tree's recorder
-// has is read from its source: curves where it has the class `Domain`, the proposals where the contract's module lists
-// `surface` among its kinds of domain. An example that needs what the recorder has not is not run, and is named. Which
-// ran is held, by name: the two on entities with the recorder of Milestone 0, the curve's too once it writes curves,
-// all four where it writes the proposals. Two things the guide tells a producer to look at are read by hand:
+// Each example needs one of three things of the recorder, read from its own text: nothing beyond tracks on entities
+// (version 0.1.0); curves (it gives a domain: version 0.2.0); or what revision 1.7 added (it gives a surface: version
+// 0.3.0). What this tree's recorder has is read from its source: curves where it has the class `Domain`, surfaces where
+// the contract's module lists `surface` among its kinds of domain. Which ran is held, by name, and since revision 1.7
+// that is all four: none is left out. Two things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
 //     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;
@@ -2367,9 +2353,9 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   const has = {
     entities: true,
     curves: /^class Domain\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
-    proposals: /"surface"/.test(/^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? ""),
+    surfaces: /"surface"/.test(/^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? ""),
   };
-  const needs = (example) => (/"kind": "surface"/.test(example) ? "proposals" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -2396,10 +2382,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "proposals" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
-  assert.deepEqual([[...opened.keys()], left], [names.filter((name) => has[NEEDS[name]]), names.filter((name) => !has[NEEDS[name]])]);
+  assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
   // The turning part's cut, by hand.
   const told = async (run, id, time, side) => {
     await run.prepare(time, { side });

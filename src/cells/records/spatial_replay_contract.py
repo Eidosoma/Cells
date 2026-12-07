@@ -1,7 +1,9 @@
 """The names, limits and small shared rules of the spatial replay contract, v2.
 
-Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.6, agreed
-1 December 2026). Canonical Python definitions live here under ``src/cells/records/`` so that
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision
+1.6, agreed 1 December 2026, with the rows promoted on 7 December 2026: surfaces and quantities
+on their faces and vertices, six more forms and a see-through shape, a quantity's members, and
+junctions). Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
 
@@ -52,14 +54,13 @@ CAPABILITIES = {
     "surface_quantity@1": "Quantities on the faces or the vertices of a surface",
     "lifetimes@1": "Entities that are born or retired within the run",
     "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
-    "camera_presets@1": "Places to look at the run from, each given in a frame and going with it",
     "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
     "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
 RESERVED_CAPABILITIES = ()
 
-# ---------------------------------------------------------------- junctions (junctions@1, a proposal of the viewer's lane)
+# ---------------------------------------------------------------- junctions (junctions@1; section 6.3)
 
 # A junction is an entity with two relationships, from it to its two ends: of the first kind to its first end, of the
 # second to its second, so that which end is which is never in doubt. A quantity every one of whose entities is a
@@ -71,15 +72,14 @@ DIRECTIONS = ("from_to", "to_minus_from", "from_minus_to")
 # What a run requires where any of its relationships is of one of these kinds, whatever else it gives.
 RELATIONSHIP_CAPABILITY = {kind: JUNCTIONS_CAPABILITY for kind in JUNCTION_KINDS}
 
-# ---------------------------------------------------------------- shapes and views of a run (sections 8.1 and 13)
+# ---------------------------------------------------------------- shapes (section 8.1)
 
 # The capability a shape of each kind needs of its reader, for the kinds that need one: a later form is one entry here
 # (and its dimensions one entry of SHAPES in each validator). A shape of another kind needs none of its own. A segment,
 # the straight seam of a junction whose two ends share no edge, is the junctions'.
 SHAPE_CAPABILITY = {kind: "shape_forms@1" for kind in ("ellipsoid", "cylinder", "ring", "cone", "box", "helix")} | {"segment": JUNCTIONS_CAPABILITY}
-# What a run requires where any of its shapes says `see_through`, and where its view lists any camera preset.
+# What a run requires where any of its shapes says `see_through`.
 SEE_THROUGH_CAPABILITY = "shape_forms@1"
-CAMERA_CAPABILITY = "camera_presets@1"
 
 # ---------------------------------------------------------------- arrays (section 11)
 
@@ -305,7 +305,6 @@ def names():
         "cells_event_kinds": list(CELLS_EVENT_KINDS),
         "shape_capability": SHAPE_CAPABILITY,
         "see_through_capability": SEE_THROUGH_CAPABILITY,
-        "camera_capability": CAMERA_CAPABILITY,
         "quantity_field_capability": QUANTITY_FIELD_CAPABILITY,
         "junction_kinds": list(JUNCTION_KINDS),
         "directions": list(DIRECTIONS),

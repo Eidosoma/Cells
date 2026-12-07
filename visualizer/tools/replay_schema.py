@@ -377,16 +377,6 @@ def shape_schema():
     )
 
 
-def preset_schema():
-    """A camera preset of a view: its id, label, frame, and position, target and up. That an id stands once, that a frame
-    is declared, that the position and the target are not one place, and that up is a unit vector not along the line
-    between them are the validators'."""
-    return obj(
-        ["preset_id", "label", "frame_id", "position", "target", "up"],
-        {"preset_id": ref("id"), "label": ref("words"), "frame_id": ref("id"), "position": ref("triple"), "target": ref("triple"), "up": ref("triple")},
-    )
-
-
 def event_schema():
     exact, interval = "exact", "interval"
     assert set(C.EVENT_TIMINGS) == {exact, interval}
@@ -544,7 +534,6 @@ def view_schema():
             "detail": detail_schema(),
             "required_capabilities": ref("required_capabilities"),
             "optional_capabilities": ref("optional_capabilities"),
-            "camera_presets": {"description": "Optional: places to look at the run from, each in a frame (camera_presets@1 where any is listed).", **array_of(preset_schema())},
             "laws": {"description": "Optional; read by no validator."},
             "constants": {"description": "Optional; read by no validator."},
             "unstated": {"description": "Optional; read by no validator."},

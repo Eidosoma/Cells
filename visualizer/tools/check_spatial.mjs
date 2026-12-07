@@ -45,9 +45,10 @@
 //     seams; played across a division the sheet is its new epoch's; a press on a face picks it (a cell, or a face by
 //     its epoch and place, with its panel); a face quantity colours each face and a vertex quantity each vertex;
 //   - the six forms open from the landing's list, each in its own form, the see-through body as glass from two sides; a
-//     real press through it takes what is inside it; the ring and the helix turn sharp, and fast the helix is swept and
-//     the ring is not; a camera preset in the turning frame stands where the frame puts it at two times, and a real drag
-//     leaves it; the helix's panel says that its shape is an illustration and what of it is recorded;
+//     real press through it takes what is inside it; under a camera turned away from the opening view the words that
+//     the numbers are invented keep their place at the picture's top; the ring and the helix turn sharp, and fast the
+//     helix is swept and the ring is not; the helix's panel says that its shape is an illustration and what of it is
+//     recorded;
 //   - a flat sheet is drawn as a slab of one depth, its rim walled, before and after a cell divides; the junctions open from
 //     the landing's list, four drawn on their cells' edges and one by its segment; a real press on a junction's band
 //     chooses it, with its ends and what a positive flow means in its panel; colour by a quantity's member, chosen by its
@@ -859,9 +860,9 @@ try {
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 
-  // ---- the forms (shape_forms@1, camera_presets@1), by hand from the fixture's own numbers: an ellipsoid of radii
-  // (6, 4, 3) about the world's origin, seen through, with a box of sides (2, 2, 2) at (-2, 0, 0) inside it, a collar, a
-  // tip, and a ring and a helix on a wheel's frame that turns by 2 pi t about +z of a mount at (0, 0, 4); two presets.
+  // ---- the forms (shape_forms@1), by hand from the fixture's own numbers: an ellipsoid of radii (6, 4, 3) about the
+  // world's origin, seen through, with a box of sides (2, 2, 2) at (-2, 0, 0) inside it, a collar, a tip, and a ring and
+  // a helix on a wheel's frame that turns by 2 pi t about +z of a mount at (0, 0, 4).
   await open(`${base}?lens=experiments&still=1`);
   await until(`${VIEWER}.shadowRoot.querySelectorAll(".landing-local-open").length === ${LISTED.length}`, 30000);
   await press('.landing-local-open[data-package="forms"]');
@@ -880,10 +881,9 @@ try {
   const noteOpening = await noteBox();
   // In the opening view they stand over the point they were always given, 1.15 of the arm's reach (3.2) above its middle.
   const noteAnchor = await evaluate(`(() => { const stage = ${VIEWER}.stage, at = new (stage.camera.position.constructor)(0, 3.2 * 1.15, 0); stage.project(at, at); return [at.x, at.y]; })()`);
-  // The see-through body from two directions, the box inside it in sight: from its side, as the preset "The body from the
-  // side" looks at it (from (0, -24, 8), +z up), and from below it.
-  await evaluate(`${LENS}.setPreset("forms-a/overview")`);
-  await until(`!${LENS}.flight`, 10000);
+  // The see-through body from two directions, the box inside it in sight: from its side (the camera at (0, -24, 8) of
+  // the run's world, looking at (0, 0, 2), stood there through the rig, its up the page's), and from below it.
+  await evaluate(`(() => { const lens = ${LENS}, a = lens.arms[0], o = lens.originOf(a, lens.timeOf(a), lens.player.side), V = lens.stage.camera.position.constructor; const at = (p) => new V((p[0] - o[0]) * lens.scale, (p[1] - o[1]) * lens.scale, (p[2] - o[2]) * lens.scale).add(a.scene.group.position); const from = at([0, -24, 8]), to = at([0, 0, 2]), d = from.clone().sub(to), r = d.length(); lens.stage.rig.setView({ target: to, distance: r, azimuth: Math.atan2(d.x, d.z), polar: Math.acos(Math.max(-1, Math.min(1, d.y / r))) }); lens.stage.invalidate(); })()`);
   await atRest();
   await picture("spatial-see-through-side");
   // A real press through the body onto the core inside it takes the core; a press on the body where nothing is inside it
@@ -895,9 +895,13 @@ try {
   const bodyTaken = await until(`${VIEWER}.state.selected === "spatial:forms-a:body-0"`, 10000);
   check("a real press through the see-through body takes the core inside it, and the body where nothing is inside it", coreTaken && bodyTaken, await evaluate(`${VIEWER}.state.selected`));
   await evaluate(`${VIEWER}.select(null)`);
-  await evaluate(`(() => { const lens = ${LENS}; lens.setPreset(null); lens.stage.rig.setView({ target: new (lens.stage.camera.position.constructor)(0, 0, 0), distance: 8.5, azimuth: 2.6, polar: 2.3 }); lens.stage.invalidate(); })()`);
+  await evaluate(`(() => { const lens = ${LENS}; lens.stage.rig.setView({ target: new (lens.stage.camera.position.constructor)(0, 0, 0), distance: 8.5, azimuth: 2.6, polar: 2.3 }); lens.stage.invalidate(); })()`);
   await atRest();
   await picture("spatial-see-through-below");
+  // Under that camera, turned round and under the picture, the words that the numbers are invented still stand at the
+  // picture's top, where they stand in the opening view (and there, over the point they were given).
+  const noteTurned = await noteBox();
+  check("under a camera turned away from the opening view the words that the numbers are invented stand at the picture's top, where they stand in the opening view, over the point they were given", Array.isArray(noteOpening) && Array.isArray(noteTurned) && Math.abs(noteOpening[0] - noteAnchor[0]) < 2 && noteOpening[1] < noteAnchor[1] && Math.abs(noteTurned[0] - noteOpening[0]) < 2 && Math.abs(noteTurned[1] - noteOpening[1]) < 2, JSON.stringify({ noteAnchor, noteOpening, noteTurned }));
   await evaluate(`${LENS}.fit()`);
   await atRest();
   // The ring and the helix turning, each in a frame whose stretch of the run the check states (`framed`): at true speed
@@ -920,37 +924,6 @@ try {
   // A pause is no motion: shown again paused, both are sharp.
   await evaluate(`${LENS}.show(true)`);
   await atRest();
-  // A preset chosen on the card: "Riding with the wheel", in the wheel's frame. At 1/4 s the camera stands at (0, 6, 7)
-  // looking at (0, 0, 6), +z up; at 1/2 s at (-6, 0, 7), looking at the same. Read back from the picture into the world.
-  const cameraNow = () => evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0], c = lens.stage.camera, t = lens.stage.rig.target, w = (v) => [(v.x - arm.offset) / lens.scale + arm.centre[0], v.y / lens.scale + arm.centre[1], v.z / lens.scale + arm.centre[2]]; return { position: w(c.position), target: w(t), up: c.up.toArray(), preset: lens.preset?.id ?? null, left: lens.presetLeft, words: ${VIEWER}.shadowRoot.querySelector(".sp-preset-words")?.textContent || "", chosen: ${VIEWER}.shadowRoot.querySelector('select[aria-label="Look from"]')?.selectedOptions[0]?.textContent || "" }; })()`);
-  await evaluate(`${LENS}.seek(0.25)`);
-  await atRest();
-  const presetOptions = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Look from"] option')].map((option) => option.textContent)`);
-  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Look from"]'); select.value = "forms-a/riding"; select.dispatchEvent(new Event("change")); })()`);
-  await until(`${LENS}.preset?.id === "forms-a/riding" && !${LENS}.flight`, 10000);
-  await atRest();
-  const riding1 = await cameraNow();
-  await picture("spatial-preset-riding-0.25");
-  const noteRiding = await noteBox();
-  check("from a preset the words that the numbers are invented stand at the picture's top, where they stand in the opening view, over the point they were given", Array.isArray(noteOpening) && Array.isArray(noteRiding) && Math.abs(noteOpening[0] - noteAnchor[0]) < 2 && noteOpening[1] < noteAnchor[1] && Math.abs(noteRiding[0] - noteOpening[0]) < 2 && Math.abs(noteRiding[1] - noteOpening[1]) < 2, JSON.stringify({ noteAnchor, noteOpening, noteRiding }));
-  await evaluate(`${LENS}.seek(0.5)`);
-  await atRest();
-  const riding2 = await cameraNow();
-  await picture("spatial-preset-riding-0.5");
-  const standsAt = (found, position, target) => close(found.position, position) && close(found.target, target) && close(found.up, [0, 0, 1]);
-  check("the card offers the presets by their labels beside the opening view; one in the turning frame stands where the frame puts it, at two times", same(presetOptions, ["The opening view", "The body from the side", "Riding with the wheel"]) && standsAt(riding1, [0, 6, 7], [0, 0, 6]) && standsAt(riding2, [-6, 0, 7], [0, 0, 6]) && riding1.words.startsWith("It goes with the frame “wheel-frame”"), JSON.stringify({ presetOptions, riding1, riding2 }));
-  // A real drag on the picture leaves the preset: the card says so, and the camera's up is the page's again.
-  const { left: canvasLeft, top: canvasTop } = await evaluate(`(() => { const box = ${VIEWER}.stage.canvas.getBoundingClientRect(); return { left: box.left + box.width * 0.62, top: box.top + box.height * 0.5 }; })()`);
-  await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: canvasLeft, y: canvasTop, button: "none", buttons: 0 });
-  await page("Input.dispatchMouseEvent", { type: "mousePressed", x: canvasLeft, y: canvasTop, button: "left", buttons: 1, clickCount: 1 });
-  for (let k = 1; k <= 8; k += 1) await page("Input.dispatchMouseEvent", { type: "mouseMoved", x: canvasLeft + 12 * k, y: canvasTop + 3 * k, button: "left", buttons: 1 });
-  await page("Input.dispatchMouseEvent", { type: "mouseReleased", x: canvasLeft + 96, y: canvasTop + 24, button: "left", buttons: 0, clickCount: 1 });
-  await until(`${LENS}.preset === null && !${LENS}.upEase`, 10000);
-  await atRest();
-  const leftView = await cameraNow();
-  check("a drag leaves the preset: the control says it was left, and the camera's up is the page's again", leftView.preset === null && leftView.left === "Riding with the wheel" && leftView.chosen === "Where you moved the camera" && leftView.words.startsWith("You moved the camera, so it no longer looks from “Riding with the wheel”") && close(leftView.up, [0, 1, 0]), JSON.stringify(leftView));
-  await picture("spatial-preset-left");
-  await evaluate(`${LENS}.fit()`);
   // The helix's panel says plainly that its shape is an illustration and what of it the run records.
   await evaluate(`${VIEWER}.select("spatial:forms-a:filament-0")`);
   await atRest();

@@ -3,28 +3,36 @@
 How to record a finished run so that it plays in three dimensions. A producer is whoever writes a source
 package: one of the engine's own drivers, or a lane with models of its own.
 
-This is a guide, not the contract. The contract is `visualizer/schema/SPATIAL_REPLAY.md`, frozen at revision 1.6,
-and where the two differ the contract is right. Section 17 of `SPECIFICATION.md` says what a producer is asked to
+This is a guide, not the contract. The contract is `visualizer/schema/SPATIAL_REPLAY.md`, at revision 1.7, and
+where the two differ the contract is right. Section 17 of `SPECIFICATION.md` says what a producer is asked to
 capture from a run. This guide says how to hand it over.
 
 ## Where each part stands
 
-2 December 2026.
+7 December 2026.
 
 | What you record | The contract | The recorder that writes it |
 | --- | --- | --- |
-| A turning part (a phase), a quantity of an entity, a body's pose, a position, a heading, events | Frozen, revision 1.6 | On main |
-| A curve, its material frames, a quantity at a curve's points | Frozen, revision 1.6 | On main, since version 0.2.0 |
-| A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape, camera presets | Proposals (`SURFACES.md`, `SHAPES.md`), for after Milestone 1. Their names may still change | The lane's recorder only, on a local branch. Main's recorder refuses each of them by name |
+| A turning part (a phase), a quantity of an entity, a body's pose, a position, a heading, events | Since revision 1.6 | Since version 0.1.0 |
+| A curve, its material frames, a quantity at a curve's points | Since revision 1.6 | Since version 0.2.0 |
+| A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape | Since revision 1.7, which promoted them on 7 December 2026 (`SURFACES.md`, `SHAPES.md`) | Since version 0.3.0. Version 0.2.0 refuses each of them by name |
 
-Each section below says which row it needs.
+Each section below says which row it needs. The recorder states its version in every package it writes
+(`provenance.recorder`), and `rec.RECORDER` gives it.
+
+**Camera presets are not in the contract.** They left the run's view on 7 December 2026 and come back in a later
+revision, in a document of hints (`SHAPES.md` says where they went). The recorder refuses a view that gives
+`camera_presets`.
 
 Where the tools are:
 
-- **On main:** the recorder (`src/cells/records/spatial_replay.py`) and the Python validator beside it.
-- **On main too, since 3 December 2026:** the packager, the reader and the view (`visualizer/`), as of the lead's
+- **The recorder** (`src/cells/records/spatial_replay.py`) and the Python validator beside it are the engine's.
+  Version 0.2.0 is on main. Version 0.3.0 is prepared for the engine's lead to land (`FOR_THE_LEAD.md`), and is on
+  main once it has landed.
+- **The packager, the reader and the view** (`visualizer/`) are on main since 3 December 2026, as of the lead's
   last merge of the branch `visualizer`. That branch is where they are built and has their newest state; it has
-  main merged in, so a checkout of either has everything the first two rows need.
+  main merged in, so a checkout of either has everything the first two rows need, and the third row's once
+  revision 1.7 is merged there.
 
 ## What the recorder does
 
@@ -48,7 +56,7 @@ Four classes carry your arrays, and one function writes the package:
 | `Stream` | One list of saved times, and the times it is cut at |
 | `Track` | One thing recorded over a stream: its declared fields, its arrays, what holds between samples, and which row a cut's saved value is |
 | `Run` | One run: its view, its streams, tracks and events, and its evidence |
-| `Domain` | A curve's points, where their number can change. On the lane's recorder, a surface's faces and vertices too |
+| `Domain` | A curve's points, where their number can change; and, since version 0.3.0, a surface's faces and vertices, with the arrays that say what joins what |
 | `write(...)` | Writes one package of one or several runs, and returns the validator's report |
 
 ## What every package states
@@ -167,7 +175,7 @@ What is yours to state here:
 
 ## A first package: a turning part
 
-*Needs the first row: on main.*
+*Needs the first row.*
 
 A part turns as a drive pushes it. Half way through, the drive's setting changes, and the speed jumps. The run is
 recorded twice, as set up and with twice the drag, so that the view shows the two side by side.
@@ -372,7 +380,7 @@ turns from sparse wrapped angles: section 17.3 of the specification lists what m
 
 ## Tracks on entities
 
-*Needs the first row: on main.*
+*Needs the first row.*
 
 Each track has `track_id`, `kind`, `label`, `entity_ids`, `stream_id` and `origin`. Its arrays have one row for
 each time of its stream and one column for each of its entities.
@@ -391,7 +399,7 @@ An array of another type or shape is refused. Nothing is converted, so a 32-bit 
 
 ## A body that moves, and a heading
 
-*Needs the first row: on main.*
+*Needs the first row.*
 
 ```python
 # A body that moves and turns, a part fixed on it, and a particle with a heading.
@@ -474,7 +482,7 @@ package(sys.argv[1], "moving-body-example", "A moving body", "Is a pose played a
 
 ## A curve
 
-*Needs the second row: on main, since version 0.2.0.*
+*Needs the second row: the recorder since version 0.2.0.*
 
 ```python
 # A filament that bends and gains a point half way through, with a tension at each point.
@@ -571,7 +579,7 @@ package(sys.argv[1], "growing-filament-example", "A growing filament",
 
 ## A sheet of cells, with members and junctions
 
-*Needs the third row: proposals, written by the lane's recorder only. Main's recorder refuses each by name.*
+*Needs the third row: revision 1.7, and the recorder since version 0.3.0. Version 0.2.0 refuses each by name.*
 
 ```python
 # Two cells of a flat sheet, joined to each other and to a bath.
@@ -646,8 +654,6 @@ shapes = [
     {"representation_id": "bath-seam", "entity_id": "bath-to-a", "frame_id": "world",
      "kind": "segment", "ends": [[-6.0, 5.0, 0.0], [0.0, 5.0, 0.0]], "origin": DRAWN},
 ]
-above = {"preset_id": "above", "label": "From above", "frame_id": "world",
-         "position": [10.0, 5.0, 40.0], "target": [10.0, 5.0, 0.0], "up": [0.0, 1.0, 0.0]}
 held = {"kind": "prescribed", "says": "Invented numbers, as an experiment's setup would hold them."}
 tracks = (
     rec.Track(
@@ -673,7 +679,7 @@ tracks = (
         {"value": "linear", **LINEAR},
     ),
 )
-view = view_of(entities, shapes=shapes, camera_presets=[above])
+view = view_of(entities, shapes=shapes)
 view["relationships"] = [*junction("a-to-b", "cell-a", "cell-b"),
                          *junction("bath-to-a", "bath", "cell-a")]
 run = rec.Run(
@@ -708,21 +714,25 @@ package(sys.argv[1], "joined-cells-example", "Two joined cells",
   at about 8,000 cells with a junction on every shared edge. Larger sheets wait for a compact form (`SURFACES.md`,
   answer 11).
 
-## More shapes, seeing inside, and camera presets
+## More shapes, and seeing inside
 
-In the frozen contract a shape is a `capsule`, a `sphere`, a `marker`, `axes`, a `heading_glyph`, a `polyline` or a
+Since revision 1.6 a shape is a `capsule`, a `sphere`, a `marker`, `axes`, a `heading_glyph`, a `polyline` or a
 `tube`.
 
-*The rest needs the third row.* `SHAPES.md` has the fields.
+*The rest needs the third row.* The contract's table of shape kinds has each form's fields
+(`visualizer/schema/SPATIAL_REPLAY.md`, "Shapes"), and `SHAPES.md` the reasons.
 
 | What | How it is declared |
 | --- | --- |
-| Six more forms | A shape of kind `ellipsoid`, `cylinder`, `ring`, `cone`, `box` or `helix` |
+| Six more forms | A shape of kind `ellipsoid`, `cylinder`, `ring`, `cone`, `box` or `helix`, each with its dimensions in its frame |
 | Seeing inside | `see_through: true` on a shape that has an inside. The view draws it as glass |
 | A body of any shape | A `surface` of its own, as the sheet above, without `face_entity_ids` |
-| Camera presets | `camera_presets` in the view: an id, a label, a frame, and where the camera stands, looks and points up |
 
 A helix is a declared form. It is never a recorded curve, and it carries no quantity along it.
+
+A view that uses any of the six forms, or says `see_through` at all, requires `shape_forms@1`; the recorder works
+that out where the view gives no capabilities, as it does for a surface (`sheet_geometry@1`), a quantity on its
+faces or vertices (`surface_quantity@1`), members (`quantity_members@1`) and junctions (`junctions@1`).
 
 ## When the recorder refuses
 
@@ -736,7 +746,8 @@ the stream 'mechanics''s times are one axis of float64 numbers
 the cut at 0.4 is not one of the stream's own times: one boundary is one float64 number
 the value of the track 'angle': float32 [5, 1] handed in, and float64 [5, 1] wanted, never converted
 moving-body is there already: nothing is written over
-the shape 'part-body' gives see_through, which revision 1.6 of the contract does not have and its reader
+the view of 'joined' gives ['camera_presets']: the recorder writes them, or the contract has no such section
+the domain 'filament-curve' gives flat, which revision 1.7 of the contract does not have and its reader
 would pass over in silence: it is not written
 ```
 
@@ -770,6 +781,6 @@ at row 0 for 'particle' a direction of norm 2.0, further from 1 than 1e-09.
 | What a producer is asked to capture | `SPECIFICATION.md`, section 17 |
 | A real run of the engine, recorded | `validation/spatial_replay/m0_rotor.py` on main |
 | The recorder's own account of itself | The head of `src/cells/records/spatial_replay.py` |
-| Fixtures of every kind of the first release, with invented numbers | `visualizer/tools/make_replay_fixtures.py` |
-| Surfaces, members and junctions | `SURFACES.md` |
-| More shapes and camera presets | `SHAPES.md` |
+| Fixtures of every kind the contract has, with invented numbers | `visualizer/tools/make_replay_fixtures.py` |
+| Surfaces, members and junctions: how they came to be as they are | `SURFACES.md` |
+| More shapes: the same, and where camera presets went | `SHAPES.md` |

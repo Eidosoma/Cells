@@ -894,41 +894,6 @@
   "optional_capabilities": {
    "$ref": "#/$defs/optional_capabilities"
   },
-  "camera_presets": {
-   "description": "Optional: places to look at the run from, each in a frame (camera_presets@1 where any is listed).",
-   "type": "array",
-   "items": {
-    "type": "object",
-    "required": [
-     "preset_id",
-     "label",
-     "frame_id",
-     "position",
-     "target",
-     "up"
-    ],
-    "properties": {
-     "preset_id": {
-      "$ref": "#/$defs/id"
-     },
-     "label": {
-      "$ref": "#/$defs/words"
-     },
-     "frame_id": {
-      "$ref": "#/$defs/id"
-     },
-     "position": {
-      "$ref": "#/$defs/triple"
-     },
-     "target": {
-      "$ref": "#/$defs/triple"
-     },
-     "up": {
-      "$ref": "#/$defs/triple"
-     }
-    }
-   }
-  },
   "laws": {
    "description": "Optional; read by no validator."
   },
@@ -1000,7 +965,6 @@
      "surface_quantity@1",
      "lifetimes@1",
      "shape_forms@1",
-     "camera_presets@1",
      "quantity_members@1",
      "junctions@1"
     ]

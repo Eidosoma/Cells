@@ -214,21 +214,6 @@ function shapeNeeds(shape) {
   return [...needs].sort();
 }
 
-/**
- * Whether a camera's `up` lies along the line from its `position` to its `target`, either way: the sine of the angle
- * between them within rule 7's bound of 0. The line is taken as half the target less half the position, and scaled by
- * its largest part, so that neither a long line overflows nor a short one vanishes; each product is written out, term by
- * term, as the tools' validator writes it. The two places are not one (where they are, there is no line).
- */
-function along(up, position, target) {
-  const d = [0, 1, 2].map((k) => 0.5 * target[k] - 0.5 * position[k]);
-  const m = Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
-  const e = [d[0] / m, d[1] / m, d[2] / m], u = up;
-  const c = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]];
-  return Math.sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) <= NAMES.unit_norm_bound.json * Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]);
-}
-/** Whether a camera's position and target are one place: half the one less half the other is nought in every part. */
-const onePlace = (position, target) => [0, 1, 2].every((k) => 0.5 * target[k] - 0.5 * position[k] === 0);
 /** The shapes that draw a domain (named by their domain_id), and the kind of domain each draws. */
 const SHAPE_DOMAINS = Object.freeze({ surface: "surface" });
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
@@ -1351,35 +1336,6 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     origin(add, shape.origin, file, `${at}.origin`);
   }
 
-  // The camera presets (camera_presets@1, section 13), in this order, so that one fault gives one code: the capability,
-  // wherever the view lists any (capability.undeclared); each preset's id (once in the view), label, frame (world or a
-  // declared one), position, target and up, each of three numbers, and its position and target not one place
-  // (camera.preset, and nothing more of it is read); its up a unit vector (rule 7, unit.norm); and, where it is one, not
-  // along the line of sight (camera.preset). Absent, a view has none; a value that is not a list is refused.
-  if (own(view, "camera_presets")) {
-    const presets = view.camera_presets, seenPresets = new Set();
-    if (!Array.isArray(presets)) add("camera.preset", `${file}: camera_presets is not a list of presets.`, file, "camera_presets");
-    else if (presets.length && !required.has(NAMES.camera_capability)) add("capability.undeclared", `${file}: the view lists ${presets.length} camera presets, which need ${NAMES.camera_capability}, and the run does not require it.`, file, "camera_presets");
-    const triple = (value) => Array.isArray(value) && value.length === 3 && value.every(isNumber);
-    for (const [p, preset] of (Array.isArray(presets) ? presets : []).entries()) {
-      const at = `camera_presets[${p}]`;
-      if (!(isObject(preset) && isId(preset.preset_id) && !seenPresets.has(preset.preset_id))) {
-        add("camera.preset", `${file}: the camera preset at ${at} has no id of its own.`, file, at);
-        continue;
-      }
-      const name = preset.preset_id, frame = ownValue(preset, "frame_id");
-      seenPresets.add(name);
-      if (!(isText(preset.label) && typeof frame === "string" && (frame === "world" || frames.has(frame)) && ["position", "target", "up"].every((key) => triple(ownValue(preset, key))))) {
-        add("camera.preset", `${file}: the camera preset ${JSON.stringify(name)} needs a label in words, a frame (world or a declared one), and a position, a target and an up, each of three numbers.`, file, at);
-        continue;
-      }
-      if (onePlace(preset.position, preset.target)) {
-        add("camera.preset", `${file}: the camera preset ${JSON.stringify(name)} looks from ${JSON.stringify(preset.position)} at ${JSON.stringify(preset.target)}, one place: it looks at nothing.`, file, `${at}.target`);
-        continue;
-      }
-      if (unit(add, preset.up, 3, file, `${at}.up`, `the up of the camera preset ${JSON.stringify(name)}`) && along(preset.up, preset.position, preset.target)) add("camera.preset", `${file}: the up ${JSON.stringify(preset.up)} of the camera preset ${JSON.stringify(name)} lies along its line of sight, from ${JSON.stringify(preset.position)} to ${JSON.stringify(preset.target)}: it says no way up.`, file, `${at}.up`);
-    }
-  }
   // ---- relationships (section 6): each one's kind in words, its two declared entities and its intervals
   // (relationship.field); the capability their kinds need (capability.undeclared, once); and each junction's two
   // relationships (junction.ends).

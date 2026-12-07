@@ -13,10 +13,10 @@ claim is tested once, with a planted error it must catch (D187):
    visibility left unsaid (it has no default, so a private run is never published by it); on a
    curve, its points fewer or more than their epoch's count, a curve that does not state its
    at_boundary at a change of epoch (each side gives its own row there, so there is no default),
-   and a stream not cut where an epoch of the curve's domain starts; and by name, what neither
-   revision 1.6 nor a proposal has: a domain of another kind, a quantity on anything but
-   entities, a curve's points or a surface's faces or vertices, a view section neither has, and a
-   curve said to be flat (a surface may say it). On the proposals: a quantity on faces whose
+   and a stream not cut where an epoch of the curve's domain starts; and by name, what revision
+   1.7 does not have: a domain of another kind, a quantity on anything but entities, a curve's
+   points or a surface's faces or vertices, a view section the contract has not, and a curve said
+   to be flat (a surface may say it). On what revision 1.7 added: a quantity on faces whose
    domain the run lacks, a surface's static vertices fewer than their epoch's count, and a member
    count that does not fit (claim 11).
 3. Nothing is left behind when finalization fails: a path of a machine in the evidence is
@@ -32,9 +32,9 @@ claim is tested once, with a planted error it must catch (D187):
    by hand, a clean run with a patch, a clean that is not true or false, and a statement of none
    of the three forms.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
-   a planted breach of it (one byte of its data). The recorder's version, 0.2.0+lane.1, is one
-   word of provenance in the manifest and the evidence and nowhere else: the toy, on entities
-   alone, written with main's 0.2.0 in its place differs from it in that word only.
+   a planted breach of it (one byte of its data). The recorder's version, 0.3.0, is one word of
+   provenance in the manifest and the evidence and nowhere else: the toy, on entities alone,
+   written with 0.2.0 in its place differs from it in that word only.
 6. The recorder imports no model, kind, operator, registry or execution code and no JAX, and the
    validator, its table and its NPY reader the standard library alone: by an AST scan of full
    module names (planted: `import jax`, `from cells.models import x`, `from cells.records import
@@ -50,7 +50,7 @@ claim is tested once, with a planted error it must catch (D187):
    change that its `after` or `before` masks, which the recorder writes as it writes every masked
    row (0, and the identity for a material frame).
 
-The viewer lane's proposals (SURFACES.md, SHAPES.md), which this branch's recorder writes:
+What revision 1.7 of the contract added, which the recorder writes since 0.3.0:
 8. A shape the producer declares passes through as declared: a cylinder with shape_forms@1 is
    written and passes. Planted: the same package without the capability, which is refused.
 9. A sheet of cells whose faces are entities, one dividing, its vertices static and the sheet
@@ -58,10 +58,10 @@ The viewer lane's proposals (SURFACES.md, SHAPES.md), which this branch's record
    written down by hand; and a body that moves, its vertices a track over two epochs, with a value
    on its faces and one on its vertices in its second epoch only, their face and vertex axes not
    mapped. Planted: a face of two vertices, which the validator refuses, leaving nothing behind.
-10. Camera presets pass as declared, and each run's capabilities, worked out where its view gives
-   none, are the ones written down by hand: from a curve's, its frames' and a surface's kinds,
-   from where a quantity lies, from a domain alone, a shape's form and see_through, a preset,
-   lives and an event; the manifest's, those every run requires.
+10. Each run's capabilities, worked out where its view gives none, are the ones written down by
+   hand: from a curve's, its frames' and a surface's kinds, from where a quantity lies, from a
+   domain alone, a shape's form and see_through, lives and an event; the manifest's, those every
+   run requires.
 11. A quantity with members (quantity_members@1) is written [rows, entity, member], its member
    axis not mapped, read back by hand, and so on a surface's faces epoch by epoch; junctions
    (junctions@1) pass as declared, their relationships, a quantity signed from_to and a segment;
@@ -196,14 +196,6 @@ DRAWN = {"kind": "illustrative", "says": "Drawn for context: no state is behind 
 LINEAR = {"max_gap_s": 0.25, "basis": "Invented: a constant rate between samples"}
 E0, E1 = TIMES[:3], TIMES[2:]  # The rows of an epoch until 0.5 s (its end included), and from it.
 CELLS = ["c0", "c1", "c2", "c3"]
-PRESET = {
-    "preset_id": "above",
-    "label": "From above",
-    "frame_id": "world",
-    "position": [0.5, 0.5, 4.0],
-    "target": [0.5, 0.5, 0.0],
-    "up": [0.0, 1.0, 0.0],
-}
 
 
 def u32(*values):
@@ -351,8 +343,7 @@ def filament(
 
 def amended(run, *, track=None, domain=None, **view):
     """`run` with `view`'s sections given, `track` (an index and its new fields) or its one
-    domain's fields changed: a planted declaration neither revision 1.6 nor a proposal has, or a
-    proposal's own."""
+    domain's fields changed: a planted declaration revision 1.7 does not have, or one it has."""
     tracks, domains = run.tracks, run.domains
     if track is not None:
         k, fields = track
@@ -364,7 +355,7 @@ def amended(run, *, track=None, domain=None, **view):
     return replace(run, view={**run.view, **view}, tracks=tracks, domains=domains)
 
 
-# The filament's tube drawn see-through: a proposal's (SHAPES.md), not in 1.6.
+# The filament's tube drawn see-through (shape_forms@1).
 SEE_THROUGH = [{**filament().view["representations"][1], "see_through": True}]
 ALWAYS = [{"start_s": 0.0, "end_s": None}]
 
@@ -494,8 +485,7 @@ def body():
     shapes[0]["origin"] = INVENTED
     shapes[1].update(length=0.5, radius=0.25, origin=DRAWN)
     entities = [("b0", "example.body", None, None)]
-    sections = {"representations": shapes, "camera_presets": [PRESET]}
-    return on_domains("body", entities, (domain,), tracks, **sections)
+    return on_domains("body", entities, (domain,), tracks, representations=shapes)
 
 
 MEMBERS = [
@@ -667,20 +657,20 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
-        # By name, what neither revision 1.6 nor a proposal has: another kind of domain, a quantity
-        # on edges, a section neither has, a curve said to be flat (a surface may say it).
+        # By name, what revision 1.7 does not have: another kind of domain, a quantity on edges, a
+        # section the contract has not, a curve said to be flat (a surface may say it).
         (
             dict(run=amended(filament(), domain={"kind": "volume"})),
-            "the domain 'f0-domain' is of the kind 'volume', which revision 1.6",
+            "the domain 'f0-domain' is of the kind 'volume', which revision 1.7",
         ),
         (
             dict(run=amended(toy(), track=(1, {"association": "edge"}))),
-            "the quantity track 'speed' lies on 'edge', which revision 1.6",
+            "the quantity track 'speed' lies on 'edge', which revision 1.7",
         ),
-        (dict(run=amended(toy(), lighting=[])), r"gives \['lighting'\]: the recorder"),
+        (dict(run=amended(toy(), camera_presets=[])), r"gives \['camera_presets'\]: the recorder"),
         (
             dict(run=amended(filament(), domain={"flat": True})),
-            "the domain 'f0-domain' gives flat, which revision 1.6",
+            "the domain 'f0-domain' gives flat, which revision 1.7",
         ),
         # On a surface's faces, in a domain the run does not have.
         (
@@ -845,10 +835,10 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
         "runs/toy/view.json",
     ]
     # The recorder's version is one word of provenance, in the manifest and in the evidence, and
-    # in nothing else. 0.2.0 writes curves, and 0.2.0+lane.1 the proposals too; a run on entities
-    # alone, as this toy, is written as main's 0.2.0 writes it but for that word (held against
-    # 0.2.0's own recorder when it was merged, as 0.2.0 was against 0.1.0's).
-    recorder = {"module": "cells.records.spatial_replay", "version": "0.2.0+lane.1"}
+    # in nothing else. 0.3.0 writes what revision 1.7 added; a run on entities alone, as this toy,
+    # is written as 0.2.0 wrote it but for that word (held against 0.2.0's own recorder when it was
+    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's).
+    recorder = {"module": "cells.records.spatial_replay", "version": "0.3.0"}
     manifest = json.loads(made["experiment_package.json"])
     assert manifest["provenance"]["recorder"] == recorder
     assert json.loads(made["runs/toy/evidence.json"])["recorder"] == recorder
@@ -857,7 +847,7 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
     older = files_of(tmp_path / "older")
     changed = sorted(name for name in made if older[name] != made[name])
     assert changed == ["experiment_package.json", "runs/toy/evidence.json"]
-    assert all(older[name] == made[name].replace(b'"0.2.0+lane.1"', b'"0.2.0"') for name in changed)
+    assert all(older[name] == made[name].replace(b'"0.3.0"', b'"0.2.0"') for name in changed)
     data = tmp_path / "a" / "runs" / "toy" / "data" / "arrays.bin"
     raw = bytearray(data.read_bytes())
     raw[-1] ^= 1  # Planted: one bit of the data file.
@@ -1152,10 +1142,10 @@ def test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays(tmp_p
     assert sorted(p.name for p in tmp_path.iterdir()) == ["body", "sheet"]
 
 
-# ------------------------------------------------------------------ 10. presets and capabilities
+# ------------------------------------------------------------------ 10. capabilities
 
 
-def test_presets_pass_through_and_each_capability_is_worked_out(tmp_path):
+def test_each_capability_is_worked_out_from_what_a_run_holds(tmp_path):
     folder = tmp_path / "three"
     runs = [amended(filament(), representations=SEE_THROUGH), sheet(), body()]
     assert write(folder, runs=runs)["problems"] == []
@@ -1177,9 +1167,8 @@ def test_presets_pass_through_and_each_capability_is_worked_out(tmp_path):
             "raw_binary@1",
             "sheet_geometry@1",
         ],
-        # A moving surface; quantities on faces and on vertices; a cylinder; a camera preset.
+        # A moving surface; quantities on faces and on vertices; a cylinder.
         "body": [
-            "camera_presets@1",
             "raw_binary@1",
             "shape_forms@1",
             "sheet_geometry@1",
@@ -1189,7 +1178,6 @@ def test_presets_pass_through_and_each_capability_is_worked_out(tmp_path):
     for run, capabilities in wanted.items():
         assert entries(folder, run)[1]["required_capabilities"] == capabilities, run
     assert entries(folder, "filament")[1]["representations"] == SEE_THROUGH  # As declared.
-    assert entries(folder, "body")[1]["camera_presets"] == [PRESET]
     manifest = json.loads((folder / C.MANIFEST_FILE).read_bytes())
     assert manifest["required_capabilities"] == ["raw_binary@1"]  # What every run requires.
 

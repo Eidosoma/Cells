@@ -19,8 +19,8 @@
 //                                           and light, the opening view, and placing every arm at the playhead; the
 //                                           choices the card offers and holds none of: colour by value, the lining
 //                                           up, the part measured from, the track charted, the part kept in the
-//                                           middle, the camera preset looked from. `timeOf(arm)` is the one place that
-//                                           says at what time of its own run an arm is read.
+//                                           middle. `timeOf(arm)` is the one place that says at what time of its own
+//                                           run an arm is read.
 //   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
 //   ShapeKind       spatial_kinds.js        each kind of shape, one class behind ShapeKind, in KINDS by its kind: its
 //                                           reach, thickness, parts, placing, swept form and what colours it, with
@@ -41,8 +41,6 @@
 //                                           their proportions), a curve's swept tube, a body of revolution
 //   finishes        spatial_finish.js       how a recorded shape, an illustration and a mark are told apart, and a
 //                                           see-through shape's glass in each
-//   presets         spatial_presets.js      the camera presets a view lists: what the card offers, and where each puts
-//                                           the camera at a time; the lens holds the one chosen and drives the camera
 //   colour by value spatial_colour.js       what can colour the picture, and its scale
 //   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;
 //                                           `readout` fills what follows the playhead between two builds
@@ -80,7 +78,6 @@ import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
 import { SpatialInspector } from "./spatial_inspector.js";
 import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
-import { inPicture, moves, presetPose, presetsOf } from "./spatial_presets.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
@@ -95,9 +92,6 @@ const FILL = 0.62; // how much of the screen's half height, or half width, the a
 const LOOK = { rich: true, filmic: true, exposure: 1.05, contact: true, reach: 0.4, shade: 0.5 };
 const SURVEY_LIMIT = 16 << 20; // bytes of a run's arrays under which the picture is fitted to the whole run, not to its start alone
 const TURN = 2 * Math.PI;
-const FLIGHT = 700; // milliseconds the camera flies to a preset chosen, where the page does not ask for reduced motion
-const UP_EASE = 400; // and turns back to the page's up once a preset is left
-const PAGE_UP = Object.freeze(new T.Vector3(0, 1, 0));
 /** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
 const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
@@ -105,7 +99,7 @@ const WAY = { light: "#12283a", dark: "#e6edf3" };
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "camera_presets@1", "quantity_members@1", "junctions@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1"]);
 
 export class SpatialLens {
   /**
@@ -145,15 +139,6 @@ export class SpatialLens {
     this.colourToken = 0;
     this.reading = false;
     this.colourRefusal = null; // why the quantity last chosen cannot colour the picture, where it cannot
-    // The camera preset chosen ({ id, arm, preset, label }, spatial_presets.js), or null; the label of one the visitor
-    // left by moving the camera, for the card's words; the rig's view as the lens last set it, which any move by the
-    // visitor changes; and the camera's flight to a preset, and its way back to the page's up, while they last.
-    this.preset = null;
-    this.presetLeft = null;
-    this.held = null;
-    this.flight = null;
-    this.upEase = null;
-    this.aimAt = { position: new T.Vector3(), target: new T.Vector3(), up: new T.Vector3(), offset: new T.Vector3(), last: { position: new T.Vector3(NaN, 0, 0), target: new T.Vector3(), up: new T.Vector3() } };
     // The anchor of the words that the numbers are invented, and where they stand on the screen in the opening view.
     this.noteAt = null;
     this.noteScreen = null;
@@ -208,7 +193,6 @@ export class SpatialLens {
   /** Show these runs as the arms, side by side, under one playhead. */
   setArms(ids) {
     this.built = false; // until the new runs' scenes are made: nothing is placed meanwhile
-    this.preset = this.presetLeft = null; // a preset is a view of the runs shown before: the opening view is fitted to these
     for (const arm of this.arms) {
       if (!arm.scene) continue;
       this.root.remove(arm.scene.group);
@@ -485,9 +469,6 @@ export class SpatialLens {
     this.autoplay = this.player.playing;
     this.player.pause();
     this.active = false;
-    // The other views keep the page's up; a preset is not kept across a visit elsewhere.
-    this.preset = this.presetLeft = this.held = this.flight = this.upEase = null;
-    stage.camera?.up.set(0, 1, 0);
     stage.dress?.({ rich: false }); // the other views keep the look they had
     stage.scene.remove(this.root);
     if (stage.scene) stage.scene.environment = null;
@@ -582,9 +563,6 @@ export class SpatialLens {
     const half = Math.tan((stage.camera.fov * Math.PI) / 360), aspect = across / tall;
     const reach = this.arms.length > 1 ? ((this.arms.length - 1) / 2) * GAP + RADIUS : RADIUS;
     const distance = Math.min(stage.rig.limits?.maxDistance ?? 80, Math.max(RADIUS / (FILL * half), reach / (FILL * half * aspect)));
-    // The opening view is never a preset's: one chosen is left, and the page's up is the camera's again.
-    this.preset = this.held = this.flight = this.upEase = null;
-    stage.camera.up.set(0, 1, 0);
     stage.rig.setView({ target: new T.Vector3(), distance, azimuth: 0, polar: 1.12 });
     this.fitted = { room: this.room(), distance };
     // Where the words that the numbers are invented stand on the screen in this view (the page's view offset for its
@@ -593,139 +571,6 @@ export class SpatialLens {
     const screen = this.noteDepth.set(0, this.noteRise(), 0).project(stage.camera);
     this.noteScreen = [screen.x, screen.y];
     this.placeNote();
-  }
-
-  // ------------------------------------------------------------ camera presets (spatial_presets.js)
-
-  /** The presets of the runs shown, as the card offers them. */
-  presets() {
-    return this.built ? presetsOf(this.arms) : [];
-  }
-
-  /**
-   * Look from a preset (its id in `presets()`), or from the opening view (null). The camera flies there, or stands there at
-   * once where the page asks for reduced motion, and then stays at the preset as the playhead moves: a preset in a frame
-   * that moves goes with the frame, at the time of its own run its arm is read at. The other arm, where two are shown, is
-   * left as it stands beside it: the camera stands in the preset's own run's picture. Any move of the camera by the
-   * visitor leaves the preset, and the card says so (`presetLeft`).
-   */
-  setPreset(id) {
-    const choice = this.presets().find((item) => item.id === id) ?? null;
-    this.presetLeft = null;
-    if (!choice) {
-      if (this.stage && this.built) this.fit();
-      this.stage?.invalidate?.();
-      this.onChrome?.();
-      return;
-    }
-    const camera = this.stage?.camera, rig = this.stage?.rig;
-    this.preset = choice;
-    this.upEase = null;
-    this.flight = camera && rig && !this.still ? { position: camera.position.clone(), target: rig.target.clone(), up: camera.up.clone(), elapsed: 0, duration: FLIGHT } : null;
-    this.held = null;
-    this.aimAt.last.position.set(NaN, 0, 0); // drawn at once
-    this.aim(0);
-    this.stage?.invalidate?.();
-    this.onChrome?.();
-  }
-
-  /** Whether the camera moves at once, with no flight: where the page asks for reduced motion, or for still pictures (the rig's `instant`). */
-  get still() {
-    return Boolean(this.stage?.reducedMotion || this.stage?.rig?.instant);
-  }
-
-  /** The card's words of the preset chosen: what it follows, whose it is with two runs, and where its frame has no state. */
-  presetWords() {
-    const choice = this.preset;
-    if (!choice) return "";
-    const run = choice.arm.run, frame = choice.preset.frame_id, other = this.arms.find((arm) => arm !== choice.arm);
-    const rides = moves(run, frame) ? `It goes with the frame “${frame}” as the playhead moves.` : "";
-    const whose = other ? `The camera stands in ${choice.arm.label}'s picture; ${other.label} stays beside it, at its own time.` : "";
-    const none = choice.none ? `Its frame has no state at this time (${choice.none.replace(/\.$/, "")}): the camera stays where it stood.` : "";
-    return [rides, whose, none, "Moving the camera leaves it."].filter(Boolean).join(" ");
-  }
-
-  /**
-   * Put the camera where the preset chosen puts it at the playhead, in the picture: the rig is given that view, so that a
-   * move by the visitor begins from it, and the camera itself is placed exactly, past the rig's limits and its page's up.
-   * Where the rig's view is not the one the lens last set, the visitor moved the camera, and the preset is left.
-   */
-  aim(dt) {
-    const choice = this.preset, stage = this.stage, camera = stage?.camera, rig = stage?.rig;
-    if (!choice || !camera || !rig || !this.built) return;
-    const held = this.held;
-    if (held && !(rig.target.x === held.x && rig.target.y === held.y && rig.target.z === held.z && rig.distance === held.distance && rig.azimuth === held.azimuth && rig.polar === held.polar)) return this.leavePreset();
-    const arm = choice.arm, time = this.timeOf(arm), side = this.player.side, pose = presetPose(arm.run, choice.preset, time, side);
-    const was = choice.none ?? null;
-    choice.none = pose.none ?? null;
-    if (was !== choice.none) this.onChrome?.();
-    if (pose.none) return; // a frame with no state at the time: the camera stays where it stood
-    const { position, target, up, offset } = this.aimAt, origin = this.originOf(arm, time, side);
-    inPicture(pose.position, origin, this.scale, arm.offset, position);
-    inPicture(pose.target, origin, this.scale, arm.offset, target);
-    up.set(pose.up[0], pose.up[1], pose.up[2]).normalize();
-    const flight = this.flight;
-    if (flight) {
-      flight.elapsed += dt;
-      const t = Math.min(1, flight.elapsed / flight.duration), e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      position.lerpVectors(flight.position, position, e);
-      target.lerpVectors(flight.target, target, e);
-      offset.copy(up);
-      up.lerpVectors(flight.up, offset, e);
-      if (up.lengthSq() < 1e-12) up.copy(offset);
-      up.normalize();
-      if (t >= 1) this.flight = null;
-    }
-    // A frame is drawn again only where the camera moves: the rig, at the start of each frame drawn, stands it where its
-    // own view says (within its limits), and it is put back here before the frame is drawn.
-    const last = this.aimAt.last, still = last.position.equals(position) && last.target.equals(target) && last.up.equals(up);
-    last.position.copy(position);
-    last.target.copy(target);
-    last.up.copy(up);
-    // The rig's view of that place: about the target, at its distance, by the azimuth and polar angle it is held in.
-    offset.subVectors(position, target);
-    const distance = offset.length() || 1e-6;
-    camera.up.copy(up);
-    rig.flight = null;
-    rig.velocity.azimuth = rig.velocity.polar = 0;
-    rig.target.copy(target);
-    rig.distance = distance;
-    rig.azimuth = Math.atan2(offset.x, offset.z);
-    rig.polar = Math.acos(Math.max(-1, Math.min(1, offset.y / distance)));
-    rig.apply();
-    this.held = { x: rig.target.x, y: rig.target.y, z: rig.target.z, distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar };
-    camera.position.copy(position);
-    camera.lookAt(target);
-    camera.updateMatrixWorld();
-    if (!still || this.flight) stage.invalidate?.();
-  }
-
-  /** Leave the preset chosen, the camera where the visitor moved it: its up turns back to the page's, at once with reduced motion. */
-  leavePreset() {
-    const camera = this.stage?.camera;
-    this.presetLeft = this.preset?.label ?? null;
-    this.preset = this.held = this.flight = null;
-    if (camera && !(camera.up.x === 0 && camera.up.y === 1 && camera.up.z === 0)) this.upEase = this.still ? { from: camera.up.clone(), elapsed: UP_EASE, duration: UP_EASE } : { from: camera.up.clone(), elapsed: 0, duration: UP_EASE };
-    this.onChrome?.();
-  }
-
-  /** The camera's up turned back to the page's after a preset is left, over UP_EASE, about the rig's target. */
-  easeUp(dt) {
-    const ease = this.upEase, camera = this.stage?.camera;
-    if (!ease || !camera) return false;
-    ease.elapsed += dt;
-    const t = Math.min(1, ease.elapsed / ease.duration);
-    camera.up.copy(ease.from).lerp(PAGE_UP, t);
-    if (camera.up.lengthSq() < 1e-12) camera.up.copy(PAGE_UP);
-    camera.up.normalize();
-    camera.lookAt(this.stage.rig.target);
-    camera.updateMatrixWorld();
-    if (t >= 1) {
-      camera.up.copy(PAGE_UP);
-      this.upEase = null;
-    }
-    this.stage.invalidate?.();
-    return Boolean(this.upEase);
   }
 
   /** What the opening view is fitted to: the page's size and what its cards cover. */
@@ -742,7 +587,7 @@ export class SpatialLens {
   watch() {
     const stage = this.stage, camera = stage?.camera;
     if (!camera || !this.built) return;
-    if (!this.preset && this.fitted && this.fitted.room !== this.room() && Math.abs(stage.rig.distance - this.fitted.distance) < 1e-6 && stage.rig.azimuth === 0 && stage.rig.polar === 1.12) this.fit();
+    if (this.fitted && this.fitted.room !== this.room() && Math.abs(stage.rig.distance - this.fitted.distance) < 1e-6 && stage.rig.azimuth === 0 && stage.rig.polar === 1.12) this.fit();
     const p = camera.position, seen = this.seen;
     if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
     this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
@@ -757,9 +602,9 @@ export class SpatialLens {
   }
 
   /**
-   * The words that the numbers are invented at the picture's top under any camera (a preset's, or one the visitor
-   * turned): where they stand on the screen in the opening view (`noteScreen`, found where it is fitted), at the depth
-   * of what the camera looks at. In the opening view that is the place they were given.
+   * The words that the numbers are invented at the picture's top under any camera (the opening view's, or one the
+   * visitor turned): where they stand on the screen in the opening view (`noteScreen`, found where it is fitted), at the
+   * depth of what the camera looks at. In the opening view that is the place they were given.
    */
   placeNote() {
     const camera = this.stage?.camera, rig = this.stage?.rig, screen = this.noteScreen;
@@ -879,11 +724,8 @@ export class SpatialLens {
   update(dt, time, real) {
     if (!this.active) return false;
     this.player.tick(real ?? dt);
-    // The camera at the preset chosen, at the time just placed, before the arms are told of the screen they are drawn on.
-    this.aim(dt);
-    const easing = this.easeUp(dt);
     this.watch();
-    return this.player.playing || Boolean(this.waiting) || Boolean(this.flight) || easing;
+    return this.player.playing || Boolean(this.waiting);
   }
 
   /** Go to a time of the run, paused. Asked before the package is read, it is made once the run is there. */
