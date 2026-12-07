@@ -937,7 +937,10 @@ def moving_rod(out, schematic=False):
     reversal and each return is an exact event, and the state of each part (forward or reverse) is a held category with
     a sample at each change. The rod carries three quantities: its speed along its path (held from each step to the next), the
     distance it has moved, and a level that rises at a constant rate from -80, by 40 over the first run and by 20 over
-    the second. Its mounts: part 0 at the rod's rear end, its axis along the rod's -x; parts 1 to 4 on its side at
+    the second. A fourth quantity is on a slower stream of its own: a reading taken every eighth step, k at step 8 k
+    (0 to 32, the same in both runs), read between its samples as a straight line over no more than those eight
+    steps, with the sample at step 104 masked. So at step n it reads n/8, and from step 97 to step 111 it reads
+    nothing: its neighbours there are a masked sample, or sixteen steps apart. Its mounts: part 0 at the rod's rear end, its axis along the rod's -x; parts 1 to 4 on its side at
     x = -500, -250, 250 and 500 and at 0, 120, 240 and 180 degrees round it from its +y, each axis leaning an eighth
     turn back from the way out of the rod. The package declares the rod as a capsule with a mark off its axis, and
     each part as a small pointer with a mark at its tip: plain shapes, as a package declares. Every answer can be
@@ -1025,6 +1028,11 @@ def moving_rod(out, schematic=False):
             arrays.add(f"part-{k}-phase-values", "float64", ["sample", "entity"], [steps + 1, 1], phase, index_maps={"entity": [parts[k]]}, times=times)
         change_times = [n * dt for n in changes]
         arrays.add("control-time", "float64", ["sample"], [len(changes)], change_times, times=change_times)
+        # The reading, on a slower stream of its own: every eighth step, with the sample at step 104 masked.
+        read_times = [n * dt for n in range(0, steps + 1, 8)]
+        arrays.add("survey-time", "float64", ["sample"], [len(read_times)], read_times, times=read_times)
+        arrays.add("rod-reading-values", "float64", ["sample", "entity"], [len(read_times), 1], [float(k) for k in range(len(read_times))], index_maps=rod, times=read_times)
+        arrays.add("rod-reading-valid", "uint8", ["sample", "entity"], [len(read_times), 1], [0 if k == 13 else 1 for k in range(len(read_times))], index_maps=rod, times=read_times)
         arrays.add("part-state-values", "uint8", ["sample", "entity"], [len(changes), 5], [1 if reversed_at(k, n) else 0 for n in changes for k in range(5)], index_maps={"entity": parts}, times=change_times)
 
         whole = {"start_s": 0.0, "end_s": times[-1], "end_inclusive": True}
@@ -1052,6 +1060,8 @@ def moving_rod(out, schematic=False):
             quantity_track("rod-level", "mechanics", "Level", "An invented level of the rod, rising at a constant rate", "mV", "state", [{"segment_id": "s0", "arrays": {"value": "rod-level-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": smooth}}], entity="rod-0"),
             {"track_id": "part-state", "kind": "quantity", "label": "Turning state", "entity_ids": parts, "stream_id": "control", "quantity": {"meaning": "Which way each turning part is set to turn", "unit": "1", "role": "categorical", "categories": {"0": "forward", "1": "reverse"}}, "segments": [{"segment_id": "s0", "arrays": {"value": "part-state-values"}, "interpolation": {"value": "hold"}}], "origin": SET},
         ]
+        # The reading comes last among the tracks: on the slower stream, masked at one sample.
+        tracks.append(quantity_track("rod-reading", "survey", "Reading", "An invented reading of the rod, taken every eighth step", "1", "state", [{"segment_id": "s0", "arrays": {"value": "rod-reading-values", "validity": "rod-reading-valid"}, "interpolation": {"value": "linear", "max_gap_s": 8.0 * dt, "basis": "Invented: a straight line between two readings that follow one another"}}], entity="rod-0"))
         events = []
         for a, b, which in turns:
             broken = [{"track_id": "part-state", "continuous": False}, *({"track_id": f"part-{k}-phase", "continuous": True} for k in which), {"track_id": "rod-pose", "continuous": True}]
@@ -1072,6 +1082,7 @@ def moving_rod(out, schematic=False):
             streams=[
                 {"stream_id": "mechanics", "label": "Mechanics, every step", "segments": [{"segment_id": "s0", "support": whole, "time": "mechanics-time"}]},
                 {"stream_id": "control", "label": "The state that is set", "segments": [{"segment_id": "s0", "support": whole, "time": "control-time"}]},
+                {"stream_id": "survey", "label": "A reading, every eighth step", "segments": [{"segment_id": "s0", "support": whole, "time": "survey-time"}]},
             ],
             tracks=tracks,
             events="events.json",
