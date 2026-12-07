@@ -654,6 +654,28 @@ unchanged, so every set stays identical.
   - the steps test failed once, on its own edge assertion: an interior point moved 1% out is still
     dominated. It now checks corners only.
 
+### 8.4 Face-free neutral concentration-range extension (FR-77, 7 December 2026)
+
+When a scheduled held bath has **no active diffusive face** conducting a neutral species `s`
+(`face_rates` all zero across `faces` and `forms_faces`), there is no bath-to-finite-node diffusive
+face flux generating the face-attached onset heat spike of §7. Measurements on face-free membrane-
+permeation worlds (`ARS(2,2,2)` at `dt <= 1 ms` and `rk4` at `dt <= 0.1 ms`, tested from both
+midpoint and sharp equilibrium `cell_0 = c_0` initial states across membrane rates `k = P A / V` of
+`0.2`, `1.0`, and `10.0 / s`) show:
+- At `k <= 1.0 / s` (`MEASURED_FACE_FREE_MEMBRANE_RATE = 1.0`), `(NEUTRAL, "down")` passes at
+  `(1e5, 5.0 mM)` (`5.0 -> 5e-5 mM`) and `(NEUTRAL, "up")` passes at `(400, 0.02 mM)`
+  (`5e-5 -> 0.02 mM`) and `(100, 5.0 mM)` (`0.05 -> 5.0 mM`) under both solvers, closing analytic
+  uptake, reservoir debit, ideal-mixing dose free energy, and contemporaneous chemical-potential
+  reservoir work.
+- At `k = 10.0 / s` or larger single jumps (`up (1e3, 0.05)` at `1.0 / s`, `up (1e5, 5.0)` from
+  equilibrium), `ARS(2,2,2)` at `1 ms` refuses on the energy ledger; face-attached worlds (`10/s`)
+  likewise refuse `up (400, 0.02)`.
+
+Accordingly, `FACE_FREE_MEASURED_POINTS` admits only face-free neutral steps at per-cell total
+membrane rate `sum(P A) / V <= 1.0 / s` (summing over all membrane patches between each cell and
+the scheduled bath, including `cells.kind.passive_routes@1` patch permeabilities) within those
+three measured corners, leaving all face-attached `MEASURED_POINTS` and refusals unchanged.
+
 ## Appendix A. Equations for the independent references
 
 Units are @3's: fmol, pL, mM = fmol/pL, s, m and V. RT = 2.577 pJ/fmol at 310 K, F = 96485.33 C/mol.

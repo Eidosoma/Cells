@@ -1,0 +1,29 @@
+{
+  "wiley1982_egf_surface_internal@1": {
+    "doi": "10.1016/S0021-9258(18)34709-4",
+    "locator": "Figures 6–8 and accompanying text",
+    "preparation": "Human fibroblasts, 37 °C",
+    "readout": "Surface-associated and internalised EGF label from the same sample at each time",
+    "window_min": 15,
+    "fitted_internalisation_per_min": [
+      {"nominal_egf_ng_per_ml": 0.03, "rate": 0.166},
+      {"nominal_egf_ng_per_ml": 1, "rate": 0.153}
+    ],
+    "across_doses_up_to_1_ng_per_ml": {"mean_per_min": 0.157, "sd_per_min": 0.008},
+    "limits": "Surface-bound label was approximately constant over the sampled low-dose interval. Higher doses cleared surface receptors. The internal-to-surface time courses set the rate estimates."
+  },
+  "felder1992_egf_surface_internal@1": {
+    "doi": "10.1083/jcb.117.1.203",
+    "locator": "Figure 3, left panels, and Table II, untreated HER14 rows without monensin",
+    "preparation": "Mouse fibroblasts expressing wild-type human EGF receptor, 37 °C",
+    "readout": "Surface-associated and internalised EGF label from the same sample at each time",
+    "window_min": 20,
+    "fitted_internalisation_per_min": [
+      {"nominal_egf_nM": 0.5, "rate": 0.47},
+      {"nominal_egf_nM": 3, "rate": 0.29},
+      {"nominal_egf_nM": 18, "rate": 0.20}
+    ],
+    "uncertainty": "Table II gives fit uncertainty below 10% and replicate fits within 20%, with at least two experiments per condition.",
+    "limits": "The wild-type receptor showed two apparent affinity classes. The uptake curves contributed to the fitted rates. The added bath concentrations do not supply a time series of free EGF."
+  }
+}

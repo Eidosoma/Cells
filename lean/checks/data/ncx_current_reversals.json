@@ -1,0 +1,37 @@
+{
+  "hinata2002_ncx_initial_current@1": {
+    "doi": "10.1113/jphysiol.2002.025866",
+    "locator": "Figure 5, Table 3 and the associated Results",
+    "preparation": "Guinea-pig ventricular myocyte, whole-cell exchanger difference current at the start of nickel washout",
+    "temperature_C": 36.0,
+    "temperature_basis": "Bath temperature 36 ± 0.5 °C.",
+    "external_na_mM": 200,
+    "external_ca_mM": 0.5,
+    "internal_ca_uM": 0.226,
+    "calcium_basis": "Pipette free calcium. The independent intracellular fluorescence readings in Figure 3 used a different ionic condition.",
+    "rows": [
+      {"internal_na_mM": 20, "hold_mV": -20, "reversal_mV": -22, "sem_mV": 2, "table_n": 5, "results_n": 5},
+      {"internal_na_mM": 20, "hold_mV": -90, "reversal_mV": -19, "sem_mV": 4, "table_n": 7, "results_n": 5}
+    ],
+    "limits": "Table 3 and Results agree on the early means and SEM. They give different sample counts at −90 mV. At the later −20 mV-hold endpoint they also give different SEM (4 and 2 mV). Only the early observations are compared."
+  },
+  "fujioka2000_ncx_patch_current@1": {
+    "doi": "10.1111/j.1469-7793.2000.t01-2-00339.x",
+    "locator": "Figure 2B and Results for individual current zeros. Figure 3B for pooled inferred coupling.",
+    "preparation": "Guinea-pig ventricular membrane, excised inside-out macro patch, exchanger-inhibitor-sensitive current",
+    "temperature_C": 36.5,
+    "temperature_basis": "Midpoint of the reported 36–37 °C cytoplasmic-solution range.",
+    "external_na_mM": 145,
+    "external_ca_mM": 2,
+    "internal_ca_uM": 1,
+    "calcium_basis": "Buffered bulk cytoplasmic solution with calculated free calcium.",
+    "rows": [
+      {"internal_na_mM": 9, "reversal_mV": 42.5},
+      {"internal_na_mM": 15, "reversal_mV": 15.0},
+      {"internal_na_mM": 25, "reversal_mV": 5.0},
+      {"internal_na_mM": 40, "reversal_mV": -29.5}
+    ],
+    "group_context": "At 25 mM intracellular sodium the pooled apparent sodium count inferred from reversal was 4.1 ± 0.3 SD across seven patches (Figure 3B).",
+    "limits": "The Figure 2B values are fitted zero-current voltages from example traces. No pointwise uncertainty is reported for those zeros. Ionic activities at the membrane and calcium flux at the current zero were unmeasured."
+  }
+}
