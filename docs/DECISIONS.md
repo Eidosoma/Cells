@@ -2721,6 +2721,23 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane A full `src/` gate (`/mnt/workspaces/Cells/gate-compensated-total-sum-20261206/out/gate.log`):**
   - **PASS (`done = 0`, `26.2 min` total, merged tree `8f49b72f8ffb` verified bit-for-bit identical to gated snapshot `snap-head-805565e3c`):** `preflight` 0, `ruff` 0 (`21` changed `.py` files), IDs `11,988 → 11,989` (`+1`, `0` missing), pre-lock `8/8` (`113 s`, cold `0`), `crossrev` **`11/11` as declared** (`185` device-check jaxprs, `135 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`519` ran + `8` reused, `1,081 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `244 s`, cold `0`), privacy scan `0/0/0/0`.
 
+## D479: FR-76 bulk kind-schedule expansion (`ba22c0bd0`) and FR-77 face-free neutral bath concentration-range qualification (`d1f2b11a1`) landed
+
+2026-12-07.
+
+- **Head 1 — FR-76 (`fr76-schedule-bulk` `2f430d5e7` → `ba22c0bd0`, 2 files, `0` new test files, `0` new test IDs):**
+  - `src/cells/definitions/surface_pump_v3_spec.py`: replaces the per-timestamp `schedule.at(time)` loop in `Experiment._held_availabilities()` with a single `np.asarray(times, dtype=np.float64)` + `schedule.values(name, time_array).tolist()` expansion zipped per kind in canonical order ($O(T^2) \to O(T \log T)$ on long piecewise-constant schedules, bitwise identical FP64 values).
+  - `tests/unit/test_kind_schedules.py`: extends `test_breakpoints_join_the_change_times_and_split_the_step_grid` with a `512`-breakpoint multi-kind, unequal multi-series, `-0.0`-preserving bitwise parity check against `Schedule.at`.
+  - Independent non-builder review (`/mnt/workspaces/Cells/fr76-fr77-review-20261207/REVIEW.md`, **`VERDICT: APPROVE`**, `0` findings): confirmed `100%` bitwise identity vs `850707327` on `to_dict`, `fingerprint`, `changes`, `timeline`, `control_values`, full compiled cold trajectories, `-0.0`/subnormals/`nextafter`, and strictly safer `ValueError` fail-closed behavior on programmatic negative timestamps; `21/21` cold tests, `ruff` 0, `library_pages` 0, privacy `0/0/0/0`.
+- **Head 2 — FR-77 (`fr77-bath-neutral-range` `5206cf104` → `d1f2b11a1`, 3 files, `0` new test files, `+13` parametrized rows in `tests/unit/test_bath_schedule_steps.py`):**
+  - `src/cells/operators/bath_schedule.py` & `docs/BATH_SCHEDULE_DESIGN.md` (§8.4): qualifies `cells.operator.scheduled_bath_composition@1` on face-free neutral solute steps (`face_rates(spec, bath, s) == []` and per-cell summed passive membrane rate $\sum P A / V \le 1.0\text{ s}^{-1}$ across all patches touching `bath`, including `cells.kind.passive_routes@1` tuple routes) over `FACE_FREE_MEASURED_POINTS`: `up (400.0, 0.02 mM)`, `up (100.0, 5.0 mM)`, and `down (1e5, 5.0 mM)` under `cells.solver.imex_ars222_face_electromigration@1` (`dt <= 1 ms`) and `rk4` (`dt <= 0.1 ms`), while keeping all face-attached, ionic, and faster-membrane refusals intact.
+  - Independent non-builder 2-round review (`/mnt/workspaces/Cells/fr76-fr77-review-20261207/REVIEW.md`, Round 1 `REQUEST_CHANGES` → Round 2 **`VERDICT: APPROVE`**): Round 1 caught two rate-cap bypasses (`cells.kind.passive_routes@1` tuple iteration and per-patch vs per-cell summation), both fixed and regression-tested in `5206cf104`; verified all 3 face-free corners from sharp equilibrium under `ARS(2,2,2)` `1 ms` and `rk4` `0.1 ms`, full withdrawal/restoration cycle (`5.0 → 5e-5 → 0.02 → 2.0 → 5.0 mM`, `row_checks="device"` bitwise vs host across `401` rows, contemporaneous reservoir-work err `1.78e-14 pJ` vs planted 1-step-late `1.48e-01 pJ`), `89/89` cold tests, `ruff` 0, `library_pages` 0, privacy `0/0/0/0`.
+- **D224 test-cost note (`+13` IDs in existing `tests/unit/test_bath_schedule_steps.py`, `0` new test files):**
+  - All `+13` rows are parse/refusal definition checks (`< 1 s` total, zero compiled worlds).
+- **Warm Lane A 2-head full `src/` stack gate (`/mnt/workspaces/Cells/stack-fr76-fr77-fr78-20261207/out/restack/gate/gate.log`):**
+  - **PASS (`done = 0`, `73.2 min` total, merged tree `ad6744b528e7` verified bit-for-bit identical to gated top `997222b54c6e`):** `preflight` 0, `ruff` 0 (`4` changed `.py` files), IDs `11,989 → 12,002` (`+13`, `0` missing), pre-lock `9/9` (`553 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `2,160 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`518` ran + `9` reused, `1,192 s`, cold `0`), G1 **`113/113` equal** (`problems 0`, `489 s`, cold `0`), privacy scan `0/0/0/0`.
+- **Doc sync:** updated stale "Not started" status line in `docs/FEATURE_REQUESTS.md` under `## FR-17` to reflect Stage 1 (D317) and Rank #3 (D476).
+
 
 
 
