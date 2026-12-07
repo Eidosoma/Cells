@@ -52,7 +52,7 @@ Read them in this order.
 | `POPULATIONS.md` | A proposal: many like bodies in compact tables, and a large sheet's cells and junctions the same way. Answered by the engine's lead on 7 December 2026, with the answers written into it; for revision 2.0. Not part of the frozen contract until it is promoted |
 | `COMPARISONS.md` | A proposal: what a package says about how its runs relate (a control, a sweep, two models of one thing). Answered by the engine's lead on 7 December 2026, with the answers written into it; for revision 2.0. Not part of the frozen contract until it is promoted |
 | `PRESENTATION.md` | A proposal: hints on how a package is first shown (opening runs, charts, camera), which a reader may ignore. Answered by the engine's lead on 7 December 2026, with the answers written into it; for revision 2.0. Not part of the frozen contract until it is promoted |
-| `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen; and what was built after it: in section 8 the charts, and in section 9 the body models a replay's body may be drawn with |
+| `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen; and what was built after it: in section 8 the charts, in section 9 the body models a replay's body may be drawn with, and in section 10 the path a body has taken |
 
 ## Which text holds
 

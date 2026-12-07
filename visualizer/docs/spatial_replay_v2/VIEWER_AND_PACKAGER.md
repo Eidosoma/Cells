@@ -892,3 +892,133 @@ phase. It did not come cleanly from what is there. It needs:
    The model has those shells already.
 5. **The machine's materials.** What each role of a part wears is kept inside the Scope view's machine view
    (`src/lenses/machine_view.js`), and would move to where both can use it, as the cell's did.
+
+## 10. The path a body has taken
+
+7 December 2026: the owner asked to see where a body has been, and what it met there. "Path" on the card draws
+the path of a part through its run's saved places (`src/lenses/spatial_path.js`, `src/spatial/places.js`). It
+changes nothing in the contract and needs nothing new from a package: a path is read from the positions and the
+poses that revision 1.6 already holds.
+
+**Whose path.** An entity has a path where the run records where it is in the world, by the rule the view
+already has for a recorded place (the inspector's), kept to places given in the world:
+
+- a `position` track that records the entity, given in the world's frame; or
+- the origin of the entity's own frame, where a `rigid_pose` moves that frame in the world.
+
+An illustration is no recorded place. A place given in a frame that itself moves, or that hangs from another by
+a phase, has no path: its places in the world would be composed at each time, not saved. The card says why in
+words where a path is asked for and cannot be drawn.
+
+**What it is.** The path's points are the run's saved places, each exactly where it was saved, joined straight
+from one saved sample to the next. Nothing is smoothed and nothing is drawn between two saved places but that
+line. Every saved place is drawn: none is thinned away.
+
+**What breaks it.** Two saved places that follow one another are joined only where the run itself has the body
+between them:
+
+- both are places: a masked sample is none, and there is no place of an entity outside its lifetime;
+- both lie in one segment of the track's stream: a boundary is where the run says its state may jump;
+- where the track reads a straight line between samples, they are no further apart than the gap the track
+  allows (`max_gap_s`): beyond it the reader gives the body no place between them.
+
+**So far, and whole.** The card's choice is none (every package opens so), so far, or whole.
+
+- **So far** draws the path up to the last saved place at or before the playhead, on the playhead's own side
+  of an event. The segment is chosen as the reader chooses it, so just before a boundary the path ends on the
+  earlier segment's last row and at it on the first row of the next; on an ordinary saved sample both sides
+  end on that sample. Between two samples it ends on the earlier one: where the body is drawn between them is
+  the reader's interpolation, which the run did not save, and the path does not reach to it.
+- **Whole** draws all of it, the part still to come fainter.
+
+Each arm has its own path, of its own run. With two arms each path is drawn within its own arm's room in the
+picture, so that no run's path runs through the other's: several paths overlaid in one space wait for what a
+package says of how its runs compare.
+
+**Colour along it.** Where "Colour by" names a quantity the run records for the path's entity, the path takes
+its colour on the scale the view already made:
+
+- each stretch between two saved places takes the colour of the quantity's value at the saved place the stretch
+  ends at;
+- that value is the quantity's at the place's own time, read by the reader's `sample`: the saved sample where
+  the quantity is saved at that time, and the track's own declared interpolation where it is saved at other
+  times, on the side of that time the place is on;
+- a stretch that ends where no value stands is drawn in the look of no value;
+- no colour is blended from one place to the next.
+
+A quantity the run records for other parts colours no path: the path then wears its own ink.
+
+**Scale: the whole path, and back to the body.** A path is many times its body's length. With a path drawn the
+picture is fitted to hold every saved place of it, not only where the shapes were at the few times looked at as
+the package opened. The card has two presses:
+
+- **See the whole path:** nothing kept in the middle, the whole path in the picture. A body model is then drawn
+  at its far level, by its size on the screen (section 9).
+- **Back to the body:** the path's part kept in the middle at the body's scale. That is the model's own where a
+  body model is drawn; with the run's own shapes it is the scale at which the picture reaches two and a half
+  times as far as the shapes do at one time (a choice of the view's, with no source).
+
+The picture eases from the one to the other over 0.7 s, and the scale bar gives the scale in effect at each
+frame. The arms keep their places beside one another while their contents change scale, so the camera alone
+cannot do this: each arm's contents are drawn larger or smaller about one fixed point of the screen, and the
+end is the ordinary state, with nothing of the ease left. A still picture arrives at once, as a flight of the
+camera does.
+
+**The address.** `path=sofar` or `path=whole`, with `@<entity>` where more than one part has a path (the mark
+the charts use for a part), written with the package's own name when the choice is made. It stands beside
+`body=` and `charts=`, each under its own key.
+
+**The words.** The legend has the path's own key, "The path of …: its saved places, joined". The note that
+stays in the legend's view says that the path is the run's saved places joined straight from each to the next;
+the words that scroll say where it breaks, how much of it is drawn, what its colour is, that each run's path is
+drawn within its own room, and that it is two pixels wide whatever its distance. With a path drawn, as with a
+body model, the note that stays keeps to the marks, so that the keys are read whole.
+
+**The choices of the picture.**
+
+1. A path is two pixels wide whatever its distance (its line is drawn four times, a pixel apart): it has no
+   width in the run.
+2. A stretch takes the colour of the place it ends at, not of the place it leaves: the stretch that arrives at
+   the playhead then shows the value there.
+3. The part of a whole path still to come is drawn at about a quarter of its strength.
+4. Brought to the body with the run's own shapes, the picture reaches two and a half times as far as the
+   shapes do at one time.
+5. Kept in the middle, a part is centred where the reader puts it at the playhead; between two saved samples
+   the path's end is then behind it by less than one sample's step.
+
+**What it costs.** A frame costs one search for the playhead's row among the segments and the rows, two draw
+ranges set, and one move of the path's group. The line's buffers are written when the places are read and when
+the colour changes, never at a frame, and nothing is made at a frame.
+
+Measured on 7 December 2026 for 20,000 and for 2,000,000 saved places, on places made for the purpose (a walk
+of steps of 200 nm that turns a little at each), with other work keeping the machine busy (a load average of
+20 to 35 over 32 processors): the view's own work without a browser on one core, and the drawing in the
+checks' browser on the graphics card (an L4 through Vulkan, a window of 1440 by 900), each frame drawn and one
+pixel of it read back, which waits for the card. No place is thinned away in either.
+
+| | 20,000 places | 2,000,000 places |
+| --- | --- | --- |
+| Held: the places (their times 8 bytes each, the places 24) | 0.64 MB | 64 MB |
+| Held: the line (its points 12 bytes a place, its colours 3, the pair that joins it to the next 8) | 0.46 MB | 46 MB |
+| Held while a quantity colours it (a value and whether one stands, 9 bytes a place) | 0.18 MB | 18 MB |
+| Making the line, once the places are read | 11 ms | 66 ms |
+| Fitting the picture to hold all of it, once | 7 ms | 128 ms |
+| At a frame: the playhead's row, the draw ranges, the move | under 1 µs | under 1 µs |
+| Painting it by a quantity's values, at each change of colour or of theme | 15 ms | 120 ms |
+| Reading those values by the reader's own rule: 6 µs a place where the quantity is on the path's stream, 13 µs where it is on another | 0.1 to 0.3 s | 12 to 26 s |
+| The first frame that draws it (its buffers go to the card) | 21 ms | 0.29 s |
+| A frame with all of it drawn: median (least to most) | 3.3 ms (2.9 to 4.5) | 11.2 ms (3.0 to 16.3) |
+| Between frames of the page's own loop, a frame asked for at each | 27 ms under this load | 16.4 ms |
+
+What the numbers say:
+
+- **A path of two million places is drawn within a frame of a 60 Hz screen on the card,** each place where it
+  was saved, and a frame of the fixture's own two short paths took 3.5 ms in the same session. So no place is
+  thinned away, and "so far" always ends on the playhead's own saved sample. Thinning within a stated tolerance
+  on the screen is left unbuilt until a path needs it.
+- **Reading a colour's values is the slow part:** the reader's `sample` is asked at every saved place, so that
+  the value is the track's own by its own rule. It runs off the frame, in slices of 4,000 places, while the
+  path wears its own ink, and the view is not at rest until it ends. For two million places that is 12 to 26 s.
+  A quantity saved at the path's own times could be read from its arrays whole (as a chart's series is), far
+  faster; that is not built.
+- **Nothing here was measured on a quiet machine,** and nothing in software.
