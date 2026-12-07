@@ -92,7 +92,7 @@ import jax.numpy as jnp
 import numpy as np
 
 ENDS = ("N", "P")
-KINETICS = ("factored", "diagram", "net_flow", "monomial")
+KINETICS = ("factored", "diagram", "net_flow", "monomial", "serial_loaded")
 MAX_SHARE = 8  # A monomial mode's affinity share n: S over sum_{i<n} e^(i x / n).
 FORMS = ("free", "total")  # A reference's forms beside a registry form's ID.
 MAX_EDGES = 16  # A diagram's edges; its simple cycles are enumerated over every edge subset.
@@ -339,6 +339,25 @@ def _numeric(diagram, signed=None, *, zeta=True):
         )
 
 
+class SerialLoadedForm(NamedTuple):
+    """Two-step serial reversible loaded motor kinetics (FR-78; docs/COUPLED_ROTARY_LOAD_DESIGN.md).
+
+    With electrochemical drive d = -x = ln(c_P / c_N) + q psi, mechanical work per forward step w
+    (k_BT), intermediate energy E (k_BT), drive split alpha in [0, 1], and optional non-competitive
+    inhibitory binding at `inhibition_role` with dissociation constant K_I (mM):
+        D = exp(alpha (d - E)) + exp(-(1 - alpha)(d - E)) + 1 + exp(w - E),
+        j+ = k_eff * exp(alpha (d - E)) / D,   j- = j+ * exp(x + w),
+        k_eff = k * a / (1 + c_inh / K_I).
+    Detailed balance j+ / j- = exp(-(x + w)) holds identically for all (d, w, E, alpha, K_I).
+    """
+
+    intermediate_energy_kT: str
+    drive_split: object = 0.5
+    inhibition_role: tuple | None = None
+    inhibition_k_mM: str | None = None
+    standard_state_mM: float = 1.0
+
+
 class Rotation(NamedTuple):
     """A cycle form's rotation (FR-61, FR-62; docs/ROTARY_LOAD_DESIGN.md §3.2 and §14): how its
     modes turn a rotor of the cycle kind's rotor axis. Data only, as every form is.
@@ -376,6 +395,7 @@ class CycleForm(NamedTuple):
     temperature_K: tuple | None = None  # (low, high) in K, or None: no domain of its own
     monomial: MonomialForm | None = None  # The monomial kinetics' data (K6).
     rotation: Rotation | None = None  # How its modes turn a rotor (FR-62), or None.
+    serial_loaded: SerialLoadedForm | None = None  # Reversible loaded serial motor (FR-78), or None.
 
     @property
     def role_names(self):
@@ -517,6 +537,7 @@ class CycleForm(NamedTuple):
             "diagram": self.diagram is not None,
             "net_flow": bool(self.flux_terms),
             "monomial": self.monomial is not None,
+            "serial_loaded": self.serial_loaded is not None,
         }
         stray = sorted(k for k, v in given.items() if v and k != self.kinetics)
         if stray:
@@ -527,6 +548,8 @@ class CycleForm(NamedTuple):
             out += diagram_errors(self)
         elif self.kinetics == "monomial":
             out += monomial_errors(self)
+        elif self.kinetics == "serial_loaded":
+            out += serial_loaded_errors(self, by_name)
         else:
             out += self._flux_term_errors()
         if self.rotation is not None:
@@ -1217,15 +1240,52 @@ def monomial_errors(form):
     return out
 
 
+def serial_loaded_errors(form, by_name):
+    """Why a serial_loaded form breaks its contract (FR-78)."""
+    s = form.serial_loaded
+    if not isinstance(s, SerialLoadedForm):
+        return ["a serial_loaded form gives a SerialLoadedForm"]
+    out = []
+    if form.rotation is None:
+        out.append("a serial_loaded form requires a declared rotation")
+    if len(form.modes) != 1:
+        out.append("a serial_loaded form has exactly one turning mode in version 1")
+    e = by_name.get(s.intermediate_energy_kT) if _named(s.intermediate_energy_kT) else None
+    if e is None:
+        out.append("serial_loaded.intermediate_energy_kT names a declared parameter")
+    alpha = s.drive_split
+    if _named(alpha):
+        ap = by_name.get(alpha)
+        if ap is None or ap.low is None or ap.high is None or ap.low < 0 or ap.high > 1:
+            out.append("serial_loaded.drive_split names a parameter declared within [0, 1]")
+    elif not (_finite(alpha) and 0.0 <= float(alpha) <= 1.0):
+        out.append("serial_loaded.drive_split is in [0, 1], or names a parameter in [0, 1]")
+    if s.inhibition_role is None:
+        if s.inhibition_k_mM is not None:
+            out.append("serial_loaded.inhibition_k_mM requires inhibition_role")
+    else:
+        if s.inhibition_role not in form.rows:
+            out.append("serial_loaded.inhibition_role names one of the form's rows")
+        kp = by_name.get(s.inhibition_k_mM) if _named(s.inhibition_k_mM) else None
+        if not ((_finite(s.inhibition_k_mM) and float(s.inhibition_k_mM) > 0) or (kp is not None and kp.positive)):
+            out.append("serial_loaded.inhibition_k_mM is positive or names a positive parameter")
+    if not (_finite(s.standard_state_mM) and float(s.standard_state_mM) > 0):
+        out.append("serial_loaded.standard_state_mM is positive")
+    return out
+
+
 def rotation_errors(form, by_name):
-    """Why a form's rotation breaks its contract (Rotation's docstring; version 1's limits)."""
+    """Why a form's rotation breaks its contract (Rotation's docstring; FR-62, FR-78)."""
     r = form.rotation
     if not isinstance(r, Rotation):
         return ["its rotation is a Rotation"]
     out = []
     n = len(form.modes)
-    if form.kinetics != "monomial":
-        return [f"a rotation is admitted on the monomial form alone in version 1, not {form.kinetics}"]
+    if form.kinetics not in ("monomial", "serial_loaded"):
+        return [
+            "a rotation is admitted on monomial or serial_loaded forms only, "
+            f"not {form.kinetics}"
+        ]
     if not (isinstance(r.steps, tuple) and len(r.steps) == n and all(map(_int, r.steps))):
         return ["its rotation gives one integer step count per mode"]
     turning = [k for k, s in enumerate(r.steps) if s != 0]
@@ -1239,14 +1299,16 @@ def rotation_errors(form, by_name):
             out.append(f"its rotation gives one {name} entry per mode")
             continue
         for k, share in enumerate(shares):
-            if r.steps[k] == 0:
+            if r.steps[k] == 0 or form.kinetics == "serial_loaded":
                 if share is not None:
-                    out.append(f"its rotation's {name} of a mode that turns nothing is None")
+                    out.append(
+                        f"its rotation's {name} of a non-turning or serial_loaded mode is None"
+                    )
                 continue
             p = by_name.get(share) if _named(share) else None
             if p is None or p.low is None or p.high is None or p.low < 0 or p.high > 1:
                 out.append(f"its rotation's {name} names a parameter declared within [0, 1]")
-    if isinstance(form.monomial, MonomialForm) and len(form.monomial.rates) == n:
+    if form.kinetics == "monomial" and isinstance(form.monomial, MonomialForm) and len(form.monomial.rates) == n:
         for k in turning:
             rate = form.monomial.rates[k]
             if rate.share != 1 or rate.factors:
@@ -1259,7 +1321,7 @@ def rotation_errors(form, by_name):
 
 class RotationValues(NamedTuple):
     """A rotation resolved for one population: the turning mode's index, its steps per cycle, the
-    steps per turn, and its load and voltage shares."""
+    steps per turn, and its load and voltage shares (0.0 for serial_loaded)."""
 
     mode: int
     steps: int
@@ -1274,13 +1336,38 @@ def rotation_values(form, values):
     if r is None:
         return None
     (mode,) = [k for k, s in enumerate(r.steps) if s != 0]
+    ls = r.load_share[mode]
+    vs = r.voltage_share[mode]
     return RotationValues(
         mode,
         int(r.steps[mode]),
         int(values[r.steps_per_turn]),
-        float(values[r.load_share[mode]]),
-        float(values[r.voltage_share[mode]]),
+        0.0 if ls is None else float(values[ls]),
+        0.0 if vs is None else float(values[vs]),
     )
+
+
+class SerialLoadedValues(NamedTuple):
+    """A serial_loaded form resolved for one population."""
+
+    energy_kT: float
+    drive_split: float
+    inhibition_row: int  # Index into form.rows, or -1 if uninhibited.
+    inhibition_k_mM: float  # > 0 when inhibition_row >= 0, else 0.0.
+
+
+def serial_loaded_values(form, values):
+    """Resolve a serial_loaded form at one population's parameter values, or None."""
+    s = form.serial_loaded
+    if s is None:
+        return None
+    alpha = float(values[s.drive_split]) if _named(s.drive_split) else float(s.drive_split)
+    if s.inhibition_role is None:
+        inh_row, inh_k = -1, 0.0
+    else:
+        inh_row = form.rows.index(s.inhibition_role)
+        inh_k = float(values[s.inhibition_k_mM]) if _named(s.inhibition_k_mM) else float(s.inhibition_k_mM)
+    return SerialLoadedValues(float(values[s.intermediate_energy_kT]), alpha, inh_row, inh_k)
 
 
 class Monomial(NamedTuple):
