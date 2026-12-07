@@ -172,8 +172,24 @@
       "layer": "compute",
       "status": "qualified",
       "as_of": "2026-11-11",
-      "plain": "One GPU runs many independent worlds at once. All 12 BETSE parity protocols also pass on it, under registered GPU variants. Under a deterministic setting, repeated runs of the 825-node tissue are identical bit for bit; the rework's GPU checks ran in it as a declared mode (D181), and passed with none failing, the ten parity cases among them, before the rework landed on 16 November 2026.",
+      "plain": "One GPU runs many independent worlds at once. All 12 BETSE parity protocols also pass on it, under registered GPU variants. Under a deterministic setting, repeated runs of the 825-node tissue are identical bit for bit; the rework's GPU checks ran in it as a declared mode (D181), and passed with none failing, the ten parity cases among them, before the rework landed on 16 November 2026. On 7 December 2026 a protocol registered before its runs qualified two execution paths on this card (D482): rows checked on the device in a run of one world, and vector windows, for the pump tissue model's versions @1, @2 and @3 and the composite, under the dense field solver or FR-17's sparse one, and only when XLA's deterministic flag is unambiguously set, with no operator that retires cells. Every other model and field solver is refused on those two paths. An earlier attempt had closed as failed on 24 November 2026 (D336) and stays on record.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
+        },
+        {
+          "path": "docs/GPU_DEVICE_CHECKS_QUALIFICATION.md",
+          "where": "3. Exact Scope Qualified on Pass (Fail-Closed Outside Scope)"
+        },
+        {
+          "path": "docs/GPU_DEVICE_CHECKS_QUALIFICATION.md",
+          "where": "7. Measured Qualification Results (2026-12-07 UTC, `snap-bf55274d3`)"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "FR-17's GPU qualification closes as failed, with the field's longest points on CPUs"
+        },
         {
           "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
           "where": "Plan: BETSE parity on CPU and L4, then JUPITER (from 8 November)"
@@ -828,8 +844,16 @@
         "src/cells/execution/windows.py",
         "src/cells/execution/ledger_pairs.py"
       ],
-      "plain": "Runs one world step by step with every check, in bounded windows. A reference path. Since the evening of 16 November 2026 its windows can, on request, have their rows checked on the device instead of on the host, on the CPU only (see GPU-native execution). Since 29 November 2026 a module beside it gives each ledger's residual and tolerance at a run's last row, from the engine's own functions, as a registered run's export records the engine's own checks.",
+      "plain": "Runs one world step by step with every check, in bounded windows. A reference path. Since the evening of 16 November 2026 its windows can, on request, have their rows checked on the device instead of on the host: on the CPU, and since 7 December 2026 on the L4 too, there only in the scope a registered protocol qualified (D482; see GPU-native execution). Since 29 November 2026 a module beside it gives each ledger's residual and tolerance at a run's last row, from the engine's own functions, as a registered run's export records the engine's own checks.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
+        },
+        {
+          "path": "docs/GPU_DEVICE_CHECKS_QUALIFICATION.md",
+          "where": "3. Exact Scope Qualified on Pass (Fail-Closed Outside Scope)"
+        },
         {
           "path": "docs/ARCHITECTURE_REVIEW_NOTES.md",
           "where": "5. Four overlapping execution paths"
@@ -878,8 +902,28 @@
       "match": [
         "src/cells/execution/vector_windows.py"
       ],
-      "plain": "Advances many worlds as one vectorised batch with the checks on the device. The candidate for the one production path. Since the evening of 16 November 2026 it names the world in every refusal it raises, refuses with a typed error when memory runs short, and on request sets a refused world aside and carries on with the others: seams the packed planner asked for. Since 18 November 2026 its failure mask refuses, when a world is admitted, more model checks than the mask can hold, more than 31: the second of D214's two boundary fixes.",
+      "plain": "Advances many worlds as one vectorised batch with the checks on the device. The candidate for the one production path. Since the evening of 16 November 2026 it names the world in every refusal it raises, refuses with a typed error when memory runs short, and on request sets a refused world aside and carries on with the others: seams the packed planner asked for. Since 18 November 2026 its failure mask refuses, when a world is admitted, more model checks than the mask can hold, more than 31: the second of D214's two boundary fixes. On a GPU it refused the composite after the qualification that failed on 24 November 2026 (D336). Since 7 December 2026 (D482) it admits on a GPU only what a registered protocol qualified on the L4: the pump tissue model's versions @1, @2 and @3 and the composite, under the dense field solver or FR-17's sparse one, and only when XLA's deterministic flag is unambiguously set, with no operator that retires cells. It refuses every other model, field solver or setting on a GPU before any device is touched.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
+        },
+        {
+          "path": "docs/GPU_DEVICE_CHECKS_QUALIFICATION.md",
+          "where": "3. Exact Scope Qualified on Pass (Fail-Closed Outside Scope)"
+        },
+        {
+          "path": "docs/WINDOW_DEVICE_CHECKS_DESIGN.md",
+          "where": "10.4 The vector path"
+        },
+        {
+          "path": "docs/WINDOW_DEVICE_CHECKS_DESIGN.md",
+          "where": "10.5 Re-qualification after D478 compensated global material summation (7 December 2026)"
+        },
+        {
+          "path": "src/cells/execution/vector_windows.py",
+          "where": "Refuse a GPU backend for vector windows outside qualified deterministic settings."
+        },
         {
           "path": "docs/ARCHITECTURE_REVIEW_NOTES.md",
           "where": "5. Four overlapping execution paths"
@@ -1208,9 +1252,33 @@
       "label": "GPU-native execution",
       "layer": "execution",
       "status": "landed",
-      "as_of": "2026-11-16",
-      "plain": "What the rebuilt core already shows of the engine's GPU requirements. Since the rework landed on 16 November 2026, two hold, each shown by a test on main: a law that a world does not declare is absent from its compiled program, and a change of parameters alone reuses the compiled program and gives, bit for bit, what a fresh compile gives. Since the evening of the same day, a run of one world in windows can also check its saved rows on the device, on request: a second compiled program tests each window's rows, and any failure, or any account above half its bound, hands the window back to the usual checks on the host. This is opt-in and qualified on the CPU only. It is refused on a GPU until a GPU measurement exists, and for a world with an operator that retires cells, as division does, until a planted test exists. Every run made both ways gave the same results bit for bit, and no window was handed back. Against the host's checks on the same processors, the measured runs were 1.05 to 4.8 times as fast, and two long runs, whose host side is estimated, about 9 and 14 times. What is still to come on the GPU is a part of its own.",
+      "as_of": "2026-12-07",
+      "plain": "What the rebuilt core already shows of the engine's GPU requirements. Since the rework landed on 16 November 2026, two hold, each shown by a test on main: a law that a world does not declare is absent from its compiled program, and a change of parameters alone reuses the compiled program and gives, bit for bit, what a fresh compile gives. Since the evening of the same day, a run of one world in windows can also check its saved rows on the device, on request: a second compiled program tests each window's rows, and any failure, or any account above half its bound, hands the window back to the usual checks on the host. This is opt-in, and it needs a compiled run. On the CPU it is qualified for every model that has device checks. On a GPU it was refused until a measurement there existed; a first qualification on the L4 closed as failed on 24 November 2026 (D336) and stays on record. On 7 December 2026 a fresh protocol, registered before its runs, passed all six of its gating criteria on the L4 (D482), and since then it is admitted on a GPU in that protocol's scope alone: the pump tissue model's versions @1, @2 and @3 and the composite, under the dense field solver or FR-17's sparse one, and only when XLA's deterministic flag is unambiguously set. Any other model or field solver, and a flag that is missing or contradicted, are refused there. A world with an operator that retires cells, as division does, stays refused on either device until a planted test exists. In the CPU's evidence of 16 November 2026, every run made both ways gave the same results bit for bit, and no window was handed back. Against the host's checks on the same processors, the measured runs were 1.05 to 4.8 times as fast, and two long runs, whose host side is estimated, about 9 and 14 times. In the registered runs on the L4, the two ways gave identical arrays on all five of the protocol's worlds, no window was handed back, a run of 20,000 steps met no refusal, and repeats in fresh processes were identical byte for byte, while a run without the flag did not repeat. What is still to come on the GPU is a part of its own.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
+        },
+        {
+          "path": "docs/GPU_DEVICE_CHECKS_QUALIFICATION.md",
+          "where": "3. Exact Scope Qualified on Pass (Fail-Closed Outside Scope)"
+        },
+        {
+          "path": "docs/GPU_DEVICE_CHECKS_QUALIFICATION.md",
+          "where": "7. Measured Qualification Results (2026-12-07 UTC, `snap-bf55274d3`)"
+        },
+        {
+          "path": "docs/WINDOW_DEVICE_CHECKS_DESIGN.md",
+          "where": "10.5 Re-qualification after D478 compensated global material summation (7 December 2026)"
+        },
+        {
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "FR-17's GPU qualification closes as failed, with the field's longest points on CPUs"
+        },
+        {
+          "path": "src/cells/execution/row_checks.py",
+          "where": "Any other GPU model/solver, missing/conflicting flag, or live retiring operator fails closed."
+        },
         {
           "path": "docs/ARCHITECTURE.md",
           "where": "GPU-native execution"
@@ -1260,8 +1328,16 @@
       "layer": "execution",
       "status": "designed",
       "as_of": "2026-11-16",
-      "plain": "What the rebuilt core must still show on a GPU. In production, stepping, step checks and refusals stay on the device, with no Python per cell and no CPU solver in the loop. What a world's program is built from, the values it runs on and the host's own work are declared apart. Compile time, memory and end-to-end time are measured on representative worlds; the plan before the reset of 30 November 2026 also listed these measurements as owed from the rework's acceptance plan, which the present plan does not hold. Steps and their checks already run inside one compiled program in the vector-window path, and the audit lists the exceptions. Checking a window's rows on the device in a run of one world landed on the CPU only: on a GPU it stays refused until a measurement there shows how far the device's checks and the host's can differ. Targets; not on main.",
+      "plain": "What the rebuilt core must still show on a GPU. In production, stepping, step checks and refusals stay on the device, with no Python per cell and no CPU solver in the loop. What a world's program is built from, the values it runs on and the host's own work are declared apart. Compile time, memory and end-to-end time are measured on representative worlds; the plan before the reset of 30 November 2026 also listed these measurements as owed from the rework's acceptance plan, which the present plan does not hold. Steps and their checks already run inside one compiled program in the vector-window path, and the audit lists the exceptions. Checking a window's rows on the device in a run of one world landed on the CPU first; since 7 December 2026 it is also admitted on the L4, in the scope a registered protocol qualified there (D482; see GPU-native execution), and it stays refused on a GPU outside that scope. Targets; not on main.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
+        },
+        {
+          "path": "docs/WINDOW_DEVICE_CHECKS_DESIGN.md",
+          "where": "10.5 Re-qualification after D478 compensated global material summation (7 December 2026)"
+        },
         {
           "path": "docs/ARCHITECTURE.md",
           "where": "GPU-native execution"
@@ -1569,8 +1645,8 @@
           "where": "A second consumer: mitochondria (D210)"
         },
         {
-          "path": "docs/FEATURE_REQUESTS.md",
-          "where": "D219: scheduled with numerics."
+          "path": "docs/history/DECISIONS_D001_D400.md",
+          "where": "FR-17 with numerics, its owner named when a seat frees."
         }
       ]
     },
@@ -1616,8 +1692,16 @@
       "layer": "numerics",
       "status": "designed",
       "as_of": "2026-11-14",
-      "plain": "An interface that keeps the field law and its checks while allowing sparse or matrix-free solvers. Its design note proposes, behind one interface, sparse direct solves with a fill-reducing ordering, matrix-free preconditioned conjugate gradients and the reuse of a factorisation; its status line still reads proposed, with no code, and the field-solver code waits for the GH200 numbers. One part of it has landed since: FR-17's stage 1, cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1, on 24 November 2026 (D317), builds the note's sparse direct solve on its interface (the note's section 8). FR-17's qualification on a GPU closed as failed (D336). Designed: the matrix-free solve and the reuse of a factorisation have no code.",
+      "plain": "An interface that keeps the field law and its checks while allowing sparse or matrix-free solvers. Its design note proposes, behind one interface, sparse direct solves with a fill-reducing ordering, matrix-free preconditioned conjugate gradients and the reuse of a factorisation; its status line still reads proposed, with no code, and the field-solver code waits for the GH200 numbers. One part of it has landed since: FR-17's stage 1, cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1, on 24 November 2026 (D317), builds the note's sparse direct solve on its interface (the note's section 8). FR-17's qualification on a GPU closed as failed on 24 November 2026 (D336) and stays on record; on 7 December 2026 a fresh registered protocol passed on the L4 (D482), and this sparse solve is one of the two field solvers under which rows checked on the device and vector windows are admitted there. Designed: the matrix-free solve and the reuse of a factorisation have no code.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
+        },
+        {
+          "path": "docs/WINDOW_DEVICE_CHECKS_DESIGN.md",
+          "where": "10.5 Re-qualification after D478 compensated global material summation (7 December 2026)"
+        },
         {
           "path": "docs/FIELD_SOLVER_INTERFACE_DESIGN.md",
           "where": "Field-solver code waits for the GH200 numbers"
@@ -2758,7 +2842,7 @@
       "label": "Transporters and proton buffer",
       "layer": "laws",
       "status": "landed",
-      "as_of": "2026-12-06",
+      "as_of": "2026-12-07",
       "match": [
         "src/cells/kinds/transporter.py",
         "src/cells/kinds/proton_buffer.py",
@@ -2771,11 +2855,29 @@
         "src/cells/laws/cycles/na_anion_symport_factored.py",
         "src/cells/laws/cycles/na2_anion_symport_diagram.py",
         "src/cells/laws/cycles/ion_rotary_step.py",
+        "src/cells/laws/cycles/ion_rotary_serial.py",
         "src/cells/laws/mechanics/overdamped_rotor.py",
         "src/cells/registry/buffered_proton_composition.py"
       ],
-      "plain": "Two kinds of piece of the tissue model, on main since the rework landed on 16 November 2026. A transporter is a population on a membrane patch that spends one ATP per cycle to move a species from one side to the other: an uncharged one, or protons, as the pump that acidifies a compartment does (feature request FR-4). In this round its fuel is held constant, as rows of the shared inventory that are read and never used up; finite fuel is refused until a later step. The rapid proton buffer sets, at every stage of a step, how many of a node's protons are free and how many are bound to the buffers declared there, so that laws can read the pH while the node's charge stays as stored. Implemented and guarded. Both ran in FR-4's judged acceptance on 17 November 2026, which passed all 21 judged criteria; its scope line names the compartment operator as built at 32a1d439. On 19 November 2026 the core pass gave both a general form, for development, not judged. The transporter became seam A's general cycle kind, which runs any declared cycle law, each law's modes and kinetics given as data by a cycle form, in a module of forms that binds no law of its own; it landed with its comparison against the code-blind references for seam A. The buffer's closure became rapid_binding@1, seam C's rapid-equilibrium binding of several ligands on binders of several forms, run in whole worlds and with its free energy booked. Neither general form ran in a judged acceptance. Tests on main hold the cycle forms, the cycle kind against seam A's references, and the binding closure against seam C's references at every registered state. On 19 and 20 November 2026 the cycle kind gained two cycle laws, an electrogenic sodium-coupled anion symporter in two forms, a general feature a real use case found missing (D228, item 1), cited, and neither judged: a factored form with no fuel, its sodium count a declared parameter from 1 to 4, refused at a compartment's node; and its version 2, a kinetic diagram of eight states with two sodium ions per cycle, its rate constants a definition's values. The kind also gained schedules of a population's availability (D228, item 5) with its population bound in log space, a trapezoid booking of its heat, readouts of the proton-motive force, moved fuel at a binding closure's nodes, and its standard free energies declared as entries the species registry checks; and on 20 November 2026 a fourth kinetic form, monomial, landed as groundwork for the mitochondria work, with no law of that form yet. The general binding closure's booked energy term is now formed from increments through the closure's dual, which removed a rounding floor that had failed the step-doubled energy check's order condition in buffered worlds. Tests on main hold both symporter laws. On 29 November 2026 the cycle kind gained a rotor beside its population (FR-61, FR-62). Under its law cells.cycle.ion_rotary_step@1, each time one ion crosses the membrane down its gradient the rotor turns by one fixed step, and the work the rotor's load takes, its drag and any torque applied from outside, slows the crossing. A module of its own holds the overdamped rotor's physics and every unit conversion of the rotor. The first two registrations of its comparison failed and stay on record; the third, rotary-load-v3, passed its registered judgement and the independent checker's sign-off on 2 December 2026, for a generic rotor on CPU (D463). On 5 December 2026 FR-71 landed (D472): on CPU and at fixed volume, a composite world may combine any of these: one or more ion-coupled rotors, a monoprotic rapid proton buffer, a passive proton leak, and one or more passive, closed, charge-balanced reactions of the shared inventory; rotors may then move buffered protons. A module of its own in the registry holds the rules that admit such a world, checked when the world is defined; it refuses what they do not cover, such as driven reactions, templates, changing volume and any backend but the CPU. The rotary step now declares that it reads the binding closure. Independent checks passed, and an independent review approved it at its second round. On 6 December 2026 FR-72 landed (D475): on CPU, the trapezoid booking of heat, cells.heat.trapezoid_nonnegative@1, which the rotor's first version refused, is admitted on the transporter kind beside public rotors under the two ARS(2,2,2) solvers, cells.solver.imex_ars222_face_electromigration@1 and cells.solver.imex_ars222_implicit_conductances@1. The kind contract gained a declaration for it, trapezoid_companion_fields: fields booked by trapezoid with a kind's heat, so that the kind's own ledgers stay closed. Through it the rotor's drag heat and both its works are booked jointly by trapezoid. IMEX Euler, RK4, net_flow, the projective mode and the batch and vector paths still refuse it. An independent review approved it.",
+      "plain": "Two kinds of piece of the tissue model, on main since the rework landed on 16 November 2026. A transporter is a population on a membrane patch that spends one ATP per cycle to move a species from one side to the other: an uncharged one, or protons, as the pump that acidifies a compartment does (feature request FR-4). In this round its fuel is held constant, as rows of the shared inventory that are read and never used up; finite fuel is refused until a later step. The rapid proton buffer sets, at every stage of a step, how many of a node's protons are free and how many are bound to the buffers declared there, so that laws can read the pH while the node's charge stays as stored. Implemented and guarded. Both ran in FR-4's judged acceptance on 17 November 2026, which passed all 21 judged criteria; its scope line names the compartment operator as built at 32a1d439. On 19 November 2026 the core pass gave both a general form, for development, not judged. The transporter became seam A's general cycle kind, which runs any declared cycle law, each law's modes and kinetics given as data by a cycle form, in a module of forms that binds no law of its own; it landed with its comparison against the code-blind references for seam A. The buffer's closure became rapid_binding@1, seam C's rapid-equilibrium binding of several ligands on binders of several forms, run in whole worlds and with its free energy booked. Neither general form ran in a judged acceptance. Tests on main hold the cycle forms, the cycle kind against seam A's references, and the binding closure against seam C's references at every registered state. On 19 and 20 November 2026 the cycle kind gained two cycle laws, an electrogenic sodium-coupled anion symporter in two forms, a general feature a real use case found missing (D228, item 1), cited, and neither judged: a factored form with no fuel, its sodium count a declared parameter from 1 to 4, refused at a compartment's node; and its version 2, a kinetic diagram of eight states with two sodium ions per cycle, its rate constants a definition's values. The kind also gained schedules of a population's availability (D228, item 5) with its population bound in log space, a trapezoid booking of its heat, readouts of the proton-motive force, moved fuel at a binding closure's nodes, and its standard free energies declared as entries the species registry checks; and on 20 November 2026 a fourth kinetic form, monomial, landed as groundwork for the mitochondria work, with no law of that form yet. The general binding closure's booked energy term is now formed from increments through the closure's dual, which removed a rounding floor that had failed the step-doubled energy check's order condition in buffered worlds. Tests on main hold both symporter laws. On 29 November 2026 the cycle kind gained a rotor beside its population (FR-61, FR-62). Under its law cells.cycle.ion_rotary_step@1, each time one ion crosses the membrane down its gradient the rotor turns by one fixed step, and the work the rotor's load takes, its drag and any torque applied from outside, slows the crossing. A module of its own holds the overdamped rotor's physics and every unit conversion of the rotor. The first two registrations of its comparison failed and stay on record; the third, rotary-load-v3, passed its registered judgement and the independent checker's sign-off on 2 December 2026, for a generic rotor on CPU (D463). On 5 December 2026 FR-71 landed (D472): on CPU and at fixed volume, a composite world may combine any of these: one or more ion-coupled rotors, a monoprotic rapid proton buffer, a passive proton leak, and one or more passive, closed, charge-balanced reactions of the shared inventory; rotors may then move buffered protons. A module of its own in the registry holds the rules that admit such a world, checked when the world is defined; it refuses what they do not cover, such as driven reactions, templates, changing volume and any backend but the CPU. The rotary step now declares that it reads the binding closure. Independent checks passed, and an independent review approved it at its second round. On 6 December 2026 FR-72 landed (D475): on CPU, the trapezoid booking of heat, cells.heat.trapezoid_nonnegative@1, which the rotor's first version refused, is admitted on the transporter kind beside public rotors under the two ARS(2,2,2) solvers, cells.solver.imex_ars222_face_electromigration@1 and cells.solver.imex_ars222_implicit_conductances@1. The kind contract gained a declaration for it, trapezoid_companion_fields: fields booked by trapezoid with a kind's heat, so that the kind's own ledgers stay closed. Through it the rotor's drag heat and both its works are booked jointly by trapezoid. IMEX Euler, RK4, net_flow, the projective mode and the batch and vector paths still refuse it. An independent review approved it. On 7 December 2026 FR-78 landed (D481), on CPU, in two parts. First, rotors can share a load: a world may declare a group of 2 to 16 rotors of equal count with a symmetric, positive-definite matrix of viscous resistance between them, so that the drag on each depends on how all of them turn and forcing one shaft changes the speed of its neighbours. Until then each rotor had only a scalar drag of its own, and forcing one left the others' speed unchanged. The balance of torques is solved for the whole group at once, and a group's drag heat equals, to rounding, the work its populations and its outside torques do on it; a world that declares no such group keeps its compiled program unchanged. Second, the cycle forms gained a fifth kinetic form, serial_loaded, and the kind a second rotary law on it, cells.cycle.ion_rotary_serial@1: a reversible motor of two steps in series, an ion's transit and a step that bears the load, through an intermediate state. Per forward cycle one ion moves from the P end of its host to the N end and the rotor advances by one step. Its forward and backward rates keep local detailed balance exactly, and the shares of the load and of the drive in them vary with both, where the first rotary law takes each share as a constant that a population declares; the ion's concentration at the N end inhibits it, without competing, by a declared constant. Each population declares every parameter, the steps per turn, the intermediate state's energy and the inhibition constant among them, and the law claims no organism's values. It reads the binding closure, as the first does, so it too may move buffered protons. An independent review of four rounds approved FR-78, and a test on main holds the coupled solve and the new law to reference values and closed ledgers.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D481: FR-78 joint SPD viscous rotor loads and `cells.cycle.ion_rotary_serial@1` landed (`1fdcbf083`)"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-78 — Joint viscous shaft load and reversible loaded motor kinetic interface"
+        },
+        {
+          "path": "docs/COUPLED_ROTARY_LOAD_DESIGN.md"
+        },
+        {
+          "path": "src/cells/laws/cycles/ion_rotary_serial.py"
+        },
+        {
+          "path": "tests/unit/test_rotary_load_free_rotors.py"
+        },
         {
           "path": "docs/DECISIONS.md",
           "where": "D475: FR-72 non-negative trapezoid heat booking beside public rotors landed (`36dd9de28`)"
@@ -2959,8 +3061,16 @@
       "layer": "laws",
       "status": "landed",
       "as_of": "2026-12-07",
-      "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries. On 7 December 2026 (D478) the global material ledger, total, came to add up its node increments and its source and sink terms by a fixed binary tree of exact two-sums, carried as a compensated pair, in a module of its own; the host and the device run the same tree and agree bit for bit. The module sums over entities, never over species, so the declared order of sums over species stays as it was, and the test that refuses a sum bypassing it now tracks the new module's sums too. The transporter kind hands the material it produces to that ledger as such a pair: the sum under its ledger role produced, as before, and its compensation under a new one, produced_compensation. It landed in place (D148): in all 113 saved worlds every physical quantity, observation and other ledger stayed the same bit for bit, and only a diagnostic, the largest error of the global balance, moved. The refusals of the GPU paths were left as they were. An independent review approved it at its second round.",
+      "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries. On 7 December 2026 (D478) the global material ledger, total, came to add up its node increments and its source and sink terms by a fixed binary tree of exact two-sums, carried as a compensated pair, in a module of its own; the host and the device run the same tree and agree bit for bit. The module sums over entities, never over species, so the declared order of sums over species stays as it was, and the test that refuses a sum bypassing it now tracks the new module's sums too. The transporter kind hands the material it produces to that ledger as such a pair: the sum under its ledger role produced, as before, and its compensation under a new one, produced_compensation. It landed in place (D148): in all 113 saved worlds every physical quantity, observation and other ledger stayed the same bit for bit, and only a diagnostic, the largest error of the global balance, moved. That landing left the refusals of the GPU paths as they were. The registered qualification on the L4 that followed it passed the same day (D482): in its runs the host's and the device's readings of this ledger, in units of its bound, differed by at most 6.94e-18, against 0.514 in the attempt that had failed on 24 November 2026 (D336), and rows checked on the device and vector windows are now admitted on a GPU in its scope (see GPU-native execution). An independent review approved it at its second round.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
+        },
+        {
+          "path": "docs/WINDOW_DEVICE_CHECKS_DESIGN.md",
+          "where": "10.5 Re-qualification after D478 compensated global material summation (7 December 2026)"
+        },
         {
           "path": "docs/DECISIONS.md",
           "where": "D478: Binary `TwoSum` tree compensated global material (`total`) ledger landed in place (`fc2b5d7b9`)"
@@ -3435,8 +3545,16 @@
         "src/cells/models/pump_composite.py",
         "src/cells/models/pump_composite_adapter.py"
       ],
-      "plain": "The newer design: the pump tissue's own step plus declared operators, so new combinations are definitions and not new model modules. Numerically qualified on CPU through its frozen-model guards and judged in E07-v1. On the L4 GPU it agrees within the registered tolerance (W1, W2, and Q1 to Q6 of G2-Q1 pass); the one criterion that asks for bitwise equality failed on the judged run, from the GPU's own nondeterminism. Judged alone under a deterministic GPU setting on 16 November 2026, it passed, in that setting only. Since the rework landed on 16 November 2026, its inner model is the modular one, and it merges several operators' changes to one field place by place (door S). Before the landing, in the deterministic setting, the rework's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1. On 17 November 2026 the gap-junction work found that its energy check refuses some worlds of uncharged species crossing junctions at moderate step sizes, well inside the stability bound; this is reported to the core, which reviews the check's tolerance or its advice on step size, and the check is not loosened for one experiment (FR-18). On 19 November 2026 it gained the channel targets that close FR-8's settling gap, and one lifecycle for its kinds' state at division and retirement (B1's last slice); nothing was judged again. The same day FR-18's criterion X2 was adopted as an opt-in energy check that registered and judged runs must select, each registration declaring its own cap, row by row, with no default (D224), and it landed on main (a part of its own). On 19 and 20 November 2026 it gained two operators, FR-7's unit producer and the coupling operator's version 2, and the fourth external review's fix that splits its device checks' ledger magnitudes at the operators' count; nothing was judged again.",
+      "plain": "The newer design: the pump tissue's own step plus declared operators, so new combinations are definitions and not new model modules. Numerically qualified on CPU through its frozen-model guards and judged in E07-v1. On the L4 GPU it agrees within the registered tolerance (W1, W2, and Q1 to Q6 of G2-Q1 pass); the one criterion that asks for bitwise equality failed on the judged run, from the GPU's own nondeterminism. Judged alone under a deterministic GPU setting on 16 November 2026, it passed, in that setting only. Since the rework landed on 16 November 2026, its inner model is the modular one, and it merges several operators' changes to one field place by place (door S). Before the landing, in the deterministic setting, the rework's block of GPU runs passed W1, W2 and all seven criteria of G2-Q1. On 17 November 2026 the gap-junction work found that its energy check refuses some worlds of uncharged species crossing junctions at moderate step sizes, well inside the stability bound; this is reported to the core, which reviews the check's tolerance or its advice on step size, and the check is not loosened for one experiment (FR-18). On 19 November 2026 it gained the channel targets that close FR-8's settling gap, and one lifecycle for its kinds' state at division and retirement (B1's last slice); nothing was judged again. The same day FR-18's criterion X2 was adopted as an opt-in energy check that registered and judged runs must select, each registration declaring its own cap, row by row, with no default (D224), and it landed on main (a part of its own). On 19 and 20 November 2026 it gained two operators, FR-7's unit producer and the coupling operator's version 2, and the fourth external review's fix that splits its device checks' ledger magnitudes at the operators' count; nothing was judged again. On 7 December 2026 a registered protocol qualified two of its execution paths on the L4 (D482): rows checked on the device in a run of one world, and vector windows, which had refused it on a GPU since D336; both under the dense field solver or FR-17's sparse one, only when XLA's deterministic flag is unambiguously set, and with no operator that retires cells.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
+        },
+        {
+          "path": "docs/GPU_DEVICE_CHECKS_QUALIFICATION.md",
+          "where": "3. Exact Scope Qualified on Pass (Fail-Closed Outside Scope)"
+        },
         {
           "path": "docs/PUMP_COMPOSITE.md"
         },
@@ -6876,8 +6994,20 @@
         "label": "Scheduled bath",
         "status": "qualified",
         "as_of": "2026-11-17",
-        "plain": "A held bath whose composition changes on a schedule in the composite model, for a wash-in, a wash-out or a dose. Each dose, its work and its compensating charge are booked in the operator's own records. Its first two milestones landed on 14 and 15 November 2026, for feature request FR-10. A dose step is admitted only where a measured passing point covers it; every other step is refused. Its protocol, fr10-dose-schedule-v1, was judged on 17 November 2026 and passed all 31 judged criteria, against independent references for the bath's faces, its ions and its records. Numerically qualified, on CPU only, within its scope line: the operator as built at 407ba164, neutral formula units only, held baths only and steps only inside the measured region, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. Its step rule bounds the face's rate but not the membrane's.",
+        "plain": "A held bath whose composition changes on a schedule in the composite model, for a wash-in, a wash-out or a dose. Each dose, its work and its compensating charge are booked in the operator's own records. Its first two milestones landed on 14 and 15 November 2026, for feature request FR-10. A dose step is admitted only where a measured passing point covers it; every other step is refused. Its protocol, fr10-dose-schedule-v1, was judged on 17 November 2026 and passed all 31 judged criteria, against independent references for the bath's faces, its ions and its records. Numerically qualified, on CPU only, within its scope line: the operator as built at 407ba164, neutral formula units only, held baths only and steps only inside the measured region, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. Its step rule bounds the face's rate; the membrane's rate it bounds only for the face-free steps that follow. On 7 December 2026 FR-77 widened the measured region (D479), for a neutral species that no face beside the bath conducts: three further measured points admit a step up by a ratio of at most 400 to at most 0.02 mM, a step up by at most 100 to at most 5 mM, and a step down by at most 100,000 from at most 5 mM, where each cell's membrane beside the bath passes the species at no more than 1 per second in all, its patches summed, under the same two solvers and steps. Beside a face, for ions and at faster membranes, the earlier refusals stand. D479's word for the wider range is qualified; its evidence is its measurements and an independent review, approved at its second round.",
         "sources": [
+          {
+            "path": "docs/DECISIONS.md",
+            "where": "D479: FR-76 bulk kind-schedule expansion (`ba22c0bd0`) and FR-77 face-free neutral bath concentration-range qualification (`d1f2b11a1`) landed"
+          },
+          {
+            "path": "docs/BATH_SCHEDULE_DESIGN.md",
+            "where": "8.4 Face-free neutral concentration-range extension (FR-77, 7 December 2026)"
+          },
+          {
+            "path": "docs/FEATURE_REQUESTS.md",
+            "where": "FR-77 — Wider neutral concentration-range qualification for scheduled bath composition"
+          },
           {
             "path": "docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md",
             "where": "Combined landing (14 November 2026)"
@@ -8932,7 +9062,7 @@
       "from": "exec.gpu_production",
       "to": "exec.gpu_native",
       "kind": "extends",
-      "label": "checking rows on the device stays refused on a GPU until it is measured there"
+      "label": "checking rows on the device is admitted on a GPU only in the scope qualified on the L4 (D482)"
     },
     {
       "from": "val.gate_controls",

@@ -2,12 +2,12 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main 85070732",
+  "read": "Read from the engine's declarations at main c7765550",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
-   "short": "85070732",
+   "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
+   "short": "c7765550",
    "dirty": false,
    "origin": "git checkout"
   },
@@ -863,6 +863,7 @@
      "cells.cycle.electrogenic_nucleotide_exchange@1",
      "cells.cycle.electroneutral_symport_reversible_tanh@1",
      "cells.cycle.held_reductant_supply@1",
+     "cells.cycle.ion_rotary_serial@1",
      "cells.cycle.ion_rotary_step@1",
      "cells.cycle.na2_anion_symport_diagram@1",
      "cells.cycle.na_anion_symport_factored@1",
@@ -876,7 +877,7 @@
      "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
     ],
     "ledgers": null,
-    "line": 4266,
+    "line": 4922,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -3414,6 +3415,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -3651,6 +3653,7 @@
         }
        ]
       ],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "electroneutral": false,
@@ -3876,6 +3879,7 @@
         }
        ]
       ],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -4243,6 +4247,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -4547,6 +4552,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -4807,6 +4813,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -5086,6 +5093,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -5166,6 +5174,191 @@
     "status": null,
     "status_source": null,
     "test": null,
+    "units": {},
+    "version": 1,
+    "writes": null
+   }
+  },
+  {
+   "id": "cells.cycle.ion_rotary_serial@1",
+   "family": "cycle",
+   "where": "declared",
+   "box": {
+    "id": "laws.transporters",
+    "label": "Transporters and proton buffer"
+   },
+   "declared": {
+    "changes": [
+     {
+      "mode": "step",
+      "per_cycle": -1,
+      "role": "ion@P"
+     },
+     {
+      "mode": "step",
+      "per_cycle": 1,
+      "role": "ion@N"
+     }
+    ],
+    "controls": null,
+    "declared_host": "cells.kind.transporter@1",
+    "declared_id": "cells.cycle.ion_rotary_serial@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.resolved_pump_tissue@3",
+    "fields": {
+     "charge_bound": null,
+     "cycle": {
+      "diagram": null,
+      "flux_terms": [],
+      "fuel_roles": [],
+      "kinetics": "serial_loaded",
+      "modes": [
+       [
+        "step",
+        [
+         -1,
+         1
+        ]
+       ]
+      ],
+      "monomial": null,
+      "parameters": [
+       {
+        "high": null,
+        "integer": true,
+        "low": 1,
+        "name": "steps_per_turn",
+        "positive": true,
+        "unit": "1"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "intermediate_energy_kT",
+        "positive": false,
+        "unit": "1"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "inhibition_k_mM",
+        "positive": true,
+        "unit": "mM"
+       }
+      ],
+      "ph_bands": [],
+      "roles": [
+       [
+        "ion",
+        null
+       ]
+      ],
+      "rotation": {
+       "load_share": [
+        null
+       ],
+       "steps": [
+        1
+       ],
+       "steps_per_turn": "steps_per_turn",
+       "voltage_share": [
+        null
+       ]
+      },
+      "rows": [
+       [
+        "ion",
+        "P"
+       ],
+       [
+        "ion",
+        "N"
+       ]
+      ],
+      "saturation": [],
+      "serial_loaded": {
+       "drive_split": 0.5,
+       "inhibition_k_mM": "inhibition_k_mM",
+       "inhibition_role": [
+        "ion",
+        "N"
+       ],
+       "intermediate_energy_kT": "intermediate_energy_kT",
+       "standard_state_mM": 1.0
+      },
+      "temperature_K": null
+     },
+     "domain_valid": null,
+     "electroneutral": false,
+     "forms": "base",
+     "fuel_kinds": [],
+     "kinetics": null,
+     "material_bound": null,
+     "material_term": "material_term",
+     "moves": [],
+     "stage_term": "stage_term"
+    },
+    "host": "cells.kind.transporter@1",
+    "id": "cells.cycle.ion_rotary_serial@1",
+    "interface": "cells.cycle_law@1",
+    "kernels": {},
+    "laws": null,
+    "ledgers": null,
+    "line": 67,
+    "models": [
+     "cells.model.resolved_pump_composite@1",
+     "cells.model.resolved_pump_tissue@3"
+    ],
+    "module": "cells.laws.cycles.ion_rotary_serial",
+    "module_path": "src/cells/laws/cycles/ion_rotary_serial.py",
+    "name": "ion_rotary_serial",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "law",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "the rates are a population's mean one-way fluxes, not single-motor stochastic jumps",
+       "tight coupling of one ion per mechanical step; slip is another law's mode",
+       "mechanical work per forward step is supplied by the rotor axis (scalar or coupled SPD viscous resistance matrix and scheduled external torque)"
+      ],
+      "licence": "no number is taken: every parameter (steps_per_turn, intermediate_energy_kT, inhibition_k_mM, capacity) is declared by the population",
+      "place": "§9.4.2 (eqs. 234, 235) and §9.4.5 (eq. 244), read in arXiv 1205.4176v1",
+      "source": "local detailed balance for a two-step serial reversible molecular motor under mechanical load, combining an ion-transit transition with a load-bearing mechanical step through an intermediate state of free energy E and non-competitive N-side inhibitory binding",
+      "works": [
+       {
+        "authors": [
+         "Seifert U"
+        ],
+        "doi": "10.1088/0034-4885/75/12/126001",
+        "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+        "url": null,
+        "year": 2012
+       }
+      ]
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": [
+     {
+      "mode": "current",
+      "name": "cells.binding.rapid_binding@1",
+      "scoped": false,
+      "stage": "inner"
+     }
+    ],
+    "requires": null,
+    "signs": {
+     "moves": "inward-positive, per forward cycle"
+    },
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_cycle_kind.py::test_coupled_rotors_and_serial_loaded_motor_match_reference_and_close_ledgers",
     "units": {},
     "version": 1,
     "writes": null
@@ -5293,6 +5486,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -5860,6 +6054,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -6080,6 +6275,7 @@
         }
        ]
       ],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -6337,6 +6533,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -6581,6 +6778,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -6849,6 +7047,7 @@
         }
        ]
       ],
+      "serial_loaded": null,
       "temperature_K": [
        200.0,
        400.0
@@ -7165,6 +7364,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -7365,6 +7565,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -7624,6 +7825,7 @@
         }
        ]
       ],
+      "serial_loaded": null,
       "temperature_K": [
        200.0,
        400.0
@@ -7885,6 +8087,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -8197,6 +8400,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -8559,6 +8763,7 @@
        ]
       ],
       "saturation": [],
+      "serial_loaded": null,
       "temperature_K": null
      },
      "domain_valid": null,
@@ -13589,7 +13794,7 @@
      "bath_dose_free_energy",
      "bath_neutrality"
     ],
-    "line": 553,
+    "line": 618,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -17516,7 +17721,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
+  "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -18134,10 +18339,10 @@
   }
  },
  "counts": {
-  "pieces": 111,
+  "pieces": 112,
   "by_piece": {
    "kind": 6,
-   "law": 69,
+   "law": 70,
    "operator": 36
   },
   "by_interface": {
@@ -18150,7 +18355,7 @@
    "cells.binding_law@1": 1,
    "cells.channel_block_law@1": 1,
    "cells.channel_law@1": 12,
-   "cells.cycle_law@1": 21,
+   "cells.cycle_law@1": 22,
    "cells.exchange_law@1": 1,
    "cells.free_energy_term@1": 3,
    "cells.junction_law@1": 2,
@@ -18167,7 +18372,7 @@
   },
   "by_family": {
    "channel": 12,
-   "cycle": 21,
+   "cycle": 22,
    "route": 8,
    "junction": 2,
    "binding": 1,
