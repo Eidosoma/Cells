@@ -22,7 +22,7 @@ Direct Lean claims cover [62 of 69 laws](COVERAGE.md#registered-laws) and [36 of
 
 <!-- /generated -->
 
-Each category opens its detailed claim table on GitHub. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column counts claims with a recorded measurement or literature finding, including partial evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
 The site-uptake proof gives both the steady import rate and its error while occupancy changes. Two independent EGF studies measured bound and internalised ligand, but fitted rates still leave a held-out uptake comparison open. The rotor replay checks work and heat through reversal, and the division replay counts both daughters through growth and extinction. [Steady uptake](claims/steady-site-uptake.md) · [Paired EGF measurements](WET_LAB_EVIDENCE.md#pair-site-uptake-steady-occupancy) · [Rotor work and heat](claims/rotor-trapezoid-work.md) · [Both-daughter inventory](claims/both-daughter-inventory.md)
 
@@ -78,7 +78,7 @@ In a purified *E. coli* experiment, polymerase remained on DNA after RNA release
 
 In a matched Cells control, a donor loses the same amount of labelled protein under transfer and degradation. A receiver gain or a clearance record distinguishes the mechanisms. Imaging of PSD-95 shows label spreading from one spine to two neighbors. The fate of the original label across the whole neuron over 48 hours remains open. Representing a neutral tracer by separate species rows can also change the heat attributed to mixing. [Matched donors](claims/transfer-or-degradation.md) · [Whole-cell balance](claims/regional-pulse-balance.md) · [Neutral label diffusion](claims/neutral-label-diffusion.md) · [Effect on booked heat](claims/label-mixing-power.md)
 
-At 0 mV, the published Kv1.5 activation curves predict 72.1% retained current at pH 6.8 if both preparations share a maximum conductance. A separate pulse in the same study gave 74.5 ± 1.9% (SEM). At +100 mV with the same 10 mM external potassium, acidification had little effect on current. Applying only the measured midpoint shift to the default Cells gate gives 40.5% at 0 mV. With extracellular free H changed in two independent pulse protocols, the native midpoint shift is zero versus measured shifts of +11.7 and +17.3 mV. A second pair tests why the amount of current lost to acidification depends on external potassium. [Kv1.5 pH comparison](claims/kv15-ph-activation.md) · [In-range potassium and pH replays](WET_LAB_EVIDENCE.md#pair-kv15-acid-potassium-interaction)
+At 0 mV, the published Kv1.5 activation curves predict 72.1% retained current at pH 6.8 if both pH conditions share a maximum conductance. A separate pulse in the same study gave 74.5 ± 1.9% (SEM). At +100 mV with the same 10 mM external potassium, acidification had little effect on current. Applying only the measured midpoint shift to the default Cells gate gives 40.5% at 0 mV. With the voltage-only gate, changing extracellular pH gave zero midpoint shift in replays of two protocols whose measured shifts were +11.7 and +17.3 mV. FR-63 subsequently calibrated a pH shift for each of three preparations from its two measured endpoints. A held-out comparison remains open. A second pair tests how potassium affects acid-induced current loss. [Kv1.5 pH comparison](claims/kv15-ph-activation.md) · [FR-63 calibration and held-out candidates](../docs/FR63_CALIBRATION_REPORT.md) · [Potassium and pH replays](WET_LAB_EVIDENCE.md#pair-kv15-acid-potassium-interaction)
 
 For Kv1.5 in HEK293 cells, a density-inhibition curve fitted to the two endpoints predicts a conducting fraction of 0.22 at 300 channels/µm². The same figure gives about 0.23 there, without a pointwise uncertainty. An independent channel count lets a fixed-gate current comparison distinguish changes in availability. [Density comparison](claims/channel-density-availability.md) · [Clamp proof](claims/clamped-channel-current.md)
 
@@ -127,7 +127,7 @@ python3 scripts/generate_claims.py
 python3 scripts/generate_claims.py --check
 ```
 
-To compare with today's engine registrations, run the following in the Cells environment. Omit `--check` to refresh the inventory and pages. The catalog uses the family-qualified IDs from `cells.declarations@3`. Each comparison keeps the IDs and source revision it ran with. The catalog uses the engine's rename table to link those historical runs to today's laws and operators. [Manifest source](../src/cells/registry/declarations.py#L619) · [ID translation for frozen inputs](../validation/id_table.py)
+To check the index against the engine registrations in your checkout, run the following in the Cells environment. Omit `--check` to refresh the inventory and pages. The catalog reads family-qualified IDs from the `cells.declarations@3` manifest. The engine's rename table connects each comparison's original IDs and source revision to the current catalog. [Registry manifest source](../src/cells/registry/declarations.py) · [ID translation for frozen inputs](../validation/id_table.py)
 
 ```bash
 python -B scripts/generate_claims.py --live-registry --check
@@ -538,7 +538,7 @@ For extracellular faces, run the direction and power cases and the closed tissue
   ../tests/unit/test_surface_reference.py::test_reference_logarithmic_mean_against_decimal
 ```
 
-For closed reactions, the driver reads the declaration, checks its correspondence to Lean and runs the registered operator with the fixture’s time-zero controls. It compares all four stored species changes with the booked extents, then measures both inventory residuals at the existing tolerances for stored amounts. [Enzyme driver](checks/closed_enzyme.py) · [Tolerance definitions](../tests/unit/test_species_reactions_halfstep.py#L275)
+For closed reactions, the driver reads the declaration, checks its correspondence to Lean and runs the registered operator with the fixture’s time-zero controls. It compares all four stored species changes with the booked extents, then measures both inventory residuals at the existing tolerances for stored amounts. [Enzyme driver](checks/closed_enzyme.py) · [Amount and inventory tolerances at the tested revision](https://github.com/Eidosoma/Cells/blob/a124c937041353d395732a936a3d2b1001c2b63a/tests/unit/test_species_reactions_halfstep.py#L277-L294)
 
 ```bash
 "$cells_python" -B checks/closed_enzyme.py
