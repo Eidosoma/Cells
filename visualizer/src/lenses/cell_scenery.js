@@ -59,6 +59,45 @@ function places(env, where, count) {
 
 // ------------------------------------------------------------------ what stands out from the cell
 
+// What a flagellum's thread and its foot wear: clear glass, the thread letting a little light through.
+export const THREAD_GLASS = Object.freeze({ opacity: 0.62, glass: 0.3, thin: 0.5 });
+export const FOOT_GLASS = Object.freeze({ opacity: 0.85, glass: 0.2 });
+
+/**
+ * A flagellum's thread as it is drawn, from its entry: its length and its radius are the data's (the middle of what
+ * the sources give), and how it waves is the picture's choice: a helix about 0.4 µm across that turns once in
+ * 2.3 µm. `u` is the micrometres of one unit of whoever draws it; no thread is drawn thinner than `thinnest`.
+ */
+export function threadSizes(spec, u, thinnest = 0) {
+  return { length: middle(spec.length_um) / u, radius: Math.max(middle(spec.width_nm) / 2000 / u, thinnest), wave: { reach: 0.2 / u, pitch: 2.3 / u } };
+}
+
+/**
+ * The middle line of a flagellum's thread: from `start` the way `out` for its length, winding round that way as its
+ * wave says, opening out over its first half turn, and started `phase` round. Returns its points and how many steps
+ * it was drawn in.
+ */
+export function threadPoints(start, out, { length, wave }, phase) {
+  const side = new THREE.Vector3().crossVectors(out, Math.abs(out.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize(), other = new THREE.Vector3().crossVectors(out, side);
+  const steps = Math.max(24, Math.ceil((length / wave.pitch) * 14));
+  const points = [];
+  for (let step = 0; step <= steps; step++) {
+    const s = (step / steps) * length, open = Math.min(1, s / (wave.pitch * 0.5)), turn = (s / wave.pitch) * Math.PI * 2 + phase;
+    points.push(start.clone().addScaledVector(out, s).addScaledVector(side, Math.cos(turn) * wave.reach * open).addScaledVector(other, Math.sin(turn) * wave.reach * open));
+  }
+  return { points, steps };
+}
+
+/**
+ * The machine at a thread's foot, as a plain part: a short drum through the cell's shells, at least 45 nm across and
+ * a little more than twice as wide as its thread (its size is the picture's choice: the file gives none). `outer` is
+ * how far outside the cell membrane the outermost shell stands. Returns how far through the envelope it reaches, its
+ * radius, and how far its inner end is sunk below the cell membrane.
+ */
+export function footDrum(u, outer, radius) {
+  return { through: outer + 0.03 / u, across: Math.max(0.0225 / u, radius * 2.2), sunk: 0.012 / u };
+}
+
 /**
  * A flagellum: a long, wavy thread. Its length and width are the data's; how it waves (a
  * helix about 0.4 µm across that turns once in 2.3 µm) is the picture's choice. Where the
@@ -66,31 +105,23 @@ function places(env, where, count) {
  */
 function flagellum(env, spec, id) {
   const count = Math.round(middle(spec.count)), drawn = Math.min(count, MOST.flagellum);
-  const length = middle(spec.length_um) / env.u, radius = Math.max(middle(spec.width_nm) / 2000 / env.u, env.thinnest);
-  const wave = { reach: 0.2 / env.u, pitch: 2.3 / env.u };
+  const sizes = threadSizes(spec, env.u, env.thinnest), { length, radius } = sizes;
   const gap = shellOf(env, spec.from), outer = Math.max(env.shells.outerGap, env.shells.wallGap);
-  const thread = env.glass({ opacity: 0.62, glass: 0.3, thin: 0.5 });
-  const foot = spec.base ? env.glass({ opacity: 0.85, glass: 0.2 }) : null;
+  const thread = env.glass({ ...THREAD_GLASS });
+  const foot = spec.base ? env.glass({ ...FOOT_GLASS }) : null;
   let reach = 0;
   const feet = []; // where each thread's foot is and which way is out: what a closer view of the machine there would be framed on
   for (const at of places(env, spec.where, drawn)) {
     const start = at.position.clone().addScaledVector(at.direction, gap), out = at.direction;
     feet.push({ at: at.position.clone(), out: out.clone() });
-    const side = new THREE.Vector3().crossVectors(out, Math.abs(out.y) < 0.9 ? UP : new THREE.Vector3(1, 0, 0)).normalize(), other = new THREE.Vector3().crossVectors(out, side);
-    const phase = env.random() * Math.PI * 2, steps = Math.max(24, Math.ceil((length / wave.pitch) * 14));
-    const points = [];
-    for (let step = 0; step <= steps; step++) {
-      const s = (step / steps) * length, open = Math.min(1, s / (wave.pitch * 0.5)), turn = (s / wave.pitch) * Math.PI * 2 + phase;
-      points.push(start.clone().addScaledVector(out, s).addScaledVector(side, Math.cos(turn) * wave.reach * open).addScaledVector(other, Math.sin(turn) * wave.reach * open));
-      reach = Math.max(reach, points.at(-1).length());
-    }
+    const { points, steps } = threadPoints(start, out, sizes, env.random() * Math.PI * 2);
+    for (const point of points) reach = Math.max(reach, point.length());
     env.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), steps * 2, radius, 6), thread), id);
     if (foot) {
-      // The machine at the foot: a short drum through the cell's shells, at least 45 nm across and
-      // a little more than twice as wide as its thread (its size is the picture's choice: the file gives none).
-      const through = outer + 0.03 / env.u, across = Math.max(0.0225 / env.u, radius * 2.2);
+      // The machine at the foot: a short drum through the cell's shells (footDrum).
+      const { through, across, sunk } = footDrum(env.u, outer, radius);
       const drum = new THREE.Mesh(new THREE.CylinderGeometry(across, across, through, 14), foot);
-      drum.position.copy(at.position).addScaledVector(out, through / 2 - 0.012 / env.u);
+      drum.position.copy(at.position).addScaledVector(out, through / 2 - sunk);
       drum.quaternion.copy(along(out));
       env.add(drum, `${id}:base`);
     }

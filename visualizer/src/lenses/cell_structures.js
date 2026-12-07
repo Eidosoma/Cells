@@ -896,18 +896,21 @@ function ribosomes(env, random, built, bound) {
     // How far a ribosome reaches from its middle, in units, and the step along a string's helix (polysome's `radius`): its
     // neighbours' middles 2.05 times that reach apart, so that no two in a string meet, whichever way they turn.
     const reach = made ? made.reach : 1.3 * radius, step = made ? (2.05 * reach) / 2.3 : radius;
-    kept = Math.round(given * 0.6); // those of the part kept below the cut; the cut takes the rest away with the top of the cell
+    // Those of the part kept below the cut; the cut takes the rest away with the top of the cell. A cell drawn whole
+    // (a body model of a replay, src/bodies/) keeps every one: `env.keptShare` is then 1, and `env.cut` above the cell.
+    kept = Math.round(given * (env.keptShare ?? 0.6));
     // Enlarged, as many as fill the share of the cell that the kept ones fill at their own size.
     const total = Math.max(1, Math.round(kept / factor ** 3));
     const strung = Math.round((total * 0.15) / 5) * 5;
     // Each wholly below the cut, and a string of five, its helix and the reach of its ends.
     const below = (point, clear, rise) => env.inside(point) > clear && point.y < env.cut - rise;
     const string = Math.hypot(3.1 * step, 1.7 * step) + reach;
-    const centres = scatterIn(strung / 5, (point) => below(point, string + 0.3, string), { wide, low: frame.base, high: env.cut });
+    const high = Math.min(env.cut, frame.top); // up to the cut, or to the cell's top where it is drawn whole
+    const centres = scatterIn(strung / 5, (point) => below(point, string + 0.3, string), { wide, low: frame.base, high });
     for (const centre of centres) onStrings.push(...polysome(centre, 5, step));
     polysomes = centres.length;
     spacing = (2.3 * step) / env.nm / factor; // nanometres of the ribosome's own size between a string's neighbours
-    free = scatterIn(total - onStrings.length, (point) => below(point, reach + 0.25, reach), { wide, low: frame.base, high: env.cut }).map((position) => ({ position, turn: turned(random), ...(made ? {} : { scale: 0.85 + random() * 0.3 }) }));
+    free = scatterIn(total - onStrings.length, (point) => below(point, reach + 0.25, reach), { wide, low: frame.base, high }).map((position) => ({ position, turn: turned(random), ...(made ? {} : { scale: 0.85 + random() * 0.3 }) }));
     drawShapes([...free, ...onStrings], radius * 0.95, 0, true, made);
     anchor = (centres[0] || free[0]?.position || env.core.at).clone();
   } else if (!real) {
