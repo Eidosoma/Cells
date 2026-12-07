@@ -1,5 +1,15 @@
 # Cells proof comparisons
 
+<a id="atp-cargo-stall"></a>
+
+## 7 December 2026 · Held-fuel ATP transport of charged and neutral cargo
+
+For `cells.cycle.atp_driven_transporter_mass_action_positive@2`, one forward cycle consumes one maintained ATP at N and moves n cargo molecules from N to P. Let g be the hydrolysis free energy in units of RT, z the cargo valence, and ψ = F(V_N − V_P)/(RT). The proved charged stall is ψ = (ln(c_P/c_N) + g/n)/z. A positive cycle flux requires z(ψ − ψ_stall) > 0. A neutral cargo stalls at g + n ln(c_P/c_N) = 0 at every voltage. These statements assume an active population, positive free concentrations and the law’s domain. Six Lean theorems specialize the cycle law and use only `propext`, `Classical.choice` and `Quot.sound`. [Lean proof](CellsProofs/Transport/ATPCargo.lean) · [Engine law](../src/cells/laws/pumps/atp_transporter_v2.py)
+
+The compiled CPU replay covered n = 1 through 4 with valences −2, −1, 0, +1 and +2. It reversed the host orientation at n = 2 and doubled ADP in a second series. Across 32 current zeros the largest absolute error was 1.21 × 10⁻¹² mV. All 16 shifts from doubling ADP matched within 1.54 × 10⁻¹² mV. The eight neutral cases carried cargo at zero current and stalled when the chemical drive was balanced. All 120 comparisons of net and one-way rates agreed with the 60-digit reference within 4.31 × 10⁻¹⁵ of the sum of the one-way rates. The prior symport and sodium–calcium exchanger replays also returned byte-identical reports on the engine with FR-78. [CPU replay](checks/atp_cargo.py) · [Independent decimal rate](../tests/unit/test_cycle_kind.py#L2007)
+
+Briskin and colleagues found current suppression around −147 mV (−149 mV in the abstract) in a red-beet plasma membrane pump. They held cis pH at 7.5 and trans pH at 5.0. At one proton per ATP, their estimated hydrolysis energy of −7.36 kcal/mol and their printed 59 mV per pH unit give a compiled stall at −171.66 mV, 24.66 mV more negative than the value in the Results. The replay represents the estimated total fuel drive once and uses the paper’s pH coefficient because the bilayer assay temperature was unreported. The earlier red-beet vesicle study supplied the coupling from proton influx and ATP hydrolysis. It shares the first author. In Figure 6 the voltage endpoint has no reported uncertainty or resolved negative-current branch. Free nucleotide activities and pump-associated leakage at stall remain open. The quantitative agreement is not assessable. [Current, Fig. 6 and Eqs. 2–3](https://doi.org/10.1104/pp.108.1.393) · [Vesicle coupling measurement](https://doi.org/10.1104/pp.95.1.242) · [Replay inputs](checks/data/briskin1995_pump_stall.json)
+
 <a id="sodium-calcium-exchange"></a>
 
 ## 7 December 2026 · Sodium–calcium exchanger reversal in two preparations

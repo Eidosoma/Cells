@@ -67,6 +67,7 @@ import CellsProofs.Tissue.RegionalTracer
 import CellsProofs.Tissue.RestrictedLumen
 import CellsProofs.Tissue.WallWash
 import CellsProofs.Transport.ATPCycle
+import CellsProofs.Transport.ATPCargo
 import CellsProofs.Transport.ChargedPermeation
 import CellsProofs.Transport.ConditionedVoltage
 import CellsProofs.Transport.ConstantField
