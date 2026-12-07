@@ -55,8 +55,8 @@ export function legendOf(view) {
   // the same words to the card where a narrow window folds the legend away.
   const notes = pkg.example ? [`${pkg.example.says}.`] : [];
   // That a model is an illustration, what of it is the run's, and that the run's own shapes are a press away (rule 11):
-  // in full where the legend has the room, and in its first and its last words where a scale takes it.
-  if (model) notes.push(...(colouring ? [model.notes[0], model.notes.at(-1)] : model.notes));
+  // in full where the legend has the room, and in the words that stay in view where a scale takes it.
+  if (model) notes.push(...(colouring ? model.stays : model.notes));
   notes.push(...colourNotes);
   const look = view.stage?.look?.says?.();
   const example = pkg.example ? pkg.example.says : null;
@@ -83,11 +83,12 @@ export function legendOf(view) {
   if (look) notes.push(look);
   if (!model) return { title: "Reading the picture", items, note: { text: notes.join(" ") }, example };
   // With a model drawn, the note that stays in the legend's view keeps to the marks: that the numbers are invented,
-  // that the model is an illustration and whose it is, and that the run's own shapes are a press away. The rest of
-  // the words stand above it and scroll with the keys (`more`, src/ui/legend.js), so that the model's own key is
-  // read whole without scrolling, whatever the window. And with nothing chosen to colour by, the legend's scale is
-  // the key to a recorded state's tones on its turning parts.
-  const inSight = [...(pkg.example ? [notes[0]] : []), model.notes[0], model.notes.at(-1)];
+  // that the model is an illustration and whose it is, that the run's mounts are schematic where they are, and that
+  // the run's own shapes are a press away (`stays`, spatial_body.js). The rest of the words stand above it and scroll
+  // with the keys (`more`, src/ui/legend.js), so that the model's own key is read whole without scrolling, whatever
+  // the window. And with nothing chosen to colour by, the legend's scale is the key to a recorded state's tones on
+  // its turning parts.
+  const inSight = [...(pkg.example ? [notes[0]] : []), ...model.stays];
   return { title: "Reading the picture", items, note: { text: inSight.join(" "), more: notes.filter((words) => !inSight.includes(words)).join(" ") }, example, ...(model.scale ? { scale: model.scale } : {}) };
 }
 

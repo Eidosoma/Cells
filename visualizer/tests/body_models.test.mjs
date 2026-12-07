@@ -620,9 +620,15 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.deepEqual(loose.bodies.choices().map((offer) => [offer.id, offer.offered, offer.why]), [[ID, true, null]]);
   loose.setBody(ID);
   assert.deepEqual([loose.bodies.id, loose.bodies.refusal], [ID, null]);
+  // That the mounts are schematic is among the words that stay in the legend's view, under the model's key, and not
+  // among those that scroll; and it stays with a colour chosen, when the legend keeps to its shortest words.
   const said = loose.chrome().legend;
-  assert.equal(said.note.text, "Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's own recorded shapes are a press away: “Drawn as” on the card.");
-  assert.match(said.note.more, /The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount\./);
+  assert.equal(said.note.text, "Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount. The run's own recorded shapes are a press away: “Drawn as” on the card.");
+  assert.ok(!/schematic/.test(said.note.more) && said.note.more.startsWith("The viewer's model of E. coli, a rod-shaped bacterium with flagella:"), said.note.more);
+  await loose.setColour("rod-level");
+  assert.ok(loose.chrome().legend.note.text.startsWith("Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount. The run's own recorded shapes are a press away: “Drawn as” on the card."), loose.chrome().legend.note.text);
+  await loose.setColour(null);
+  assert.equal(loose.describe("spatial:rates-1:part-3").sections[0].items[1].lines[0], "This part's angle and its state: its thread turns as the part's own frame turns, by the amount recorded and no more. Where the thread stands is not the run's: see below.");
   const footSaid = loose.describe("spatial:rates-1:part-3").sections[0].items.find((item) => item.label === "Where its foot stands");
   assert.deepEqual(footSaid.lines, ["The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, 225 nm from it. Kept in the middle, the picture still centres on the mount the run declares; and nothing is measured to this part, since the run records no place for it."]);
   assert.match(loose.describe("spatial:rates-1:rod-0").sections[0].items.find((item) => item.label === "The picture's own choices").lines.at(-1), /^The run declares the mounts of its turning parts as illustrations/);

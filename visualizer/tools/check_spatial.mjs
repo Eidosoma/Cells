@@ -995,10 +995,25 @@ try {
   await evaluate(`${VIEWER}.select("spatial:rates-1:part-3")`);
   await atRest();
   const footPanel = await evaluate(`(() => { const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel"); return { labels: [...panel.querySelectorAll(".item-label")].map((label) => label.textContent), text: panel.textContent }; })()`);
-  check("the legend says that the run's mounts are schematic and where the model put the feet, and a part's panel says where its own foot stands", onPage.legend.includes("The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount.") && footPanel.labels.includes("Where its foot stands") && footPanel.text.includes("The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, 225 nm from it."), JSON.stringify({ labels: footPanel.labels, legend: onPage.legend.slice(0, 160) }));
+  // The legend's words on it are in view, not only there: in the note that stays at the legend's foot, whose box
+  // lies in the legend's own with the legend not scrolled; and the model's key above it is read whole here too, where
+  // the legend is at its longest.
+  const mountsSaid = "The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount.";
+  const mountsInView = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), note = legend.querySelector(".legend-note.is-marked"); if (!note) return false; const box = legend.getBoundingClientRect(), at = note.getBoundingClientRect(); return note.textContent.includes(${JSON.stringify(mountsSaid)}) && legend.scrollTop === 0 && at.height > 0 && at.top >= box.top && at.bottom <= box.bottom + 0.5 && at.top >= 0 && at.bottom <= innerHeight; })()`);
+  const schematicInView = async () => (await mountsInView()) && (await keyWhole());
+  check("the legend says that the run's mounts are schematic and where the model put the feet, in view under the model's key with nothing scrolled, and a part's panel says where its own foot stands", (await schematicInView()) && footPanel.labels.includes("Where its foot stands") && footPanel.text.includes("The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, 225 nm from it."), JSON.stringify({ labels: footPanel.labels, legend: onPage.legend.slice(0, 160) }));
+  await caught("that the legend's words on the schematic mounts are in view, read with the legend scrolled to its other words", schematicInView, `${VIEWER}.shadowRoot.querySelector("cells-legend").scrollTop = 60`, `${VIEWER}.shadowRoot.querySelector("cells-legend").scrollTop = 0`);
   await evaluate(`(${VIEWER}.select(null), ${LENS}.stage.rig.setView({ distance: 1.5, azimuth: -1.2, polar: 1.25 }), ${LENS}.stage.invalidate())`);
   await atRest();
   await picture("spatial-body-schematic");
+  // With a colour chosen the legend keeps to its shortest words, and those on the mounts are among them, still in view.
+  await chooseOn("Colour by", "rod-level");
+  await until(`${LENS}.colourChoice === "rod-level" && !${LENS}.reading`, 20000);
+  await atRest();
+  check("with a colour chosen the legend still says that the run's mounts are schematic, in view under the model's key", await schematicInView(), JSON.stringify({ key: await keyRead(), mounts: await mountsInView() }));
+  await picture("spatial-body-schematic-coloured");
+  await chooseOn("Colour by", "");
+  await atRest();
   // A run the model does not fit: the body of this fixture is a capsule 16 nm long. The model is listed, not offered, with the reason.
   await openAt("body-with-part", 0);
   const unfit = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled, option.title])`);
@@ -1083,6 +1098,15 @@ try {
   await atRest();
   const keyNarrowLight = await keyWhole();
   check("on a phone's window, with the legend opened, the model's key is read whole without scrolling inside the legend, in the dark theme and in the light one; and the picture's own words of the model lie inside the window, with none of the page's controls over them", keyNarrowDark && keyNarrowLight && wordsNarrowClear, JSON.stringify({ dark: keyNarrowDarkRead, light: await keyRead(), words: wordsNarrow }));
+  // The run with schematic mounts on the phone: its legend is the longest, and the key and the words on the mounts are both in view.
+  await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&time=${5 * STEP}&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  await press(".legend-toggle");
+  await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await atRest();
+  check("on a phone's window the legend of a run with schematic mounts shows the model's key whole and its words on the mounts, with nothing scrolled", await schematicInView(), JSON.stringify({ key: await keyRead(), mounts: await mountsInView() }));
+  await picture("spatial-body-schematic-narrow");
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 

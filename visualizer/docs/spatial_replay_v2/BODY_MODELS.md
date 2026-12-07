@@ -162,8 +162,9 @@ Found while building the first model on the convention (`src/bodies/binding.js`)
     following and measuring to the run's own declarations (nothing is measured to a place the run declares an
     illustration). Where the frame has any other origin, the mount is a stated place: it is never moved, and a
     run whose stated mount stands off the rod is refused. Both halves are a reading of a field written to say
-    something else, and "nearest" is a guess: five mounts drawn on a ring behind a rod say nothing of where five
-    flagella stand on it, and threads placed so can turn through one another's room. `foot` says which is meant,
+    something else, and "nearest" is a guess: the five mounts that the fixture `schematic-mounts` draws on a ring
+    behind its rod say nothing of where five threads stand on it, and threads placed so can turn through one
+    another's room. `foot` says which is meant,
     and a kind may then offer a rule of its own for `placed` (spread over the surface, or at one pole).
 
 ## Further displays

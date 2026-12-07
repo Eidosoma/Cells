@@ -6,7 +6,8 @@
 //                for as long as its run is shown, so that a change of colour or of scale builds no model again
 //   BodyScene    one arm's: a model (src/bodies/) built for a run and bound to it (src/bodies/binding.js), placed at
 //                each frame from the package's reader: the body by its frame, each turning part by its own, which
-//                the recorded phase turns
+//                the recorded phase turns. A part whose mount the run declares an illustration keeps that turn, and
+//                stands where the model put its foot on the body (BodyModel.moveFoot), not on the schematic mount
 //   the words    what the picture, the legend and a part's panel say of a model drawn (BodyChoice.names, bodyLegend,
 //                BodyChoice.wordsOf)
 //
@@ -16,8 +17,9 @@
 // run's and what is an illustration (schema/QUANTITY_LAYERS.md, rules 6 and 11).
 //
 // What a frame costs here, for a body with n turning parts: n + 1 frames read from the package's reader, n states
-// (or one value, or n, of the quantity that colours a place), n + 1 matrices composed by the model, and n swept forms
-// placed while their parts turn fast. Nothing is made at a frame but what the reader itself returns.
+// (or one value, or n, of the quantity that colours a place), n + 1 matrices composed by the model, one vector turned
+// with the body for each foot the model placed itself, and n swept forms placed while their parts turn fast. Nothing
+// is made at a frame but what the reader itself returns.
 
 import * as T from "../three.js";
 import { bindByConvention, placeOf } from "../bodies/binding.js";
@@ -156,8 +158,9 @@ export class BodyScene {
 
   /**
    * Place the model at a time, about `origin` (a point of the world, in the run's length unit), in `scene` (the arm's
-   * ArmScene, whose frames, sharpness and scratch it reads). Each turning part stands in its own frame as the reader
-   * composes it, the recorded phase and all: nothing is turned here.
+   * ArmScene, whose frames, sharpness and scratch it reads). Each turning part is given its own frame as the reader
+   * composes it, the recorded phase and all: nothing is turned here. A part whose foot the model placed itself (its
+   * mount is schematic) keeps that turn, and the model moves it to its foot when it applies the frame.
    */
   place(time, side, origin, scene) {
     const { run, model, binding } = this, scale = scene.scale;
@@ -463,7 +466,7 @@ export class BodyChoice {
           shown: 16,
           items: [
             { label: "What it is", lines: [says.form] },
-            { label: "What the run records of it", lines: [turning ? `This part's angle${turning.state ? " and its state" : ""}: its thread stands in the part's own frame, which the recorded angle turns, by the amount recorded and no more.` : says.moved] },
+            { label: "What the run records of it", lines: [!turning ? says.moved : foot ? `This part's angle${turning.state ? " and its state" : ""}: its thread turns as the part's own frame turns, by the amount recorded and no more. Where the thread stands is not the run's: see below.` : `This part's angle${turning.state ? " and its state" : ""}: its thread stands in the part's own frame, which the recorded angle turns, by the amount recorded and no more.`] },
             ...(foot ? [{ label: "Where its foot stands", lines: [foot] }] : []),
             ...says.sizes.map(([label, text]) => ({ label, lines: [text] })),
             { label: "The picture's own choices", lines: says.choices },
@@ -491,21 +494,24 @@ export function bodyLegend(view) {
   if (!says) return null;
   const scene = bodies.of(view.arms[0]), state = scene.stateTrack, steps = scene.stateScale?.legend.steps ?? null;
   const cited = says.sources.map((source) => source.short).filter(Boolean);
-  // The legend has little room beside a card. Its first and its last words are what stays in the legend's view under
-  // the model's key (spatial_legend.js): that it is an illustration and whose, and that the run's own shapes are a
-  // press away. Between them: what it is drawn as, what of it is the run's, where the rest comes from, and where the
-  // rest is said in full.
+  // The legend has little room beside a card. `stays` is what stays in the legend's view under the model's key
+  // (spatial_legend.js), with a colour chosen or without: that it is an illustration and whose; where the run's mounts
+  // are schematic, that they are and where the model put the feet; and that the run's own shapes are a press away.
+  // The other notes: what it is drawn as, what of it is the run's, where the rest comes from, and where the rest is
+  // said in full.
+  const first = `${ILLUSTRATION}. The body is the viewer's model of ${says.species}, moved as the run recorded.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
   return {
     items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true }],
+    stays: [first, ...(says.mounts ? [says.mounts] : []), last],
     notes: [
-      `${ILLUSTRATION}. The body is the viewer's model of ${says.species}, moved as the run recorded.`,
+      first,
       says.form,
       `${says.moved} The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from ${cited.length} sources (${cited.slice(0, 2).join("; ")}${cited.length > 2 ? "; and others" : ""}), which a part's panel lists with the picture's own choices.`,
-      // Where the run's mounts are schematic: that they are, and where the model put the feet.
+      // Where the run's mounts are schematic: that they are, and where the model put the feet (these words stay in view).
       ...(says.mounts ? [says.mounts] : []),
       // The key to a state's tones has no room for words of its own: they stand here, for while it is shown.
       ...(state && steps ? [`Each thread takes the tone of its turning part's recorded state: the key gives each tone its word.`] : []),
-      "The run's own recorded shapes are a press away: “Drawn as” on the card.",
+      last,
     ],
     scale: state && steps ? { label: `${state.label}, on each thread`, unit: "", steps, said: `Each thread takes the tone of its turning part's recorded state. Origin: ${state.declared.origin.kind}${state.declared.origin.provider_ref ? ` (${state.declared.origin.provider_ref})` : ""}.` } : null,
   };

@@ -549,7 +549,8 @@ view's own builders, with no size of its own.
   long, they wrap inside it and are held that much lower, clear of the page's controls.
 - **In the legend:** its own key, whose model it is, what of it is the run's, where its sizes come from, and that
   the run's own shapes are a press away. The note that stays at the legend's foot keeps to the marks (that the
-  numbers are invented, that the model is an illustration and whose, that the run's shapes are a press away); the
+  numbers are invented, that the model is an illustration and whose, that the run's mounts are schematic where
+  they are, that the run's shapes are a press away), with a colour chosen as without; the
   rest of the words stand above it and scroll with the keys (`note.more`, an optional field of the page's legend
   that other views do not give). So the model's own key is read whole without scrolling inside the legend, in
   both themes and on a phone's window.
