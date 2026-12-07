@@ -69,8 +69,9 @@ const SUITE = [
   { name: "stages-phone", tool: "check_stages.mjs", args: [pictures], env: { CASE: "phone" }, minutes: 2 },
   // The spatial replay's view (tools/check_spatial.mjs) on conformance fixtures it writes and packs itself, and on the
   // engine's real run of Milestone 0, packed from its committed source package (tests/engine-packages): opened from the
-  // landing's list on a page whose server keeps packages, played, stepped, read just before an event, and by its address.
-  { name: "spatial", tool: "check_spatial.mjs", args: [pictures], env: {}, minutes: 2 },
+  // landing's list on a page whose server keeps packages, played, stepped, read just before an event, and by its address;
+  // and the charts' workbench on a package of its own (about a minute more since 7 December 2026).
+  { name: "spatial", tool: "check_spatial.mjs", args: [pictures], env: {}, minutes: 3 },
   // The origin-of-life view on the map's page (tools/check_origin.mjs): wide in both themes, a phone, by address, and the pair of forms on a check-only scene.
   { name: "origin-main", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-main" }, minutes: 2 },
   { name: "origin-dark", tool: "check_origin.mjs", args: [pictures], env: { CASE: "main", NAME: "origin-dark", THEME: "dark" }, minutes: 2 },

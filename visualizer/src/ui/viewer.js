@@ -356,6 +356,8 @@ class CellsViewer extends HTMLElement {
     if (query.get("finding")) this.current?.setFinding?.(query.get("finding"));
     // A replay: which run, where the playhead stands, which record colours the sheet.
     if (query.get("time")) this.current?.seek?.(Number(query.get("time")));
+    // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
+    if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
     const navigation = this.navigation;
     const stillOpening = () => !signal.aborted && this.navigation === navigation;
     const settle = () => {
@@ -458,6 +460,12 @@ class CellsViewer extends HTMLElement {
         };
         if (lens.address && id === "laws") lens.onAddress = () => {
           if (this.current === lens) this.writeAddress({ laws: lens.address(), select: lens.selected });
+        };
+        // A play package's view writes what a link needs to open its charts again (src/lenses/spatial_workbench.js): `charts=`,
+        // with the package they are of. Only of a package this page's server keeps: a folder the visitor chose has no address.
+        if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
+          const own = lens.address();
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts ? pack.id : undefined } });
         };
         // A view whose parts change under an open panel (another run is loaded) asks for it again.
         lens.onPanel = () => {
@@ -878,7 +886,7 @@ class CellsViewer extends HTMLElement {
    * own (a view changes what it shows by its own controls). In a frame that keeps its address (a published artifact's)
    * nothing is written and nothing breaks; there only the outer link's #name reaches the page, read as a view's id alone.
    */
-  writeAddress({ lens, select = undefined, views = false, laws } = {}) {
+  writeAddress({ lens, select = undefined, views = false, laws, own = null } = {}) {
     try {
       const url = new URL(location.href);
       if (lens) {
@@ -886,6 +894,14 @@ class CellsViewer extends HTMLElement {
         url.hash = lens;
       }
       if (views) for (const key of ["run", "part", "example", "package", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      // A view's own keys (a play package's `charts`): set where the view gives a value, taken away where it gives none, left
+      // where it says nothing; a way back to the landing takes `charts` away with the rest of a view's address.
+      if (views) url.searchParams.delete("charts");
+      for (const [key, value] of Object.entries(own || {})) {
+        if (value === undefined) continue;
+        if (value) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
+      }
       if (lens && lens !== "laws") for (const key of ["lawModel", "lawFamily", "lawOrigin", "lawWhere", "lawRelation", "lawTrail", "trace", "compare"]) url.searchParams.delete(key);
       if (laws) {
         if (["declared", "design", "all"].includes(url.searchParams.get("show"))) url.searchParams.delete("show");
