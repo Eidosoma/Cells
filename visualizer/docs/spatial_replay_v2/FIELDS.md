@@ -6,10 +6,12 @@ From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen 
 the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
 add is listed ("What the answers add"), and each addition is written into the text where it belongs, so that this
 document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
-which takes its breaking changes in one cut. Nothing of it is built, and it stays outside the frozen contract until it
-is promoted. The owner said on 7 December 2026 that the revision is to make replays rich in what they show, and that
-no backward compatibility is owed at this stage. So this proposal changes revision 1.6 where that is cleaner, and
-says where ("What it changes or removes in revision 1.6"). `NEXT_REVISION.md` places it among the others.
+which takes its breaking changes in one cut. A package of revision 2.0 writes its formats as `@3` and its
+`schema_version` as `3.0.0` (the lead's ruling on versions, 7 December 2026; `NEXT_REVISION.md` has it in full).
+Nothing of it is built, and it stays outside the frozen contract until it is promoted. The owner said on 7 December
+2026 that the revision is to make replays rich in what they show, and that no backward compatibility is owed at
+this stage. So this proposal changes revision 1.6 where that is cleaner, and says where ("What it changes or
+removes in revision 1.6"). `NEXT_REVISION.md` places it among the others.
 
 ## What is missing, and why it is general
 
@@ -221,7 +223,8 @@ cells: what a body took from it is a quantity of the body.
 
 A quantity of an entity may say `sampled_from: {"field_id": ...}`: the field's value at the entity's place, as the
 run had it at each of its own steps. The view shows it with the field. It serves a field given either way, and needs
-no capability of its own: a reader that passes it over shows the quantity as any other and misreads nothing.
+no capability of its own: a reader that passes it over shows the quantity as any other and misreads nothing. That is
+said of a reader of `@3`: an older reader refuses the package by its format and never meets the field.
 
 ### A worked example
 
@@ -485,14 +488,18 @@ kind of shape has (build, place at a state, release), entered in a table.
 ## What it changes or removes in revision 1.6
 
 - **A view gains `fields`,** required and possibly empty, as every section is. A view of revision 1.6 has none, and
-  is not read by revision 2.0's validators.
+  is not read by revision 2.0's validators. They refuse it by its format before they look for a section: a view of
+  revision 2.0 is `cells.run_view@3`, and one of revision 1.6 or 1.7 is `cells.run_view@2` (`view.format`).
+- **The indexes are `@3` too.** A chunk's least and most stand in both, `cells.source_arrays@3` and
+  `cells.visualizer.replay@3`. Bricks and a level's arrays stand in the play index alone, since the packager cuts
+  them. `schema_version` is `3.0.0` in every document that carries one.
 - **Two kinds of track,** `field` and `exchange`, enter the table of kinds.
 - **Rule 6 (masks)** gains a third shape: `[sample, z, y, x]` for a field. The mask of an exchange is `[sample,
   entity]`, as today.
 - **Rule 14 (one array, one place)** gains three places that name an array: a level's `value`, a level's `validity`
   and a grid epoch's `arrays.present`. Its chunks change for an array that gives `bricks`: they hold each brick of
   each row once.
-- **A quantity gains `sampled_from`,** a field 1.6 passes over and no capability asks for.
+- **A quantity gains `sampled_from`,** a field 1.6 has not and no capability asks for.
 - **A chunk gains `value_min` and `value_max`,** required on every chunk of every array a scale is read from: a
   field's values, a quantity's numbers with or without members, and an exchange's amounts (answer 4; "Which arrays
   give them" has every array). This reaches past fields: the chunks of every quantity of numbers in a package gain
@@ -616,6 +623,11 @@ above, in the place named.
   population table's flags and times, a quantity's values that are a vector or a category, a phase's values, and a
   segment's times. A vector field's values are settled when `field_vector@1` is designed;
 - the codes of the two checks answer 1 adds: `track.field` and `population.track`.
+
+**From the lead's ruling on versions,** later on 7 December 2026: a package of revision 2.0 writes its formats as
+`@3` and `schema_version` as `3.0.0`, and a reader of one major version refuses a package of the other by its
+format. Three places say so: "Where it stands", the sentence on a reader that passes `sampled_from` over, and the
+first two points of "What it changes or removes in revision 1.6". No name of this proposal changes.
 
 **One wording corrected, by no answer.** A level's shape was said to be the level 0 shape "halved `factor` times".
 It is each axis divided by `factor`, rounded up, which is what the sizes in this document were always counted
