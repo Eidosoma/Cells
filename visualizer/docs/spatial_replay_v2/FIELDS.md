@@ -2,10 +2,14 @@
 
 From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen contract.**
 
-**Where it stands.** Written for the next revision of the contract, whose number is the lead's to give. Nothing of
-it is built. The owner said on 7 December 2026 that the next revision is to make replays rich in what they show, and
-that no backward compatibility is owed at this stage. So this proposal changes revision 1.6 where that is cleaner,
-and says where ("What it changes or removes in revision 1.6"). `NEXT_REVISION.md` places it among the others.
+**Where it stands.** The engine's lead answered its six questions on 7 December 2026, each as proposed, and four of
+the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
+add is listed ("What the answers add"), and each addition is written into the text where it belongs, so that this
+document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
+which takes its breaking changes in one cut. Nothing of it is built, and it stays outside the frozen contract until it
+is promoted. The owner said on 7 December 2026 that the revision is to make replays rich in what they show, and that
+no backward compatibility is owed at this stage. So this proposal changes revision 1.6 where that is cleaner, and
+says where ("What it changes or removes in revision 1.6"). `NEXT_REVISION.md` places it among the others.
 
 ## What is missing, and why it is general
 
@@ -51,8 +55,9 @@ has one id, so that a colour choice, a chart, an exchange and a comparison each 
 
 - **A grid as a kind of domain, with an association on a quantity,** the pattern of surfaces and the seam section 8.3
   reserves ("regular grids"). It fits the sampled form alone. A rule has no array and no stream, so it cannot be a
-  track; fields would then be two things in two sections, named two ways. Put to the lead as question 1, since it
-  leaves a pattern the lead agreed for surfaces.
+  track; fields would then be two things in two sections, named two ways. It was put to the lead as question 1,
+  since it leaves a pattern the lead agreed for surfaces. The lead agreed, and retired section 8.3's reserved kind
+  (answer 1).
 - **A rule's numbers on a stream,** as a held control is recorded (section 17.4). Every time rule is then reused, but
   the commonest field, one constant bath, would cost a stream, two arrays and a resource to say one number, and a
   validator would open arrays to read a rule.
@@ -81,13 +86,21 @@ values in the quantity's unit.
 | `form` | Its fields | The value at a place *p* |
 | --- | --- | --- |
 | `uniform` | `value` (a number) | `value` |
-| `gradient` | `value` (a number), `at` (three numbers), `gradient` (three numbers, the unit over a length) | `value + gx·(px − ax) + gy·(py − ay) + gz·(pz − az)`, added in that order |
-| `step` | `below`, `above` (numbers), `at` (three numbers), `normal` (three numbers, a unit vector, rule 7) | `above` where `nx·(px − ax) + ny·(py − ay) + nz·(pz − az)`, added in that order, is 0 or more; else `below` |
+| `gradient` | `value` (a number), `at` (three numbers), `gradient` (three numbers, the unit over a length) | `(((value + gx*(px-ax)) + gy*(py-ay)) + gz*(pz-az))` |
+| `step` | `below`, `above` (numbers), `at` (three numbers), `normal` (three numbers, a unit vector, rule 7) | `above` where `((nx*(px-ax) + ny*(py-ay)) + nz*(pz-az)) >= 0.0`; else `below` |
 
+- **The arithmetic is stated** (answer 3). Each form is worked out in scalar 64-bit arithmetic, one operation at a
+  time, strictly from the left as the brackets show: each difference, each product and each sum is rounded on its
+  own. No product and sum are fused into one operation, and no other contraction is made. The gradient's brackets
+  are the answer's own. The step's sum is added in the order this proposal gave it, from the left, and is compared
+  with `>= 0.0`: a sum of `-0.0` is not below zero, so it gives `above`.
+- **Every number of a rule is finite** (`value.finite`, answer 3): `value`, `below`, `above`, each part of `at`, of
+  `gradient` and of `normal`, and each part of a box's `low` and `high`.
 - **The test a form passes to be in the table:** a setting commonly has it, and two readers compute it to the same
-  64-bit number. The three use only addition, multiplication and comparison in a stated order, so they do. A form
-  that needs an exponential (a decaying profile, a spreading release) does not pass yet: two readers differ in its
-  last digit, and it waits for a stated bound, as 32-bit coordinates wait for theirs.
+  64-bit number. The three use only subtraction, addition, multiplication and comparison in a stated order, so they
+  do. A form that needs an exponential or another transcendental function (a decaying profile, a spreading release)
+  does not pass: two readers differ in its last digit. Such a form is deferred until an explicit error bound is
+  declared (answer 3), as 32-bit coordinates wait for theirs.
 - **`region`** is `{"kind": "everywhere"}` or `{"kind": "box", "low": [x, y, z], "high": [x, y, z]}` with `low` below
   `high` in every part. Outside its region a field has no value.
 - **`origin`** is an origin, as a track has one: a rule is usually `prescribed`.
@@ -104,7 +117,7 @@ values in the quantity's unit.
 | `spacing` | three numbers above 0 | The size of a cell, or the distance between nodes, along each axis. |
 | `values_at` | `cell` or `node` | A value for each cell, which is the cell's; or a value at each node. |
 | `between` | `sample_only` or `linear` | For `node` only. `sample_only`: known at the nodes and nowhere else. `linear`: straight between the eight nodes of a cell, with `basis` in words, as a policy in time gives its basis. |
-| `arrays.present` | array id, optional | A static mask, `uint8` over `[z, y, x]`: 1 where the medium is. Absent, it is everywhere on the grid. |
+| `arrays.present` | array id, optional | A static mask, `uint8` over `[z, y, x]`: 1 where the medium is. Absent, it is everywhere on the grid. It may give `bricks` ("Storage", below): the one exception to "a static array is one chunk", which the lead granted (answer 1). |
 
 - **Where a value lies.** Cell *(i, j, k)* reaches from `low + (i, j, k)·spacing` to one spacing further. Node
   *(i, j, k)* is at `low + (i, j, k)·spacing`. A grid of cells covers `shape·spacing`; a grid of nodes covers
@@ -118,16 +131,23 @@ It carries values only; what they mean is the field's `quantity`, as a `surface`
 
 | | |
 | --- | --- |
-| Its own fields | `field_id`. `entity_ids` is the field's one entity. Its `stream_id` is any stream: a field is usually saved less often than the bodies, on a stream of its own (the fixture `two-clocks` shows two rates). |
+| Its own fields | `field_id`. `entity_ids` is the field's one entity and nothing else, `[entity_id]` of the field's own declaration: the medium. A field's track never gives `population_id` (answer 1). Its `stream_id` is any stream: a field is usually saved less often than the bodies, on a stream of its own (the fixture `two-clocks` shows two rates). |
 | Arrays | `value`: `[z, y, x]` after `sample`, `float32` or `float64`, x last and fastest, so a brick goes to the card as it lies. With members, `[z, y, x, member]`. |
 | Mask | `validity`: `uint8` over `[sample, z, y, x]`. A value is read where it and `present` are both 1. |
 | Policies in time | `linear`, `hold`, `sample_only`, with `max_gap_s` and `basis` as any track. |
 | Each entry | `topology_epoch`, an epoch of the field that gives a `grid`; the entry lies inside it (rule 20, as a curve's). |
 | Each entry, play level | `levels`: a list of coarser copies, each `{factor, value, validity}`, `factor` 2, 4, 8 and so on. |
 
-- **Levels are the packager's.** A level of `cell` values gives each coarse cell the mean of its fine cells, and
-  gives it only where all of them are given. A level of `node` values keeps every second node, so its values are
-  saved values. Each is stated in `detail.recording_reduction` with `stage: "packaging"`. A source package has none.
+- **Levels are the packager's** (answer 4). A level of `cell` values gives each coarse cell the mean of its fine
+  cells, and gives it only where all of them are given. A level of `node` values keeps every second node, so its
+  values are saved values. Each is stated in `detail.recording_reduction` with `stage: "packaging"`. A source package
+  has none.
+- **A grid that the factor does not divide.** Along each axis a level has the level 0 number of values divided by
+  `factor`, rounded up. Where the factor does not divide the number of cells along an axis, the last coarse cell on
+  that axis holds only the fine cells that remain. Its value is the mean of those, given only where all of those are
+  given. It is not masked for being partial, and it reaches to the grid's high edge and no further, so it is smaller
+  than its neighbours, as a brick at the high edge is. *The lane's choice, open to the lead:* answer 4 asks that the
+  policy be stated and names two, this one and masking the partial edge cell.
 - **Precision.** `float32` is enough to look at a field: seven digits, more than a colour scale shows. It is not
   enough, and `float64` is kept, where:
   - a difference that matters is under one part in ten million of the value it rides on, as a faint wake on a high
@@ -146,10 +166,33 @@ It carries values only; what they mean is the field's `quantity`, as a `surface`
   gives `brick: [kz, ky, kx]` beside its rows, and the chunks hold each brick of each row once. A brick at the
   grid's high edge holds only the cells there are: nothing is padded. An array that gives `bricks` needs
   `array_bricks@1`.
-- **`value_min` and `value_max`** on each chunk of a field's values: the least and the most of its values that are
-  read, absent where none is. The recorder and the packager write them and the validators hold them, as they hold
-  `time_min_s`. A colour scale is then read from the index and not from the field, and a pass that looks for a level
-  skips the bricks that cannot hold it.
+- **`value_min` and `value_max`** on each chunk of every array of numbers that a scale is read from (answer 4): the
+  least and the most of the chunk's values that are read. A value is read where its mask, and for a field the grid's
+  `present` too, is 1.
+  - **Both or neither.** A chunk with no read value gives neither key. No chunk gives one of them alone.
+  - **Held as numbers.** The recorder and the packager write them and the validators hold them (`chunk.range`),
+    comparing as numbers: `-0.0` and `0.0` are equal.
+  - **With members,** they are over the whole chunk: the read entries of every member together, not a pair for each
+    member.
+  - **What they serve.** A colour scale is read from the index and from no resource, however large the run: the
+    reader's range pass (`src/spatial/range.js`) reads at most 32 MiB today and then says it cannot. A pass that
+    looks for a level skips the bricks that cannot hold it.
+
+**Which arrays give them.** Every array a package names is in one row. A chunk of an array that gives them has both
+(or neither, where it has no read value). A chunk of an array that omits them has neither.
+
+| Array | Least and most | By |
+| --- | --- | --- |
+| A field's `value`, and each level's `value` | gives | Answer 4: field values |
+| A quantity's `value` that is a number, with or without members: on entities, on a population's members, on a curve's points, on a surface's faces or vertices | gives | Answer 4: scalar and member quantity values |
+| An exchange's `amount` | gives | Answer 4 |
+| A mask: `validity` of any track, a level's `validity`, a grid's `present` | omits | Answer 4: masks |
+| A table of ids or of indices: an exchange's `cell`; a population table's `numbers`, `parent`, `from` and `to` (`POPULATIONS.md`) | omits | Answer 4 |
+| A pose's `position` and `orientation` | omits | Answer 4: geometric arrays that are no scale |
+| The other arrays of geometry: a `value` of a position or of a direction, a curve's `points` and `material`, a material frame's `orientation`, a surface's `vertices`, `face_offsets` and `face_vertices`, a junction's `seam` | omits | The lane's choice, open to the lead: read from the answer's "etc." |
+| A population table's flags (`born`, `retired`, `has_parent`, `has_seam`) and its times (`birth_s`, `death_s`) | omits | The lane's choice, open to the lead: the flags are masks, and no scale is read from a life |
+| A quantity's `value` that is a vector or a category; a phase's `value`; a segment's `time`, which has `time_min_s` and `time_max_s` | omits | The lane's choice, open to the lead: the answer names none of them. The view offers no scale of three numbers, and a category's scale is its named numbers |
+| A vector field's `value` | settled with `field_vector@1`, when it is designed | |
 
 ### An exchange between bodies and a field (`field_exchange@1`)
 
@@ -165,6 +208,14 @@ A track of kind `exchange` records what moved between each of its entities and t
 
 A slot that is not used gives the amount 0, which is true of whatever cell it names. A field given by a rule has no
 cells: what a body took from it is a quantity of the body.
+
+- **The amount is signed, and `positive` says which way** (answer 5): `from_field` or `to_field`, always given.
+- **Several slots on one cell add.** Where two or more slots of one body, in one row, name the same cell with amounts
+  that are not 0, each is a part of what moved between that body and that cell since the row before. The parts add:
+  the cell's amount for that body and row is their sum, signed, and the view shows the sum. No slot replaces
+  another. *The lane's choice, open to the lead:* answer 5 asks that this be stated either way.
+- **No amount on a cell that is not there** (answer 5). An amount that is read (its row's mask is 1) and is not 0
+  names a cell where the grid's `present` is 1. A grid with no `present` is there everywhere.
 
 ### The field as a body met it
 
@@ -227,6 +278,9 @@ One brick of it in the play index: the second brick along x and along y, at the 
 
 The array has 800 such chunks; one is shown.
 
+The answers change nothing in the example. It already shows what two of them now require: the field's track names
+the field's one entity and no population (answer 1), and the chunk gives its least and most (answer 4).
+
 ## What the validators would hold
 
 Both validators, each rule under a code. Seven codes are new.
@@ -238,25 +292,37 @@ Both validators, each rule under a code. Seven codes are new.
   `rule` and `grid`.
 - **`field.rule`:** the form is one of the table, with its fields and no rule broken across them (a `normal` of unit
   norm is `unit.norm`); the region is of a known kind, a box with `low` below `high`; the origin is `origin.kind`.
+  Every number of the rule and of its box is finite (`value.finite`, answer 3).
 - **`field.grid`:** the shape, the corner and the spacing; fewer than 2<sup>32</sup> values; `between` only on nodes,
   with its basis; `present` a static `uint8` array of the grid's shape that holds 0 and 1.
-- **A track of kind `field`** is held as a track is. Its field is declared, and its one entity is the field's
-  (`track.field`). Each entry names a grid epoch and lies in it (`track.epoch`). Its arrays have the grid's shape
-  (`track.array`), finite values (`value.finite`) and a mask of 0 and 1 (`mask.values`). Each level's shape is the
-  level 0 shape halved `factor` times, rounding up (`track.array`).
+- **A track of kind `field`** is held as a track is. Its field is declared, and its `entity_ids` is the field's one
+  entity and nothing else (`track.field`, answer 1). It gives no `population_id`: `field` is not among the kinds a
+  population's track may have (`population.track`, `POPULATIONS.md`). Each entry names a grid epoch and lies in it
+  (`track.epoch`). Its arrays have the grid's shape (`track.array`), finite values (`value.finite`) and a mask of 0
+  and 1 (`mask.values`). Each level's shape is the level 0 shape with each axis divided by `factor`, rounding up
+  (`track.array`).
 - **`chunk.brick`:** an array's bricks are whole numbers of at least 1; its chunks hold each brick of each row once,
   in order, each with the bytes of the cells it has.
-- **`chunk.range`:** a chunk's `value_min` and `value_max` are the least and the most of its read values, as the same
-  numbers.
+- **`chunk.range`** (answer 4): on an array that gives them ("Which arrays give them"), each chunk with a read value
+  gives both `value_min` and `value_max`, and they are the least and the most of its read values, compared as
+  numbers, so that `-0.0` and `0.0` are equal. A chunk with no read value gives neither. On a quantity with members
+  they are over the read entries of all its members together. A chunk of an array that omits them gives neither.
 - **`field.exchange`:** an exchange's field is declared; each entry names a grid epoch; every cell number is a cell
-  of it; each segment's first row is masked; `positive` is one of its two words.
+  of it; each segment's first row is masked; `positive` is one of its two words. An amount that is read and is not 0
+  names a cell where `present` is 1 (answer 5).
 - **Capabilities** (`capability.undeclared`): `field_rule@1` where any epoch gives `rule`, `field_grid@1` where any
   gives `grid`, `array_bricks@1` where any array gives `bricks`, `field_vector@1` where a field's quantity gives
-  `components`, `field_exchange@1` where a track of kind `exchange` stands.
+  `components`, `field_exchange@1` where a track of kind `exchange` stands. Five capabilities, each apart
+  (answer 2).
+
+**The codes of the added checks.** Where an answer adds a check and names no code, the code written above is the
+lane's choice, open to the lead: `track.field` for a field track's one entity, and `population.track` for a
+`population_id` on it. Answers 3, 4 and 5 name their own (`value.finite`, `chunk.range`, `field.exchange`).
 
 **Neither validator would hold:** that a rule's numbers are in the quantity's unit; that a level's values are the
-means of the level below it (the packager's own test holds that); that an exchange's amounts add up to anything; that
-a `sampled_from` quantity agrees with the field; that a grid lies where the bodies are.
+means of the level below it (the packager's own test holds that, and the policy at a high edge with it); that an
+exchange's amounts add up to anything; that a `sampled_from` quantity agrees with the field; that a grid lies where
+the bodies are.
 
 **The two validators on a large field.** The tools' validator reads every value in Python's standard library, and
 the reader's holds a whole run while it checks it. Neither has been timed on an array of this kind. The fixtures
@@ -293,10 +359,12 @@ run = rec.Run(..., fields=(level_set, level_solved), tracks=(..., uptake))
 ```
 
 - **The producer gives** the field's words, its rule or its grid, and the values whole, as it gives a track's.
-- **The recorder adds** the track of kind `field`, the cuts, each chunk's least and most, and the capabilities. It
-  writes no levels and cuts no bricks: those are the packager's, at the play level.
-- **It refuses** a 32-bit time, a value that is not finite, an array whose shape is not the grid's, and a grid of
-  2<sup>32</sup> values or more. It never narrows 64 bits to 32.
+- **The recorder adds** the track of kind `field`, the cuts, each chunk's least and most (on every array that gives
+  them, a quantity's and an exchange's too), and the capabilities. It writes no levels and cuts no bricks: those are
+  the packager's, at the play level.
+- **It refuses** a 32-bit time, a value or a rule's number that is not finite, an array whose shape is not the
+  grid's, an amount that is not 0 on a cell that is not there, and a grid of 2<sup>32</sup> values or more. It never
+  narrows 64 bits to 32.
 - **A field too large to hand over whole** waits, as every long run does, for recording while a run executes, which
   section 3.2 reserves.
 
@@ -349,9 +417,9 @@ Revision 1.6's own example of a play chunk is 142 to 155. No real index has been
      known: it has to be measured on a real one.
   3. **Checking.** Every value is read by a validator, and the reader's holds a run whole to do it.
 
-  What comes after is named and not designed here: the chunk table as typed arrays, as the lead's answer 11 moves a
-  large sheet's tables out of JSON; a chunked, compressed store, which section 4.2 reserves ("Alternate storage");
-  and reads by range, which section 11.3 reserves.
+  What comes after is named and not designed here: the chunk table as typed arrays, as the lead's answer 11 on
+  `SURFACES.md` moves a large sheet's tables out of JSON; a chunked, compressed store, which section 4.2 reserves
+  ("Alternate storage"); and reads by range, which section 11.3 reserves.
 
 ### The limits proposed, all provisional
 
@@ -364,6 +432,9 @@ Revision 1.6's own example of a play chunk is 142 to 155. No real index has been
 | The working volume on the card is 128 values an axis, and 256 where the device takes it | 8 MiB, or 64 MiB, for each saved time shown. 256 an axis is the least every WebGL2 device must take | The frame's time for a slice and for a volume at both sizes, on the lane's card and on a laptop's |
 
 The middling case passes every limit. The large case does not, by design: it waits for the storage named above.
+
+The lead took the limit of 4 GiB across all levels of a run's fields as proposed (answer 6): provisional, until
+compressed or typed-array chunk storage is designed and benchmarked.
 
 ## How the view would draw it
 
@@ -389,7 +460,8 @@ kind of shape has (build, place at a state, release), entered in a table.
   did not, the view may work it out from the field and the body's saved places, at the field's saved times. It says
   that the chart is the viewer's own working out, and it does not read more for it than the reader's budget holds.
 - **An exchange** is drawn as marks on the cells a body took from or gave to, over a stretch of time the visitor
-  chooses, each from its recorded amount.
+  chooses, each from its recorded amount. Slots of one body that name one cell in one row are shown as their sum
+  ("Several slots on one cell add", above).
 - **A field of cell values** shows its cells: each in one colour on a slice, and a level surface along cell faces.
 - **A field on one layer** is drawn as a slice and is not offered as a volume.
 
@@ -413,7 +485,7 @@ kind of shape has (build, place at a state, release), entered in a table.
 ## What it changes or removes in revision 1.6
 
 - **A view gains `fields`,** required and possibly empty, as every section is. A view of revision 1.6 has none, and
-  is not read by the next revision's validators.
+  is not read by revision 2.0's validators.
 - **Two kinds of track,** `field` and `exchange`, enter the table of kinds.
 - **Rule 6 (masks)** gains a third shape: `[sample, z, y, x]` for a field. The mask of an exchange is `[sample,
   entity]`, as today.
@@ -421,16 +493,20 @@ kind of shape has (build, place at a state, release), entered in a table.
   and a grid epoch's `arrays.present`. Its chunks change for an array that gives `bricks`: they hold each brick of
   each row once.
 - **A quantity gains `sampled_from`,** a field 1.6 passes over and no capability asks for.
-- **A chunk gains `value_min` and `value_max`,** required on a field's values. Question 4 asks whether every array of
-  numbers should give them: the reader's range pass (`src/spatial/range.js`) reads at most 32 MiB today and then
-  says it cannot.
-- **Section 8.3's reserved kind "regular grids"** is not taken up as a kind of domain. Proposed: it leaves the list.
+- **A chunk gains `value_min` and `value_max`,** required on every chunk of every array a scale is read from: a
+  field's values, a quantity's numbers with or without members, and an exchange's amounts (answer 4; "Which arrays
+  give them" has every array). This reaches past fields: the chunks of every quantity of numbers in a package gain
+  them, so that the reader's range pass (`src/spatial/range.js`), which reads at most 32 MiB today and then says it
+  cannot, reads the index and no resource.
+- **Section 8.3's reserved kind "regular grids"** is not taken up as a kind of domain. It is retired (answer 1).
 - **Section 11.2's "Large static spatial tiling is reserved"** is taken up, by bricks.
 - **The reader's budget** of 64 MiB a run rises while a field is shown.
-- **It removes nothing else.** A quantity of an entity, of a curve's points and of a surface stays as it is.
+- **It removes nothing else.** A quantity of an entity, of a curve's points and of a surface keeps its declaration
+  and its arrays. Only the chunks of its numbers change, by their least and most.
 
 **It changes one answer the lead gave,** which is on the lane's branch and not in revision 1.6: "a static array is
-one chunk" (`SURFACES.md`, answer 6) gains its one exception, a grid's `present` mask, which may give `bricks`.
+one chunk" (`SURFACES.md`, answer 6) gains its one exception, a grid's `present` mask, which may give `bricks`. The
+lead granted the exception (answer 1). `SURFACES.md` does not say so yet.
 
 ## Names proposed
 
@@ -439,21 +515,126 @@ one chunk" (`SURFACES.md`, answer 6) gains its one exception, a grid's `present`
   the region kinds `everywhere` and `box`; `values_at` with `cell` and `node`; `between`; `sampled_from`.
 - Codes: `field.field`, `field.epoch`, `field.rule`, `field.grid`, `field.exchange`, `chunk.brick`, `chunk.range`.
 
-## Questions for the lead
+## Questions for the lead, with the answers
+
+The lead answered on 7 December 2026, on `NEXT_REVISION.md` at `dc8391c13`, as the owner relayed it. The answers are
+numbered as that page gathers the questions, and this proposal's six are its 1 to 6. Each stands under its question
+in the lead's words.
 
 1. A field as a section of its own, whose epochs give it by a rule or on a grid, with its samples on a track of kind
    `field`: in place of section 8.3's grid as a kind of domain with an association on a quantity, which is the
    pattern you agreed for surfaces?
+
+   > Answer 1 (the lead, 7 December 2026): As proposed. A top-level `fields[]` section whose epochs give `rule` or
+   > `grid`, with grid samples on track kind `field`, retiring section 8.3's reserved "regular grids" domain and
+   > granting `SURFACES.md` answer 6 its one exception (the `present` mask may use bricks). Require field tracks to
+   > target a single medium entity (`entity_ids: [field.entity_id]`, never `population_id`).
+
 2. Two capabilities under the one declaration, with a vector field and an exchange each under a name of its own?
+
+   > Answer 2 (the lead, 7 December 2026): As proposed. Separate capabilities `field_rule@1`, `field_grid@1`,
+   > `array_bricks@1`, `field_vector@1` and `field_exchange@1`.
+
 3. The rule's forms kept to those two readers compute to the same 64-bit number: `uniform`, `gradient` and `step`
    now, and a form with an exponential when its bound is stated?
+
+   > Answer 3 (the lead, 7 December 2026): As proposed, with two IEEE-754 precision clarifications:
+   >
+   > - Specify strict left-associated scalar arithmetic with no FMA contraction for `gradient`
+   >   (`(((value + gx*(px-ax)) + gy*(py-ay)) + gz*(pz-az))`) and `step` (`... >= 0.0`, so `-0.0` maps to above),
+   >   plus `value.finite` on all rule and box coordinates and values.
+   > - Defer exponential and transcendental forms until an explicit error bound is declared.
+
 4. Bricks, levels and each chunk's least and most, as changes to section 11 and to rule 14. Should every array of
    numbers give its least and most, so that one code reads every scale?
+
+   > Answer 4 (the lead, 7 December 2026): As proposed on bricks, packager-only levels, and
+   > `value_min`/`value_max`. Yes: require `value_min`/`value_max` on every chunk of every numeric scale array
+   > (field values, scalar and member quantity values, and `exchange.amount`) so `range.js` works past 32 MiB
+   > without reading resources; omit them on masks (`uint8`), integer id and index tables (`cell`, `numbers`,
+   > `parent`, `from`/`to`), and non-scale geometric arrays (`rigid_pose`, etc.). Also:
+   >
+   > - Compare `chunk.range` numerically (`-0.0 == 0.0`), omit both keys when a chunk has zero read values, and
+   >   document that on member quantities `value_min`/`value_max` is chunk-wide over read entries.
+   > - State the packager's high-edge policy for `values_at: "cell"` coarsening when a grid dimension is not
+   >   divisible by the factor (average the remaining fine cells, or mask the partial edge cell).
+
 5. An exchange as a cell and an amount for each body and slot, counted since the row before?
+
+   > Answer 5 (the lead, 7 December 2026): As proposed. Keep the signed `amount` with explicit `positive`
+   > (`from_field` | `to_field`). State explicitly whether multiple nonzero slots for one (sample, entity) targeting
+   > the same cell sum cleanly on display, and under `field.exchange` refuse any unmasked nonzero amount indexing a
+   > cell where `present == 0`.
+
 6. The limit of 4 GiB for a run's fields, until storage past plain binary resources is designed?
+
+   > Answer 6 (the lead, 7 December 2026): As proposed (a provisional 4 GiB cap across all levels of a run's fields
+   > until compressed or typed-array chunk storage is designed and benchmarked).
+
+## What the answers add
+
+All six are as proposed. What follows is every addition and change the answers make. Each is written into the text
+above, in the place named.
+
+- **A field's track names one entity** (answer 1): `entity_ids` is the field's one entity and nothing else, and the
+  track never gives `population_id`. In "The samples: a track of kind `field`" and in the validators' rule for the
+  track.
+- **The grid's `present` mask may give `bricks`,** as the one exception to "a static array is one chunk" (answer 1).
+  In the grid's table.
+- **Section 8.3's reserved "regular grids" is retired** (answer 1). In "The main choice" and in "What it changes or
+  removes in revision 1.6".
+- **The arithmetic of `gradient` and `step` is stated** (answer 3): strictly from the left, one operation at a time,
+  with no fused multiply-add; the gradient's brackets as the answer gives them; the step compared with `>= 0.0`, so
+  that `-0.0` gives `above`. In the table of forms and under it.
+- **Every number of a rule and of its box is finite,** under `value.finite` (answer 3). Under the table of forms and
+  in `field.rule`.
+- **A form with an exponential or another transcendental function is deferred** until an explicit error bound is
+  declared (answer 3). Under the table of forms and in "Not in this proposal".
+- **The least and the most on every array a scale is read from,** and on no other (answer 4): one table of every
+  array, "Which arrays give them". The answer names a field's values, a quantity's numbers with or without members,
+  and an exchange's amounts as giving them; masks, tables of ids and of indices, and a pose's arrays as omitting
+  them. The rows it does not name are the lane's choices and are marked.
+- **`chunk.range` compares as numbers** (`-0.0` equals `0.0`), **both keys are left out** where a chunk has no read
+  value, and **with members** the pair is over the whole chunk's read entries (answer 4). In "Storage" and in
+  `chunk.range`.
+- **The packager's policy at a grid's high edge** (answer 4): where the factor does not divide an axis, the last
+  coarse cell is the mean of the fine cells that remain. In "A grid that the factor does not divide". The lane's
+  choice, open to the lead.
+- **The amount stays signed, with `positive` stated** (answer 5). In the exchange's section.
+- **Several slots of one body on one cell add,** and the view shows their sum (answer 5 asks that it be stated). In
+  the exchange's section and in "How the view would draw it". The lane's choice, open to the lead.
+- **No amount that is read and is not 0 on a cell where `present` is 0,** under `field.exchange` (answer 5). In the
+  exchange's section and in `field.exchange`.
+- **The limit of 4 GiB is provisional** until compressed or typed-array chunk storage is designed and benchmarked
+  (answer 6). Under the table of limits.
+
+**The lane's choices, open to the lead,** gathered:
+
+- the policy at a grid's high edge: the mean of the fine cells that remain;
+- that several slots of one body on one cell add;
+- which of the arrays answer 4 does not name give a least and a most. None does: the other arrays of geometry, a
+  population table's flags and times, a quantity's values that are a vector or a category, a phase's values, and a
+  segment's times. A vector field's values are settled when `field_vector@1` is designed;
+- the codes of the two checks answer 1 adds: `track.field` and `population.track`.
+
+**One wording corrected, by no answer.** A level's shape was said to be the level 0 shape "halved `factor` times".
+It is each axis divided by `factor`, rounded up, which is what the sizes in this document were always counted
+with.
+
+**What an answer asks of a text this document does not hold.**
+
+- Answer 1 revises `SURFACES.md`, answer 6 (the exception for `present`), and section 8.3 of the specification (the
+  reserved kind).
+- Answer 3 puts `value.finite` on numbers written in JSON. The contract's sentence for that code speaks of arrays,
+  and a number in JSON that is too large for 64 bits is refused today by its field's own code. The code is written
+  here as the answer names it. The contract's text has to say which of the two holds when revision 2.0 is written.
+- Answer 4 makes the least and the most of a quantity with members one pair for the whole chunk. `SURFACES.md` has
+  the view colour by one chosen member on that member's own scale, which such a pair does not give: it bounds the
+  member's scale and is not it. Nothing is settled here on how the view then reads one member's scale.
 
 ## Not in this proposal
 
 A field on a mesh that is not a regular grid; a tensor; a field whose grid moves with material; a rule that changes
-smoothly in time; a sum of rules; compression, a chunk table in arrays and reads by range; a field read from an
-image. Each is a later capability of its own (specification, section 4.2).
+smoothly in time; a sum of rules; a rule's form with an exponential or another transcendental function, which is
+deferred until an explicit error bound is declared (answer 3); compression, a chunk table in arrays and reads by
+range; a field read from an image. Each is a later capability of its own (specification, section 4.2).
