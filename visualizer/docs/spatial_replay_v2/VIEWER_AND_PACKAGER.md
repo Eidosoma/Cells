@@ -54,7 +54,9 @@ every record, base64 arrays) and `tools/adapt_run.py` (one adapter for each expe
 - Rule 13: a machine's motion is illustration from papers until Cells models the machine; then its run's numbers
   replace the papers'. A recorded phase is such a run.
 - A lens's code names no species and no model (`tests/species_levels.test.mjs`). The v2 view is generic by this
-  rule as well as by the specification's.
+  rule as well as by the specification's. Since decision 15 (7 December 2026) the view may draw a run's body with a
+  body model, at its user's choice (section 8). The rule's first half still holds there: a model is a kind of body,
+  and the code of the view and of the library names no species.
 
 ## 2. The reader
 
@@ -141,6 +143,11 @@ plain shapes only, is open:
 | --- | --- | --- |
 | **Plain shapes in release 1; the drawn machine as an optional representation after it** (recommended) | Nothing is drawn that the run does not state. The machine's dimensions come from papers and structures, and a package would have to say that they match its model | The first replay looks plainer than the Cell view's motor |
 | The drawn machine in release 1 | The better picture at once | A capability for viewer assets, and its rule for when a shape matches a run, must be agreed first |
+
+7 December 2026: decision 15 settles the rule the second row waited for. A model of the viewer's may be drawn for an
+entity of a run at the user's choice, as an illustration, and a package names its own at the contract's next
+revision (`BODY_MODELS.md`). The first model is a whole cell (section 8). The motor at a thread's foot is not drawn
+yet; section 8 says what it needs.
 
 ## 4. The packager
 
@@ -355,6 +362,57 @@ same in both.
 - **The first picture still takes 25 to 28 s in software on one core,** and about 14 s on four processors.
 - **A real device without a graphics card,** a phone or a laptop, has not been measured.
 
+### 7 December 2026: with a body model drawn (section 8), on a busy machine
+
+With the same tool, which can now measure a fixture with a body model drawn
+(`--fixture swimming-rod [--runs 1] --body rod-bacterium.ecoli [--finest]`). Six runs in one session, one after
+another, each on the graphics card (an L4 through Vulkan; the wrapper's log says so for each), in a window of
+1440 by 900 with one browser on one core, with the samples of 3 December.
+
+**These numbers are not held against the budgets.** Other work kept the machine busy throughout: a load average
+of 38 to 47 over 32 processors. The committed rotor, measured first, took 2.62 s to its first picture and 32.6 ms
+between frames, against 1.36 s and 16.7 ms on a quiet machine. What can be read is each column beside the others
+of the same session. The comparison with the budgets waits for a quiet machine.
+
+| | The committed rotor, two arms | The fixture, its own shapes, two runs | One model | Two models | One model, held at its finest level | Two, held at their finest |
+| --- | --- | --- | --- | --- | --- | --- |
+| First picture, from the navigation's start: median (least to most) | 2.62 s (2.51 to 3.37) | 3.38 s (3.26 to 5.55) | 3.15 s (2.57 to 4.65) | 3.38 s (3.35 to 4.20) | 3.03 s (2.97 to 5.15) | 3.14 s (2.95 to 4.45) |
+| From the page holding the view to that picture, median | 0.65 s | 0.88 s | 0.76 s | 0.92 s | 0.75 s | 0.82 s |
+| What a model shows in the first picture | | | the silhouette | the silhouette, twice | the silhouette | the silhouette, twice |
+| The first frame with the whole cell, from the navigation's start: median (least to most) | | | 4.01 s (3.30 to 5.62) | 4.77 s (4.49 to 5.53) | 3.99 s (3.85 to 6.28) | 4.42 s (4.13 to 5.86) |
+| A seek that needs no fetch: its state placed, median | 2.4 ms | 12.0 ms | 7.7 ms | 12.5 ms | 8.2 ms | 14.2 ms |
+| The same seek, to the end of the frame that draws it: median (95 in 100 under) | 31 ms (41 ms) | 41 ms (74 ms) | 41 ms (69 ms) | 45 ms (65 ms) | 44 ms (91 ms) | 54 ms (98 ms) |
+| Between frames while playing: median (95 in 100 under) | 32.6 ms (49.7 ms) | 58.7 ms (94.9 ms) | 43.8 ms (63.5 ms) | 60.0 ms (96.7 ms) | 50.3 ms (76.5 ms) | 61.7 ms (93.9 ms) |
+| The page's own work in a frame, and its draw alone, median | 9.4 ms and 2.9 ms | 22.0 ms and 6.6 ms | 16.6 ms and 5.7 ms | 30.7 ms and 8.3 ms | 18.3 ms and 5.9 ms | 28.1 ms and 8.0 ms |
+| Steps of the look given up by the end of the plays | none | 3 | 3 | 3 | 3 | 3 |
+| Drawn in a frame, at rest | | | 33 calls, 1.17 million triangles | 63 calls, 2.35 million | 33 calls, 1.18 million | 63 calls, 2.36 million |
+| More of the page's heap after 200 seeks | 0.78 MB | 0.77 MB | 0.80 MB | 0.77 MB | 0.75 MB | 0.67 MB |
+| Geometries and textures held, the same after every round of seeks | 7 and 9 | 11 and 9 | 23 and 9 | 45 and 9 | 28 and 9 | 55 and 9 |
+
+Every play reached its run's end (5 of 5 in each column), and no column had a script error.
+
+What the numbers say, and what they do not:
+
+- **A model does not hold the first picture back.** From the page holding the view to its first picture took
+  0.76 s with one model and 0.92 s with two, beside 0.88 s for the fixture's own shapes. A level of detail is
+  built after the frame that first wants it (section 8), so the first picture shows the silhouette. The whole cell
+  stands 0.9 s later with one model and 1.4 s later with two. Built in the first frame, as it was earlier the same
+  day on the same busy machine, the view's first picture took 1.54 s with one model and 2.00 s with two.
+- **Between frames, a model is within what the load does to the fixture's own shapes:** 60.0 ms with two models
+  beside 58.7 ms with two runs' shapes. One model, in one arm, has no column to stand beside.
+- **The page's own work in a frame is larger with two models** (30.7 ms beside 22.0 ms). Section 8 gives what
+  placing a model costs without a browser (about 0.3 ms a frame for a body with 96 turning parts); the rest was
+  not taken apart here, and under this load it cannot be.
+- **The look gave up steps in every play of the fixture,** with a model and without, so the frames between were
+  drawn without contact shade, and at the end of the plays at its third step. The rotor's plays kept the rich
+  look this time; in the earlier session of the same day they did not.
+- **Nothing but the heap grew over the seeks,** and the heap by what it grows without a model.
+- **A picture with one whole cell is 1.17 million triangles,** about 870,000 of them the cell's 6,800 ribosomes,
+  each drawn as its two measured subunits. That is drawn on a graphics card, as decision 15 assumes; nothing was
+  measured in software.
+- **Held at its finest level in the opening view, a model costs about what it does at the level that view
+  shows:** the threads as tubes add 5,520 triangles a model.
+
 ## 7. What was chosen
 
 The owner left these four choices to the visualizer lane on 30 November 2026 (`DECISIONS.md`, decision 7). The lane
@@ -365,4 +423,160 @@ took the recommendation above for each. Any of them can be changed before the co
    folder has not. For a visitor it is the same place.
 2. **How two arms are drawn:** side by side in one picture.
 3. **The motor in release 1:** plain shapes. The drawn machine comes after it, as an optional representation.
+   (Decision 15 of 7 December 2026 makes a body model that optional representation: section 8.)
 4. **The packager's language:** Python, standard library only.
+
+## 8. Body models
+
+7 December 2026, after decision 15 (`DECISIONS.md`): a replay's body may be drawn with one of the viewer's species
+models. A package declares plain shapes, and every package still opens drawn with them. Under "Drawn as" on the
+card, the view's user may choose a model that fits the runs shown. What a package would declare to name its own
+model is a proposal (`BODY_MODELS.md`); the contract is unchanged.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| The parent class, the ports, the displays of a quantity | `src/bodies/body_model.js` |
+| The convention that binds a run to a model's ports | `src/bodies/binding.js`, and nowhere else |
+| The table of the models there are | `src/bodies/registry.js` |
+| The first model | `src/bodies/rod_bacterium.js` |
+| The view's side: the choice, one arm's model, the words | `src/lenses/spatial_body.js` |
+| What the Scope view and a model both draw a cell with | `src/lenses/cell_dress.js`, `src/lenses/parts/shells.js`, `src/lenses/cell_scenery.js`, `src/lenses/cell_structures.js` |
+
+**The parent class** (`BodyModel`). One parent and one level of inheritance. A new model is a class and one entry
+of the table, and no branch anywhere else. A class says:
+
+- its `id` and its `label` (a kind of body, in a few words; never a species);
+- its `ports`, below;
+- its `levels` of detail, below;
+- `preset(species)`: its sizes for a species, read from that species' entry in the scene, or nothing where the
+  entry does not hold what the model draws;
+- `misfit(binding, sizes)`: why a run does not fit it, in words, or nothing.
+
+Which species a model can draw comes from the scene. Every species whose entry the preset accepts is a choice,
+named `<model>.<species>`. Today the one model is `rod-bacterium`, and the one species it accepts is E. coli.
+
+**The ports:** what of a run can drive a model.
+
+- **The pose:** the body's place and turn.
+- **Turning parts:** a number of them, each with a phase and, where the run records one, a categorical state.
+- **Places:** named places where a recorded quantity can be shown, each of the body or of the turning parts, each
+  with the display it is shown by. The displays are one table (`PLACE_DISPLAYS`). `tint` is built: the place takes
+  the colour of the value at the time shown, on the scale the view already makes. `beads` (a flow at a machine)
+  and `level` (a level in a compartment) are entries that are declared and not built.
+
+**The binding** says which entity and which track of a run feed which port. In this round it is made by a
+convention, read from the run's own declarations:
+
+- the body is the one entity whose frame a recorded rigid pose moves in the world;
+- the capsule the run declares for that entity says how the body lies in its frame, and how long and wide it is;
+- its turning parts are the entities whose frames hang from the body's frame by a phase attachment, each on the
+  mount and about the axis the package gives;
+- a part's state is the first quantity with categories that the run records for it;
+- a quantity of one number recorded for the body can be shown at a place of the body, and one recorded for the
+  turning parts at a place of theirs.
+
+A run that does not fit is refused in words that say why. On the card the model is then listed, not offered,
+with the reason: more than one entity moved by a recorded pose; lengths in a unit the viewer has no size for; no
+capsule for the body; no turning part; a body more than twice away from the size the species' file draws; a mount
+that stands off the body's surface by more than a tenth of its radius. The last two bounds are the viewer's own,
+with no source, and say so. A run in which no entity is moved by a recorded pose has no body at all: its card
+offers no model and lists none, and is as it was before there were models. Where the page's address asks for a
+model all the same, the card says why the run's own shapes are drawn.
+
+**The levels of detail** are chosen by the body's size on the screen. A layer is built the first time it is
+wanted, after the frame that first wants it and not in it, so that no picture waits for it: as a package opens
+with a model, the silhouette is drawn first and the whole cell follows. For the first model:
+
+| Level | From | What is drawn |
+| --- | --- | --- |
+| `far` | the start | A silhouette: the envelope's outside as one form in the membrane's tone, each thread a line one pixel wide |
+| `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
+| `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each thread a tube to scale |
+
+A level holds its place until the size is clearly another's, by a tenth either way, so that a body at the edge of
+one does not flicker between two. A level for a machine at a turning part's foot is the parent's to give
+(`from: { machine }`); no model has one yet.
+
+**The first model: a rod-shaped bacterium with flagella.** It is the Scope view's cell drawn whole, by the Scope
+view's own builders, with no size of its own.
+
+- **From the run:** the rod's length and width (its declared capsule, taken as the cell membrane, as the Scope
+  view takes a species' own shape), and for each thread the mount and the axis of a turning part.
+- **From the species' file,** each with its source: the wall and the outer membrane at their measured places, the
+  chromosome's length, the count and the measured shape of its ribosomes, its hairs, and each thread's length and
+  width (the middle of the ranges the file gives).
+- **The Scope view's own choices,** read from where that view keeps them: how a thread waves, the drum at its
+  foot, where the hairs and the ribosomes lie, how the chromosome winds.
+
+**What is illustration, and how it is marked.** Everything of a model that the run did not record
+(`schema/QUANTITY_LAYERS.md`, rule 11):
+
+- **On the picture:** "Illustration: not a run · the body is the viewer's model of …, moved as the run recorded",
+  for as long as a model is drawn. While one is, those words and the words that the numbers are invented keep one
+  place on the screen, since the camera may come near.
+- **In the legend:** its own key, whose model it is, what of it is the run's, where its sizes come from, and that
+  the run's own shapes are a press away.
+- **In a part's panel:** what the part is drawn as, each size with its source and a link, and the choices below.
+- **A package whose numbers are invented still says so** in all three places.
+
+**The choices of the picture that no source settles,** each said in a part's panel:
+
+1. A thread stands straight out along the axis its part turns about, on the side of its mount that faces away
+   from the rod, as one rigid helix. It does not bend at a hook, trail behind the cell or join a bundle.
+2. A thread whose part is recorded as turning the other way is the same helix turned the other way. Its form does
+   not change.
+3. The hand of a thread's helix, with how it waves, is the Scope view's. No source of the species' file states one.
+4. Until a thread to scale would be about a pixel and a half wide, it is a line one pixel wide, which is wider
+   than it is.
+5. The run's capsule is taken as the cell membrane, not as the cell's outside.
+
+**In the view.**
+
+- **The choice and the address.** "Drawn as" on the card; `body=<model>.<species>` in the page's address, written
+  with the package's own name when the choice is made, so that a link opens the same picture. Absent, the run's
+  own shapes. A model the address names that is not there, or does not fit, says so on the card.
+- **To scale, and in the middle.** A model is small on a path many times its length. Choosing one keeps its body
+  in the middle, unless the visitor already keeps a part there. While a part the model draws is kept in the
+  middle, the picture is fitted to the model and not to the whole path. Let go of, the picture is fitted to the
+  whole path again.
+- **A part turned by its recorded phase.** Each thread stands in its turning part's own frame, as the reader
+  composes it from the pose, the mount and the phase. Nothing is turned in the view, and no clock of the model's
+  turns anything.
+- **Too fast to follow.** The rule is the view's own (`spatial_swept.js`, and `sharpness` in
+  `src/layers/machine_motion.js`). The model says what its thread sweeps; the view draws that as a swept body,
+  and fades the thread into it by the lens's sharpness for that part's frame.
+- **A recorded state.** With nothing chosen under "Colour by", each thread takes the tone of its part's recorded
+  state, and the legend's key gives each tone its word.
+- **Colour by value.** A quantity of the body tints the envelope: its outside as one surface in the
+  illustration's finish, with the look of no value where it has none. A quantity of the turning parts tints the
+  threads. What records none is faint glass, as for any shape.
+- **Following, a press, measuring, the chart.** A press on the rod chooses the run's own body, and a press on a
+  thread its turning part, at every level of detail. Where a thread is a line one pixel wide the press is taken
+  by the room the thread turns in, a form that draws nothing. Places are read from the reader, never from the
+  picture, so measuring and following are unchanged.
+
+**What a frame costs.** For a body with n turning parts, placing it reads n + 1 frames from the reader and n
+states (or the values of the quantity that colours a place), composes n + 1 matrices, and places a swept body for
+each part that turns fast. Nothing is made at a frame, and the cost does not grow with what the layers hold.
+Without a browser (`tests/body_models.test.mjs`): a body with 96 turning parts is placed in about 0.3 ms a frame,
+of which the model's own matrices take about 0.01 ms.
+
+**Not built: the motor at a thread's foot.** The Machines side's flagellar motor can be turned by any angle
+(`buildMachine`, `src/lenses/machine_parts.js`), and at a thread's foot it would be turned by the same recorded
+phase. It did not come cleanly from what is there. It needs:
+
+1. **The turn swept in a drawn frame, for each turning frame.** The lens keeps only how sharply one mark is
+   drawn. A ring of like copies (34 blocks round a ring) has its own limit, a share of the copies' spacing, so it
+   needs the turns themselves.
+2. **A motion that is given its angle.** `MachineMotion` turns by a rate and its own clock. Here the angle and
+   the step in a frame would be given from the run.
+3. **One thread, not two.** The machine draws its own hook, which keeps its bend, and the start of its own
+   filament, which leaves off the motor's axis. The model's thread stands on the turning axis. One of the two
+   has to give, which is the first choice above made again at another zoom.
+4. **One envelope, not two.** The machine draws its own patch of the membranes and the wall, opened by a wedge.
+   The model has those shells already.
+5. **The machine's materials.** What each role of a part wears is kept inside the Scope view's machine view
+   (`src/lenses/machine_view.js`), and would move to where both can use it, as the cell's did.
+

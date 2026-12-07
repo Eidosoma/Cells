@@ -252,7 +252,11 @@ the viewer changes.
     behind each number. Where the cards over the picture leave the statement no room (a
     phone with its legend open; a narrow window with a card, the legend and a panel), the
     picture carries none, and the legend or the panel in front carries the notice: the
-    words are in sight wherever illustration shows.
+    words are in sight wherever illustration shows. A body model drawn in a spatial
+    replay is marked by this rule too (`docs/spatial_replay_v2/DECISIONS.md`, decision
+    15): it is off when a package opens, and where its user chooses it the picture, the
+    legend and a chosen part's panel carry the same words, beside what of the model the
+    run recorded.
 12. **Decoration never moves with a direction.** Motion that is not a layer (a drifting
     crowd, a shimmering membrane) has no net direction, stops while any layer on the
     `motion` channel shows, and stops for a visitor who asks for reduced motion. One

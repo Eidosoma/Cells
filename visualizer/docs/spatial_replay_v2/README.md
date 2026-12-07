@@ -26,6 +26,11 @@ folder holds the specification and what has been decided about it.
   source statement for a producer that ran no engine. The lane drafted it to the lead's three answers and the lead
   landed it as drafted on 2 December 2026 (merge `acad935e4`, tag `spatial-replay-recorder-0.2.0-landed-2026-12-02`;
   D461 in `docs/DECISIONS.md` on main). `FOR_THE_LEAD.md` says what it holds.
+- **A replay's body may be drawn with one of the viewer's species models** (7 December 2026; `DECISIONS.md`,
+  decision 15). The viewer's side is built on a branch of the lane: a library of body models, a first model, and
+  a binding made by a stated convention, with the view's user choosing the model (`VIEWER_AND_PACKAGER.md`,
+  section 8). What a package would declare to name its own model is a proposal (`BODY_MODELS.md`), outside the
+  frozen contract.
 
 ## The documents
 
@@ -34,14 +39,15 @@ Read them in this order.
 | Document | What it is |
 | --- | --- |
 | `SPECIFICATION.md` | The implementation specification, revision 1.6: the contract, the viewer's behaviour, the milestones and the acceptance tests |
-| `DECISIONS.md` | The owner's decisions of 30 November to 2 December 2026, and the earlier decisions they change |
+| `DECISIONS.md` | The owner's decisions of 30 November to 7 December 2026, and the earlier decisions they change |
 | `AMENDMENTS.md` | The record of what revisions 1.1 to 1.6 changed: thirteen fixes, each with its gap and where it now stands, what building settled, and what the lead's answers changed |
 | `FOR_THE_LEAD.md` | What the engine's lead was asked, and the answers: ten questions, five gaps in the engine with a proposed fix each, and the seven points that stayed open after the first answers |
 | `PRODUCER_GUIDE.md` | How a producer records a finished run with the recorder, checks it, packs it and plays it: the choices that are the producer's, and four examples that a test runs |
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests, what it does not claim, and where the build stands |
 | `SURFACES.md` | A proposal for the capability after the first release: a surface of polygons with values on its faces, which a sheet of cells is. Not part of the frozen contract; put to the engine's lead |
 | `SHAPES.md` | A proposal for more shapes: six more forms, a body of any shape as a surface, and seeing inside a shape. Not part of the frozen contract; put to the owner and the engine's lead |
-| `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen |
+| `BODY_MODELS.md` | A proposal for what a package would declare so that it names a body model of the viewer's and binds its tracks to that model's ports itself, with the further displays of a quantity on a model. Not part of the frozen contract |
+| `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen; and, in section 8, the body models a replay's body may be drawn with |
 
 ## Which text holds
 
@@ -55,7 +61,8 @@ Read them in this order.
 - **`AMENDMENTS.md` is a record,** not a second text. Where it and the specification differ, the specification is
   right.
 - **`FOR_THE_LEAD.md`, `MILESTONE_0.md`, `VIEWER_AND_PACKAGER.md` and `PRODUCER_GUIDE.md`** are questions, plans and
-  a guide. They decide nothing about the contract.
+  a guide. They decide nothing about the contract. Neither do the proposals (`SURFACES.md`, `SHAPES.md`,
+  `BODY_MODELS.md`).
 
 ## Who owns what
 
