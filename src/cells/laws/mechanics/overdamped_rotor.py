@@ -279,17 +279,16 @@ def serial_one_way(log_k_rot, x, w, energy_kT, drive_split, *, xp=jnp):
     e4 = xp.exp(l4 - m)
     s = e1 + e2 + e3 + e4
     log_denom = m + xp.log(s)
-    p1 = e1 / s
-    p2 = e2 / s
-    p4 = e4 / s
     log_plus = log_k_rot + l1 - log_denom
     loaded = x + w
     plus = xp.exp(log_plus)
     minus = xp.exp(log_plus + loaded)
     net = sign_exact_flux(log_plus, loaded, xp=xp)
-    lambda_eff = p4
-    zeta_eff = drive_split - (drive_split * p1 - (1.0 - drive_split) * p2)
-    dj_dw_neg = lambda_eff * plus + (1.0 - lambda_eff) * minus
+    # Subtraction-free forms avoid catastrophic cancellation when one term dominates s.
+    lambda_eff = e4 / s
+    one_minus_lambda = (e1 + e2 + e3) / s
+    zeta_eff = (e2 + drive_split * (e3 + e4)) / s
+    dj_dw_neg = lambda_eff * plus + one_minus_lambda * minus
     return plus, minus, net, lambda_eff, zeta_eff, dj_dw_neg
 
 

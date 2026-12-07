@@ -4525,7 +4525,7 @@ def test_coupled_rotors_and_serial_loaded_motor_match_reference_and_close_ledger
         with pytest.raises(ConfigError, match=pattern):
             parse_spec(bad_raw)
 
-    # 7. D148 static-absence: uncoupled ion_rotary_step@1 carries zero FR-78 layout fields.
+    # 7. D148 static-absence & B1/B2/B3 regression checks.
     plain_raw = rotor_world([rotary("m0")], [shaft("r0", "m0")])
     with scoped():
         plain_spec = parse_spec(plain_raw)
@@ -4533,3 +4533,108 @@ def test_coupled_rotors_and_serial_loaded_motor_match_reference_and_close_ledger
     for field in (*transporter.SERIAL_LOADED_FIELDS, *transporter.ROTOR_COUPLED_LAYOUT_FIELDS):
         assert field not in type(p_plain)._fields
     assert transporter.ROTOR_COUPLINGS_KEY not in plain_spec.to_dict()["model"][transporter.MODEL_KEY]
+    # Uncoupled rotor keeps exact 3-field RotorEntry inside OneWayEntry (no CoupledRotorEntry).
+    plain_entry = transporter.structure_entry(dict(plain_spec.model.kinds)[transporter.KIND_ID])
+    assert isinstance(plain_entry.entry, transporter.RotorEntry)
+    assert len(plain_entry.entry) == 3
+    coupled_entry = transporter.structure_entry(dict(spec5.model.kinds)[transporter.KIND_ID])
+    assert isinstance(coupled_entry.entry, transporter.CoupledRotorEntry)
+
+    # B1 regression: entity axis W is last on all ROTOR_COUPLED_LAYOUT_FIELDS so lifecycle_axis
+    # and partition.kind_role_fields accept the bound coupled kind without error.
+    from cells.models import pump_composite_adapter as adapter
+    from cells.operators import partition
+    from cells.registry import kind_registry
+
+    bound_coupled = kind_registry.bound(transporter.TRANSPORTER, coupled_entry)
+    for fname in transporter.ROTOR_COUPLED_LAYOUT_FIELDS:
+        assert transporter.FIELD_AXES[fname] == ("cycle_rotor_partner", transporter.ROTOR_AXIS)
+        assert (
+            adapter.lifecycle_axis(fname, bound_coupled.field_axes[fname], bound_coupled.internal_axes)
+            == transporter.ROTOR_AXIS
+        )
+    role_fields = partition.kind_role_fields(
+        SimpleNamespace(inner=SimpleNamespace(BOUND_KINDS=(bound_coupled,)))
+    )
+    assert isinstance(role_fields, tuple)
+
+    # B2 regression: coupled material_term bounds cross-species spectral radius (positive off-diag).
+    r2_diag, r2_off = 0.20, 0.195
+    raw_xs = rotor_world(
+        [
+            serial_pop("mw", ion="W", c=10, e_kt=2.0, ki=1.0, k=1e-4, n_end="a"),
+            serial_pop("mz", ion="Z", c=10, e_kt=2.0, ki=1.0, k=1e-4, n_end="a"),
+        ],
+        [
+            shaft("rw", "mw", (r2_diag, "rad_per_s"), 1),
+            shaft("rz", "mz", (r2_diag, "rad_per_s"), 1),
+        ],
+        [torque("rw", (0.0, 0.0)), torque("rz", (0.0, 0.0))],
+        w=(0.05, 1.0),
+    )
+    raw_xs["model"]["species"].append({"id": "Z", "valence": 0, "standard_mu_RT": 0.0})
+    for nd in (*raw_xs["model"]["cells"], *raw_xs["model"]["extracellular"]):
+        nd["initial_amount_fmol"]["Z"] = (0.05 if nd["id"] == "cell_0" else 1.0) * nd["volume_pL"]
+    for patch in raw_xs["model"]["membranes"]:
+        patch["permeability_m_per_s"]["Z"] = 0.0
+    raw_xs["execution"]["material_balance_atol_fmol"]["Z"] = 1e-10
+    raw_xs["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(
+            id="cross_sp",
+            rotors=["rw", "rz"],
+            resistance=dict(per="rad_per_s", matrix=[[r2_diag, r2_off], [r2_off, r2_diag]]),
+        )
+    ]
+    spec_xs = parse_spec(raw_xs)
+    _, st_xs, p_xs, ct_xs = start(spec_xs)
+    v_xs = np.array([0.0, 0.0])
+    mat_rate = float(transporter.material_term(st_xs, v_xs, ct_xs, p_xs, xp=np)[0])
+    # Exact 2x2 cell-only ODE Jacobian spectral radius by finite difference on (n_W, n_Z).
+    sp_ids = list(spec_xs.model.species_ids)
+    iw, iz = sp_ids.index("W"), sp_ids.index("Z")
+    jac_xs = np.zeros((2, 2))
+    dn = 1e-7
+    for col, sidx in enumerate((iw, iz)):
+        inc_p = st_xs.amount_increment.copy()
+        inc_m = st_xs.amount_increment.copy()
+        inc_p[sidx, 0] += dn
+        inc_m[sidx, 0] -= dn
+        rp = transporter.rates(st_xs._replace(amount_increment=inc_p), v_xs, ct_xs, p_xs, xp=np).cell
+        rm = transporter.rates(st_xs._replace(amount_increment=inc_m), v_xs, ct_xs, p_xs, xp=np).cell
+        jac_xs[0, col] = (float(rp[iw, 0]) - float(rm[iw, 0])) / (2 * dn)
+        jac_xs[1, col] = (float(rp[iz, 0]) - float(rm[iz, 0])) / (2 * dn)
+    rho_xs = float(np.max(np.abs(np.linalg.eigvals(jac_xs))))
+    assert rho_xs > 0.0
+    assert mat_rate >= rho_xs * (1.0 - 1e-6), (mat_rate, rho_xs)
+
+    # B3 regression: subtraction-free serial_one_way matches 60-digit Decimal at extreme arguments.
+    with localcontext() as ctx:
+        ctx.prec = 60
+        for d_val, w_val, e_val, a_val in (
+            (-30.0, 30.0, -20.0, 0.0),
+            (30.0, -30.0, -20.0, 0.75),
+            (-16.0, 39.10, -10.0, 0.5),
+        ):
+            jp, jm, jn, lam, zet, dneg = rotor_law.serial_one_way(
+                np.array([10.0]),
+                np.array([-d_val]),
+                np.array([w_val]),
+                np.array([e_val]),
+                np.array([a_val]),
+                xp=np,
+            )
+            dd, dw, de, da = (Decimal(str(v)) for v in (d_val, w_val, e_val, a_val))
+            e1 = (da * (dd - de)).exp()
+            e2 = (-(Decimal(1) - da) * (dd - de)).exp()
+            e3 = Decimal(1)
+            e4 = (dw - de).exp()
+            s_dec = e1 + e2 + e3 + e4
+            k_dec = Decimal(10).exp()
+            jp_dec = k_dec * e1 / s_dec
+            jm_dec = jp_dec * (-dd + dw).exp()
+            lam_dec = e4 / s_dec
+            zet_dec = (e2 + da * (e3 + e4)) / s_dec
+            dneg_dec = lam_dec * jp_dec + ((e1 + e2 + e3) / s_dec) * jm_dec
+            assert float(lam[0]) == pytest.approx(float(lam_dec), rel=1e-13, abs=0.0)
+            assert float(zet[0]) == pytest.approx(float(zet_dec), rel=1e-13, abs=0.0)
+            assert float(dneg[0]) == pytest.approx(float(dneg_dec), rel=1e-13, abs=0.0)

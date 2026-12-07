@@ -564,11 +564,9 @@ def structure_entry(declaration):
         laws = tuple(sorted({t.law for t in declaration}))
         entry = CycleAxis(laws, asks, ends, current, any(map(_bounds_material, declaration)))
         if isinstance(declaration, RotorDeclaration):  # FR-61, FR-62, FR-78: only where rotors are.
-            entry = RotorEntry(
-                entry,
-                any(r.turned for r in declaration.rotors),
-                coupled=bool(declaration.couplings),
-            )
+            entry = RotorEntry(entry, any(r.turned for r in declaration.rotors))
+            if declaration.couplings:
+                entry = CoupledRotorEntry(entry)
     else:
         entry = (
             tuple(sorted({t.law for t in declaration})),
@@ -1377,11 +1375,11 @@ ROTOR_LAYOUT_FIELDS = (
     "cycle_voltage_share",  # [P]: ζ
     "cycle_rotor_scale",  # [P]: N_PER_FMOL / N_r of its rotor
 )
-# FR-78: coupled SPD viscous resistance matrices, only where rotor_couplings is declared (D148).
+# FR-78: coupled SPD viscous resistance matrices (entity axis W last for lifecycle_axis, D148).
 ROTOR_COUPLED_LAYOUT_FIELDS = (
-    "rotor_resistance_matrix",  # [W, V]: block-diagonal SPD resistance R (pN·nm·s/rad)
-    "rotor_resistance_chol",  # [W, V]: lower-triangular Cholesky factor L (R = L L^T)
-    "rotor_group_matrix",  # [W, V]: group aggregation matrix (1 at [rep(g), m] for m in g)
+    "rotor_resistance_matrix",  # [V, W]: symmetric block-diagonal SPD resistance R (pN·nm·s/rad)
+    "rotor_resistance_chol",  # [V, W]: transposed Cholesky factor L^T (L L^T = R, so C @ w = L^T w)
+    "rotor_group_matrix",  # [V, W]: transposed group map (1 at [m, rep(g)], so G^T @ x sums g)
 )
 ROTOR_CONTROL_FIELDS = ("rotor_torque_pN_nm", "rotor_lock")  # [W]
 ROTOR_READOUT_COLUMNS = ("rotor_speed_rad_s", "rotor_population_torque_pN_nm")  # [W]
@@ -1507,14 +1505,20 @@ class RotorDeclaration(PopulationAxis):
 
 class RotorEntry(NamedTuple):
     """The structure entry of a declaration with rotors: the population axis's entry inside it,
-    whether any rotor is turned, and whether coupled resistance matrices are declared (FR-78).
-    The marker keeps it distinct from every entry of today's, so a rotorless declaration keeps
-    its entry, fields and programs."""
+    and whether any rotor is turned (the loop's static switch). The marker keeps it distinct from
+    every entry of today's, so a rotorless declaration keeps its entry, fields and programs."""
 
     entry: object  # A CycleAxis.
     turned: bool
     marker: str = ROTORS_KEY
-    coupled: bool = False
+
+
+class CoupledRotorEntry(NamedTuple):
+    """FR-78: wraps a RotorEntry only when rotor_couplings is declared, so uncoupled rotor worlds
+    keep their exact RotorEntry structure_entry untouched (D148)."""
+
+    entry: object  # A RotorEntry.
+    marker: str = ROTOR_COUPLINGS_KEY
 
 
 def _today_keys(raw):
@@ -2027,7 +2031,7 @@ def declared_fields(entry):
     OneWayEntry its entry's, with the layout's one-way records, their mask and hooks (FR-50)."""
     if isinstance(entry, OneWayEntry):
         fields = declared_fields(entry.entry)
-        axis = isinstance(entry.entry, (CycleAxis, RotorEntry))
+        axis = isinstance(entry.entry, (CycleAxis, RotorEntry, CoupledRotorEntry))
         return fields._replace(
             state_axes=fields.state_axes
             + (GENERAL_ONE_WAY_STATE_AXES if axis else V1_ONE_WAY_STATE_AXES),
@@ -2035,12 +2039,14 @@ def declared_fields(entry):
             + (GENERAL_ONE_WAY_FIELDS if axis else V1_ONE_WAY_FIELDS),
             one_way_records=(GENERAL_ONE_WAY_RECORD if axis else V1_ONE_WAY_RECORD,),
         )
-    if isinstance(entry, RotorEntry):  # FR-61, FR-62, FR-72, FR-78: the rotor axis and its hooks.
+    if isinstance(entry, CoupledRotorEntry):  # FR-78: coupled SPD resistance matrices.
         fields = declared_fields(entry.entry)
-        rotor_layout = ROTOR_LAYOUT_FIELDS + (ROTOR_COUPLED_LAYOUT_FIELDS if entry.coupled else ())
+        return fields._replace(layout_fields=fields.layout_fields + ROTOR_COUPLED_LAYOUT_FIELDS)
+    if isinstance(entry, RotorEntry):  # FR-61, FR-62, FR-72: the rotor axis and its hooks.
+        fields = declared_fields(entry.entry)
         return KindFields(
             fields.state_axes + ROTOR_STATE_AXES,
-            fields.layout_fields + rotor_layout,
+            fields.layout_fields + ROTOR_LAYOUT_FIELDS,
             fields.control_fields + ROTOR_CONTROL_FIELDS,
             fields.readout_columns + ROTOR_READOUT_COLUMNS,
             trapezoid_companion_fields=ROTOR_TRAPEZOID_WORK_FIELDS,
@@ -2320,8 +2326,10 @@ def _rotor_initial(spec, declaration):
             for wi in idx:
                 g_mat[rep, wi] = 1.0
         v["rotor_resistance_matrix"] = r_mat
-        v["rotor_resistance_chol"] = l_mat
-        v["rotor_group_matrix"] = g_mat
+        # Stored as [V, W] (entity axis W last): C = L^T so C @ omega = L^T @ omega,
+        # and G_vw = G^T so G_vw.T @ x sums each coupled group onto its representative.
+        v["rotor_resistance_chol"] = l_mat.T.copy()
+        v["rotor_group_matrix"] = g_mat.T.copy()
     state = {name: np.zeros(W) for name, _ in ROTOR_STATE_AXES}
     return state, v
 
@@ -2686,6 +2694,7 @@ class Turning(NamedTuple):
     rooted: object = None
     free_omega: object = None
     cross_d_psi: object = None
+    coupled_material: object = None
 
 
 def _evaluate(read, potentials, control, p, *, xp, voltage_ab=None):
@@ -3231,6 +3240,7 @@ def _turning_coupled(p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_
         mask, running, net, plus, minus, w, x_t, loaded, solved, slope, d_psi, d_ln_c, load_parts,
         xp.where(running, rooted & bounded, True), xp.where(running, bounded, True),
         xp.where(running, rooted, True), free_omega=free_omega, cross_d_psi=cross_d_psi,
+        coupled_material=(op_a, b_lnc_p, turned_run_w, scale_w),
     )  # fmt: skip
 
 
@@ -3293,7 +3303,7 @@ def _rotor_values(e, control, p, *, xp):
         omega = xp.where(locked, 0.0, xp.where(turned, turned_omega, e.turning.free_omega))
         drag_torque = p.rotor_resistance_matrix @ omega
         torque_u = xp.where(turned & ~locked, drag_torque - torque, 0.0)
-        z = p.rotor_resistance_chol.T @ omega
+        z = p.rotor_resistance_chol @ omega
         drag = rotor.PJ_PER_PN_NM * count * z * z
     else:
         omega = xp.where(locked, 0.0, xp.where(turned, turned_omega, free))
@@ -3502,15 +3512,17 @@ def _material_slopes(read, potentials, control, p, *, xp):
     if ends:
         neutral = neutral | p.cycle_row_end_chemistry
     own = MATERIAL_FIELDS[0] in type(p)._fields  # Static: only where a law declares the term.
+    bath = xp.concatenate((xp.zeros(p.active.size, dtype=bool), p.reservoir))[e.row_node]
     bounded = through = neutral
+    moved = None
     if own:  # Every row such a population moves, but at a held bath, whose rows do not relax.
         moved = p.cycle_row_present & ~p.cycle_row_held & xp.any(p.cycle_nu != 0, axis=0)
-        bath = xp.concatenate((xp.zeros(p.active.size, dtype=bool), p.reservoir))[e.row_node]
         moved = moved & ~bath & p.cycle_material[None, :]
         bounded = neutral | moved
         through = bounded if ends else moved  # Any other population's rows stay as they were.
     per_row = entity_sum(xp.abs(p.cycle_nu * e.d_j_d_ln_c), axis=0, xp=xp)  # [K, P] fmol/s per ln c
     slope = xp.where(bounded & (amount > 0), per_row / xp.where(amount > 0, amount, 1.0), 0.0)
+    sensitivity = None
     if ends or own:
         from cells.modules import free_log_sensitivity
 
@@ -3524,10 +3536,73 @@ def _material_slopes(read, potentials, control, p, *, xp):
     if potentials is None and _serial(p):  # Static (FR-78): serial_loaded reads psi.
         bare = (p.cycle_form == FORM_CODES["serial_loaded"])[None, :] & bounded & e.active[None, :]
         slope = xp.where(bare, xp.inf, slope)
+    cross_p = None
+    if e.turning is not None and e.turning.coupled_material is not None:  # Static (FR-78).
+        cross_p = _coupled_cross_material(e, amount, bath, bounded, sensitivity, p, xp=xp)
+        nu_t = xp.abs(_take(p.cycle_nu, p.cycle_turning_mode, xp=xp))
+        if not own:
+            slope = slope + xp.where(bounded & ~bath, nu_t * cross_p[None, :], 0.0)
+        else:
+            slope = slope + xp.where(
+                (~p.cycle_material[None, :]) & bounded & ~bath, nu_t * cross_p[None, :], 0.0
+            )
     if own:  # The population's own rate (1/s), on every row it moves.
         rate = entity_sum(xp.where(moved, slope, 0.0), axis=0, xp=xp)
+        if cross_p is not None:  # Static (FR-78): unmatched coupled cross-species/cross-patch rate.
+            nu_t = xp.abs(_take(p.cycle_nu, p.cycle_turning_mode, xp=xp))
+            max_nu = xp.max(xp.where(moved, nu_t, 0.0), axis=0)
+            rate = rate + max_nu * cross_p
         slope = xp.where(p.cycle_material[None, :], xp.where(moved, rate[None, :], 0.0), slope)
     return slope, e.row_node
+
+
+def _coupled_cross_material(e, amount, bath, bounded, sensitivity, p, *, xp):
+    """FR-78: [P] Gershgorin bound on coupled motor material sensitivity from partner rotors'
+    unmatched moved non-bath rows (cross-species and cross-patch coupling), in 1/s per unit |nu|.
+    Vanishes identically when all coupled rotors move the same species on the same nodes."""
+    op_a, b_lnc_p, turned_run_w, scale_w = e.turning.coupled_material
+    u_active = bounded & ~bath & xp.any(p.cycle_nu != 0, axis=0)
+    u_slope = xp.where(
+        u_active & (amount > 0), xp.abs(b_lnc_p) / xp.where(amount > 0, amount, 1.0), 0.0
+    )
+    if sensitivity is not None:  # Closure-held partner row: route through D = d ln c_free / dn_tot.
+        d, held = sensitivity
+        species, node, present = p.cycle_row_species, e.row_node, p.cycle_row_present
+        on_closure = held[species, node] & present
+        cross = xp.abs(d[species[:, None, :], species[None, :, :], node[None, :, :]])
+        same = (node[:, None, :] == node[None, :, :]) & present[:, None, :] & present[None, :, :]
+        cross = xp.where(same, cross, 0.0)
+        u_closure = entity_sum(xp.abs(b_lnc_p)[:, None, :] * cross, axis=0, xp=xp)
+        if e.mono_slots is not None:
+            d_ln_a, slot_node = e.mono_slots
+            d_ln_a_t = _take(d_ln_a, p.cycle_turning_mode, xp=xp)  # [R, P]
+            off_row = p.cycle_mono_slot_present & ~p.cycle_mono_slot_is_row
+            slot_slopes = xp.abs(e.turning.j[None, :] * d_ln_a_t)
+            slot_species = p.cycle_mono_slot_species
+            slot_cross = xp.abs(d[slot_species[:, None, :], species[None, :, :], node[None, :, :]])
+            at_node = (slot_node[:, None, :] == node[None, :, :]) & off_row[:, None, :]
+            u_closure = u_closure + entity_sum(
+                slot_slopes[:, None, :] * xp.where(at_node, slot_cross, 0.0), axis=0, xp=xp
+            )
+        u_slope = xp.where(u_active & on_closure, u_closure, u_slope)
+    pop_w = p.rotor_population
+    u_w = xp.where(turned_run_w[None, :], scale_w[None, :] * u_slope[:, pop_w], 0.0)  # [K, W]
+    sp_w = p.cycle_row_species[:, pop_w]
+    nd_w = e.row_node[:, pop_w]
+    pr_w = p.cycle_row_present[:, pop_w]
+    same_pair = (
+        (sp_w[:, None, :, None] == sp_w[None, :, None, :])
+        & (nd_w[:, None, :, None] == nd_w[None, :, None, :])
+        & pr_w[:, None, :, None]
+        & pr_w[None, :, None, :]
+    )  # [K_m, K_n, W_m, W_n]
+    on_m = xp.any(same_pair, axis=0)  # [K_n, W_m, W_n]: partner row (k_n, n) already on rotor m
+    pair_active = turned_run_w[:, None] & turned_run_w[None, :]
+    unmatched = (~on_m) & pair_active[None, :, :]
+    cross_w = xp.sum(
+        xp.where(unmatched, xp.abs(op_a)[None, :, :] * u_w[:, None, :], 0.0), axis=(0, 2)
+    ) / scale_w
+    return xp.where(e.turning.running, cross_w[p.cycle_rotor_index], 0.0)
 
 
 def _closure_slopes(e, sensitivity, p, *, xp):
@@ -3589,7 +3664,7 @@ def _population_ledger_terms(state, p, *, xp):
             - state.rotor_dissipated_energy_pJ
         )
         terms["rotor_energy"] = (
-            p.rotor_group_matrix @ raw_energy if _coupled_rotors(p) else raw_energy
+            p.rotor_group_matrix.T @ raw_energy if _coupled_rotors(p) else raw_energy
         )
         angle, cycles = _turned_cycles(state, p, xp=xp)
         terms["rotor_turns"] = xp.where(p.rotor_turned, state.rotor_angle_rad - angle * cycles, 0.0)
@@ -3636,7 +3711,7 @@ def ledger_bounds(row, p, tol, steps, *, xp):
     del tol
     rounding = 2.5 * float(np.finfo(np.float64).eps) * steps
     turnover = _turned_turnover(row, p, xp=xp)
-    energy_turnover = p.rotor_group_matrix @ turnover if _coupled_rotors(p) else turnover
+    energy_turnover = p.rotor_group_matrix.T @ turnover if _coupled_rotors(p) else turnover
     angle, _ = _turned_cycles(row, p, xp=xp)
     rt = R * p.temperature
     energy = rounding * row.rotor_energy_scale_pJ + (
@@ -3657,7 +3732,7 @@ def book(applied, start, end, control, p, dt, *, xp):
         + xp.abs(end.rotor_dissipated_energy_pJ - start.rotor_dissipated_energy_pJ)
     )
     if _coupled_rotors(p):  # Static (FR-78): aggregate group energy scale on representative.
-        increment = p.rotor_group_matrix @ increment
+        increment = p.rotor_group_matrix.T @ increment
     angle, cycles_end = _turned_cycles(end, p, xp=xp)
     _, cycles_start = _turned_cycles(start, p, xp=xp)
     turned = xp.abs(end.rotor_angle_rad - start.rotor_angle_rad) + angle * xp.abs(cycles_end - cycles_start)
@@ -4748,7 +4823,7 @@ _SHAPES = {
     "cycle_load_share": "P", "cycle_voltage_share": "P", "cycle_rotor_scale": "P",
     "cycle_serial_present": "P", "cycle_serial_energy_kT": "P", "cycle_serial_drive_split": "P",
     "cycle_serial_inh_row": "P", "cycle_serial_inh_present": "P", "cycle_serial_inh_k_mM": "P",
-    "rotor_resistance_matrix": "WV", "rotor_resistance_chol": "WV", "rotor_group_matrix": "WV",
+    "rotor_resistance_matrix": "VW", "rotor_resistance_chol": "VW", "rotor_group_matrix": "VW",
 }  # fmt: skip
 FIELD_AXES = MappingProxyType(
     {
