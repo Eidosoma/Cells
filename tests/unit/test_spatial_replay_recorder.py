@@ -73,9 +73,9 @@ Its reason: the recorder's and the moved validator's claims, held without a run 
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
 placed in tier 1: the lead's measure, at landing, of the ten tests that landed with Milestone 0.
-The tests of the proposals (claims 8 to 11, with their rows) take 0.02 to 0.03 s each and a row
-under 0.005 s: the whole file, 26 tests, 1.7 s by pytest's own count on a shared machine (2
-December 2026).
+The tests of what revision 1.7 added (claims 8 to 11, with their rows) take 0.02 to 0.03 s each
+and a row under 0.005 s, and none compiles or runs a world: the whole file, 26 tests, 2.3 s by
+pytest's own count on a shared, loaded machine (7 December 2026).
 """
 
 import ast
