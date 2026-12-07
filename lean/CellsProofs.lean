@@ -88,6 +88,7 @@ import CellsProofs.Transport.PotassiumAnionSymport
 import CellsProofs.Transport.ProtonLeak
 import CellsProofs.Transport.BufferedProtonLeak
 import CellsProofs.Transport.RegulatedAvailability
+import CellsProofs.Transport.ReversibleSymport
 import CellsProofs.Transport.SodiumAnionSymport
 import CellsProofs.Transport.SodiumAnionDiagram
 import CellsProofs.Transport.SpeciesExchange
