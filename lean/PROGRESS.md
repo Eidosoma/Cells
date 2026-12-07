@@ -1,5 +1,17 @@
 # Cells proof comparisons
 
+<a id="reversible-symport"></a>
+
+## 7 December 2026 · Reversal of the two electroneutral symport laws
+
+For both cycle laws, let P and N be the products of free concentrations at the two endpoints, with each ion raised to its count per cycle. Net import from P to N is capacity × availability × (P − N)/(P + N). Seven Lean theorems relate this to the engine’s tanh form, derive each law’s log affinity and establish direction, stall, the capacity bound and nonnegative heat. The stall equivalence assumes positive available capacity. All seven use only `propext`, `Classical.choice` and `Quot.sound`. [Lean proof](CellsProofs/Transport/ReversibleSymport.lean) · [Two-ion law](../src/cells/laws/cycles/electroneutral_symport_reversible_tanh.py) · [1 Na, 1 K, 2 anion law](../src/cells/laws/cycles/na_k_2anion_symport_reversible_tanh.py)
+
+The compiled CPU stage ran the three synthetic salts (1:1, 1:2 and 2:1) and the Na/K/two-anion cycle at eight concentration settings, three availabilities and two voltages. All 192 rates agreed with a separate 60-digit product calculation within the engine test’s allowance of 2 × 10⁻¹³ times the available capacity. At unit capacity the maximum absolute error across the replay was 1.78 × 10⁻¹⁵ fmol/s. Charge transport was zero and heat nonnegative throughout. A synthetic anion-count control gave −1/17 fmol/s for two anions. Substituting one anion predicts +1/7. [Frozen source revision](https://github.com/Eidosoma/Cells/commit/f2d45914c033d290fb61384aa0929add1c886c34) · [Compiled replay](checks/reversible_symport.py) · [Decimal reference](https://github.com/Eidosoma/Cells/blob/f2d45914c033d290fb61384aa0929add1c886c34/tests/unit/test_cycle_kind.py#L2025-L2036)
+
+Haas, Schmidt and McManus measured net sodium change in duck red cells over ten minutes. Subtracting the furosemide series gives approximately −5.8, −0.4, +6.8 and +11.5 mmol/kg cell solids at 25, 50, 100 and 150 mM extracellular chloride. At the reported initial concentrations, the 1:1:2 model puts reversal at 64.47 mM, inside the sampled 50–100 mM sign bracket. The points nearly coincide at 50 mM, the drawn curves cross near 52 mM, and the figure gives no pointwise flux errors. The comparison supports the chloride-driven change in direction. Absolute rate, precise reversal and ion activities during those ten minutes remain open. [Haas et al., Fig. 7](https://doi.org/10.1085/jgp.80.1.125) · [Inputs and graph-reading limits](checks/data/haas1982_symport_reversal.json)
+
+The independent-lab search found one-way tracer uptake in kidney cells and inhibitor-sensitive net uptake in Ehrlich cells. A matched chloride series with net cation movement measured on both sides of reversal could not be verified in those records. The duck-cell comparison therefore has one dataset. [McRoberts et al.](https://pubmed.ncbi.nlm.nih.gov/6277890/) · [Geck et al.](https://pubmed.ncbi.nlm.nih.gov/7407122/)
+
 ## 7 December 2026 · Steady uptake, rotor work and both-daughter division
 
 Nine Lean 4.19 theorems cover the active uptake reduction, rotor energy at two endpoints and material in a dividing population. Their axiom reports list `propext`, `Classical.choice` and `Quot.sound`. The CPU float64 comparisons used the engine at [850707327](https://github.com/Eidosoma/Cells/commit/850707327ed7050ce68f3d2e9e920027523b2c6e).
