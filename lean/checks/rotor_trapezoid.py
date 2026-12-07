@@ -32,6 +32,7 @@ def replay():
     rows = result.observations
     omega = np.asarray(rows.rotor_speed_rad_s)[:, 0]
     assert omega.shape == (9,) and np.all(np.isfinite(omega))
+    assert min(omega) < 0 < max(omega)
     gamma = drag_per_hz / (2 * math.pi)
     scale = count * 1e-9  # pN nm to pJ for all rotors
     powers = {
