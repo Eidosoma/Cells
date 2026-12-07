@@ -920,7 +920,7 @@ def curve(out):
     return folder
 
 
-def moving_rod(out):
+def moving_rod(out, schematic=False):
     """A rod that moves along a path fifteen of its lengths long, turned by a recorded pose, with five parts that each turn on it.
 
     Two runs, the second at three quarters of the first's rates. Every 1/128 s, 256 steps to 2 s, in nanometres. The rod
@@ -942,6 +942,8 @@ def moving_rod(out):
     turn back from the way out of the rod. The package declares the rod as a capsule with a mark off its axis, and
     each part as a small pointer with a mark at its tip: plain shapes, as a package declares. Every answer can be
     written down by hand.
+
+    With `schematic` it is the fixture `schematic-mounts` (below): one run, the first, with other mounts.
     """
     dt, steps = 1.0 / 128.0, 256
     moves = ((0, 96), (128, 192), (224, 256))  # the steps at which a stretch of moving along the path starts and ends
@@ -951,7 +953,7 @@ def moving_rod(out):
     back = math.pi / 4.0  # how far a part's axis leans back from the way out of the rod, towards its rear
     # Where each part's mount is on the rod: along its long axis, and round it; the first is at the rear end.
     mounts = [(None, 0.0), (-500.0, 0.0), (-250.0, 2.0 * math.pi / 3.0), (250.0, 4.0 * math.pi / 3.0), (500.0, math.pi)]
-    folder, runs = out / "moving-rod", []
+    folder, runs = out / ("schematic-mounts" if schematic else "moving-rod"), []
     times = [n * dt for n in range(steps + 1)]
     changes = [0, 96, 128, 192, 224, 256]
     parts = [f"part-{k}" for k in range(5)]
@@ -967,6 +969,11 @@ def moving_rod(out):
 
     def mount_of(k):
         """A part's mount in the rod's frame: its place on the rod's surface, and the turn that takes +z onto its axis."""
+        if schematic:
+            # On a ring of the rod's own radius, 525 beyond the centre of its rear end's round cap and so 25 beyond
+            # the rod's end, a fifth of a turn apart; each axis along the rod's -x.
+            around = 2.0 * math.pi * k / 5.0
+            return [-(between / 2.0 + 525.0), radius * math.cos(around), radius * math.sin(around)], [0.0, -S, 0.0, S]
         along, around = mounts[k]
         if along is None:
             return [-(between / 2.0 + radius), 0.0, 0.0], [0.0, -S, 0.0, S]  # at the rear end, its axis along the rod's -x
@@ -978,7 +985,11 @@ def moving_rod(out):
         half = math.acos(axis[2]) / 2.0
         return [along, radius * normal[1], radius * normal[2]], [cross[0] / size * math.sin(half), cross[1] / size * math.sin(half), 0.0, math.cos(half)]
 
-    for run_id, case_id, label, rate in (("rates-1", "full-rate", "At the full rates", 1.0), ("rates-34", "three-quarter-rate", "At three quarters of the rates", 0.75)):
+    cases = (("rates-1", "full-rate", "At the full rates", 1.0), ("rates-34", "three-quarter-rate", "At three quarters of the rates", 0.75))
+    # Where a part stands on the rod: recorded, as a model that has mounts would state them; or, for the schematic
+    # fixture, declared an illustration, which says that the run records that a part turns and not where it stands.
+    mount_origin = {**DRAWN, "says": "The mounts are schematic: the run records each part's angle, not where the part stands on the rod."} if schematic else {**INVENTED, "says": "Invented numbers: the mount and its axis, as a model that has them would state them."}
+    for run_id, case_id, label, rate in cases[:1] if schematic else cases:
         step = 200.0 * rate
         moving = [any(a <= n < b for a, b in moves) for n in range(steps + 1)]  # whether the rod moves along its path through the step that starts at n
         position, orientation, moved, speed, level = [], [], [], [], []
@@ -1030,7 +1041,7 @@ def moving_rod(out):
         pointer = {**DRAWN, "says": "A pointer drawn for context on the turning part's frame: the run records its angle, not a form."}
         for k in range(5):
             place, turn = mount_of(k)
-            frames.append({"frame_id": f"part-{k}-frame", "parent_frame_id": "rod-frame", "phase_attachment": {"track_id": f"part-{k}-phase", "axis_in_mount": [0.0, 0.0, 1.0], "mount": {"position": place, "orientation": turn}, "rest": dict(IDENTITY)}, "origin": {**INVENTED, "says": "Invented numbers: the mount and its axis, as a model that has them would state them."}})
+            frames.append({"frame_id": f"part-{k}-frame", "parent_frame_id": "rod-frame", "phase_attachment": {"track_id": f"part-{k}-phase", "axis_in_mount": [0.0, 0.0, 1.0], "mount": {"position": place, "orientation": turn}, "rest": dict(IDENTITY)}, "origin": mount_origin})
             entities.append({"id": parts[k], "label": f"Turning part {k + 1}", "type": "example.turning_part", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": f"part-{k}-frame"})
             shapes.append({"representation_id": f"part-{k}-pointer", "entity_id": parts[k], "frame_id": f"part-{k}-frame", "kind": "capsule", "position": [60.0, 0.0, 30.0], "axis": [1.0, 0.0, 0.0], "length": 120.0, "radius": 15.0, "origin": pointer})
             shapes.append({"representation_id": f"part-{k}-mark", "entity_id": parts[k], "frame_id": f"part-{k}-frame", "kind": "marker", "position": [135.0, 0.0, 30.0], "origin": pointer})
@@ -1067,10 +1078,13 @@ def moving_rod(out):
         )
         write_run(folder, run_id, view, arrays, events=events)
         runs.append(run_entry(run_id, case_id, label, {"rate": rate, "sample_interval_s": dt, "move_per_step_nm": step}))
+    experiment = {"id": "fixture-moving-rod", "title": "A moving rod (conformance fixture)", "question": "Is a body with turning parts placed by its recorded pose, and each part turned by its recorded angle and no more?", "description": "An invented rod moves along a path fifteen of its lengths long, turning twice, with five parts that each turn about a hundred times a second and reverse a few times, at the full rates and at three quarters of them. Nothing here is a result."}
+    if schematic:
+        experiment = {"id": "fixture-schematic-mounts", "title": "A rod whose parts' mounts are schematic (conformance fixture)", "question": "Where a run records that a part turns, and not where it stands on its body, is the part still turned by its recorded angle and no more?", "description": "The invented moving rod again, in one run, with its five turning parts' mounts declared as illustrations: on a ring just beyond the rod's rear end, each turning about the rod's long axis. Nothing here is a result."}
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
-            {"id": "fixture-moving-rod", "title": "A moving rod (conformance fixture)", "question": "Is a body with turning parts placed by its recorded pose, and each part turned by its recorded angle and no more?", "description": "An invented rod moves along a path fifteen of its lengths long, turning twice, with five parts that each turn about a hundred times a second and reverse a few times, at the full rates and at three quarters of them. Nothing here is a result."},
+            experiment,
             [{"id": "subject-0", "label": "An invented rod with five turning parts"}],
             runs,
             capabilities,
@@ -1079,7 +1093,21 @@ def moving_rod(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "moving-rod": moving_rod}
+def schematic_mounts(out):
+    """The moving rod with its turning parts' mounts declared as illustrations, off the rod: the run records that each part turns, not where it stands.
+
+    One run, the first of `moving-rod` (above), number for number, but for the mounts. Each part's frame is declared
+    an illustration, and its mount stands on a ring of the rod's own radius, 500, about the rod's long axis, 525
+    beyond the centre of the round cap at the rod's rear end: at (-1,275, 500 cos a, 500 sin a) in the rod's frame,
+    with a = 0, 72, 144, 216 and 288 degrees for parts 0 to 4. Each turns about the rod's -x. A mount is then
+    sqrt(525^2 + 500^2) = 725 from the cap's centre at (-750, 0, 0) and 225 off the rod's surface (20, 21 and 29 times
+    25). The point of the surface nearest a mount is 500 from the cap's centre towards it:
+    (-750 - 10,500/29, (10,000/29) cos a, (10,000/29) sin a), about (-1,112.07, 344.83 cos a, 344.83 sin a).
+    """
+    return moving_rod(out, schematic=True)
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts}
 
 
 def main(argv=None):

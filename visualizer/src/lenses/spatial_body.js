@@ -33,6 +33,11 @@ const SHEATH = 0.3;
 export const MODEL_CLOSEST = 0.03;
 /** How far below the top of the screen, in pixels, the picture's words are held while a model is drawn: under the bar and the page's own line. */
 const PINNED_AT = 150;
+/**
+ * On a window narrower than this the picture's words of a model take two lines (spatial_legend.js, .label-model wraps
+ * them inside the window), and are held lower by that much more, so that the upper line stays clear of the page's controls.
+ */
+const WRAPS_UNDER = 664, WRAPPED_LOWER = 30;
 /** What the picture, the legend and a panel all say of a model drawn (rule 11). */
 export const ILLUSTRATION = "Illustration: not a run";
 const NO_SAMPLES = Object.freeze([{ count: 1, low: 0, high: 0, codes: new Set(), note: null }]);
@@ -179,10 +184,12 @@ export class BodyScene {
       if (!swept) continue;
       swept.show(sharp, shown === 1);
       if (!swept.mesh.visible) continue;
-      const m = part.attachment.mount.position, q = body.orientation, p = body.position;
-      // The mount's origin in the picture: the body's frame applied to it, about the origin.
-      const tx = 2 * (q[1] * m[2] - q[2] * m[1]), ty = 2 * (q[2] * m[0] - q[0] * m[2]), tz = 2 * (q[0] * m[1] - q[1] * m[0]);
-      this.at.set((m[0] + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0] - origin[0]) * scale, (m[1] + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1] - origin[1]) * scale, (m[2] + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2] - origin[2]) * scale);
+      // Where the part's foot stands on the body: the run's mount, or where the model put the foot of a part whose
+      // mount the run declares an illustration (BodyModel.feet). What the part sweeps stands where its thread does.
+      const feet = model.feet, mx = feet[3 * k], my = feet[3 * k + 1], mz = feet[3 * k + 2], q = body.orientation, p = body.position;
+      // The foot in the picture: the body's frame applied to it, about the origin.
+      const tx = 2 * (q[1] * mz - q[2] * my), ty = 2 * (q[2] * mx - q[0] * mz), tz = 2 * (q[0] * my - q[1] * mx);
+      this.at.set((mx + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0] - origin[0]) * scale, (my + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1] - origin[1]) * scale, (mz + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2] - origin[2]) * scale);
       swept.place(this.at, q, scale, scene);
     }
     this.paint(time, side, scene);
@@ -222,9 +229,6 @@ export class BodyScene {
     this.model.dispose();
   }
 }
-
-/** A sentence's first letter in lower case, to stand after a colon. */
-const lower = (text) => `${text[0].toLowerCase()}${text.slice(1)}`;
 
 export class BodyChoice {
   /** `view` is the lens; `species` the scene's species (schema/SPECIES.md), from whose entries the models read their sizes. */
@@ -426,7 +430,7 @@ export class BodyChoice {
   pin(notes, stage) {
     if (!this.id || !stage?.camera) return;
     const { left = 0, right = 0 } = stage.insets || {}, camera = stage.camera;
-    const x = left + (stage.width - left - right) / 2, y = PINNED_AT;
+    const x = left + (stage.width - left - right) / 2, y = PINNED_AT + (stage.width < WRAPS_UNDER ? WRAPPED_LOWER : 0);
     const at = (this.pinnedAt ??= new T.Vector3());
     at.set((x / stage.width) * 2 - 1, 1 - (y / stage.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(stage.rig.distance).add(camera.position);
     for (const note of notes) note.anchor.copy(at);
@@ -446,6 +450,8 @@ export class BodyChoice {
     const scene = this.id ? this.of(arm) : null;
     if (!scene?.draws(entity)) return null;
     const says = scene.model.says(), turning = scene.binding.turning.find((part) => part.entity === entity);
+    // Where the model placed this part's foot itself (its mount is schematic), the part's panel says so.
+    const foot = turning ? (scene.model.footSays?.(scene.binding.turning.indexOf(turning)) ?? null) : null;
     const link = (source) => ({ text: source.text, url: source.doi ? `https://doi.org/${source.doi}` : source.url });
     return {
       drawn: `The viewer's model of ${says.label}: an illustration, not a run. The run's own shapes (${shapes}) are a press away, under “Drawn as” on the card.`,
@@ -458,6 +464,7 @@ export class BodyChoice {
           items: [
             { label: "What it is", lines: [says.form] },
             { label: "What the run records of it", lines: [turning ? `This part's angle${turning.state ? " and its state" : ""}: its thread stands in the part's own frame, which the recorded angle turns, by the amount recorded and no more.` : says.moved] },
+            ...(foot ? [{ label: "Where its foot stands", lines: [foot] }] : []),
             ...says.sizes.map(([label, text]) => ({ label, lines: [text] })),
             { label: "The picture's own choices", lines: says.choices },
             { label: "Sources of its sizes", lines: ["The species' file, as the Scope view reads it."], links: says.sources.map(link) },
@@ -484,12 +491,18 @@ export function bodyLegend(view) {
   if (!says) return null;
   const scene = bodies.of(view.arms[0]), state = scene.stateTrack, steps = scene.stateScale?.legend.steps ?? null;
   const cited = says.sources.map((source) => source.short).filter(Boolean);
-  // The legend has little room beside a card: it says whose model, what is the run's, and where the rest is said in full.
+  // The legend has little room beside a card. Its first and its last words are what stays in the legend's view under
+  // the model's key (spatial_legend.js): that it is an illustration and whose, and that the run's own shapes are a
+  // press away. Between them: what it is drawn as, what of it is the run's, where the rest comes from, and where the
+  // rest is said in full.
   return {
     items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true }],
     notes: [
-      `${ILLUSTRATION}. The body is drawn as ${lower(says.form)}`,
+      `${ILLUSTRATION}. The body is the viewer's model of ${says.species}, moved as the run recorded.`,
+      says.form,
       `${says.moved} The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from ${cited.length} sources (${cited.slice(0, 2).join("; ")}${cited.length > 2 ? "; and others" : ""}), which a part's panel lists with the picture's own choices.`,
+      // Where the run's mounts are schematic: that they are, and where the model put the feet.
+      ...(says.mounts ? [says.mounts] : []),
       // The key to a state's tones has no room for words of its own: they stand here, for while it is shown.
       ...(state && steps ? [`Each thread takes the tone of its turning part's recorded state: the key gives each tone its word.`] : []),
       "The run's own recorded shapes are a press away: “Drawn as” on the card.",

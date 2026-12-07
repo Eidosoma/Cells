@@ -12,13 +12,17 @@
 //                      the body's long axis, and its length and radius are the run's own size of the body;
 //   its turning parts  the entities whose frames hang from the body's frame by a phase attachment, in the order the
 //                      run declares their frames, each on the mount and about the axis the package gives;
+//   a schematic mount  a turning part whose frame the run declares an illustration (its origin's kind): the run then
+//                      records that the part turns and by how much, and not where it stands on the body, so a model
+//                      may place the part's foot itself. A frame of any other origin (simulated, reconstructed,
+//                      prescribed, empirical, observed) states a place, and a model never moves it;
 //   a part's state     the first quantity with categories that the run records for that entity, where there is one;
 //   a place's value    a quantity of one number recorded for the body can be shown at a place of the body; one
 //                      recorded for the turning parts, at a place of the turning parts.
 //
 // What the convention cannot know is listed in the proposal: which of several posed entities is the body, which shell
-// of a body the run's capsule stands for, which way along its axis a turning part's thread leaves the body, and whether
-// a quantity belongs at the place it is shown.
+// of a body the run's capsule stands for, which way along its axis a turning part's thread leaves the body, where on
+// the body a part with a schematic mount stands, and whether a quantity belongs at the place it is shown.
 //
 // Nothing here reads an array, and nothing here names a kind of body: a model says for itself whether a binding fits
 // it (BodyModel.misfit).
@@ -50,9 +54,10 @@ const said = (items) => items.map((item) => `“${item.label ?? item.id}”`).jo
  *   { unit, perMicron,
  *     body: { entity, frame, pose, capsule },          the entity's id, its frame's id, its pose track's id, and the
  *                                                      capsule declared for it (the run's own shape record) or null
- *     turning: [{ entity, frame, phase, state, attachment }],
+ *     turning: [{ entity, frame, phase, state, attachment, schematic }],
  *                                                      each part's entity, frame, phase track, state track or null,
- *                                                      and the package's own phase attachment (mount, axis, rest)
+ *                                                      the package's own phase attachment (mount, axis, rest), and
+ *                                                      whether the run declares that mount an illustration
  *     entities }                                       the ids of every entity bound, the body's first
  *
  * or { refused, noBody } with the reason, where the run has no one body to bind.
@@ -78,7 +83,7 @@ export function bindByConvention(run) {
     const part = entities.find((item) => item.frame_id === hung.frame_id);
     const phase = run.tracks.get(hung.phase_attachment.track_id);
     if (!part || phase?.kind !== "phase" || phase.declared?.origin?.kind === "illustrative") continue;
-    turning.push({ entity: part.id, frame: hung.frame_id, phase: phase.id, state: states.find((track) => track.entities.includes(part.id))?.id ?? null, attachment: hung.phase_attachment });
+    turning.push({ entity: part.id, frame: hung.frame_id, phase: phase.id, state: states.find((track) => track.entities.includes(part.id))?.id ?? null, attachment: hung.phase_attachment, schematic: hung.origin?.kind === "illustrative" });
   }
   return { unit, perMicron, body: { entity: entity.id, frame: frame.frame_id, pose: pose.id, capsule }, turning, entities: [entity.id, ...turning.map((part) => part.entity)] };
 }

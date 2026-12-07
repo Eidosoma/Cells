@@ -13,7 +13,10 @@
 //   - the rod's length and width: the capsule the run declares for its body, taken as the cell membrane, as the Scope
 //     view takes the species' own shape; the wall and the outer membrane stand outside it;
 //   - where each flagellum stands and what turns it: the mount and the axis of a turning part, as the package gives
-//     them, and at each frame the turning part's frame, which the recorded phase turns.
+//     them, and at each frame the turning part's frame, which the recorded phase turns. Where the run declares a
+//     part's mount an illustration, it has recorded that the part turns and not where it stands: the model then puts
+//     that thread's foot at the point of the rod's surface nearest the declared mount (`byRod`), and says so. A mount
+//     of any other origin is a stated place: it is held to the rod's surface by `misfit` and never moved.
 // What the species' file gives: everything else.
 //
 // What is the picture's own, each said by `says` and marked as illustration by the view:
@@ -43,6 +46,21 @@ const noRaycast = () => {};
 
 /** How far along a segment's axis from its middle the segment's nearest point to a point lies. */
 const alongOf = (point, centre, axis, half) => Math.min(half, Math.max(-half, (point[0] - centre[0]) * axis.x + (point[1] - centre[1]) * axis.y + (point[2] - centre[2]) * axis.z));
+
+/**
+ * Where a point stands by a rod, all in the body's frame: the rod is a capsule about `centre` along `axis` (a unit
+ * vector), `half` its half length between the centres of its round ends, `radius` its radius. Gives `away`, the
+ * vector to the point from the nearest point of the rod's axis segment; `off`, how far the point is from the rod's
+ * surface; and `foot`, the point of the surface nearest to it, or null for a point on the axis segment itself, which
+ * has no one nearest point. The one rule for both questions asked of a mount: whether it stands on the rod (`misfit`),
+ * and where the model puts a foot whose mount is schematic (the constructor).
+ */
+export const byRod = (point, centre, axis, half, radius) => {
+  const s = alongOf(point, centre, axis, half);
+  const away = [point[0] - centre[0] - s * axis.x, point[1] - centre[1] - s * axis.y, point[2] - centre[2] - s * axis.z], far = Math.hypot(away[0], away[1], away[2]);
+  const foot = far > radius * 1e-9 ? away.map((value, n) => point[n] - value + (value / far) * radius) : null;
+  return { away, off: Math.abs(far - radius), foot };
+};
 
 /** A length in the run's unit, in words with that unit, to three figures. */
 const lengthWords = (value, unit) => `${Number(value.toPrecision(3)).toLocaleString("en-US")} ${unit}`;
@@ -107,9 +125,15 @@ export class RodBacterium extends BodyModel {
     if (apart > CONVENTION.sizeFactor) return `its rod is ${lengthWords(long * perMicron, unit)} long and ${lengthWords(across * perMicron, unit)} across, more than ${CONVENTION.sizeFactor} times away from the ${words(own.length_um, "µm")} by ${words(own.across_um, "µm")} the file of ${params.species.label} draws its cell (the bound is this viewer's own, for want of a declared one)`;
     const axis = new T.Vector3(...capsule.axis).normalize(), centre = capsule.position ?? [0, 0, 0], half = capsule.length / 2;
     for (const part of turning) {
-      const at = part.attachment.mount.position, s = alongOf(at, centre, axis, half);
-      const off = Math.abs(Math.hypot(at[0] - centre[0] - s * axis.x, at[1] - centre[1] - s * axis.y, at[2] - centre[2] - s * axis.z) - capsule.radius);
-      if (off > CONVENTION.mountGive * capsule.radius) return `the mount of its part “${part.entity}” stands ${lengthWords(off, unit)} off the rod's surface, and a flagellum starts at the cell membrane (the bound, a tenth of the rod's radius, is this viewer's own)`;
+      const by = byRod(part.attachment.mount.position, centre, axis, half, capsule.radius);
+      // A mount the run declares an illustration is not held to the rod's surface: the run has not recorded where the
+      // part stands, and the model puts its foot at the nearest point of the surface, where there is one.
+      if (part.schematic) {
+        if (!by.foot) return `the mount of its part “${part.entity}”, which the run declares an illustration, stands on the rod's own long axis, so no one point of the rod's surface is nearest to it for the model to put a flagellum's foot at`;
+        continue;
+      }
+      // A mount of any other origin is a stated place, and is not moved.
+      if (by.off > CONVENTION.mountGive * capsule.radius) return `the mount of its part “${part.entity}” stands ${lengthWords(by.off, unit)} off the rod's surface, and a flagellum starts at the cell membrane (the bound, a tenth of the rod's radius, is this viewer's own)`;
     }
     return null;
   }
@@ -145,11 +169,15 @@ export class RodBacterium extends BodyModel {
     // A flagellum's thread and its foot, in the run's length unit: the species' sizes, and the Scope view's helix and drum.
     this.thread = threadSizes(params.flagellum, 1 / perMicron);
     this.foot = footDrum(1 / perMicron, this.outermost * this.unit, this.thread.radius);
-    // Which way each thread leaves the rod, in its mount's coordinates: along the part's axis, on the side that faces away from the rod.
+    // Which way each thread leaves the rod, in its mount's coordinates: along the part's axis, on the side that faces
+    // away from the rod. And where its foot stands: on the mount the run records; or, where the run declares the mount
+    // an illustration (it has not recorded where the part stands), at the point of the rod's surface nearest that
+    // mount, which lies the same way from the rod.
     const turn = new T.Quaternion();
-    this.out = binding.turning.map((part) => {
-      const { mount, axis_in_mount: about } = part.attachment, at = mount.position, s = alongOf(at, centre, axis, capsule.length / 2);
-      const away = new T.Vector3(at[0] - centre[0] - s * axis.x, at[1] - centre[1] - s * axis.y, at[2] - centre[2] - s * axis.z);
+    this.out = binding.turning.map((part, k) => {
+      const { mount, axis_in_mount: about } = part.attachment, by = byRod(mount.position, centre, axis, capsule.length / 2, capsule.radius);
+      if (part.schematic && by.foot) this.moveFoot(k, by.foot[0], by.foot[1], by.foot[2]);
+      const away = new T.Vector3(by.away[0], by.away[1], by.away[2]);
       const inBody = new T.Vector3(...about).normalize().applyQuaternion(turn.set(...mount.orientation));
       return new T.Vector3(...about).normalize().multiplyScalar(inBody.dot(away) < 0 ? -1 : 1);
     });
@@ -181,8 +209,13 @@ export class RodBacterium extends BodyModel {
   }
 
   get reach() {
-    const far = Math.max(0, ...this.binding.turning.map((part) => Math.hypot(...part.attachment.mount.position)));
+    const far = Math.max(0, ...this.binding.turning.map((part, k) => Math.hypot(this.feet[3 * k], this.feet[3 * k + 1], this.feet[3 * k + 2])));
     return far + this.thread.length + this.thread.wave.reach;
+  }
+
+  /** How far the model put turning part k's foot from the mount the run declares, in the run's length unit: zero for a mount the run records. */
+  footMoved(k) {
+    return Math.hypot(this.shift[3 * k], this.shift[3 * k + 1], this.shift[3 * k + 2]);
   }
 
   // ------------------------------------------------------------ the layers
@@ -416,7 +449,7 @@ export class RodBacterium extends BodyModel {
       const names = (keys ?? []).map((key) => cite(params.sources[key])).filter(Boolean);
       return names.length ? ` (${names.join("; ")})` : "";
     };
-    const spec = params.flagellum, envelope = layout.envelope, n = this.count;
+    const spec = params.flagellum, envelope = layout.envelope, n = this.count, schematic = binding.turning.filter((part) => part.schematic).length;
     const shellWords = (shell) => `the ${shell.name === "wall" ? "wall" : "outer membrane"} ${envelope?.[shell.name] ? `${Number(envelope[shell.name].at.toPrecision(3))} nm` : lengthWords(shell.gap * this.unit, unit)} outside the cell membrane`;
     const sizes = [
       ["The rod", `${lengthWords(shape.length_um * per, unit)} long and ${lengthWords(shape.across_um * per, unit)} across: the run's own capsule, taken as the cell membrane. The file of ${file} draws its cell ${words(params.shape.length_um, "µm")} long and ${words(params.shape.across_um, "µm")} across${sourced(params.shapeSources)}.`],
@@ -438,9 +471,21 @@ export class RodBacterium extends BodyModel {
         "A thread whose part is recorded as turning the other way is the same helix turned the other way: the run records no change of its form.",
         "How a thread waves is the Scope view's choice, and so is the hand of its helix: no source of the species' file states one.",
         "Until a thread to scale would be about a pixel and a half wide on the screen, it is drawn as a line one pixel wide, which is wider than it is.",
+        ...(schematic ? [`The run declares ${schematic === n ? "the mounts of its turning parts" : `the mounts of ${schematic} of its ${n} turning parts`} as illustrations: it records that each such part turns and by how much, and not where the part stands on the rod. The model puts each such thread's foot at the point of the rod's surface nearest the mount the run declares, and the thread stands there as every thread does. A mount the run records is never moved.`] : []),
       ],
+      // For the legend, in a line: that the run's mounts are schematic and where the model put the feet; null where every mount is recorded.
+      mounts: schematic ? `The run's mounts are schematic${schematic === n ? "" : ` for ${schematic} of its ${n} turning parts`}: the model puts each such thread's foot on the rod's surface, at the point nearest its mount.` : null,
       sources: cited.map((key) => ({ id: key, short: cite(params.sources[key]), ...params.sources[key] })).filter((source) => source.text),
     };
+  }
+
+  /**
+   * What a turning part's panel says of where its thread's foot stands, where the model placed it: null for a part
+   * whose mount the run records, which stands on that mount.
+   */
+  footSays(k) {
+    if (!this.binding.turning[k]?.schematic) return null;
+    return `The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, ${lengthWords(this.footMoved(k), this.binding.unit)} from it. Kept in the middle, the picture still centres on the mount the run declares; and nothing is measured to this part, since the run records no place for it.`;
   }
 
   dispose() {

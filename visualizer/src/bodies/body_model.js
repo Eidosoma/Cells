@@ -111,6 +111,13 @@ export class BodyModel {
       this.body.add(mount);
       return mount;
     });
+    // Where each turning part's foot stands in the body's frame, in the run's length unit: the mount the run declares,
+    // unless the model moved it (`moveFoot`), which it may only where the run declares that mount an illustration.
+    // `shift` is how far it was moved, in the body's frame: exactly zero for every mount the run records.
+    this.feet = new Float64Array(3 * n);
+    this.shift = new Float64Array(3 * n);
+    this.moved = new Uint8Array(n);
+    binding.turning.forEach((part, k) => this.feet.set(part.attachment.mount.position, 3 * k));
     this.zones = []; // what its parts wear (src/lenses/cell_dress.js), each coloured by the page's palette
     this.layers = new Map(); // a layer's name -> { built, groups }: the groups it is drawn in
     this.level = null;
@@ -123,6 +130,25 @@ export class BodyModel {
     this.at = new T.Vector3();
     this.turn = new T.Quaternion();
     this.size = new T.Vector3();
+    this.bodyQ = new T.Quaternion();
+    this.move = new T.Vector3();
+  }
+
+  /**
+   * Put turning part k's foot at a point of the body's frame other than the mount the run declares. Only for a part
+   * whose mount the run declares an illustration (`schematic` in its binding): a recorded place is never moved, and
+   * this throws for one. The part keeps the turn the reader gives it; only where it stands on the body changes, by a
+   * vector that is fixed in the body's frame and turned with the body at each frame (`apply`).
+   */
+  moveFoot(k, x, y, z) {
+    const part = this.binding.turning[k], declared = part.attachment.mount.position;
+    if (!part.schematic) throw new Error(`the mount of “${part.entity}” is recorded: its foot is not moved`);
+    this.feet[3 * k] = x;
+    this.feet[3 * k + 1] = y;
+    this.feet[3 * k + 2] = z;
+    for (let n = 0; n < 3; n += 1) this.shift[3 * k + n] = this.feet[3 * k + n] - declared[n];
+    this.moved[k] = this.shift[3 * k] !== 0 || this.shift[3 * k + 1] !== 0 || this.shift[3 * k + 2] !== 0 ? 1 : 0;
+    this.mounts[k].position.set(x, y, z);
   }
 
   /** A group that is placed by a matrix written at each frame, not by three.js from a position and a turn. */
@@ -174,12 +200,21 @@ export class BodyModel {
 
   /**
    * What the model says of itself, for the picture, the legend and the panel: { species, label, form, moved, sizes:
-   * [[name, words]], choices: [words], sources: [{ id, short, text, url, doi }] }: whose cell it is, what it is, what
-   * of it the run records, each size with where it comes from, each choice of the picture that no source settles, and
-   * the sources of its sizes.
+   * [[name, words]], choices: [words], sources: [{ id, short, text, url, doi }], mounts }: whose cell it is, what it
+   * is, what of it the run records, each size with where it comes from, each choice of the picture that no source
+   * settles, the sources of its sizes, and, in a line, that the run's mounts are schematic and where the model put
+   * the feet (null where every mount is recorded).
    */
   says() {
-    return { species: "", label: this.constructor.label, form: "", moved: "", sizes: [], choices: [], sources: [] };
+    return { species: "", label: this.constructor.label, form: "", moved: "", sizes: [], choices: [], sources: [], mounts: null };
+  }
+
+  /**
+   * What turning part k's panel says of where its foot stands, where the model placed it itself (`moveFoot`: the run
+   * declares the part's mount an illustration); null for a part that stands on the mount the run records.
+   */
+  footSays() {
+    return null;
   }
 
   // ------------------------------------------------------------ what every kind shares
@@ -283,20 +318,25 @@ export class BodyModel {
 
   /**
    * Place the body and every turning part from the ports' state: `scale` is the picture's units for one of the run's
-   * length units. A part whose state is not there (`partShown`) is not drawn. Nothing is made here.
+   * length units. A part whose state is not there (`partShown`) is not drawn. A part whose foot the model moved
+   * (`moveFoot`) stands that much from where the reader puts its frame, the move turned with the body; its own turn is
+   * the reader's. Nothing is made here.
    */
   apply(scale) {
-    const { at, turn, size, bodyAt, bodyTurn, partAt, partTurn, partShown } = this;
+    const { at, turn, size, bodyAt, bodyTurn, partAt, partTurn, partShown, moved, shift, move, bodyQ } = this;
     this.root.visible = this.bodyShown === 1;
     if (!this.root.visible) return;
     size.setScalar(scale);
-    this.body.matrix.compose(at.set(bodyAt[0], bodyAt[1], bodyAt[2]), turn.set(bodyTurn[0], bodyTurn[1], bodyTurn[2], bodyTurn[3]), size);
+    bodyQ.set(bodyTurn[0], bodyTurn[1], bodyTurn[2], bodyTurn[3]);
+    this.body.matrix.compose(at.set(bodyAt[0], bodyAt[1], bodyAt[2]), bodyQ, size);
     this.body.matrixWorldNeedsUpdate = true;
     for (let k = 0; k < this.count; k += 1) {
       const part = this.parts[k];
       part.visible = partShown[k] === 1;
       if (!part.visible) continue;
-      part.matrix.compose(at.set(partAt[3 * k], partAt[3 * k + 1], partAt[3 * k + 2]), turn.set(partTurn[4 * k], partTurn[4 * k + 1], partTurn[4 * k + 2], partTurn[4 * k + 3]), size);
+      at.set(partAt[3 * k], partAt[3 * k + 1], partAt[3 * k + 2]);
+      if (moved[k]) at.add(move.set(shift[3 * k], shift[3 * k + 1], shift[3 * k + 2]).applyQuaternion(bodyQ).multiplyScalar(scale));
+      part.matrix.compose(at, turn.set(partTurn[4 * k], partTurn[4 * k + 1], partTurn[4 * k + 2], partTurn[4 * k + 3]), size);
       part.matrixWorldNeedsUpdate = true;
     }
   }

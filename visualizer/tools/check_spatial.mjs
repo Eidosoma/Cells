@@ -48,6 +48,9 @@
 //     check itself; the picture, the legend and a part's panel say that the model is an illustration, whose it is and
 //     what of it is the run's; following, a press, measuring, colour by value (the envelope takes it) and the chart
 //     work as before; a model that does not fit is listed with its reason; and for each of these a planted fault is caught;
+//     the model's own key in the legend is read whole without scrolling inside the legend, in both themes and on a
+//     phone's window; and a run whose turning parts' mounts are declared illustrations is drawn with the model, each
+//     thread's foot at the point of the rod's surface nearest its declared mount, with the words that say so;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -80,7 +83,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "moving-rod", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "moving-rod", "schematic-mounts", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // A package of this check's own, as tests/spatial_view.test.mjs writes it (the same lines), with the fixture tool's own
@@ -760,8 +763,25 @@ try {
   check("the model chosen on the card: both runs are drawn with it under the one playhead, and none of the declared shapes it stands for", !modelledBefore && (await bothModelled()) && onPage.drawn === MODEL && (await playhead()).time === 5 * STEP, JSON.stringify(await drawnWith()));
   check("the page's address carries the choice, with the package: a link opens the same picture", /[?&]package=moving-rod(&|$)/.test(onPage.address) && /[?&]body=rod-bacterium\.ecoli(&|$)/.test(onPage.address), onPage.address);
   check("the picture says that the model is an illustration and whose it is, and still that the numbers are invented", onPage.labels.includes(modelWords) && onPage.labels.some((text) => text.includes("Invented numbers · no run of Cells' engine")), onPage.labels.join(" | "));
-  check("the legend says so too, with what of it is the run's, where its sizes come from, and that the run's own shapes are a press away; the card says it under the control", onPage.legend.includes("Illustration: not a run. The viewer's model of E. coli") && onPage.legend.includes("Invented numbers · no run of Cells' engine. Illustration: not a run. The body is drawn as the viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale.") && onPage.legend.includes("The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more. The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from") && /its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\)/.test(onPage.legend) && onPage.legend.includes("The run's own recorded shapes are a press away: “Drawn as” on the card.") && onPage.says.startsWith("An illustration, moved by the run's recorded pose and angles."), onPage.legend.slice(0, 500));
+  check("the legend says so too, with what of it is the run's, where its sizes come from, and that the run's own shapes are a press away; the card says it under the control", onPage.legend.includes("Illustration: not a run. The viewer's model of E. coli") && onPage.legend.includes("Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's own recorded shapes are a press away: “Drawn as” on the card.") && onPage.legend.includes("The viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale. The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more. The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from") && /its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\)/.test(onPage.legend) && onPage.legend.includes("The run's own recorded shapes are a press away: “Drawn as” on the card.") && onPage.says.startsWith("An illustration, moved by the run's recorded pose and angles."), onPage.legend.slice(0, 500));
   await caught("the picture's and the legend's words of the model, read with the run's own shapes drawn", async () => { const now = await pictureWords(); return now.labels.includes(modelWords) && now.legend.includes("Illustration: not a run. The viewer's model of E. coli"); }, `${LENS}.setBody(null)`, `${LENS}.setBody(${JSON.stringify(MODEL)})`);
+  // The model's own key in the legend ("Illustration: not a run. The viewer's model of ...") is read whole without
+  // scrolling inside the legend: with the legend not scrolled, the key's box lies in the legend's own box and above the
+  // note that stays at the legend's foot. Read as geometry, in the light theme here, in the dark one, and further down
+  // on a phone's window in both.
+  const keyRead = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), item = [...legend.querySelectorAll(".legend-item")].find((found) => found.textContent.includes("The viewer's model of")), note = legend.querySelector(".legend-note.is-marked"); if (!item || !note) return { found: false }; const box = legend.getBoundingClientRect(), at = item.getBoundingClientRect(), foot = note.getBoundingClientRect(), round = (value) => Math.round(value * 10) / 10; return { found: true, text: item.querySelector(".legend-label").textContent, scrolled: legend.scrollTop, legend: [round(box.top), round(box.bottom)], key: [round(at.top), round(at.bottom)], note: round(foot.top), inside: at.height > 0 && at.top >= box.top && at.bottom <= box.bottom && at.left >= box.left && at.right <= box.right, above: at.bottom <= foot.top + 0.5, shown: getComputedStyle(item).visibility === "visible" && item.offsetParent !== null }; })()`);
+  const keyWhole = async () => {
+    const key = await keyRead();
+    return key.found && key.text === "Illustration: not a run. The viewer's model of E. coli" && key.scrolled === 0 && key.inside && key.above && key.shown;
+  };
+  check("the model's key in the legend is read whole without scrolling inside the legend: its box lies in the legend's, above the note that stays at the legend's foot", await keyWhole(), JSON.stringify(await keyRead()));
+  await caught("the model's key, read with the note at the legend's foot made tall enough to cover it", keyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await atRest();
+  check("in the dark theme too the model's key is read whole without scrolling inside the legend", await keyWhole(), JSON.stringify(await keyRead()));
+  await picture("spatial-body-legend-dark");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await atRest();
   // To scale, and kept in the middle: choosing the model keeps the rod in the middle of each arm, and the picture is
   // fitted to the model, which reaches 1,250 + 7,500 + 200 = 8,950 nm from the rod's middle (its far mount, a thread,
   // the thread's wave): 3.2 units of the picture. The envelope's outside as it is drawn is the rod, 2,500 nm long,
@@ -947,6 +967,38 @@ try {
   await openByAddress("rod-bacterium.nobody");
   onPage = await pictureWords();
   check("an address that names a model there is none of draws the run's own shapes, and the card says why", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(onPage.refused, ["This run cannot be drawn with the model: this viewer has no model “rod-bacterium.nobody” for the species it shows. It is drawn with its own recorded shapes."]) && !onPage.labels.includes(modelWords), JSON.stringify(onPage.refused));
+  // ---- a run whose turning parts' mounts are schematic (the fixture schematic-mounts: the first run of the moving
+  // rod, each part's frame declared an illustration and its mount on a ring of the rod's own radius, 525 nm beyond the
+  // centre of the rod's rear cap, turning about the rod's -x). The run records that each part turns, and not where it
+  // stands on the rod: the model puts each thread's foot at the point of the rod's surface nearest the declared mount,
+  // 500 nm from the cap's centre (-750, 0, 0) towards the mount 725 nm from it, so at (-750 - 10,500/29,
+  // (10,000/29) cos a, (10,000/29) sin a) for part k at a = 72 k degrees, 225 nm from the mount. The thread is turned
+  // by its part's recorded angle, (12 + k)/16 of a turn a step, about the axis through that foot, and no more.
+  await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&time=${5 * STEP}&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  onPage = await pictureWords();
+  const footWanted = (k) => [-750 - 10500 / 29, (10000 / 29) * Math.cos((2 * Math.PI * k) / 5), (10000 / 29) * Math.sin((2 * Math.PI * k) / 5)];
+  /** A point given in thread k's mount coordinates, where it is drawn now: in the rod's own frame, in the run's nanometres. */
+  const inRod = (k, point) => evaluate(`(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); return at.applyMatrix4(model.inMount[${k}].matrixWorld).applyMatrix4(model.body.matrixWorld.clone().invert()).toArray(); })()`);
+  const feetRight = async () => {
+    for (let k = 0; k < 5; k += 1) {
+      const point = await threadPoint(k), foot = footWanted(k);
+      const turned = new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * (12 + k) * 5) / 16).applyQuaternion(new T.Quaternion(0, -Math.SQRT1_2, 0, Math.SQRT1_2)).add(new T.Vector3(...foot)).toArray();
+      if (!within(await inRod(k, [0, 0, 0]), foot, 1e-3) || !within(await inRod(k, point), turned, 1e-3)) return false;
+    }
+    return true;
+  };
+  const footMoves = await evaluate(`[0, 1, 2, 3, 4].map((k) => Math.round(${LENS}.arms[0].scene.body.model.footMoved(k) * 1e6) / 1e6)`);
+  check("a run whose mounts are schematic is drawn with the model: each thread's foot stands at the point of the rod's surface nearest its declared mount, 225 nm from it, and the thread is turned by its part's recorded angle about the axis through that foot", same(await drawnWith(), [["rod-bacterium", 0]]) && onPage.drawn === MODEL && onPage.refused.length === 0 && (await feetRight()) && same(footMoves, [225, 225, 225, 225, 225]), JSON.stringify({ drawn: await drawnWith(), refused: onPage.refused, footMoves, foot0: await inRod(0, [0, 0, 0]) }));
+  await caught("a thread's foot, read with the model's move taken away, so that it stands on the schematic mount off the rod", feetRight, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.keptShift = [...model.shift]; model.shift.fill(0); model.moved.fill(0); lens.show(true); })()`, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.shift.set(model.keptShift); model.moved.fill(1); lens.show(true); })()`);
+  await evaluate(`${VIEWER}.select("spatial:rates-1:part-3")`);
+  await atRest();
+  const footPanel = await evaluate(`(() => { const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel"); return { labels: [...panel.querySelectorAll(".item-label")].map((label) => label.textContent), text: panel.textContent }; })()`);
+  check("the legend says that the run's mounts are schematic and where the model put the feet, and a part's panel says where its own foot stands", onPage.legend.includes("The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount.") && footPanel.labels.includes("Where its foot stands") && footPanel.text.includes("The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, 225 nm from it."), JSON.stringify({ labels: footPanel.labels, legend: onPage.legend.slice(0, 160) }));
+  await evaluate(`(${VIEWER}.select(null), ${LENS}.stage.rig.setView({ distance: 1.5, azimuth: -1.2, polar: 1.25 }), ${LENS}.stage.invalidate())`);
+  await atRest();
+  await picture("spatial-body-schematic");
   // A run the model does not fit: the body of this fixture is a capsule 16 nm long. The model is listed, not offered, with the reason.
   await openAt("body-with-part", 0);
   const unfit = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled, option.title])`);
@@ -1010,6 +1062,27 @@ try {
   const narrowMeasure = (await inSight(".sp-measured")) && (await measured()).startsWith("34.234 nm between");
   await picture("spatial-measured-narrow-dark");
   check("on a phone's window in the dark theme, the card opens on the traces, the lining up's words and the distance measured", narrowTraces && narrowLineup && narrowMeasure, JSON.stringify({ narrowTraces, narrowLineup, narrowMeasure }));
+  // On the phone's window the legend is folded; opened, the model's key is read whole there too, in the dark theme and in the light one.
+  await open(`${base}?lens=experiments&package=${ROD}&body=${MODEL}&time=${5 * STEP}&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  await press(".legend-toggle");
+  await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await atRest();
+  const keyNarrowDark = await keyWhole(), keyNarrowDarkRead = await keyRead();
+  // And the picture's own words of the model, which are longer than the phone's window is wide, wrap inside it, and none of the page's controls lies over them (a note takes no press, so its box is compared with theirs).
+  const wordsRead = () => evaluate(`(() => { const label = [...${VIEWER}.shadowRoot.querySelectorAll(".label-model")].find((found) => !found.classList.contains("is-off")); if (!label) return null; const box = label.getBoundingClientRect(), over = [...${VIEWER}.shadowRoot.querySelectorAll("button, select, a, input")].filter((control) => { const at = control.getBoundingClientRect(); return at.width > 0 && at.height > 0 && getComputedStyle(control).visibility === "visible" && at.left < box.right && at.right > box.left && at.top < box.bottom && at.bottom > box.top; }).map((control) => control.textContent.trim().slice(0, 30) || control.className); return { text: label.textContent, left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom), window: innerWidth, over, uncovered: over.length === 0 }; })()`);
+  const wordsClear = async () => {
+    const words = await wordsRead();
+    return words?.text === modelWords && words.left >= 0 && words.right <= words.window && words.uncovered;
+  };
+  const wordsNarrow = await wordsRead(), wordsNarrowClear = await wordsClear();
+  await caught("the picture's words of the model on the phone, read with them drawn 40 pixels higher, where the page's controls are", wordsClear, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = "-40px"`, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = ""`);
+  await picture("spatial-body-legend-narrow-dark");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await atRest();
+  const keyNarrowLight = await keyWhole();
+  check("on a phone's window, with the legend opened, the model's key is read whole without scrolling inside the legend, in the dark theme and in the light one; and the picture's own words of the model lie inside the window, with none of the page's controls over them", keyNarrowDark && keyNarrowLight && wordsNarrowClear, JSON.stringify({ dark: keyNarrowDarkRead, light: await keyRead(), words: wordsNarrow }));
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 

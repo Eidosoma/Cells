@@ -34,7 +34,7 @@ const scratch = mkdtempSync(path.join(ROOT, "out", "body-models-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
-const PACKED = ["moving-rod", "body-with-part", "driven-shaft", "heading"];
+const PACKED = ["moving-rod", "schematic-mounts", "body-with-part", "driven-shaft", "heading"];
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status, 0);
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
@@ -143,6 +143,29 @@ test("the binding by convention: the one posed entity is the body, the parts tha
   const off = changed((run) => (run.frames.get("part-1-frame").frame.phase_attachment.mount.position = [-500, 600, 0]));
   assert.match(RodBacterium.misfit(off, choice.params), /^the mount of its part “part-1” stands 100 nm off the rod's surface/);
   assert.equal(CONVENTION.mountGive, 0.1);
+  assert.ok(binding.turning.every((part) => part.schematic === false), "the fixture's mounts are recorded: none is schematic");
+
+  // A mount the run declares an illustration (the fixture schematic-mounts: every part's frame is one, on a ring of
+  // the rod's radius 525 nm beyond the centre of its rear cap, 225 nm off the rod's surface) is not held to the
+  // surface: the run fits, and each part is bound as schematic. The same run with those frames declared in any other
+  // way states where its parts stand, and is refused in the words a recorded mount off the rod always was.
+  const drawn = await open("schematic-mounts", "rates-1"), schematic = bindByConvention(drawn);
+  assert.deepEqual(schematic.turning.map((part) => [part.entity, part.schematic]), [0, 1, 2, 3, 4].map((k) => [`part-${k}`, true]));
+  schematic.turning.forEach((part, k) => near(part.attachment.mount.position, [-1275, 500 * Math.cos((2 * Math.PI * k) / 5), 500 * Math.sin((2 * Math.PI * k) / 5)], 1e-9));
+  assert.equal(RodBacterium.misfit(schematic, choice.params), null, "schematic mounts off the rod: the run fits");
+  const stated = (kind, only = null) => {
+    const run = { view: drawn.view, frames: new Map([...drawn.frames].map(([id, found]) => [id, { ...found, frame: structuredClone(found.frame) }])), entities: drawn.entities, shapes: drawn.shapes, tracks: drawn.tracks };
+    for (const [id, found] of run.frames) if (found.frame.phase_attachment && (only === null || only.includes(id))) found.frame.origin = { ...found.frame.origin, kind };
+    return bindByConvention(run);
+  };
+  for (const kind of ["simulated", "reconstructed", "prescribed", "empirical", "observed"]) assert.match(RodBacterium.misfit(stated(kind), choice.params), /^the mount of its part “part-0” stands 225 nm off the rod's surface, and a flagellum starts at the cell membrane \(the bound, a tenth of the rod's radius, is this viewer's own\)$/, kind);
+  // A run of both: the schematic mounts are let be, and the first mount that is stated and off the rod is named.
+  const mixed = stated("simulated", ["part-3-frame"]);
+  assert.deepEqual(mixed.turning.map((part) => part.schematic), [true, true, true, false, true]);
+  assert.match(RodBacterium.misfit(mixed, choice.params), /^the mount of its part “part-3” stands 225 nm off the rod's surface/);
+  // A schematic mount on the rod's own axis has no nearest point of the surface: refused in words, not placed by a guess.
+  const onAxis = { ...schematic, turning: schematic.turning.map((part, k) => (k === 2 ? { ...part, attachment: { ...part.attachment, mount: { ...part.attachment.mount, position: [-300, 0, 0] } } } : part)) };
+  assert.equal(RodBacterium.misfit(onAxis, choice.params), "the mount of its part “part-2”, which the run declares an illustration, stands on the rod's own long axis, so no one point of the rod's surface is nearest to it for the model to put a flagellum's foot at");
 });
 
 test("sizes to scale from the species' file: the envelope's shells, each thread, the hairs and the ribosomes, in the run's own length unit", async () => {
@@ -286,8 +309,58 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
   const hits = new T.Raycaster(on.clone().addScaledVector(across, 3 * 215 * scale), across.clone().negate()).intersectObject(scene.group, true);
   assert.ok(hits.length > 0 && hits[0].object === model.threads[3].proxy && hits[0].object.userData.pick() === "spatial:rates-1:part-3", "the thread's own part");
   assert.ok(model.threads.every((thread) => thread.proxy.material.colorWrite === false), "it draws nothing");
+  // A mount the run records is not moved: every foot stands on its mount, and the model's move is exactly nothing.
+  assert.deepEqual([[...model.shift].every((value) => value === 0), [...model.moved], [0, 1, 2, 3, 4].map((k) => model.footMoved(k))], [true, [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]);
+  assert.throws(() => model.moveFoot(0, 0, 500, 0), /the mount of “part-0” is recorded: its foot is not moved/);
+  assert.equal(model.says().mounts, null);
   scene.dispose();
   body.dispose();
+
+  // A mount the run declares an illustration (the fixture schematic-mounts: the same rod and the same angles, each
+  // mount on a ring 525 nm beyond the centre of the rod's rear cap, turning about the rod's -x). The model puts each
+  // thread's foot at the point of the rod's surface nearest the declared mount, written here by hand: 500 nm from the
+  // cap's centre (-750, 0, 0) towards the mount 725 nm from it, so (-750 - 10,500/29, (10,000/29) cos a,
+  // (10,000/29) sin a) for part k at a = 72 k degrees, 225 nm from the mount. The thread is turned by the recorded
+  // phase about the axis through that foot, and no more; the foot's drum and what the thread sweeps stand there too.
+  const loose = await open("schematic-mounts", "rates-1"), placed = new BodyScene(loose, choice, bindByConvention(loose)), other = new ArmScene(loose, { scale, colours: COLOURS, body: placed }), moved = placed.model;
+  const round = (k) => (2 * Math.PI * k) / 5;
+  const footOf = (k) => [-750 - 10500 / 29, (10000 / 29) * Math.cos(round(k)), (10000 / 29) * Math.sin(round(k))];
+  for (let k = 0; k < 5; k += 1) {
+    near([...moved.feet.subarray(3 * k, 3 * k + 3)], footOf(k), 1e-9);
+    near([moved.footMoved(k)], [225], 1e-9);
+    near(moved.mounts[k].position.toArray(), footOf(k), 1e-9);
+    near(moved.out[k].toArray(), [0, 0, 1], 1e-12); // along its axis, on the side that faces away from the rod: the rod's -x
+  }
+  near([moved.reach], [Math.hypot(750 + 10500 / 29, 10000 / 29) + 7500 + 200], 1e-9);
+  /** A point of thread k in the picture by the fixture's rule, its foot where the model's rule puts it. */
+  const wantedAt = (k, point, n, phase) => {
+    const { position, turn } = rodAt(n);
+    const inRod = point.clone().applyAxisAngle(new T.Vector3(0, 0, 1), phase).applyQuaternion(new T.Quaternion(0, -S, 0, S)).add(new T.Vector3(...footOf(k)));
+    return inRod.applyQuaternion(turn).add(new T.Vector3(...position)).sub(new T.Vector3(...origin)).multiplyScalar(scale).toArray();
+  };
+  const offAxis = [0, 1, 2, 3, 4].map((k) => moved.threadOf(k).points[6]);
+  for (const n of [0, 5, 64]) {
+    await loose.prepare(n * DT);
+    other.place(n * DT, "at", origin);
+    moved.root.updateMatrixWorld(true);
+    for (let k = 0; k < 5; k += 1) {
+      near(offAxis[k].clone().applyMatrix4(moved.inMount[k].matrixWorld).toArray(), wantedAt(k, offAxis[k], n, (2 * Math.PI * (12 + k) * n) / 16), 1e-6);
+      near(new T.Vector3().applyMatrix4(moved.inMount[k].matrixWorld).toArray(), wantedAt(k, new T.Vector3(), n, 0), 1e-6); // the foot itself
+    }
+  }
+  // What a thread sweeps stands at the same foot: placed by the view's own rule about the package's axis, there.
+  other.setSharpness("part-1-frame", 0);
+  other.place(64 * DT, "at", origin);
+  assert.ok(placed.swept[1].mesh.visible);
+  near(placed.swept[1].mesh.position.toArray(), wantedAt(1, new T.Vector3(), 64, 0), 1e-6);
+  // What the model says of it: in a line for the legend, among the picture's choices, and for the part's own panel.
+  const told = moved.says();
+  assert.equal(told.mounts, "The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount.");
+  assert.equal(told.choices.length, 5);
+  assert.match(told.choices[4], /^The run declares the mounts of its turning parts as illustrations: it records that each such part turns and by how much, and not where the part stands on the rod\. The model puts each such thread's foot at the point of the rod's surface nearest the mount the run declares, .* A mount the run records is never moved\.$/);
+  assert.equal(moved.footSays(2), "The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, 225 nm from it. Kept in the middle, the picture still centres on the mount the run declares; and nothing is measured to this part, since the run records no place for it.");
+  other.dispose();
+  placed.dispose();
 });
 
 test("the levels of detail follow the body's size on the screen: a silhouette, the whole cell with its threads as lines, then as tubes; a model with a machine to show has one level more", async () => {
@@ -360,7 +433,9 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
 test("many turning parts: 96 of them placed for a frame with nothing made, and a frame's cost that of the parts alone", () => {
   // A run built here, with no fixture: a rod 2,500 nm long and 1,000 across whose pose and whose parts' frames the
   // reader gives in objects made once, so that what is seen is the model's and the view's own work. 96 parts stand
-  // round the rod's straight side, each turning about the way out of it. About a second, without a browser.
+  // round the rod's straight side, each turning about the way out of it. Every other one has a mount the run declares
+  // an illustration, 200 nm off the rod's surface: the model moves each such foot onto the surface, and at each frame
+  // turns that move with the rod. About a second, without a browser.
   const N = 96, IDENTITY = [0, 0, 0, 1];
   const frames = new Map([["rod-frame", { sound: true, frame: { frame_id: "rod-frame", parent_frame_id: "world", pose_track_id: "rod-pose" } }]]);
   const entities = new Map([["rod-0", { id: "rod-0", label: "Rod", frame_id: "rod-frame", lifetime: { birth_s: null, death_s: null } }]]);
@@ -369,8 +444,9 @@ test("many turning parts: 96 of them placed for a frame with nothing made, and a
   const poses = new Map([["rod-frame", { available: true, position: [0, 0, 0], orientation: [...IDENTITY] }]]);
   for (let n = 0; n < N; n += 1) {
     const around = (2 * Math.PI * n) / 12, along = -700 + 200 * Math.floor(n / 12), normal = new T.Vector3(0, Math.cos(around), Math.sin(around));
-    const mount = { position: [along, 500 * normal.y, 500 * normal.z], orientation: new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), normal).toArray() };
-    frames.set(`part-${n}-frame`, { sound: true, frame: { frame_id: `part-${n}-frame`, parent_frame_id: "rod-frame", phase_attachment: { track_id: `part-${n}-phase`, axis_in_mount: [0, 0, 1], mount, rest: { position: [0, 0, 0], orientation: [...IDENTITY] } } } });
+    const out = n % 2 ? 700 : 500; // an odd part's mount is schematic, and stands off the rod
+    const mount = { position: [along, out * normal.y, out * normal.z], orientation: new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), normal).toArray() };
+    frames.set(`part-${n}-frame`, { sound: true, frame: { frame_id: `part-${n}-frame`, parent_frame_id: "rod-frame", origin: { kind: n % 2 ? "illustrative" : "simulated" }, phase_attachment: { track_id: `part-${n}-phase`, axis_in_mount: [0, 0, 1], mount, rest: { position: [0, 0, 0], orientation: [...IDENTITY] } } } });
     entities.set(`part-${n}`, { id: `part-${n}`, label: `Part ${n}`, frame_id: `part-${n}-frame`, lifetime: { birth_s: null, death_s: null } });
     tracks.set(`part-${n}-phase`, { id: `part-${n}-phase`, kind: "phase", entities: [`part-${n}`], declared: { origin: { kind: "simulated" } } });
     poses.set(`part-${n}-frame`, { available: true, position: [...mount.position], orientation: [...mount.orientation] });
@@ -394,6 +470,8 @@ test("many turning parts: 96 of them placed for a frame with nothing made, and a
   assert.equal(binding.turning.length, N);
   assert.equal(RodBacterium.misfit(binding, choice.params), null);
   const body = new BodyScene(run, choice, binding), scene = new ArmScene(run, { scale: 0.001, colours: COLOURS, body }), model = body.model;
+  assert.deepEqual([...model.moved], Array.from({ length: N }, (_, n) => n % 2), "every other foot is the model's to place");
+  near(Array.from({ length: N }, (_, n) => model.footMoved(n)), Array.from({ length: N }, (_, n) => (n % 2 ? 200 : 0)), 1e-9);
   model.setLevel(2);
   scene.place(0);
   const objects = () => {
@@ -402,7 +480,7 @@ test("many turning parts: 96 of them placed for a frame with nothing made, and a
     return count;
   };
   // What a frame writes into: the ports' arrays, each part's matrix, the swept forms, the scene's and the body's scratch.
-  const held = () => [model.bodyAt, model.bodyTurn, model.partAt, model.partTurn, model.partShown, model.at, model.turn, model.size, body.at, body.colour, body.rgb, body.ask, body.swept, scene.frameSlots, ...model.parts.map((part) => part.matrix.elements), ...model.threads.map((thread) => thread.kept), ...body.swept.map((swept) => swept.mesh.geometry)];
+  const held = () => [model.bodyAt, model.bodyTurn, model.partAt, model.partTurn, model.partShown, model.feet, model.shift, model.moved, model.at, model.turn, model.size, model.move, model.bodyQ, body.at, body.colour, body.rgb, body.ask, body.swept, scene.frameSlots, ...model.parts.map((part) => part.matrix.elements), ...model.threads.map((thread) => thread.kept), ...body.swept.map((swept) => swept.mesh.geometry)];
   const before = held(), count = objects();
   asked = 0;
   const FRAMES = 120, began = performance.now();
@@ -412,7 +490,12 @@ test("many turning parts: 96 of them placed for a frame with nothing made, and a
   assert.equal(objects(), count, "placing adds no object to the picture");
   assert.equal(asked, FRAMES * (N + 1), "one frame read for the rod and one for each part, at each frame, and no more");
   near([model.bodyAt[0], model.partAt[0]], [2 * 1000 * 0.001, (2 * 1000 - 700) * 0.001], 1e-9); // at 2 s
-  console.log(`# a body with ${N} turning parts: placed in ${each.toFixed(3)} ms a frame over ${FRAMES} frames (${N + 1} frames read and ${N + 1} matrices composed each), without a browser`);
+  // A foot the model moved is drawn that much from where the reader puts its part's frame, the move turned with the rod
+  // (here not turned at all): part 1, round the rod by a twelfth of a turn, 200 nm nearer the rod's axis.
+  model.root.updateMatrixWorld(true);
+  near(new T.Vector3().setFromMatrixPosition(model.parts[1].matrixWorld).toArray(), [(2 * 1000 - 700) * 0.001, 500 * Math.cos(Math.PI / 6) * 0.001, 500 * Math.sin(Math.PI / 6) * 0.001], 1e-9);
+  near(new T.Vector3().setFromMatrixPosition(model.parts[0].matrixWorld).toArray(), [(2 * 1000 - 700) * 0.001, 500 * 0.001, 0], 1e-9);
+  console.log(`# a body with ${N} turning parts: placed in ${each.toFixed(3)} ms a frame over ${FRAMES} frames (${N + 1} frames read, ${N + 1} matrices composed and ${N / 2} moved feet turned with the rod, each), without a browser`);
   // The model's own share, with the reader's answers already in its arrays.
   const alone = performance.now();
   for (let k = 0; k < 1000; k += 1) model.apply(0.001);
@@ -439,12 +522,16 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.ok(lens.scale > lens.whole, "larger than when the whole path is fitted");
   assert.equal(lens.scaleInfo().note, "centred on the part kept in the middle");
   // The legend: that it is an illustration and whose model, what is the run's, that the run's shapes are a press away,
-  // the key to the recorded state's tones, and still that the numbers are invented.
+  // the key to the recorded state's tones, and still that the numbers are invented. The note that stays in the
+  // legend's view keeps to the marks, so that the model's key above it has its room; the rest stands in `more`, which
+  // scrolls with the keys.
   const legend = lens.chrome().legend;
   assert.deepEqual(legend.items.map((item) => [item.label, item.swatch]), [["Illustration: not a run. The viewer's model of E. coli", "sp-model"]]);
-  assert.ok(legend.note.text.startsWith("Invented numbers · no run of Cells' engine. Illustration: not a run. The body is drawn as the viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale."), legend.note.text);
-  assert.match(legend.note.text, /The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more\. The rod's length and width are the run's too: its declared capsule\. The rest is the model's: its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\), which a part's panel lists with the picture's own choices\./);
-  assert.match(legend.note.text, /The run's own recorded shapes are a press away: “Drawn as” on the card\./);
+  assert.equal(legend.note.text, "Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's own recorded shapes are a press away: “Drawn as” on the card.");
+  assert.ok(legend.note.more.startsWith("The viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale. The run records"), legend.note.more);
+  assert.ok(!/schematic/.test(JSON.stringify(legend)), "its mounts are recorded: nothing is said of schematic ones");
+  assert.match(legend.note.more, /The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more\. The rod's length and width are the run's too: its declared capsule\. The rest is the model's: its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\), which a part's panel lists with the picture's own choices\./);
+  assert.match(legend.note.more, /Each thread takes the tone of its turning part's recorded state: the key gives each tone its word\. The runs are side by side at equal time from each run's own start\. Light and shadow are the picture's own\.$/);
   assert.equal(legend.example, "Invented numbers · no run of Cells' engine");
   assert.deepEqual([legend.scale.label, legend.scale.steps], ["Turning state, on each thread", [{ colour: CATEGORY.light[0], text: "forward" }, { colour: CATEGORY.light[1], text: "reverse" }]]);
   assert.ok(!/A mark that turns|Matte, with fine rings|smooth and glossy/.test(JSON.stringify(legend.items)), "no key of the declared shapes the model stands in place of");
@@ -455,6 +542,7 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.equal(panel.sections[0].title, "The model drawn · Illustration: not a run");
   assert.deepEqual(panel.sections[0].items.map((item) => item.label), ["What it is", "What the run records of it", "The rod", "Its envelope", "Its flagella", "Type 1 fimbriae", "Its ribosomes", "Its chromosome", "The picture's own choices", "Sources of its sizes"]);
   assert.match(panel.sections[0].items[1].lines[0], /^This part's angle and its state:/);
+  assert.ok(!panel.sections[0].items.some((item) => item.label === "Where its foot stands"), "its mount is recorded: the foot stands on it, and nothing more is said");
   assert.ok(panel.sections[0].items.at(-1).links.every((link) => /^https:\/\//.test(link.url)) && panel.sections[0].items.at(-1).links.length >= 8);
   assert.match(lens.describe("spatial:rates-1:rod-0").sections[0].items[1].lines[0], /^The run records where the rod is and how it is turned/);
   // Measuring and the values still read the run: between the rod and part 1's recorded places, 500 * sqrt(2) nm at any time.
@@ -526,6 +614,28 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   still.setBody(ID);
   assert.equal(still.bodies.refusal, "This run cannot be drawn with the model of E. coli, a rod-shaped bacterium with flagella: Drag 1 pN nm s/rad: no entity's frame is moved in the world by a recorded pose, so it has no body for a model to be moved by. It is drawn with its own recorded shapes.");
   still.dispose();
+  // A run whose turning parts' mounts are schematic (the fixture schematic-mounts) fits the model: it is offered and
+  // drawn, the legend says that the mounts are schematic and where the model put the feet, and so does a part's panel.
+  const loose = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "schematic-mounts")), document: null, species: SCENE.species }));
+  assert.deepEqual(loose.bodies.choices().map((offer) => [offer.id, offer.offered, offer.why]), [[ID, true, null]]);
+  loose.setBody(ID);
+  assert.deepEqual([loose.bodies.id, loose.bodies.refusal], [ID, null]);
+  const said = loose.chrome().legend;
+  assert.equal(said.note.text, "Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's own recorded shapes are a press away: “Drawn as” on the card.");
+  assert.match(said.note.more, /The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount\./);
+  const footSaid = loose.describe("spatial:rates-1:part-3").sections[0].items.find((item) => item.label === "Where its foot stands");
+  assert.deepEqual(footSaid.lines, ["The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, 225 nm from it. Kept in the middle, the picture still centres on the mount the run declares; and nothing is measured to this part, since the run records no place for it."]);
+  assert.match(loose.describe("spatial:rates-1:rod-0").sections[0].items.find((item) => item.label === "The picture's own choices").lines.at(-1), /^The run declares the mounts of its turning parts as illustrations/);
+  // Measuring still reads the run and nothing of the model: the run records no place for a part whose frame it
+  // declares an illustration, so nothing is measured to it, in the view's own words, and not to the foot the model drew.
+  loose.setSelection("spatial:rates-1:rod-0");
+  loose.setMeasure("spatial:rates-1:rod-0");
+  loose.setSelection("spatial:rates-1:part-3");
+  assert.match(loose.measurement().text, /^Nothing can be measured between Rod and Turning part 4, which needs a recorded place of each: Turning part 4: the place of Turning part 4 is an illustration: its frame “part-3-frame” is drawn for context/);
+  // Kept in the middle, the picture centres on the mount the run declares: the part's frame, as the reader gives it.
+  loose.setFollow("part-3");
+  assert.equal(loose.follow, "part-3");
+  loose.dispose();
   // A view that is given no species offers no model, and a package's own shapes are all there is.
   const bare = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "moving-rod")), document: null }));
   assert.deepEqual(bare.bodies.choices(), []);

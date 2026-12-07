@@ -81,8 +81,14 @@ export function legendOf(view) {
   if (arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null))) notes.push("A part is drawn only while it is alive in the run.");
   if (!view.traced) notes.push("Light and shadow are the picture's own.");
   if (look) notes.push(look);
-  // With a model drawn and nothing chosen to colour by, the legend's scale is the key to a recorded state's tones on its turning parts.
-  return { title: "Reading the picture", items, note: { text: notes.join(" ") }, example, ...(model?.scale ? { scale: model.scale } : {}) };
+  if (!model) return { title: "Reading the picture", items, note: { text: notes.join(" ") }, example };
+  // With a model drawn, the note that stays in the legend's view keeps to the marks: that the numbers are invented,
+  // that the model is an illustration and whose it is, and that the run's own shapes are a press away. The rest of
+  // the words stand above it and scroll with the keys (`more`, src/ui/legend.js), so that the model's own key is
+  // read whole without scrolling, whatever the window. And with nothing chosen to colour by, the legend's scale is
+  // the key to a recorded state's tones on its turning parts.
+  const inSight = [...(pkg.example ? [notes[0]] : []), model.notes[0], model.notes.at(-1)];
+  return { title: "Reading the picture", items, note: { text: inSight.join(" "), more: notes.filter((words) => !inSight.includes(words)).join(" ") }, example, ...(model.scale ? { scale: model.scale } : {}) };
 }
 
 export const LEGEND_STYLES = `
@@ -96,4 +102,5 @@ export const LEGEND_STYLES = `
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 .swatch-sp-model{background:radial-gradient(circle at 36% 32%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 30%,#fff) 0 20%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 55%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bio-membrane,var(--accent)) 80%,transparent);border-radius:40%}
 .sp-drawn-says{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
+.label-model{white-space:normal;max-width:min(640px,calc(100vw - 24px));text-align:center;line-height:1.25}
 `;
