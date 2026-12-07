@@ -1,99 +1,106 @@
-// The spatial replay's charts of a quantity over a run (src/lenses/spatial.js; docs/spatial_replay_v2/SPECIFICATION.md,
-// section 13.2, "linked plot cursor"): its saved samples read whole, once for each run and track, and drawn as they
-// are, with the playhead's cursor, the run's events, and a press that seeks.
+// The card's chart of a quantity over a run (src/lenses/spatial.js; docs/spatial_replay_v2/SPECIFICATION.md, section
+// 13.2, "linked plot cursor"): its saved samples read whole, once for each run and track, and drawn as they are, with
+// the playhead's cursor, the run's events, and a press that seeks.
 //
 //   Series        the samples of a track read whole, held while the arms that read them are shown
-//   SpatialChart  one chart: its figure, made once, and its cursor moved at each time
+//                 (src/spatial/series.js, which has the kernels the charts draw with)
+//   SpatialChart  one small chart on the card: its figure, made once, and its cursor moved at each time
+//   domOf         a chart's marks (src/charts/scene.js) as elements of the page
 //
-// A held value is drawn as steps, any other as its saved samples joined, which is what they are; a masked sample and a
-// boundary between segments break the line. Nothing between samples is made up.
+// A held value is drawn as steps, any other as its saved samples joined, which is what they are; a category as a strip
+// of its states; a masked sample and a boundary between segments break the line. Nothing between samples is made up.
+// A series of any length is charted: where its samples outnumber the chart's pixel columns, each column draws the
+// least and the greatest saved value in it, and the chart says so.
+//
+// The workbench (spatial_workbench.js) draws as many charts as asked, of every kind (src/charts/kinds.js), from the
+// same series.
 
 import { h, svg } from "../ui/dom.js";
+import { THEMES, dots, elementOf, group, path, rect } from "../charts/scene.js";
+import { Series, extentOf, strip, trace } from "../spatial/series.js";
 import { number, seconds } from "./spatial_words.js";
 
-const SERIES_LIMIT = 200_000; // samples of one quantity a chart reads; a longer one is not charted here yet
+export { Series };
 
-/** The samples of tracks read whole, for the charts: each track of each run read once, and let go with the arms (`clear`). */
-export class Series {
-  constructor() {
-    this.cache = new Map(); // "<run>\n<track>" -> a promise of { points, note }
-  }
+/** The samples of one run past which the card's chart is drawn when asked for, and not as the card is built. */
+export const EAGER = 200_000;
 
-  clear() {
-    this.cache.clear();
-  }
-
-  /** One track of one run read whole: its saved samples as [time, value], a gap as null. */
-  read(run, trackId) {
-    const key = `${run.id}\n${trackId}`;
-    if (!this.cache.has(key)) this.cache.set(key, this.whole(run, trackId)); // read once: who asks meanwhile waits for the same reading
-    return this.cache.get(key);
-  }
-
-  async whole(run, trackId) {
-    const track = run.tracks.get(trackId), store = run.store;
-    const out = { points: [], note: null };
-    const segments = run.streams.get(track?.stream)?.segments ?? [];
-    const total = segments.reduce((sum, segment) => sum + (track.entries.get(segment.id) ? segment.rows : 0), 0);
-    if (total > SERIES_LIMIT) return (out.note = "Too many samples to chart here yet."), out;
-    try {
-      for (const segment of segments) {
-        const entry = track.entries.get(segment.id);
-        if (!entry) continue;
-        const ids = [segment.timeId, entry.arrays.value, ...(entry.arrays.validity ? [entry.arrays.validity] : [])];
-        for (const id of ids) for (const chunk of store.descriptor(id).chunks) await store.read(chunk.resource);
-        if (out.points.length) out.points.push(null); // a boundary: the line is not drawn across it
-        for (let row = 0; row < segment.rows; row += 1) {
-          const time = store.row(segment.timeId, row), value = store.row(entry.arrays.value, row), flag = entry.arrays.validity ? store.row(entry.arrays.validity, row) : null;
-          out.points.push(flag && !flag.values[flag.offset] ? null : [time.values[time.offset], value.values[value.offset]]);
-        }
-      }
-    } catch (error) {
-      out.note = String(error?.says || error?.message || error);
-      if (error?.name === "AbortError") this.cache.delete(`${run.id}\n${trackId}`); // cut short: read again when asked
-    }
-    return out;
-  }
+/** A tree of SVG elements (src/charts/scene.js: treeOf, elementOf) as elements of the page. No markup is parsed: each element is made, and each word put in as text. */
+export function domOf(tree) {
+  const { xmlns, ...attrs } = tree.attrs; // the page's elements are made in SVG's namespace already
+  return svg(tree.tag, attrs, ...tree.children.map((child) => (typeof child === "string" ? child : domOf(child))));
 }
 
 /**
  * One chart of a track of one number over the playhead's time, an arm's line for each run in `runs` (in the arms'
  * order: their colours are the card's), with the events and the stretches of events known only within an interval.
  * `player` gives the playhead's start, end and time; `seek(time)` is called with the time pressed; `at(k, time)` puts a
- * time of the k-th run on the playhead's (src/spatial/lineup.js: runs lined up at an event), the same by default. Its
- * element is `element`; `move(time)` moves its cursor.
+ * time of the k-th run on the playhead's (src/spatial/lineup.js: runs lined up at an event), the same by default;
+ * `dark` is the page's theme, for a category's tones. Its element is `element`; `move(time)` moves its cursor.
  */
 export class SpatialChart {
-  constructor({ track, runs, series, player, seek, at = (k, time) => time }) {
+  constructor({ track, runs, series, player, seek, at = (k, time) => time, dark = false }) {
     const W = 220, H = 64, PAD = 4;
     const start = player.start, end = player.end;
     const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
     this.x = x;
+    this.states = []; // a category's stretches as drawn: { element, tone }, painted again when the theme changes
     const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${track.label} over the run` });
     const caption = h("figcaption", {}, track.label);
+    // What the chart did that cannot be seen in it: said under it, where it did.
+    const said = h("p", { class: "sp-chart-said", hidden: true });
     const cursor = (this.cursor = svg("line", { class: "sp-cursor", x1: x(player.time), x2: x(player.time), y1: 2, y2: H - 2 }));
-    Promise.all(runs.map((run) => series.read(run, track.id))).then((all) => {
-      const values = all.flatMap((found) => found.points.filter(Boolean).map((point) => point[1]));
-      if (!values.length) return caption.append(` · ${all.find((found) => found.note)?.note || "nothing saved"}`);
-      const low = Math.min(...values), high = Math.max(...values);
-      const y = (value) => H - PAD - ((H - 2 * PAD) * (value - low)) / (high - low || 1);
-      const held = track.entries.values().next().value?.policy.value === "hold";
-      all.forEach((found, k) => {
-        let d = "", pen = false;
-        for (const point of found.points) {
-          if (!point) {
-            pen = false;
-            continue;
-          }
-          // A held value is drawn as steps; any other as the saved samples joined, which is what they are.
-          const px = x(at(k, point[0])).toFixed(2), py = y(point[1]).toFixed(2);
-          d += pen ? (held ? `H${px}V${py}` : `L${px} ${py}`) : `M${px} ${py}`;
-          pen = true;
-        }
-        pic.insertBefore(svg("path", { class: `sp-line sp-arm-${k}`, d, fill: "none" }), cursor);
-      });
-      caption.textContent = `${track.label} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
+    const put = (...items) => pic.insertBefore(domOf(elementOf(group(PAD, 0, items))), cursor);
+    // How many samples the chart would read, the most of any run, told from the run's own index with nothing read.
+    const saved = Math.max(0, ...runs.map((run) => {
+      const mine = run.tracks.get(track.id);
+      return mine ? (run.streams.get(mine.stream)?.segments ?? []).reduce((sum, segment) => sum + (mine.entries.get(segment.id) ? segment.rows : 0), 0) : 0;
+    }));
+    const draw = () => Promise.all(runs.map((run) => series.read(run, track.id))).then((all) => {
+      const extents = all.map(extentOf).filter((extent) => extent.count > 0);
+      if (!extents.length) return caption.append(` · ${all.find((found) => found.note)?.note || "nothing saved"}`);
+      const low = Math.min(...extents.map((extent) => extent.low)), high = Math.max(...extents.map((extent) => extent.high));
+      const stretch = { from: start, to: end > start ? end : start + 1, width: W - 2 * PAD };
+      const notes = [];
+      if (track.categories) {
+        // A category is a strip of its states for each run, one under another, each state in its tone with its word in the caption.
+        const tones = THEMES[dark ? "dark" : "light"].tones, keys = Object.keys(track.categories), band = Math.min(18, (H - 16) / all.length - 3);
+        let mixed = 0;
+        all.forEach((found, k) => {
+          const drawn = strip(found, { ...stretch, shift: at(k, 0) }), top = 4 + k * (band + 3), items = [];
+          const add = (from, wide, state) => {
+            const tone = keys.indexOf(String(state)), item = rect(from, top, Math.max(1, wide), band, tone >= 0 && tone < tones.length ? tones[tone] : "currentColor", { cls: `sp-state sp-arm-${k}${Number.isNaN(state) ? " sp-state-mixed" : ""}` });
+            items.push(item);
+            this.states.push({ item, tone });
+          };
+          for (let n = 0; n + 2 < drawn.spans.length; n += 3) add(drawn.spans[n], drawn.spans[n + 1], drawn.spans[n + 2]);
+          for (let n = 0; n + 2 < drawn.ticks.length; n += 3) add(drawn.ticks[n], drawn.ticks[n + 1], drawn.ticks[n + 2]);
+          mixed += drawn.mixed;
+          const made = domOf(elementOf(group(PAD, 0, items)));
+          [...made.children].forEach((element, n) => (this.states[this.states.length - items.length + n].element = element));
+          pic.insertBefore(made, cursor);
+        });
+        caption.textContent = `${track.label} · ${keys.map((key) => track.categories[key]).join(", ")}`;
+        if (mixed) notes.push("A pixel column that holds more than one state is drawn in grey.");
+      } else {
+        const yPer = -(H - 2 * PAD) / (high - low || 1), yAt = H - PAD - yPer * low;
+        all.forEach((found, k) => {
+          const drawn = trace(found, { ...stretch, shift: at(k, 0), yAt, yPer });
+          put(path(drawn.lines, "currentColor", { cls: `sp-line sp-arm-${k}` }), ...(drawn.dots.length ? [dots(drawn.dots, "currentColor", { cls: `sp-dots sp-arm-${k}` })] : []));
+          if (drawn.dense && !notes.length) notes.push(`More saved samples than pixel columns: each column draws the least and the greatest saved value in it.`);
+        });
+        caption.textContent = `${track.label} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
+      }
+      const lacking = all.find((found) => found.note && found.n === 0 && runs.length > 1)?.note;
+      if (lacking) notes.push(`One run: ${lacking}`);
+      said.textContent = notes.join(" ");
+      said.hidden = !notes.length;
     });
+    // A short series is charted as the card is built, as before. A long one is charted when it is asked for: the card
+    // is built whenever the view changes, and reading millions of samples is not what a card's building should cost.
+    let ask = null;
+    if (saved <= EAGER || series.has(runs, track.id)) draw();
+    else ask = h("button", { type: "button", class: "sp-chart-ask", onclick: () => (ask.remove(), draw()) }, `Chart it: ${saved.toLocaleString("en-US")} saved samples to read`);
     for (const event of player.run?.events ?? []) pic.append(svg("line", { class: "sp-event", x1: x(event.time), x2: x(event.time), y1: H - 9, y2: H - 2 }));
     // An event known only within an interval is drawn as the stretch it lies in, never as a point.
     for (const span of player.run?.intervals ?? []) pic.append(svg("rect", { class: "sp-interval", x: x(span.earliest), width: Math.max(1, x(span.latest) - x(span.earliest)), y: 2, height: H - 4 }));
@@ -102,12 +109,18 @@ export class SpatialChart {
       const box = pic.getBoundingClientRect(); // `event.x` is where the press was in the window, as the box is given
       seek(start + ((end - start) * Math.min(1, Math.max(0, (event.x - box.left) / box.width - PAD / W))) / (1 - (2 * PAD) / W));
     });
-    this.element = h("figure", { class: "sp-chart" }, caption, pic, h("div", {}, h("span", {}, seconds(start)), h("span", {}, seconds(end))));
+    this.element = h("figure", { class: "sp-chart" }, caption, pic, h("div", {}, h("span", {}, seconds(start)), h("span", {}, seconds(end))), ask, said);
   }
 
   /** The cursor at the playhead's time. */
   move(time) {
     this.cursor.setAttribute("x1", this.x(time));
     this.cursor.setAttribute("x2", this.x(time));
+  }
+
+  /** A category's tones are the theme's: painted again when it changes. */
+  restyle(dark) {
+    const tones = THEMES[dark ? "dark" : "light"].tones;
+    for (const { element, tone } of this.states) if (element && tone >= 0 && tone < tones.length) element.setAttribute("fill", tones[tone]);
   }
 }

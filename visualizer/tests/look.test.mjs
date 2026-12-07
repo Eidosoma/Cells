@@ -456,12 +456,13 @@ test("the cell's parts ask for the look where the user chose it, and for nothing
   assert.equal((parts.match(/texture: "folds"/g) || []).length, 1, "folds on a mitochondrion left whole");
   // One cut open shows its shelves themselves; its shell stays out of contact shade, so the rim keeps its light.
   asks(/const outer = mitochondria\.material\(\{ hue: "bioMito", clip: true, side: THREE\.DoubleSide,[^}]*contact: false \}\)/);
-  assert.match(read("src/lenses/cell.js"), /if \(!contact\) material\.userData\.noContact = true;/);
+  // What a part wears is the lens's own code, kept in src/lenses/cell_dress.js since a cell drawn whole in a replay wears it too.
+  assert.match(read("src/lenses/cell_dress.js"), /if \(!contact\) material\.userData\.noContact = true;/);
   asks(/chemistry\.material\(\{ hue: "bioCyto", shade: -0\.3, drift: [0-9.]+ \}\)/); // the cytosol's crowd drifts
   asks(/chemistry\.points\(\{ hue: "bioCyto",[^}]*drift: [0-9.]+ \}\)/);
   // A planned part is drawn whole where colour shows the kind of part, with the look, and is a sketch where colour
   // shows status (the user, 16 November 2026): each of its materials has a twin, a wire mesh, that colour() swaps in.
-  const lens = read("src/lenses/cell.js");
+  const lens = read("src/lenses/cell_dress.js");
   assert.match(lens, /get sketching\(\) \{\s*return this\.status === "planned" && this\.lens\.colourBy === "status";/);
   assert.match(lens, /if \(!sketch && this\.status === "planned"\) \{\s*\/\/[^\n]*\n\s*const twin = new THREE\.MeshBasicMaterial\(\{ wireframe: true,/);
   assert.match(lens, /this\.group\.userData\.seeThrough = sketching;/, "picked through only while it is a sketch");
@@ -486,7 +487,7 @@ test("the Cell view and the Laws library ask for the look; the page says what is
   assert.match(laws, /stage\.dress\?\.\(LAWS_LOOK\)/);
   assert.match(laws, /stage\.dress\?\.\(\{ rich: false \}\)/, "and the Laws library hands the stage back as it found it");
   assert.match(lens, /filmic: this\.colourBy === "biology"/, "filmic light is for natural colours: status colours stay as the legend shows them");
-  assert.match(lens, /material\.toneMapped = !data\.sketch && !\(data\.emissive > 0\);/, "a sketch's grey says planned: it stays out too, and so does what gives off its own light");
+  assert.match(read("src/lenses/cell_dress.js"), /material\.toneMapped = !data\.sketch && !\(data\.emissive > 0\);/, "a sketch's grey says planned: it stays out too, and so does what gives off its own light");
   const viewer = read("src/ui/viewer.js");
   // The switch stands by the scale bar, where it takes no room from the labels' column; the card and the legend are as they were.
   assert.match(viewer, /h\("div", \{ class: "look-switch card" \}, this\.segmented\("Look", \[\["rich", "Rich"\], \["plain", "Plain"\]\]/);

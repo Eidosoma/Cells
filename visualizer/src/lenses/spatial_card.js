@@ -1,6 +1,7 @@
 // The card of the spatial replay's view (src/lenses/spatial.js; docs/spatial_replay_v2/SPECIFICATION.md, section
 // 13.2): the experiment's question and standing, what each run shown says of its completion, the runs to show, the
-// colour by value, the values at the playhead, a chart, the steps, the events, and the part kept in the middle.
+// colour by value, the values at the playhead, a chart with the door of the charts' workbench, the steps and what they
+// stop at, the events, and the part kept in the middle.
 //
 // The page builds the card again whenever the view asks (`onChrome`), so the card holds no choice of its own: every
 // choice lives on the view and the card reads it. What follows the playhead between two builds (its values, its
@@ -58,6 +59,8 @@ export class SpatialCard {
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       this.armChoice(),
       this.lineupChoice(),
+      this.drawnAs(),
+      this.pathControl(),
       // Where nothing is drawn, the traces are the view: first, above the values at the playhead.
       view.traced ? this.traces() : null,
       // Above the values: in sight when the legend takes its room for a scale.
@@ -65,8 +68,7 @@ export class SpatialCard {
       this.table(),
       this.sideNote,
       this.measureSection(),
-      view.traced ? null : this.chartOf(),
-      this.steps(),
+      this.charting(),
       this.events(),
       this.followChoice()
     );
@@ -102,6 +104,72 @@ export class SpatialCard {
       h("label", { class: "sp-choice sp-lineup" }, h("span", {}, "Line the runs up"), h("select", { class: "run-select", "aria-label": "Line the runs up", onchange: (event) => view.setLineup(event.target.value || null) }, h("option", { value: "", selected: !chosen }, "At equal time from each run's start"), ...choices.map(option))),
       words ? h("p", { class: "sp-lineup-words" }, words) : null,
       this.nowLine,
+    ];
+  }
+
+  /**
+   * "Drawn as": the runs' own recorded shapes, as every package opens, or one of the viewer's body models that fits
+   * the runs shown (src/lenses/spatial_body.js; decision 15). A model that does not fit is listed, not offered, with
+   * the reason; one asked for by the page's address that does not fit says so under the control. Runs with no body at
+   * all are given no control, and only the words of a model the address asked for in vain.
+   */
+  drawnAs() {
+    const view = this.view, choices = view.bodies.choices();
+    const refused = view.bodies.refusal ? h("p", { class: "sp-refused", role: "status" }, view.bodies.refusal) : null;
+    if (!choices.length) return refused;
+    return [h(
+      "label",
+      { class: "sp-choice sp-drawn" },
+      h("span", {}, "Drawn as"),
+      h(
+        "select",
+        { class: "run-select", "aria-label": "Drawn as", onchange: (event) => view.setBody(event.target.value || null) },
+        h("option", { value: "", selected: !view.bodies.id }, `The run's own recorded shapes`),
+        ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration, moved as the run recorded` }, `The viewer's model of ${choice.label}${choice.offered ? "" : ": does not fit this run"}`))
+      )
+    ), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, refused];
+  }
+
+  /**
+   * "Path": the path of a part through the run's saved places (src/lenses/spatial_path.js): none, as every package
+   * opens; so far, up to the playhead; or whole. Where more than one part has a recorded place in the world, whose.
+   * A path asked for by the page's address that cannot be drawn says so under the control.
+   */
+  pathControl() {
+    const view = this.view, paths = view.paths, entities = paths.entities();
+    const refused = paths.refusal ? h("p", { class: "sp-refused", role: "status" }, paths.refusal) : null;
+    if (!entities.length || view.traced) return refused;
+    const label = entities.find((entity) => entity.id === paths.entity)?.label ?? "";
+    // What could not be read of a path (its places, or the values of the quantity that would colour it), in words.
+    const unread = paths.notes().map((words) => h("p", { class: "sp-refused sp-path-unread", role: "status" }, words));
+    return [
+      h(
+        "label",
+        { class: "sp-choice sp-path" },
+        h("span", {}, "Path"),
+        h(
+          "select",
+          { class: "run-select", "aria-label": "Path", "aria-busy": paths.busy ? "true" : null, onchange: (event) => view.setPath(event.target.value || null, paths.entity) },
+          h("option", { value: "", selected: !paths.mode }, "None"),
+          h("option", { value: "sofar", selected: paths.mode === "sofar", title: "The saved places up to the playhead, joined" }, "So far"),
+          h("option", { value: "whole", selected: paths.mode === "whole", title: "Every saved place, joined: the part still to come fainter" }, "Whole")
+        )
+      ),
+      paths.mode && entities.length > 1
+        ? h("label", { class: "sp-choice sp-path-of" }, h("span", {}, "Path of"), h("select", { class: "run-select", "aria-label": "Path of", onchange: (event) => view.setPath(paths.mode, event.target.value) }, ...entities.map((entity) => h("option", { value: entity.id, selected: paths.entity === entity.id }, entity.label))))
+        : null,
+      paths.mode ? h("p", { class: "sp-drawn-says sp-path-says" }, `The saved places of ${label}, joined straight from each to the next. The legend says how it is read.`) : null,
+      // Two presses: the whole path in the picture, and back to the body. The one the picture stands at is marked.
+      paths.mode
+        ? h(
+            "div",
+            { class: "sp-path-views", role: "group", "aria-label": "Where the picture stands on the path" },
+            h("button", { class: "pill-button sp-path-whole", type: "button", "aria-pressed": String(view.pathView() === "whole"), onclick: () => view.seePath("whole") }, "See the whole path"),
+            h("button", { class: "pill-button sp-path-body", type: "button", "aria-pressed": String(view.pathView() === "body"), onclick: () => view.seePath("body") }, "Back to the body")
+          )
+        : null,
+      ...unread,
+      refused,
     ];
   }
 
@@ -177,7 +245,25 @@ export class SpatialCard {
   /** A chart of one track over the runs shown, on the playhead's time. */
   chartFor(track) {
     const view = this.view;
-    return new SpatialChart({ track, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => view.lining.playheadOf(k, time) });
+    return new SpatialChart({ track, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => view.lining.playheadOf(k, time), dark: Boolean(view.stage?.palette?.dark) });
+  }
+
+  /**
+   * The charts: the card's one chart, as before (where the runs record no shape their traces stand higher up); the
+   * door of the workbench (spatial_workbench.js), where as many charts as asked stand under one time axis; and the
+   * steps. Each build of the card brings the workbench in step with the view, since it is built whenever the view
+   * changes.
+   */
+  charting() {
+    const view = this.view, bench = view.workbench, count = bench.charts.length;
+    bench.sync();
+    const door = h(
+      "div",
+      { class: "sp-bench-door", role: "group", "aria-label": "Charts" },
+      h("button", { type: "button", class: "sp-bench-open", "aria-expanded": String(bench.open), onclick: () => bench.toggle() }, bench.open ? `Close the charts (${count})` : count ? `Open the charts (${count})` : "Open the charts' workbench"),
+      bench.open ? null : h("p", { class: "sp-bench-hint" }, "As many charts as asked, of any quantity the runs record, under one time axis, with the playhead as their cursor.")
+    );
+    return [view.traced ? null : this.chartOf(), door, this.steps()];
   }
 
   /**
@@ -192,14 +278,28 @@ export class SpatialCard {
     return h("section", { class: "sp-traces", "aria-label": "Traces" }, h("p", { class: "sp-traces-head" }, "Traces: each value over the run, the runs on one scale. Press one to go to that time."), ...this.charts.map((chart) => chart.element));
   }
 
-  /** Steps along the saved samples of the stream the timeline's keys step along. */
+  /**
+   * The steps, which the timeline's arrow keys take too: along the saved samples of a stream, or, where the runs record
+   * a state (a category, or a value held from sample to sample), from change to change of one the visitor chooses
+   * (spatial_workbench_steps.js). A step to a change rests just before it first, then at it.
+   */
   steps() {
-    const player = this.view.player;
+    const player = this.view.player, steps = this.view.workbench.steps, choices = steps.choices(), words = steps.words();
+    const buttons = h(
+      "div",
+      { class: "sp-steps", role: "group", "aria-label": words.group },
+      h("button", { type: "button", onclick: () => player.step(-1) }, words.before),
+      h("button", { type: "button", onclick: () => player.step(1) }, words.after)
+    );
+    if (!choices.length) return buttons;
+    const said = h("p", { class: "sp-steps-said", role: "status", hidden: true });
+    steps.said().then((text) => ((said.textContent = text ?? ""), (said.hidden = !text)));
     return h(
       "div",
-      { class: "sp-steps", role: "group", "aria-label": "Saved samples" },
-      h("button", { type: "button", onclick: () => player.step(-1) }, "Sample before"),
-      h("button", { type: "button", onclick: () => player.step(1) }, "Sample after")
+      { class: "sp-stepping" },
+      h("label", { class: "sp-steps-choice" }, h("span", {}, "The steps stop at"), h("select", { class: "run-select", "aria-label": "The steps stop at", onchange: (event) => steps.set(event.target.value || null) }, h("option", { value: "", selected: !steps.chosen() }, "Saved samples"), ...choices.map((choice) => h("option", { value: choice.id, selected: steps.choice === choice.id }, choice.label)))),
+      buttons,
+      said
     );
   }
 

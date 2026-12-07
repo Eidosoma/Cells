@@ -1,9 +1,12 @@
 // What one run of a spatial replay looks like at a time: its shapes, each placed by the frame it sits in
 // (docs/spatial_replay_v2/SPECIFICATION.md, sections 7, 8.1, 8.2, 13.3 and 13.4).
 //
-// It draws what the package declares and nothing else. Every shape but a curve is drawn with instances of a few shared
-// unit forms (src/lenses/spatial_forms.js), one instanced mesh for each form and finish, so that a scene of many
-// entities is still a handful of draw calls:
+// It draws what the package declares and nothing else, but for one thing: where the visitor has chosen a body model
+// for the run (src/lenses/spatial_body.js; decision 15), the declared shapes of the entities that model draws are left
+// out, and the model is placed here with the rest, at the same time and about the same origin.
+//
+// Every shape but a curve is drawn with instances of a few shared unit forms (src/lenses/spatial_forms.js), one
+// instanced mesh for each form and finish, so that a scene of many entities is still a handful of draw calls:
 //   - a sphere is a sphere; a capsule a cylinder with a hemisphere at each end, their rims meeting vertex on vertex, so
 //     that it is one smooth form; a marker a bead of one size on the screen, since a point has no size in the run;
 //   - a heading an arrow of revolution (a rounded tail, a rod, a cone for its head), the same all the way round its
@@ -23,7 +26,7 @@
 //
 // Each form is drawn at a tessellation that fits its size on the screen (`setView`), and its finish says what it is
 // (src/lenses/spatial_finish.js): glazed for a shape the run records, unglazed and engraved for an illustration, a
-// bright bead for a mark. It names no species and no model: a package's own words are all the words it shows.
+// bright bead for a mark. It names no species: a package's own words are all the words it shows of the run.
 
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
@@ -136,9 +139,11 @@ export class ArmScene {
    * check without a stage), `dark` whether the page is dark. `colouring`, where colour carries a quantity, is
    * { trackId, scale } (src/lenses/spatial_colour.js): each shape of an entity the quantity records (or each curve it
    * lies on) then takes its colour from the value at the time shown, and every other shape is drawn as faint glass.
-   * The scene's root is `group`.
+   * `body`, where the run's body is drawn with one of the viewer's body models (src/lenses/spatial_body.js), is that
+   * model's scene for this run: the declared shapes of the entities it draws are then not drawn (`modelled`), while
+   * their places are still read. The scene's root is `group`.
    */
-  constructor(run, { scale, colours, numbers = null, dark = false, colouring = null }) {
+  constructor(run, { scale, colours, numbers = null, dark = false, colouring = null, body = null }) {
     this.run = run;
     this.scale = scale;
     this.numbers = numbers;
@@ -146,12 +151,17 @@ export class ArmScene {
     this.group = new T.Group();
     this.shapes = [...run.shapes.values()];
     this.shapeIndex = new Map(this.shapes.map((shape, i) => [shape.representation_id, i]));
+    this.body = body;
+    this.path = null; // the path of one of the run's parts, where the view draws one (`setPath`, src/lenses/spatial_path.js)
+    this.zoom = 1; // how much larger than its scale the lens draws the arm's group just now (an eased change of scale): a size on the screen counts it
+    this.modelled = new Uint8Array(this.shapes.length);
+    if (body) this.shapes.forEach((shape, i) => (this.modelled[i] = body.draws(shape.entity_id) ? 1 : 0));
     // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
     // its values lie on. A mark keeps its finish, a mark's look, whether it is coloured or not.
     const track = colouring ? run.tracks.get(colouring.trackId) : null;
     this.colouring = colouring ? { ...colouring, track, along: Boolean(track?.onPoints) } : null;
     this.covered = new Uint8Array(this.shapes.length);
-    this.shapes.forEach((shape, i) => (this.covered[i] = !track ? 0 : track.onPoints ? (isCurve(shape) && shape.curve_track_id === track.curve ? 1 : 0) : track.entities.includes(shape.entity_id) ? 1 : 0));
+    this.shapes.forEach((shape, i) => (this.covered[i] = !track || this.modelled[i] ? 0 : track.onPoints ? (isCurve(shape) && shape.curve_track_id === track.curve ? 1 : 0) : track.entities.includes(shape.entity_id) ? 1 : 0));
     // A mark on a part that is coloured keeps its own tone, so that it can still be followed on that part; a point that is
     // all an entity has to show takes the colour.
     const colouredBodies = new Set(this.shapes.filter((shape, i) => this.covered[i] && shape.kind !== "marker").map((shape) => shape.entity_id));
@@ -172,6 +182,7 @@ export class ArmScene {
     const thinnest = new Map();
     for (const shape of this.shapes) if (shape.kind !== "marker") thinnest.set(shape.entity_id, Math.min(thinnest.get(shape.entity_id) ?? Infinity, this.thickness(shape)));
     for (const shape of this.shapes) {
+      if (this.modelled[this.shapeIndex.get(shape.representation_id)]) continue; // a body model draws its entity
       const finish = finishOfHere(shape), r = (shape.radius ?? 0) * scale, half = ((shape.length ?? 0) / 2) * scale;
       if (shape.kind === "sphere") add("sphere", finish, { shape, part: "ball", axial: 0, way: 1 }, r);
       else if (shape.kind === "marker") add("sphere", "mark", { shape, part: "marker", axial: 0, way: 1, at: new T.Vector3(), fade: 1, thick: thinnest.get(shape.entity_id) ?? null }, 0);
@@ -252,7 +263,7 @@ export class ArmScene {
     const arrow = (length) => ({ thick: length * AXIS, head: NOSE * length * AXIS, back: (HEAD_BACK + NOSE) * length * AXIS });
     this.shapes.forEach((shape, i) => {
       const attachment = run.frames.get(shape.frame_id)?.frame.phase_attachment;
-      if (!attachment) return;
+      if (!attachment || this.modelled[i]) return;
       if (shape.kind === "marker") {
         const mark = SweptMark.of(shape, i, attachment, scale, MARKER_SIZE * 0.45);
         if (!mark) return;
@@ -307,6 +318,10 @@ export class ArmScene {
     this.unplaced = 0;
     this.absent = 0;
     this.setColours(colours);
+    if (body) {
+      this.group.add(body.group);
+      body.attach(this);
+    }
   }
 
   /** How thick a shape is drawn, in the picture's units: what its finish's rings are spaced by. */
@@ -484,7 +499,23 @@ export class ArmScene {
       changed = true;
     }
     this.resizeMarks();
+    // A body model shows the level of detail its size on the screen asks for.
+    if (this.body?.fit(this)) changed = true;
+    this.path?.fit(this);
     return changed;
+  }
+
+  /**
+   * Draw a part's path in this arm (a PathTrail, src/lenses/spatial_path.js), or none (null). The trail is the lens's,
+   * kept across scenes: it is placed with the shapes at each time and let go of, not disposed, with the scene.
+   */
+  setPath(path) {
+    if (this.path === (path ?? null)) return;
+    if (this.path) this.group.remove(this.path.group);
+    this.path = path ?? null;
+    if (!this.path) return;
+    this.group.add(this.path.group);
+    if (this.view) this.path.fit(this);
   }
 
   /** How many pixels of the screen one of the picture's units covers at a place of the arm (a Vector3 in its group; its middle where none). */
@@ -493,7 +524,7 @@ export class ArmScene {
     this.tip.copy(this.group.position);
     if (place) this.tip.add(place);
     const distance = Math.max(1e-6, camera.position.distanceTo(this.tip));
-    return height / (2 * distance * Math.tan((camera.fov * Math.PI) / 360));
+    return (this.zoom * height) / (2 * distance * Math.tan((camera.fov * Math.PI) / 360));
   }
 
   /**
@@ -590,6 +621,8 @@ export class ArmScene {
     }
     for (const sweep of this.sweeps) this.placeSweep(sweep, origin);
     this.placeSwept(time, side, origin);
+    this.body?.place(time, side, origin, this);
+    this.path?.place(time, side, origin, this);
     this.unplaced = missing;
     this.absent = gone; // shapes of entities not alive at the time
     return this.unplaced;
@@ -732,6 +765,9 @@ export class ArmScene {
   }
 
   dispose() {
+    // A body model is its arm's, not this scene's: it is let go of here and kept for the scene made next.
+    if (this.body) this.group.remove(this.body.group);
+    if (this.path) this.group.remove(this.path.group); // the lens's, as the body model is
     for (const form of this.forms.values()) {
       for (const geometry of form.geometries) geometry?.dispose();
       form.mesh.dispose();

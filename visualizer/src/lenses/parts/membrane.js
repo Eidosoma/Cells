@@ -4,13 +4,15 @@
 //
 // A part module of the cell's builder (parts/index.js), moved unchanged from buildCell in
 // cell_parts.js. It draws through the lens's context, from the layout (cell_layout.js).
-// It takes nothing from the layout's stream of chance.
+// It takes nothing from the layout's stream of chance. The shells themselves (the cell
+// membrane's glass, the wall and the second membrane, and how far out each stands) are
+// parts/shells.js's, which a cell drawn whole uses too: here they are cut open, and their
+// cut is drawn.
 
 import * as THREE from "../../three.js";
 import { CUT, SPOT, beadStep, closeUpAngle, CLOSE_UP_REACH } from "../cell_layout.js";
 import { instanced } from "./geometry.js";
-import { solidGeometry } from "../shapes.js";
-import { middle } from "../cell_scenery.js";
+import { measuredShell, membraneShell, outerShell, shellGaps, shellsOf } from "./shells.js";
 
 /** A flat strip between two open lines of as many points, facing up (geometry.js's `band` joins closed loops). */
 function strip(inner, outer) {
@@ -28,14 +30,10 @@ export default {
   draws: ["membrane"],
   build(env) {
     const { ctx, studsCtx } = env;
-    const { real, style, parts, frame, outline, TOP, BASE, BEVEL, prism, inCut, edgeLine, edgeBand, taken, fine, seen, nm, envelope, membraneNm, has } = env.layout;
+    const { real, style, outline, inCut, edgeLine, edgeBand, taken, seen, nm, envelope, membraneNm, has } = env.layout;
     const membrane = ctx.part("membrane", outline.point(4.42, 0.9, CUT + 0.3));
-    const shell = new THREE.Mesh(
-      prism,
-      membrane.material({ hue: "bioMembrane", opacity: style.shellOpacity, side: THREE.DoubleSide, clip: true, roughness: 0.25, depthWrite: false, rim: 0.5, alphaRim: 0.5, shimmer: true })
-    );
+    const shell = membraneShell(env.layout, membrane); // drawn after what is inside it, so that it tints them like glass
     shell.userData.pickFilter = (hit) => !inCut(hit.point);
-    shell.renderOrder = 6; // after what is inside it, so it tints them like glass
     membrane.add(shell);
     // The cut edge: the membrane seen in section. Schematic: a thick band with lipid beads. To scale: a band of its own
     // thickness where that covers two pixels at the cell's stop (a bacterium's), a fine line where it does not, with the
@@ -91,15 +89,10 @@ export default {
     // To scale, a cell whose file gives its envelope's widths (E. coli's) has each shell at its measured place, to the
     // shell's middle, and its cut drawn as a band of the shell's own thickness (cell_layout.js, envelopeOf); over the
     // close-up's stretch the band and its line give way to it, which draws the wall and the outer membrane again.
-    const two = parts.membranes === 2;
-    const side = frame.equator.apothem; // the cell's half-width at its widest girth
-    const measured = (shell) => envelope?.[shell] && fine;
-    const wallGap = !parts.wall ? 0 : measured("wall") ? envelope.wall.at * nm : parts.wall_nm !== undefined && real ? middle(parts.wall_nm) / 1000 / frame.u : side * (two ? 0.035 : 0.045);
-    const outerGap = !two ? 0 : measured("outer") ? envelope.outer.at * nm : parts.wall ? Math.max(side * 0.075, wallGap + side * 0.04) : side * 0.035;
-    for (const [gap, shell] of [...(parts.wall ? [[wallGap, "wall"]] : []), ...(two ? [[outerGap, "outer"]] : [])]) {
-      const outer = new THREE.Mesh(solidGeometry(frame.equator.inset(-gap), TOP + gap, BASE - gap, BEVEL + gap), ctx.neutral({ opacity: 0.1, glass: 0.35, clip: true, side: THREE.DoubleSide }));
-      outer.renderOrder = 7;
-      ctx.illustrate(outer);
+    const measured = (shell) => measuredShell(env.layout, shell);
+    const { wallGap, outerGap } = shellGaps(env.layout);
+    for (const { name: shell, gap } of shellsOf(env.layout, { wallGap, outerGap })) {
+      ctx.illustrate(outerShell(env.layout, ctx, gap));
       if (measured(shell) && seen(envelope[shell].thick)) {
         const half = (envelope[shell].thick * nm) / 2;
         for (const [from, to, away] of pieces) ctx.illustrate(new THREE.Mesh(strip(along(from, to, gap - half, CUT + 0.0003), along(from, to, gap + half, CUT + 0.0003)), (away ? givesWay : (made) => made)(ctx.neutral({ opacity: shell === "wall" ? 0.38 : 0.5, side: THREE.DoubleSide }))));

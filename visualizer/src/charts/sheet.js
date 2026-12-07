@@ -1,0 +1,310 @@
+// From charts asked for (request.js) and runs opened by the reader (src/spatial/package.js) to charts drawn
+// (kinds.js), with no page under it: what the page's workbench and the command line both call, so that the two draw
+// the same thing.
+//
+//   offered(runs)                   what can be charted of the runs: each quantity of one number, by track and entity
+//   await specOf(chart, context)    one chart of a request made ready: its rows, each read whole in every run shown
+//   envOf(context)                  what every chart on a sheet shares: its width, its theme, its stretch of time
+//   drawSheet(specs, context)       the charts under one another on one time axis, with what the sheet says of itself:
+//                                   the experiment, its standing, the runs, the events. A scene (scene.js).
+//   csvOf(specs, context)           the samples the charts plot, as text
+//
+// The context is the same for all of them:
+//   { runs, arms, shifts, series, start, end, events, intervals, window, width, plotHeight, theme, words }
+// `runs` are the runs shown, in the arms' order; `arms` their names ([{ label }]); `shifts` how far each run's own
+// times are moved onto the sheet's clock (0 unless the runs are lined up at an event); `series` the Series that reads
+// (src/spatial/series.js); `start`, `end`, `events` and `intervals` the playhead's own (src/spatial/playhead.js,
+// timelineRun); `window` null or the stretch of time shown; `words` what the package says of itself
+// ({ title, standing, example, lineup }).
+//
+// A sheet carries no cursor: where the playhead stands is the page's, not the chart's.
+
+import { lineupWords, number, seconds } from "../lenses/spatial_words.js";
+import { timelineRun } from "../spatial/playhead.js";
+import { TURNS, extentOf, rateOf } from "../spatial/series.js";
+import { GUTTER, KINDS, PAD, defaultKind, niceTicks } from "./kinds.js";
+import { WORKED } from "./request.js";
+import { group, line, path, rect, svgOf, text, widthOf, wrap } from "./scene.js";
+
+const SMALL = 10.5;
+const extents = new WeakMap(), rates = new WeakMap();
+const extentCached = (series) => extents.get(series) ?? (extents.set(series, extentOf(series)), extents.get(series));
+function workedCached(series, worked) {
+  if (!rates.has(series)) rates.set(series, {});
+  return (rates.get(series)[worked] ??= rateOf(series, { per: worked === "turns" ? TURNS : 1 }));
+}
+
+/**
+ * What the charts of some runs share, from the package, the runs shown and how they are lined up
+ * (src/spatial/lineup.js): the part of a context that neither the page nor the command line chooses. `timeline` is the
+ * playhead's own run where there is a playhead (the page's), and is made here where there is none.
+ */
+export function contextOf({ pkg, runs, lining, series, timeline = timelineRun(runs, { at: lining.at }) }) {
+  const experiment = pkg?.experiment ?? {}, arms = runs.map((run) => ({ label: run.label }));
+  // The standing is the line the page's card gives under the experiment's question.
+  const standing = [experiment.status, experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged"].filter(Boolean).join(" · ");
+  return {
+    runs,
+    arms,
+    shifts: runs.map((_, k) => lining.playheadOf(k, 0)),
+    series,
+    start: timeline.start,
+    end: timeline.end,
+    events: timeline.events,
+    intervals: timeline.intervals ?? [],
+    words: { title: experiment.title ?? null, standing, example: pkg?.example?.says ?? null, lineup: lineupWords(lining, arms) },
+  };
+}
+
+/** Whether a track holds one number for each of its entities (a phase, or a quantity of one number that is not on a curve's points). */
+const oneNumber = (track) => !track.onPoints && track.layout?.value === 1 && Object.keys(track.layout).length === 1;
+/** What the viewer can work out of a track: the rate of a cumulative quantity, and the rate and the turns a second of an unwrapped angle. */
+export const workedOf = (track) => (track.kind === "phase" ? ["rate", "turns"] : track.declared?.quantity?.role === "cumulative" ? ["rate"] : []);
+const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId)) ?? null;
+
+/**
+ * What can be charted of the runs shown: [{ track_id, entity_id, label, unit, category, held, worked, parts }], one
+ * for each entity of each track of one number that any of the runs saved. `label` is the track's own, with the
+ * entity's where the track has several; `worked` what the viewer can work out of it; `parts` how many entities its
+ * track has. `series` is the same as a series of the form (request.js), naming the entity only where there are several.
+ */
+export function offered(runs) {
+  const found = [], seen = new Set();
+  for (const run of runs) {
+    for (const track of run.tracks.values()) {
+      if (!oneNumber(track)) continue;
+      for (const entity of track.entities) {
+        const key = `${track.id}\n${entity}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        found.push({ track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${track.label} · ${run.entities.get(entity)?.label ?? entity}` : track.label, unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length });
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * One chart asked for (request.js: the form) made ready to draw: { chart_id, label, kind, rows, scale, problems,
+ * notes }. Each series asked for is a row (every entity of its track where none is named), read whole in each run
+ * shown. What cannot be charted is said in `problems`, in words, and is no row: a track no run shown has, an entity
+ * its track does not record, a rate of what is neither a cumulative quantity nor an angle, a member of a quantity
+ * (this reader reads no quantity with members yet). `kind` is the kind asked for where the table has it, else the
+ * viewer's default for the rows (kinds.js: defaultKind), and `notes` then says that the word asked for is not one.
+ */
+export async function specOf(chart, { runs, arms, shifts, series }) {
+  const rows = [], problems = [], notes = [];
+  for (const asked of chart.series) {
+    const home = firstWith(runs, asked.track_id), track = home?.tracks.get(asked.track_id);
+    if (!track) {
+      problems.push(`No run shown has a track ${JSON.stringify(asked.track_id)}.`);
+      continue;
+    }
+    if (!oneNumber(track)) {
+      problems.push(`${track.label} is not one number for each part: it is not charted.`);
+      continue;
+    }
+    if (asked.member_id) {
+      problems.push(`${track.label}: a member of a quantity is asked for (${JSON.stringify(asked.member_id)}), and this viewer reads no quantity with members yet.`);
+      continue;
+    }
+    if (asked.entity_id && !track.entities.includes(asked.entity_id)) {
+      problems.push(`${track.label} records no part ${JSON.stringify(asked.entity_id)}.`);
+      continue;
+    }
+    if (asked.worked && !(WORKED.includes(asked.worked) && workedOf(track).includes(asked.worked))) {
+      problems.push(`${asked.worked === "turns" ? "Turns a second are" : "A rate is"} worked out of ${asked.worked === "turns" ? "an unwrapped angle" : "a cumulative quantity or an unwrapped angle"}: ${track.label} is not one.`);
+      continue;
+    }
+    for (const entity of asked.entity_id ? [asked.entity_id] : track.entities) {
+      const name = track.entities.length > 1 ? `${track.label} · ${home.entities.get(entity)?.label ?? entity}` : track.label;
+      const unit = track.unit ?? "1", plain = unit && unit !== "1" ? unit : "";
+      const row = { track_id: track.id, entity_id: entity, worked: asked.worked, quantity: track.label, part: home.entities.get(entity)?.label ?? entity, label: name, unit, categories: asked.worked ? null : track.categories, said: null, lacking: [], parts: [] };
+      // What the row is called with no part named: the quantity's own name, and what was worked out of it.
+      row.name = asked.worked ? `${track.label}: ${asked.worked === "turns" ? "turns a second" : "rate of change"}` : track.label;
+      if (asked.worked) {
+        row.label = asked.worked === "turns" ? `${name}: turns a second` : `${name}: rate of change`;
+        row.unit = asked.worked === "turns" ? "turns/s" : `${plain || "1"}/s`;
+        row.said = `${row.label} is worked out by the viewer from saved samples: between two saved samples that follow one another, the later value less the earlier, over the time between them${asked.worked === "turns" ? ", over 2π (one turn)" : ""}. It is held from the earlier sample to the later. Nothing is smoothed.`;
+      }
+      for (const [arm, run] of runs.entries()) {
+        const mine = run.tracks.get(track.id);
+        if (!mine || !mine.entities.includes(entity)) {
+          row.lacking.push(`${arms[arm].label}: this run did not save ${name}.`);
+          continue;
+        }
+        const read = await series.read(run, track.id, entity), shown = asked.worked ? workedCached(read, asked.worked) : read;
+        if (read.note) row.lacking.push(`${arms[arm].label}: ${read.note}`);
+        row.parts.push({ arm, run: run.id, series: shown, shift: shifts[arm] ?? 0, extent: extentCached(shown) });
+      }
+      rows.push(row);
+    }
+  }
+  // A kind the table does not have is drawn as the default, as a chart with no kind is; the chart says which word it was.
+  const known = Boolean(chart.kind) && Object.hasOwn(KINDS, chart.kind);
+  if (chart.kind && !known) notes.push(`${JSON.stringify(chart.kind)} is no kind of chart this viewer has (${Object.keys(KINDS).join(", ")}): it is drawn as the viewer's default for what it charts.`);
+  return { chart_id: chart.chart_id ?? null, label: chart.label ?? null, kind: known ? chart.kind : defaultKind(rows, runs.length), rows, scale: chart.scale ?? null, problems, notes };
+}
+
+/** What every chart on a sheet shares (kinds.js: its env): the width, the theme, the stretch of time and its steps, the runs' names, the events. */
+export function envOf({ arms, start, end, events = [], intervals = [], window = null, width, plotHeight = 120, theme }) {
+  const from = window ? Math.max(start, Math.min(window[0], end)) : start, to = window ? Math.min(end, Math.max(window[1], start)) : end;
+  const whole = !(to > from), a = whole ? start : from, b = whole ? end : to;
+  const inside = (time) => time >= a && time <= b;
+  return { width, theme, plotHeight, from: a, to: b, arms, ticks: niceTicks(a, b, Math.max(2, Math.floor((width - GUTTER - PAD) / 90))), events: events.filter((event) => inside(event.time)), intervals: intervals.filter((span) => span.latest >= a && span.earliest <= b) };
+}
+
+/** A chart drawn: the kind's own build of a spec, with what could not be charted of it said among its notes. */
+export function drawChart(spec, env) {
+  const Kind = KINDS[spec.kind];
+  if (!spec.rows.length) {
+    const lines = spec.problems.length ? spec.problems : ["Nothing is asked of this chart."];
+    const items = [];
+    let y = 0;
+    for (const note of lines) for (const words of wrap(note, env.width - 8, SMALL)) (y += 14), items.push(text(4, y - 3, words, env.theme.muted, { size: SMALL, cls: "ch-chart-note" }));
+    return { kind: spec.kind, timed: false, height: y + 6, items, plot: null, from: env.from, to: env.to, notes: lines, refused: lines.join(" "), title: "A chart of nothing", says: lines.join(" ") };
+  }
+  const built = new Kind(spec).build(env), more = [...(spec.notes ?? []), ...spec.problems];
+  if (!more.length) return built;
+  // What could not be charted, and what was drawn otherwise than asked, is said under the chart, as its other notes are.
+  let y = built.height - 6;
+  const items = [...built.items];
+  for (const note of more) for (const words of wrap(note, env.width - 8, SMALL)) (y += 14), items.push(text(4, y - 3, words, env.theme.muted, { size: SMALL, cls: "ch-chart-note" }));
+  return { ...built, items, height: y + 6, notes: [...built.notes, ...more], says: `${built.says} ${more.join(" ")}` };
+}
+
+/**
+ * The sheet's time axis: its steps with their times, its name, and the run's events, numbered over the axis and named
+ * under it. Events at one time share one number. `most` is how many lines of names are written (all, unless said):
+ * past it, how many more there are is said; with none, the numbers stand alone.
+ */
+export function drawAxis(env, { lineup = null, most = Infinity } = {}) {
+  const { theme, from, to, width } = env, w = width - GUTTER - PAD, x = (time) => GUTTER + ((time - from) * w) / (to - from), items = [];
+  // The events of one time, together: two runs' events, or two of one run, may fall at one place of the axis.
+  const times = [];
+  for (const event of env.events) {
+    if (times.length && times[times.length - 1].time === event.time) times[times.length - 1].labels.push(event.label);
+    else times.push({ time: event.time, labels: [event.label] });
+  }
+  let y = 0;
+  // The events stand over the axis by number, so that two close together are still told apart; their names follow below.
+  if (times.length) y += 13;
+  times.forEach((event, k) => items.push(text(x(event.time), y - 2, String(k + 1), theme.ink, { size: SMALL, weight: 600, anchor: "middle", cls: "ch-event-number" }), line(x(event.time), y, x(event.time), y + 6, theme.ink, { opacity: 0.5, cls: "ch-event" })));
+  for (const span of env.intervals) items.push(rect(x(Math.max(from, span.earliest)), y, Math.max(1, x(Math.min(to, span.latest)) - x(Math.max(from, span.earliest))), 6, theme.ink, { opacity: 0.1, cls: "ch-interval" }));
+  items.push(line(GUTTER, y + 6, GUTTER + w, y + 6, theme.muted, { cls: "ch-axis" }));
+  for (const tick of env.ticks) items.push(line(x(tick), y + 6, x(tick), y + 10, theme.muted, { cls: "ch-axis" }), text(x(tick), y + 22, number(tick), theme.muted, { size: SMALL, anchor: "middle", cls: "ch-tick" }));
+  y += 38;
+  items.push(text(GUTTER + w / 2, y - 3, `Time, s${lineup ? ": the playhead's, the runs lined up" : ""}`, theme.muted, { size: SMALL, anchor: "middle", cls: "ch-axis-name" }));
+  const lines = [...times.map((event, k) => `${k + 1}: ${seconds(event.time)} · ${[...new Set(event.labels)].join("; ")}`), ...env.intervals.map((span) => `Some time between ${seconds(span.earliest)} and ${seconds(span.latest)} · ${span.label}`)];
+  const shown = most === 0 ? [] : lines.length > most ? [...lines.slice(0, most), `And ${lines.length - most} more.`] : lines;
+  for (const words of shown.flatMap((words) => wrap(words, width - 8, SMALL))) (y += 14), items.push(text(4, y - 3, words, theme.muted, { size: SMALL, cls: "ch-event-name" }));
+  return { height: y + 4, items };
+}
+
+/**
+ * Charts under one another on one time axis, as one scene: what the sheet says of itself (the experiment's title, its
+ * standing, that its numbers are invented where they are, the runs shown and how they are told apart, how they are
+ * lined up), then each chart, then the axis with the events. Returns { scene, placed, env }: `placed` gives each
+ * chart as built, with the height its top stands at.
+ */
+export function drawSheet(specs, context) {
+  const env = envOf(context), { theme, width } = env, words = context.words ?? {}, items = [], placed = [];
+  let y = 6;
+  const say = (said, fill, size, more = {}) => {
+    for (const cut of wrap(said, width - 8, size)) (y += size + 4), items.push(text(4, y - 3, cut, fill, { size, ...more }));
+  };
+  if (words.title) say(words.title, theme.ink, 13, { weight: 600, cls: "ch-sheet-title" });
+  if (words.standing) say(words.standing, theme.muted, SMALL, { cls: "ch-sheet-standing" });
+  // That the numbers are invented stands on the sheet as it stands on the picture (schema/QUANTITY_LAYERS.md, rule 6).
+  if (words.example) {
+    const wide = Math.min(width - 8, widthOf(words.example, SMALL) + 14);
+    y += 6;
+    items.push(rect(4, y, wide, 18, theme.surface, { rx: 4, stroke: theme.ink, cls: "ch-sheet-example" }), text(11, y + 12.5, words.example, theme.ink, { size: SMALL, weight: 600, cls: "ch-sheet-example-words" }));
+    y += 22;
+  }
+  // The runs, each beside the tone that is its own in every chart.
+  y += 6;
+  let x = 4;
+  y += 14;
+  for (const [k, arm] of context.arms.entries()) {
+    const said = `${arm.label} (run ${context.runs[k].id})`, wide = 26 + widthOf(said, SMALL) + 14;
+    if (x > 4 && x + wide > width - 4) (x = 4), (y += 14);
+    items.push(path([[x, y - 4, x + 20, y - 4]], theme.arms[k], { cls: `ch-key ch-arm-${k}` }), text(x + 26, y, said, theme.ink, { size: SMALL, cls: "ch-key-words" }));
+    x += wide;
+  }
+  y += 4;
+  if (words.lineup) say(words.lineup, theme.muted, SMALL, { cls: "ch-sheet-lineup" });
+  if (context.window) say(`The stretch of time shown: ${seconds(env.from)} to ${seconds(env.to)}, of ${seconds(context.start)} to ${seconds(context.end)}.`, theme.muted, SMALL, { cls: "ch-sheet-window" });
+  y += 6;
+  for (const spec of specs) {
+    items.push(line(0, y, width, y, theme.line, { cls: "ch-rule" }));
+    y += 6;
+    const built = drawChart(spec, env);
+    items.push(group(0, y, built.items, { cls: "ch-chart-body" }));
+    placed.push({ top: y, built });
+    y += built.height;
+  }
+  const axis = drawAxis(env, { lineup: words.lineup });
+  items.push(group(0, y, axis.items, { cls: "ch-time-axis" }));
+  y += axis.height + 4;
+  // The sheet in words, for a reader who does not see it: what it is of, and what each chart says of itself.
+  const title = `${words.title ?? "Charts"}: ${placed.map((item) => item.built.title).join("; ")}`, says = placed.map((item) => item.built.says).join(" ");
+  return { scene: { width, height: y, items: [rect(0, 0, width, y, theme.surface, { cls: "ch-surface" }), ...items] }, placed, env, title, says };
+}
+
+/** A sheet as the text of an SVG file: the same text whoever asks for it, the page or the command line. */
+export const sheetSvg = (sheet) => svgOf(sheet.scene, { title: sheet.title, says: sheet.says });
+
+const quote = (value) => `"${String(value).replace(/"/g, '""')}"`;
+
+/**
+ * The samples the charts plot, as text (CSV): comment lines that say what the file is, then one line for each saved
+ * sample of each row in each run, in the stretch of time shown: the run's id and name, the track's id and the
+ * quantity's own name, the part's id and name, the unit, whether the viewer worked the value out, the run's own time,
+ * the value, and for a category its word. A missing sample has no line. Of one quantity against another, only the
+ * samples saved at a time both have. Returns the text in pieces, each a few thousand lines.
+ */
+export function csvOf(specs, context) {
+  const env = envOf(context), words = context.words ?? {}, pieces = [];
+  const head = [words.title, words.standing, words.example, `Runs: ${context.runs.map((run, k) => `${run.id} (${context.arms[k].label})`).join("; ")}`, words.lineup, `Time shown: ${seconds(env.from)} to ${seconds(env.to)}${context.window ? `, of ${seconds(context.start)} to ${seconds(context.end)}` : ""}. Each line is one saved sample at its run's own time; a missing sample has no line.`, ...specs.flatMap((spec) => spec.rows.map((row) => row.said)), ...specs.flatMap((spec) => spec.problems)].filter(Boolean);
+  let lines = [...head.map((said) => `# ${String(said).replace(/\s*\n\s*/g, " ")}`), "run_id,run,track_id,quantity,part_id,part,unit,worked_out,time_s,value,state"];
+  const flush = () => {
+    if (lines.length) pieces.push(`${lines.join("\n")}\n`);
+    lines = [];
+  };
+  for (const spec of specs) {
+    // Of a pair, the rows each series has at a time the other has too.
+    const paired = spec.kind === "pair" && spec.rows.length === 2;
+    for (const [r, row] of spec.rows.entries()) {
+      for (const part of row.parts) {
+        const { t, v, ok, closes, n } = part.series;
+        let keep = null;
+        if (paired) {
+          const other = spec.rows[1 - r].parts.find((item) => item.arm === part.arm);
+          keep = new Uint8Array(n);
+          if (other) {
+            let j = 0;
+            for (let i = 0; i < n; i += 1) {
+              while (j < other.series.n && other.series.t[j] < t[i]) j += 1;
+              let same = j;
+              while (same < other.series.n && other.series.t[same] === t[i]) {
+                if (!other.series.ok || other.series.ok[same]) keep[i] = 1;
+                same += 1;
+              }
+            }
+          }
+        }
+        const fixed = `${quote(part.run)},${quote(context.arms[part.arm].label)},${quote(row.track_id)},${quote(row.quantity)},${quote(row.entity_id)},${quote(row.part)},${quote(row.unit)},${quote(row.worked ?? "")}`;
+        for (let i = 0; i < n; i += 1) {
+          if ((ok && !ok[i]) || closes?.[i] || (keep && !keep[i])) continue;
+          const at = t[i] + part.shift;
+          if (at < env.from || at > env.to) continue;
+          lines.push(`${fixed},${t[i]},${v[i]},${row.categories ? quote(row.categories[String(v[i])] ?? "") : ""}`);
+          if (lines.length >= 4096) flush();
+        }
+      }
+    }
+  }
+  flush();
+  return pieces;
+}

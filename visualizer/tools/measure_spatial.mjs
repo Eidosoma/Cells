@@ -5,9 +5,16 @@
 // after many seeks, each repeated to give a median and a spread. It is not a check: it holds no bound, passes and fails
 // nothing, and tools/check_all.mjs does not run it. It prints one JSON object, and writes it to FILE where --out names one.
 //
-//   node tools/measure_spatial.mjs [--out FILE] [--repeats N] [--seeks N]
+//   node tools/measure_spatial.mjs [--out FILE] [--repeats N] [--seeks N] [--fixture NAME [--runs N]] [--body ID [--finest]]
 //
 // --repeats: openings, rounds of seeks and plays of each kind (5 unless given, at least 3); --seeks: seeks a round (40).
+// --fixture: measure a conformance fixture, whose numbers are invented (tools/make_replay_fixtures.py), in place of the
+// committed run: it is written and packed here; --runs keeps the first N of its runs, so that one arm is drawn in
+// place of two. --body: the body model its runs' bodies are drawn with (`body=` in the address; decision 15), so that
+// the first picture, the seeks and the plays are measured with the model drawn, at the level of detail the opening
+// view shows; --finest holds every arm's model at its finest level for the seeks and the plays, in that same view, so
+// that the most a model costs is measured with every arm's in the picture (the page itself shows that level only
+// from nearer).
 //
 // It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
 // (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
@@ -18,7 +25,7 @@
 // load average is taken as it starts and as it ends: the numbers say as much of the machine then as of the page.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,7 +44,9 @@ const REPEATS = Math.max(3, Math.round(Number(option("--repeats", 5))) || 5);
 const SEEKS_A_ROUND = Math.max(10, Math.round(Number(option("--seeks", 40))) || 40);
 const PLAY_CUT_S = 30; // a play not at its end by then is cut there
 const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEIGHT || 900);
-const NAME = "m0-free-rotor", SOURCE = path.join(ROOT, "tests", "engine-packages", NAME);
+const FIXTURE = option("--fixture"), RUNS_KEPT = option("--runs") ? Math.max(1, Math.round(Number(option("--runs")))) : null;
+const BODY = option("--body"), FINEST = args.includes("--finest");
+const NAME = FIXTURE ?? "m0-free-rotor";
 /** What it is doing, on the standard error: the standard output is the one JSON object. */
 const say = (words) => process.stderr.write(`${new Date().toISOString().slice(11, 19)}  ${words}\n`);
 const loadAtStart = os.loadavg();
@@ -55,6 +64,21 @@ const sizes = (folder) => {
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "measure-spatial-")); // on disk, never under the machine's memory
 const packages = path.join(scratch, "packages");
+// What is packed: the committed run, or a fixture written here, with only its first runs kept where that is asked.
+const SOURCE = FIXTURE ? path.join(scratch, "fixtures", FIXTURE) : path.join(ROOT, "tests", "engine-packages", NAME);
+if (FIXTURE) {
+  const made = spawnSync("python3", ["-I", path.join(ROOT, "tools", "make_replay_fixtures.py"), path.join(scratch, "fixtures"), "--only", FIXTURE], { encoding: "utf8" });
+  if (made.status !== 0) {
+    rmSync(scratch, { recursive: true, force: true });
+    throw new Error(`the fixture ${FIXTURE} could not be written: ${made.stdout}${made.stderr}`);
+  }
+  if (RUNS_KEPT) {
+    const file = path.join(SOURCE, "experiment_package.json"), manifest = JSON.parse(readFileSync(file, "utf8"));
+    for (const run of manifest.runs.slice(RUNS_KEPT)) rmSync(path.join(SOURCE, "runs", run.run_id), { recursive: true, force: true });
+    manifest.runs = manifest.runs.slice(0, RUNS_KEPT);
+    writeFileSync(file, `${JSON.stringify(manifest, null, 1)}\n`);
+  }
+}
 const packed = spawnSync("python3", ["-I", path.join(ROOT, "tools", "pack_replay.py"), SOURCE, path.join(packages, NAME)], { encoding: "utf8" });
 if (packed.status !== 0) {
   rmSync(scratch, { recursive: true, force: true });
@@ -76,8 +100,11 @@ function spread(values) {
 // ---------------------------------------------------------------- the page's own clock, for each measure
 // The first picture: from the navigation's start (the page's clock reads 0 there) to the end of the first frame drawn
 // with the package's state in place. Watched from before the page's own scripts run, through the stage's afterRender.
+// A body model builds a level of detail after the frame that first wants it, so the first picture may show a coarser
+// level: `levels` is what each arm's model showed in it, and `built` the end of the first frame drawn with every
+// model at the level it wanted (`levels_built`); with no model drawn that is the first picture itself.
 const WATCH = `(() => {
-  const marks = (window.__firstPicture = { lens: null, picture: null });
+  const marks = (window.__firstPicture = { lens: null, picture: null, levels: null, built: null, levels_built: null });
   const look = () => {
     const v = ${VIEWER}, stage = v?.stage;
     if (marks.lens === null && v?.current?.id === "spatial") marks.lens = performance.now();
@@ -85,9 +112,17 @@ const WATCH = `(() => {
       stage.__measured = true;
       stage.afterRender.add(() => {
         const lens = v.current;
-        if (marks.picture !== null || lens?.id !== "spatial" || !lens.built || lens.shown?.time === null || lens.waiting) return;
+        if (marks.built !== null || lens?.id !== "spatial" || !lens.built || lens.shown?.time === null || lens.waiting) return;
+        const levels = () => lens.arms.map((arm) => arm.scene?.body?.model.levelId ?? null);
+        if (marks.picture === null) {
+          stage.renderer.getContext().finish();
+          marks.picture = performance.now();
+          marks.levels = levels();
+        }
+        if (lens.bodies?.owing) return;
         stage.renderer.getContext().finish();
-        marks.picture = performance.now();
+        marks.built = performance.now();
+        marks.levels_built = levels();
       });
     }
     if (marks.picture === null) requestAnimationFrame(look);
@@ -160,6 +195,8 @@ const PLAY = (cost) => `(async () => {
 const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.step, drawn: look.drawn(), says: look.says() }; })()`;
 
 // ---------------------------------------------------------------- the server, the browser
+// The address the package is opened by: with the body model its runs' bodies are drawn with, where one is asked for.
+const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}&still=1`;
 const pageLog = [];
 const server = createServer({ offline: true, packages, runs: path.join(scratch, "no-runs"), log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -187,8 +224,8 @@ try {
   // ---- the time to the first picture: the package opened by its address, REPEATS times, each a new page
   const openings = [];
   for (let k = 0; k < REPEATS; k += 1) {
-    await page("Page.navigate", { url: `${base}?lens=experiments&package=${NAME}&still=1` });
-    if (!(await until(`window.__firstPicture?.picture != null`, 120000, 50))) throw new Error(`opening ${k + 1} drew no picture of the package within 120 s: ${JSON.stringify(await evaluate(`(() => { const v = ${VIEWER}, lens = v?.current; return { marks: window.__firstPicture ?? null, lens: lens?.id ?? null, built: lens?.built ?? null, shown: lens?.shown ?? null, waiting: lens?.waiting ?? null, watched: Boolean(v?.stage?.__measured) }; })()`).catch((error) => String(error)))}`);
+    await page("Page.navigate", { url: `${base}${ADDRESS}` });
+    if (!(await until(`window.__firstPicture?.built != null`, 120000, 50))) throw new Error(`opening ${k + 1} drew no picture of the package within 120 s: ${JSON.stringify(await evaluate(`(() => { const v = ${VIEWER}, lens = v?.current; return { marks: window.__firstPicture ?? null, lens: lens?.id ?? null, built: lens?.built ?? null, shown: lens?.shown ?? null, waiting: lens?.waiting ?? null, watched: Boolean(v?.stage?.__measured) }; })()`).catch((error) => String(error)))}`);
     openings.push(
       await evaluate(`({ ...window.__firstPicture, fetches: performance.getEntriesByType("resource").filter((entry) => entry.name.includes("/packages/${NAME}/")).map((entry) => ({ file: decodeURIComponent(new URL(entry.name).pathname).split("/packages/${NAME}/")[1], start: entry.startTime, end: entry.responseEnd, bytes: entry.encodedBodySize })) })`)
     );
@@ -207,6 +244,18 @@ try {
     };
   })()`);
   const looks = { after_opening: await evaluate(LOOK) };
+  // A body model drawn: which, at which level of detail, and how much the stage then draws. With --near the camera is
+  // first brought to where the first arm's model shows its finest level, that arm's body in the middle of the picture.
+  const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
+  let models = BODY ? { at_opening: await evaluate(MODELS) } : null;
+  if (BODY && models.at_opening.body !== BODY) throw new Error(`the body model ${BODY} is not drawn: ${models.at_opening.refusal ?? "the page did not take it up"}`);
+  if (BODY && FINEST) {
+    // Held there by this tool alone: the page itself would show a coarser level at this size. Each scene made later
+    // (none is, while nothing is chosen) would be the page's own again.
+    await evaluate(`(() => { const v = ${VIEWER}, lens = v.current; for (const arm of lens.arms) { const body = arm.scene.body; body.fit = () => false; body.model.setLevel(body.model.constructor.levels.length - 1); } lens.show(true); v.stage.invalidate(); })()`);
+    await settled();
+    models.finest = await evaluate(MODELS);
+  }
 
   // ---- seeks, and the memory held after many: rounds of SEEKS_A_ROUND seeks over the whole run, at times that step
   // through it by a stride prime to the run's 225 saved times (so each round lands at other times), each event on both its sides
@@ -232,11 +281,15 @@ try {
   }
   const memory = [first];
   const seeks = [];
+  // A fixture is sought through in the same way over its own stretch: 225 places across it, and its own first two exact events.
+  const span = FIXTURE ? await evaluate(`(() => { const player = ${LENS}.player; return { start: player.start, end: player.end, events: player.run.events.map((event) => event.time).slice(0, 2) }; })()`) : null;
+  const stops = span ? (span.events.length === 2 ? span.events : [span.start + (span.end - span.start) / 3, span.start + (2 * (span.end - span.start)) / 3]) : [2, 3];
   for (let round = 0; round < REPEATS; round += 1) {
     const list = Array.from({ length: SEEKS_A_ROUND }, (_, k) => {
       const n = (round * SEEKS_A_ROUND + k) * 37;
-      const step = n % 225; // a saved step's time, 0 to 3.5 s
-      return k % 25 === 24 ? [[2, 3][round % 2], "before"] : k % 25 === 12 ? [[2, 3][(round + 1) % 2], "at"] : [step / 64 + (n % 3 === 1 ? 1 / 256 : 0), "at"];
+      const step = n % 225; // a saved step's time, 0 to 3.5 s, of the committed run
+      const time = span ? span.start + ((step + (n % 3 === 1 ? 0.25 : 0)) / 225) * (span.end - span.start) : step / 64 + (n % 3 === 1 ? 1 / 256 : 0);
+      return k % 25 === 24 ? [stops[round % 2], "before"] : k % 25 === 12 ? [stops[(round + 1) % 2], "at"] : [time, "at"];
     });
     seeks.push(...(await evaluate(SEEK(list))));
     memory.push(await held());
@@ -258,14 +311,16 @@ try {
   const fetchSeeks = seeks.filter((item) => item.fetched > 0), quickSeeks = seeks.filter((item) => item.fetched === 0);
   const opened = openings.map((item) => {
     const bins = item.fetches.filter((entry) => entry.file.endsWith(".bin"));
-    return { picture: item.picture, lens: item.lens, files: item.fetches.length, bytes: item.fetches.reduce((sum, entry) => sum + entry.bytes, 0), bins: bins.map((entry) => entry.end - entry.start), span: item.fetches.length ? Math.max(...item.fetches.map((entry) => entry.end)) - Math.min(...item.fetches.map((entry) => entry.start)) : null };
+    return { picture: item.picture, lens: item.lens, built: item.built, levels: item.levels, levels_built: item.levels_built, files: item.fetches.length, bytes: item.fetches.reduce((sum, entry) => sum + entry.bytes, 0), bins: bins.map((entry) => entry.end - entry.start), span: item.fetches.length ? Math.max(...item.fetches.map((entry) => entry.end)) - Math.min(...item.fetches.map((entry) => entry.start)) : null };
   });
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   const alike = memory.map((item, round) => ({ round, ...item })).filter((item) => item.process_documents === memory.at(-1).process_documents);
   result = {
     tool: "visualizer/tools/measure_spatial.mjs",
-    measured: "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
+    measured: FIXTURE ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the conformance fixture ${FIXTURE}, whose numbers are invented, on this machine` : "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
     package: NAME,
+    fixture: FIXTURE ? { name: FIXTURE, runs_kept: RUNS_KEPT ?? "all" } : null,
+    body_model: models ? { how: "The runs' bodies drawn with a body model (`body=` in the address): which, the level of detail each arm's model shows and what the stage draws in a frame, as the package opens and, with --finest, with every model held at its finest level by this tool for the seeks and the plays.", held_at_finest: FINEST, ...models } : null,
     started_utc: startedUtc,
     ended_utc: new Date().toISOString(),
     revision,
@@ -279,11 +334,17 @@ try {
     browser: { chrome: path.basename(process.env.CHROME || "google-chrome"), gpu_way: process.env.CELLS_GPU_WAY || null, renderer: facts.renderer, window: facts.window },
     sizes: { source: sizes(SOURCE), play: sizes(path.join(packages, NAME)), runs: facts.runs.map((run) => ({ run: run.run, resources: run.resources })) },
     first_picture: {
-      how: "The package opened by its address (?lens=experiments&package=m0-free-rotor&still=1) in a new page each time, the browser's cache off. from_navigation_ms: from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",
+      how: `The package opened by its address (${ADDRESS}) in a new page each time, the browser's cache off. from_navigation_ms:` + " from the navigation's start to the end of the first frame drawn with the package's state in place (gl.finish). from_view_ms: from when the page first holds the package's view to that picture, good to one frame (that moment is read at each animation frame). The page's clock is coarsened to a tenth of a millisecond.",
       openings: REPEATS,
       from_navigation_ms: spread(opened.map((item) => item.picture)),
       from_view_ms: spread(opened.map((item) => item.picture - item.lens)),
       from_navigation_ms_each: opened.map((item) => Math.round(item.picture * 10) / 10),
+      // With a body model drawn: what each arm's model showed in the first picture, and the first frame with every model at the level it wanted.
+      ...(BODY
+        ? {
+            body_model_levels: { how: "A body model builds a level of detail after the frame that first wants it. in_first_picture: the level each arm's model showed in the first picture, at each opening. every_level_built_from_navigation_ms and _from_view_ms: to the end of the first frame drawn with every model at the level it wanted (levels_then).", in_first_picture: opened.map((item) => item.levels), levels_then: opened.map((item) => item.levels_built), every_level_built_from_navigation_ms: spread(opened.map((item) => item.built)), every_level_built_from_view_ms: spread(opened.map((item) => item.built - item.lens)) },
+          }
+        : {}),
       fetched_while_opening: { files: spread(opened.map((item) => item.files)), bytes: spread(opened.map((item) => item.bytes)), resource_fetch_ms: spread(opened.flatMap((item) => item.bins)), first_to_last_fetch_ms: spread(opened.map((item) => item.span)) },
     },
     seek: {

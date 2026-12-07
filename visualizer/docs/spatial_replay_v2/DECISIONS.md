@@ -2,7 +2,7 @@
 
 30 November 2026. The visualizer lane reviewed `SPECIFICATION.md` against the code at main `f7e841628` and put
 five recommendations to the owner, who accepted them ("as you suggest"). Each is given here with what it changes.
-Three more followed the same day (6, 7 and 8), and three more on 1 December (9, 10 and 11). Revision 1.1 of the specification has the decisions written in. Should
+Three more followed the same day (6, 7 and 8), three more on 1 December (9, 10 and 11), and one on 7 December (15). Revision 1.1 of the specification has the decisions written in. Should
 a decision and the specification ever differ, the decision holds (`README.md`, "Which text holds").
 
 ## 1. The first replay path stays, for sheets of cells
@@ -213,6 +213,47 @@ bytes). It is the first output of a run that is committed with the viewer.
 - **It claims nothing more.** The run is for development and is not judged (`MILESTONE_0.md`, "What it does not
   claim"). Committing it makes the viewer's tests hold on real numbers. It is no result of the model.
 - **Play packages are not committed.** Each test and check packs the source package into its own scratch folder.
+
+## 15. A replay's body may be drawn with one of the viewer's species models
+
+**The gap.** A producer records motion and quantities, not a picture: a package declares plain shapes. The viewer
+already holds to-scale models of cells and machines. The run committed with the viewer's tests shows the first
+half (`tests/engine-packages/m0-free-rotor`: a capsule and a marker, each declared an illustration), and the Scope
+view and the Machines side hold the second, each size with its source (`schema/SPECIES.md`, `schema/MACHINES.md`).
+Until now the spatial view drew what a package declares and nothing else, and its code said so: "It names no
+species and no model."
+
+**Decided** (7 December 2026).
+
+- **(a) A body model.** The spatial view may draw an entity of a run with a body model from a library in the
+  viewer, moved by what the run recorded (the body's pose, each turning part's phase and state) and to scale.
+- **(b) What the run did not record is an illustration.** Everything of the model that the run did not record is
+  marked so, by the rule the page already keeps (`schema/QUANTITY_LAYERS.md`, rule 11): on the picture, in the
+  legend and in a part's panel. The run's own recorded shapes stay one press away, and they are how every package
+  opens.
+- **(c) Who chooses the model.** First the viewer's user chooses it, and the viewer binds it by a stated
+  convention. At the contract's next revision the package itself names the model and declares the bindings, and
+  the convention is removed. No backward compatibility is owed at this stage.
+- **(d) Rich in what it shows.** The aim is replays that are rich in what they show. The model is also where
+  recorded quantities are shown in place (a potential on the envelope, a flow at a machine), so its design must
+  leave room for that.
+
+**What follows.**
+
+- **The library** is `src/bodies/`: one parent class, one level of inheritance, and one table of the models there
+  are. A model declares its ports (what of a run can drive it) and builds itself in the body's own frame, in the
+  run's length unit, at levels of detail chosen by its size on the screen (`VIEWER_AND_PACKAGER.md`, section 9).
+- **The first model is the rod-shaped bacterium with flagella,** because the Scope view already draws one. It is
+  that view's cell drawn whole by that view's own builders, and it names no species: it reads its sizes from the
+  entry of whichever species holds a rod with flagella (`data/species/`), never from a number of its own.
+- **The convention lives in one file** (`src/bodies/binding.js`) and is deleted when a package declares its
+  bindings. What a package would declare is proposed in `BODY_MODELS.md`; nothing of it is in the contract, which
+  stays frozen at revision 1.6.
+- **"It names no species and no model" no longer holds as written.** What holds now: the view draws what a package
+  declares unless its user chooses a model; a model is a kind of body and names no species; and a package's own
+  words are still all the words the view says of the run.
+- **A graphics card is assumed.** Every viewer of the page has a browser that draws on one, and nothing here is
+  designed down to drawing in software.
 
 ## Earlier decisions these change
 

@@ -41,16 +41,46 @@
 //   - colour by value from the card: each shape's colour is its value's at the time on one scale both arms share (centred
 //     on zero for a quantity of both signs), a missing value is drawn in the look of no value, a part the quantity does
 //     not cover as faint glass, a tube along its points, a category by its tones and words, and nothing chosen undoes it;
+//   - a run's body drawn with one of the viewer's body models (decision 15): the card's “Drawn as” and the page's address
+//     carry the choice, both runs are drawn with the model under the one playhead, to scale and kept in the middle; each
+//     thread stands where the recorded pose and its part's recorded angle put it, takes the tone of its part's recorded
+//     state, and is drawn as the form it sweeps out where it turns too far in a frame, the frame's stretch stated by the
+//     check itself; the picture, the legend and a part's panel say that the model is an illustration, whose it is and
+//     what of it is the run's; following, a press, measuring, colour by value (the envelope takes it) and the chart
+//     work as before; a model that does not fit is listed with its reason; and for each of these a planted fault is caught;
+//     the model's own key in the legend is read whole without scrolling inside the legend, in both themes and on a
+//     phone's window; and a run whose turning parts' mounts are declared illustrations is drawn with the model, each
+//     thread's foot at the point of the rod's surface nearest its declared mount, with the words that say so;
+//   - the path a part has taken (src/lenses/spatial_path.js): “Path” on the card and the page's address carry the
+//     choice; each arm's path is its own run's saved places, each where the fixture's rule puts it, joined; so far
+//     ends on the playhead's own saved sample, on both sides of an event; a whole path draws the rest fainter; its
+//     colour is the recorded value where the body then was, read by the track's own rule and off the drawn picture;
+//     the legend's key and words are in view, in both themes; the card's two presses bring the whole path into the
+//     picture and the body back, by an ease the scale bar follows; a body model is drawn on its path, at its far
+//     level at the path's scale; and for each of these a planted fault is caught;
+//   - the charts' workbench (src/lenses/spatial_workbench.js), on a package of this check's own with long series, five
+//     parts and their states (tools/make_chart_fixture.py): a package opened with no chart asked for shows the card's
+//     one chart as before; a press opens the bench; several charts stand under one cursor, the playhead, also while the
+//     run plays; both runs are in every chart; a press on a chart goes to its time and a drag shows that stretch alone;
+//     the address carries the charts and opens the same bench again; a step goes to a change of state, just before it
+//     and at it; a chart saved is, byte for byte, the file the command line writes (tools/chart_replay.mjs), and a
+//     page shown inside another page says that a download may be refused there; the charts are drawn in the theme's
+//     own inks in both themes; on a phone's width, and on a wide window, the bench never reaches the timeline; the
+//     keyboard reaches it. After each of those rows a fault is planted that the row must catch: its line begins
+//     "planted", and passes where the row's own reading then fails;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import * as T from "three";
+import { chartSheet, openRuns } from "./chart_replay.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
+import { contrast } from "./lib/colour_vision.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
@@ -72,7 +102,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "moving-rod", "schematic-mounts", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // A package of this check's own, as tests/spatial_view.test.mjs writes it (the same lines), with the fixture tool's own
@@ -105,7 +135,11 @@ if (python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status !== 0 || p
 // numbers, and nothing of it read from out/ but what this check packs there.
 const ROTOR = "m0-free-rotor";
 if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
-const LISTED = [...PACKED, "lined-up", ROTOR].sort(); // what the server lists
+// The charts' own package (tools/make_chart_fixture.py): two runs of a wheel, a level with one sample that leaps, a
+// total, five parts with states and a gate that opens, 2,049 fast samples a run. Invented numbers, and it says so.
+const BUSY = "busy-parts";
+if (python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, BUSY), path.join(packages, BUSY)).status !== 0) throw new Error("the charts' package could not be written");
+const LISTED = [...PACKED, "lined-up", ROTOR, BUSY].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -137,7 +171,7 @@ const browser = await launchPage({
 const { page, evaluate } = browser;
 await page("Network.enable");
 await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
-const { settled, until } = pageWaits({ evaluate, asked });
+const { settled, until, stable } = pageWaits({ evaluate, asked });
 const open = async (url) => {
   await page("Page.navigate", { url });
   if (!(await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000))) throw new Error("the page did not start");
@@ -686,6 +720,508 @@ try {
   shown = rotorByAddress ? await values() : {};
   check("the engine's run opens by its address at a time: at 3.25 s both rotors at rest at 32 and 16 rad, the torque nought, the work and the heat 768 and 384 pN nm in pJ", rotorByAddress && same(rotorShown(shown), rotorTable([32, 16], [0, 0], [0, 0])) && same(shown["Work of the outside torque"], ["7.680e-7 pJ", "3.840e-7 pJ"]) && same(shown["Heat of the drag"], ["7.680e-7 pJ", "3.840e-7 pJ"]), JSON.stringify(shown));
 
+  // ---- a run's body drawn with one of the viewer's body models (decision 15), on the fixture of a moving rod. What
+  // the page must show is written here by hand from the fixture's own rule (tools/make_replay_fixtures.py,
+  // moving-rod): every 1/128 s; the rod starts at (40,000, -20,000, 5,000) nm and moves 200 nm a step along its own
+  // +x (150 in the second run), rolling one turn every 64 steps (three quarters of that in the second); part k turns
+  // (12 + k)/16 of a turn a step about its mount's +z (three quarters of that in the second); part 1 turns in reverse
+  // from 0.75 s to 1 s. The model's sizes are the species' file's: a thread 7,500 nm long (the middle of 5 to 10 µm).
+  const ROD = "moving-rod", MODEL = "rod-bacterium.ecoli", STEP = 1 / 128, RATES = [1, 0.75];
+  const modelWords = "Illustration: not a run · the body is the viewer's model of E. coli, moved as the run recorded";
+  /** Part k's mount on the rod, from the fixture's words: its place, and the turn of +z onto its axis (an eighth turn back from the way out). */
+  const mountOf = (k) => {
+    if (k === 0) return { position: new T.Vector3(-1250, 0, 0), turn: new T.Quaternion(0, -Math.SQRT1_2, 0, Math.SQRT1_2) };
+    const [along, around] = [[-500, 0], [-250, (2 * Math.PI) / 3], [250, (4 * Math.PI) / 3], [500, Math.PI]][k - 1], lean = Math.PI / 4;
+    const axis = new T.Vector3(-Math.sin(lean), Math.cos(around) * Math.cos(lean), Math.sin(around) * Math.cos(lean));
+    return { position: new T.Vector3(along, 500 * Math.cos(around), 500 * Math.sin(around)), turn: new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), axis) };
+  };
+  /** Where a point of thread k (given in its mount's coordinates at no turn) stands from the rod's middle at step n of its first stretch along its path, in nanometres. */
+  const threadWanted = (arm, k, point, n) => {
+    const rate = RATES[arm], mount = mountOf(k);
+    return new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * rate * (12 + k) * n) / 16).applyQuaternion(mount.turn).add(mount.position).applyAxisAngle(new T.Vector3(1, 0, 0), (2 * Math.PI * rate * n) / 64).toArray();
+  };
+  // A point of each thread off its axis: a quarter of a winding out, where its helix has opened. Which point it is is the
+  // model's; where it stands at a time is the run's.
+  const threadPoint = (k) => evaluate(`${LENS}.arms[0].scene.body.model.threadOf(${k}).points[6].toArray()`);
+  const threadDrawn = (arm, k, point) => evaluate(`(() => { const lens = ${LENS}, scene = lens.arms[${arm}].scene, model = scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.inMount[${k}].matrixWorld); return [(at.x - scene.group.position.x) / lens.scale, at.y / lens.scale, at.z / lens.scale]; })()`);
+  const within = (found, wanted, bound) => Array.isArray(found) && found.every((value, n) => Math.abs(value - wanted[n]) < bound);
+  /** What each arm is drawn with: the model's id and whether its body is placed, or "shapes"; and how many of the run's declared shapes are drawn. */
+  const drawnWith = () => evaluate(`${LENS}.arms.map((arm) => [arm.scene.body ? arm.scene.body.model.constructor.id + (arm.scene.body.model.bodyShown ? "" : ":unplaced") : "shapes", arm.scene.forms.size])`);
+  const pictureWords = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot; return { labels: [...root.querySelectorAll(".label, .label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent), legend: root.querySelector("cells-legend")?.textContent || "", steps: [...root.querySelectorAll("cells-legend .ramp-step")].map((step) => [step.textContent, step.querySelector("i").style.background]), drawn: root.querySelector('select[aria-label="Drawn as"]')?.value ?? null, says: root.querySelector(".sp-drawn-says")?.textContent || "", refused: [...root.querySelectorAll(".sp-refused")].map((line) => line.textContent), address: location.search }; })()`);
+  const chooseOn = async (label, value) => {
+    await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label=${JSON.stringify(label)}]'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); })()`);
+    await atRest();
+  };
+  /**
+   * A check that could not fail checks nothing: with a fault planted in the page, the reading that held must fail, and
+   * with the fault taken away it must hold again.
+   */
+  const caught = async (name, reading, plant, undo) => {
+    await evaluate(plant);
+    await atRest();
+    const failed = !(await reading());
+    await evaluate(undo);
+    await atRest();
+    const again = await reading();
+    check(`a planted fault is caught: ${name}`, failed && again, JSON.stringify({ failedWithTheFault: failed, heldAgain: again }));
+  };
+  // The stretch of the run that one drawn frame of 1/60 s covers at a speed, stated by the check and put through the
+  // lens's own rule (sharpen) and the scene's own placing, as a frame drawn while playing would be: a row that reads how
+  // a turning part is drawn never depends on how long a frame takes on this machine.
+  const framed = (speed) => evaluate(`(() => { const lens = ${LENS}, side = lens.player.side; for (const arm of lens.arms) { const time = lens.timeOf(arm); lens.sharpen(arm, { from: time, to: time + ${speed} / 60 }); arm.scene.place(time, side, lens.originOf(arm, time, side)); } lens.stage.invalidate(); })()`);
+  const turningDrawn = () => evaluate(`${LENS}.arms.map((arm) => { const body = arm.scene.body; return { threads: body.model.threads.map((thread) => [thread.line, thread.tube].filter(Boolean).every((object) => object.visible)), swept: body.swept.map((swept) => swept.mesh.visible), solid: body.swept.map((swept) => swept.mesh.visible && swept.mesh.material === swept.solid) }; })`);
+  const all = (list, value) => list.length === 5 && list.every((item) => item === value);
+
+  await openAt(ROD, 5 * STEP);
+  let onPage = await pictureWords();
+  const offered = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled])`);
+  check("a package opens drawn with the run's own recorded shapes, and the card offers “Drawn as”: those, or the viewer's model of a species that fits", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(offered, [["", "The run's own recorded shapes", false], [MODEL, "The viewer's model of E. coli, a rod-shaped bacterium with flagella", false]]) && !onPage.legend.includes("The viewer's model") && !onPage.labels.includes(modelWords) && !/body=/.test(onPage.address), JSON.stringify({ offered, drawn: await drawnWith(), address: onPage.address }));
+  await picture("spatial-body-recorded");
+  const bothModelled = async () => same(await drawnWith(), [["rod-bacterium", 0], ["rod-bacterium", 0]]);
+  const modelledBefore = await bothModelled();
+  await chooseOn("Drawn as", MODEL);
+  await until(`${LENS}.bodies.id === ${JSON.stringify(MODEL)} && ${LENS}.arms.every((arm) => arm.scene?.body)`, 20000);
+  await atRest();
+  onPage = await pictureWords();
+  check("the model chosen on the card: both runs are drawn with it under the one playhead, and none of the declared shapes it stands for", !modelledBefore && (await bothModelled()) && onPage.drawn === MODEL && (await playhead()).time === 5 * STEP, JSON.stringify(await drawnWith()));
+  check("the page's address carries the choice, with the package: a link opens the same picture", /[?&]package=moving-rod(&|$)/.test(onPage.address) && /[?&]body=rod-bacterium\.ecoli(&|$)/.test(onPage.address), onPage.address);
+  check("the picture says that the model is an illustration and whose it is, and still that the numbers are invented", onPage.labels.includes(modelWords) && onPage.labels.some((text) => text.includes("Invented numbers · no run of Cells' engine")), onPage.labels.join(" | "));
+  check("the legend says so too, with what of it is the run's, where its sizes come from, and that the run's own shapes are a press away; the card says it under the control", onPage.legend.includes("Illustration: not a run. The viewer's model of E. coli") && onPage.legend.includes("Invented numbers · no run of Cells' engine. Illustration: not a run. The body is the viewer's model of E. coli, moved as the run recorded. The run's own recorded shapes are a press away: “Drawn as” on the card.") && onPage.legend.includes("The viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale. The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more. The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from") && /its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\)/.test(onPage.legend) && onPage.legend.includes("The run's own recorded shapes are a press away: “Drawn as” on the card.") && onPage.says.startsWith("An illustration, moved by the run's recorded pose and angles."), onPage.legend.slice(0, 500));
+  await caught("the picture's and the legend's words of the model, read with the run's own shapes drawn", async () => { const now = await pictureWords(); return now.labels.includes(modelWords) && now.legend.includes("Illustration: not a run. The viewer's model of E. coli"); }, `${LENS}.setBody(null)`, `${LENS}.setBody(${JSON.stringify(MODEL)})`);
+  // The model's own key in the legend ("Illustration: not a run. The viewer's model of ...") is read whole without
+  // scrolling inside the legend: with the legend not scrolled, the key's box lies in the legend's own box and above the
+  // note that stays at the legend's foot. Read as geometry, in the light theme here, in the dark one, and further down
+  // on a phone's window in both.
+  const keyRead = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), item = [...legend.querySelectorAll(".legend-item")].find((found) => found.textContent.includes("The viewer's model of")), note = legend.querySelector(".legend-note.is-marked"); if (!item || !note) return { found: false }; const box = legend.getBoundingClientRect(), at = item.getBoundingClientRect(), foot = note.getBoundingClientRect(), round = (value) => Math.round(value * 10) / 10; return { found: true, text: item.querySelector(".legend-label").textContent, scrolled: legend.scrollTop, legend: [round(box.top), round(box.bottom)], key: [round(at.top), round(at.bottom)], note: round(foot.top), inside: at.height > 0 && at.top >= box.top && at.bottom <= box.bottom && at.left >= box.left && at.right <= box.right, above: at.bottom <= foot.top + 0.5, shown: getComputedStyle(item).visibility === "visible" && item.offsetParent !== null }; })()`);
+  const keyWhole = async () => {
+    const key = await keyRead();
+    return key.found && key.text === "Illustration: not a run. The viewer's model of E. coli" && key.scrolled === 0 && key.inside && key.above && key.shown;
+  };
+  check("the model's key in the legend is read whole without scrolling inside the legend: its box lies in the legend's, above the note that stays at the legend's foot", await keyWhole(), JSON.stringify(await keyRead()));
+  await caught("the model's key, read with the note at the legend's foot made tall enough to cover it", keyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await atRest();
+  check("in the dark theme too the model's key is read whole without scrolling inside the legend", await keyWhole(), JSON.stringify(await keyRead()));
+  await picture("spatial-body-legend-dark");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await atRest();
+  // To scale, and kept in the middle: choosing the model keeps the rod in the middle of each arm, and the picture is
+  // fitted to the model, which reaches 1,250 + 7,500 + 200 = 8,950 nm from the rod's middle (its far mount, a thread,
+  // the thread's wave): 3.2 units of the picture. The envelope's outside as it is drawn is the rod, 2,500 nm long,
+  // with the outer membrane's middle 27.345 nm out at each end (the species' file: half the cell membrane's 5.84 nm,
+  // the 20.99 nm between the two membranes, half the outer one's 6.87 nm): 2,554.69 x 3.2 / 8,950 units long.
+  // Each arm's envelope as drawn (the box about its outside, in the picture): how long it is, and where its middle stands from the arm's.
+  const sizedNow = () => evaluate(`(() => { const lens = ${LENS}; lens.stage.scene.updateMatrixWorld(true); return lens.arms.map((arm) => { const model = arm.scene.body.model, shell = model.proxy; shell.geometry.computeBoundingBox(); const box = shell.geometry.boundingBox.clone().applyMatrix4(shell.matrixWorld); return { long: box.max.x - box.min.x, middle: [(box.max.x + box.min.x) / 2 - arm.scene.group.position.x, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], thread: model.thread.length, wide: model.thread.radius * 2 }; }); })()`);
+  const envelopeDrawn = ((2500 + 2 * (5.84 / 2 + 20.99 + 6.87 / 2)) * 3.2) / 8950;
+  const toScale = async () => (await sizedNow()).every((arm) => Math.abs(arm.long - envelopeDrawn) < 1e-4 && Math.abs(arm.thread - 7500) < 1e-6 && Math.abs(arm.wide - 30) < 1e-9);
+  const inMiddle = async () => (await sizedNow()).every((arm) => arm.middle.every((value) => Math.abs(value) < 1e-5));
+  const keeping = await evaluate(`({ follow: ${LENS}.follow, kept: ${VIEWER}.shadowRoot.querySelector('select[aria-label="Keep in the middle"]').value, bar: ${LENS}.scaleInfo() })`);
+  check("the model is to scale: each envelope 2,554.69 nm long by the picture's own scale, the rod with the outer membrane where the species' file measures it, and its threads 7,500 nm long and 30 wide; the scale bar gives 8.95 µm to 3.2 units", (await toScale()) && Math.abs(keeping.bar.micronsPerUnit - 8.95 / 3.2) < 1e-9, JSON.stringify(await sizedNow()));
+  await caught("a model drawn a tenth too large", toScale, `${LENS}.arms[1].scene.body.model.cell.scale.multiplyScalar(1.1)`, `${LENS}.arms[1].scene.body.model.cell.scale.multiplyScalar(1 / 1.1)`);
+  check("choosing the model keeps its body in the middle: each rod at the middle of its arm, and the scale bar and the card say what is kept there", (await inMiddle()) && keeping.follow === "rod-0" && keeping.kept === "rod-0" && keeping.bar.note === "centred on the part kept in the middle", JSON.stringify(keeping));
+  await caught("the rod at the middle of its arm, read with nothing kept in the middle", inMiddle, `${LENS}.setFollow(null)`, `${LENS}.setFollow("rod-0")`);
+  // Each thread where the recorded pose and the recorded angle put it, in both arms, each at its own rates: at step 5
+  // part 0 of the first run has turned 3.75 turns and part 4 exactly 5; in the second run, three quarters of each.
+  const points = [];
+  for (let k = 0; k < 5; k += 1) points.push(await threadPoint(k));
+  const turnedRight = async () => {
+    for (const arm of [0, 1]) for (let k = 0; k < 5; k += 1) if (!within(await threadDrawn(arm, k, points[k]), threadWanted(arm, k, points[k], 5), 1e-2)) return false;
+    return true;
+  };
+  check("each thread stands where the recorded pose and its part's recorded angle put it, in both runs: 3.75 turns of part 1 and 5 of part 5 in the first, three quarters of each in the second", await turnedRight(), `${JSON.stringify(await threadDrawn(0, 0, points[0]))} for ${JSON.stringify(threadWanted(0, 0, points[0], 5))}`);
+  await caught("a thread turned a twentieth of a turn more than its part's recorded angle", turnedRight, `(() => { const model = ${LENS}.arms[1].scene.body.model; model.inMount[3].rotateOnAxis(model.out[3], Math.PI / 10); })()`, `(() => { const model = ${LENS}.arms[1].scene.body.model; model.inMount[3].rotateOnAxis(model.out[3], -Math.PI / 10); })()`);
+  await picture("spatial-body-two");
+  // A recorded state on the part: at 0.8 s part 2 of each run turns in reverse. Its thread takes the second tone of the
+  // legend's key, and the others the first; at 0.5 s every one turns forward.
+  const tones = () => evaluate(`${LENS}.arms.map((arm) => arm.scene.body.model.threads.map((thread) => { const c = (thread.tube ?? thread.line).material.color; return [c.r, c.g, c.b]; }))`);
+  const forward = await linear("#0072b2"), reverse = await linear("#e69f00");
+  const stateShown = async () => (await tones()).every((arm) => arm.every((tone, k) => within(tone, k === 1 ? reverse : forward, 1e-4)));
+  await evaluate(`${LENS}.seek(0.8)`);
+  await atRest();
+  onPage = await pictureWords();
+  check("a turning part's recorded state is shown on its thread: the part that turns in reverse in the second tone of the legend's key, the others in the first, each tone with its word", (await stateShown()) && onPage.legend.includes("Turning state, on each thread") && same(onPage.steps.map(([text]) => text), ["forward", "reverse"]) && onPage.legend.includes("Each thread takes the tone of its turning part's recorded state: the key gives each tone its word."), JSON.stringify({ tones: await tones(), steps: onPage.steps }));
+  await caught("the tone of a part that turns in reverse, read at a time when every part turns forward", stateShown, `${LENS}.seek(0.5)`, `${LENS}.seek(0.8)`);
+  // ---- a slow speed where the turning is seen. The parts turn 96 to 128 times a second (72 to 96 in the second run).
+  // In one drawn frame of 1/60 s: at true speed 1.2 to 2.1 turns, and at a tenth of it 0.12 to 0.21: past an eighth
+  // of a turn for every part but the second run's slowest, so there a thread is drawn as the form it sweeps out.
+  // At a hundredth, 0.012 to 0.021 of a turn: under a sixteenth, and every thread is followed turn by turn.
+  await press("cells-timeline .tl-speed");
+  const speeds = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll("cells-timeline .tl-speed-step b")].map((step) => step.textContent)`);
+  await press('cells-timeline .tl-speed-step[data-speed="0.01"]');
+  check("the timeline offers a tenth and a hundredth of true speed, and a press takes the hundredth", ["1/100×", "1/10×", "1×"].every((text) => speeds.includes(text)) && (await until(`${LENS}.player.speed === 0.01`, 10000)), speeds.join(" "));
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
+  await framed(0.01);
+  let turning = await turningDrawn();
+  const followed = async () => (await turningDrawn()).every((arm) => all(arm.threads, true) && all(arm.swept, false));
+  check("in a frame at a hundredth of true speed every thread is followed: drawn as it is, with no swept form", turning.every((arm) => all(arm.threads, true) && all(arm.swept, false)), JSON.stringify(turning));
+  await picture("spatial-body-slowed");
+  await framed(1);
+  turning = await turningDrawn();
+  check("in a frame at true speed every thread turns more than a turn: none is drawn, and each is the form its turn sweeps out, solid in its place", turning.every((arm) => all(arm.threads, false) && all(arm.swept, true) && all(arm.solid, true)), JSON.stringify(turning));
+  await picture("spatial-body-swept");
+  await framed(0.1);
+  turning = await turningDrawn();
+  // At a tenth: the first run's parts turn 0.16 to 0.21 of a turn, past an eighth: swept. The second run's turn 0.12,
+  // 0.13, 0.14, 0.15 and 0.16: its first, between a sixteenth and an eighth, is still drawn, faintly, with its swept
+  // form about it; the other four are swept.
+  check("in a frame at a tenth of true speed the first run's threads are swept, and the second run's slowest, under an eighth of a turn, is still drawn with its swept form about it", all(turning[0].threads, false) && all(turning[0].solid, true) && same(turning[1].threads, [true, false, false, false, false]) && all(turning[1].swept, true) && same(turning[1].solid, [false, true, true, true, true]), JSON.stringify(turning));
+  await framed(0.01);
+  await caught("that every thread is followed, read in a frame stated at true speed", followed, `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const time = lens.timeOf(arm); lens.sharpen(arm, { from: time, to: time + 1 / 60 }); arm.scene.place(time, lens.player.side, lens.originOf(arm, time, lens.player.side)); } })()`, `${LENS}.show(true)`);
+  // Played at the hundredth, the playhead moves a hundredth as fast as the clock, and a pause holds it: nothing here reads a frame's length.
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
+  await press("cells-timeline .tl-play");
+  const slowPlayed = (await until(`${LENS}.player.playing`, 10000)) && (await until(`${LENS}.player.time > 0.5005 && ${LENS}.shown.time > 0.5005`, 30000));
+  await press("cells-timeline .tl-play");
+  const slowPaused = await until(`!${LENS}.player.playing`, 10000);
+  await atRest();
+  const slowAt = await playhead();
+  check("played at a hundredth of true speed the playhead and the picture move, slowly; a press pauses them, and every thread is sharp again", slowPlayed && slowPaused && slowAt.time > 0.5005 && slowAt.time < 0.75 && (await followed()), JSON.stringify(slowAt));
+  await evaluate(`${LENS}.player.setSpeed(1)`);
+  // ---- following, choosing, measuring, colour by value and the chart, with the model drawn.
+  await evaluate(`${LENS}.seek(${5 * STEP})`);
+  await atRest();
+  await chooseOn("Keep in the middle", "part-0");
+  // Part 1's mount is at the rod's rear end, 1,250 nm from its middle: kept in the middle, the rod stands that far off.
+  const kept = await evaluate(`(() => { const lens = ${LENS}; return lens.arms.map((arm) => { const model = arm.scene.body.model; return { part: Math.hypot(...model.partAt.slice(0, 3)) / lens.scale, rod: Math.hypot(...model.bodyAt) / lens.scale }; }); })()`);
+  check("another part kept in the middle: a turning part's mount stands at the middle of its arm and the rod 1,250 nm from it, at the model's own scale", kept.every((arm) => arm.part < 1e-6 && Math.abs(arm.rod - 1250) < 1e-6) && Math.abs((await evaluate(`${LENS}.scale`)) - 3.2 / 8950) < 1e-12, JSON.stringify(kept));
+  await chooseOn("Keep in the middle", "rod-0");
+  // A press on a thread chooses its turning part, at the level of detail the page opens on, where a thread is a line a
+  // pixel wide: the press is taken by the room the thread turns in, which draws nothing. Pressed 3,000 nm along thread 3.
+  const pressThread = async () => {
+    await evaluate(`${VIEWER}.select(null)`);
+    await atRest();
+    const at = await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, model = lens.arms[0].scene.body.model, at = model.out[2].clone().multiplyScalar(3000); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.inMount[2].matrixWorld); v.stage.project(at, at); return { x: at.x, y: at.y }; })()`);
+    for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+    return until(`${VIEWER}.state.selected === "spatial:rates-1:part-2"`, 4000);
+  };
+  const lineLevel = await evaluate(`${LENS}.arms[0].scene.body.model.threads[2].tube === null || !${LENS}.arms[0].scene.body.model.threads[2].tube.parent.visible`);
+  check("a press on a thread chooses its turning part, where the thread is drawn as a line", (await pressThread()) && lineLevel, JSON.stringify({ lineLevel, selected: await evaluate(`${VIEWER}.state.selected`) }));
+  await caught("a press on a thread, with what a press finds it by taken away", pressThread, `${LENS}.arms[0].scene.body.model.threads.forEach((thread) => (thread.proxy.visible = false))`, `${LENS}.arms[0].scene.body.model.threads.forEach((thread) => (thread.proxy.visible = true))`);
+  await evaluate(`${VIEWER}.select(null)`);
+  await atRest();
+  // A press on the rod chooses the run's own part, and its panel says what it is drawn as.
+  const rodOnScreen = await evaluate(`(() => { const v = ${VIEWER}, arm = v.current.arms[0], out = arm.scene.group.position.clone(); v.stage.project(out, out); return { x: out.x, y: out.y }; })()`);
+  for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: rodOnScreen.x, y: rodOnScreen.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  const rodChosen = await until(`${VIEWER}.state.selected === "spatial:rates-1:rod-0"`, 10000);
+  await atRest();
+  const rodPanel = await evaluate(`(() => { const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel"), terms = [...panel.querySelectorAll(".facts dt")], fact = (name) => terms.find((term) => term.textContent === name)?.nextElementSibling?.textContent || ""; return { drawn: fact("Drawn as"), plain: panel.textContent.includes("Invented numbers · no run of Cells' engine. Nothing here is a finding."), heads: [...panel.querySelectorAll(".panel-list h4")].map((head) => head.textContent.trim()), labels: [...panel.querySelectorAll(".item-label")].map((label) => label.textContent), links: panel.querySelectorAll(".item-links a").length, text: panel.textContent }; })()`);
+  check("a press on the model chooses the run's own part; its panel says it is drawn as the viewer's model, an illustration, with each size and its source, the picture's own choices, and that the run's shapes are a press away", rodChosen && rodPanel.drawn === "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration, not a run. The run's own shapes (capsule, marker (an illustration)) are a press away, under “Drawn as” on the card." && rodPanel.plain && rodPanel.heads.includes("The model drawn · Illustration: not a run") && ["What it is", "What the run records of it", "The rod", "Its envelope", "Its flagella", "Its ribosomes", "The picture's own choices", "Sources of its sizes"].every((label) => rodPanel.labels.includes(label)) && rodPanel.links >= 8 && rodPanel.text.includes("it does not bend at a hook, trail behind the cell or join a bundle"), JSON.stringify({ ...rodPanel, text: rodPanel.text.slice(0, 200) }));
+  await picture("spatial-body-panel");
+  // Measured from the rod to a turning part: between their recorded places, the origins of their recorded frames; part
+  // 2's mount is 500 nm back and 500 nm out, 707.11 nm from the rod's middle at every time.
+  await press(".sp-measure-from");
+  await until(`${LENS}.measureFrom === "spatial:rates-1:rod-0"`, 10000);
+  await evaluate(`${VIEWER}.select("spatial:rates-1:part-1")`);
+  await atRest();
+  distanceWords = await measured();
+  check("measuring reads the run's recorded places with the model drawn: 707.11 nm from the rod to its second turning part", distanceWords.startsWith("707.11 nm between Rod and Turning part 2 at 0.039063 s: the distance between their recorded places"), distanceWords);
+  await press(".sp-measure-stop");
+  await evaluate(`${VIEWER}.select(null)`);
+  await atRest();
+  // Colour by a quantity of the rod: the level is -80 + 40 n / 256 mV at step n (and -80 + 20 n / 256 in the second
+  // run), so the scale both arms share runs from -80 to -40. At step 64 the first run's is -70, a quarter of the way:
+  // the page's second step of its ramp; the second run's is -75, half way between its first step and its second.
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
+  await colourBy("rod-level");
+  const skins = () => evaluate(`${LENS}.arms.map((arm) => { const model = arm.scene.body.model, c = model.skin?.material.color; return { carrier: model.carrier, skin: Boolean(model.skin?.visible), under: model.inner.visible, colour: c ? [c.r, c.g, c.b] : null, finish: model.skin?.material.userData.finish ?? null, faint: model.threads.map((thread) => (thread.tube ?? thread.line).material.opacity) }; })`);
+  const steps = await evaluate(`["--seq-0", "--seq-1"].map((name) => getComputedStyle(${VIEWER}).getPropertyValue(name).trim())`);
+  const parse = (hex) => [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16) / 255);
+  const secondStep = await linear(steps[1]), between = await sRGB(...parse(steps[0]).map((value, n) => (value + parse(steps[1])[n]) / 2));
+  let skinned = await skins();
+  legendWords = await scaleWords();
+  const tinted = async () => { const now = await skins(); return now[0].skin && within(now[0].colour, secondStep, 1e-4) && now[1].skin && within(now[1].colour, between, 1e-4); };
+  check("coloured by a quantity of the rod, each model's envelope takes the colour of its value at the time on the scale both runs share, in the illustration's finish; the threads, which record none, are faint", (await tinted()) && skinned.every((arm) => arm.carrier === "body" && arm.finish === "illustrated" && !arm.under && arm.faint.every((opacity) => opacity < 0.3)) && legendWords.title === "LevelmV" && same(legendWords.ticks, ["-80", "-40"]) && legendWords.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration") && legendWords.text.includes("Glass: not recorded here") && legendWords.text.includes("Illustration: not a run. The viewer's model of E. coli"), `${JSON.stringify(skinned)} ${JSON.stringify(legendWords.ticks)}`);
+  await caught("the envelope's colour, read at another time, when the value is another", tinted, `${LENS}.seek(1)`, `${LENS}.seek(0.5)`);
+  await picture("spatial-body-coloured");
+  // The chart of a track chosen on the card still stands, both runs on it.
+  await press('.sp-row .sp-name[title="An invented level of the rod, rising at a constant rate"]');
+  const charted = (await until(`${LENS}.plot === "rod-level"`, 10000)) && (await evaluate(`${VIEWER}.shadowRoot.querySelectorAll(".sp-chart .sp-line").length`)) === 2;
+  check("the chart of a track chosen on the card stands with the model drawn, both runs on it", charted);
+  await colourBy("");
+  skinned = await skins();
+  check("coloured by nothing again, the model wears its own: its envelope's skin is gone, the cell under it is drawn, and its threads are whole", skinned.every((arm) => arm.carrier === null && !arm.skin && arm.under && arm.faint.every((opacity) => opacity > 0.5)), JSON.stringify(skinned));
+  // Many seeks with a model drawn make no new graphics objects: the model is made once and placed again.
+  const modelBefore = await objects();
+  for (let k = 0; k < 30; k += 1) {
+    await evaluate(`${LENS}.seek(${((k * 487) % 2000) / 1000})`);
+    await until(`!${LENS}.waiting && ${LENS}.shown.time === ${LENS}.player.time`, 10000);
+  }
+  await atRest();
+  const modelAfter = await objects();
+  check("thirty seeks with the model drawn leave the picture's graphics objects as they were", same(modelBefore, modelAfter), `${JSON.stringify(modelBefore)} then ${JSON.stringify(modelAfter)}`);
+  // Near: the whole cell as the Scope view draws it, its threads as tubes to scale.
+  await evaluate(`${LENS}.seek(0.5)`);
+  await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0]; lens.stage.rig.setView({ target: arm.scene.group.position.clone(), distance: 4.2, azimuth: 0.6, polar: 1.2 }); lens.stage.invalidate(); })()`);
+  await atRest();
+  await until(`${LENS}.arms[0].scene.body.model.levelId === "near"`, 20000);
+  await settled({ moving: "auto" });
+  const nearLevel = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let ribosomes = 0, hairs = 0; model.root.traverse((object) => { if (object.isInstancedMesh) (object.count > 1000 ? (ribosomes += object.count) : (hairs += object.count)); }); return { level: model.levelId, ribosomes, hairs, tubes: model.threads.every((thread) => thread.tube?.visible), labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent) }; })()`);
+  // The file counts 6,800 ribosomes, each drawn as its two subunits, and 200 to 500 hairs, of which the Scope view draws 120.
+  check("near, the model is the whole cell: every ribosome the species' file counts, its hairs, and each thread a tube to scale; the picture's words keep their place on the screen", nearLevel.level === "near" && nearLevel.ribosomes === 2 * 6800 && nearLevel.hairs === 120 && nearLevel.tubes && nearLevel.labels.includes(modelWords) && nearLevel.labels.some((text) => text.includes("Invented numbers")), JSON.stringify(nearLevel));
+  await picture("spatial-body-near");
+  await evaluate(`${LENS}.fit()`);
+  // The run's own recorded shapes are a press away: chosen, the picture, the legend and the address are as they opened.
+  await chooseOn("Drawn as", "");
+  await until(`${LENS}.bodies.id === null`, 10000);
+  await atRest();
+  onPage = await pictureWords();
+  // The rod was last kept in the middle by the card's own control, a visitor's choice: it stays kept, at the scale that fits the whole path.
+  const wholeAgain = await evaluate(`({ follow: ${LENS}.follow, whole: ${LENS}.scale === ${LENS}.whole })`);
+  check("the run's own recorded shapes again: nothing of the model is left in the picture, its words or the address; the picture is fitted to the whole path, and the part the visitor chose to keep in the middle stays kept", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && !onPage.labels.includes(modelWords) && !onPage.legend.includes("The viewer's model") && !/body=/.test(onPage.address) && wholeAgain.follow === "rod-0" && wholeAgain.whole && onPage.legend.includes("A shape the run records: smooth and glossy"), JSON.stringify({ address: onPage.address, ...wholeAgain, legend: onPage.legend.slice(0, 120) }));
+  // By its address: the same picture with no press.
+  const openByAddress = async (body) => {
+    await open(`${base}?lens=experiments&package=${ROD}${body ? `&body=${body}` : ""}&time=${5 * STEP}&still=1`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await atRest();
+  };
+  await openByAddress(MODEL);
+  onPage = await pictureWords();
+  const byAddressDrawn = async () => (await bothModelled()) && (await turnedRight());
+  check("a link opens the same picture: the package, drawn with the model, each thread where its recorded angle puts it", (await byAddressDrawn()) && onPage.drawn === MODEL && onPage.labels.includes(modelWords) && onPage.refused.length === 0, JSON.stringify({ drawn: await drawnWith(), labels: onPage.labels }));
+  // The same address with its `body=` taken away opens the run's own shapes, so the reading fails; put back, it holds again.
+  await openByAddress(null);
+  const withoutBody = await byAddressDrawn();
+  await openByAddress(MODEL);
+  check("a planted fault is caught: the same address with its body= taken away", !withoutBody && (await byAddressDrawn()), JSON.stringify({ failedWithTheFault: !withoutBody }));
+  // An address that names a model there is none of says so, and the run's own shapes are drawn.
+  await openByAddress("rod-bacterium.nobody");
+  onPage = await pictureWords();
+  check("an address that names a model there is none of draws the run's own shapes, and the card says why", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(onPage.refused, ["This run cannot be drawn with the model: this viewer has no model “rod-bacterium.nobody” for the species it shows. It is drawn with its own recorded shapes."]) && !onPage.labels.includes(modelWords), JSON.stringify(onPage.refused));
+  // ---- a run whose turning parts' mounts are schematic (the fixture schematic-mounts: the first run of the moving
+  // rod, each part's frame declared an illustration and its mount on a ring of the rod's own radius, 525 nm beyond the
+  // centre of the rod's rear cap, turning about the rod's -x). The run records that each part turns, and not where it
+  // stands on the rod: the model puts each thread's foot at the point of the rod's surface nearest the declared mount,
+  // 500 nm from the cap's centre (-750, 0, 0) towards the mount 725 nm from it, so at (-750 - 10,500/29,
+  // (10,000/29) cos a, (10,000/29) sin a) for part k at a = 72 k degrees, 225 nm from the mount. The thread is turned
+  // by its part's recorded angle, (12 + k)/16 of a turn a step, about the axis through that foot, and no more.
+  await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&time=${5 * STEP}&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  onPage = await pictureWords();
+  const footWanted = (k) => [-750 - 10500 / 29, (10000 / 29) * Math.cos((2 * Math.PI * k) / 5), (10000 / 29) * Math.sin((2 * Math.PI * k) / 5)];
+  /** A point given in thread k's mount coordinates, where it is drawn now: in the rod's own frame, in the run's nanometres. */
+  const inRod = (k, point) => evaluate(`(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); return at.applyMatrix4(model.inMount[${k}].matrixWorld).applyMatrix4(model.body.matrixWorld.clone().invert()).toArray(); })()`);
+  const feetRight = async () => {
+    for (let k = 0; k < 5; k += 1) {
+      const point = await threadPoint(k), foot = footWanted(k);
+      const turned = new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * (12 + k) * 5) / 16).applyQuaternion(new T.Quaternion(0, -Math.SQRT1_2, 0, Math.SQRT1_2)).add(new T.Vector3(...foot)).toArray();
+      if (!within(await inRod(k, [0, 0, 0]), foot, 1e-3) || !within(await inRod(k, point), turned, 1e-3)) return false;
+    }
+    return true;
+  };
+  const footMoves = await evaluate(`[0, 1, 2, 3, 4].map((k) => Math.round(${LENS}.arms[0].scene.body.model.footMoved(k) * 1e6) / 1e6)`);
+  check("a run whose mounts are schematic is drawn with the model: each thread's foot stands at the point of the rod's surface nearest its declared mount, 225 nm from it, and the thread is turned by its part's recorded angle about the axis through that foot", same(await drawnWith(), [["rod-bacterium", 0]]) && onPage.drawn === MODEL && onPage.refused.length === 0 && (await feetRight()) && same(footMoves, [225, 225, 225, 225, 225]), JSON.stringify({ drawn: await drawnWith(), refused: onPage.refused, footMoves, foot0: await inRod(0, [0, 0, 0]) }));
+  await caught("a thread's foot, read with the model's move taken away, so that it stands on the schematic mount off the rod", feetRight, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.keptShift = [...model.shift]; model.shift.fill(0); model.moved.fill(0); lens.show(true); })()`, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.shift.set(model.keptShift); model.moved.fill(1); lens.show(true); })()`);
+  await evaluate(`${VIEWER}.select("spatial:rates-1:part-3")`);
+  await atRest();
+  const footPanel = await evaluate(`(() => { const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel"); return { labels: [...panel.querySelectorAll(".item-label")].map((label) => label.textContent), text: panel.textContent }; })()`);
+  // The legend's words on it are in view, not only there: in the note that stays at the legend's foot, whose box
+  // lies in the legend's own with the legend not scrolled; and the model's key above it is read whole here too, where
+  // the legend is at its longest.
+  const mountsSaid = "The run's mounts are schematic: the model puts each such thread's foot on the rod's surface, at the point nearest its mount.";
+  const mountsInView = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), note = legend.querySelector(".legend-note.is-marked"); if (!note) return false; const box = legend.getBoundingClientRect(), at = note.getBoundingClientRect(); return note.textContent.includes(${JSON.stringify(mountsSaid)}) && legend.scrollTop === 0 && at.height > 0 && at.top >= box.top && at.bottom <= box.bottom + 0.5 && at.top >= 0 && at.bottom <= innerHeight; })()`);
+  const schematicInView = async () => (await mountsInView()) && (await keyWhole());
+  check("the legend says that the run's mounts are schematic and where the model put the feet, in view under the model's key with nothing scrolled, and a part's panel says where its own foot stands", (await schematicInView()) && footPanel.labels.includes("Where its foot stands") && footPanel.text.includes("The run declares this part's mount an illustration: it does not record where the part stands on the rod. The model puts its thread's foot at the point of the rod's surface nearest that mount, 225 nm from it."), JSON.stringify({ labels: footPanel.labels, legend: onPage.legend.slice(0, 160) }));
+  await caught("that the legend's words on the schematic mounts are in view, read with the legend scrolled to its other words", schematicInView, `${VIEWER}.shadowRoot.querySelector("cells-legend").scrollTop = 60`, `${VIEWER}.shadowRoot.querySelector("cells-legend").scrollTop = 0`);
+  await evaluate(`(${VIEWER}.select(null), ${LENS}.stage.rig.setView({ distance: 1.5, azimuth: -1.2, polar: 1.25 }), ${LENS}.stage.invalidate())`);
+  await atRest();
+  await picture("spatial-body-schematic");
+  // With a colour chosen the legend keeps to its shortest words, and those on the mounts are among them, still in view.
+  await chooseOn("Colour by", "rod-level");
+  await until(`${LENS}.colourChoice === "rod-level" && !${LENS}.reading`, 20000);
+  await atRest();
+  check("with a colour chosen the legend still says that the run's mounts are schematic, in view under the model's key", await schematicInView(), JSON.stringify({ key: await keyRead(), mounts: await mountsInView() }));
+  await picture("spatial-body-schematic-coloured");
+  await chooseOn("Colour by", "");
+  await atRest();
+  // ---- the path a part has taken (src/lenses/spatial_path.js), on the fixture of the moving rod. What a path must be
+  // is written here by hand from the fixture's own rule: the rod starts at (40,000, -20,000, 5,000) nm and moves 200 nm
+  // a step (150 in the second run) along its own +x for 96 steps, stands and turns a quarter turn over 32 steps, moves
+  // on 64 steps along the world's +y, turns again over 32 steps, and moves on 32 steps along the world's -x. Its
+  // reading, on a slower stream of its own, is n/8 at step n by the track's own rule (a straight line between two
+  // readings eight steps apart), and nothing from step 33 to step 47 (the reading at step 40 is masked).
+  const rodPlace = (n, rate = 1) => {
+    const step = 200 * rate;
+    if (n <= 96) return [40000 + step * n, -20000, 5000];
+    if (n <= 128) return [40000 + step * 96, -20000, 5000];
+    if (n <= 192) return [40000 + step * 96, -20000 + step * (n - 128), 5000];
+    if (n <= 224) return [40000 + step * 96, -20000 + step * 64, 5000];
+    return [40000 + step * 96 - step * (n - 224), -20000 + step * 64, 5000];
+  };
+  const openPath = async (query) => {
+    await open(`${base}?lens=experiments&package=${ROD}${query}`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await until(`!${LENS}.pending`, 30000);
+    await atRest();
+  };
+  /** What each arm draws of its path: how many places, the row it is drawn up to, the rows of the part so far and of the part to come, and whether the part to come is shown. */
+  const pathDrawn = () => evaluate(`${LENS}.arms.map((arm) => { const trail = arm.scene.path; if (!trail) return null; const past = trail.drawn("past"), ahead = trail.drawn("ahead"); return { places: trail.places.n, row: trail.row, past: past.map((rows) => [rows[0], rows.at(-1), rows.length]), ahead: ahead.map((rows) => [rows[0], rows.at(-1), rows.length]), whole: trail.drawnAhead.every((line) => line.visible), faint: trail.drawnAhead[0].material.opacity }; })`);
+  await openPath(`&time=${64 * STEP}&still=1`);
+  const pathOptions = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Path"] option')].map((option) => option.textContent)`);
+  const noPath = await pathDrawn();
+  await chooseOn("Path", "sofar");
+  await until(`${LENS}.paths.mode === "sofar" && !${LENS}.pending`, 20000);
+  await atRest();
+  const pathChosen = async () => { const drawn = await pathDrawn(); return drawn.every((arm) => arm && arm.places === 257 && arm.row === 64 && same(arm.past, [[0, 64, 65]]) && !arm.whole); };
+  onPage = await pictureWords();
+  check("“Path” on the card draws each arm's path so far: the rod's 257 saved places, joined up to the playhead's own; the address carries the choice with the package; and no package opens with one", same(pathOptions, ["None", "So far", "Whole"]) && same(noPath, [null, null]) && (await pathChosen()) && /[?&]path=sofar(&|$)/.test(onPage.address) && /[?&]package=moving-rod(&|$)/.test(onPage.address), JSON.stringify({ pathOptions, noPath, drawn: await pathDrawn(), address: onPage.address }));
+  await caught("that a path is drawn, read with the path taken away", pathChosen, `${LENS}.setPath(null)`, `${LENS}.setPath("sofar")`);
+  await until(`!${LENS}.pending`, 20000);
+  // Its points are the saved places, each where it was saved: every one of both arms' against the fixture's rule, and
+  // the place at the playhead where the rod itself is drawn.
+  const pathPoints = () => evaluate(`${LENS}.arms.map((arm) => { const trail = arm.scene.path, points = trail.past.attributes.position.array; return Array.from({ length: trail.places.n }, (_, row) => [0, 1, 2].map((axis) => points[3 * row + axis] + trail.base[axis])); })`);
+  const pointsRight = async () => { const points = await pathPoints(); return points.every((arm, k) => arm.length === 257 && arm.every((point, n) => within(point, rodPlace(n, RATES[k]), 2e-3))); };
+  const endAtBody = await evaluate(`(() => { const lens = ${LENS}; lens.stage.scene.updateMatrixWorld(true); return lens.arms.map((arm) => { const trail = arm.scene.path, points = trail.past.attributes.position.array, at = new (lens.root.position.constructor)(points[3 * 64], points[3 * 64 + 1], points[3 * 64 + 2]).applyMatrix4(trail.group.matrixWorld), frame = arm.run.frame("rod-frame", lens.timeOf(arm), "at"), origin = lens.originOf(arm, lens.timeOf(arm), "at"); return [at.x - (arm.offset + (frame.position[0] - origin[0]) * lens.scale), at.y - (frame.position[1] - origin[1]) * lens.scale, at.z - (frame.position[2] - origin[2]) * lens.scale]; }); })()`);
+  check("the path's points are the saved places: each of the 257 of each arm where the fixture's rule puts it, and the place at the playhead where the rod itself is drawn", (await pointsRight()) && endAtBody.every((off) => off.every((value) => Math.abs(value) < 1e-6)), JSON.stringify({ endAtBody, sample: (await pathPoints())[1][200] }));
+  await caught("a saved place, read with one point of the line moved half a micrometre", pointsRight, `(() => { const trail = ${LENS}.arms[1].scene.path; trail.past.attributes.position.array[3 * 128] += 500; })()`, `(() => { const trail = ${LENS}.arms[1].scene.path; trail.past.attributes.position.array[3 * 128] -= 500; })()`);
+  // So far ends on the playhead's own saved sample: on both sides of the event at 0.75 s (step 96, where a part
+  // reverses), and on the earlier sample between two.
+  const soFarAt = async (time, side) => {
+    await evaluate(`${LENS}.seek(${time}, ${JSON.stringify(side)})`);
+    await until(`!${LENS}.pending`, 20000);
+    await atRest();
+    return (await pathDrawn()).map((arm) => [arm.row, arm.past.length, arm.past[0]?.[1]]);
+  };
+  const sides = { before: await soFarAt(96 * STEP, "before"), at: await soFarAt(96 * STEP, "at"), between: await soFarAt(96.5 * STEP, "at") };
+  const endsOnSample = async () => same(await soFarAt(96 * STEP, "at"), [[96, 1, 96], [96, 1, 96]]);
+  check("the path so far ends exactly on the playhead's saved sample: just before the event at 0.75 s and at it, and on the earlier sample between two", same(sides.before, [[96, 1, 96], [96, 1, 96]]) && same(sides.at, [[96, 1, 96], [96, 1, 96]]) && same(sides.between, [[96, 1, 96], [96, 1, 96]]), JSON.stringify(sides));
+  const oneLater = await soFarAt(97 * STEP, "at");
+  check("a planted fault is caught: where the path so far ends, read one saved sample later", !same(oneLater, [[96, 1, 96], [96, 1, 96]]) && (await endsOnSample()), JSON.stringify(oneLater));
+  // Whole: every place, the part still to come fainter; and the legend's words, with the path's own key read whole.
+  await chooseOn("Path", "whole");
+  await until(`${LENS}.paths.mode === "whole" && !${LENS}.pending`, 20000);
+  await atRest();
+  const wholeDrawn = await pathDrawn();
+  onPage = await pictureWords();
+  const pathKey = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), item = [...legend.querySelectorAll(".legend-item")].find((found) => found.textContent.includes("The path of Rod")), note = legend.querySelector(".legend-note.is-marked"); if (!item || !note) return { found: false }; const box = legend.getBoundingClientRect(), at = item.getBoundingClientRect(), foot = note.getBoundingClientRect(); return { found: true, text: item.querySelector(".legend-label").textContent, scrolled: legend.scrollTop, inside: at.height > 0 && at.top >= box.top && at.bottom <= box.bottom, above: at.bottom <= foot.top + 0.5, said: note.textContent.includes("The path is the run's saved places of Rod, joined straight from each to the next.") && foot.bottom <= box.bottom + 0.5 }; })()`);
+  const pathKeyWhole = async () => { const key = await pathKey(); return key.found && key.text === "The path of Rod: its saved places, joined" && key.scrolled === 0 && key.inside && key.above && key.said; };
+  check("a whole path draws every saved place, the part still to come fainter; the legend has the path's own key, read whole without scrolling, and says in view that the path is the run's saved places joined", wholeDrawn.every((arm) => arm.whole && arm.faint < 0.5 && same(arm.past, [[0, 96, 97]]) && same(arm.ahead, [[96, 256, 161]])) && (await pathKeyWhole()) && onPage.legend.includes("Nothing is drawn between two saved places but the straight line that joins them") && onPage.legend.includes("All of the path is drawn: the part still to come is fainter.") && /[?&]path=whole(&|$)/.test(onPage.address), JSON.stringify({ wholeDrawn, key: await pathKey() }));
+  await caught("the path's key in the legend, read with the note at the legend's foot made tall enough to cover it", pathKeyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+  await picture("spatial-path-whole");
+  // Colour along the path: by the reading, which is saved at other times than the rod's places. The scale runs from 0
+  // to 32, so the page's ramp of a magnitude has its five stops at steps 0, 64, 128, 192 and 256; three of them are read
+  // here (64, 128, 192: #3987e5, #256abf, #184f95), and the places with no value (33 to 47, while the rod moves) are in
+  // the look of no value (#5f666d). Then the drawn picture itself is read, with the camera brought near the places
+  // about step 40 so that a stretch is some pixels long: every stretch behind the playhead (which stands at step 96)
+  // is drawn at its full strength.
+  await colourBy("rod-reading");
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  const pathColours = () => evaluate(`(() => { const trail = ${LENS}.arms[0].scene.path; return { at: [64, 128, 192].map((row) => trail.colourAt(row)), none: Array.from({ length: 257 }, (_, row) => row).filter((row) => trail.colourAt(row) === "#5f666d"), values: [4, 96, 112, 250].map((row) => trail.valued.values[row]), at48: trail.colourAt(48), at32: trail.colourAt(32) }; })()`);
+  const coloured = await pathColours();
+  onPage = await pictureWords();
+  const keyWithColour = await pathKeyWhole(); // beside a scale, the path's key is still read whole
+  // What the path's colour is stands in the note that stays in the legend's view, not only among the words that scroll.
+  const colourInView = (words) => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), note = legend.querySelector(".legend-note.is-marked"); if (!note) return false; const box = legend.getBoundingClientRect(), at = note.getBoundingClientRect(); return note.textContent.includes(${JSON.stringify(words)}) && legend.scrollTop === 0 && at.top >= box.top && at.bottom <= box.bottom + 0.5 && at.bottom <= innerHeight; })()`);
+  const colourSaid = await colourInView("Its colour is the recorded Reading where the body then was.");
+  await picture("spatial-path-coloured");
+  await evaluate(`(() => { const lens = ${LENS}, trail = lens.arms[0].scene.path, points = trail.past.attributes.position.array; lens.stage.scene.updateMatrixWorld(true); const at = new (lens.root.position.constructor)(points[120], points[121], points[122]).applyMatrix4(trail.group.matrixWorld); lens.stage.rig.setView({ target: at, distance: 1.6, azimuth: 0, polar: 1.12 }); lens.stage.invalidate(); })()`);
+  await atRest();
+  /**
+   * The colours drawn about a point of the first arm's path: `share` of the way from one saved place to the next. A
+   * block of the picture's own pixels, read as the frame is drawn.
+   */
+  const pathPixels = (from, share) => evaluate(`(() => { const v = ${VIEWER}, lens = v.current, trail = lens.arms[0].scene.path, points = trail.past.attributes.position.array, Vector = lens.root.position.constructor; lens.stage.scene.updateMatrixWorld(true); const a = new Vector(points[3 * ${from}], points[3 * ${from} + 1], points[3 * ${from} + 2]), b = new Vector(points[3 * ${from} + 3], points[3 * ${from} + 4], points[3 * ${from} + 5]), at = a.lerp(b, ${share}).applyMatrix4(trail.group.matrixWorld).project(lens.stage.camera); const gl = lens.stage.renderer.getContext(), x = Math.round((at.x + 1) / 2 * gl.drawingBufferWidth), y = Math.round((at.y + 1) / 2 * gl.drawingBufferHeight), size = 3, out = new Uint8Array(size * size * 4); lens.stage.draw(); lens.stage.renderer.setRenderTarget(null); gl.readPixels(x - 1, y - 1, size, size, gl.RGBA, gl.UNSIGNED_BYTE, out); const a2 = new Vector(points[3 * ${from}], points[3 * ${from} + 1], points[3 * ${from} + 2]).applyMatrix4(trail.group.matrixWorld).project(lens.stage.camera), b2 = new Vector(points[3 * ${from} + 3], points[3 * ${from} + 4], points[3 * ${from} + 5]).applyMatrix4(trail.group.matrixWorld).project(lens.stage.camera); return { pixels: Array.from({ length: size * size }, (_, k) => [out[4 * k], out[4 * k + 1], out[4 * k + 2]]), long: Math.hypot((b2.x - a2.x) / 2 * gl.drawingBufferWidth, (b2.y - a2.y) / 2 * gl.drawingBufferHeight) }; })()`);
+  const bytesOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const drawnIn = async (from, share, hex) => (await pathPixels(from, share)).pixels.some((pixel) => pixel.every((value, n) => Math.abs(value - bytesOf(hex)[n]) <= 3));
+  // The stretch from step 39 to step 40 ends where no value stands: grey. The stretch from 47 to 48 ends at a place with
+  // a value, and is in that value's colour from end to end, also right beside the grey place it leaves: no colour is
+  // blended from one place to the next. And the stretch from 32 to 33 is grey right beside the coloured place it leaves.
+  const stretch = await pathPixels(47, 0.5);
+  const drawnRight = async () => (await drawnIn(39, 0.5, "#5f666d")) && (await drawnIn(47, 0.5, coloured.at48)) && (await drawnIn(47, 0.2, coloured.at48)) && !(await drawnIn(47, 0.2, "#5f666d")) && (await drawnIn(32, 0.2, "#5f666d")) && !(await drawnIn(32, 0.2, coloured.at32));
+  check("the path's colour is the recorded value where the body then was: the reading's own at steps 64, 128 and 192 by the track's rule, and no value from step 33 to 47; drawn, each stretch is in the colour of the place it ends at from end to end, with none blended from the place before, and grey where no value stands; the legend says so", same(coloured.at, ["#3987e5", "#256abf", "#184f95"]) && same(coloured.none, Array.from({ length: 15 }, (_, k) => 33 + k)) && within(coloured.values, [0.5, 12, 14, 31.25], 1e-9) && keyWithColour && stretch.long > 6 && (await drawnRight()) && colourSaid && onPage.legend.includes("Each stretch of the path takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there."), JSON.stringify({ coloured: { ...coloured, none: [coloured.none[0], coloured.none.at(-1), coloured.none.length] }, stretch: { long: stretch.long, middle: stretch.pixels[4] } }));
+  await caught("the colours drawn about step 40, read with the place at step 48 painted grey", drawnRight, `(() => { const trail = ${LENS}.arms[0].scene.path, c = trail.colours; trail.keptBytes = [c[144], c[145], c[146]]; c.set([0x5f, 0x66, 0x6d], 144); trail.past.attributes.color.needsUpdate = true; ${LENS}.stage.invalidate(); })()`, `(() => { const trail = ${LENS}.arms[0].scene.path; trail.colours.set(trail.keptBytes, 144); trail.past.attributes.color.needsUpdate = true; ${LENS}.stage.invalidate(); })()`);
+  await picture("spatial-path-coloured-near");
+  await evaluate(`${LENS}.fit()`);
+  await atRest();
+  await colourBy("");
+  // In the dark theme the path wears the theme's light ink, and its key is still read whole.
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await atRest();
+  const darkInk = await evaluate(`${LENS}.arms.map((arm) => arm.scene.path.colourAt(64))`);
+  check("in the dark theme the path wears the theme's light ink, and its key in the legend is read whole", same(darkInk, ["#dfe6ec", "#dfe6ec"]) && (await pathKeyWhole()), JSON.stringify({ darkInk, key: await pathKey() }));
+  await picture("spatial-path-dark");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await atRest();
+  const lightInk = await evaluate(`${LENS}.arms.map((arm) => arm.scene.path.colourAt(64))`);
+  check("a planted fault is caught: the path's ink, read in the light theme where the dark one's was held", !same(lightInk, ["#dfe6ec", "#dfe6ec"]) && same(lightInk, ["#27313b", "#27313b"]), JSON.stringify(lightInk));
+  // By its address: the same picture with no press; and an address that asks for a path the viewer does not draw says so.
+  await openPath(`&path=whole&time=${96 * STEP}&still=1`);
+  const byPathAddress = async () => { const drawn = await pathDrawn(); return drawn.every((arm) => arm && arm.whole && arm.row === 96 && same(arm.past, [[0, 96, 97]])); };
+  const addressed = await byPathAddress();
+  await openPath(`&time=${96 * STEP}&still=1`);
+  const withoutPath = await pathDrawn();
+  await openPath(`&path=backwards&time=${96 * STEP}&still=1`);
+  onPage = await pictureWords();
+  check("a link opens the same path; the same address with its path= taken away draws none (the planted fault); and a path the viewer does not draw is refused on the card in words", addressed && same(withoutPath, [null, null]) && same(await pathDrawn(), [null, null]) && same(onPage.refused, ["No path is drawn: this viewer draws a path “so far” or “whole”, not “backwards”."]), JSON.stringify({ addressed, withoutPath, refused: onPage.refused }));
+  // The card's two presses, with the run playing no more and the picture free to ease (no still): the whole path, and
+  // back to the body. The picture eases from the one to the other, the scale bar follows, and the end is the ordinary state.
+  await open(`${base}?lens=experiments&package=${ROD}&path=whole&time=${64 * STEP}`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await evaluate(`(${LENS}.player.pause(), ${LENS}.seek(${64 * STEP}))`);
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  const viewNow = () => evaluate(`(() => { const lens = ${LENS}, root = ${VIEWER}.shadowRoot; return { view: lens.pathView(), follow: lens.follow, larger: lens.scale / lens.whole, easing: Boolean(lens.ease), zoom: lens.zoomNow(), groups: lens.arms.map((arm) => [arm.scene.group.scale.x, arm.scene.group.position.x - arm.offset]), bar: lens.scaleInfo().micronsPerUnit, pressed: [...root.querySelectorAll(".sp-path-views button")].map((button) => button.getAttribute("aria-pressed")) }; })()`);
+  const atWhole = await viewNow();
+  await press(".sp-path-body");
+  const onTheWay = await evaluate(`new Promise((resolve) => { const lens = ${LENS}, seen = []; const look = () => { seen.push([Boolean(lens.ease), lens.zoomNow(), lens.scaleInfo().micronsPerUnit]); if (lens.ease && seen.length < 400) requestAnimationFrame(look); else resolve(seen); }; look(); })`);
+  await atRest();
+  const atBody = await viewNow();
+  const broughtToBody = async () => { const now = await viewNow(); return now.view === "body" && now.follow === "rod-0" && now.larger > 3 && !now.easing && now.zoom === 1 && now.groups.every(([size, moved]) => size === 1 && moved === 0) && same(now.pressed, ["false", "true"]); };
+  const easeSteps = onTheWay.filter(([easing]) => easing);
+  check("“Back to the body” brings the picture to the rod, kept in the middle at the body's scale, by an ease: the picture is drawn at scales between the two on the way, each larger than the one before, the scale bar gives the scale in effect at each, and at the end nothing of the ease is left", atWhole.view === "whole" && atWhole.follow === null && same(atWhole.pressed, ["true", "false"]) && (await broughtToBody()) && easeSteps.length >= 3 && easeSteps.every(([, zoom], k) => zoom > 0 && zoom <= 1 && (k === 0 || zoom >= easeSteps[k - 1][1])) && easeSteps.every(([, zoom, bar]) => Math.abs(bar * zoom - atBody.bar) < 1e-9 * atBody.bar) && Math.abs(atWhole.bar / atBody.bar - atBody.larger) < 1e-9 * atBody.larger, JSON.stringify({ atWhole, atBody, steps: [easeSteps.length, easeSteps[0], easeSteps.at(-1)] }));
+  await picture("spatial-path-body");
+  await press(".sp-path-whole");
+  await atRest();
+  const backAtWhole = await viewNow();
+  check("“See the whole path” brings the whole path back into the picture, nothing kept in the middle; the reading that the picture stands at the body then fails (the planted fault)", backAtWhole.view === "whole" && backAtWhole.follow === null && backAtWhole.larger === 1 && !backAtWhole.easing && same(backAtWhole.pressed, ["true", "false"]) && !(await broughtToBody()), JSON.stringify(backAtWhole));
+  // With a body model drawn the path is drawn with it: at the body's scale the whole cell on its path, and at the
+  // path's scale the model at its far level.
+  await openPath(`&path=whole&body=${MODEL}&time=${64 * STEP}&still=1`);
+  const modelNear = await evaluate(`({ view: ${LENS}.pathView(), levels: ${LENS}.arms.map((arm) => arm.scene.body.model.levelId), paths: ${LENS}.arms.map((arm) => Boolean(arm.scene.path) && arm.scene.path.row) })`);
+  const bothKeys = (await keyWhole()) && (await pathKeyWhole()); // the model's key and the path's, both read whole in one legend
+  await picture("spatial-path-model");
+  await press(".sp-path-whole");
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  const modelFar = await evaluate(`({ view: ${LENS}.pathView(), follow: ${LENS}.follow, levels: ${LENS}.arms.map((arm) => arm.scene.body.model.levelId), modelled: ${LENS}.arms.map((arm) => arm.scene.body.model.constructor.id), paths: ${LENS}.arms.map((arm) => Boolean(arm.scene.path) && arm.scene.path.row) })`);
+  const farLevel = async () => same(await evaluate(`${LENS}.arms.map((arm) => arm.scene.body.model.levelId)`), ["far", "far"]);
+  check("a path is drawn with a body model too: at the body's scale the whole cell on its path, with the model's key and the path's both read whole in the legend, and at the path's scale the model at its far level", modelNear.view === "body" && same(modelNear.levels, ["whole", "whole"]) && same(modelNear.paths, [64, 64]) && bothKeys && modelFar.view === "whole" && modelFar.follow === null && same(modelFar.levels, ["far", "far"]) && same(modelFar.paths, [64, 64]), JSON.stringify({ modelNear, modelFar }));
+  await picture("spatial-path-model-whole");
+  await caught("the model's far level at the path's scale, read with the picture brought back to the body", farLevel, `${LENS}.seePath("body")`, `${LENS}.seePath("whole")`);
+  // The longest legend there is: a run with schematic mounts, drawn with the model, its path whole and coloured. Both
+  // keys are read whole, and the note that stays says, in view, that the mounts are schematic, that the path is the
+  // saved places joined, and what its colour is.
+  const openLongest = async () => {
+    await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&path=whole&time=${64 * STEP}&still=1`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await until(`!${LENS}.pending`, 30000);
+    await colourBy("rod-reading");
+    await until(`!${LENS}.pending`, 30000);
+    await atRest();
+  };
+  const longest = async () => (await keyWhole()) && (await pathKeyWhole()) && (await mountsInView()) && (await colourInView("Its colour is the recorded Reading where the body then was."));
+  await openLongest();
+  check("the longest legend (schematic mounts, a body model, a path and a colour): the model's key and the path's are read whole, and the note that stays says in view that the mounts are schematic, that the path is the saved places joined, and what its colour is", await longest(), JSON.stringify({ model: await keyRead(), path: await pathKey() }));
+  await caught("the longest legend's keys, read with the note at the legend's foot made tall enough to cover them", longest, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+  await picture("spatial-path-longest-legend");
+  // A run the model does not fit: the body of this fixture is a capsule 16 nm long. The model is listed, not offered, with the reason.
+  await openAt("body-with-part", 0);
+  const unfit = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled, option.title])`);
+  check("a run the model does not fit: it is listed, not offered, and says why in words", unfit.length === 2 && unfit[1][0] === MODEL && unfit[1][1] === "The viewer's model of E. coli, a rod-shaped bacterium with flagella: does not fit this run" && unfit[1][2] === true && unfit[1][3].startsWith("This run cannot be drawn with it: its rod is 16 nm long and 4 nm across, more than 2 times away from the 2.5 µm by 1 µm the file of E. coli draws its cell"), JSON.stringify(unfit));
+  // A package with no body to bind (a shaft on a body that stands still) is offered no model: its card is as it was
+  // before there were any. Asked for by the address all the same, the card says why the run's own shapes are drawn.
+  await openAt("driven-shaft", 1.25);
+  const noControl = await evaluate(`${VIEWER}.shadowRoot.querySelector('select[aria-label="Drawn as"]') === null && ${VIEWER}.shadowRoot.querySelectorAll(".sp-refused").length === 0`);
+  await open(`${base}?lens=experiments&package=driven-shaft&body=${MODEL}&time=1.25&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  onPage = await pictureWords();
+  check("a run with no recorded pose has no body for a model: its card offers none, and an address that asks for one is told why", noControl && onPage.drawn === null && same(onPage.refused, ["This run cannot be drawn with the model of E. coli, a rod-shaped bacterium with flagella: Drag 1 pN nm s/rad: no entity's frame is moved in the world by a recorded pose, so it has no body for a model to be moved by. It is drawn with its own recorded shapes."]) && same(await drawnWith(), [["shapes", 4], ["shapes", 4]]) && !onPage.labels.includes(modelWords), JSON.stringify({ noControl, drawn: onPage.drawn, refused: onPage.refused }));
+
   // ---- marks on a narrow window, a phone's 390 by 844: there the opening view draws the shaft about 2.4 pixels round,
   // and a mark of the picture's 6 would outweigh it. A mark is drawn no wider than the part it marks, nor under 2
   // pixels; the legend says so.
@@ -735,7 +1271,384 @@ try {
   const narrowMeasure = (await inSight(".sp-measured")) && (await measured()).startsWith("34.234 nm between");
   await picture("spatial-measured-narrow-dark");
   check("on a phone's window in the dark theme, the card opens on the traces, the lining up's words and the distance measured", narrowTraces && narrowLineup && narrowMeasure, JSON.stringify({ narrowTraces, narrowLineup, narrowMeasure }));
+  // On the phone's window the legend is folded; opened, the model's key is read whole there too, in the dark theme and in the light one.
+  await open(`${base}?lens=experiments&package=${ROD}&body=${MODEL}&time=${5 * STEP}&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  await press(".legend-toggle");
+  await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await atRest();
+  const keyNarrowDark = await keyWhole(), keyNarrowDarkRead = await keyRead();
+  // And the picture's own words of the model, which are longer than the phone's window is wide, wrap inside it, and none of the page's controls lies over them (a note takes no press, so its box is compared with theirs).
+  const wordsRead = () => evaluate(`(() => { const label = [...${VIEWER}.shadowRoot.querySelectorAll(".label-model")].find((found) => !found.classList.contains("is-off")); if (!label) return null; const box = label.getBoundingClientRect(), over = [...${VIEWER}.shadowRoot.querySelectorAll("button, select, a, input")].filter((control) => { const at = control.getBoundingClientRect(); return at.width > 0 && at.height > 0 && getComputedStyle(control).visibility === "visible" && at.left < box.right && at.right > box.left && at.top < box.bottom && at.bottom > box.top; }).map((control) => control.textContent.trim().slice(0, 30) || control.className); return { text: label.textContent, left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom), window: innerWidth, over, uncovered: over.length === 0 }; })()`);
+  const wordsClear = async () => {
+    const words = await wordsRead();
+    return words?.text === modelWords && words.left >= 0 && words.right <= words.window && words.uncovered;
+  };
+  const wordsNarrow = await wordsRead(), wordsNarrowClear = await wordsClear();
+  await caught("the picture's words of the model on the phone, read with them drawn 40 pixels higher, where the page's controls are", wordsClear, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = "-40px"`, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = ""`);
+  await picture("spatial-body-legend-narrow-dark");
   await page("Emulation.setEmulatedMedia", { features: [] });
+  await atRest();
+  const keyNarrowLight = await keyWhole();
+  check("on a phone's window, with the legend opened, the model's key is read whole without scrolling inside the legend, in the dark theme and in the light one; and the picture's own words of the model lie inside the window, with none of the page's controls over them", keyNarrowDark && keyNarrowLight && wordsNarrowClear, JSON.stringify({ dark: keyNarrowDarkRead, light: await keyRead(), words: wordsNarrow }));
+  // The run with schematic mounts on the phone: its legend is the longest, and the key and the words on the mounts are both in view.
+  await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&time=${5 * STEP}&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  await press(".legend-toggle");
+  await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await atRest();
+  check("on a phone's window the legend of a run with schematic mounts shows the model's key whole and its words on the mounts, with nothing scrolled", await schematicInView(), JSON.stringify({ key: await keyRead(), mounts: await mountsInView() }));
+  await picture("spatial-body-schematic-narrow");
+  // A path on the phone's window: drawn as its address asks, with its key read whole and its words in view in the opened legend.
+  await openPath(`&path=whole&time=${96 * STEP}&still=1`);
+  await press(".legend-toggle");
+  await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await atRest();
+  check("on a phone's window a path is drawn, and in the opened legend its key is read whole with its words in view", (await byPathAddress()) && (await pathKeyWhole()), JSON.stringify({ drawn: await pathDrawn(), key: await pathKey() }));
+  await caught("the path's key on the phone, read with the note at the legend's foot made tall enough to cover it", pathKeyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+  await picture("spatial-path-narrow");
+  // And the longest legend on the phone's window, opened.
+  await openLongest();
+  await press(".legend-toggle");
+  await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await atRest();
+  check("on a phone's window the longest legend, opened, has both keys read whole and its words on the mounts, the path and its colour in view", await longest(), JSON.stringify({ model: await keyRead(), path: await pathKey() }));
+  await picture("spatial-path-longest-legend-narrow");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- the charts' workbench (src/lenses/spatial_workbench.js), on the charts' own package. Each row reads the page
+  // and judges what it read against numbers written here by hand. Then a fault is planted in the page, the same
+  // reading is taken and judged again, and the row must fail: the line that begins "planted" passes where it does.
+  const BENCH = `${LENS}.workbench`;
+  // A planted fault says something only of a row that passed: where the row before it failed, its line fails too.
+  const planted = (name, caught, detail = "") => check(`planted: ${name}`, results.at(-1) === true && caught, results.at(-1) === true ? detail : "the row before it did not pass, so the fault shows nothing");
+  const benchRest = async () => {
+    await until(`${LENS}.built && !${LENS}.waiting && !${BENCH}.busy`, 30000);
+    await settled({ moving: "auto" });
+  };
+  const openBusy = async (query = "") => {
+    await open(`${base}?lens=experiments&package=${BUSY}&still=1${query}`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await benchRest();
+  };
+  const CHARTS = "line(wheel-level);line(wheel-angle~turns);strip(part-state);rows(part-load,gate-state);pair(part-load,wheel-total)";
+  /** The bench as it stands, read in one go: the playhead, the address, the box, and of each chart its head, its plot, its cursor and its lines. */
+  const bench = () =>
+    evaluate(`(() => {
+      const v = ${VIEWER}, lens = v.current, b = lens.workbench, box = b.box, shown = Boolean(box) && !box.hidden && box.getBoundingClientRect().height > 0;
+      const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      const address = new URL(location.href).searchParams;
+      return {
+        shown, open: b.open, time: lens.player.time, side: lens.player.side, playing: lens.player.playing, width: b.width(), window: b.window, address: address.get("charts"), pack: address.get("package"), text: b.address(),
+        said: b.status?.textContent || "", runs: shown ? [...box.querySelectorAll(".sp-bench-run")].map((el) => el.textContent) : [],
+        box: shown ? rect(box) : null, timeline: rect(v.shadowRoot.querySelector("cells-timeline")), bar: rect(v.bar), page: [innerWidth, innerHeight],
+        inside: shown ? [...box.querySelectorAll("button, select, summary")].filter((el) => el.getClientRects().length).every((el) => { const r = el.getBoundingClientRect(), o = box.getBoundingClientRect(); return r.left >= o.left - 0.5 && r.right <= o.right + 0.5; }) : false,
+        charts: shown ? b.drawn.map((d) => ({
+          kind: d.built.kind, title: d.pic.querySelector(".ch-chart-title")?.textContent || "", plot: d.built.plot, from: d.built.from, to: d.built.to, pic: rect(d.pic),
+          // Where the cursor stands as drawn: the middle of its line, from the picture's left edge, in the chart's own pixels.
+          cursor: d.cursor ? (d.cursor.style.display === "none" ? null : (((d.cursor.getBoundingClientRect().left + d.cursor.getBoundingClientRect().right) / 2 - d.pic.getBoundingClientRect().left) * b.env.width) / d.pic.getBoundingClientRect().width) : undefined,
+          lines: [...d.pic.querySelectorAll("path.ch-line, path.ch-dots")].map((p) => [p.getAttribute("class"), p.getAttribute("stroke")]), // its lines, and its dots where samples stand unjoined
+          keys: [...d.pic.querySelectorAll("rect.ch-arm-key")].map((r) => r.getAttribute("fill")),
+          rings: d.markers.map((m) => m.ring.style.display !== "none"),
+          ink: d.pic.querySelector(".ch-chart-title")?.getAttribute("fill") || "",
+          tabbed: d.figure.tabIndex === 0,
+        })) : [],
+      };
+    })()`);
+
+  // ---- a package opened with no chart asked for: the card's one chart, as before, and the door of the workbench
+  await openBusy("&time=1.25");
+  await until(`(${VIEWER}.shadowRoot.querySelector(".sp-controls .sp-chart figcaption")?.textContent || "").includes("·")`, 20000);
+  let b = await bench();
+  const cardChart = await evaluate(`(() => { const root = ${VIEWER}.shadowRoot, chart = root.querySelector(".sp-controls .sp-chart"); return { caption: chart?.querySelector("figcaption")?.textContent || "", lines: chart?.querySelectorAll("path.sp-line").length ?? 0, door: root.querySelector(".sp-bench-open")?.textContent || "" }; })()`);
+  // The card charts the run's first quantity, the level: a wave between -1 and 1 with one sample that leaps to 50.
+  check("a package opened with no chart asked for shows the card's one chart as before, both runs on it, and no workbench", !b.shown && b.address === null && cardChart.caption === "A level · -1 to 50 pN" && cardChart.lines === 2 && cardChart.door === "Open the charts' workbench", JSON.stringify(cardChart));
+  await press(".sp-bench-open");
+  await until(`${BENCH}.open && Boolean(${BENCH}.box) && !${BENCH}.busy && ${BENCH}.drawn.length === 1`, 20000);
+  await benchRest();
+  b = await bench();
+  const benchOpened = (r) => r.shown && r.charts.length === 1 && r.charts[0].kind === "line" && r.charts[0].title === "A level · -1 to 50 pN" && r.address === "line(wheel-level)" && r.pack === BUSY;
+  check("a press on the card's door opens the workbench with the chart the card charts, and the address names it and its package", benchOpened(b), JSON.stringify({ shown: b.shown, address: b.address, pack: b.pack, charts: b.charts.map((c) => c.title) }));
+  await evaluate(`${BENCH}.toggle(false)`);
+  await benchRest();
+  planted("a workbench that was closed again is not read as open", !benchOpened(await bench()));
+
+  // ---- several charts under one cursor, by the address
+  await openBusy(`&time=1.25&charts=${encodeURIComponent(CHARTS)}`);
+  await until(`${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 30000);
+  await benchRest();
+  b = await bench();
+  // By hand: a plot starts 56 pixels in and ends 10 short of the chart's width, and shows 0 s to 4 s; 1.25 s is 5/16 of the way across.
+  const cursorAt = (r, time) => 56 + (time / 4) * (r.width - 66);
+  // The cursor is read where the browser laid it out, which it does to a sixty-fourth of a pixel: a twentieth is allowed.
+  const underOne = (r) => r.charts.length === 5 && r.charts.filter((c) => c.cursor !== undefined).length === 4 && r.charts.every((c) => c.cursor === undefined || (c.cursor !== null && Math.abs(c.cursor - cursorAt(r, r.time)) < 0.05)) && same(r.charts[4].rings, [true, true]);
+  check("five charts stand under one cursor: on each chart with the time axis it is at the playhead's 1.25 s, 5/16 of the way across, and the chart of one quantity against another marks each run's pair", b.time === 1.25 && underOne(b) && same(b.charts.map((c) => c.kind), ["line", "line", "strip", "rows", "pair"]), JSON.stringify({ time: b.time, width: b.width, cursors: b.charts.map((c) => c.cursor), rings: b.charts[4]?.rings }));
+  await evaluate(`${BENCH}.drawn[1].cursor.style.marginLeft = "6.5px"`); // its own margin is -0.5 px: seven pixels to the right
+  planted("a cursor seven pixels off the playhead is caught", !underOne(await bench()));
+  await evaluate(`${BENCH}.drawn[1].cursor.style.marginLeft = ""`);
+  // While the run plays: the cursors are read with the playhead's time in one reading, and judged against that time,
+  // so that the row does not depend on how long a frame takes.
+  await press("cells-timeline .tl-play");
+  const benchPlayed = (await until(`${LENS}.player.playing`, 10000)) && (await until(`${LENS}.player.time > 1.5`, 20000));
+  b = await bench();
+  check("while the run plays, every cursor is where the playhead's time, read with it, puts it", benchPlayed && b.playing && b.time > 1.5 && underOne(b), JSON.stringify({ time: b.time, cursors: b.charts.map((c) => c.cursor) }));
+  await press("cells-timeline .tl-play");
+  await until(`!${LENS}.player.playing`, 10000);
+  await benchRest();
+
+  // ---- both runs in every chart, told apart as the card tells them apart: the page's accent and the card's orange
+  const ARM_TONES = { light: ["#1f6fd0", "#c5771f"], dark: ["#5b9dee", "#c5771f"] };
+  const bothArms = (r, tones) => same(r.runs, ["Three turns a second", "Five turns a second"]) && [0, 1, 3, 4].every((k) => tones.every((tone, arm) => r.charts[k].lines.some(([cls, stroke]) => cls.includes(`ch-arm-${arm}`) && stroke === tone))) && same(r.charts[2].keys, Array.from({ length: 5 }, () => tones).flat());
+  b = await bench();
+  check("both runs are in every chart, each in its own tone; of the five parts' states each run has its own strip, marked in its tone", bothArms(b, ARM_TONES.light), JSON.stringify({ runs: b.runs, lines: b.charts.map((c) => c.lines.length), keys: b.charts[2]?.keys.length }));
+  await evaluate(`${BENCH}.drawn[0].pic.querySelectorAll("path.ch-arm-1").forEach((mark) => mark.remove())`);
+  planted("a chart that lost the second run's line is caught", !bothArms(await bench(), ARM_TONES.light));
+  await evaluate(`(() => { ${BENCH}.laid = null; ${BENCH}.layout(); })()`);
+
+  // ---- a press that seeks, and a drag that shows a stretch of time alone
+  const plotPoint = (index, fraction) => evaluate(`(() => { const d = ${BENCH}.drawn[${index}]; d.figure.scrollIntoView({ block: "nearest" }); const box = d.pic.getBoundingClientRect(), k = box.width / ${BENCH}.env.width; return { x: box.left + (d.built.plot.x + ${fraction} * d.built.plot.w) * k, y: box.top + (d.built.plot.y + d.built.plot.h / 2) * k }; })()`);
+  const mouse = (type, at, extra = {}) => page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  const pressPlot = async (index, fraction) => {
+    const at = await plotPoint(index, fraction);
+    await mouse("mouseMoved", at, { button: "none", buttons: 0 });
+    await mouse("mousePressed", at);
+    await mouse("mouseReleased", at, { buttons: 0 });
+  };
+  await pressPlot(1, 0.75);
+  await until(`!${LENS}.player.playing && ${LENS}.player.time > 2.9`, 10000);
+  await benchRest();
+  b = await bench();
+  // Three quarters of the way across 0 s to 4 s is 3 s. A press is good to half a pixel: 4 s over the plot's width.
+  const sought = (r, time) => Math.abs(r.time - time) <= 2 / (r.width - 66) + 1e-9 && !r.playing && underOne(r);
+  check("a press on a chart goes to its time: three quarters of the way across is 3 s, and every cursor follows", sought(b, 3), JSON.stringify({ time: b.time, width: b.width }));
+  await pressPlot(1, 0.25);
+  await until(`${LENS}.player.time < 1.1`, 10000);
+  await benchRest();
+  planted("a press that went to another time is caught", !sought(await bench(), 3));
+  const from = await plotPoint(0, 0.25), to = await plotPoint(0, 0.75);
+  await mouse("mouseMoved", from, { button: "none", buttons: 0 });
+  await mouse("mousePressed", from);
+  for (const part of [0.25, 0.5, 0.75, 1]) await mouse("mouseMoved", { x: from.x + (to.x - from.x) * part, y: from.y });
+  await mouse("mouseReleased", to, { buttons: 0 });
+  await until(`Boolean(${BENCH}.window)`, 10000);
+  await benchRest();
+  b = await bench();
+  // A quarter to three quarters of the way across is 1 s to 3 s, each end to half a pixel.
+  const stretched = (r, least, most) => Array.isArray(r.window) && Math.abs(r.window[0] - least) <= 2 / (r.width - 66) + 1e-9 && Math.abs(r.window[1] - most) <= 2 / (r.width - 66) + 1e-9 && r.charts.filter((c) => c.cursor !== undefined).every((c) => c.from === r.window[0] && c.to === r.window[1]) && r.said.startsWith(`Showing ${r.window[0].toLocaleString("en-US", { maximumSignificantDigits: 5 })} s to ${r.window[1].toLocaleString("en-US", { maximumSignificantDigits: 5 })} s of 0 s to 4 s.`) && r.address === `${CHARTS};t(${r.window[0]},${r.window[1]})`;
+  check("a drag across a chart shows that stretch of time alone on every chart, 1 s to 3 s; the bench says so and the address carries it", stretched(b, 1, 3), JSON.stringify({ window: b.window, said: b.said.slice(0, 60), address: b.address?.slice(-40) }));
+  await evaluate(`${BENCH}.window = [0, 2]`);
+  planted("a stretch of time the charts were not drawn for is caught", !stretched(await bench(), 0, 2));
+  await evaluate(`${BENCH}.window = ${JSON.stringify(b.window)}`);
+  await press(".sp-bench-whole");
+  await until(`${BENCH}.window === null`, 10000);
+  await benchRest();
+  b = await bench();
+  check("Whole run gives the whole of the runs back, and the address names no stretch of time", b.window === null && b.address === CHARTS && b.charts.every((c) => c.cursor === undefined || (c.from === 0 && c.to === 4)), JSON.stringify({ window: b.window, address: b.address }));
+
+  // ---- the address: what the page wrote opens the same bench again; a chart added, changed and taken away is followed
+  const writtenAddress = await evaluate("location.href"), stood = b.charts.map((c) => [c.kind, c.title]);
+  await open(writtenAddress);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built && ${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 60000);
+  await benchRest();
+  b = await bench();
+  const carried = (r) => r.address === CHARTS && r.text === CHARTS && r.pack === BUSY && same(r.charts.map((c) => [c.kind, c.title]), stood);
+  check("the address carries the charts in its `charts`, with the package they are of, and opens the same workbench again", carried(b) && same(stood.map((item) => item[1]), ["A level · -1 to 50 pN", "Shaft angle: turns a second · 3 to 10 turns/s", "State (5 parts)", "Load of the first part, The gate", "A total (pN nm) against Load of the first part"]), JSON.stringify({ address: b.address, charts: b.charts.map((c) => c.title) }));
+  await evaluate(`history.replaceState(null, "", location.href.replace("wheel-level", "wheel-total"))`);
+  planted("an address that names other charts than the bench shows is caught", !carried(await bench()));
+  await evaluate(`${LENS}.onAddress()`);
+  await evaluate(`(() => { const select = ${BENCH}.box.querySelector(".sp-bench-add"), option = [...select.options].find((item) => item.textContent === "The wheel's mode"); select.value = option.value; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${BENCH}.drawn.length === 6 && !${BENCH}.busy`, 20000);
+  await benchRest();
+  b = await bench();
+  const added = b.address === `${CHARTS};strip(wheel-mode)` && b.charts[5]?.kind === "strip" && b.charts[5].title === "The wheel's mode";
+  // Its scale set by hand through the chart's own control, at the data's range, then the chart taken away again.
+  await evaluate(`(() => { const select = ${BENCH}.drawn[0].figure.querySelector(".sp-bench-scale-kind"); select.value = "set"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`Boolean(${BENCH}.charts[0].scale) && !${BENCH}.busy && ${BENCH}.drawn.length === 6`, 20000);
+  await benchRest();
+  b = await bench();
+  const scaled = b.address === `line(wheel-level)!y(-1,50);${CHARTS.split(";").slice(1).join(";")};strip(wheel-mode)` && b.charts[0].title === "A level · -1 to 50 pN · drawn on a scale set by hand, -1 to 50 pN";
+  await evaluate(`(() => { const select = ${BENCH}.drawn[0].figure.querySelector(".sp-bench-scale-kind"); select.value = ""; select.dispatchEvent(new Event("change")); })()`);
+  await until(`!${BENCH}.charts[0].scale && !${BENCH}.busy`, 20000);
+  await benchRest();
+  await press('.sp-bench-chart[data-chart="5"] .sp-bench-remove');
+  await until(`${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 20000);
+  await benchRest();
+  b = await bench();
+  check("a chart added on the bench stands last, a scale set by hand is said at the chart's head, a chart taken away is gone: the address follows each", added && scaled && b.address === CHARTS && b.charts.length === 5, JSON.stringify({ added, scaled, address: b.address }));
+
+  // ---- a step to a change of state. The gate opens at 1.5 s in the first run and at 2 s in the second: the steps stop
+  // just before each and at it, and the card's values are the gate's own words on each side.
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="The steps stop at"]'); select.value = "gate-state@body-0"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${BENCH}.steps.choice === "gate-state@body-0"`, 10000);
+  await evaluate(`${LENS}.seek(0)`);
+  await benchRest();
+  const stepWords = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-stepping .sp-steps button")].map((button) => button.textContent)`);
+  const stepAfter = () => evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-stepping .sp-steps button")][1].click()`);
+  const key = async (name, code, number) => {
+    await page("Input.dispatchKeyEvent", { type: "keyDown", key: name, code, windowsVirtualKeyCode: number });
+    await page("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: number });
+  };
+  const rested = async (time, side) => {
+    const there = await until(`${LENS}.player.time === ${time} && ${LENS}.player.side === ${JSON.stringify(side)}`, 10000);
+    await atRest();
+    return there ? { ...(await playhead()), gate: (await values())["The gate"] } : { ...(await playhead()), gate: null };
+  };
+  const stops = [];
+  await stepAfter();
+  stops.push(await rested(1.5, "before"));
+  await stepAfter();
+  stops.push(await rested(1.5, "at"));
+  // And by the timeline's own key, with its slider in focus.
+  await evaluate(`${VIEWER}.shadowRoot.querySelector("cells-timeline .tl-range").focus()`);
+  await key("ArrowRight", "ArrowRight", 39);
+  stops.push(await rested(2, "before"));
+  await key("ArrowRight", "ArrowRight", 39);
+  stops.push(await rested(2, "at"));
+  const stepped = (found) => same(found.map((stop) => [stop.time, stop.side, stop.gate]), [[1.5, "before", ["shut", "shut"]], [1.5, "at", ["open", "shut"]], [2, "before", ["open", "shut"]], [2, "at", ["open", "open"]]]);
+  const stepSaid = await evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-steps-said")?.textContent || ""`);
+  check("the steps stop exactly at each change of the gate, just before it and at it: 1.5 s in the first run, 2 s in the second, by the card's control and by the timeline's own key", stepped(stops) && same(stepWords, ["Change before", "Change after"]) && stepSaid === "2 changes are saved. A step rests just before a change, then at it.", JSON.stringify({ stops, stepWords, stepSaid }));
+  // Planted: the steps set back to saved samples. From 0 s a step is then the next saved sample, 1/512 s on, and no change.
+  await evaluate(`(() => { ${BENCH}.steps.set(null); ${LENS}.seek(0); })()`);
+  await benchRest();
+  await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-steps button")].at(-1).click()`);
+  await until(`${LENS}.player.time > 0`, 10000);
+  await atRest();
+  planted("a step along saved samples is not read as a step to a change", !stepped([{ ...(await playhead()), gate: (await values())["The gate"] }, ...stops.slice(1)]), JSON.stringify(await playhead()));
+
+  // ---- saving. A chart saved is the file the command line writes for the same request (tools/chart_replay.mjs), at the
+  // width the bench shows it; the browser is told to keep downloads in a folder of this check's own.
+  const downloads = path.join(scratch, "downloads");
+  mkdirSync(downloads, { recursive: true });
+  await browser.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads, eventsEnabled: true });
+  const savedFile = async (name) => {
+    const file = path.join(downloads, name);
+    for (let k = 0; k < 150; k += 1) {
+      if (existsSync(file) && statSync(file).size > 0 && !existsSync(`${file}.crdownload`)) return (await sleep(150), readFileSync(file));
+      await sleep(100);
+    }
+    return null;
+  };
+  const { pkg: busyPackage, runs: busyRuns } = await openRuns(path.join(packages, BUSY));
+  await evaluate(`${LENS}.seek(1.25)`);
+  await benchRest();
+  b = await bench();
+  const fromTool = (charts, theme = "light") => chartSheet({ pkg: busyPackage, runs: busyRuns, charts, size: { width: b.width, plotHeight: 120 }, theme });
+  const oneChart = await fromTool("line(wheel-angle~turns)");
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-svg');
+  const svgFile = await savedFile("busy-parts-chart-2.svg");
+  const sameBytes = (bytes, text) => bytes !== null && bytes.toString("utf8") === text;
+  const saidSaved = (await bench()).said;
+  check("a chart saved as SVG is, byte for byte, the file the command line writes for the same request, and the bench says what it saved", sameBytes(svgFile, oneChart.svg) && saidSaved.includes(`Saved busy-parts-chart-2.svg (${svgFile?.length.toLocaleString("en-US")} bytes).`), `${svgFile?.length} bytes for ${Buffer.byteLength(oneChart.svg)}; ${saidSaved.slice(-80)}`);
+  planted("a file drawn in the other theme is not read as the same file", !sameBytes(svgFile, (await fromTool("line(wheel-angle~turns)", "dark")).svg));
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-csv');
+  const csvFile = await savedFile("busy-parts-chart-2.csv");
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-png');
+  const pngFile = await savedFile("busy-parts-chart-2.png");
+  await press(".sp-bench-bar .sp-bench-save-svg");
+  const allFile = await savedFile("busy-parts-charts.svg");
+  // A PNG begins with its eight bytes, and gives its width at byte 16: two pixels for each of the sheet's.
+  const png = pngFile !== null && pngFile.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) && pngFile.readUInt32BE(16) === 2 * b.width;
+  check("saved as CSV it is the command line's file too; as PNG a picture two pixels wide for each of the sheet's; and Save all is the whole sheet the command line writes", sameBytes(csvFile, oneChart.csv().join("")) && png && sameBytes(allFile, (await fromTool(CHARTS)).svg), JSON.stringify({ csv: csvFile?.length, png: pngFile?.length, width: pngFile?.readUInt32BE(16), all: allFile?.length }));
+  // Shown inside another page, a frame may refuse a download in silence. The page cannot read its frame's rules, so it
+  // says so and puts the file's text beside the words. The check sets the page's one predicate for it by hand.
+  await evaluate(`${BENCH}.saver.inFrame = true`);
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-svg');
+  await until(`${BENCH}.status.textContent.includes("shown inside another page")`, 10000);
+  const benchTold = () => evaluate(`({ said: ${BENCH}.status.textContent, copy: ${BENCH}.box.querySelector(".sp-bench-copy-text")?.value ?? null })`);
+  const framedSays = (r) => r.said.includes("this page is shown inside another page, whose frame may refuse a download without saying so. If no file came, its text is below to copy.") && r.copy === oneChart.svg;
+  let frame = await benchTold();
+  check("shown inside another page, the bench says that a download may be refused there, and puts the file's own text beside the words", framedSays(frame), JSON.stringify({ said: frame.said.slice(-150), copy: frame.copy?.length }));
+  await evaluate(`${BENCH}.saver.inFrame = false`);
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-svg');
+  await until(`!${BENCH}.status.textContent.includes("shown inside another page")`, 10000);
+  frame = await benchTold();
+  planted("a page that is its own window says no such thing, and the row reads the words and not the press", !framedSays(frame), frame.said.slice(-80));
+
+  // ---- both themes: a chart's colours are written into it, so it is drawn again in the theme's own inks
+  const inTheme = (r, ink, tones, ground) => r.charts.length === 5 && r.charts.every((c) => c.ink === ink && contrast(c.ink, ground) >= 7) && bothArms(r, tones);
+  const groundOf = () => evaluate(`getComputedStyle(${BENCH}.box).backgroundColor`);
+  b = await bench();
+  const light = inTheme(b, "#12283a", ARM_TONES.light, await groundOf());
+  await picture("spatial-bench");
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await until(`${BENCH}.drawn[0]?.pic.querySelector(".ch-chart-title")?.getAttribute("fill") === "#e6edf3"`, 10000);
+  await benchRest();
+  b = await bench();
+  const darkGround = await groundOf();
+  check("in both themes the charts are drawn in the theme's own inks and the runs' own tones, each head well clear of the card it stands on", light && inTheme(b, "#e6edf3", ARM_TONES.dark, darkGround), JSON.stringify({ light, ground: darkGround, inks: b.charts.map((c) => c.ink) }));
+  await picture("spatial-bench-dark");
+  await evaluate(`${BENCH}.drawn[0].pic.querySelector(".ch-chart-title").setAttribute("fill", "#12283a")`);
+  planted("a head left in the light theme's ink on the dark card is caught", !inTheme(await bench(), "#e6edf3", ARM_TONES.dark, darkGround));
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await until(`${BENCH}.drawn[0]?.pic.querySelector(".ch-chart-title")?.getAttribute("fill") === "#12283a"`, 10000);
+  await benchRest();
+
+  // ---- where it stands: beside the picture on a wide window, over it on a phone, and never on the timeline
+  const clear = (r) => r.shown && r.box.bottom <= r.timeline.top && r.box.top >= r.bar.bottom && r.box.left >= 0 && r.box.right <= r.page[0] && r.inside && r.charts.every((c) => c.pic.width <= r.box.width && c.tabbed);
+  b = await bench();
+  const fitted = await evaluate(`({ right: ${VIEWER}.stage.insets.right || 0, box: ${VIEWER}.getBoundingClientRect().right - ${BENCH}.box.getBoundingClientRect().left })`);
+  check("on a wide window the workbench stands at the picture's right and ends above the timeline, and the picture is fitted to the room it leaves", clear(b) && b.box.left > b.page[0] / 2 && fitted.right >= fitted.box, JSON.stringify({ box: b.box, timeline: b.timeline.top, fitted }));
+  await evaluate(`${BENCH}.box.style.bottom = "0px"`);
+  planted("a workbench that reaches down over the timeline is caught", !clear(await bench()));
+  await evaluate(`${BENCH}.place()`);
+  // With a part's panel open the page moves the timeline aside for the panel, and the bench stands beside the panel.
+  const panelBox = () => evaluate(`(() => { const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel"); if (panel.hidden) return null; const r = panel.getBoundingClientRect(); return { left: r.left, top: r.top }; })()`);
+  await evaluate(`${VIEWER}.select("spatial:slow-wheel:shaft-0")`);
+  await until(`!${VIEWER}.shadowRoot.querySelector("cells-panel").hidden`, 10000);
+  await benchRest();
+  await settled({ moving: "auto" });
+  b = await bench();
+  let panelAt = await panelBox();
+  check("with a part's panel open on a wide window the workbench stands beside the panel, and still ends above the timeline", panelAt !== null && clear(b) && b.box.right <= panelAt.left, JSON.stringify({ box: b.box, timeline: b.timeline, panel: panelAt }));
+  await evaluate(`${VIEWER}.select(null)`);
+  await benchRest();
+  // The keyboard: a chart in focus steps the playhead with the arrows as the timeline's slider does, shows half as
+  // long a stretch with +, and the whole again with Escape. From 1.25 s the next saved sample of the level is 1/512 s on.
+  await evaluate(`${BENCH}.drawn[0].figure.focus()`);
+  await key("ArrowRight", "ArrowRight", 39);
+  const keyed = (await until(`${LENS}.player.time === 1.25 + 1 / 512`, 10000)) && (await evaluate(`${VIEWER}.shadowRoot.activeElement === ${BENCH}.drawn[0].figure`));
+  await key("+", "Equal", 187);
+  const narrowed = await until(`Boolean(${BENCH}.window) && ${BENCH}.window[1] - ${BENCH}.window[0] === 2`, 10000);
+  await key("Escape", "Escape", 27);
+  const widened = await until(`${BENCH}.window === null`, 10000);
+  await benchRest();
+  check("the keyboard reaches the workbench: a chart in focus steps the playhead with the arrows, shows half the stretch of time with + and the whole with Escape", keyed && narrowed && widened, JSON.stringify({ keyed, narrowed, widened, ...(await playhead()) }));
+  await evaluate(`${VIEWER}.shadowRoot.activeElement?.blur?.()`);
+  const heldAt = (await playhead()).time;
+  await key("ArrowRight", "ArrowRight", 39);
+  await sleep(400); // the window in which a step would come
+  planted("with no chart in focus the arrow steps nothing, so the row reads the chart's own keys", (await playhead()).time === heldAt, JSON.stringify(await playhead()));
+  // A phone's window, 390 by 844, in the dark theme and in the light.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await openBusy(`&time=1.25&charts=${encodeURIComponent(CHARTS)}`);
+  await until(`${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 30000);
+  await benchRest();
+  b = await bench();
+  await picture("spatial-bench-narrow-dark");
+  const narrowBench = clear(b) && b.page[0] === 390 && underOne(b) && inTheme(b, "#e6edf3", ARM_TONES.dark, await groundOf());
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await until(`${BENCH}.drawn[0]?.pic.querySelector(".ch-chart-title")?.getAttribute("fill") === "#12283a"`, 10000);
+  await benchRest();
+  await picture("spatial-bench-narrow");
+  check("on a phone's window the workbench lies between the bar and the timeline with every control inside it, in both themes, under the one cursor", narrowBench && clear(await bench()), JSON.stringify({ box: b.box, timeline: b.timeline.top, bar: b.bar.bottom, inside: b.inside, width: b.width }));
+  await evaluate(`${BENCH}.box.style.bottom = "0px"`);
+  planted("on a phone's window a workbench that reaches down over the timeline is caught", !clear(await bench()));
+  await evaluate(`${BENCH}.place()`);
+  // With a part's panel open on a phone the panel is a sheet along the bottom, and the timeline stands above it: the
+  // bench's foot follows the timeline up, once the sheet has settled at its height.
+  await evaluate(`${VIEWER}.select("spatial:slow-wheel:shaft-0")`);
+  await until(`!${VIEWER}.shadowRoot.querySelector("cells-panel").hidden`, 10000);
+  await benchRest();
+  await settled({ moving: "auto" });
+  b = await stable(`(() => { const box = ${BENCH}.box.getBoundingClientRect(), line = ${VIEWER}.shadowRoot.querySelector("cells-timeline").getBoundingClientRect(); return [Math.round(box.bottom), Math.round(line.top)]; })()`).then(() => bench());
+  panelAt = await panelBox();
+  check("with a part's panel open on a phone's window the timeline stands above the panel's sheet, and the workbench still ends above the timeline", panelAt !== null && clear(b) && b.timeline.bottom <= panelAt.top + 1 && b.box.bottom <= b.timeline.top, JSON.stringify({ box: b.box, timeline: b.timeline, panel: panelAt }));
+  await evaluate(`${VIEWER}.select(null)`);
+  await benchRest();
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));

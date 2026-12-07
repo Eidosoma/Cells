@@ -54,7 +54,9 @@ every record, base64 arrays) and `tools/adapt_run.py` (one adapter for each expe
 - Rule 13: a machine's motion is illustration from papers until Cells models the machine; then its run's numbers
   replace the papers'. A recorded phase is such a run.
 - A lens's code names no species and no model (`tests/species_levels.test.mjs`). The v2 view is generic by this
-  rule as well as by the specification's.
+  rule as well as by the specification's. Since decision 15 (7 December 2026) the view may draw a run's body with a
+  body model, at its user's choice (section 9). The rule's first half still holds there: a model is a kind of body,
+  and the code of the view and of the library names no species.
 
 ## 2. The reader
 
@@ -141,6 +143,11 @@ plain shapes only, is open:
 | --- | --- | --- |
 | **Plain shapes in release 1; the drawn machine as an optional representation after it** (recommended) | Nothing is drawn that the run does not state. The machine's dimensions come from papers and structures, and a package would have to say that they match its model | The first replay looks plainer than the Cell view's motor |
 | The drawn machine in release 1 | The better picture at once | A capability for viewer assets, and its rule for when a shape matches a run, must be agreed first |
+
+7 December 2026: decision 15 settles the rule the second row waited for. A model of the viewer's may be drawn for an
+entity of a run at the user's choice, as an illustration, and a package names its own at the contract's next
+revision (`BODY_MODELS.md`). The first model is a whole cell (section 9). The motor at a thread's foot is not drawn
+yet; section 9 says what it needs.
 
 ## 4. The packager
 
@@ -355,6 +362,59 @@ same in both.
 - **The first picture still takes 25 to 28 s in software on one core,** and about 14 s on four processors.
 - **A real device without a graphics card,** a phone or a laptop, has not been measured.
 
+### 7 December 2026: with a body model drawn (section 9), on a busy machine
+
+With the same tool, which can now measure a fixture with a body model drawn
+(`--fixture moving-rod [--runs 1] --body rod-bacterium.ecoli [--finest]`; the fixture and two of its tracks had
+other names when these were taken, and it has since gained a fourth quantity of the rod on a stream of its own,
+section 10; what was measured had the same numbers). Six runs in one session, one after
+another, each on the graphics card (an L4 through Vulkan; the wrapper's log says so for each), in a window of
+1440 by 900 with one browser on one core, with the samples of 3 December.
+
+**These numbers are not held against the budgets.** Other work kept the machine busy throughout: a load average
+of 38 to 47 over 32 processors. The committed rotor, measured first, took 2.62 s to its first picture and 32.6 ms
+between frames, against 1.36 s and 16.7 ms on a quiet machine. What can be read is each column beside the others
+of the same session. The comparison with the budgets waits for a quiet machine.
+
+| | The committed rotor, two arms | The fixture, its own shapes, two runs | One model | Two models | One model, held at its finest level | Two, held at their finest |
+| --- | --- | --- | --- | --- | --- | --- |
+| First picture, from the navigation's start: median (least to most) | 2.62 s (2.51 to 3.37) | 3.38 s (3.26 to 5.55) | 3.15 s (2.57 to 4.65) | 3.38 s (3.35 to 4.20) | 3.03 s (2.97 to 5.15) | 3.14 s (2.95 to 4.45) |
+| From the page holding the view to that picture, median | 0.65 s | 0.88 s | 0.76 s | 0.92 s | 0.75 s | 0.82 s |
+| What a model shows in the first picture | | | the silhouette | the silhouette, twice | the silhouette | the silhouette, twice |
+| The first frame with the whole cell, from the navigation's start: median (least to most) | | | 4.01 s (3.30 to 5.62) | 4.77 s (4.49 to 5.53) | 3.99 s (3.85 to 6.28) | 4.42 s (4.13 to 5.86) |
+| A seek that needs no fetch: its state placed, median | 2.4 ms | 12.0 ms | 7.7 ms | 12.5 ms | 8.2 ms | 14.2 ms |
+| The same seek, to the end of the frame that draws it: median (95 in 100 under) | 31 ms (41 ms) | 41 ms (74 ms) | 41 ms (69 ms) | 45 ms (65 ms) | 44 ms (91 ms) | 54 ms (98 ms) |
+| Between frames while playing: median (95 in 100 under) | 32.6 ms (49.7 ms) | 58.7 ms (94.9 ms) | 43.8 ms (63.5 ms) | 60.0 ms (96.7 ms) | 50.3 ms (76.5 ms) | 61.7 ms (93.9 ms) |
+| The page's own work in a frame, and its draw alone, median | 9.4 ms and 2.9 ms | 22.0 ms and 6.6 ms | 16.6 ms and 5.7 ms | 30.7 ms and 8.3 ms | 18.3 ms and 5.9 ms | 28.1 ms and 8.0 ms |
+| Steps of the look given up by the end of the plays | none | 3 | 3 | 3 | 3 | 3 |
+| Drawn in a frame, at rest | | | 33 calls, 1.17 million triangles | 63 calls, 2.35 million | 33 calls, 1.18 million | 63 calls, 2.36 million |
+| More of the page's heap after 200 seeks | 0.78 MB | 0.77 MB | 0.80 MB | 0.77 MB | 0.75 MB | 0.67 MB |
+| Geometries and textures held, the same after every round of seeks | 7 and 9 | 11 and 9 | 23 and 9 | 45 and 9 | 28 and 9 | 55 and 9 |
+
+Every play reached its run's end (5 of 5 in each column), and no column had a script error.
+
+What the numbers say, and what they do not:
+
+- **A model does not hold the first picture back.** From the page holding the view to its first picture took
+  0.76 s with one model and 0.92 s with two, beside 0.88 s for the fixture's own shapes. A level of detail is
+  built after the frame that first wants it (section 9), so the first picture shows the silhouette. The whole cell
+  stands 0.9 s later with one model and 1.4 s later with two. Built in the first frame, as it was earlier the same
+  day on the same busy machine, the view's first picture took 1.54 s with one model and 2.00 s with two.
+- **Between frames, a model is within what the load does to the fixture's own shapes:** 60.0 ms with two models
+  beside 58.7 ms with two runs' shapes. One model, in one arm, has no column to stand beside.
+- **The page's own work in a frame is larger with two models** (30.7 ms beside 22.0 ms). Section 9 gives what
+  placing a model costs without a browser (about 0.3 ms a frame for a body with 96 turning parts); the rest was
+  not taken apart here, and under this load it cannot be.
+- **The look gave up steps in every play of the fixture,** with a model and without, so the frames between were
+  drawn without contact shade, and at the end of the plays at its third step. The rotor's plays kept the rich
+  look this time; in the earlier session of the same day they did not.
+- **Nothing but the heap grew over the seeks,** and the heap by what it grows without a model.
+- **A picture with one whole cell is 1.17 million triangles,** about 870,000 of them the cell's 6,800 ribosomes,
+  each drawn as its two measured subunits. That is drawn on a graphics card, as decision 15 assumes; nothing was
+  measured in software.
+- **Held at its finest level in the opening view, a model costs about what it does at the level that view
+  shows:** the threads as tubes add 5,520 triangles a model.
+
 ## 7. What was chosen
 
 The owner left these four choices to the visualizer lane on 30 November 2026 (`DECISIONS.md`, decision 7). The lane
@@ -365,4 +425,605 @@ took the recommendation above for each. Any of them can be changed before the co
    folder has not. For a visitor it is the same place.
 2. **How two arms are drawn:** side by side in one picture.
 3. **The motor in release 1:** plain shapes. The drawn machine comes after it, as an optional representation.
+   (Decision 15 of 7 December 2026 makes a body model that optional representation: section 9.)
 4. **The packager's language:** Python, standard library only.
+
+## 8. The charts
+
+Built on 7 December 2026, after the owner asked for charts on demand: any recorded quantities of a package, several
+at once, charted when asked, in the viewer and outside it. Section 3's "The chart" was the plan before any of it;
+this section says what stands. It changes nothing in the contract: a chart reads what revision 1.6 already holds.
+
+### One core, two callers
+
+| Part | Where | What it is |
+| --- | --- | --- |
+| A series | `src/spatial/series.js` | One entity of one track of one run read whole into arrays of 64-bit numbers, through the reader's own store and rules, and the kernels a chart draws with |
+| A scene | `src/charts/scene.js` | Plain marks in pixels, with three ways out: a tree of SVG elements, the text of an SVG file, a canvas |
+| The kinds | `src/charts/kinds.js` | One parent class and a table of four kinds |
+| What is asked for | `src/charts/request.js` | The one form for a chart asked for, and its spelling in an address |
+| The sheet | `src/charts/sheet.js` | From charts asked for and runs opened to charts drawn under one time axis, and their samples as CSV |
+| The workbench | `src/lenses/spatial_workbench.js` | The page's own: its box, its controls, the cursor, the address |
+| The command line | `tools/chart_replay.mjs` | The same sheet written to a file, with no browser |
+
+The core has no page under it. It measures no text, since Node has none to measure with: a width is estimated from
+the number of characters, on the wide side. Its colours are written into each chart, in the page's two themes, so
+that a file needs no stylesheet. The page builds its charts from the same marks, and what it saves is the text the
+command line writes for the same request: a test holds the two equal byte for byte, and the browser check holds a
+file the page saved equal to the command line's.
+
+### The kinds
+
+| Kind | What it draws | It refuses |
+| --- | --- | --- |
+| `line` | Numbers over time on one axis. A held value as steps, any other as its saved samples joined. Several quantities of one unit share the axis: told apart by tone in one run, by dash in two, where tone is the run's | A category; quantities of different units; more than five on one axis in one run, or three in two |
+| `strip` | A category over time: a strip of its states, each in a tone with the package's own word for it. Several are strips one above another | A number |
+| `rows` | Several quantities as rows under one another, each on its own scale: a number as a small line, a category as a strip | Nothing |
+| `pair` | One quantity against another: the first across, the second up, at the times both were saved | Fewer or more than two; a category |
+
+- **A scale** is the range of the saved samples of everything on the axis, over the whole of the runs shown, or two
+  numbers the visitor sets. The chart's head gives the range, and says where the scale was set by hand.
+- **Two quantities share an axis only where their units are one.** Of different units they stand in charts of their
+  own under the one time axis, or as rows. A chart never has two scales.
+- **A chart with no kind,** or with a word the table does not have, is drawn as the default for what it charts: a
+  strip for categories, a line for numbers that can share an axis, rows otherwise. The chart says which word it did
+  not know.
+- **Nothing is drawn across a gap.** A missing sample and a boundary between two segments break a line. A held value
+  holds up to the next sample of its segment, also where that sample is missing, and no further. A sample with a
+  gap on both its sides is a dot.
+- **What cannot be drawn is said where the chart would stand,** never an empty box: a track no run shown has, a run
+  that did not save it, a reading the reader refused.
+
+### Where samples outnumber the pixels
+
+A series of any length is charted. The card's chart refused more than 200,000 samples; that limit is gone.
+
+Where the saved samples in the stretch of time shown are more than the plot's pixel columns, each column draws one
+upright line from the least to the greatest saved value in it, entered at its first value and left at its last. So
+no extreme is lost: a spike of one sample among two million is drawn at its own height. The chart says that it did
+this, under itself, with how many samples went into how many columns.
+
+A strip does the same for states. A stretch narrower than a column is a tick in its column, in its own tone where it
+is the only short one there. A column that holds several states is drawn grey, and the chart says how many such
+columns there are, since no one state is the column's.
+
+One quantity against another has no columns of time. Up to four pairs a pixel of width, consecutive pairs are joined
+where the two samples follow one another in both series; past that, every pixel that holds a pair is marked once,
+nothing is joined, and the chart says so.
+
+### What the viewer works out
+
+Two things are offered, of two kinds of track, and each is a difference between saved samples and nothing more:
+
+- **A rate of change** (`~rate`), of a cumulative quantity and of an unwrapped angle: between two saved samples that
+  follow one another, the later value less the earlier, over the time between them.
+- **Turns a second** (`~turns`), of an unwrapped angle: the same, over 2π.
+
+Each is held from the earlier sample to the later, with no value where either sample is missing or a boundary lies
+between them. Nothing is smoothed. The chart's head names it ("Shaft angle: turns a second"), a note under the chart
+says "worked out by the viewer from saved samples" and how, and the CSV marks its lines `rate` or `turns`.
+
+### Two runs
+
+Both runs shown are in every chart, in the two tones the card gives them. Each is drawn at its own time. Where the
+runs are lined up at an event (section 13.3 of the specification), the second run's samples are moved onto the first
+run's clock by the fixed offset, the sheet says so in the card's own words, and the time axis is named "the
+playhead's, the runs lined up". A run that did not save a quantity is named under the chart.
+
+### One form for what is charted, and its spelling
+
+A chart asked for is one object, whoever asks: the page's address, the command line, the workbench's own state, or a
+package that would say which charts to show first (`PRESENTATION.md`, a proposal, whose names these are).
+
+```json
+{"chart_id": "speed-and-setting", "label": "Speed, and the setting that drives it", "kind": "line",
+ "series": [{"track_id": "speed"}, {"track_id": "setting", "entity_id": "part"}], "scale": [0, 64]}
+```
+
+| Field | What it means |
+| --- | --- |
+| `chart_id` | An id, once among the charts. Without one, `chart-` and the chart's place, from one |
+| `label` | A heading for the chart, optional. Never a quantity's name: each series keeps its track's own, under it |
+| `kind` | A word of the table of kinds, optional |
+| `series` | What is charted together, in order. Each names a `track_id`; an `entity_id` for one entity of a track of several (without it, every entity); a `member_id` for one member of a quantity with members; and `worked`, `rate` or `turns` |
+| `scale` | The visitor's scale, `[least, greatest]`, optional |
+
+`PRESENTATION.md` has the first four fields and the first three of a series. `worked` and `scale` are this
+section's, and so are the order of a pair's two series and the stretch of time below: they are put to that
+proposal in the builder's report, not written into it. This reader reads no quantity with members yet, so a
+`member_id` is read, carried and answered with a sentence.
+
+The address spells the same charts in its parameter `charts`:
+
+```
+charts  = part *( ";" part )
+part    = chart / window
+chart   = [ kind ] "(" series *( "," series ) ")" *( "!" option )
+series  = track [ "@" entity ] [ "/" member ] [ "~" worked ]
+worked  = "rate" / "turns"
+option  = "id(" id ")" / "label(" words ")" / "y(" number "," number ")"
+window  = "t(" number "," number ")"
+```
+
+```
+?lens=experiments&package=driven-shaft&charts=line(shaft-speed);line(shaft-work,shaft-heat)!y(0,12288);(shaft-phase~turns)!id(turns);t(0.5,2.5)
+```
+
+- **Its own marks are eight:** `;` `(` `)` `,` `@` `/` `~` `!`. None is a mark an id holds (`.` `_` `-`), nor the
+  colon, which `POPULATIONS.md` proposes for a member of a population (`<domain>:<number>`, an entity's id here),
+  nor one of the address's own (`?` `&` `=` `#` `+` `%`).
+- **`t(from,to)`** is the stretch of time shown on every chart, on the playhead's clock, in seconds. It is the
+  address's, not a chart's.
+- **A label's words** are written with every character but letters, digits, `.` `_` `-` as `%` and its code.
+- **A number** is written as JavaScript writes a 64-bit number, so it reads back as the same number.
+- **What cannot be read is left out and said,** in words, on the bench or by the command; the rest is read.
+- **Which runs are shown is not part of it.** They are the page's own choice, and the command line's `--runs`.
+- **A package opened from a folder has no address,** so no link can carry its charts, and the bench says so.
+
+### The workbench on the page
+
+- **It opens from the card** ("Open the charts' workbench"), with the chart the card charts, or by an address that
+  has `charts`. A package opened with neither shows the card's one chart as before.
+- **Where it stands.** On a wide window, at the picture's right, and the picture is fitted to the room it leaves;
+  "Wide" lays it over the picture. On a phone it lies over the picture. It sets its own foot above the timeline's
+  head, wherever the page has put the timeline, so it never covers it.
+- **One cursor, the playhead,** on every chart with the time axis: one line moved at each move of the playhead, and
+  nothing drawn again for it. On a chart of one quantity against another a ring marks, for each run, the pair saved
+  last at or before the playhead.
+- **A press goes to that time.** A drag across a chart shows that stretch of time alone on every chart; "Zoom in",
+  "Zoom out" and "Whole run" do the same by a control. While the run plays past the stretch shown, the stretch
+  follows it, a whole stretch at a time.
+- **The run's events** are a line through every chart, numbered over the axis and named under it. An event known
+  only within an interval is drawn as the stretch it lies in.
+- **Each chart** can be drawn as another kind, given another quantity or lose one, given a scale by hand, saved, and
+  taken away. "Add a chart" offers every quantity, what the viewer works out, every part of a track of several,
+  everything saved of one part, and one quantity against another.
+- **The keyboard.** Every chart and control can be tabbed to. With a chart in focus the arrows step the playhead as
+  the timeline's do, `+` and `-` change the stretch of time, and `0` or Escape show the whole.
+- **Saving.** A chart, or all of them, as SVG, as PNG (two pixels for each of the sheet's) and as CSV: the
+  package's title, its standing as the card gives it, that its numbers are invented where they are, the runs' ids
+  and names, then one line a saved sample with the track's id, the quantity's and the part's own names and the unit.
+  The page's content policy rules what the page loads, and a download made of the page's own bytes loads nothing, so
+  it does not forbid one. A frame can: a page shown inside another page's sandboxed frame is refused a download
+  unless that frame allows it, and is told nothing. The page cannot read its frame's rules. So a page that is its
+  own window saves and says what it saved; a page shown inside another tries, says that the file may not have
+  come, and puts the file's own text beside the words to be copied, or the picture to be saved by hand.
+
+### Steps to a change of state
+
+The timeline's steps (its arrow keys, the card's two controls) go along the saved samples of a stream, as before, or,
+where the visitor chooses so on the card ("The steps stop at"), from change to change of a state: a quantity of one
+number that is a category, or is held from sample to sample. One state of one part can be chosen, or every state of
+a part.
+
+- **A change is at the time of the saved sample that is not the sample before it,** compared as 64-bit numbers with
+  no slack, as the playhead compares an event's time.
+- **A step rests just before a change, then at it.** Whether a change has a "before" to rest at is asked of the
+  reader, which gives the state on both sides. A state kept at its samples only has no other state just before, and
+  a step rests at it alone.
+- **With two runs shown, the changes are those of both,** each run's own time put on the playhead's so that the run
+  is read at its own recorded time exactly there (`src/spatial/lineup.js`).
+- **A life's birth and death are not stops** unless a saved sample changes there.
+
+### The command line
+
+```sh
+node tools/chart_replay.mjs out/packages/driven-shaft --list
+node tools/chart_replay.mjs out/packages/driven-shaft --charts 'line(shaft-speed);(shaft-phase~turns)' --out out/charts/shaft.svg --csv out/charts/shaft.csv
+```
+
+It reads a play package through the reader, takes one run or two (`--runs`; the first two unless said), a lineup
+(`--lineup`), a width and a plot's height (`--size`, 960x120 unless said) and a theme, and writes the sheet. It
+refuses what the reader refuses, and what a kind refuses: it ends with 2 and the reasons where what is asked for
+cannot be drawn, and with 1 where the package cannot be read. A sheet carries no cursor: where the playhead stands
+is the page's. `PRODUCER_GUIDE.md` has an example that a test runs as printed.
+
+### What it costs: measured, 7 December 2026
+
+With `tools/measure_charts.mjs`, which holds no bound and is no check, and for the kernel alone with a count of
+processor time. The machine was busy throughout with other work, on processors shared with other runs: a load
+average of 17 to 26 over 32 processors for the run given here, the fifth of the day and the one made at the
+finished code, and of 27 to 56 for the four before it. A plain loop that finds the least and the greatest of
+2,000,000 numbers took 17.5 ms on it at a load of about 30. So these are costs on a loaded machine, and no budget
+is set from them.
+
+**Drawing a series,** on 1,000 pixel columns, with no page (the middle of seven, by the clock):
+
+| | 200,000 samples | 2,000,000 samples |
+| --- | --- | --- |
+| The kernel: each column's first, least, greatest and last, as a path | 8 ms | 56 ms |
+| A whole chart, to the text of its SVG | 12 ms | 60 ms |
+| What is drawn, and the file | 4,000 points, 50 kB | 4,000 points, 50 kB |
+| A stretch of a hundredth of the run | 1 ms | 1 ms |
+| Its range, once | 3 ms | 35 ms |
+| Its rate, once | 7 ms | 49 ms |
+| A strip of a state that changes every third sample | 10 ms | 38 ms |
+| Held while charted | 3.2 MB | 32 MB |
+
+Counted in processor time at a load of about 30, the kernel took 7 ms and 62 ms.
+
+- **The cost is one pass over the samples of the stretch shown,** about 30 billionths of a second a sample here.
+  What is drawn does not grow with the series: four points a column at most.
+- **A series is held whole while it is charted:** 8 bytes a sample for its values, 8 for its times (once for every
+  track of one stream), and a byte where samples can be missing.
+- **Nothing is kept between two drawings.** A change of the stretch of time passes over the samples again.
+
+**The package the page was measured on:** the charts' own (`tools/make_chart_fixture.py --samples 2000001`), two
+runs of 2,000,001 fast samples each, 132 MB in 38 resources; written in 7 s and packed in 16 s.
+
+**Through the reader, with no page:** one series of 2,000,001 samples read whole from disk, every resource held to
+its digest, in 0.53 s. A sheet of six charts of both runs, as the command line writes it, in 2.9 s; its SVG is 412 kB.
+
+**On the page,** in a window of 1440 by 900 on the graphics card (an L4 through Vulkan), opened by an address with
+six charts of both runs (three lines, one of them a rate and one turns a second; two strips; one quantity against
+another):
+
+| | Median (least to most) |
+| --- | --- |
+| The workbench drawn with all six, from the navigation's start | 6.5 s (6.4 to 8.2), 5 openings |
+| The page at rest, from the navigation's start | 6.6 s |
+| Held by the charts' series | 208 MB; each run's store keeps to its 64 MiB besides |
+| The charts drawn again for another stretch of time | 0.55 s (0.36 to 0.59) |
+| The workbench's own work at each move of the playhead | 0.10 ms, the mean of 96 moves, on a clock that steps by 0.1 ms |
+| Between frames while playing, the workbench open | 33 ms (95 in 100 under 83 ms) |
+| Between frames while playing, the workbench closed | 33 ms (95 in 100 under 50 ms) |
+
+The run before it, at a load of 27 to 35, gave 6.5 s and 33 ms open and closed alike; the two before that, at a
+load of 38 to 46, gave 8.0 and 8.5 s to the workbench drawn, and 50 ms between frames open and closed alike.
+
+- **The cursor's own work is about as small as the page's clock can tell.** It is an element of the page laid over
+  each chart, so moving it draws no chart again. The page's clock steps by a tenth of a millisecond; most moves read
+  as one step, and the mean is the figure given.
+- **In four runs the open workbench added nothing to the middle time between frames** that the measurement could
+  tell: 50 ms open and closed, twice, and 33 ms open and closed, twice. The medians fall on steps of 16.7 ms, so a
+  cost under a step would not show. In the last run the slowest twentieth of the frames were slower with the
+  workbench open (83 ms against 50 ms), and in the run before they were alike (67 ms): one play each, which shows
+  nothing either way.
+- **An indication, not a finding, that a cursor inside the picture costs frames.** The first run of the day had the
+  cursor as a line inside each chart's picture: 67 ms between frames with the workbench open against 50 ms closed.
+  That is one play on each side, at a load of 40 to 56. It was reason enough to move the cursor out of the
+  pictures; it does not show how much that gained.
+- **The frames are not the idle machine's.** The view played at 16.7 ms a frame on an idle machine on 3 December
+  (section 6), on a smaller package. Here the time between frames fell from 50 ms to 33 ms as the load fell from
+  about 40 to about 30, and stayed at 33 ms at a load of about 20. That points to the load, and to this package
+  too, and proves neither. The workbench has not been measured on a quiet machine.
+- **Opening is the reading.** 132 MB are fetched, each resource held to its digest, and copied out. A series is
+  read when a chart asks for it, and not before.
+- **The card's one chart reads too, up to a length.** A package opened with no chart in its address still shows
+  the card's chart, which reads its one track whole in each run shown as the card is built, as it always did. A
+  track of more than 200,000 samples a run it used to refuse. Now it offers it ("Chart it: 2,000,001 saved samples
+  to read") and reads it when asked: the card is built whenever the view changes, and a reading of 32 MB a run is
+  not what building a card should cost. Once read, it stays charted. This was looked at by hand in the browser, on
+  the charts' package at 200,001 samples; no row of the browser check holds it.
+- **Open:** a second pass over two million samples at every change of the stretch of time is 0.6 s for six charts
+  of two runs.
+  Keeping each series' least and greatest by powers of two of samples would make it a matter of the columns alone.
+  It is not built.
+
+## 9. Body models
+
+7 December 2026, after decision 15 (`DECISIONS.md`): a replay's body may be drawn with one of the viewer's species
+models. A package declares plain shapes, and every package still opens drawn with them. Under "Drawn as" on the
+card, the view's user may choose a model that fits the runs shown. What a package would declare to name its own
+model is a proposal (`BODY_MODELS.md`); the contract is unchanged.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| The parent class, the ports, the displays of a quantity | `src/bodies/body_model.js` |
+| The convention that binds a run to a model's ports | `src/bodies/binding.js`, and nowhere else |
+| The table of the models there are | `src/bodies/registry.js` |
+| The first model | `src/bodies/rod_bacterium.js` |
+| The view's side: the choice, one arm's model, the words | `src/lenses/spatial_body.js` |
+| What the Scope view and a model both draw a cell with | `src/lenses/cell_dress.js`, `src/lenses/parts/shells.js`, `src/lenses/cell_scenery.js`, `src/lenses/cell_structures.js` |
+
+**The parent class** (`BodyModel`). One parent and one level of inheritance. A new model is a class and one entry
+of the table, and no branch anywhere else. A class says:
+
+- its `id` and its `label` (a kind of body, in a few words; never a species);
+- its `ports`, below;
+- its `levels` of detail, below;
+- `preset(species)`: its sizes for a species, read from that species' entry in the scene, or nothing where the
+  entry does not hold what the model draws;
+- `misfit(binding, sizes)`: why a run does not fit it, in words, or nothing.
+
+Which species a model can draw comes from the scene. Every species whose entry the preset accepts is a choice,
+named `<model>.<species>`. Today the one model is `rod-bacterium`, and the one species it accepts is E. coli.
+
+**The ports:** what of a run can drive a model.
+
+- **The pose:** the body's place and turn.
+- **Turning parts:** a number of them, each with a phase and, where the run records one, a categorical state.
+- **Places:** named places where a recorded quantity can be shown, each of the body or of the turning parts, each
+  with the display it is shown by. The displays are one table (`PLACE_DISPLAYS`). `tint` is built: the place takes
+  the colour of the value at the time shown, on the scale the view already makes. `beads` (a flow at a machine)
+  and `level` (a level in a compartment) are entries that are declared and not built.
+
+**The binding** says which entity and which track of a run feed which port. In this round it is made by a
+convention, read from the run's own declarations:
+
+- the body is the one entity whose frame a recorded rigid pose moves in the world;
+- the capsule the run declares for that entity says how the body lies in its frame, and how long and wide it is;
+- its turning parts are the entities whose frames hang from the body's frame by a phase attachment, each on the
+  mount and about the axis the package gives;
+- a turning part's mount is schematic where the run declares that part's frame an illustration (the frame's
+  `origin.kind` is `illustrative`), and a stated place where the frame has any other origin (`simulated`,
+  `reconstructed`, `prescribed`, `empirical` or `observed`);
+- a part's state is the first quantity with categories that the run records for it;
+- a quantity of one number recorded for the body can be shown at a place of the body, and one recorded for the
+  turning parts at a place of theirs.
+
+A run that does not fit is refused in words that say why. On the card the model is then listed, not offered,
+with the reason: more than one entity moved by a recorded pose; lengths in a unit the viewer has no size for; no
+capsule for the body; no turning part; a body more than twice away from the size the species' file draws; a
+stated mount that stands off the body's surface by more than a tenth of its radius. The last two bounds are the
+viewer's own, with no source, and say so. A run in which no entity is moved by a recorded pose has no body at all: its card
+offers no model and lists none, and is as it was before there were models. Where the page's address asks for a
+model all the same, the card says why the run's own shapes are drawn.
+
+**A mount the run declares an illustration.** A run may record that a part turns, and by how much, and not where
+the part stands on its body: it then hangs the part's frame on a schematic mount, off the body, and declares that
+frame an illustration. The rule is decided by what the package says, for each part by itself:
+
+- **The frame is declared an illustration.** The run has not recorded where the part stands. The model places
+  that part's foot itself, at the point of the body's surface nearest the declared mount (for the rod, one
+  function, `byRod` in `src/bodies/rod_bacterium.js`, answers both this and whether a stated mount is on the
+  rod). The thread stands there as every thread does: along the axis its part turns about, on the side that faces
+  away from the rod, turned by the recorded phase about the axis through that foot and no more. The foot is moved
+  by a vector fixed in the body's frame and turned with the body at each frame; the part's own turn stays the
+  reader's. The foot's drum, the form the thread sweeps and what a press finds the thread by stand at the same
+  foot.
+- **The frame has any other origin.** The mount is a place the run states. It is never moved: its foot stands on
+  it exactly, the bound above holds, and a run whose stated mount stands off the rod is refused as before.
+- **A schematic mount on the rod's own long axis** has no one nearest point of the surface. The run is refused in
+  words; no foot is placed by a guess.
+
+The legend then says "The run's mounts are schematic: the model puts each such thread's foot on the rod's surface,
+at the point nearest its mount." A part's panel says, under "Where its foot stands", that the run declares the
+part's mount an illustration, where the model put the foot and how far that is from the declared mount. Following
+and measuring stay the run's: a part kept in the middle is centred on the mount the run declares, where nothing
+is now drawn, and nothing is measured to a part whose place the run declares an illustration, as before there
+were models. The fixture `schematic-mounts` is such a run: five mounts on a ring of the rod's own radius just
+beyond its rear end, each turning about the rod's long axis, each 225 nm off the rod's surface.
+
+**The levels of detail** are chosen by the body's size on the screen. A layer is built the first time it is
+wanted, after the frame that first wants it and not in it, so that no picture waits for it: as a package opens
+with a model, the silhouette is drawn first and the whole cell follows. For the first model:
+
+| Level | From | What is drawn |
+| --- | --- | --- |
+| `far` | the start | A silhouette: the envelope's outside as one form in the membrane's tone, each thread a line one pixel wide |
+| `whole` | the rod 36 pixels long | The whole cell as the Scope view draws it to scale, uncut; each thread still a line |
+| `near` | the rod 125 pixels long, where a thread is about a pixel and a half wide | The whole cell, each thread a tube to scale |
+
+A level holds its place until the size is clearly another's, by a tenth either way, so that a body at the edge of
+one does not flicker between two. A level for a machine at a turning part's foot is the parent's to give
+(`from: { machine }`); no model has one yet.
+
+**The first model: a rod-shaped bacterium with flagella.** It is the Scope view's cell drawn whole, by the Scope
+view's own builders, with no size of its own.
+
+- **From the run:** the rod's length and width (its declared capsule, taken as the cell membrane, as the Scope
+  view takes a species' own shape), and for each thread the mount and the axis of a turning part (the axis alone
+  where the mount is schematic).
+- **From the species' file,** each with its source: the wall and the outer membrane at their measured places, the
+  chromosome's length, the count and the measured shape of its ribosomes, its hairs, and each thread's length and
+  width (the middle of the ranges the file gives).
+- **The Scope view's own choices,** read from where that view keeps them: how a thread waves, the drum at its
+  foot, where the hairs and the ribosomes lie, how the chromosome winds.
+
+**What is illustration, and how it is marked.** Everything of a model that the run did not record
+(`schema/QUANTITY_LAYERS.md`, rule 11):
+
+- **On the picture:** "Illustration: not a run · the body is the viewer's model of …, moved as the run recorded",
+  for as long as a model is drawn. While one is, those words and the words that the numbers are invented keep one
+  place on the screen, since the camera may come near. On a phone's window, which is narrower than the words are
+  long, they wrap inside it and are held that much lower, clear of the page's controls.
+- **In the legend:** its own key, whose model it is, what of it is the run's, where its sizes come from, and that
+  the run's own shapes are a press away. The note that stays at the legend's foot keeps to the marks (that the
+  numbers are invented, that the model is an illustration and whose, that the run's mounts are schematic where
+  they are, that the run's shapes are a press away), with a colour chosen as without; the
+  rest of the words stand above it and scroll with the keys (`note.more`, an optional field of the page's legend
+  that other views do not give). So the model's own key is read whole without scrolling inside the legend, in
+  both themes and on a phone's window.
+- **In a part's panel:** what the part is drawn as, each size with its source and a link, and the choices below.
+- **A package whose numbers are invented still says so** in all three places.
+
+**The choices of the picture that no source settles,** each said in a part's panel:
+
+1. A thread stands straight out along the axis its part turns about, on the side of its mount that faces away
+   from the rod, as one rigid helix. It does not bend at a hook, trail behind the cell or join a bundle.
+2. A thread whose part is recorded as turning the other way is the same helix turned the other way. Its form does
+   not change.
+3. The hand of a thread's helix, with how it waves, is the Scope view's. No source of the species' file states one.
+4. Until a thread to scale would be about a pixel and a half wide, it is a line one pixel wide, which is wider
+   than it is.
+5. The run's capsule is taken as the cell membrane, not as the cell's outside.
+6. Where the run's mount is schematic, the thread's foot is put at the point of the rod's surface nearest the
+   declared mount. Mounts drawn close together then give threads that turn through one another's room (the five
+   of the fixture `schematic-mounts` overlap by 25 nm), since each thread is a rigid helix of its own and no
+   bundle is drawn. Each foot's drum stands along its thread's axis, not along the way out of the surface there.
+
+**In the view.**
+
+- **The choice and the address.** "Drawn as" on the card; `body=<model>.<species>` in the page's address, written
+  with the package's own name when the choice is made, so that a link opens the same picture. Absent, the run's
+  own shapes. A model the address names that is not there, or does not fit, says so on the card.
+- **To scale, and in the middle.** A model is small on a path many times its length. Choosing one keeps its body
+  in the middle, unless the visitor already keeps a part there. While a part the model draws is kept in the
+  middle, the picture is fitted to the model and not to the whole path. Let go of, the picture is fitted to the
+  whole path again.
+- **A part turned by its recorded phase.** Each thread stands in its turning part's own frame, as the reader
+  composes it from the pose, the mount and the phase. Nothing is turned in the view, and no clock of the model's
+  turns anything.
+- **Too fast to follow.** The rule is the view's own (`spatial_swept.js`, and `sharpness` in
+  `src/layers/machine_motion.js`). The model says what its thread sweeps; the view draws that as a swept body,
+  and fades the thread into it by the lens's sharpness for that part's frame.
+- **A recorded state.** With nothing chosen under "Colour by", each thread takes the tone of its part's recorded
+  state, and the legend's key gives each tone its word.
+- **Colour by value.** A quantity of the body tints the envelope: its outside as one surface in the
+  illustration's finish, with the look of no value where it has none. A quantity of the turning parts tints the
+  threads. What records none is faint glass, as for any shape.
+- **Following, a press, measuring, the chart.** A press on the rod chooses the run's own body, and a press on a
+  thread its turning part, at every level of detail. Where a thread is a line one pixel wide the press is taken
+  by the room the thread turns in, a form that draws nothing. Places are read from the reader, never from the
+  picture, so measuring and following are unchanged, for a part whose foot the model placed too.
+
+**What a frame costs.** For a body with n turning parts, placing it reads n + 1 frames from the reader and n
+states (or the values of the quantity that colours a place), composes n + 1 matrices, turns one vector with the
+body for each foot the model placed itself, and places a swept body for each part that turns fast. Nothing is
+made at a frame, and the cost does not grow with what the layers hold. Without a browser
+(`tests/body_models.test.mjs`): a body with 96 turning parts, 48 of them on schematic mounts, is placed in about
+0.2 to 0.3 ms a frame, of which the model's own matrices take about 0.01 ms.
+
+**Not built: the motor at a thread's foot.** The Machines side's flagellar motor can be turned by any angle
+(`buildMachine`, `src/lenses/machine_parts.js`), and at a thread's foot it would be turned by the same recorded
+phase. It did not come cleanly from what is there. It needs:
+
+1. **The turn swept in a drawn frame, for each turning frame.** The lens keeps only how sharply one mark is
+   drawn. A ring of like copies (34 blocks round a ring) has its own limit, a share of the copies' spacing, so it
+   needs the turns themselves.
+2. **A motion that is given its angle.** `MachineMotion` turns by a rate and its own clock. Here the angle and
+   the step in a frame would be given from the run.
+3. **One thread, not two.** The machine draws its own hook, which keeps its bend, and the start of its own
+   filament, which leaves off the motor's axis. The model's thread stands on the turning axis. One of the two
+   has to give, which is the first choice above made again at another zoom.
+4. **One envelope, not two.** The machine draws its own patch of the membranes and the wall, opened by a wedge.
+   The model has those shells already.
+5. **The machine's materials.** What each role of a part wears is kept inside the Scope view's machine view
+   (`src/lenses/machine_view.js`), and would move to where both can use it, as the cell's did.
+
+## 10. The path a body has taken
+
+7 December 2026: the owner asked to see where a body has been, and what it met there. "Path" on the card draws
+the path of a part through its run's saved places (`src/lenses/spatial_path.js`, `src/spatial/places.js`). It
+changes nothing in the contract and needs nothing new from a package: a path is read from the positions and the
+poses that revision 1.6 already holds.
+
+**Whose path.** An entity has a path where the run records where it is in the world, by the rule the view
+already has for a recorded place (the inspector's), kept to places given in the world:
+
+- a `position` track that records the entity, given in the world's frame; or
+- the origin of the entity's own frame, where a `rigid_pose` moves that frame in the world.
+
+An illustration is no recorded place. A place given in a frame that itself moves, or that hangs from another by
+a phase, has no path: its places in the world would be composed at each time, not saved. The card says why in
+words where a path is asked for and cannot be drawn.
+
+**What it is.** The path's points are the run's saved places, each exactly where it was saved, joined straight
+from one saved sample to the next. Nothing is smoothed and nothing is drawn between two saved places but that
+line. Every saved place is drawn: none is thinned away.
+
+**What breaks it.** Two saved places that follow one another are joined only where the run itself has the body
+between them:
+
+- both are places: a masked sample is none, and there is no place of an entity outside its lifetime;
+- both lie in one segment of the track's stream: a boundary is where the run says its state may jump;
+- where the track reads a straight line between samples, they are no further apart than the gap the track
+  allows (`max_gap_s`): beyond it the reader gives the body no place between them.
+
+**So far, and whole.** The card's choice is none (every package opens so), so far, or whole.
+
+- **So far** draws the path up to the last saved place at or before the playhead, on the playhead's own side
+  of an event. The segment is chosen as the reader chooses it, so just before a boundary the path ends on the
+  earlier segment's last row and at it on the first row of the next; on an ordinary saved sample both sides
+  end on that sample. Between two samples it ends on the earlier one: where the body is drawn between them is
+  the reader's interpolation, which the run did not save, and the path does not reach to it.
+- **Whole** draws all of it, the part still to come fainter.
+
+Each arm has its own path, of its own run. With two arms each path is drawn within its own arm's room in the
+picture, so that no run's path runs through the other's: several paths overlaid in one space wait for what a
+package says of how its runs compare.
+
+**Colour along it.** Where "Colour by" names a quantity the run records for the path's entity, the path takes
+its colour on the scale the view already made:
+
+- each stretch between two saved places takes the colour of the quantity's value at the saved place the stretch
+  ends at;
+- that value is the quantity's at the place's own time, read by the reader's `sample`: the saved sample where
+  the quantity is saved at that time, and the track's own declared interpolation where it is saved at other
+  times, on the side of that time the place is on;
+- a stretch that ends where no value stands is drawn in the look of no value;
+- no colour is blended from one place to the next.
+
+A quantity the run records for other parts colours no path: the path then wears its own ink.
+
+**Scale: the whole path, and back to the body.** A path is many times its body's length. With a path drawn the
+picture is fitted to hold every saved place of it, not only where the shapes were at the few times looked at as
+the package opened. The card has two presses:
+
+- **See the whole path:** nothing kept in the middle, the whole path in the picture. A body model is then drawn
+  at its far level, by its size on the screen (section 9).
+- **Back to the body:** the path's part kept in the middle at the body's scale. That is the model's own where a
+  body model is drawn; with the run's own shapes it is the scale at which the picture reaches two and a half
+  times as far as the shapes do at one time (a choice of the view's, with no source).
+
+The picture eases from the one to the other over 0.7 s, and the scale bar gives the scale in effect at each
+frame. The arms keep their places beside one another while their contents change scale, so the camera alone
+cannot do this: each arm's contents are drawn larger or smaller about one fixed point of the screen, and the
+end is the ordinary state, with nothing of the ease left. A still picture arrives at once, as a flight of the
+camera does.
+
+**The address.** `path=sofar` or `path=whole`, with `@<entity>` where more than one part has a path (the mark
+the charts use for a part), written with the package's own name when the choice is made. It stands beside
+`body=` and `charts=`, each under its own key.
+
+**The words.** The legend has the path's own key, "The path of …: its saved places, joined". The note that
+stays in the legend's view says that the path is the run's saved places joined straight from each to the next
+and, where a quantity colours it, that its colour is that recorded quantity where the body then was; the words
+that scroll say where it breaks, how much of it is drawn, the rule of its colour in full, that each run's path
+is drawn within its own room, and that it is two pixels wide whatever its distance. What could not be read is
+said on the card: a path whose places did not come draws nothing, and one whose colour's values did not all
+come keeps its own ink, never the look of no value. With a path drawn, as with a
+body model, the note that stays keeps to the marks, so that the keys are read whole.
+
+**The choices of the picture.**
+
+1. A path is two pixels wide whatever its distance (its line is drawn four times, a pixel apart): it has no
+   width in the run.
+2. A stretch takes the colour of the place it ends at, not of the place it leaves: the stretch that arrives at
+   the playhead then shows the value there.
+3. The part of a whole path still to come is fainter: each of the line's four copies is drawn at 0.28 of its
+   strength, which is about half where two of them lie over one another.
+4. Brought to the body with the run's own shapes, the picture reaches two and a half times as far as the
+   shapes do at one time.
+5. Kept in the middle, a part is centred where the reader puts it at the playhead; between two saved samples
+   the path's end is then behind it by less than one sample's step.
+
+**What it costs.** A frame costs one search for the playhead's row among the segments and the rows, two draw
+ranges set, and one move of the path's group. The line's buffers are written when the places are read and when
+the colour changes, never at a frame, and nothing is made at a frame.
+
+Measured on 7 December 2026 for 20,000 and for 2,000,000 saved places, on places made for the purpose (a walk
+of steps of 200 nm that turns a little at each), with other work keeping the machine busy (a load average of
+20 to 35 over 32 processors): the view's own work without a browser on one core, and the drawing in the
+checks' browser on the graphics card (an L4 through Vulkan, a window of 1440 by 900), each frame drawn and one
+pixel of it read back, which waits for the card. No place is thinned away in either.
+
+| | 20,000 places | 2,000,000 places |
+| --- | --- | --- |
+| Held: the places (their times 8 bytes each, the places 24) | 0.64 MB | 64 MB |
+| Held: the line (its points 12 bytes a place, its colours 3, the pair that joins it to the next 8) | 0.46 MB | 46 MB |
+| Held while a quantity colours it (a value and whether one stands, 9 bytes a place) | 0.18 MB | 18 MB |
+| Making the line, once the places are read | 11 ms | 66 ms |
+| Fitting the picture to hold all of it, once | 7 ms | 128 ms |
+| At a frame: the playhead's row, the draw ranges, the move | under 1 µs | under 1 µs |
+| Painting it by a quantity's values, at each change of colour or of theme | 15 ms | 120 ms |
+| Reading those values by the reader's own rule: 6 µs a place where the quantity is on the path's stream, 13 µs where it is on another | 0.1 to 0.3 s | 12 to 26 s |
+| The first frame that draws it (its buffers go to the card) | 21 ms | 0.29 s |
+| A frame with all of it drawn: median (least to most) | 3.3 ms (2.9 to 4.5) | 11.2 ms (3.0 to 16.3) |
+| Between frames of the page's own loop, a frame asked for at each | 27 ms under this load | 16.4 ms |
+
+What the numbers say:
+
+- **A path of two million places is drawn within a frame of a 60 Hz screen on the card,** each place where it
+  was saved, and a frame of the fixture's own two short paths took 3.5 ms in the same session. So no place is
+  thinned away, and "so far" always ends on the playhead's own saved sample. Thinning within a stated tolerance
+  on the screen is left unbuilt until a path needs it.
+- **Reading a colour's values is the slow part:** the reader's `sample` is asked at every saved place, so that
+  the value is the track's own by its own rule. It runs off the frame, in slices of 4,000 places, while the
+  path wears its own ink, and the view is not at rest until it ends. For two million places that is 12 to 26 s.
+  A quantity saved at the path's own times could be read from its arrays whole (as a chart's series is), far
+  faster; that is not built.
+- **Nothing here was measured on a quiet machine,** and nothing in software.

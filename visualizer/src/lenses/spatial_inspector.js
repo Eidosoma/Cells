@@ -139,11 +139,13 @@ class PickedEntity extends Picked {
     const shapes = [...run.shapes.values()].filter((shape) => shape.entity_id === id);
     const tracks = [...run.tracks.values()].filter((track) => track.entities.includes(id));
     const drawn = shapes.length ? shapes.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`).join(", ") : "Not drawn";
+    // Where one of the viewer's body models draws this entity in place of its shapes, the panel says so (spatial_body.js).
+    const model = this.view.bodies?.wordsOf(this.arm, id, drawn) ?? null;
     const facts = [
       ...this.head(time, side),
       ["Kind", entity.type],
       ["Counted as", COUNTED[entity.instance_kind]],
-      ["Drawn as", drawn],
+      ["Drawn as", model ? model.drawn : drawn],
       ...tracks.map((track) => [track.label, `${valueWords(run, track, time, side, id).text} · ${track.declared.origin.kind}`]),
     ];
     // A value recorded at each point of this entity's curve, point by point, by the points' own ids.
@@ -169,8 +171,8 @@ class PickedEntity extends Picked {
       const listed = curve.ids.slice(0, POINTS_LISTED);
       opens.push({ title: `${listed.length < curve.ids.length ? `The first ${listed.length} of its points` : "Its points"} at this time (${track.label})`, items: listed.map((point) => ({ id: pointId(run.id, track.id, point), label: `Point ${point}` })), count: curve.ids.length });
     }
-    const plain = shapes.some((shape) => shape.origin?.kind === "illustrative") ? "Its shape is an illustration: the run records its motion and its quantities, not its form." : "";
-    return this.panel(entity.label, facts, plain, opens.length ? { opens } : {});
+    const plain = model ? model.plain : shapes.some((shape) => shape.origin?.kind === "illustrative") ? "Its shape is an illustration: the run records its motion and its quantities, not its form." : "";
+    return this.panel(entity.label, facts, plain, { ...(opens.length ? { opens } : {}), ...(model ? { sections: model.sections } : {}) });
   }
 }
 
