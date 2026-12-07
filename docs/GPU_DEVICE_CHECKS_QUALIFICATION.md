@@ -1,7 +1,7 @@
 # Pre-Registered L4 GPU Device-Checks and Composite Qualification Protocol
 
 Date: 2026-12-07 (UTC; initial pre-registration tagged 2026-12-06, driver harness fix tagged 2026-12-07 with zero `src/` or threshold changes)  
-Status: **PRE-REGISTERED — tagged before the complete L4 qualification run (D308, D336, D454)**  
+Status: **PASSED (`G1`–`G6`, 2026-12-07 UTC; independent review and Lane A gate pending) — pre-registered before run at tag `gpu-l4-device-checks-qualify-2026-12-07` (D308, D336, D454)**  
 Supersedes: D330 / D335 / D336 (which closed as failed on `G2` and remains permanently on record in `docs/WINDOW_DEVICE_CHECKS_DESIGN.md §10`).
 
 > Harness fix note (2026-12-07): The initial 2026-12-06 run from `gpu-l4-device-checks-qualify-2026-12-06` (`2405345fe`) passed `G1`/`G2` on `W_GJ_13` (`total` spread `6.94e-18`, worst `1.20e-13`, `c1=True`) and `W_GJ_0` (`total` spread `0.0`, worst `9.05e-18`, `c1=True`), then exited on `W_T825_D` inside the validation driver (`validation/execution/gpu_row_checks.py:host_ratios` calling `model.magnitudes` on `cells.model.resolved_pump_tissue@3`, which exposes `channel_magnitudes`). Fixing that driver lookup and re-tagging `gpu-l4-device-checks-qualify-2026-12-07` changes zero `src/` lines and zero `G1`–`G7` criteria.
@@ -108,3 +108,77 @@ All pass/fail thresholds below are fixed BEFORE any qualification run and may NO
 
 1. **Hard Stop Rule (D335):** If ANY of `G1`, `G2`, `G3`, `G4`, `G5`, or `G6` fails under `--xla_gpu_deterministic_ops=true`, record the failure permanently beside this protocol, stop the qualification immediately, do NOT amend any criterion post-data, and leave `main`'s GPU refusals untouched.
 2. **Independent Verification & Landing on Pass:** If all of `G1`–`G6` pass, an independent non-builder reviewer audits the qualification logs, snapshot manifest, digests, and admission diff (`row_checks.py`, `vector_windows.py`, updated tests, and protocol doc). The admission PR then runs a full Lane A `src/` gate (`crossrev`, Tiers 1+2, G1, `ruff`, privacy scan) before merging onto `main`.
+
+---
+
+## 7. Measured Qualification Results (2026-12-07 UTC, `snap-bf55274d3`)
+
+**Final Verdict:** **`PASSED`** (`G1`–`G6` all `true`; zero criteria amended post-registration).
+
+### 7.1 Execution Provenance
+
+- **Pre-registration tag & revision:** `gpu-l4-device-checks-qualify-2026-12-07` (`bf55274d35481c296d6d74131edc809bf8b71b93`)
+- **Immutable execution snapshot:** `/mnt/workspaces/Cells/gpu-l4-qualify-20261207/snap-bf55274d3` (`4,437` files, `dirty: null`, empty patch SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`)
+- **Machine-readable verdict & per-block logs:** `/mnt/workspaces/Cells/gpu-l4-qualify-20261207/out/qualification_verdict.json` (plus `g1_g2_*.json`, `g3_gpu_tests.log`, `g3_g6_vec_*.json`, `g4_long_gj13.json`, `g5_g7_*.json`, `g6_*.json`, `g7_*_cpu.json`)
+- **Runtime environment:** NVIDIA L4 (`cuda:0`), `XLA_FLAGS="--xla_gpu_deterministic_ops=true"`, cold `JAX_ENABLE_COMPILATION_CACHE=false`, `JAX_ENABLE_X64=1`, `JAX_THREEFRY_PARTITIONABLE=1`, `OPENBLAS_NUM_THREADS=1`, pinned host core (`taskset -c 4`, sibling idle) under `gpu.lock` and `timed-cores-4-5.lock`.
+
+### 7.2 `G1` & `G2` — Scalar Host vs Device Bitwise Identity and Ledger Spread (`8` × `32` steps)
+
+| World | `G1` `c1_identical` | L4 Worst Spread (`<= 0.1`) | L4 `"total"` Spread (`<= 1e-12`) | L4 Max `"total"` Ratio | Handbacks (`failed / above_band`) | CPU Ref Worst / `"total"` Spread | Peak VRAM | Temp Bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `W_GJ_13` | `true` | `1.195e-13` | `6.939e-18` | `0.03444` | `0 / 0` | `4.802e-14` / `1.735e-18` | `38.29 MB` | `0.78 MB` |
+| `W_GJ_0` | `true` | `9.045e-18` | `0.0` | `0.0` | `0 / 0` | `4.264e-17` / `0.0` | `33.53 MB` | `0.72 MB` |
+| `W_T825_D` | `true` | `4.620e-04` | `0.0` | `6.023e-07` | `0 / 0` | `4.133e-04` / `0.0` | `103.84 MB` | `7.07 MB` |
+| `W_T825_S` | `true` | `4.252e-04` | `0.0` | `7.079e-07` | `0 / 0` | `3.424e-04` / `0.0` | `54.27 MB` | `1.50 MB` |
+| `W_C825_S` | `true` | `3.514e-04` | `0.0` | `1.224e-06` | `0 / 0` | `3.424e-04` / `0.0` | `69.71 MB` | `2.03 MB` |
+
+Compared against D336's failure on `W_GJ_13` (`"total"` spread `0.514` with window-1 handback at ratio `0.715`), D478's binary Knuth `TwoSum` tree reduces the L4 `"total"` spread on `W_GJ_13` to `6.939e-18` (over `10^16×` smaller) with max `"total"` device ratio `0.03444` and `0` handbacks across all `5` worlds.
+
+### 7.3 `G3` — Planted Failures, Guard-Band Routing, and Flag Tripwire on L4 (`PASSED`)
+
+- **GPU-enabled pytest suite (`CELLS_TEST_GPU=1`, `XLA_FLAGS="--xla_gpu_deterministic_ops=true"`):** `33 passed in 694.08s` (`wall 698.3 s`, `rc = 0`, `g3_gpu_tests.log`) across `tests/unit/test_row_checks_program.py`, `tests/unit/test_window_row_checks.py`, `tests/unit/test_window_row_checks_composite.py`, and `tests/integration/test_integrated_ensemble_gpu.py`.
+- **Batched vector-window planted fault (`W_VEC_GJ`, `W = 4`, corrupted checkpoint in `world_id = 3`):** `ok = true`, refused at `step_index = 1` with `WorldCheckError: World 3: Resolved pump accounting failed: local; ... total; ... electrode; ... energy at accepted time 0.0078125; vectorized batch refused`.
+
+### 7.4 `G4` — `20,000`-Step Long Run on `W_GJ_13` (`PASSED`)
+
+- `625` windows × `32` steps = `20,000` steps (`--sample-every 50`), wall time `1087.2 s` (`35.11 ms/step`), `0` refusals, `0` handbacks (`failed: 0`, `above_band: 0`).
+- Sampled host-vs-device spread: worst `5.595e-14` (`<= 0.1`), `"total"` `6.939e-18` (`<= 1e-12`).
+- Peak device ledger ratios across all `625` windows: `local = 0.3269`, `total = 0.03444`, `energy = 1.114e-12`, all other ledgers `0.0`.
+- Memory: `peak_bytes_in_use = 29,427,200 B` (`29.43 MB <= 2 GiB`), `temp_size_in_bytes = 779,552 B`.
+
+### 7.5 `G5` — Memory Bounds (`PASSED`)
+
+- All scalar worlds (`G1` & `G4`): `29.43–103.84 MB` (`<= 2 GiB`).
+- Batched `W_VEC_E825` (`W = 64`): `peak_bytes_in_use = 3,695,649,792 B` (`3.70 GB <= 12 GiB`, well within L4's `23 GiB` VRAM).
+- Batched `W_VEC_GJ` (`W = 16`): `peak_bytes_in_use = 237,651,456 B` (`237.65 MB`).
+
+### 7.6 `G6` — Multi-Process Bitwise Determinism, Batched Parity, and Unflagged Contrast (`PASSED`)
+
+- **Flagged repeatability (`--xla_gpu_deterministic_ops=true`, two fresh processes each):** `100%` identical per-window SHA-256 digests (`0` differing bytes) on all `5/5` runs (`W_GJ_13`, `W_T825_S`, `W_C825_S` over `8` windows each; `W_VEC_GJ` `W = 4`; `W_VEC_E825` `W = 4`).
+- **Batched vector-vs-host ledger parity:**
+  - `W_VEC_GJ` (`W = 4`): worst spread `1.322e-13` (`<= 0.1`), `"total"` spread `0.0` (`<= 1e-12`), `0` unexpected refusals.
+  - `W_VEC_E825` (`W = 4`): worst spread `2.027e-04` (`<= 0.1`), `"total"` spread `0.0` (`<= 1e-12`), `0` unexpected refusals.
+- **Diagnostic unflagged contrast (non-gating, `W_GJ_13` without `--xla_gpu_deterministic_ops=true`):** `unflagged_diagnostic_identical = false`, confirming that `--xla_gpu_deterministic_ops=true` remains strictly necessary on NVIDIA L4 and justifying the fail-closed tripwire in `row_checks.admit` and `vector_windows.refuse_unqualified_gpu`.
+
+### 7.7 `G7` — Production-Path Timings (Informational, L4 GPU vs Quiet Single-Core CPU)
+
+**Scalar worlds (steady-state `ms/step` after window 1):**
+
+| World | L4 Device Mode (`ms/step`) | L4 Host Mode (`ms/step`) | Quiet CPU Device Mode (`ms/step`) | Quiet CPU Host Mode (`ms/step`) | L4 Device vs CPU Device Speedup |
+| --- | --- | --- | --- | --- | --- |
+| `W_GJ_13` | `21.07` | `31.95` | `48.59` | `70.76` | `2.31×` |
+| `W_GJ_0` | `18.39` | `25.93` | `43.37` | `60.93` | `2.36×` |
+| `W_T825_D` | `19.68` | `34.96` | `89.61` | `125.73` | `4.55×` |
+| `W_T825_S` | `34.13` | `66.93` | `51.14` | `125.54` | `1.50×` |
+| `W_C825_S` | `37.21` | `73.65` | `62.09` | `143.27` | `1.67×` |
+
+**Batched `vector_windows` cohorts on L4 GPU (cold compile + steady-state after window 1):**
+
+| Cohort | `W` | Steady `ms/world-step` | Cold Compile (`s`) | Execute (`s`) | Peak VRAM |
+| --- | --- | --- | --- | --- | --- |
+| `W_VEC_E825` (dense `@2`) | `1` | `46.13` | `329.99` | `0.225` | `77.44 MB` |
+| `W_VEC_E825` (dense `@2`) | `16` | `19.54` | `679.77` | `1.312` | `882.58 MB` |
+| `W_VEC_E825` (dense `@2`) | `64` | `24.55` | `842.68` | `7.188` | `3.70 GB` |
+| `W_VEC_GJ` (sparse `@1`) | `1` | `45.36` | `420.46` | `0.259` | `15.22 MB` |
+| `W_VEC_GJ` (sparse `@1`) | `4` | `44.53` | `570.77` | `0.954` | `60.36 MB` |
+| `W_VEC_GJ` (sparse `@1`) | `16` | `43.24` | `778.66` | `4.040` | `237.65 MB` |
