@@ -47,7 +47,9 @@ cap, FR-43 / D315); an anisosmotic step beside water@1, whose bath water potenti
 definition (the design's door W); and (milestone 2, the design's §8) a step outside the measured
 region: a step is admitted only if a measured passing point of its key (neutral species by class,
 ions by species ID) and direction dominates its ratio and level, under ARS(2,2,2) at dt <= 1 ms or
-RK4 at dt <= 0.1 ms, beside faces at kappa/V <= 10/s. The composite's own
+RK4 at dt <= 0.1 ms, beside faces at kappa/V <= 10/s (and, in §8.4's face-free neutral region where
+no active diffusive face conducts the neutral species beside the bath, at per-cell membrane rate
+sum(P*A)/V <= 1/s including cells.kind.passive_routes@1 patch permeabilities). The composite's own
 structure check refuses cells.operator.local_species_reactions@1 (it reads the field as declared, a nominal
 conflict: the design's door S), cells.operator.scheduled_membrane_insertion@1 (a second provider of the field),
 the closers (the field is padded beside them) and so the lumens. The stationary analysis does not
@@ -369,7 +371,8 @@ def face_rates(spec, bath, s):
 
 
 def membrane_rates(spec, bath, s):
-    """[1/s] 1e15 * P_s * A / V_cell over every membrane patch touching `bath` (own + passive routes)."""
+    """[1/s] per-cell total 1e15 * P_s * A / V_cell summed over all membrane patches touching
+    `bath` (own + cells.kind.passive_routes@1 patch permeabilities)."""
     m = spec.model
     species_name = m.species_ids[s]
     cells = {c.id: c for c in m.cells}
@@ -377,18 +380,25 @@ def membrane_rates(spec, bath, s):
     for kind_id, decl in getattr(m, "kinds", ()):
         if kind_id != "cells.kind.passive_routes@1":
             continue
-        for route in getattr(decl, "routes", ()):
+        routes = decl if isinstance(decl, (tuple, list)) else getattr(decl, "routes", ())
+        for route in routes:
             if getattr(route, "host_kind", None) == "patch" and route.species == species_name:
                 perm = getattr(route, "permeability", 0.0)
-                if isinstance(perm, (int, float)) and math.isfinite(perm) and perm > 0.0:
+                if (
+                    not isinstance(perm, bool)
+                    and isinstance(perm, (int, float))
+                    and math.isfinite(perm)
+                    and perm > 0.0
+                ):
                     extra_perm[route.host] = extra_perm.get(route.host, 0.0) + float(perm)
-    rates = []
+    by_cell = {}
     for patch in m.membranes:
         if patch.outside != bath:
             continue
         perm = float(patch.permeability_m_per_s[s]) + extra_perm.get(patch.id, 0.0)
-        rates.append(1e15 * perm * patch.area_m2 / cells[patch.inside].volume_pL)
-    return rates
+        rate = 1e15 * perm * patch.area_m2 / cells[patch.inside].volume_pL
+        by_cell[patch.inside] = by_cell.get(patch.inside, 0.0) + rate
+    return list(by_cell.values())
 
 
 def admitted(key, direction, ratio, level, *, table=MEASURED_POINTS):
@@ -439,9 +449,10 @@ def refuse_unmeasured_steps(spec, declaration, schedule):
             if fast_mem:
                 raise ConfigError(
                     f"{LAW_ID}: the face-free {direction} step of {species} at bath {bath} at "
-                    f"{time} s crosses a membrane patch at {max(fast_mem):g}/s; face-free neutral "
-                    f"steps beyond the face-attached region are measured only at membrane rate "
-                    f"P*A/V <= {MEASURED_FACE_FREE_MEMBRANE_RATE:g}/s (the design's §8.4)"
+                    f"{time} s crosses membrane patches at {max(fast_mem):g}/s on a cell beside "
+                    "it; face-free neutral steps beyond the face-attached region are measured "
+                    f"only at per-cell membrane rate sum(P*A)/V <= "
+                    f"{MEASURED_FACE_FREE_MEMBRANE_RATE:g}/s (the design's §8.4)"
                 )
             if admitted(key, direction, ratio, level, table=FACE_FREE_MEASURED_POINTS):
                 continue

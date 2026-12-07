@@ -671,8 +671,9 @@ midpoint and sharp equilibrium `cell_0 = c_0` initial states across membrane rat
   equilibrium), `ARS(2,2,2)` at `1 ms` refuses on the energy ledger; face-attached worlds (`10/s`)
   likewise refuse `up (400, 0.02)`.
 
-Accordingly, `FACE_FREE_MEASURED_POINTS` admits only face-free neutral steps at membrane rate
-`P A / V <= 1.0 / s` (including `cells.kind.passive_routes@1` patch permeabilities) within those
+Accordingly, `FACE_FREE_MEASURED_POINTS` admits only face-free neutral steps at per-cell total
+membrane rate `sum(P A) / V <= 1.0 / s` (summing over all membrane patches between each cell and
+the scheduled bath, including `cells.kind.passive_routes@1` patch permeabilities) within those
 three measured corners, leaving all face-attached `MEASURED_POINTS` and refusals unchanged.
 
 ## Appendix A. Equations for the independent references

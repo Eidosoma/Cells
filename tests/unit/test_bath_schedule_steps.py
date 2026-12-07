@@ -79,6 +79,37 @@ def neutral_face_free(c0, c1, *, solver=ARS, dt=DT_ARS, perm=2e-6):
     )
 
 
+def neutral_face_free_passive_route(c0, c1, *, patch_perm=0.0, route_perm=2e-6):
+    """Face-free neutral dose leg with permeability carried by cells.kind.passive_routes@1."""
+    raw = neutral_face_free(c0, c1, perm=patch_perm)
+    patch_id = raw["model"]["membranes"][0]["id"]
+    raw["model"]["passive_routes"] = [
+        {
+            "id": "route_s",
+            "law": "cells.route.passive_neutral_permeation@1",
+            "patch": patch_id,
+            "species": "S",
+            "permeability_m_per_s": route_perm,
+        }
+    ]
+    return raw
+
+
+def neutral_face_free_multi_patch(c0, c1, *, patch_perm=5e-6):
+    """Face-free neutral dose leg with two parallel membrane patches on the same cell."""
+    raw = neutral_face_free(c0, c1, perm=patch_perm)
+    extra = copy.deepcopy(raw["model"]["membranes"][0])
+    extra["id"] = f"{extra['id']}_b"
+    raw["model"]["membranes"].append(extra)
+    ctrl = copy.deepcopy(raw["experiment"]["membrane_controls"][0])
+    ctrl["membrane_id"] = extra["id"]
+    raw["experiment"]["membrane_controls"].append(ctrl)
+    raw["execution"]["membrane_capacity"] = max(
+        raw["execution"].get("membrane_capacity", 2), len(raw["model"]["membranes"])
+    )
+    return raw
+
+
 ADMITTED = {
     "the neutral corner (100, 1e-3)": lambda: neutral(1e-5, 1e-3),
     "the neutral corner (10, 1e-2)": lambda: neutral(1e-3, 1e-2),
@@ -89,6 +120,12 @@ ADMITTED = {
     "face-free neutral restoration (400, 0.02)": lambda: neutral_face_free(5e-5, 0.02),
     "face-free neutral upper step (100, 5.0)": lambda: neutral_face_free(0.05, 5.0),
     "face-free neutral at membrane 1/s": lambda: neutral_face_free(5e-5, 0.02, perm=1e-5),
+    "face-free neutral via passive_routes at 1/s": (
+        lambda: neutral_face_free_passive_route(5e-5, 0.02, patch_perm=0.0, route_perm=1e-5)
+    ),
+    "face-free neutral across two patches summing to 1/s": (
+        lambda: neutral_face_free_multi_patch(5e-5, 0.02, patch_perm=5e-6)
+    ),
     "K up (10, 50) with Na down (1.45, 145)": lambda: salt(45.0),
     "K up (3, 15) with Na down (145/135, 145): M1's salt step": lambda: salt(10.0),
     "K up (1.5, 7.5)": lambda: salt(2.5),
@@ -122,6 +159,14 @@ REFUSED = {
     "face-free neutral past (1e5, 5.0) level": (lambda: neutral_face_free(5.1, 5.1e-5), OUTSIDE),
     "face-free neutral membrane faster than 1/s": (
         lambda: neutral_face_free(5e-5, 0.02, perm=1.1e-5),
+        "membrane patch",
+    ),
+    "face-free neutral via passive_routes faster than 1/s": (
+        lambda: neutral_face_free_passive_route(5e-5, 0.02, patch_perm=0.0, route_perm=2e-5),
+        "membrane patch",
+    ),
+    "face-free neutral across two patches summing past 1/s": (
+        lambda: neutral_face_free_multi_patch(5e-5, 0.02, patch_perm=6e-6),
         "membrane patch",
     ),
     "K up past (10, 50)": (lambda: salt(50.0), OUTSIDE),
