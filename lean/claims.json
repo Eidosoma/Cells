@@ -36,6 +36,32 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "reversible-electroneutral-symport": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.electroneutral_symport_reversible_tanh@1",
+        "cells.cycle.na_k_2anion_symport_reversible_tanh@1"
+      ],
+      "operators": [],
+      "engine_revision": "f2d45914c033d290fb61384aa0929add1c886c34",
+      "sources": {
+        "Two-ion counts and carrier form": "src/cells/laws/cycles/electroneutral_symport_reversible_tanh.py#L51",
+        "Sodium, potassium and two anions per cycle": "src/cells/laws/cycles/na_k_2anion_symport_reversible_tanh.py#L48",
+        "Monomial evaluation and signed flux": "src/cells/laws/cycles/forms.py#L1563",
+        "Tissue cycle readout and heat": "src/cells/kinds/transporter.py#L3387",
+        "Independent concentration-product reference and stage fixture": "tests/unit/test_cycle_kind.py#L2025"
+      },
+      "driver": "lean/checks/reversible_symport.py",
+      "record": "lean/PROGRESS.md#reversible-symport",
+      "record_revision": "50affd580d46e7432ec8fd3aaa411c3dacbe5876",
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+        "Initial concentrations and graph-read net sodium": "lean/checks/data/haas1982_symport_reversal.json"
+      }
+    },
     "steady-site-uptake": {
       "kind": "engine",
       "models": [
@@ -5104,6 +5130,65 @@
     }
   },
   "claims": [
+    {
+      "id": "reversible-electroneutral-symport",
+      "category": "pumps-and-cotransport",
+      "title": "Electroneutral symport reverses when endpoint concentration products are equal",
+      "statement": "For the two-ion and the Na/K/two-anion cycle laws, positive available capacity gives net import exactly when the source concentration product exceeds the destination product. The absolute rate is bounded by the available capacity and the cycle dissipates nonnegative heat.",
+      "assumptions": [
+        "Concentrations are positive and use the same units at both endpoints. Each ion’s exponent is its count per cycle. Net positive flux goes from P to N. The cycle’s standard free-energy difference and transported charge are zero.",
+        "The two-ion population declares one or two cations and one or two anions in an electroneutral ratio. The other law moves one Na, one K and two monovalent anions. Neither form includes a fuel or mechanical load.",
+        "Capacity times availability is nonnegative. An inactive population has zero flux at any gradient. The stall equivalence requires positive available capacity. The engine admits dimensionless free energy log(N/P) ≤ 80."
+      ],
+      "uses": [],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.electroneutral_symport_reversible_tanh@1",
+          "cells.cycle.na_k_2anion_symport_reversible_tanh@1"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.ReversibleSymport.rate_eq_tanh": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.stall_iff": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.import_iff": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.capacity_bound": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.heat_nonneg": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.salt_affinity": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.nkcc_affinity": "lean/CellsProofs/Transport/ReversibleSymport.lean"
+        },
+        "sources": {
+          "Mathlib’s real hyperbolic tangent identity, specialized to the cycle affinity": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L717",
+          "Mathlib’s log quotient, used locally to derive both concentration products": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "reversible-electroneutral-symport"
+        ],
+        "result": "All 192 compiled CPU rate checks passed against a 60-digit concentration-product reference. The maximum absolute error was 1.78 × 10⁻¹⁵ fmol/s at unit capacity. Charge transport was zero and heat nonnegative. Giving a synthetic cycle one anion instead of two reversed its predicted direction."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Net inward cation transport as external chloride crosses the concentration-product reversal, with intracellular ion activities measured over the same interval.",
+        "unit": "mM chloride and mmol Na per kg cell solids per 10 min",
+        "finding": "Duck erythrocytes switched from net sodium loss to gain between 50 and 100 mM external chloride. The initial 1:1:2 product predicts 64.47 mM. The flux scale, precise crossing and independent replication remain open. [Haas et al., Fig. 7](https://doi.org/10.1085/jgp.80.1.125)",
+        "evidence": [
+          {
+            "dataset_id": "haas1982_duck_net_sodium@1",
+            "manifest": "lean/checks/data/haas1982_symport_reversal.json",
+            "citation": "Haas, Schmidt and McManus (1982), Fig. 7",
+            "doi": "10.1085/jgp.80.1.125",
+            "locator": "Figure 7, printed page 142. Net sodium change with norepinephrine minus the parallel curve with furosemide present.",
+            "context": "Duck red cells at 41 °C, 30 mM external Na and 100 mM external K. Initial cell Na, K and Cl were 7.8, 174.9 and 95.6 mM.",
+            "role": "descriptive",
+            "uncertainty": "Graph-read flux differences have no pointwise errors. The two markers nearly overlap at 50 mM. The drawn curves cross near 52 mM without a sampled point there.",
+            "assessment": "At 25, 50, 100 and 150 mM bath chloride the graph-read differences are approximately −5.8, −0.4, +6.8 and +11.5 mmol/kg cell solids over ten minutes. The predicted initial signs match. Interval flux magnitude needs a preparation-specific capacity and time-matched conditions.",
+            "report": "lean/PROGRESS.md#reversible-symport"
+          }
+        ]
+      }
+    },
     {
       "id": "steady-site-uptake",
       "category": "reactions-and-binding",
