@@ -80,7 +80,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "swimming-rod", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "moving-rod", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // A package of this check's own, as tests/spatial_view.test.mjs writes it (the same lines), with the fixture tool's own
@@ -694,13 +694,13 @@ try {
   shown = rotorByAddress ? await values() : {};
   check("the engine's run opens by its address at a time: at 3.25 s both rotors at rest at 32 and 16 rad, the torque nought, the work and the heat 768 and 384 pN nm in pJ", rotorByAddress && same(rotorShown(shown), rotorTable([32, 16], [0, 0], [0, 0])) && same(shown["Work of the outside torque"], ["7.680e-7 pJ", "3.840e-7 pJ"]) && same(shown["Heat of the drag"], ["7.680e-7 pJ", "3.840e-7 pJ"]), JSON.stringify(shown));
 
-  // ---- a run's body drawn with one of the viewer's body models (decision 15), on the fixture of a swimming rod. What
+  // ---- a run's body drawn with one of the viewer's body models (decision 15), on the fixture of a moving rod. What
   // the page must show is written here by hand from the fixture's own rule (tools/make_replay_fixtures.py,
-  // swimming-rod): every 1/128 s; the rod starts at (40,000, -20,000, 5,000) nm and swims 200 nm a step along its own
+  // moving-rod): every 1/128 s; the rod starts at (40,000, -20,000, 5,000) nm and moves 200 nm a step along its own
   // +x (150 in the second run), rolling one turn every 64 steps (three quarters of that in the second); part k turns
   // (12 + k)/16 of a turn a step about its mount's +z (three quarters of that in the second); part 1 turns in reverse
   // from 0.75 s to 1 s. The model's sizes are the species' file's: a thread 7,500 nm long (the middle of 5 to 10 µm).
-  const ROD = "swimming-rod", MODEL = "rod-bacterium.ecoli", STEP = 1 / 128, RATES = [1, 0.75];
+  const ROD = "moving-rod", MODEL = "rod-bacterium.ecoli", STEP = 1 / 128, RATES = [1, 0.75];
   const modelWords = "Illustration: not a run · the body is the viewer's model of E. coli, moved as the run recorded";
   /** Part k's mount on the rod, from the fixture's words: its place, and the turn of +z onto its axis (an eighth turn back from the way out). */
   const mountOf = (k) => {
@@ -709,7 +709,7 @@ try {
     const axis = new T.Vector3(-Math.sin(lean), Math.cos(around) * Math.cos(lean), Math.sin(around) * Math.cos(lean));
     return { position: new T.Vector3(along, 500 * Math.cos(around), 500 * Math.sin(around)), turn: new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), axis) };
   };
-  /** Where a point of thread k (given in its mount's coordinates at no turn) stands from the rod's middle at step n of its first swim, in nanometres. */
+  /** Where a point of thread k (given in its mount's coordinates at no turn) stands from the rod's middle at step n of its first stretch along its path, in nanometres. */
   const threadWanted = (arm, k, point, n) => {
     const rate = RATES[arm], mount = mountOf(k);
     return new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * rate * (12 + k) * n) / 16).applyQuaternion(mount.turn).add(mount.position).applyAxisAngle(new T.Vector3(1, 0, 0), (2 * Math.PI * rate * n) / 64).toArray();
@@ -758,7 +758,7 @@ try {
   await atRest();
   onPage = await pictureWords();
   check("the model chosen on the card: both runs are drawn with it under the one playhead, and none of the declared shapes it stands for", !modelledBefore && (await bothModelled()) && onPage.drawn === MODEL && (await playhead()).time === 5 * STEP, JSON.stringify(await drawnWith()));
-  check("the page's address carries the choice, with the package: a link opens the same picture", /[?&]package=swimming-rod(&|$)/.test(onPage.address) && /[?&]body=rod-bacterium\.ecoli(&|$)/.test(onPage.address), onPage.address);
+  check("the page's address carries the choice, with the package: a link opens the same picture", /[?&]package=moving-rod(&|$)/.test(onPage.address) && /[?&]body=rod-bacterium\.ecoli(&|$)/.test(onPage.address), onPage.address);
   check("the picture says that the model is an illustration and whose it is, and still that the numbers are invented", onPage.labels.includes(modelWords) && onPage.labels.some((text) => text.includes("Invented numbers · no run of Cells' engine")), onPage.labels.join(" | "));
   check("the legend says so too, with what of it is the run's, where its sizes come from, and that the run's own shapes are a press away; the card says it under the control", onPage.legend.includes("Illustration: not a run. The viewer's model of E. coli") && onPage.legend.includes("Invented numbers · no run of Cells' engine. Illustration: not a run. The body is drawn as the viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale.") && onPage.legend.includes("The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more. The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from") && /its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\)/.test(onPage.legend) && onPage.legend.includes("The run's own recorded shapes are a press away: “Drawn as” on the card.") && onPage.says.startsWith("An illustration, moved by the run's recorded pose and angles."), onPage.legend.slice(0, 500));
   await caught("the picture's and the legend's words of the model, read with the run's own shapes drawn", async () => { const now = await pictureWords(); return now.labels.includes(modelWords) && now.legend.includes("Illustration: not a run. The viewer's model of E. coli"); }, `${LENS}.setBody(null)`, `${LENS}.setBody(${JSON.stringify(MODEL)})`);

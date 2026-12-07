@@ -920,14 +920,14 @@ def curve(out):
     return folder
 
 
-def swimming_rod(out):
-    """A rod that swims a path fifteen of its lengths long, turned by a recorded pose, with five parts that each turn on it.
+def moving_rod(out):
+    """A rod that moves along a path fifteen of its lengths long, turned by a recorded pose, with five parts that each turn on it.
 
     Two runs, the second at three quarters of the first's rates. Every 1/128 s, 256 steps to 2 s, in nanometres. The rod
     is 2,500 long and 1,000 across (a capsule 1,500 between its ends' centres, of radius 500, along its own +x). It starts
-    at (40,000, -20,000, 5,000) and swims 200 a step along its own +x (150 in the second run) for 96 steps, stands and
-    turns a quarter turn about the world's +z over 32 steps, swims 64 steps, turns another quarter turn over 32 steps,
-    and swims 32 steps: 192 steps of swimming, 38,400 in the first run. All the while it rolls about its own long axis,
+    at (40,000, -20,000, 5,000) and moves 200 a step along its own +x (150 in the second run) for 96 steps, stands and
+    turns a quarter turn about the world's +z over 32 steps, moves on 64 steps, turns another quarter turn over 32 steps,
+    and moves on 32 steps: 192 steps along its path, 38,400 in the first run. All the while it rolls about its own long axis,
     one turn every 64 steps (every 256/3 in the second run), so that its orientation at step n is R_z(heading) R_x(roll).
 
     Part k (0 to 4) turns about an axis of its own on a mount on the rod: (12 + k)/16 of a turn each step in the first
@@ -935,8 +935,8 @@ def swimming_rod(out):
     part that reverses turns back at the same rate from the step of its reversal. Part 1 turns in reverse while the rod
     turns the first time (steps 96 to 128); parts 0 and 3 while it turns the second time (steps 192 to 224). Each
     reversal and each return is an exact event, and the state of each part (forward or reverse) is a held category with
-    a sample at each change. The rod carries three quantities: its swimming speed (held from each step to the next), the
-    distance it has swum, and a level that rises at a constant rate from -80, by 40 over the first run and by 20 over
+    a sample at each change. The rod carries three quantities: its speed along its path (held from each step to the next), the
+    distance it has moved, and a level that rises at a constant rate from -80, by 40 over the first run and by 20 over
     the second. Its mounts: part 0 at the rod's rear end, its axis along the rod's -x; parts 1 to 4 on its side at
     x = -500, -250, 250 and 500 and at 0, 120, 240 and 180 degrees round it from its +y, each axis leaning an eighth
     turn back from the way out of the rod. The package declares the rod as a capsule with a mark off its axis, and
@@ -944,14 +944,14 @@ def swimming_rod(out):
     written down by hand.
     """
     dt, steps = 1.0 / 128.0, 256
-    swims = ((0, 96), (128, 192), (224, 256))  # the steps at which a stretch of swimming starts and ends
+    moves = ((0, 96), (128, 192), (224, 256))  # the steps at which a stretch of moving along the path starts and ends
     turns = ((96, 128, (1,)), (192, 224, (0, 3)))  # a stretch of turning, and the parts that turn in reverse through it
     start = (40000.0, -20000.0, 5000.0)
     radius, between = 500.0, 1500.0
     back = math.pi / 4.0  # how far a part's axis leans back from the way out of the rod, towards its rear
     # Where each part's mount is on the rod: along its long axis, and round it; the first is at the rear end.
     mounts = [(None, 0.0), (-500.0, 0.0), (-250.0, 2.0 * math.pi / 3.0), (250.0, 4.0 * math.pi / 3.0), (500.0, math.pi)]
-    folder, runs = out / "swimming-rod", []
+    folder, runs = out / "moving-rod", []
     times = [n * dt for n in range(steps + 1)]
     changes = [0, 96, 128, 192, 224, 256]
     parts = [f"part-{k}" for k in range(5)]
@@ -980,8 +980,8 @@ def swimming_rod(out):
 
     for run_id, case_id, label, rate in (("rates-1", "full-rate", "At the full rates", 1.0), ("rates-34", "three-quarter-rate", "At three quarters of the rates", 0.75)):
         step = 200.0 * rate
-        swimming = [any(a <= n < b for a, b in swims) for n in range(steps + 1)]  # whether the step that starts at n swims
-        position, orientation, swum, speed, level = [], [], [], [], []
+        moving = [any(a <= n < b for a, b in moves) for n in range(steps + 1)]  # whether the rod moves along its path through the step that starts at n
+        position, orientation, moved, speed, level = [], [], [], [], []
         at, far = list(start), 0.0
         for n in range(steps + 1):
             quarter = sum(min(1.0, max(0.0, (n - a) / (b - a))) for a, b, _ in turns)
@@ -989,11 +989,11 @@ def swimming_rod(out):
             position.append(list(at))
             cz, sz, cx, sx = math.cos(angle / 2.0), math.sin(angle / 2.0), math.cos(roll / 2.0), math.sin(roll / 2.0)
             orientation.append([cz * sx, sz * sx, sz * cx, cz * cx])  # R_z(heading) R_x(roll)
-            swum.append(far)
-            speed.append(step / dt if swimming[n] else 0.0)
+            moved.append(far)
+            speed.append(step / dt if moving[n] else 0.0)
             level.append(-80.0 + (40.0 if rate == 1.0 else 20.0) * n / steps)
-            if n < steps and swimming[n]:
-                # A swimming stretch starts and ends on a whole quarter turn: the rod's +x is then along a world axis.
+            if n < steps and moving[n]:
+                # A stretch of moving starts and ends on a whole quarter turn: the rod's +x is then along a world axis.
                 way = (round(math.cos(angle)), round(math.sin(angle)))
                 at[0] += step * way[0]
                 at[1] += step * way[1]
@@ -1004,7 +1004,7 @@ def swimming_rod(out):
         arrays.add("rod-orientation", "float64", ["sample", "entity", "xyzw"], [steps + 1, 1, 4], [v for row in orientation for v in row], index_maps={"entity": ["rod-0"], "xyzw": list(C.COMPONENT_AXES["xyzw"])}, times=times)
         rod = {"entity": ["rod-0"]}
         arrays.add("rod-speed-values", "float64", ["sample", "entity"], [steps + 1, 1], speed, index_maps=rod, times=times)
-        arrays.add("rod-swum-values", "float64", ["sample", "entity"], [steps + 1, 1], swum, index_maps=rod, times=times)
+        arrays.add("rod-path-values", "float64", ["sample", "entity"], [steps + 1, 1], moved, index_maps=rod, times=times)
         arrays.add("rod-level-values", "float64", ["sample", "entity"], [steps + 1, 1], level, index_maps=rod, times=times)
         for k in range(5):
             each, angle, phase = 2.0 * math.pi * rate * (12 + k) / 16.0, 0.0, []
@@ -1036,8 +1036,8 @@ def swimming_rod(out):
             shapes.append({"representation_id": f"part-{k}-mark", "entity_id": parts[k], "frame_id": f"part-{k}-frame", "kind": "marker", "position": [135.0, 0.0, 30.0], "origin": pointer})
             tracks.append({"track_id": f"part-{k}-phase", "kind": "phase", "label": f"Angle of turning part {k + 1}", "entity_ids": [parts[k]], "unit": "rad", "unwrapped": True, "stream_id": "mechanics", "direction_words": WORDS, "zero_definition": "The part's angle at the first sample", "segments": [{"segment_id": "s0", "arrays": {"value": f"part-{k}-phase-values"}, "interpolation": {"value": "phase_linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples, with each reversal on a sample"}}], "origin": INVENTED})
         tracks += [
-            quantity_track("rod-speed", "mechanics", "Swimming speed", "The rod's speed along its own long axis", "nm/s", "rate", [{"segment_id": "s0", "arrays": {"value": "rod-speed-values"}, "interpolation": {"value": "hold", "basis": "Invented: the speed is the same from one step to the next"}}], entity="rod-0"),
-            quantity_track("rod-swum", "mechanics", "Distance swum", "The length of the path the rod has swum since the start", "nm", "cumulative", [{"segment_id": "s0", "arrays": {"value": "rod-swum-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": smooth}}], entity="rod-0"),
+            quantity_track("rod-speed", "mechanics", "Speed along the path", "The rod's speed along its own long axis", "nm/s", "rate", [{"segment_id": "s0", "arrays": {"value": "rod-speed-values"}, "interpolation": {"value": "hold", "basis": "Invented: the speed is the same from one step to the next"}}], entity="rod-0"),
+            quantity_track("rod-path", "mechanics", "Distance along the path", "The length of the path the rod has moved along since the start", "nm", "cumulative", [{"segment_id": "s0", "arrays": {"value": "rod-path-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": smooth}}], entity="rod-0"),
             quantity_track("rod-level", "mechanics", "Level", "An invented level of the rod, rising at a constant rate", "mV", "state", [{"segment_id": "s0", "arrays": {"value": "rod-level-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": smooth}}], entity="rod-0"),
             {"track_id": "part-state", "kind": "quantity", "label": "Turning state", "entity_ids": parts, "stream_id": "control", "quantity": {"meaning": "Which way each turning part is set to turn", "unit": "1", "role": "categorical", "categories": {"0": "forward", "1": "reverse"}}, "segments": [{"segment_id": "s0", "arrays": {"value": "part-state-values"}, "interpolation": {"value": "hold"}}], "origin": SET},
         ]
@@ -1053,7 +1053,7 @@ def swimming_rod(out):
             0.0,
             times[-1],
             capabilities=capabilities,
-            detail=invented("The rod swims at a set speed along its own long axis, stands while it turns a quarter turn, and rolls at a constant rate; each part turns at a constant rate, in reverse while its state says so."),
+            detail=invented("The rod moves at a set speed along its own long axis, stands while it turns a quarter turn, and rolls at a constant rate; each part turns at a constant rate, in reverse while its state says so."),
             frames=frames,
             entities=entities,
             shapes=shapes,
@@ -1066,11 +1066,11 @@ def swimming_rod(out):
             events="events.json",
         )
         write_run(folder, run_id, view, arrays, events=events)
-        runs.append(run_entry(run_id, case_id, label, {"rate": rate, "sample_interval_s": dt, "swim_per_step_nm": step}))
+        runs.append(run_entry(run_id, case_id, label, {"rate": rate, "sample_interval_s": dt, "move_per_step_nm": step}))
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(
-            {"id": "fixture-swimming-rod", "title": "A swimming rod (conformance fixture)", "question": "Is a body with turning parts placed by its recorded pose, and each part turned by its recorded angle and no more?", "description": "An invented rod swims a path fifteen of its lengths long, turning twice, with five parts that each turn about a hundred times a second and reverse a few times, at the full rates and at three quarters of them. Nothing here is a result."},
+            {"id": "fixture-moving-rod", "title": "A moving rod (conformance fixture)", "question": "Is a body with turning parts placed by its recorded pose, and each part turned by its recorded angle and no more?", "description": "An invented rod moves along a path fifteen of its lengths long, turning twice, with five parts that each turn about a hundred times a second and reverse a few times, at the full rates and at three quarters of them. Nothing here is a result."},
             [{"id": "subject-0", "label": "An invented rod with five turning parts"}],
             runs,
             capabilities,
@@ -1079,7 +1079,7 @@ def swimming_rod(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "swimming-rod": swimming_rod}
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "moving-rod": moving_rod}
 
 
 def main(argv=None):

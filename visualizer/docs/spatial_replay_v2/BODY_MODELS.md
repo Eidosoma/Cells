@@ -58,7 +58,7 @@ did not record, and the view marks it so on the picture, in the legend and in a 
 
 ## An example, with invented numbers
 
-The fixture `swimming-rod` (`tools/make_replay_fixtures.py`) as it would declare its own model. Its numbers are
+The fixture `moving-rod` (`tools/make_replay_fixtures.py`) as it would declare its own model. Its numbers are
 invented, and so is this entry. The rest of the view is as the fixture writes it today. The fixture itself names
 no organism: the `taxon` below is put here to show the field, and is the one the viewer's own file of a rod with
 flagella carries (`data/species/ecoli.json`, `schema/SPECIES.md`).
@@ -139,7 +139,7 @@ Found while building the first model on the convention (`src/bodies/binding.js`)
    convention takes the end that faces away from the rod at the mount. For a mount on the rod's own axis, or an
    axis that lies along the surface, that is a guess. `leaves` says.
 6. **Which quantity belongs at which place.** The convention lets any quantity of one number recorded for the
-   body tint the envelope, and any recorded for the turning parts tint the threads. A swimming speed is no
+   body tint the envelope, and any recorded for the turning parts tint the threads. A speed along a path is no
    property of an envelope. `places` says where a quantity is shown, and how.
 7. **Which declared shapes the model stands in place of.** The convention hides every declared shape of a bound
    entity, including a mark the package drew to show how the body is rolled. With `shape` naming the one

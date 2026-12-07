@@ -365,7 +365,8 @@ same in both.
 ### 7 December 2026: with a body model drawn (section 8), on a busy machine
 
 With the same tool, which can now measure a fixture with a body model drawn
-(`--fixture swimming-rod [--runs 1] --body rod-bacterium.ecoli [--finest]`). Six runs in one session, one after
+(`--fixture moving-rod [--runs 1] --body rod-bacterium.ecoli [--finest]`; the fixture and two of its tracks had
+other names when these were taken, and the same numbers). Six runs in one session, one after
 another, each on the graphics card (an L4 through Vulkan; the wrapper's log says so for each), in a window of
 1440 by 900 with one browser on one core, with the samples of 3 December.
 

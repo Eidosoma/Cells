@@ -4,7 +4,7 @@
 //
 // What a size must be is worked out here from the species' file as it is committed (data/species/), by the formulas
 // its schema states, and what a part's turn must be from the fixture's own rule (tools/make_replay_fixtures.py,
-// swimming-rod): never from the model's own answer. The packages are the conformance fixtures, whose numbers are
+// moving-rod): never from the model's own answer. The packages are the conformance fixtures, whose numbers are
 // invented; they are written and packed here, under out/. No engine is run and no browser is started. About four
 // seconds: it builds the whole cell (some 13,700 instances) four times, and compiles and runs no world.
 //
@@ -34,7 +34,7 @@ const scratch = mkdtempSync(path.join(ROOT, "out", "body-models-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
-const PACKED = ["swimming-rod", "body-with-part", "driven-shaft", "heading"];
+const PACKED = ["moving-rod", "body-with-part", "driven-shaft", "heading"];
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status, 0);
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
@@ -52,8 +52,8 @@ async function built(lens) {
   return lens;
 }
 
-// The fixture's own rule, by hand (tools/make_replay_fixtures.py, swimming-rod, the first run): every 1/128 s; the rod
-// starts at (40,000, -20,000, 5,000) nm and swims 200 nm a step along its +x for 96 steps; it rolls one turn every 64
+// The fixture's own rule, by hand (tools/make_replay_fixtures.py, moving-rod, the first run): every 1/128 s; the rod
+// starts at (40,000, -20,000, 5,000) nm and moves 200 nm a step along its +x for 96 steps; it rolls one turn every 64
 // steps; part k turns (12 + k)/16 of a turn each step about its mount's +z, and part 1 turns back from step 96 to 128.
 const DT = 1 / 128, START = [40000, -20000, 5000], S = Math.SQRT1_2;
 const BACK = Math.PI / 4; // how far each side mount's axis leans back
@@ -65,7 +65,7 @@ function mountOf(k) {
   const turn = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), axis);
   return { position: [along, 500 * normal[1], 500 * normal[2]], orientation: turn.toArray() };
 }
-/** The rod's pose at step n of its first swim (n <= 96): where it is, and R_x(roll). */
+/** The rod's pose at step n of its first stretch along its path (n <= 96): where it is, and R_x(roll). */
 const rodAt = (n) => ({ position: [START[0] + 200 * n, START[1], START[2]], turn: new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), (2 * Math.PI * n) / 64) });
 
 test("the registry: one table of models, each a kind of body that names no species; a species is a choice where its file holds what the model draws", () => {
@@ -91,7 +91,7 @@ test("the registry: one table of models, each a kind of body that names no speci
 });
 
 test("the binding by convention: the one posed entity is the body, the parts that hang from it by a phase are its turning parts; a run that does not fit is refused in words", async () => {
-  const rod = await open("swimming-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species);
+  const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species);
   const binding = bindByConvention(rod);
   assert.deepEqual([binding.unit, binding.perMicron], ["nm", 1000]);
   assert.deepEqual([binding.body.entity, binding.body.frame, binding.body.pose, binding.body.capsule.representation_id], ["rod-0", "rod-frame", "rod-pose", "rod-shape"]);
@@ -146,7 +146,7 @@ test("the binding by convention: the one posed entity is the body, the parts tha
 });
 
 test("sizes to scale from the species' file: the envelope's shells, each thread, the hairs and the ribosomes, in the run's own length unit", async () => {
-  const rod = await open("swimming-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), binding = bindByConvention(rod);
+  const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), binding = bindByConvention(rod);
   // The preset holds the file's own entries, as the scene carries them: never a number of its own.
   const cell = FILE.levels.find((level) => level.id === "cell"), parts = FILE.cell.parts, flagellum = parts.appendages.find((item) => item.kind === "flagellum"), pilus = parts.appendages.find((item) => item.kind === "pilus");
   assert.deepEqual(choice.params.shape, cell.shape);
@@ -207,7 +207,7 @@ test("sizes to scale from the species' file: the envelope's shells, each thread,
 });
 
 test("a part turns by its recorded phase and no more: each thread stands in its turning part's frame as the reader composes it", async () => {
-  const rod = await open("swimming-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), binding = bindByConvention(rod);
+  const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), binding = bindByConvention(rod);
   const scale = 0.002, origin = [40000, -20000, 5000];
   const body = new BodyScene(rod, choice, binding), scene = new ArmScene(rod, { scale, colours: COLOURS, body });
   const model = body.model;
@@ -248,7 +248,7 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
   scene.place(2.5 * DT, "at", origin);
   assert.deepEqual(drawn(3, points[3]), once);
   // A part recorded as turning the other way turns the other way: part 1 from step 96 on, by 13/16 of a turn a step back.
-  // The rod has by then swum 96 steps and stands, turning about the world's +z: its pose is read, not written again here.
+  // The rod has by then moved for 96 steps and stands, turning about the world's +z: its pose is read, not written again here.
   const reversed = [];
   for (const n of [96, 97]) {
     await rod.prepare(n * DT);
@@ -291,7 +291,7 @@ test("a part turns by its recorded phase and no more: each thread stands in its 
 });
 
 test("the levels of detail follow the body's size on the screen: a silhouette, the whole cell with its threads as lines, then as tubes; a model with a machine to show has one level more", async () => {
-  const rod = await open("swimming-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), binding = bindByConvention(rod), model = new RodBacterium({ params: choice.params, binding });
+  const rod = await open("moving-rod", "rates-1"), choice = bodyChoice(ID, SCENE.species), binding = bindByConvention(rod), model = new RodBacterium({ params: choice.params, binding });
   assert.deepEqual(RodBacterium.levels.map((level) => [level.id, [...level.layers]]), [["far", ["silhouette", "lines"]], ["whole", ["whole", "lines"]], ["near", ["whole", "tubes"]]]);
   // `pixels` is how many pixels one nanometre covers: the rod is 2,500 nm long.
   const at = (bodyPixels) => model.levelFor(bodyPixels / 2500);
@@ -422,7 +422,7 @@ test("many turning parts: 96 of them placed for a frame with nothing made, and a
 });
 
 test("in the view: “Drawn as” offers a model that fits and says why another does not; the choice is kept in the middle, to scale, with its words; and a quantity of the body tints its envelope", async () => {
-  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "swimming-rod")), document: null, species: SCENE.species }));
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "moving-rod")), document: null, species: SCENE.species }));
   // Every package opens with the run's own recorded shapes, and the legend is the one it had.
   assert.deepEqual([lens.bodies.id, lens.follow, lens.scale === lens.whole], [null, null, true]);
   const plain = JSON.stringify(lens.chrome().legend);
@@ -502,7 +502,7 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   lens.dispose();
 
   // Asked for before the package is read, as the page's address asks: taken up once the runs are there.
-  const early = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "swimming-rod")), document: null, species: SCENE.species });
+  const early = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "moving-rod")), document: null, species: SCENE.species });
   early.setBody(ID);
   assert.equal(early.bodies.id, null);
   await built(early);
@@ -527,7 +527,7 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.equal(still.bodies.refusal, "This run cannot be drawn with the model of E. coli, a rod-shaped bacterium with flagella: Drag 1 pN nm s/rad: no entity's frame is moved in the world by a recorded pose, so it has no body for a model to be moved by. It is drawn with its own recorded shapes.");
   still.dispose();
   // A view that is given no species offers no model, and a package's own shapes are all there is.
-  const bare = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "swimming-rod")), document: null }));
+  const bare = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "moving-rod")), document: null }));
   assert.deepEqual(bare.bodies.choices(), []);
   bare.dispose();
 });
