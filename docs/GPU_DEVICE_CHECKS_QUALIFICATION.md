@@ -118,8 +118,8 @@ All pass/fail thresholds below are fixed BEFORE any qualification run and may NO
 ### 7.1 Execution Provenance
 
 - **Pre-registration tag & revision:** `gpu-l4-device-checks-qualify-2026-12-07` (`bf55274d35481c296d6d74131edc809bf8b71b93`)
-- **Immutable execution snapshot:** `/mnt/workspaces/Cells/gpu-l4-qualify-20261207/snap-bf55274d3` (`4,437` files, `dirty: null`, empty patch SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`)
-- **Machine-readable verdict & per-block logs:** `/mnt/workspaces/Cells/gpu-l4-qualify-20261207/out/qualification_verdict.json` (plus `g1_g2_*.json`, `g3_gpu_tests.log`, `g3_g6_vec_*.json`, `g4_long_gj13.json`, `g5_g7_*.json`, `g6_*.json`, `g7_*_cpu.json`)
+- **Immutable execution snapshot:** `/mnt/workspaces/Cells/gpu-l4-qualify-20261207/snap-bf55274d3` (`4,437` files, `selected_status_porcelain_v1_z: ""`, empty `checkout.patch` SHA-256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`)
+- **Machine-readable verdict & per-block logs:** `/mnt/workspaces/Cells/gpu-l4-qualify-20261207/out/qualification_verdict.json` (plus `g1_g2_*.json`, `g3_gpu_tests.log`, `g3_g6_vec_*.json`, `g4_W_GJ_13_long.json`, `g5_g7_*.json`, `g6_*.json`, `g7_*_cpu.json`)
 - **Runtime environment:** NVIDIA L4 (`cuda:0`), `XLA_FLAGS="--xla_gpu_deterministic_ops=true"`, cold `JAX_ENABLE_COMPILATION_CACHE=false`, `JAX_ENABLE_X64=1`, `JAX_THREEFRY_PARTITIONABLE=1`, `OPENBLAS_NUM_THREADS=1`, pinned host core (`taskset -c 4`, sibling idle) under `gpu.lock` and `timed-cores-4-5.lock`.
 
 ### 7.2 `G1` & `G2` — Scalar Host vs Device Bitwise Identity and Ledger Spread (`8` × `32` steps)
@@ -132,12 +132,12 @@ All pass/fail thresholds below are fixed BEFORE any qualification run and may NO
 | `W_T825_S` | `true` | `4.252e-04` | `0.0` | `7.079e-07` | `0 / 0` | `3.424e-04` / `0.0` | `54.27 MB` | `1.50 MB` |
 | `W_C825_S` | `true` | `3.514e-04` | `0.0` | `1.224e-06` | `0 / 0` | `3.424e-04` / `0.0` | `69.71 MB` | `2.03 MB` |
 
-Compared against D336's failure on `W_GJ_13` (`"total"` spread `0.514` with window-1 handback at ratio `0.715`), D478's binary Knuth `TwoSum` tree reduces the L4 `"total"` spread on `W_GJ_13` to `6.939e-18` (over `10^16×` smaller) with max `"total"` device ratio `0.03444` and `0` handbacks across all `5` worlds.
+Compared against D336's failure on `W_GJ_13` (`"total"` spread `0.514` with window-1 handback at ratio `0.715`), D478's binary Knuth `TwoSum` tree reduces the L4 `"total"` spread on `W_GJ_13` to `6.939e-18` (over `10^16×` smaller) with max `"total"` device ratio `0.03444` and `0` handbacks across all `5` worlds. (Informational CPU reference runs in `g7_*_cpu.json` ran `4` windows = `128` steps vs `8` windows = `256` steps on GPU.)
 
 ### 7.3 `G3` — Planted Failures, Guard-Band Routing, and Flag Tripwire on L4 (`PASSED`)
 
 - **GPU-enabled pytest suite (`CELLS_TEST_GPU=1`, `XLA_FLAGS="--xla_gpu_deterministic_ops=true"`):** `33 passed in 694.08s` (`wall 698.3 s`, `rc = 0`, `g3_gpu_tests.log`) across `tests/unit/test_row_checks_program.py`, `tests/unit/test_window_row_checks.py`, `tests/unit/test_window_row_checks_composite.py`, and `tests/integration/test_integrated_ensemble_gpu.py`.
-- **Batched vector-window planted fault (`W_VEC_GJ`, `W = 4`, corrupted checkpoint in `world_id = 3`):** `ok = true`, refused at `step_index = 1` with `WorldCheckError: World 3: Resolved pump accounting failed: local; ... total; ... electrode; ... energy at accepted time 0.0078125; vectorized batch refused`.
+- **Batched vector-window planted fault (`W_VEC_GJ`, `W = 4`, `+1e-3` `amount_increment` fault injected inside `model.checked_step` for `world_id = 3` at `step_index = 1`):** `ok = true`, refused on device at `step_index = 1` with `WorldCheckError: World 3: Resolved pump accounting failed: local; ... total; ... electrode; ... energy at accepted time 0.0078125; vectorized batch refused`.
 
 ### 7.4 `G4` — `20,000`-Step Long Run on `W_GJ_13` (`PASSED`)
 
@@ -154,8 +154,8 @@ Compared against D336's failure on `W_GJ_13` (`"total"` spread `0.514` with wind
 
 ### 7.6 `G6` — Multi-Process Bitwise Determinism, Batched Parity, and Unflagged Contrast (`PASSED`)
 
-- **Flagged repeatability (`--xla_gpu_deterministic_ops=true`, two fresh processes each):** `100%` identical per-window SHA-256 digests (`0` differing bytes) on all `5/5` runs (`W_GJ_13`, `W_T825_S`, `W_C825_S` over `8` windows each; `W_VEC_GJ` `W = 4`; `W_VEC_E825` `W = 4`).
-- **Batched vector-vs-host ledger parity:**
+- **Flagged repeatability (`--xla_gpu_deterministic_ops=true`, two fresh processes each):** `100%` identical SHA-256 digests (`0` differing bytes) on all `5/5` runs (every window and every output array across `8/8` windows on scalar `W_GJ_13`, `W_T825_S`, `W_C825_S`; final state across all `W = 4` worlds after `3` windows on batched `W_VEC_GJ` and `W_VEC_E825`).
+- **Batched vector-vs-host ledger parity (evaluated on each world's final row `device_checks` vs host `balances`/`ledger_limits`):**
   - `W_VEC_GJ` (`W = 4`): worst spread `1.322e-13` (`<= 0.1`), `"total"` spread `0.0` (`<= 1e-12`), `0` unexpected refusals.
   - `W_VEC_E825` (`W = 4`): worst spread `2.027e-04` (`<= 0.1`), `"total"` spread `0.0` (`<= 1e-12`), `0` unexpected refusals.
 - **Diagnostic unflagged contrast (non-gating, `W_GJ_13` without `--xla_gpu_deterministic_ops=true`):** `unflagged_diagnostic_identical = false`, confirming that `--xla_gpu_deterministic_ops=true` remains strictly necessary on NVIDIA L4 and justifying the fail-closed tripwire in `row_checks.admit` and `vector_windows.refuse_unqualified_gpu`.
@@ -182,3 +182,10 @@ Compared against D336's failure on `W_GJ_13` (`"total"` spread `0.514` with wind
 | `W_VEC_GJ` (sparse `@1`) | `1` | `45.36` | `420.46` | `0.259` | `15.22 MB` |
 | `W_VEC_GJ` (sparse `@1`) | `4` | `44.53` | `570.77` | `0.954` | `60.36 MB` |
 | `W_VEC_GJ` (sparse `@1`) | `16` | `43.24` | `778.66` | `4.040` | `237.65 MB` |
+
+### 7.8 Independent Review Hardening (Post-Run Pre-CUDA Guard Tightening)
+
+Round 1 of the independent non-builder review (`/mnt/workspaces/Cells/gpu-l4-qualify-20261207/review/REVIEW.md`) confirmed D308 pre-registration integrity and independently recomputed `G1`–`G7` raw artifacts with `0` discrepancies, while catching three pre-CUDA host-side admission gaps that were tightened prior to landing without altering any physics, compiled device checks, or qualified `G1`–`G7` paths:
+1. `has_gpu_deterministic_ops_flag` now rejects conflicting/negated `xla_gpu_deterministic_ops` tokens (e.g. `=true` beside `=false`, `=0`, `=FALSE`, `--noxla_gpu_deterministic_ops`).
+2. `vector_windows.refuse_unqualified_gpu` now fails closed on any `model_id not in GPU_QUALIFIED_MODELS` (refusing `cells.model.resolved_pump_water@1`, `cells.model.resolved_pump_water@2`, and `cells.model.resolved_pump_replacement@1` on GPU) rather than relying on `isinstance(..., CompositeModel)`.
+3. `vector_windows.refuse_unqualified_gpu` now refuses compositions with a live retiring operator (`_live_retiring(model, simulation)`) on GPU, matching `row_checks.admit` and §10.5.

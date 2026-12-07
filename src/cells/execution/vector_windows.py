@@ -308,14 +308,15 @@ def refuse_unqualified_gpu(simulation):
 
     Vector windows decide on the device's word alone. Under compensated global material summation
     and XLA's deterministic ops (--xla_gpu_deterministic_ops=true, D335), the qualified pump and
-    composite models under dense @2 and FR-17 sparse @1 field solvers are admitted on GPU
-    (docs/GPU_DEVICE_CHECKS_QUALIFICATION.md); missing the flag or declaring an unqualified field
-    solver or unqualified composite model fails closed before any device is touched."""
-    from cells.definitions.pump_composite_spec import CompositeModel  # noqa: PLC0415
+    composite models under dense @2 and FR-17 sparse @1 field solvers (with no live retiring
+    operator) are admitted on GPU (docs/GPU_DEVICE_CHECKS_QUALIFICATION.md); missing or conflicting
+    flags, unqualified models, unqualified field solvers, and live retiring operators all fail
+    closed before any device is touched."""
     from cells.execution.row_checks import (  # noqa: PLC0415
         GPU_DETERMINISTIC_FLAG,
         GPU_QUALIFIED_FIELD_SOLVERS,
         GPU_QUALIFIED_MODELS,
+        _live_retiring,
         has_gpu_deterministic_ops_flag,
     )
 
@@ -323,23 +324,26 @@ def refuse_unqualified_gpu(simulation):
         return
     model = get_model(simulation.model)
     model_id = getattr(model, "MODEL_ID", None)
-    if model_id in GPU_QUALIFIED_MODELS:
-        if not has_gpu_deterministic_ops_flag():
-            raise ConfigError(
-                "vector windows on a GPU require XLA_FLAGS to include "
-                f"{GPU_DETERMINISTIC_FLAG} for {model_id} (D335, D336)"
-            )
-        solver = getattr(simulation.execution, "field_solver", None)
-        if solver not in GPU_QUALIFIED_FIELD_SOLVERS:
-            raise ConfigError(
-                f"vector windows on a GPU are not qualified for {model_id} with field_solver "
-                f"{solver!r}; a GPU backend is refused"
-            )
-        return
-    if isinstance(simulation.model, CompositeModel):
+    if model_id not in GPU_QUALIFIED_MODELS:
         raise ConfigError(
             f"vector windows' device checks are not qualified on a GPU for {model_id!r}; "
             "a GPU backend is refused"
+        )
+    if not has_gpu_deterministic_ops_flag():
+        raise ConfigError(
+            "vector windows on a GPU require XLA_FLAGS to include "
+            f"{GPU_DETERMINISTIC_FLAG} for {model_id} (D335, D336)"
+        )
+    solver = getattr(simulation.execution, "field_solver", None)
+    if solver not in GPU_QUALIFIED_FIELD_SOLVERS:
+        raise ConfigError(
+            f"vector windows on a GPU are not qualified for {model_id} with field_solver "
+            f"{solver!r}; a GPU backend is refused"
+        )
+    if _live_retiring(model, simulation):
+        raise ConfigError(
+            "vector windows on a GPU are not qualified for a composition with a live retiring "
+            "operator; a GPU backend is refused"
         )
 
 

@@ -15,8 +15,11 @@ Only a window that is clean with that margin is accepted on the device's word. I
 then the device's maxima, reported and not judged (ruling 3); they agree with the host's to
 rounding, not bitwise.
 
-Qualification: CPU only, so a GPU backend is refused, and so is a composition with a live
-retiring operator (admit; design §9.2).
+Qualification: CPU-qualified for models implementing device checks, and NVIDIA L4 GPU-qualified
+only for cells.model.resolved_pump_tissue@1/@2/@3 and cells.model.resolved_pump_composite@1 under
+dense @2 or FR-17 sparse @1 field solvers when XLA_FLAGS unambiguously sets
+--xla_gpu_deterministic_ops=true (admit; docs/GPU_DEVICE_CHECKS_QUALIFICATION.md, design §10.5).
+Any other GPU model/solver, missing/conflicting flag, or live retiring operator fails closed.
 """
 
 import inspect
@@ -58,15 +61,21 @@ GPU_QUALIFIED_FIELD_SOLVERS = frozenset(
 
 
 def has_gpu_deterministic_ops_flag(env=None):
-    """Whether XLA_FLAGS holds the exact --xla_gpu_deterministic_ops=true token (D335)."""
+    """Whether XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (D335).
+
+    Fails closed on unset/non-string values, malformed quoting, substring traps, or any
+    conflicting/negated token mentioning xla_gpu_deterministic_ops (e.g.
+    --xla_gpu_deterministic_ops=false, =0, =FALSE, --noxla_gpu_deterministic_ops).
+    """
     raw = (os.environ if env is None else env).get("XLA_FLAGS", "")
-    if not raw:
+    if not isinstance(raw, str) or not raw:
         return False
     try:
         tokens = shlex.split(raw)
     except ValueError:
         return False
-    return GPU_DETERMINISTIC_FLAG in tokens
+    matches = [tok for tok in tokens if "xla_gpu_deterministic_ops" in tok.lower()]
+    return bool(matches) and all(tok == GPU_DETERMINISTIC_FLAG for tok in matches)
 
 
 def _takes_margins(checks):

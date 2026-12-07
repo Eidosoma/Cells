@@ -277,16 +277,32 @@ def propose(world, name, edits=None, checkpoint=None, run=None):
     return code, verdict, s1, out
 
 
-# A GPU-definition cohort snapshot written on this CPU host, as the probe runs it: the device
-# patched (section 13.4). A test artifact: its manifest's "gpu" runtime describes the CPU.
+# A qualified GPU-definition composite cohort snapshot written on this CPU host, as the probe runs
+# it: the device patched (section 13.4). A test artifact: its manifest's "gpu" runtime describes
+# the CPU. Uses cells.model.resolved_pump_composite@1 under dense @2 (GPU-qualified with
+# --xla_gpu_deterministic_ops=true; docs/GPU_DEVICE_CHECKS_QUALIFICATION.md).
+GPU_FLAG = "--xla_gpu_deterministic_ops=true"
 GPU_CHECKPOINT = (
     "import sys\n"
     "from validation.continuity import probe\n"
     "probe.patch_execution_device()\n"
-    "from cells.records.batch_io import write_batch_snapshot\n"
+    "from cells.definitions.specs import parse_spec\n"
+    "from cells.execution.batch import BatchSpec, WorldSpec\n"
     "from cells.execution.state import initialise\n"
-    "from validation.continuity.dev_run import cohort\n"
-    "spec = cohort(40, backend='gpu')\n"
+    "from cells.records.batch_io import write_batch_snapshot\n"
+    "from validation.gap_junction_tissue import neither\n"
+    "dt = neither.step(1e-13, 2)\n"
+    "obs = [k * dt for k in (0, 12, 24, 36, 40)]\n"
+    "worlds = []\n"
+    "for i, d in enumerate((1e-13, 5e-14), start=1):\n"
+    "    raw = neither.coupled_world(d, neither.STAGE1_END_UNITS, end=40 * dt, dt=dt, shape='line')\n"
+    "    raw['execution'].update(\n"
+    "        backend='gpu',\n"
+    "        field_solver='cells.solver.capacitive_reduction_gauged_damped_newton@2',\n"
+    "    )\n"
+    "    raw['experiment']['observation_times'] = obs\n"
+    "    worlds.append(WorldSpec(i, parse_spec(raw)))\n"
+    "spec = BatchSpec(tuple(worlds), 2, 10**6, 2**31)\n"
     "write_batch_snapshot(sys.argv[1], spec, {w.world_id: initialise(w.simulation)\n"
     "                                         for w in spec.worlds})\n"
 )
@@ -304,7 +320,7 @@ GPU_LOAD = (
 )
 
 
-def run_code(code, *args, source):
+def run_code(code, *args, source, extra_env=None):
     env = dict(
         PATH=os.environ.get("PATH", "/usr/bin:/bin"),
         PYTHONPATH=f"{source / 'src'}:{ROOT}",
@@ -312,6 +328,9 @@ def run_code(code, *args, source):
         CUDA_VISIBLE_DEVICES="",
         PYTHONDONTWRITEBYTECODE="1",
     )
+    env.update({k: os.environ[k] for k in admit.ENVIRONMENT if k in os.environ})
+    if extra_env:
+        env.update(extra_env)
     return subprocess.run(
         [sys.executable, "-B", "-c", code, *map(str, args)], env=env, capture_output=True, text=True
     )
@@ -319,9 +338,9 @@ def run_code(code, *args, source):
 
 @pytest.fixture(scope="module")
 def gpu(world):
-    """A step-0 GPU cohort (events and observations ahead), written under S0 with the patch."""
+    """A step-0 qualified GPU cohort (observations ahead), written under S0 with the patch."""
     checkpoint = world["base"] / "gpu-run0" / "snapshot"
-    done = run_code(GPU_CHECKPOINT, checkpoint, source=world["s0"])
+    done = run_code(GPU_CHECKPOINT, checkpoint, source=world["s0"], extra_env={"XLA_FLAGS": GPU_FLAG})
     assert done.returncode == 0, done.stderr
     manifest = world["base"] / "gpu-run0" / "manifest.json"
     manifest.write_text(json.dumps({"provenance": {"operation": "fresh"}}))
@@ -442,8 +461,9 @@ def test_a_tree_without_an_entry_point_cannot_decide(world):
     assert "cells.execution.vector_windows._Round" in refusal["reason"]
 
 
-def test_a_gpu_checkpoint_is_admitted_with_the_patch_noted(world, gpu):
+def test_a_gpu_checkpoint_is_admitted_with_the_patch_noted(world, gpu, monkeypatch):
     """Section 13.4: probed on the CPU host with no GPU; the record notes the patch."""
+    monkeypatch.setenv("XLA_FLAGS", GPU_FLAG)
     code, proposed, s1, out = propose(
         world, "gpu-host", "host", checkpoint=gpu["checkpoint"], run=gpu["run"]
     )
@@ -469,7 +489,8 @@ def test_a_gpu_checkpoint_is_admitted_with_the_patch_noted(world, gpu):
     assert done.stdout.split() == ["identical_programs", "gpu"]
 
 
-def test_a_gpu_program_edit_is_refused_on_both_lowerings(world, gpu):
+def test_a_gpu_program_edit_is_refused_on_both_lowerings(world, gpu, monkeypatch):
+    monkeypatch.setenv("XLA_FLAGS", GPU_FLAG)
     code, refusal, _, out = propose(
         world, "gpu-program", "program", checkpoint=gpu["checkpoint"], run=gpu["run"]
     )

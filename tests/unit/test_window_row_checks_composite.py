@@ -105,11 +105,11 @@ def test_gpu_composite_gj_line_and_planted_total_fault_on_cuda(monkeypatch):
         assert abs(host_total_ratio - w_dev.row_checks.ratios["total"]) <= 1e-12
     # Mixed host/device band merge works cleanly on GPU.
     peaks = [max(w.row_checks.ratios.values()) for w in device]
-    if min(peaks) < max(peaks):
-        monkeypatch.setattr(row_checks, "HOST_DECIDES_ABOVE", (min(peaks) * max(peaks)) ** 0.5)
-        mixed = windows(spec, 4, "device")
-        assert {w.row_checks.decided_by for w in mixed} == {"device", "host"}
-        assert_same_windows(host, mixed)
+    assert min(peaks) < max(peaks)
+    monkeypatch.setattr(row_checks, "HOST_DECIDES_ABOVE", (min(peaks) * max(peaks)) ** 0.5)
+    mixed = windows(spec, 4, "device")
+    assert {w.row_checks.decided_by for w in mixed} == {"device", "host"}
+    assert_same_windows(host, mixed)
     # Planted +2x bound single-cell total fault on row 1 refused identically on host and L4 device.
     hist0 = type(host[0].history)(*(np.asarray(v) for v in host[0].history))
     row0 = type(hist0)(*(v[0] for v in hist0))
