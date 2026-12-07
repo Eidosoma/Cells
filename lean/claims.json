@@ -36,6 +36,31 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "sodium-calcium-exchanger-reversal": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.sodium_calcium_exchange_symmetric_barrier@1"
+      ],
+      "operators": [],
+      "engine_revision": "a13a0fe6fd4731167cf339016eb9c3ae259674e3",
+      "record_revision": "a13a0fe6fd4731167cf339016eb9c3ae259674e3",
+      "sources": {
+        "Three-sodium, one-calcium cycle and barrier parameters": "src/cells/laws/cycles/sodium_calcium_exchange_symmetric_barrier.py#L61",
+        "Monomial one-way rate and signed flux": "src/cells/laws/cycles/forms.py#L1563",
+        "Cycle free energy and endpoint orientation": "src/cells/kinds/transporter.py#L2439",
+        "Outward current, heat and ion rows": "src/cells/kinds/transporter.py#L3387",
+        "Independent decimal one-way rates and voltage-clamp fixture": "tests/unit/test_cycle_kind.py#L1991"
+      },
+      "driver": "lean/checks/sodium_calcium_exchange.py",
+      "record": "lean/PROGRESS.md#sodium-calcium-exchange",
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+        "Ventricular current reversal measurements": "lean/checks/data/ncx_current_reversals.json"
+      }
+    },
     "reversible-electroneutral-symport": {
       "kind": "engine",
       "models": [
@@ -5130,6 +5155,94 @@
     }
   },
   "claims": [
+    {
+      "id": "sodium-calcium-exchanger-reversal",
+      "category": "pumps-and-cotransport",
+      "title": "Three sodium ions and one calcium ion set the exchanger reversal voltage",
+      "statement": "An active cycle exports calcium exactly when V_N − V_P is below 3 E_Na − 2 E_Ca. The common saturation and capacity factors cancel at reversal. Raising internal sodium by a factor f shifts that voltage by −3 (RT/F) ln(f) at fixed calcium and external sodium.",
+      "assumptions": [
+        "A forward cycle imports three Na⁺ from P to N and exports one Ca²⁺ from N to P. It moves one positive charge inward. Voltage and Nernst potentials use N minus P and the same units.",
+        "Free concentrations are positive at the exchanger, the standard chemical terms cancel, and RT/F is positive. The two one-way rates share a positive capacity, availability and saturation denominator. The native monomial form admits ΔG/(RT) ≤ 80.",
+        "The half-voltage split and the saturation parameters are the engine’s synthetic kinetics. The biological comparison uses a current zero with nominal bulk or pipette concentrations."
+      ],
+      "uses": [
+        "atp-cycle"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.sodium_calcium_exchange_symmetric_barrier@1"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.SodiumCalciumExchange.symmetric_barrier_rate": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.drive_relative_to_reversal": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.active_stall_iff": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.calcium_export_iff": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.internal_sodium_shift": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.inward_charge": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean"
+        },
+        "sources": {
+          "Cells specializes its local cycle flux, sign and stall theorems": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/CellsProofs/Transport/ATPCycle.lean#L23",
+          "Mathlib log of a quotient, used for the sodium and calcium Nernst terms": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "sodium-calcium-exchanger-reversal"
+        ],
+        "result": "Three combinations of capacity and half-saturations gave 15 compiled outward-current roots across five ionic conditions. Their maximum absolute departure from the 3:1 formula was below 5 × 10⁻¹⁴ mV. A 60-digit calculation checked the net and both one-way rates. The four ion rows, charge sign, heat sign, half-voltage split and alternative 4:1 root control all passed."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Zero of the exchanger-specific membrane current at known membrane-face sodium and calcium activities.",
+        "unit": "mV (inside minus outside)",
+        "finding": "The early whole-cell current reversed near the 3:1 prediction. In excised patches, all four example reversals were more positive than the 3:1 prediction from bulk concentrations. Matched local activities remain open. [Hinata et al., Table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2290698/#tbl3) · [Fujioka et al., Figs. 2–3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2269815/)",
+        "evidence": [
+          {
+            "dataset_id": "hinata2002_ncx_initial_current@1",
+            "manifest": "lean/checks/data/ncx_current_reversals.json",
+            "citation": "Hinata et al. (2002)",
+            "doi": "10.1113/jphysiol.2002.025866",
+            "locator": "Figure 5 and Table 3, initial exchanger current during nickel washout.",
+            "context": "Guinea-pig ventricular whole cells, 36 °C. Bath Na and Ca were 200 and 0.5 mM. Pipette Na was 20 mM and free Ca was set to 226 nM.",
+            "role": "descriptive",
+            "uncertainty": "Means ± SEM. Table 3 gives n = 5 and 7 at the two holds, while Results gives n = 5 for both. Figure 3 measured intracellular calcium in a different condition.",
+            "assessment": "Against −21.15 mV from the prescribed concentrations, early reversal was −22 ± 2 mV at a −20 mV hold and −19 ± 4 mV at a −90 mV hold. Both residuals are smaller than one reported SEM.",
+            "report": "lean/PROGRESS.md#sodium-calcium-exchange"
+          },
+          {
+            "dataset_id": "fujioka2000_ncx_patch_current@1",
+            "manifest": "lean/checks/data/ncx_current_reversals.json",
+            "citation": "Fujioka, Komeda and Matsuoka (2000)",
+            "doi": "10.1111/j.1469-7793.2000.t01-2-00339.x",
+            "locator": "Figure 2B and accompanying Results, four fitted zero-current voltages. Figure 3B gives apparent coupling across patches.",
+            "context": "Excised inside-out guinea-pig ventricular macro patches at 36–37 °C. The pipette had 145 mM Na and 2 mM Ca. Cytoplasmic solution free Ca was set to 1 µM.",
+            "role": "descriptive",
+            "uncertainty": "The illustrative I–V zeros have no pointwise uncertainty. The separate coupling estimate at 25 mM cytoplasmic Na is 4.1 ± 0.3 SD over seven patches, using bulk concentrations in place of local activities.",
+            "assessment": "At 9, 15, 25 and 40 mM cytoplasmic Na, observed fitted current zeros were +42.5, +15.0, +5.0 and −29.5 mV. Cells gives +19.68, −21.21, −62.10 and −99.73 mV at 36.5 °C. The measured shifts establish a preparation-specific discrepancy under the supplied concentrations.",
+            "report": "lean/PROGRESS.md#sodium-calcium-exchange"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "ncx-ventricular-current-reversal",
+            "assumption": "A fixed three-sodium, one-calcium exchange cycle predicts ventricular exchanger current reversal from the supplied bulk ion concentrations.",
+            "datasets": [
+              "hinata2002_ncx_initial_current@1",
+              "fujioka2000_ncx_patch_current@1"
+            ],
+            "outcome": "different_results",
+            "independence": "Separate investigator groups and recordings in guinea-pig ventricle. One group studied early whole-cell washout currents and the other used excised inside-out patches.",
+            "comparison": "Hinata’s two early reversals agree with the 3:1 prediction within one reported SEM. Fujioka’s four illustrative reversals all lie more positive than the prediction. Their pooled inference at 25 mM internal Na was 4.1 ± 0.3 (SD, n = 7).",
+            "replay": {
+              "status": "partial",
+              "assessment": "The compiled law predicts −21.15 mV in the whole-cell series, compared with −22 ± 2 and −19 ± 4 mV. In the patch at 25 mM internal Na it predicts −62.10 mV against +5.0 mV. No rate parameter was fitted. Local activities and calcium flux at the measured current zeros remain open."
+            }
+          }
+        ]
+      }
+    },
     {
       "id": "reversible-electroneutral-symport",
       "category": "pumps-and-cotransport",

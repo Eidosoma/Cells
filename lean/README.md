@@ -6,19 +6,19 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [64 of 69 laws](COVERAGE.md#registered-laws) and [36 of 36 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [65 of 69 laws](COVERAGE.md#registered-laws) and [36 of 36 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 16 of 17 | 16 of 16 | 16 checked | 15 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 17 of 19 | 13 of 13 | 12 checked · 1 open | 13 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 18 of 19 | 14 of 14 | 13 checked · 1 open | 14 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 4 of 5 | 19 of 19 | 17 checked · 1 failed · 1 open | 15 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 50 of 50 | 48 checked · 1 failed · 1 open | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 30 of 30 | 30 checked | 23 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 51 of 144 claims. Across 76 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 52 of 145 claims. Across 77 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -43,6 +43,8 @@ FR-38 follows a producer’s RNA through cell replacement. Lean bounds the origi
 ## Biological evidence
 
 Each row in the paired wet-lab register names the assumption, what each study measured and whether the groups collected independent data. The Cells replay column records what the law predicts for the shared observable, including fitted or missing inputs. The work lists show which claims have measurements ready to pair and which still need a second dataset. [Paired evidence](WET_LAB_EVIDENCE.md) · [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) · [Claims awaiting paired review](WET_LAB_EVIDENCE.md#awaiting-paired-review)
+
+Two independent groups obtained different sodium–calcium exchanger reversals in guinea-pig heart muscle. The 3:1 law gives −21.15 mV for early whole-cell currents measured at −22 ± 2 and −19 ± 4 mV (SEM). For an excised patch at 25 mM internal sodium, it gives −62.10 mV against a measured +5.0 mV. The predictions use the supplied ion concentrations. [Paired recordings](WET_LAB_EVIDENCE.md#pair-ncx-ventricular-current-reversal) · [Proof, measurements and scope](claims/sodium-calcium-exchanger-reversal.md)
 
 Two independent Kir2.1 patch-clamp studies put the steep component of spermine block near five effective charges. In another pair, yeast and plant vacuoles both showed a positive pump-reversal shift when the lumen was acidified. The measured shifts were smaller than the fixed-fuel, tightly coupled prediction. The plant recordings leave the fuel activity quotient open. [Kir block](WET_LAB_EVIDENCE.md#pair-kir-spermine-steep-valence) · [Vacuolar pump](WET_LAB_EVIDENCE.md#pair-vacuolar-pump-lumen-gradient) · [Native replays, measurements and scope](PROGRESS.md#preparation-evidence-review)
 
@@ -264,10 +266,11 @@ cells_python=${CELLS_PYTHON:-python}
 <details>
 <summary>Commands for individual comparisons</summary>
 
-Replay the two electroneutral symports and compare the direction of sodium transport with the duck-cell measurements.
+Replay the two electroneutral symports against the duck-cell measurements and the electrogenic sodium–calcium exchanger against two ventricular preparations.
 
 ```bash
 "$cells_python" -B checks/reversible_symport.py
+"$cells_python" -B checks/sodium_calcium_exchange.py
 ```
 
 For the uptake reduction, rotor reversal and both-daughter population, these commands reproduce the three comparisons against the engine. [Inputs, results and biological scope](PROGRESS.md#steady-site-uptake)
