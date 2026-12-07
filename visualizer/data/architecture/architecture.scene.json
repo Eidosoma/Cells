@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-07T11:00:12Z",
+  "generated_at": "2026-12-07T11:16:16Z",
   "revision": "850707327",
   "revision_date": "2026-12-07",
   "dirty": false,
@@ -26669,6 +26669,10 @@
      "where": "FR-72 — Non-negative trapezoid heat booking beside public rotors"
     },
     {
+     "path": "src/cells/registry/kind_registry.py",
+     "where": "cells.heat.trapezoid_nonnegative@1 so the kind's own ledgers stay closed (FR-72)."
+    },
+    {
      "path": "docs/DECISIONS.md",
      "where": "D472: FR-71 generalized buffered proton-rotor-reaction composition landed (`4bb93a34b`); `ROADMAP.md` priorities line synced to D454"
     },
@@ -26872,7 +26876,7 @@
    "group": "laws",
    "status": "landed",
    "as_of": "2026-12-07",
-   "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries. On 7 December 2026 (D478) the global material ledger, total, came to add up its node increments and its source and sink terms by a fixed binary tree of exact two-sums, carried as a compensated pair, in a module of its own; the host and the device run the same tree and agree bit for bit. The module sums over entities, never over species, so the declared order of sums over species stays as it was, and the test that refuses a sum bypassing it now tracks the new module's sums too. The transporter kind hands the material it produces to that ledger as such a pair, under a new ledger role, produced_compensation. It landed in place (D148): in all 113 saved worlds every physical quantity, observation and other ledger stayed the same bit for bit, and only a diagnostic, the largest error of the global balance, moved. The refusals of the GPU paths were left as they were. An independent review approved it at its second round.",
+   "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries. On 7 December 2026 (D478) the global material ledger, total, came to add up its node increments and its source and sink terms by a fixed binary tree of exact two-sums, carried as a compensated pair, in a module of its own; the host and the device run the same tree and agree bit for bit. The module sums over entities, never over species, so the declared order of sums over species stays as it was, and the test that refuses a sum bypassing it now tracks the new module's sums too. The transporter kind hands the material it produces to that ledger as such a pair: the sum under its ledger role produced, as before, and its compensation under a new one, produced_compensation. It landed in place (D148): in all 113 saved worlds every physical quantity, observation and other ledger stayed the same bit for bit, and only a diagnostic, the largest error of the global balance, moved. The refusals of the GPU paths were left as they were. An independent review approved it at its second round.",
    "detail": "One authority for each species' identity, standard potential and background (D174, D176).",
    "facts": [
     [
@@ -26892,6 +26896,10 @@
     {
      "path": "src/cells/numerics/compensated_sum.py",
      "where": "All helpers in this module sum strictly over entity axes (never the species axis)."
+    },
+    {
+     "path": "src/cells/kinds/transporter.py",
+     "where": "produced, produced_compensation = compensated_axis_pair(nodes, axis=1, xp=xp)"
     },
     {
      "path": "docs/ARCHITECTURE.md",
