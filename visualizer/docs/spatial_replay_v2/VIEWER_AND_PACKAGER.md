@@ -561,22 +561,25 @@ is the page's. `PRODUCER_GUIDE.md` has an example that a test runs as printed.
 
 With `tools/measure_charts.mjs`, which holds no bound and is no check, and for the kernel alone with a count of
 processor time. The machine was busy throughout with other work, on processors shared with other runs: a load
-average of 27 to 35 over 32 processors for the run given here, the fourth of the day, and of 38 to 56 for the three
-before it. A plain loop that finds the least and the greatest of 2,000,000 numbers took 17.5 ms on it. So these are
-costs on a loaded machine, and no budget is set from them.
+average of 17 to 26 over 32 processors for the run given here, the fifth of the day and the one made at the
+finished code, and of 27 to 56 for the four before it. A plain loop that finds the least and the greatest of
+2,000,000 numbers took 17.5 ms on it at a load of about 30. So these are costs on a loaded machine, and no budget
+is set from them.
 
-**Drawing a series,** on 1,000 pixel columns, with no page (the middle of seven):
+**Drawing a series,** on 1,000 pixel columns, with no page (the middle of seven, by the clock):
 
 | | 200,000 samples | 2,000,000 samples |
 | --- | --- | --- |
-| The kernel: each column's first, least, greatest and last, as a path | 7 ms of processor time (10 ms by the clock) | 62 ms (77 ms) |
-| A whole chart, to the text of its SVG | 20 ms | 83 ms |
+| The kernel: each column's first, least, greatest and last, as a path | 8 ms | 56 ms |
+| A whole chart, to the text of its SVG | 12 ms | 60 ms |
 | What is drawn, and the file | 4,000 points, 50 kB | 4,000 points, 50 kB |
-| A stretch of a hundredth of the run | 1 ms | 2 ms |
+| A stretch of a hundredth of the run | 1 ms | 1 ms |
 | Its range, once | 3 ms | 35 ms |
-| Its rate, once | 10 ms | 87 ms |
-| A strip of a state that changes every third sample | 17 ms | 38 ms |
+| Its rate, once | 7 ms | 49 ms |
+| A strip of a state that changes every third sample | 10 ms | 38 ms |
 | Held while charted | 3.2 MB | 32 MB |
+
+Counted in processor time at a load of about 30, the kernel took 7 ms and 62 ms.
 
 - **The cost is one pass over the samples of the stretch shown,** about 30 billionths of a second a sample here.
   What is drawn does not grow with the series: four points a column at most.
@@ -585,10 +588,10 @@ costs on a loaded machine, and no budget is set from them.
 - **Nothing is kept between two drawings.** A change of the stretch of time passes over the samples again.
 
 **The package the page was measured on:** the charts' own (`tools/make_chart_fixture.py --samples 2000001`), two
-runs of 2,000,001 fast samples each, 132 MB in 38 resources; written in 7 s and packed in 17 s.
+runs of 2,000,001 fast samples each, 132 MB in 38 resources; written in 7 s and packed in 16 s.
 
 **Through the reader, with no page:** one series of 2,000,001 samples read whole from disk, every resource held to
-its digest, in 0.74 s. A sheet of six charts of both runs, as the command line writes it, in 3.8 s; its SVG is 412 kB.
+its digest, in 0.53 s. A sheet of six charts of both runs, as the command line writes it, in 2.9 s; its SVG is 412 kB.
 
 **On the page,** in a window of 1440 by 900 on the graphics card (an L4 through Vulkan), opened by an address with
 six charts of both runs (three lines, one of them a rate and one turns a second; two strips; one quantity against
@@ -596,31 +599,33 @@ another):
 
 | | Median (least to most) |
 | --- | --- |
-| The workbench drawn with all six, from the navigation's start | 6.5 s (6.1 to 8.8), 5 openings |
+| The workbench drawn with all six, from the navigation's start | 6.5 s (6.4 to 8.2), 5 openings |
 | The page at rest, from the navigation's start | 6.6 s |
 | Held by the charts' series | 208 MB; each run's store keeps to its 64 MiB besides |
-| The charts drawn again for another stretch of time | 0.57 s (0.36 to 0.75) |
-| The workbench's own work at each move of the playhead | 0.14 ms, the mean of 99 moves, on a clock that steps by 0.1 ms |
-| Between frames while playing, the workbench open | 33 ms (95 in 100 under 67 ms) |
-| Between frames while playing, the workbench closed | 33 ms (95 in 100 under 67 ms) |
+| The charts drawn again for another stretch of time | 0.55 s (0.36 to 0.59) |
+| The workbench's own work at each move of the playhead | 0.10 ms, the mean of 96 moves, on a clock that steps by 0.1 ms |
+| Between frames while playing, the workbench open | 33 ms (95 in 100 under 83 ms) |
+| Between frames while playing, the workbench closed | 33 ms (95 in 100 under 50 ms) |
 
-The two runs before it, at a load of 38 to 46, gave 8.0 and 8.5 s to the workbench drawn, and 50 ms between frames
-with the workbench open and closed alike.
+The run before it, at a load of 27 to 35, gave 6.5 s and 33 ms open and closed alike; the two before that, at a
+load of 38 to 46, gave 8.0 and 8.5 s to the workbench drawn, and 50 ms between frames open and closed alike.
 
 - **The cursor's own work is about as small as the page's clock can tell.** It is an element of the page laid over
   each chart, so moving it draws no chart again. The page's clock steps by a tenth of a millisecond; most moves read
   as one step, and the mean is the figure given.
-- **In three runs the open workbench added nothing to the time between frames** that the measurement could tell:
-  50 ms open and closed, twice, and 33 ms open and closed. The medians fall on steps of 16.7 ms, so a cost under a
-  step would not show.
+- **In four runs the open workbench added nothing to the middle time between frames** that the measurement could
+  tell: 50 ms open and closed, twice, and 33 ms open and closed, twice. The medians fall on steps of 16.7 ms, so a
+  cost under a step would not show. In the last run the slowest twentieth of the frames were slower with the
+  workbench open (83 ms against 50 ms), and in the run before they were alike (67 ms): one play each, which shows
+  nothing either way.
 - **An indication, not a finding, that a cursor inside the picture costs frames.** The first run of the day had the
   cursor as a line inside each chart's picture: 67 ms between frames with the workbench open against 50 ms closed.
   That is one play on each side, at a load of 40 to 56. It was reason enough to move the cursor out of the
   pictures; it does not show how much that gained.
 - **The frames are not the idle machine's.** The view played at 16.7 ms a frame on an idle machine on 3 December
   (section 6), on a smaller package. Here the time between frames fell from 50 ms to 33 ms as the load fell from
-  about 40 to about 30, which points to the load and does not prove it. The workbench has not been measured on a
-  quiet machine.
+  about 40 to about 30, and stayed at 33 ms at a load of about 20. That points to the load, and to this package
+  too, and proves neither. The workbench has not been measured on a quiet machine.
 - **Opening is the reading.** 132 MB are fetched, each resource held to its digest, and copied out. A series is
   read when a chart asks for it, and not before.
 - **The card's one chart reads too, up to a length.** A package opened with no chart in its address still shows
