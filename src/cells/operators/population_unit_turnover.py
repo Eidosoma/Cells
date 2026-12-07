@@ -118,6 +118,7 @@ from cells.definitions.specs import ConfigError, _fields, _number
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump as first
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import membrane_state, species_reactions
 from cells.operators import species_common as common
@@ -1000,7 +1001,7 @@ class PopulationUnitTurnover(Operator):
     def ledger_terms(self, result, row, p, *, xp):
         consumed = self._consumed_by_row(row, p, xp=xp)
         result["local"] = result["local"] + consumed
-        result["total"] = result["total"] + entity_sum(consumed, axis=1, xp=xp)
+        add_total_term(result, consumed, xp=xp)
         result["energy"] = result["energy"] - entity_sum(
             row.unit_turnover_work_pJ, axis=None, xp=xp
         )

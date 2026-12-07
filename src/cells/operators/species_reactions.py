@@ -161,6 +161,7 @@ from cells.laws.reactions import rapid_proton_buffer
 from cells.laws.reactions.mass_action import reversible_flux_entries
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators.contract import ConversionStages, Operator, Read
@@ -2271,9 +2272,8 @@ class LocalSpeciesReactions(Operator):
         outside = row.reaction_outside_consumed_fmol - row.reaction_outside_produced_fmol
         result["local"] = result["local"] + cell
         result["outside"] = result["outside"] + outside
-        result["total"] = (
-            result["total"] + entity_sum(cell, axis=1, xp=xp) + entity_sum(outside, axis=1, xp=xp)
-        )
+        add_total_term(result, cell, xp=xp)
+        add_total_term(result, outside, xp=xp)
         result["energy"] = (
             result["energy"]
             + entity_sum(row.reaction_standard_energy_pJ, axis=None, xp=xp)

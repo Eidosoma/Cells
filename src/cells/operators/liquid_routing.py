@@ -106,6 +106,7 @@ from cells.models import surface_pump as first
 from cells.numerics import ideal_mixing
 from cells.numerics import liquid_propagator as propagators
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators.contract import EXCHANGED, LiquidExchange, Operator, Read
 from cells.operators.species_turnover import scatter_add
@@ -2557,7 +2558,7 @@ class LiquidRouting(Operator):
         F_delivered (static: only with collectors)."""
         out = node_out(row, p, xp=xp)
         result["outside"] = result["outside"] + out
-        result["total"] = result["total"] + entity_sum(out, axis=1, xp=xp)
+        add_total_term(result, out, xp=xp)
         exchanged = row.routing_supplied_free_energy_pJ - row.routing_removed_free_energy_pJ
         result["energy"] = result["energy"] + entity_sum(
             row.routing_mixing_heat_pJ - exchanged, axis=None, xp=xp

@@ -11,11 +11,23 @@ The guard is not vacuous: without the barrier, at least one 8-species inexact ca
 between host and device, as test_species_cap asserts `differs > 0`.
 """
 
+import math
+
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 
+from cells.numerics.compensated_sum import (
+    TOTAL_PAIR_KEY,
+    add_total_pair,
+    add_total_term,
+    add_total_vector,
+    compensated_axis_pair,
+    compensated_axis_sum,
+    compensated_total_pair,
+    finalize_total,
+)
 from cells.numerics.species_sums import UNROLLED_TERMS, entity_sum, species_sum
 
 SEED = 20261115  # micro.py's.
@@ -76,3 +88,89 @@ def test_the_fold_is_serial_in_declared_order():
     assert entity_sum(np.arange(6.0).reshape(2, 3), axis=1, xp=np).tolist() == [3.0, 12.0]
     with pytest.raises(ValueError):
         species_sum(np.zeros((0, 3)), xp=np)
+
+
+def test_compensated_tree_sum_matches_fsum_and_is_bitwise_host_vs_device():
+    """Fixed binary TwoSum tree agrees bitwise across NumPy host, jitted device, and vmapped
+    device, cancels catastrophically cancelling sums accurately against math.fsum, chains
+    opposite-sign net arrays via _total_pair, and preserves non-finite inputs."""
+    rng = np.random.default_rng(SEED)
+    for n in (0, 1, 2, 3, 5, 7, 17, 625, 825):
+        a = rng.standard_normal((4, n))
+        if n >= 4:
+            # Plant large cancelling magnitudes so uncompensated sum loses accuracy.
+            a[0, :4] = [1e16, 1.0, -1e16, 1.0]
+        host = compensated_axis_sum(a, axis=1, xp=np)
+        dev = jax.jit(lambda x: compensated_axis_sum(x, axis=1, xp=jnp))(a)
+        assert same(host, dev), n
+        expected = np.array([math.fsum(a[s]) for s in range(a.shape[0])], dtype=np.float64)
+        np.testing.assert_allclose(host, expected, rtol=0.0, atol=1e-15 * max(1, n))
+        if n >= 4:
+            assert host[0] == expected[0]
+            assert np.sum(a[0, :4]) != expected[0]  # Non-vacuous: naive sum loses the +2.0.
+    # Batched vmap matches host bit for bit, and negative/non-last axis works.
+    batch = rng.standard_normal((3, 4, 33))
+    dev_vmap = jax.jit(jax.vmap(lambda x: compensated_axis_sum(x, axis=1, xp=jnp)))(batch)
+    host_vmap = np.stack([compensated_axis_sum(batch[i], axis=1, xp=np) for i in range(3)])
+    assert same(host_vmap, dev_vmap)
+    assert same(
+        compensated_axis_sum(batch[0].T, axis=0, xp=np),
+        compensated_axis_sum(batch[0], axis=-1, xp=np),
+    )
+    # Chained _total_pair keeps precision across two arrays whose individual sums cancel 1e16 -> 1.
+    big_pos = np.array([[1e16, 0.25, 0.25], [1e8, 1e-12, 0.0]], dtype=np.float64)
+    big_neg = np.array([[-1e16, 0.25, 0.25], [-1e8, 0.0, 2e-12]], dtype=np.float64)
+    pair = compensated_total_pair((big_pos,), xp=np)
+    res = {"total": pair[0] + pair[1], TOTAL_PAIR_KEY: pair}
+    add_total_term(res, big_neg, xp=np)
+    add_total_vector(res, np.array([0.0, 1e-12]), xp=np, sign=-1)
+    finalize_total(res)
+    assert TOTAL_PAIR_KEY not in res
+    assert res["total"][0] == 1.0 and abs(res["total"][1] - 2e-12) <= 1e-26
+    # Chained add_total_pair cancels finite-fuel transporter production to exact 0.0 even when
+    # collapsed binary64 vector addition would leak base_c (non-vacuous B1 regression guard).
+    nodes = np.array([[1e16, 0.25, 0.25, 0.0], rng.uniform(-0.5, -0.49, 4)], dtype=np.float64)
+    base_pair = compensated_total_pair((nodes,), xp=np)
+    prod_pair = compensated_axis_pair(nodes, axis=1, xp=np)
+    res_pair = {"total": base_pair[0] + base_pair[1], TOTAL_PAIR_KEY: base_pair}
+    add_total_pair(res_pair, prod_pair, xp=np, sign=-1)
+    assert np.all(res_pair["total"] == 0.0)
+    res_vec = {"total": base_pair[0] + base_pair[1], TOTAL_PAIR_KEY: base_pair}
+    add_total_vector(res_vec, prod_pair[0], xp=np, sign=-1)
+    assert res_vec["total"][0] != 0.0  # Non-vacuous: collapsed vector leaks the low word (0.5).
+    dev_pair = jax.jit(
+        lambda x: add_total_pair(
+            {
+                "total": compensated_total_pair((x,), xp=jnp)[0],
+                TOTAL_PAIR_KEY: compensated_total_pair((x,), xp=jnp),
+            },
+            compensated_axis_pair(x, axis=1, xp=jnp),
+            xp=jnp,
+            sign=-1,
+        )
+    )(nodes)
+    assert same(res_pair["total"], dev_pair)
+    # Standalone N=1 preserves -0.0 signbit identically on host and device.
+    neg_zero = np.array([[-0.0]], dtype=np.float64)
+    assert same(
+        compensated_axis_sum(neg_zero, axis=1, xp=np),
+        jax.jit(lambda x: compensated_axis_sum(x, axis=1, xp=jnp))(neg_zero),
+    )
+    # Standalone fallback without _total_pair works on list inputs too; invalid sign raises.
+    plain = {"total": np.zeros(2, dtype=np.float64)}
+    add_total_term(plain, [[1.0, 2.0], [3.0, 4.0]], xp=np, sign=-1)
+    assert plain["total"].tolist() == [-3.0, -7.0]
+    for bad_sign in (0, 2, -2):
+        with pytest.raises(ValueError, match="sign must be 1 or -1"):
+            add_total_term(plain, [[1.0]], xp=np, sign=bad_sign)
+        with pytest.raises(ValueError, match="sign must be 1 or -1"):
+            add_total_pair(plain, (np.zeros(2), np.zeros(2)), xp=np, sign=bad_sign)
+    # Non-finite values stay non-finite (never masked into finite values) and bad axes raise.
+    for bad in (np.nan, np.inf, -np.inf):
+        arr = np.array([[1.0, bad, -1.0]], dtype=np.float64)
+        assert not np.isfinite(compensated_axis_sum(arr, axis=1, xp=np)[0])
+        assert not np.isfinite(
+            np.asarray(jax.jit(lambda x: compensated_axis_sum(x, axis=1, xp=jnp))(arr))[0]
+        )
+    with pytest.raises(ValueError):
+        compensated_axis_sum(np.zeros((2, 3)), axis=2, xp=np)

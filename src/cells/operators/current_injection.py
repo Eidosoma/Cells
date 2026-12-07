@@ -47,6 +47,7 @@ from cells.laws.electrochemistry import CHARGE_PER_FMOL
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_tissue as tissue
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators.contract import Operator
 from cells.registry.species_registry import NamedRow
@@ -408,7 +409,7 @@ class ElectrodeCurrentInjection(Operator):
     def ledger_terms(self, result, row, p, *, xp):
         net = row.injection_removed_fmol - row.injection_supplied_fmol
         result["local"] = result["local"] + net
-        result["total"] = result["total"] + entity_sum(net, axis=1, xp=xp)
+        add_total_term(result, net, xp=xp)
         result["global_charge"] = result["global_charge"] + entity_sum(
             row.injection_charge_C, axis=None, xp=xp
         )

@@ -669,7 +669,15 @@ ENERGY_ROLES = ("heat", "work", "stored")
 PARTITION_ROLES = ("extensive", "intensive", "history", "structural")
 # ledger_terms' keys that fold into today's ten ledgers by role (rule (a)); a kind's own ledgers
 # take other names.
-LEDGER_TERM_ROLES = ("cell", "outside", "produced", "heat_pJ", "work_pJ", "stored_pJ")
+LEDGER_TERM_ROLES = (
+    "cell",
+    "outside",
+    "produced",
+    "produced_compensation",
+    "heat_pJ",
+    "work_pJ",
+    "stored_pJ",
+)
 
 
 class EnergyRole(NamedTuple):

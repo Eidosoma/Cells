@@ -76,7 +76,10 @@ HOSTPY=${HOSTPY:-python3}
 # C1 renewed again for liquid routing's landing (D433): c1-813dd072 copied as real files, with only
 # crossrev-base/replacement_steady's record replaced (its refusal at both revisions gains FR-54 item 2's M1
 # tail), checked additive with that one declared exception; the old c1 kept read-only.
-C1=${C1:-/mnt/workspaces/Cells/liquid-routing-build-20261128/round/c1-769682a7/merged}
+# C1 renewed again for compensated global material summation (D478): all 113 worlds saved from
+# snap-13a14aee5, verified 0 physical/observation/time/final/refusal/non-total diffs vs c1-769682a7
+# (70 diagnostics.max_global_balance_error_fmol entries updated within rounding); old c1 kept read-only.
+C1=${C1:-/mnt/workspaces/Cells/compensated-total-sum-20261206/c1-13a14aee5/merged}
 BASELINE=${BASELINE:-/mnt/workspaces/Cells/d172-restructure-20261115-01/acceptance/baseline-44227075}
 REC=${REC:-/mnt/workspaces/Cells/core-fixes-20261116/record-cda5dc82}
 TIERS=${TIERS:-tests/test_tiers.json}

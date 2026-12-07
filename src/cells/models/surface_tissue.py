@@ -20,6 +20,7 @@ from cells.execution.errors import NumericalError
 from cells.laws.electrochemistry import CHARGE_PER_FMOL, F, R
 from cells.numerics import surface_field as field
 from cells.numerics import surface_transport as surface
+from cells.numerics.compensated_sum import TOTAL_PAIR_KEY, compensated_total_pair
 from cells.numerics.extracellular_field import scatter
 
 OBSERVER_ID = "resolved_tissue_accepted_grid_readouts@1"
@@ -549,7 +550,7 @@ def check_steps(spec, steps, controls):
             ) from error
 
 
-def balances(state, p, *, intracellular_energy_change_pJ=None):
+def balances(state, p, *, intracellular_energy_change_pJ=None, keep_total_pair=False):
     """One complete physical state; stable changes avoid subtracting bulk energies."""
     di, do = state.amount_increment, state.extracellular_amount_increment
     hm, hj, hf = state.membrane_transferred, state.junction_transferred, state.face_transferred
@@ -566,7 +567,8 @@ def balances(state, p, *, intracellular_energy_change_pJ=None):
         - scatter(hf, do, (p.face_receiver,), xp=np)
         - state.reservoir_supplied
     )
-    total = di.sum(axis=1) + do.sum(axis=1) - state.reservoir_supplied.sum(axis=1)
+    total_pair = compensated_total_pair((di, do, -state.reservoir_supplied), xp=np)
+    total = total_pair[0] + total_pair[1]
     q, cap, dv = capacitor_change(state, p, xp=np)
     n = p.active.size
     initial_q = np.r_[p.initial_cell_charge_C, p.initial_outside_charge_C]
@@ -635,7 +637,7 @@ def balances(state, p, *, intracellular_energy_change_pJ=None):
     electrode_work = (
         state.electrode_work_pJ - 1e12 * p.boundary_V * state.electrode_charge_transferred_C
     )
-    return dict(
+    result = dict(
         local=local,
         outside=outside,
         total=total,
@@ -646,6 +648,9 @@ def balances(state, p, *, intracellular_energy_change_pJ=None):
         reservoir_work=reservoir_work,
         electrode_work=electrode_work,
     )
+    if keep_total_pair:
+        result[TOTAL_PAIR_KEY] = total_pair
+    return result
 
 
 def check_values(state, spec, steps=None):
