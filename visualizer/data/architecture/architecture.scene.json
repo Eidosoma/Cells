@@ -5,16 +5,16 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-11-22",
-  "generated_at": "2026-12-06T17:59:01Z",
-  "revision": "b74e713dd",
-  "revision_date": "2026-12-06",
+  "generated_at": "2026-12-07T11:16:16Z",
+  "revision": "850707327",
+  "revision_date": "2026-12-07",
   "dirty": false,
   "generator": "visualizer/tools/extract_architecture.py",
-  "source_base_url": "https://github.com/Eidosoma/Cells/blob/b74e713dd6c96dcf09d6213586a61bd299394332/",
+  "source_base_url": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/",
   "own_source_base_url": "https://github.com/Eidosoma/Cells/blob/visualizer/",
   "declarations": {
    "kind": "cells.declarations@3",
-   "revision": "b74e713dd6c96dcf09d6213586a61bd299394332",
+   "revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
    "pieces": {
     "kind": 6,
     "law": 69,
@@ -23,12 +23,12 @@
    "models": 14
   },
   "counts": {
-   "engine_files": 340,
-   "engine_files_placed": 340,
-   "engine_files_read": 340,
+   "engine_files": 341,
+   "engine_files_placed": 341,
+   "engine_files_read": 341,
    "engine_files_legacy": 0,
    "parts": 270,
-   "relations": 1196,
+   "relations": 1197,
    "by_kind": {
     "operator": 27,
     "component": 161,
@@ -566,7 +566,7 @@
      "covers_all": false
     }
    },
-   "checked_at": "b74e713dd"
+   "checked_at": "850707327"
   },
   "counts": {
    "units": 48,
@@ -23513,7 +23513,7 @@
     ],
     [
      "Lines of Python",
-     "229"
+     "231"
     ]
    ],
    "sources": [
@@ -23586,7 +23586,7 @@
    "files": [
     "src/cells/modules/__init__.py"
    ],
-   "weight": 229
+   "weight": 231
   },
   {
    "id": "exec.declarations",
@@ -23608,7 +23608,7 @@
     ],
     [
      "Read by this map",
-     "cells.declarations@3, written at b74e713d"
+     "cells.declarations@3, written at 85070732"
     ],
     [
      "Laws, kinds and operators",
@@ -24949,7 +24949,7 @@
    "kind": "component",
    "group": "numerics",
    "status": "established",
-   "plain": "Solve for the voltages that keep charge consistent across membranes and the space between cells. Limited to 2,048 electrical nodes today. Larger solves were requested on 17 November 2026 by the gap-junction work, for a published 3D table that needs 15,626 nodes, and await the user's go (FR-17); on 18 November 2026 they were scheduled with numerics, the owner named when a seat frees, and are not started (D219). Mitochondria are a second consumer (D210), unless condensing compartment nodes out of the dense solve, which is exact, serves them instead.",
+   "plain": "Solve for the voltages that keep charge consistent across membranes and the space between cells. The dense solves take at most 2,048 electrical nodes. Larger solves were requested on 17 November 2026 by the gap-junction work, for a published 3D table that needs 15,626 nodes (FR-17); on 18 November 2026 they were scheduled with numerics (D219). FR-17's first stage, a sparse solve, landed on 24 November 2026 (D317): it takes up to 65,536 nodes, and the fill of its factor, not the node count, sets the size it admits. On 6 December 2026 (D476) its plans came to hold their indices as 32-bit integers, refusing any that would not fit, and to split a large elimination tree into up to three bands of levels, and its results stayed the same bit for bit; a 2,500-node grid that it refused before is now admitted. An independent review approved it. Mitochondria are a second consumer (D210), unless condensing compartment nodes out of the dense solve, which is exact, serves them instead.",
    "detail": "Charge-constrained membrane surfaces with coupled return currents and baths.",
    "facts": [
     [
@@ -24969,6 +24969,22 @@
     {
      "path": "docs/FEATURE_REQUESTS.md",
      "where": "FR-17 — Field solves beyond 2048 nodes"
+    },
+    {
+     "path": "docs/FEATURE_REQUESTS.md",
+     "where": "Stage 1 landed 24 November 2026 at 8760d5b3 (D317)"
+    },
+    {
+     "path": "src/cells/numerics/surface_field.py",
+     "where": "FACTORED_MAX_NODES = 2048"
+    },
+    {
+     "path": "src/cells/numerics/surface_field.py",
+     "where": "SPARSE_MAX_NODES = 65536"
+    },
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D476: Rank #3 FR-17 sparse Cholesky `int32` and `<= 3`-band level slimming landed (`606aae27b`); L4 GPU probe completed"
     },
     {
      "path": "docs/FEATURE_REQUESTS.md",
@@ -26273,7 +26289,7 @@
     ],
     [
      "Lines of Python",
-     "1,644"
+     "1,689"
     ]
    ],
    "sources": [
@@ -26362,7 +26378,7 @@
     "src/cells/kinds/__init__.py",
     "src/cells/registry/kind_registry.py"
    ],
-   "weight": 1644
+   "weight": 1689
   },
   {
    "id": "laws.template",
@@ -26589,8 +26605,8 @@
    "kind": "component",
    "group": "laws",
    "status": "landed",
-   "as_of": "2026-12-05",
-   "plain": "Two kinds of piece of the tissue model, on main since the rework landed on 16 November 2026. A transporter is a population on a membrane patch that spends one ATP per cycle to move a species from one side to the other: an uncharged one, or protons, as the pump that acidifies a compartment does (feature request FR-4). In this round its fuel is held constant, as rows of the shared inventory that are read and never used up; finite fuel is refused until a later step. The rapid proton buffer sets, at every stage of a step, how many of a node's protons are free and how many are bound to the buffers declared there, so that laws can read the pH while the node's charge stays as stored. Implemented and guarded. Both ran in FR-4's judged acceptance on 17 November 2026, which passed all 21 judged criteria; its scope line names the compartment operator as built at 32a1d439. On 19 November 2026 the core pass gave both a general form, for development, not judged. The transporter became seam A's general cycle kind, which runs any declared cycle law, each law's modes and kinetics given as data by a cycle form, in a module of forms that binds no law of its own; it landed with its comparison against the code-blind references for seam A. The buffer's closure became rapid_binding@1, seam C's rapid-equilibrium binding of several ligands on binders of several forms, run in whole worlds and with its free energy booked. Neither general form ran in a judged acceptance. Tests on main hold the cycle forms, the cycle kind against seam A's references, and the binding closure against seam C's references at every registered state. On 19 and 20 November 2026 the cycle kind gained two cycle laws, an electrogenic sodium-coupled anion symporter in two forms, a general feature a real use case found missing (D228, item 1), cited, and neither judged: a factored form with no fuel, its sodium count a declared parameter from 1 to 4, refused at a compartment's node; and its version 2, a kinetic diagram of eight states with two sodium ions per cycle, its rate constants a definition's values. The kind also gained schedules of a population's availability (D228, item 5) with its population bound in log space, a trapezoid booking of its heat, readouts of the proton-motive force, moved fuel at a binding closure's nodes, and its standard free energies declared as entries the species registry checks; and on 20 November 2026 a fourth kinetic form, monomial, landed as groundwork for the mitochondria work, with no law of that form yet. The general binding closure's booked energy term is now formed from increments through the closure's dual, which removed a rounding floor that had failed the step-doubled energy check's order condition in buffered worlds. Tests on main hold both symporter laws. On 29 November 2026 the cycle kind gained a rotor beside its population (FR-61, FR-62). Under its law cells.cycle.ion_rotary_step@1, each time one ion crosses the membrane down its gradient the rotor turns by one fixed step, and the work the rotor's load takes, its drag and any torque applied from outside, slows the crossing. A module of its own holds the overdamped rotor's physics and every unit conversion of the rotor. The first two registrations of its comparison failed and stay on record; the third, rotary-load-v3, passed its registered judgement and the independent checker's sign-off on 2 December 2026, for a generic rotor on CPU (D463). On 5 December 2026 FR-71 landed (D472): on CPU and at fixed volume, a composite world may combine any of these: one or more ion-coupled rotors, a monoprotic rapid proton buffer, a passive proton leak, and one or more passive, closed, charge-balanced reactions of the shared inventory; rotors may then move buffered protons. A module of its own in the registry holds the rules that admit such a world, checked when the world is defined; it refuses what they do not cover, such as driven reactions, templates, changing volume and any backend but the CPU. The rotary step now declares that it reads the binding closure. Independent checks passed, and an independent review approved it at its second round.",
+   "as_of": "2026-12-06",
+   "plain": "Two kinds of piece of the tissue model, on main since the rework landed on 16 November 2026. A transporter is a population on a membrane patch that spends one ATP per cycle to move a species from one side to the other: an uncharged one, or protons, as the pump that acidifies a compartment does (feature request FR-4). In this round its fuel is held constant, as rows of the shared inventory that are read and never used up; finite fuel is refused until a later step. The rapid proton buffer sets, at every stage of a step, how many of a node's protons are free and how many are bound to the buffers declared there, so that laws can read the pH while the node's charge stays as stored. Implemented and guarded. Both ran in FR-4's judged acceptance on 17 November 2026, which passed all 21 judged criteria; its scope line names the compartment operator as built at 32a1d439. On 19 November 2026 the core pass gave both a general form, for development, not judged. The transporter became seam A's general cycle kind, which runs any declared cycle law, each law's modes and kinetics given as data by a cycle form, in a module of forms that binds no law of its own; it landed with its comparison against the code-blind references for seam A. The buffer's closure became rapid_binding@1, seam C's rapid-equilibrium binding of several ligands on binders of several forms, run in whole worlds and with its free energy booked. Neither general form ran in a judged acceptance. Tests on main hold the cycle forms, the cycle kind against seam A's references, and the binding closure against seam C's references at every registered state. On 19 and 20 November 2026 the cycle kind gained two cycle laws, an electrogenic sodium-coupled anion symporter in two forms, a general feature a real use case found missing (D228, item 1), cited, and neither judged: a factored form with no fuel, its sodium count a declared parameter from 1 to 4, refused at a compartment's node; and its version 2, a kinetic diagram of eight states with two sodium ions per cycle, its rate constants a definition's values. The kind also gained schedules of a population's availability (D228, item 5) with its population bound in log space, a trapezoid booking of its heat, readouts of the proton-motive force, moved fuel at a binding closure's nodes, and its standard free energies declared as entries the species registry checks; and on 20 November 2026 a fourth kinetic form, monomial, landed as groundwork for the mitochondria work, with no law of that form yet. The general binding closure's booked energy term is now formed from increments through the closure's dual, which removed a rounding floor that had failed the step-doubled energy check's order condition in buffered worlds. Tests on main hold both symporter laws. On 29 November 2026 the cycle kind gained a rotor beside its population (FR-61, FR-62). Under its law cells.cycle.ion_rotary_step@1, each time one ion crosses the membrane down its gradient the rotor turns by one fixed step, and the work the rotor's load takes, its drag and any torque applied from outside, slows the crossing. A module of its own holds the overdamped rotor's physics and every unit conversion of the rotor. The first two registrations of its comparison failed and stay on record; the third, rotary-load-v3, passed its registered judgement and the independent checker's sign-off on 2 December 2026, for a generic rotor on CPU (D463). On 5 December 2026 FR-71 landed (D472): on CPU and at fixed volume, a composite world may combine any of these: one or more ion-coupled rotors, a monoprotic rapid proton buffer, a passive proton leak, and one or more passive, closed, charge-balanced reactions of the shared inventory; rotors may then move buffered protons. A module of its own in the registry holds the rules that admit such a world, checked when the world is defined; it refuses what they do not cover, such as driven reactions, templates, changing volume and any backend but the CPU. The rotary step now declares that it reads the binding closure. Independent checks passed, and an independent review approved it at its second round. On 6 December 2026 FR-72 landed (D475): on CPU, the trapezoid booking of heat, cells.heat.trapezoid_nonnegative@1, which the rotor's first version refused, is admitted on the transporter kind beside public rotors under the two ARS(2,2,2) solvers, cells.solver.imex_ars222_face_electromigration@1 and cells.solver.imex_ars222_implicit_conductances@1. The kind contract gained a declaration for it, trapezoid_companion_fields: fields booked by trapezoid with a kind's heat, so that the kind's own ledgers stay closed. Through it the rotor's drag heat and both its works are booked jointly by trapezoid. IMEX Euler, RK4, net_flow, the projective mode and the batch and vector paths still refuse it. An independent review approved it.",
    "facts": [
     [
      "Files",
@@ -26598,7 +26614,7 @@
     ],
     [
      "Lines of Python",
-     "9,226"
+     "9,240"
     ],
     [
      "Laws it declares",
@@ -26644,6 +26660,18 @@
     }
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D475: FR-72 non-negative trapezoid heat booking beside public rotors landed (`36dd9de28`)"
+    },
+    {
+     "path": "docs/FEATURE_REQUESTS.md",
+     "where": "FR-72 — Non-negative trapezoid heat booking beside public rotors"
+    },
+    {
+     "path": "src/cells/registry/kind_registry.py",
+     "where": "cells.heat.trapezoid_nonnegative@1 so the kind's own ledgers stay closed (FR-72)."
+    },
     {
      "path": "docs/DECISIONS.md",
      "where": "D472: FR-71 generalized buffered proton-rotor-reaction composition landed (`4bb93a34b`); `ROADMAP.md` priorities line synced to D454"
@@ -26768,7 +26796,7 @@
      "path": "tests/unit/test_na2_anion_symport_diagram.py"
     }
    ],
-   "weight": 9226
+   "weight": 9240
   },
   {
    "id": "laws.route_factors",
@@ -26847,20 +26875,32 @@
    "kind": "component",
    "group": "laws",
    "status": "landed",
-   "as_of": "2026-11-20",
-   "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries.",
+   "as_of": "2026-12-07",
+   "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries. On 7 December 2026 (D478) the global material ledger, total, came to add up its node increments and its source and sink terms by a fixed binary tree of exact two-sums, carried as a compensated pair, in a module of its own; the host and the device run the same tree and agree bit for bit. The module sums over entities, never over species, so the declared order of sums over species stays as it was, and the test that refuses a sum bypassing it now tracks the new module's sums too. The transporter kind hands the material it produces to that ledger as such a pair: the sum under its ledger role produced, as before, and its compensation under a new one, produced_compensation. It landed in place (D148): in all 113 saved worlds every physical quantity, observation and other ledger stayed the same bit for bit, and only a diagnostic, the largest error of the global balance, moved. The refusals of the GPU paths were left as they were. An independent review approved it at its second round.",
    "detail": "One authority for each species' identity, standard potential and background (D174, D176).",
    "facts": [
     [
      "Files",
-     "2"
+     "3"
     ],
     [
      "Lines of Python",
-     "2,280"
+     "2,455"
     ]
    ],
    "sources": [
+    {
+     "path": "docs/DECISIONS.md",
+     "where": "D478: Binary `TwoSum` tree compensated global material (`total`) ledger landed in place (`fc2b5d7b9`)"
+    },
+    {
+     "path": "src/cells/numerics/compensated_sum.py",
+     "where": "All helpers in this module sum strictly over entity axes (never the species axis)."
+    },
+    {
+     "path": "src/cells/kinds/transporter.py",
+     "where": "produced, produced_compensation = compensated_axis_pair(nodes, axis=1, xp=xp)"
+    },
     {
      "path": "docs/ARCHITECTURE.md",
      "where": "Material identity and fuel"
@@ -26916,10 +26956,11 @@
     }
    ],
    "files": [
+    "src/cells/numerics/compensated_sum.py",
     "src/cells/numerics/species_sums.py",
     "src/cells/registry/species_registry.py"
    ],
-   "weight": 2280
+   "weight": 2455
   },
   {
    "id": "laws.fuel",
@@ -27249,7 +27290,7 @@
     ],
     [
      "Lines of Python",
-     "10,320"
+     "10,364"
     ],
     [
      "Model identifiers",
@@ -27334,7 +27375,7 @@
     "src/cells/models/surface_pump_v2.py",
     "src/cells/models/surface_pump_v3.py"
    ],
-   "weight": 10320
+   "weight": 10364
   },
   {
    "id": "models.water",
@@ -27445,7 +27486,7 @@
     ],
     [
      "Lines of Python",
-     "4,056"
+     "4,060"
     ],
     [
      "Model identifiers",
@@ -27507,7 +27548,7 @@
     "src/cells/models/pump_composite.py",
     "src/cells/models/pump_composite_adapter.py"
    ],
-   "weight": 4056
+   "weight": 4060
   },
   {
    "id": "models.modular",
@@ -27731,7 +27772,7 @@
     ],
     [
      "Lines of Python",
-     "1,556"
+     "1,561"
     ],
     [
      "Model identifiers",
@@ -27782,7 +27823,7 @@
     "src/cells/models/surface_kinetic.py",
     "src/cells/models/surface_tissue.py"
    ],
-   "weight": 1556
+   "weight": 1561
   },
   {
    "id": "models.vertex",
@@ -30043,7 +30084,7 @@
     ],
     [
      "Lines of Python",
-     "52,045"
+     "52,047"
     ]
    ],
    "sources": [
@@ -30064,7 +30105,7 @@
      "where": "The FR worlds."
     }
    ],
-   "weight": 52045
+   "weight": 52047
   },
   {
    "id": "val.division",
@@ -30613,7 +30654,7 @@
     ],
     [
      "Read by this map",
-     "lean/claims.json, its index, at b74e713d"
+     "lean/claims.json, its index, at 85070732"
     ],
     [
      "Claims",
@@ -30855,7 +30896,7 @@
     ],
     [
      "Lines of Python",
-     "185,678"
+     "185,999"
     ],
     [
      "Tier 1 test files",
@@ -30925,7 +30966,7 @@
      "path": "tests/unit/test_tier_fold.py"
     }
    ],
-   "weight": 185678
+   "weight": 185999
   },
   {
    "id": "val.results_gate",
@@ -31162,7 +31203,7 @@
     ],
     [
      "Lines of Python",
-     "1,880"
+     "2,210"
     ]
    ],
    "files": [
@@ -31178,7 +31219,7 @@
     "src/cells/numerics/sparse_cholesky.py",
     "src/cells/numerics/unit_cohorts.py"
    ],
-   "weight": 1880
+   "weight": 2210
   },
   {
    "id": "val.other",
@@ -84949,7 +84990,7 @@
    "from": "models.composite",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "models.composite",
@@ -85135,7 +85176,7 @@
    "from": "models.pump_tissue",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 2
+   "weight": 4
   },
   {
    "from": "models.pump_tissue",
@@ -85286,6 +85327,12 @@
    "to": "laws.pumps",
    "kind": "uses",
    "weight": 3
+  },
+  {
+   "from": "models.resolved",
+   "to": "laws.species_identity",
+   "kind": "uses",
+   "weight": 1
   },
   {
    "from": "models.resolved",
@@ -85711,7 +85758,7 @@
    "from": "op.cells.operator.electrode_current_injection@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 2
+   "weight": 3
   },
   {
    "from": "op.cells.operator.electrode_current_injection@1",
@@ -85867,7 +85914,7 @@
    "from": "op.cells.operator.isopotential_partition@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "op.cells.operator.isopotential_partition@1",
@@ -85987,7 +86034,7 @@
    "from": "op.cells.operator.liquid_routing@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 2
+   "weight": 3
   },
   {
    "from": "op.cells.operator.liquid_routing@1",
@@ -86065,7 +86112,7 @@
    "from": "op.cells.operator.local_species_reactions@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "op.cells.operator.local_species_reactions@1",
@@ -86203,7 +86250,7 @@
    "from": "op.cells.operator.population_unit_turnover@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 2
+   "weight": 3
   },
   {
    "from": "op.cells.operator.population_unit_turnover@1",
@@ -86473,7 +86520,7 @@
    "from": "op.cells.operator.scheduled_cell_replacement@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "op.cells.operator.scheduled_cell_replacement@1",
@@ -86791,7 +86838,7 @@
    "from": "op.cells.operator.scheduled_species_turnover@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 2
+   "weight": 3
   },
   {
    "from": "op.cells.operator.scheduled_species_turnover@1",
@@ -86851,7 +86898,7 @@
    "from": "op.cells.operator.site_occupancy@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 1
+   "weight": 2
   },
   {
    "from": "op.cells.operator.site_occupancy@1",
@@ -86977,7 +87024,7 @@
    "from": "op.cells.operator.templated_polymerisation@1",
    "to": "laws.species_identity",
    "kind": "uses",
-   "weight": 2
+   "weight": 3
   },
   {
    "from": "op.cells.operator.templated_polymerisation@1",
