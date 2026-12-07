@@ -622,7 +622,11 @@ test("colour by value: the quantities offered, the range of each over both runs,
   // On the card's lens: the choice, the scale both arms share in the legend, and nothing chosen again.
   const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null });
   await lens.ready;
+  // The view is built a moment after it is read: waited for by its own word, at least the 60 ms this test used to wait
+  // and no longer than two seconds. On a busy machine the build took 11 to 75 ms after `ready`, the same before the
+  // charts' workbench as after it (7 December 2026), so 60 ms alone was not always enough.
   await new Promise((resolve) => setTimeout(resolve, 60));
+  for (let k = 0; k < 388 && !lens.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   await lens.setColour("shaft-speed");
   const legend = lens.chrome().legend;
   assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
