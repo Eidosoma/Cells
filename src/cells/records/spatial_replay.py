@@ -158,10 +158,14 @@ UNREAD = {"domain": ("flat",), "quantity": ("members", "directed"), "shape": ("s
 # reader requires a capability for wherever they are present. Revision 1.6 reads a relationship's
 # kind as plain words, so its validator would pass them: refused by name, as UNREAD's fields are.
 UNREAD_RELATIONSHIPS = ("junction_from", "junction_to")
+# The kinds of domain and the places of a quantity that this version writes. The name table lists
+# revision 1.7's too (a surface, its faces and its vertices): those are refused by name here.
+WRITTEN_DOMAINS = ("material_curve",)
+WRITTEN_ASSOCIATIONS = ("entity", "material_point")
 # The static arrays of a track's entry, beside its arrays over time, by the track's kind: a curve's
 # material coordinates (section 8.2), float64 over its points, their ids mapped; none where its
-# coordinate is the point's index. The validator holds them in material_ids, in no table, so this
-# is the one entry the recorder keeps of a kind.
+# coordinate is the point's index. The validator holds them in CurveDomain.entry_ids, in no table,
+# so this is the one entry the recorder keeps of a kind.
 ENTRY_STATICS = {"curve": {"material": ("float64", ("point",))}}
 # The element axis of the one kind of domain revision 1.6 reads, a material curve (section 8.3):
 # its points, the field of an epoch that counts them, and their words. The arrays over them list
@@ -729,22 +733,22 @@ def declared(view):
 
 def domain_written(domain, view):
     """One domain as its view writes it, and as the tracks on it are laid (``Epochs``). The
-    declaration is held first by the validator's own rule (check_domains), so that its epochs can
-    be read; then the ids of each epoch's points against its count."""
+    declaration is held first by its kind's own rule in the validator (``DOMAINS[kind].sound``),
+    so that its epochs can be read; then the ids of each epoch's points against its count."""
     if not (isinstance(domain, Domain) and isinstance(domain.fields, dict)):
         raise RecordingRefused("a run's domains are Domain carriers of the contract's fields")
     fields = plain(domain.fields, "a domain")
     name, said, epochs = fields.get("domain_id"), fields.get("kind"), fields.get("epochs")
-    if not (isinstance(said, str) and said in C.DOMAIN_KINDS):
+    if not (isinstance(said, str) and said in WRITTEN_DOMAINS):
         raise RecordingRefused(
             f"the domain {name!r} is of the kind {said!r}, which revision 1.6 of the contract does "
-            f"not read: a domain is of the kind {', '.join(C.DOMAIN_KINDS)}"
+            f"not read: a domain is of the kind {', '.join(WRITTEN_DOMAINS)}"
         )
     good = isinstance(name, str) and re.fullmatch(C.ID_PATTERN, name) and isinstance(epochs, list)
     good = good and all(isinstance(e, dict) and isinstance(e.get("epoch_id"), str) for e in epochs)
     if not good:
         raise RecordingRefused(
-            f"the domain {name!r} gives an id, a kind of {', '.join(C.DOMAIN_KINDS)} and its "
+            f"the domain {name!r} gives an id, a kind of {', '.join(WRITTEN_DOMAINS)} and its "
             "epochs, each with an id"
         )
     unread(fields, "domain", f"the domain {name!r}")
@@ -759,8 +763,7 @@ def domain_written(domain, view):
             f"the domain {name!r} gives ids for its own epochs only, not {sorted(stray, key=str)}"
         )
     entities, frames, start, end = declared(view)
-    sound = V.check_domains(V.Report(""), {"domains": [fields]}, entities, frames, "", start, end)
-    if name not in sound:
+    if not V.DOMAINS[said].sound(fields, entities, frames, start, end):
         raise RecordingRefused(
             f"the domain {name!r} needs a declared entity and frame, and its epochs in time order "
             "inside the run with no gap and no overlap, each with an id of its own, start_s, end_s "
@@ -800,11 +803,11 @@ def lies_on(fields):
     quantity on its points the curve whose points they share (``follows``). A quantity that says
     it lies on anything else is refused: revision 1.6 has no other place."""
     said = fields.get("association", "entity") if fields.get("kind") == "quantity" else "entity"
-    if not (isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS):
+    if not (isinstance(said, str) and said in WRITTEN_ASSOCIATIONS):
         raise RecordingRefused(
             f"the quantity track {fields.get('track_id')!r} lies on {said!r}, which revision 1.6 "
             "of the contract does not have: a track lies on its entities or on a curve's points "
-            f"(association {' or '.join(C.QUANTITY_ASSOCIATIONS)})"
+            f"(association {' or '.join(WRITTEN_ASSOCIATIONS)})"
         )
     if V.element_axis(fields) == "entity":
         return {"axis": "entity"}
