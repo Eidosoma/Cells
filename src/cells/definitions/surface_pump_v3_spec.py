@@ -374,7 +374,7 @@ SPARSE_FIELD_REFUSAL = (
 class KindChange(second.Change):
     """@2's change record plus each scheduled kind's values at its time (§7.4 (l))."""
 
-    kinds: tuple  # One Schedule.at(time) per entry of Experiment.kinds, in canonical order.
+    kinds: tuple  # Each scheduled kind's held values at this time, in canonical order.
 
 
 @dataclass(frozen=True)
@@ -397,14 +397,24 @@ class Experiment(second.Experiment):
             return held  # Today's records.
         clock = [c.time for c in held]
         times = sorted({*clock, *(t for _, schedule in self.kinds for t in schedule.times)})
+        time_array = np.asarray(times, dtype=np.float64)
+        kind_rows = [
+            tuple(
+                zip(
+                    *(schedule.values(name, time_array).tolist() for name in schedule.names),
+                    strict=True,
+                )
+            )
+            for _, schedule in self.kinds
+        ]
         names = [f.name for f in fields(second.Change) if f.name != "time"]
         return tuple(
             KindChange(
                 time,
                 **{name: getattr(held[bisect_right(clock, time) - 1], name) for name in names},
-                kinds=tuple(schedule.at(time) for _, schedule in self.kinds),
+                kinds=tuple(rows[i] for rows in kind_rows),
             )
-            for time in times
+            for i, time in enumerate(times)
         )
 
 

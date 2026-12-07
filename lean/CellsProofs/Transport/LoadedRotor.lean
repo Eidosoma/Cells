@@ -84,6 +84,52 @@ theorem existsUnique_rate {b r s : ℝ} (hb : 0 ≤ b) (hr : 0 ≤ r) (hs : 0 �
   have he := rate_error_le_residual hb hr hs hs₁ x w₀ hj k
   exact sub_eq_zero.mp (by simpa [hk] using he)
 
+/-- Work per turned step in units of kBT is minus the applied torque term
+plus the viscous term. Multiplying by signed cycles/s recovers drag power
+after adding external power. Scale includes rotor count and pN·nm to pJ. -/
+theorem turned_power_balance {thermal : ℝ} (ht : 0 < thermal)
+    (scale angle rate drag torque : ℝ) :
+    scale * rate * thermal *
+      (-angle * torque / thermal + angle ^ 2 * drag / thermal * rate) +
+      scale * torque * (angle * rate) = scale * drag * (angle * rate) ^ 2 := by
+  field_simp [ht.ne']
+  ring
+
+/-- Trapezoid booking for two endpoint powers in pJ/s and a step in seconds. -/
+def trapezoid (dt first last : ℝ) : ℝ := dt * ((first + last) / 2)
+
+/-- Using the same endpoints for both works and the heat preserves their
+balance even when the speed or applied torque changes sign during the step. -/
+theorem trapezoid_work_heat (dt p₀ p₁ x₀ x₁ q₀ q₁ : ℝ)
+    (start : p₀ + x₀ = q₀) (finish : p₁ + x₁ = q₁) :
+    trapezoid dt p₀ p₁ + trapezoid dt x₀ x₁ = trapezoid dt q₀ q₁ := by
+  rw [← start, ← finish]
+  unfold trapezoid
+  ring
+
+theorem trapezoid_drag_nonneg {dt scale drag : ℝ} (ht : 0 ≤ dt)
+    (hs : 0 ≤ scale) (hg : 0 ≤ drag) (u v : ℝ) :
+    0 ≤ trapezoid dt (scale * drag * u ^ 2) (scale * drag * v ^ 2) := by
+  unfold trapezoid
+  positivity
+
+/-- For positive duration, rotor count and drag, equal and opposite speeds
+still book heat. A zero increment requires stall at both sampled endpoints. -/
+theorem trapezoid_drag_zero_iff {dt scale drag : ℝ} (ht : 0 < dt)
+    (hs : 0 < scale) (hg : 0 < drag) (u v : ℝ) :
+    trapezoid dt (scale * drag * u ^ 2) (scale * drag * v ^ 2) = 0 ↔ u = 0 ∧ v = 0 := by
+  have factor : trapezoid dt (scale * drag * u ^ 2) (scale * drag * v ^ 2) =
+      dt * scale * drag / 2 * (u ^ 2 + v ^ 2) := by unfold trapezoid; ring
+  rw [factor]
+  constructor
+  · intro h
+    have hp : 0 < dt * scale * drag / 2 := by positivity
+    have hz := (mul_eq_zero.mp h).resolve_left hp.ne'
+    exact ⟨(sq_eq_zero_iff).mp (by linarith [sq_nonneg u, sq_nonneg v]),
+      (sq_eq_zero_iff).mp (by linarith [sq_nonneg u, sq_nonneg v])⟩
+  · rintro ⟨rfl, rfl⟩
+    simp
+
 end
 
 end CellsProofs.Transport.LoadedRotor
