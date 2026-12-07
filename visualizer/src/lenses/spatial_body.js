@@ -1,5 +1,5 @@
 // A run's body drawn with one of the viewer's body models, in the spatial replay's view (src/lenses/spatial.js;
-// docs/spatial_replay_v2/DECISIONS.md, decision 15; docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 8).
+// docs/spatial_replay_v2/DECISIONS.md, decision 15; docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 9).
 //
 //   BodyChoice   the lens's one: which model the visitor chose under "Drawn as" (none: the run's own recorded
 //                shapes), which models fit the runs shown and why another does not, and each arm's BodyScene, kept

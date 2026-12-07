@@ -82,7 +82,7 @@ export class RodBacterium extends BodyModel {
   // Far off, a silhouette: the envelope as one form and each thread a line. Nearer, the whole cell; its threads stay
   // lines until a thread is about a pixel and a half wide, and are tubes to scale from there. Closer still, at a
   // thread's foot, the Scope view's plain drum stands for the machine there: the Machines side's motor is not drawn
-  // yet (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 8, says what it needs), and when it is, it is one
+  // yet (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 9, says what it needs), and when it is, it is one
   // more level here (`from: { machine }`) and one more layer.
   static levels = Object.freeze([
     Object.freeze({ id: "far", layers: Object.freeze(["silhouette", "lines"]) }),

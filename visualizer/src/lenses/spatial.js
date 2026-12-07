@@ -40,6 +40,9 @@
 //   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;
 //                                           `readout` fills what follows the playhead between two builds
 //   SpatialChart    spatial_chart.js        a chart of a track over the playhead's time; Series, the samples it reads
+//   SpatialWorkbench spatial_workbench.js   the charts' workbench: as many charts as asked under one time axis, with
+//                                           the playhead as their one cursor; the charts chosen, which the address
+//                                           carries (`charts=`); and what the timeline's steps stop at (StepChoice)
 //   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, or a curve's
 //                                           point by its own id), and the index's list of parts
 //   ids             spatial_ids.js          the page's ids of an entity and of a curve's point, and their reader
@@ -71,6 +74,7 @@ import { colourChoices, scaleOf } from "./spatial_colour.js";
 import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
 import { SpatialInspector } from "./spatial_inspector.js";
+import { SpatialWorkbench } from "./spatial_workbench.js";
 import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
 
@@ -140,6 +144,7 @@ export class SpatialLens {
       this.stage?.invalidate?.();
     };
     this.player.addEventListener("state", this.wake);
+    this.workbench = new SpatialWorkbench(this, { root, document }); // the charts' workbench, and what the steps stop at
     mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
@@ -190,7 +195,8 @@ export class SpatialLens {
     this.lining = new Lineup(null, runs.length); // new arms are shown at equal time, until lined up again
     this.measureFrom = null; // a part of the arms shown before is no part of these
     this.player.load(timelineRun(runs));
-    this.player.neighbour = (at, direction, side) => neighbourSample(runs[0], this.stepStream(), at, direction, side);
+    // The steps go along saved samples, or, where the visitor chose so, from change to change of a state (spatial_workbench_steps.js).
+    this.player.neighbour = (at, direction, side) => this.workbench.steps.neighbour(at, direction, side) ?? neighbourSample(runs[0], this.stepStream(), at, direction, side);
     if (time !== null) this.player.seek(time);
     const chartable = [...(runs[0]?.tracks.values() ?? [])].filter(charts);
     this.plot = chartable.some((track) => track.id === this.plot) ? this.plot : (chartable.find((track) => track.kind === "quantity")?.id ?? chartable[0]?.id ?? null);
@@ -390,7 +396,8 @@ export class SpatialLens {
   }
 
   get pending() {
-    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing; // or a body model's level of detail is still to be built
+    // A run or a range on its way; a body model's level of detail still to be built; or the charts' workbench busy.
+    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.workbench.busy;
   }
 
   // ------------------------------------------------------------ the lens's life
@@ -412,6 +419,7 @@ export class SpatialLens {
       this.show(true);
       if (this.autoplay) this.player.play();
     }
+    this.workbench.sync();
   }
 
   deactivate() {
@@ -419,6 +427,7 @@ export class SpatialLens {
     this.autoplay = this.player.playing;
     this.player.pause();
     this.active = false;
+    this.workbench.rest();
     stage.dress?.({ rich: false }); // the other views keep the look they had
     stage.scene.remove(this.root);
     if (stage.scene) stage.scene.environment = null;
@@ -440,6 +449,7 @@ export class SpatialLens {
     this.player.removeEventListener("time", this.onTime);
     this.player.removeEventListener("state", this.wake);
     if (this.active) this.deactivate();
+    this.workbench.dispose();
     this.stopLook?.();
     for (const arm of this.arms) arm.scene?.dispose();
     this.bodies.dispose();
@@ -461,6 +471,7 @@ export class SpatialLens {
       this.light();
       this.show(true);
     }
+    this.workbench.restyle(); // a chart's colours are written into it: drawn again for the theme
     this.stage?.invalidate?.();
   }
 
@@ -783,6 +794,27 @@ export class SpatialLens {
     this.scale = scale;
     this.recolour();
     return true;
+  }
+
+  // ------------------------------------------------------------ the charts' workbench (spatial_workbench.js)
+
+  /** The charts an address asks for (the value of its `charts`): the workbench opens with them once the runs are read. */
+  setCharts(text) {
+    this.workbench.setCharts(text);
+  }
+
+  /**
+   * What the page's address carries of this view, each under its own key: the body model the runs' bodies are drawn
+   * with (`body`; none: the runs' own recorded shapes) and the charts of the workbench (`charts`; none). The page
+   * writes it when the view calls `onAddress`.
+   */
+  address() {
+    return { body: this.bodies.id, charts: this.workbench.address() };
+  }
+
+  /** The page laid its cards out again: where the workbench stands at the picture's right, the picture is fitted to the room it leaves. */
+  roomChanged() {
+    this.workbench.roomChanged();
   }
 
   // ------------------------------------------------------------ what the page shows round the picture

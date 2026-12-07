@@ -1,6 +1,6 @@
 // A body model: the viewer's own picture of one kind of body, drawn in a replay in place of the plain shapes its
 // package declares, and moved by what the run recorded (docs/spatial_replay_v2/DECISIONS.md, decision 15;
-// docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 8).
+// docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 9).
 //
 // One parent class, one level of inheritance, and a table of the models there are (registry.js): the next model is a
 // class and an entry in that table, and no new branch anywhere else.

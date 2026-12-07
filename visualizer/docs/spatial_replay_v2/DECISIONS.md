@@ -242,7 +242,7 @@ species and no model."
 
 - **The library** is `src/bodies/`: one parent class, one level of inheritance, and one table of the models there
   are. A model declares its ports (what of a run can drive it) and builds itself in the body's own frame, in the
-  run's length unit, at levels of detail chosen by its size on the screen (`VIEWER_AND_PACKAGER.md`, section 8).
+  run's length unit, at levels of detail chosen by its size on the screen (`VIEWER_AND_PACKAGER.md`, section 9).
 - **The first model is the rod-shaped bacterium with flagella,** because the Scope view already draws one. It is
   that view's cell drawn whole by that view's own builders, and it names no species: it reads its sizes from the
   entry of whichever species holds a rod with flagella (`data/species/`), never from a number of its own.

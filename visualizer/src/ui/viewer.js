@@ -358,6 +358,8 @@ class CellsViewer extends HTMLElement {
     if (query.get("time")) this.current?.seek?.(Number(query.get("time")));
     // A package's view: the body model its runs' bodies are drawn with (`body=`; absent, the runs' own recorded shapes).
     if (query.get("body")) this.current?.setBody?.(query.get("body"));
+    // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
+    if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
     const navigation = this.navigation;
     const stillOpening = () => !signal.aborted && this.navigation === navigation;
     const settle = () => {
@@ -461,10 +463,13 @@ class CellsViewer extends HTMLElement {
         if (lens.address && id === "laws") lens.onAddress = () => {
           if (this.current === lens) this.writeAddress({ laws: lens.address(), select: lens.selected });
         };
-        // A package's view says which body model its runs are drawn with (`body=`), and with it the package this page's
-        // server keeps (`package=`), so that the link opens the same picture. A folder a visitor chose has no address.
-        if (pack) lens.onAddress = () => {
-          if (this.current === lens && pack.kept) this.writeAddress({ own: { package: pack.id, body: lens.bodies.id } });
+        // A play package's view writes what a link needs to open the same picture again, each under its own key: the body
+        // model its runs are drawn with (`body=`, src/lenses/spatial_body.js) and its charts (`charts=`,
+        // src/lenses/spatial_workbench.js), with the package they are of. Only of a package this page's server keeps: a
+        // folder the visitor chose has no address.
+        if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
+          const own = lens.address();
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body ? pack.id : undefined } });
         };
         // A view whose parts change under an open panel (another run is loaded) asks for it again.
         lens.onPanel = () => {
@@ -760,7 +765,7 @@ class CellsViewer extends HTMLElement {
   /** A package this page's server keeps, by its folder's name, as `showPackage` takes it; null where there is no such server or the name is not a folder's. */
   localPackage(id, title = null) {
     const base = this.packagesBase();
-    return base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || "") ? { id, name: title || id, resolver: httpResolver(`${base}${id}`), kept: true } : null;
+    return base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || "") ? { id, name: title || id, resolver: httpResolver(`${base}${id}`) } : null;
   }
 
   /** The packages the local server keeps, for the landing's list: [{ id, title, level, example }]; none where it cannot say. */
@@ -893,12 +898,13 @@ class CellsViewer extends HTMLElement {
         url.hash = lens;
       }
       if (views) for (const key of ["run", "part", "example", "package", "body", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
-      // A view's own keys, each written where it has a value and taken away where it has none (a package's `body=`).
-      if (own) {
-        for (const [key, value] of Object.entries(own)) {
-          if (value) url.searchParams.set(key, value);
-          else url.searchParams.delete(key);
-        }
+      // A view's own keys (a play package's `body` and `charts`): set where the view gives a value, taken away where it gives
+      // none, left where it says nothing; a way back to the landing takes them away with the rest of a view's address.
+      if (views) url.searchParams.delete("charts");
+      for (const [key, value] of Object.entries(own || {})) {
+        if (value === undefined) continue;
+        if (value) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
       }
       if (lens && lens !== "laws") for (const key of ["lawModel", "lawFamily", "lawOrigin", "lawWhere", "lawRelation", "lawTrail", "trace", "compare"]) url.searchParams.delete(key);
       if (laws) {

@@ -51,17 +51,29 @@
 //     the model's own key in the legend is read whole without scrolling inside the legend, in both themes and on a
 //     phone's window; and a run whose turning parts' mounts are declared illustrations is drawn with the model, each
 //     thread's foot at the point of the rod's surface nearest its declared mount, with the words that say so;
+//   - the charts' workbench (src/lenses/spatial_workbench.js), on a package of this check's own with long series, five
+//     parts and their states (tools/make_chart_fixture.py): a package opened with no chart asked for shows the card's
+//     one chart as before; a press opens the bench; several charts stand under one cursor, the playhead, also while the
+//     run plays; both runs are in every chart; a press on a chart goes to its time and a drag shows that stretch alone;
+//     the address carries the charts and opens the same bench again; a step goes to a change of state, just before it
+//     and at it; a chart saved is, byte for byte, the file the command line writes (tools/chart_replay.mjs), and a
+//     page shown inside another page says that a download may be refused there; the charts are drawn in the theme's
+//     own inks in both themes; on a phone's width, and on a wide window, the bench never reaches the timeline; the
+//     keyboard reaches it. After each of those rows a fault is planted that the row must catch: its line begins
+//     "planted", and passes where the row's own reading then fails;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
+import { chartSheet, openRuns } from "./chart_replay.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
+import { contrast } from "./lib/colour_vision.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
@@ -116,7 +128,11 @@ if (python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status !== 0 || p
 // numbers, and nothing of it read from out/ but what this check packs there.
 const ROTOR = "m0-free-rotor";
 if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
-const LISTED = [...PACKED, "lined-up", ROTOR].sort(); // what the server lists
+// The charts' own package (tools/make_chart_fixture.py): two runs of a wheel, a level with one sample that leaps, a
+// total, five parts with states and a gate that opens, 2,049 fast samples a run. Invented numbers, and it says so.
+const BUSY = "busy-parts";
+if (python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, BUSY), path.join(packages, BUSY)).status !== 0) throw new Error("the charts' package could not be written");
+const LISTED = [...PACKED, "lined-up", ROTOR, BUSY].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -148,7 +164,7 @@ const browser = await launchPage({
 const { page, evaluate } = browser;
 await page("Network.enable");
 await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
-const { settled, until } = pageWaits({ evaluate, asked });
+const { settled, until, stable } = pageWaits({ evaluate, asked });
 const open = async (url) => {
   await page("Page.navigate", { url });
   if (!(await until(`Boolean(${VIEWER} && ${VIEWER}.current)`, 60000))) throw new Error("the page did not start");
@@ -1108,6 +1124,338 @@ try {
   check("on a phone's window the legend of a run with schematic mounts shows the model's key whole and its words on the mounts, with nothing scrolled", await schematicInView(), JSON.stringify({ key: await keyRead(), mounts: await mountsInView() }));
   await picture("spatial-body-schematic-narrow");
   await page("Emulation.setEmulatedMedia", { features: [] });
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- the charts' workbench (src/lenses/spatial_workbench.js), on the charts' own package. Each row reads the page
+  // and judges what it read against numbers written here by hand. Then a fault is planted in the page, the same
+  // reading is taken and judged again, and the row must fail: the line that begins "planted" passes where it does.
+  const BENCH = `${LENS}.workbench`;
+  // A planted fault says something only of a row that passed: where the row before it failed, its line fails too.
+  const planted = (name, caught, detail = "") => check(`planted: ${name}`, results.at(-1) === true && caught, results.at(-1) === true ? detail : "the row before it did not pass, so the fault shows nothing");
+  const benchRest = async () => {
+    await until(`${LENS}.built && !${LENS}.waiting && !${BENCH}.busy`, 30000);
+    await settled({ moving: "auto" });
+  };
+  const openBusy = async (query = "") => {
+    await open(`${base}?lens=experiments&package=${BUSY}&still=1${query}`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await benchRest();
+  };
+  const CHARTS = "line(wheel-level);line(wheel-angle~turns);strip(part-state);rows(part-load,gate-state);pair(part-load,wheel-total)";
+  /** The bench as it stands, read in one go: the playhead, the address, the box, and of each chart its head, its plot, its cursor and its lines. */
+  const bench = () =>
+    evaluate(`(() => {
+      const v = ${VIEWER}, lens = v.current, b = lens.workbench, box = b.box, shown = Boolean(box) && !box.hidden && box.getBoundingClientRect().height > 0;
+      const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+      const address = new URL(location.href).searchParams;
+      return {
+        shown, open: b.open, time: lens.player.time, side: lens.player.side, playing: lens.player.playing, width: b.width(), window: b.window, address: address.get("charts"), pack: address.get("package"), text: b.address(),
+        said: b.status?.textContent || "", runs: shown ? [...box.querySelectorAll(".sp-bench-run")].map((el) => el.textContent) : [],
+        box: shown ? rect(box) : null, timeline: rect(v.shadowRoot.querySelector("cells-timeline")), bar: rect(v.bar), page: [innerWidth, innerHeight],
+        inside: shown ? [...box.querySelectorAll("button, select, summary")].filter((el) => el.getClientRects().length).every((el) => { const r = el.getBoundingClientRect(), o = box.getBoundingClientRect(); return r.left >= o.left - 0.5 && r.right <= o.right + 0.5; }) : false,
+        charts: shown ? b.drawn.map((d) => ({
+          kind: d.built.kind, title: d.pic.querySelector(".ch-chart-title")?.textContent || "", plot: d.built.plot, from: d.built.from, to: d.built.to, pic: rect(d.pic),
+          // Where the cursor stands as drawn: the middle of its line, from the picture's left edge, in the chart's own pixels.
+          cursor: d.cursor ? (d.cursor.style.display === "none" ? null : (((d.cursor.getBoundingClientRect().left + d.cursor.getBoundingClientRect().right) / 2 - d.pic.getBoundingClientRect().left) * b.env.width) / d.pic.getBoundingClientRect().width) : undefined,
+          lines: [...d.pic.querySelectorAll("path.ch-line, path.ch-dots")].map((p) => [p.getAttribute("class"), p.getAttribute("stroke")]), // its lines, and its dots where samples stand unjoined
+          keys: [...d.pic.querySelectorAll("rect.ch-arm-key")].map((r) => r.getAttribute("fill")),
+          rings: d.markers.map((m) => m.ring.style.display !== "none"),
+          ink: d.pic.querySelector(".ch-chart-title")?.getAttribute("fill") || "",
+          tabbed: d.figure.tabIndex === 0,
+        })) : [],
+      };
+    })()`);
+
+  // ---- a package opened with no chart asked for: the card's one chart, as before, and the door of the workbench
+  await openBusy("&time=1.25");
+  await until(`(${VIEWER}.shadowRoot.querySelector(".sp-controls .sp-chart figcaption")?.textContent || "").includes("·")`, 20000);
+  let b = await bench();
+  const cardChart = await evaluate(`(() => { const root = ${VIEWER}.shadowRoot, chart = root.querySelector(".sp-controls .sp-chart"); return { caption: chart?.querySelector("figcaption")?.textContent || "", lines: chart?.querySelectorAll("path.sp-line").length ?? 0, door: root.querySelector(".sp-bench-open")?.textContent || "" }; })()`);
+  // The card charts the run's first quantity, the level: a wave between -1 and 1 with one sample that leaps to 50.
+  check("a package opened with no chart asked for shows the card's one chart as before, both runs on it, and no workbench", !b.shown && b.address === null && cardChart.caption === "A level · -1 to 50 pN" && cardChart.lines === 2 && cardChart.door === "Open the charts' workbench", JSON.stringify(cardChart));
+  await press(".sp-bench-open");
+  await until(`${BENCH}.open && Boolean(${BENCH}.box) && !${BENCH}.busy && ${BENCH}.drawn.length === 1`, 20000);
+  await benchRest();
+  b = await bench();
+  const benchOpened = (r) => r.shown && r.charts.length === 1 && r.charts[0].kind === "line" && r.charts[0].title === "A level · -1 to 50 pN" && r.address === "line(wheel-level)" && r.pack === BUSY;
+  check("a press on the card's door opens the workbench with the chart the card charts, and the address names it and its package", benchOpened(b), JSON.stringify({ shown: b.shown, address: b.address, pack: b.pack, charts: b.charts.map((c) => c.title) }));
+  await evaluate(`${BENCH}.toggle(false)`);
+  await benchRest();
+  planted("a workbench that was closed again is not read as open", !benchOpened(await bench()));
+
+  // ---- several charts under one cursor, by the address
+  await openBusy(`&time=1.25&charts=${encodeURIComponent(CHARTS)}`);
+  await until(`${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 30000);
+  await benchRest();
+  b = await bench();
+  // By hand: a plot starts 56 pixels in and ends 10 short of the chart's width, and shows 0 s to 4 s; 1.25 s is 5/16 of the way across.
+  const cursorAt = (r, time) => 56 + (time / 4) * (r.width - 66);
+  // The cursor is read where the browser laid it out, which it does to a sixty-fourth of a pixel: a twentieth is allowed.
+  const underOne = (r) => r.charts.length === 5 && r.charts.filter((c) => c.cursor !== undefined).length === 4 && r.charts.every((c) => c.cursor === undefined || (c.cursor !== null && Math.abs(c.cursor - cursorAt(r, r.time)) < 0.05)) && same(r.charts[4].rings, [true, true]);
+  check("five charts stand under one cursor: on each chart with the time axis it is at the playhead's 1.25 s, 5/16 of the way across, and the chart of one quantity against another marks each run's pair", b.time === 1.25 && underOne(b) && same(b.charts.map((c) => c.kind), ["line", "line", "strip", "rows", "pair"]), JSON.stringify({ time: b.time, width: b.width, cursors: b.charts.map((c) => c.cursor), rings: b.charts[4]?.rings }));
+  await evaluate(`${BENCH}.drawn[1].cursor.style.marginLeft = "6.5px"`); // its own margin is -0.5 px: seven pixels to the right
+  planted("a cursor seven pixels off the playhead is caught", !underOne(await bench()));
+  await evaluate(`${BENCH}.drawn[1].cursor.style.marginLeft = ""`);
+  // While the run plays: the cursors are read with the playhead's time in one reading, and judged against that time,
+  // so that the row does not depend on how long a frame takes.
+  await press("cells-timeline .tl-play");
+  const benchPlayed = (await until(`${LENS}.player.playing`, 10000)) && (await until(`${LENS}.player.time > 1.5`, 20000));
+  b = await bench();
+  check("while the run plays, every cursor is where the playhead's time, read with it, puts it", benchPlayed && b.playing && b.time > 1.5 && underOne(b), JSON.stringify({ time: b.time, cursors: b.charts.map((c) => c.cursor) }));
+  await press("cells-timeline .tl-play");
+  await until(`!${LENS}.player.playing`, 10000);
+  await benchRest();
+
+  // ---- both runs in every chart, told apart as the card tells them apart: the page's accent and the card's orange
+  const ARM_TONES = { light: ["#1f6fd0", "#c5771f"], dark: ["#5b9dee", "#c5771f"] };
+  const bothArms = (r, tones) => same(r.runs, ["Three turns a second", "Five turns a second"]) && [0, 1, 3, 4].every((k) => tones.every((tone, arm) => r.charts[k].lines.some(([cls, stroke]) => cls.includes(`ch-arm-${arm}`) && stroke === tone))) && same(r.charts[2].keys, Array.from({ length: 5 }, () => tones).flat());
+  b = await bench();
+  check("both runs are in every chart, each in its own tone; of the five parts' states each run has its own strip, marked in its tone", bothArms(b, ARM_TONES.light), JSON.stringify({ runs: b.runs, lines: b.charts.map((c) => c.lines.length), keys: b.charts[2]?.keys.length }));
+  await evaluate(`${BENCH}.drawn[0].pic.querySelectorAll("path.ch-arm-1").forEach((mark) => mark.remove())`);
+  planted("a chart that lost the second run's line is caught", !bothArms(await bench(), ARM_TONES.light));
+  await evaluate(`(() => { ${BENCH}.laid = null; ${BENCH}.layout(); })()`);
+
+  // ---- a press that seeks, and a drag that shows a stretch of time alone
+  const plotPoint = (index, fraction) => evaluate(`(() => { const d = ${BENCH}.drawn[${index}]; d.figure.scrollIntoView({ block: "nearest" }); const box = d.pic.getBoundingClientRect(), k = box.width / ${BENCH}.env.width; return { x: box.left + (d.built.plot.x + ${fraction} * d.built.plot.w) * k, y: box.top + (d.built.plot.y + d.built.plot.h / 2) * k }; })()`);
+  const mouse = (type, at, extra = {}) => page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  const pressPlot = async (index, fraction) => {
+    const at = await plotPoint(index, fraction);
+    await mouse("mouseMoved", at, { button: "none", buttons: 0 });
+    await mouse("mousePressed", at);
+    await mouse("mouseReleased", at, { buttons: 0 });
+  };
+  await pressPlot(1, 0.75);
+  await until(`!${LENS}.player.playing && ${LENS}.player.time > 2.9`, 10000);
+  await benchRest();
+  b = await bench();
+  // Three quarters of the way across 0 s to 4 s is 3 s. A press is good to half a pixel: 4 s over the plot's width.
+  const sought = (r, time) => Math.abs(r.time - time) <= 2 / (r.width - 66) + 1e-9 && !r.playing && underOne(r);
+  check("a press on a chart goes to its time: three quarters of the way across is 3 s, and every cursor follows", sought(b, 3), JSON.stringify({ time: b.time, width: b.width }));
+  await pressPlot(1, 0.25);
+  await until(`${LENS}.player.time < 1.1`, 10000);
+  await benchRest();
+  planted("a press that went to another time is caught", !sought(await bench(), 3));
+  const from = await plotPoint(0, 0.25), to = await plotPoint(0, 0.75);
+  await mouse("mouseMoved", from, { button: "none", buttons: 0 });
+  await mouse("mousePressed", from);
+  for (const part of [0.25, 0.5, 0.75, 1]) await mouse("mouseMoved", { x: from.x + (to.x - from.x) * part, y: from.y });
+  await mouse("mouseReleased", to, { buttons: 0 });
+  await until(`Boolean(${BENCH}.window)`, 10000);
+  await benchRest();
+  b = await bench();
+  // A quarter to three quarters of the way across is 1 s to 3 s, each end to half a pixel.
+  const stretched = (r, least, most) => Array.isArray(r.window) && Math.abs(r.window[0] - least) <= 2 / (r.width - 66) + 1e-9 && Math.abs(r.window[1] - most) <= 2 / (r.width - 66) + 1e-9 && r.charts.filter((c) => c.cursor !== undefined).every((c) => c.from === r.window[0] && c.to === r.window[1]) && r.said.startsWith(`Showing ${r.window[0].toLocaleString("en-US", { maximumSignificantDigits: 5 })} s to ${r.window[1].toLocaleString("en-US", { maximumSignificantDigits: 5 })} s of 0 s to 4 s.`) && r.address === `${CHARTS};t(${r.window[0]},${r.window[1]})`;
+  check("a drag across a chart shows that stretch of time alone on every chart, 1 s to 3 s; the bench says so and the address carries it", stretched(b, 1, 3), JSON.stringify({ window: b.window, said: b.said.slice(0, 60), address: b.address?.slice(-40) }));
+  await evaluate(`${BENCH}.window = [0, 2]`);
+  planted("a stretch of time the charts were not drawn for is caught", !stretched(await bench(), 0, 2));
+  await evaluate(`${BENCH}.window = ${JSON.stringify(b.window)}`);
+  await press(".sp-bench-whole");
+  await until(`${BENCH}.window === null`, 10000);
+  await benchRest();
+  b = await bench();
+  check("Whole run gives the whole of the runs back, and the address names no stretch of time", b.window === null && b.address === CHARTS && b.charts.every((c) => c.cursor === undefined || (c.from === 0 && c.to === 4)), JSON.stringify({ window: b.window, address: b.address }));
+
+  // ---- the address: what the page wrote opens the same bench again; a chart added, changed and taken away is followed
+  const writtenAddress = await evaluate("location.href"), stood = b.charts.map((c) => [c.kind, c.title]);
+  await open(writtenAddress);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built && ${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 60000);
+  await benchRest();
+  b = await bench();
+  const carried = (r) => r.address === CHARTS && r.text === CHARTS && r.pack === BUSY && same(r.charts.map((c) => [c.kind, c.title]), stood);
+  check("the address carries the charts in its `charts`, with the package they are of, and opens the same workbench again", carried(b) && same(stood.map((item) => item[1]), ["A level · -1 to 50 pN", "Shaft angle: turns a second · 3 to 10 turns/s", "State (5 parts)", "Load of the first part, The gate", "A total (pN nm) against Load of the first part"]), JSON.stringify({ address: b.address, charts: b.charts.map((c) => c.title) }));
+  await evaluate(`history.replaceState(null, "", location.href.replace("wheel-level", "wheel-total"))`);
+  planted("an address that names other charts than the bench shows is caught", !carried(await bench()));
+  await evaluate(`${LENS}.onAddress()`);
+  await evaluate(`(() => { const select = ${BENCH}.box.querySelector(".sp-bench-add"), option = [...select.options].find((item) => item.textContent === "The wheel's mode"); select.value = option.value; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${BENCH}.drawn.length === 6 && !${BENCH}.busy`, 20000);
+  await benchRest();
+  b = await bench();
+  const added = b.address === `${CHARTS};strip(wheel-mode)` && b.charts[5]?.kind === "strip" && b.charts[5].title === "The wheel's mode";
+  // Its scale set by hand through the chart's own control, at the data's range, then the chart taken away again.
+  await evaluate(`(() => { const select = ${BENCH}.drawn[0].figure.querySelector(".sp-bench-scale-kind"); select.value = "set"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`Boolean(${BENCH}.charts[0].scale) && !${BENCH}.busy && ${BENCH}.drawn.length === 6`, 20000);
+  await benchRest();
+  b = await bench();
+  const scaled = b.address === `line(wheel-level)!y(-1,50);${CHARTS.split(";").slice(1).join(";")};strip(wheel-mode)` && b.charts[0].title === "A level · -1 to 50 pN · drawn on a scale set by hand, -1 to 50 pN";
+  await evaluate(`(() => { const select = ${BENCH}.drawn[0].figure.querySelector(".sp-bench-scale-kind"); select.value = ""; select.dispatchEvent(new Event("change")); })()`);
+  await until(`!${BENCH}.charts[0].scale && !${BENCH}.busy`, 20000);
+  await benchRest();
+  await press('.sp-bench-chart[data-chart="5"] .sp-bench-remove');
+  await until(`${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 20000);
+  await benchRest();
+  b = await bench();
+  check("a chart added on the bench stands last, a scale set by hand is said at the chart's head, a chart taken away is gone: the address follows each", added && scaled && b.address === CHARTS && b.charts.length === 5, JSON.stringify({ added, scaled, address: b.address }));
+
+  // ---- a step to a change of state. The gate opens at 1.5 s in the first run and at 2 s in the second: the steps stop
+  // just before each and at it, and the card's values are the gate's own words on each side.
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="The steps stop at"]'); select.value = "gate-state@body-0"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${BENCH}.steps.choice === "gate-state@body-0"`, 10000);
+  await evaluate(`${LENS}.seek(0)`);
+  await benchRest();
+  const stepWords = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-stepping .sp-steps button")].map((button) => button.textContent)`);
+  const stepAfter = () => evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-stepping .sp-steps button")][1].click()`);
+  const key = async (name, code, number) => {
+    await page("Input.dispatchKeyEvent", { type: "keyDown", key: name, code, windowsVirtualKeyCode: number });
+    await page("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: number });
+  };
+  const rested = async (time, side) => {
+    const there = await until(`${LENS}.player.time === ${time} && ${LENS}.player.side === ${JSON.stringify(side)}`, 10000);
+    await atRest();
+    return there ? { ...(await playhead()), gate: (await values())["The gate"] } : { ...(await playhead()), gate: null };
+  };
+  const stops = [];
+  await stepAfter();
+  stops.push(await rested(1.5, "before"));
+  await stepAfter();
+  stops.push(await rested(1.5, "at"));
+  // And by the timeline's own key, with its slider in focus.
+  await evaluate(`${VIEWER}.shadowRoot.querySelector("cells-timeline .tl-range").focus()`);
+  await key("ArrowRight", "ArrowRight", 39);
+  stops.push(await rested(2, "before"));
+  await key("ArrowRight", "ArrowRight", 39);
+  stops.push(await rested(2, "at"));
+  const stepped = (found) => same(found.map((stop) => [stop.time, stop.side, stop.gate]), [[1.5, "before", ["shut", "shut"]], [1.5, "at", ["open", "shut"]], [2, "before", ["open", "shut"]], [2, "at", ["open", "open"]]]);
+  const stepSaid = await evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-steps-said")?.textContent || ""`);
+  check("the steps stop exactly at each change of the gate, just before it and at it: 1.5 s in the first run, 2 s in the second, by the card's control and by the timeline's own key", stepped(stops) && same(stepWords, ["Change before", "Change after"]) && stepSaid === "2 changes are saved. A step rests just before a change, then at it.", JSON.stringify({ stops, stepWords, stepSaid }));
+  // Planted: the steps set back to saved samples. From 0 s a step is then the next saved sample, 1/512 s on, and no change.
+  await evaluate(`(() => { ${BENCH}.steps.set(null); ${LENS}.seek(0); })()`);
+  await benchRest();
+  await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll(".sp-steps button")].at(-1).click()`);
+  await until(`${LENS}.player.time > 0`, 10000);
+  await atRest();
+  planted("a step along saved samples is not read as a step to a change", !stepped([{ ...(await playhead()), gate: (await values())["The gate"] }, ...stops.slice(1)]), JSON.stringify(await playhead()));
+
+  // ---- saving. A chart saved is the file the command line writes for the same request (tools/chart_replay.mjs), at the
+  // width the bench shows it; the browser is told to keep downloads in a folder of this check's own.
+  const downloads = path.join(scratch, "downloads");
+  mkdirSync(downloads, { recursive: true });
+  await browser.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads, eventsEnabled: true });
+  const savedFile = async (name) => {
+    const file = path.join(downloads, name);
+    for (let k = 0; k < 150; k += 1) {
+      if (existsSync(file) && statSync(file).size > 0 && !existsSync(`${file}.crdownload`)) return (await sleep(150), readFileSync(file));
+      await sleep(100);
+    }
+    return null;
+  };
+  const { pkg: busyPackage, runs: busyRuns } = await openRuns(path.join(packages, BUSY));
+  await evaluate(`${LENS}.seek(1.25)`);
+  await benchRest();
+  b = await bench();
+  const fromTool = (charts, theme = "light") => chartSheet({ pkg: busyPackage, runs: busyRuns, charts, size: { width: b.width, plotHeight: 120 }, theme });
+  const oneChart = await fromTool("line(wheel-angle~turns)");
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-svg');
+  const svgFile = await savedFile("busy-parts-chart-2.svg");
+  const sameBytes = (bytes, text) => bytes !== null && bytes.toString("utf8") === text;
+  const saidSaved = (await bench()).said;
+  check("a chart saved as SVG is, byte for byte, the file the command line writes for the same request, and the bench says what it saved", sameBytes(svgFile, oneChart.svg) && saidSaved.includes(`Saved busy-parts-chart-2.svg (${svgFile?.length.toLocaleString("en-US")} bytes).`), `${svgFile?.length} bytes for ${Buffer.byteLength(oneChart.svg)}; ${saidSaved.slice(-80)}`);
+  planted("a file drawn in the other theme is not read as the same file", !sameBytes(svgFile, (await fromTool("line(wheel-angle~turns)", "dark")).svg));
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-csv');
+  const csvFile = await savedFile("busy-parts-chart-2.csv");
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-png');
+  const pngFile = await savedFile("busy-parts-chart-2.png");
+  await press(".sp-bench-bar .sp-bench-save-svg");
+  const allFile = await savedFile("busy-parts-charts.svg");
+  // A PNG begins with its eight bytes, and gives its width at byte 16: two pixels for each of the sheet's.
+  const png = pngFile !== null && pngFile.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) && pngFile.readUInt32BE(16) === 2 * b.width;
+  check("saved as CSV it is the command line's file too; as PNG a picture two pixels wide for each of the sheet's; and Save all is the whole sheet the command line writes", sameBytes(csvFile, oneChart.csv().join("")) && png && sameBytes(allFile, (await fromTool(CHARTS)).svg), JSON.stringify({ csv: csvFile?.length, png: pngFile?.length, width: pngFile?.readUInt32BE(16), all: allFile?.length }));
+  // Shown inside another page, a frame may refuse a download in silence. The page cannot read its frame's rules, so it
+  // says so and puts the file's text beside the words. The check sets the page's one predicate for it by hand.
+  await evaluate(`${BENCH}.saver.inFrame = true`);
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-svg');
+  await until(`${BENCH}.status.textContent.includes("shown inside another page")`, 10000);
+  const benchTold = () => evaluate(`({ said: ${BENCH}.status.textContent, copy: ${BENCH}.box.querySelector(".sp-bench-copy-text")?.value ?? null })`);
+  const framedSays = (r) => r.said.includes("this page is shown inside another page, whose frame may refuse a download without saying so. If no file came, its text is below to copy.") && r.copy === oneChart.svg;
+  let frame = await benchTold();
+  check("shown inside another page, the bench says that a download may be refused there, and puts the file's own text beside the words", framedSays(frame), JSON.stringify({ said: frame.said.slice(-150), copy: frame.copy?.length }));
+  await evaluate(`${BENCH}.saver.inFrame = false`);
+  await press('.sp-bench-chart[data-chart="1"] .sp-bench-save-svg');
+  await until(`!${BENCH}.status.textContent.includes("shown inside another page")`, 10000);
+  frame = await benchTold();
+  planted("a page that is its own window says no such thing, and the row reads the words and not the press", !framedSays(frame), frame.said.slice(-80));
+
+  // ---- both themes: a chart's colours are written into it, so it is drawn again in the theme's own inks
+  const inTheme = (r, ink, tones, ground) => r.charts.length === 5 && r.charts.every((c) => c.ink === ink && contrast(c.ink, ground) >= 7) && bothArms(r, tones);
+  const groundOf = () => evaluate(`getComputedStyle(${BENCH}.box).backgroundColor`);
+  b = await bench();
+  const light = inTheme(b, "#12283a", ARM_TONES.light, await groundOf());
+  await picture("spatial-bench");
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await until(`${BENCH}.drawn[0]?.pic.querySelector(".ch-chart-title")?.getAttribute("fill") === "#e6edf3"`, 10000);
+  await benchRest();
+  b = await bench();
+  const darkGround = await groundOf();
+  check("in both themes the charts are drawn in the theme's own inks and the runs' own tones, each head well clear of the card it stands on", light && inTheme(b, "#e6edf3", ARM_TONES.dark, darkGround), JSON.stringify({ light, ground: darkGround, inks: b.charts.map((c) => c.ink) }));
+  await picture("spatial-bench-dark");
+  await evaluate(`${BENCH}.drawn[0].pic.querySelector(".ch-chart-title").setAttribute("fill", "#12283a")`);
+  planted("a head left in the light theme's ink on the dark card is caught", !inTheme(await bench(), "#e6edf3", ARM_TONES.dark, darkGround));
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await until(`${BENCH}.drawn[0]?.pic.querySelector(".ch-chart-title")?.getAttribute("fill") === "#12283a"`, 10000);
+  await benchRest();
+
+  // ---- where it stands: beside the picture on a wide window, over it on a phone, and never on the timeline
+  const clear = (r) => r.shown && r.box.bottom <= r.timeline.top && r.box.top >= r.bar.bottom && r.box.left >= 0 && r.box.right <= r.page[0] && r.inside && r.charts.every((c) => c.pic.width <= r.box.width && c.tabbed);
+  b = await bench();
+  const fitted = await evaluate(`({ right: ${VIEWER}.stage.insets.right || 0, box: ${VIEWER}.getBoundingClientRect().right - ${BENCH}.box.getBoundingClientRect().left })`);
+  check("on a wide window the workbench stands at the picture's right and ends above the timeline, and the picture is fitted to the room it leaves", clear(b) && b.box.left > b.page[0] / 2 && fitted.right >= fitted.box, JSON.stringify({ box: b.box, timeline: b.timeline.top, fitted }));
+  await evaluate(`${BENCH}.box.style.bottom = "0px"`);
+  planted("a workbench that reaches down over the timeline is caught", !clear(await bench()));
+  await evaluate(`${BENCH}.place()`);
+  // With a part's panel open the page moves the timeline aside for the panel, and the bench stands beside the panel.
+  const panelBox = () => evaluate(`(() => { const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel"); if (panel.hidden) return null; const r = panel.getBoundingClientRect(); return { left: r.left, top: r.top }; })()`);
+  await evaluate(`${VIEWER}.select("spatial:slow-wheel:shaft-0")`);
+  await until(`!${VIEWER}.shadowRoot.querySelector("cells-panel").hidden`, 10000);
+  await benchRest();
+  await settled({ moving: "auto" });
+  b = await bench();
+  let panelAt = await panelBox();
+  check("with a part's panel open on a wide window the workbench stands beside the panel, and still ends above the timeline", panelAt !== null && clear(b) && b.box.right <= panelAt.left, JSON.stringify({ box: b.box, timeline: b.timeline, panel: panelAt }));
+  await evaluate(`${VIEWER}.select(null)`);
+  await benchRest();
+  // The keyboard: a chart in focus steps the playhead with the arrows as the timeline's slider does, shows half as
+  // long a stretch with +, and the whole again with Escape. From 1.25 s the next saved sample of the level is 1/512 s on.
+  await evaluate(`${BENCH}.drawn[0].figure.focus()`);
+  await key("ArrowRight", "ArrowRight", 39);
+  const keyed = (await until(`${LENS}.player.time === 1.25 + 1 / 512`, 10000)) && (await evaluate(`${VIEWER}.shadowRoot.activeElement === ${BENCH}.drawn[0].figure`));
+  await key("+", "Equal", 187);
+  const narrowed = await until(`Boolean(${BENCH}.window) && ${BENCH}.window[1] - ${BENCH}.window[0] === 2`, 10000);
+  await key("Escape", "Escape", 27);
+  const widened = await until(`${BENCH}.window === null`, 10000);
+  await benchRest();
+  check("the keyboard reaches the workbench: a chart in focus steps the playhead with the arrows, shows half the stretch of time with + and the whole with Escape", keyed && narrowed && widened, JSON.stringify({ keyed, narrowed, widened, ...(await playhead()) }));
+  await evaluate(`${VIEWER}.shadowRoot.activeElement?.blur?.()`);
+  const heldAt = (await playhead()).time;
+  await key("ArrowRight", "ArrowRight", 39);
+  await sleep(400); // the window in which a step would come
+  planted("with no chart in focus the arrow steps nothing, so the row reads the chart's own keys", (await playhead()).time === heldAt, JSON.stringify(await playhead()));
+  // A phone's window, 390 by 844, in the dark theme and in the light.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await openBusy(`&time=1.25&charts=${encodeURIComponent(CHARTS)}`);
+  await until(`${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 30000);
+  await benchRest();
+  b = await bench();
+  await picture("spatial-bench-narrow-dark");
+  const narrowBench = clear(b) && b.page[0] === 390 && underOne(b) && inTheme(b, "#e6edf3", ARM_TONES.dark, await groundOf());
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await until(`${BENCH}.drawn[0]?.pic.querySelector(".ch-chart-title")?.getAttribute("fill") === "#12283a"`, 10000);
+  await benchRest();
+  await picture("spatial-bench-narrow");
+  check("on a phone's window the workbench lies between the bar and the timeline with every control inside it, in both themes, under the one cursor", narrowBench && clear(await bench()), JSON.stringify({ box: b.box, timeline: b.timeline.top, bar: b.bar.bottom, inside: b.inside, width: b.width }));
+  await evaluate(`${BENCH}.box.style.bottom = "0px"`);
+  planted("on a phone's window a workbench that reaches down over the timeline is caught", !clear(await bench()));
+  await evaluate(`${BENCH}.place()`);
+  // With a part's panel open on a phone the panel is a sheet along the bottom, and the timeline stands above it: the
+  // bench's foot follows the timeline up, once the sheet has settled at its height.
+  await evaluate(`${VIEWER}.select("spatial:slow-wheel:shaft-0")`);
+  await until(`!${VIEWER}.shadowRoot.querySelector("cells-panel").hidden`, 10000);
+  await benchRest();
+  await settled({ moving: "auto" });
+  b = await stable(`(() => { const box = ${BENCH}.box.getBoundingClientRect(), line = ${VIEWER}.shadowRoot.querySelector("cells-timeline").getBoundingClientRect(); return [Math.round(box.bottom), Math.round(line.top)]; })()`).then(() => bench());
+  panelAt = await panelBox();
+  check("with a part's panel open on a phone's window the timeline stands above the panel's sheet, and the workbench still ends above the timeline", panelAt !== null && clear(b) && b.timeline.bottom <= panelAt.top + 1 && b.box.bottom <= b.timeline.top, JSON.stringify({ box: b.box, timeline: b.timeline, panel: panelAt }));
+  await evaluate(`${VIEWER}.select(null)`);
+  await benchRest();
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));

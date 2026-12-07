@@ -1,0 +1,415 @@
+// The kinds of chart, each drawn into a scene (scene.js) from series read whole (src/spatial/series.js), with no page
+// under it.
+//
+//   Chart        what every kind shares: its head (what is charted, its unit, the range of its saved samples), the
+//                frame of a plot on the sheet's time axis with the run's events, and its notes, which say what the
+//                chart did that a reader cannot see (least and greatest in a column, a rate worked out, a run that
+//                did not save it)
+//   LineChart    numbers over time, on one axis: a held value as steps, any other as its saved samples joined
+//   StripChart   categories over time: each a strip of its states, under the package's own names
+//   RowsChart    several quantities as rows under one another, each row on its own scale: a number as a small line,
+//                a category as a strip
+//   PairChart    one quantity against another, at the times both were saved
+//
+//   KINDS        the table of them, by the name each has in the address (request.js). A new kind is a class here and
+//                its entry there: it gives `refuses` (why rows cannot be drawn as it) and `body` (its marks).
+//
+// A chart draws saved samples as saved. Two quantities share an axis only where they are of one unit. A scale is the
+// range of the saved samples of everything on the axis, over the whole of the runs shown, or the user's own.
+//
+// What a chart is asked to draw (its spec), which the sheet makes of a chart asked for (sheet.js: specOf):
+//   { kind, label, rows, scale }  label: a heading or null; scale: null (the data's range) or [low, high] (the user's)
+//   a row                      { name, label, unit, categories, said, lacking, parts }: one quantity of one part;
+//                              `name` is the quantity's own and `label` the same with its part where the track has
+//                              several; `said` is what the viewer worked out and how, in words; `lacking` the runs
+//                              that did not save it
+//   a part                     { arm, series, shift, extent }: the row in one run shown, and how far its own times are
+//                              moved onto the sheet's (runs lined up at an event)
+// And what the sheet gives each chart (its env):
+//   { width, theme, from, to, ticks, arms, events, intervals, plotHeight }
+
+import { number } from "../lenses/spatial_words.js";
+import { matchesOf, strip, trace } from "../spatial/series.js";
+import { DASHES, dots, fit, lightFill, line, path, rect, text, view, widthOf, wrap } from "./scene.js";
+
+export const GUTTER = 56; // the room at the left of a plot for its scale's numbers
+export const PAD = 10; // the room at its right
+const HEAD = 15, NOTE = 14, SMALL = 10.5;
+/** How wide each run's line is drawn: the first wider and under, the second finer and over it, so that where the two run together both are seen. */
+export const ARM_WIDTHS = Object.freeze([2.6, 1.4]);
+
+/** Round steps across a range: at most `most` + 1 of them, at 1, 2 or 5 times a power of ten. */
+export function niceTicks(low, high, most = 4) {
+  if (!(high > low)) return Number.isFinite(low) ? [low] : [];
+  const span = high - low, power = 10 ** Math.floor(Math.log10(span / most));
+  const step = [1, 2, 5, 10].map((times) => times * power).find((size) => span / size <= most);
+  const ticks = [];
+  for (let k = Math.ceil(low / step - 1e-9); k * step <= high + step * 1e-9; k += 1) ticks.push(k * step === 0 ? 0 : k * step);
+  return ticks;
+}
+
+const unitOf = (unit) => (unit && unit !== "1" ? ` ${unit}` : "");
+const rangeWords = (low, high, unit) => (low === high ? `${number(low)}${unitOf(unit)}` : `${number(low)} to ${number(high)}${unitOf(unit)}`);
+/** The least and the greatest of the saved samples of some parts: { low, high, count }. */
+function extentOver(parts) {
+  const counted = parts.filter((part) => part.extent.count > 0);
+  return { low: Math.min(...counted.map((part) => part.extent.low)), high: Math.max(...counted.map((part) => part.extent.high)), count: counted.reduce((sum, part) => sum + part.extent.count, 0) };
+}
+
+export class Chart {
+  /** Its name in the address, and on the page. */
+  static id = "";
+  static label = "";
+  /** Whether its plot lies on the sheet's time axis (a cursor at the playhead, a press that seeks to a time). */
+  static timed = true;
+
+  /** Why these rows cannot be drawn as this kind, in words; null where they can. `arms` is how many runs are shown. */
+  static refuses() {
+    return null;
+  }
+
+  constructor(spec) {
+    this.spec = spec;
+  }
+
+  /** What stands at the chart's head: what is charted, and the range of its saved samples. */
+  title() {
+    return this.names();
+  }
+
+  /** What is charted, by name: each quantity once, with how many parts it is charted of where there are several. */
+  names() {
+    const found = new Map();
+    for (const row of this.spec.rows) found.set(row.name ?? row.label, [...(found.get(row.name ?? row.label) ?? []), row]);
+    return [...found].map(([name, rows]) => (rows.length > 1 ? `${name} (${rows.length} parts)` : rows[0].label)).join(", ");
+  }
+
+  /**
+   * The chart drawn: { kind, height, items, plot, from, to, notes, says, ... }. `plot` is the box of its plot on the
+   * time axis ({ x, y, w, h }), or null for a kind that has none; `says` is the chart in words.
+   */
+  build(env) {
+    const { theme, width } = env, items = [], notes = [];
+    let y = 0;
+    const refused = this.constructor.refuses(this.spec.rows, env.arms.length) || (this.spec.rows.every((row) => row.parts.every((part) => !part.extent.count)) ? this.nothing() : null);
+    // A heading given to the chart (by a package's hint or an address) stands first. It is never a quantity's name:
+    // what is charted follows under it in the quantities' own names, as on a chart with no heading.
+    for (const words of this.spec.label ? wrap(this.spec.label, width - 8, 12) : []) {
+      y += HEAD;
+      items.push(text(4, y - 3, words, theme.ink, { size: 12, weight: 600, cls: "ch-chart-label" }));
+    }
+    for (const [k, words] of wrap(this.title(), width - 8, 12).entries()) {
+      y += HEAD;
+      items.push(text(4, y - 3, words, this.spec.label ? theme.muted : theme.ink, { size: this.spec.label ? 11 : 12, weight: this.spec.label ? 400 : 600, cls: k ? null : "ch-chart-title" }));
+    }
+    const made = refused ? { y, plot: null, notes: [refused] } : this.body(items, env, y + 7, notes);
+    y = made.y;
+    for (const row of this.spec.rows) {
+      if (row.said) notes.push(row.said);
+      for (const lack of row.lacking ?? []) notes.push(lack);
+    }
+    const all = [...(made.notes ?? []), ...notes];
+    if (made.plot && all.length) y += 4; // a little air between a plot's lowest number and the first note under it
+    for (const note of all) {
+      for (const words of wrap(note, width - 8, SMALL)) {
+        y += NOTE;
+        items.push(text(4, y - 3, words, theme.muted, { size: SMALL, cls: "ch-chart-note" }));
+      }
+    }
+    return { ...made, kind: this.constructor.id, timed: this.constructor.timed && Boolean(made.plot), height: y + 6, items, from: env.from, to: env.to, notes: all, refused: refused ?? null, title: this.spec.label || this.title(), says: `${this.spec.label ? `${this.spec.label}: ` : ""}${this.title()}. ${all.join(" ")}`.trim() };
+  }
+
+  /** What is said where no run shown has a saved sample of anything asked for. */
+  nothing() {
+    const notes = this.spec.rows.flatMap((row) => row.parts.map((part) => part.series.note)).filter(Boolean);
+    return notes.length ? `Nothing is drawn: ${[...new Set(notes)].join(" ")}` : "Nothing is drawn: no run shown has a saved sample of it.";
+  }
+
+  /** The frame of a plot on the time axis: its hairlines at the sheet's steps of time, the run's events, and the stretches of events known only within an interval. */
+  frame(env, height) {
+    const { theme, from, to } = env, w = env.width - GUTTER - PAD, x = (time) => ((time - from) * w) / (to - from);
+    const marks = [];
+    for (const tick of env.ticks) marks.push(line(x(tick), 0, x(tick), height, theme.line, { cls: "ch-grid" }));
+    // An event known only within an interval is drawn as the stretch it lies in, never as a point.
+    for (const span of env.intervals) marks.push(rect(x(span.earliest), 0, Math.max(1, x(span.latest) - x(span.earliest)), height, theme.ink, { opacity: 0.1, cls: "ch-interval" }));
+    for (const event of env.events) marks.push(line(x(event.time), 0, x(event.time), height, theme.ink, { opacity: 0.5, cls: "ch-event" }));
+    return marks;
+  }
+
+  /** A scale's numbers and hairlines for a plot `height` tall from `top`: returns { yAt, yPer } with y = yAt + yPer * value inside the plot. With `ends`, its numbers are its least and its greatest, and no round steps between. */
+  axis(items, env, top, height, low, high, { most = 3, inset = 5, ends = false } = {}) {
+    const { theme } = env, flat = !(high > low), yPer = flat ? 0 : -(height - 2 * inset) / (high - low), yAt = flat ? height / 2 : height - inset - yPer * low;
+    const marks = [];
+    for (const tick of flat ? [low] : ends ? [low, high] : niceTicks(low, high, most)) {
+      const y = yAt + yPer * tick;
+      marks.push(line(0, y, env.width - GUTTER - PAD, y, theme.line, { cls: "ch-grid" }));
+      items.push(text(GUTTER - 6, top + y + 3.5, number(tick), theme.muted, { size: SMALL, anchor: "end", cls: "ch-tick" }));
+    }
+    return { yAt, yPer, marks };
+  }
+
+  /** A row's traces, one for each run that saved it: the marks, and what was drawn of each ({ dense, samples, columns }). */
+  traces(env, row, { yAt, yPer, colour, dash = null }) {
+    const marks = [], drawn = [];
+    for (const part of row.parts) {
+      const found = trace(part.series, { from: env.from, to: env.to, width: env.width - GUTTER - PAD, shift: part.shift, yAt, yPer });
+      const stroke = colour(part.arm);
+      marks.push(path(found.lines, stroke, { dash, width: ARM_WIDTHS[part.arm] ?? 2, cls: `ch-line ch-arm-${part.arm}` }));
+      if (found.dots.length) marks.push(dots(found.dots, stroke, { cls: `ch-dots ch-arm-${part.arm}` }));
+      drawn.push(found);
+    }
+    return { marks, drawn };
+  }
+
+  /** What a chart says where samples outnumbered its pixel columns, of the traces drawn. */
+  denseNote(drawn) {
+    const dense = drawn.filter((found) => found.dense);
+    if (!dense.length) return null;
+    const most = Math.max(...dense.map((found) => found.samples));
+    return `More saved samples than pixel columns (up to ${most.toLocaleString("en-US")} in ${dense[0].columns.toLocaleString("en-US")}): each column draws the least and the greatest saved value in it, so no extreme is lost.`;
+  }
+}
+
+/** Numbers over time on one axis. */
+export class LineChart extends Chart {
+  static id = "line";
+  static label = "Line";
+
+  static refuses(rows, arms = 1) {
+    if (rows.some((row) => row.categories)) return "A category has no scale to lie on: it is drawn as a strip.";
+    const units = [...new Set(rows.map((row) => row.unit || "1"))];
+    if (units.length > 1) return `Of different units (${units.join(", ")}): they stand in charts of their own under the one time axis, or as rows.`;
+    const most = arms > 1 ? DASHES.length : 5;
+    if (rows.length > most) return `${rows.length} quantities on one axis${arms > 1 ? " of two runs" : ""} cannot be told apart: no more than ${most} are overlaid. They are drawn as rows.`;
+    return null;
+  }
+
+  title() {
+    const rows = this.spec.rows, parts = rows.flatMap((row) => row.parts), extent = extentOver(parts), unit = rows[0]?.unit;
+    const range = extent.count ? ` · ${rangeWords(extent.low, extent.high, unit)}` : "";
+    return `${this.names()}${range}${this.spec.scale ? ` · drawn on a scale set by hand, ${rangeWords(this.spec.scale[0], this.spec.scale[1], unit)}` : ""}`;
+  }
+
+  body(items, env, top) {
+    const { theme } = env, rows = this.spec.rows, height = env.plotHeight, w = env.width - GUTTER - PAD;
+    const extent = extentOver(rows.flatMap((row) => row.parts)), [low, high] = this.spec.scale ?? [extent.low, extent.high];
+    const two = env.arms.length > 1, many = rows.length > 1;
+    let y = top;
+    // Where several quantities share the axis, a key tells them apart: by tone in one run, by dash where tone tells the runs apart.
+    if (many) {
+      let x = GUTTER;
+      y += 14;
+      for (const [s, row] of rows.entries()) {
+        const words = row.label, wide = 26 + widthOf(words, SMALL) + 12;
+        if (x > GUTTER && x + wide > env.width - PAD) (x = GUTTER), (y += 14);
+        items.push(path([[x, y - 4, x + 20, y - 4]], two ? theme.ink : theme.tones[s], { dash: two ? DASHES[s] : null, cls: "ch-key" }), text(x + 26, y, words, theme.muted, { size: SMALL, cls: "ch-key-words" }));
+        x += wide;
+      }
+      y += 4;
+    }
+    const scale = this.axis(items, env, y, height, low, high), marks = [...scale.marks, ...this.frame(env, height)], drawn = [];
+    for (const [s, row] of rows.entries()) {
+      const made = this.traces(env, row, { ...scale, colour: (arm) => (two ? theme.arms[arm] : many ? theme.tones[s] : theme.arms[0]), dash: two && many ? DASHES[s] : null });
+      marks.push(...made.marks);
+      drawn.push(...made.drawn);
+    }
+    items.push(view(GUTTER, y, w, height, marks, { cls: "ch-plot" }));
+    return { y: y + height, plot: { x: GUTTER, y, w, h: height }, notes: [this.denseNote(drawn)].filter(Boolean), dense: drawn.some((found) => found.dense) };
+  }
+}
+
+/** The tone of each word of the categories of some rows: one tone a word, in the order the rows name them; past the tones, `other`. */
+function tonesOf(rows, theme) {
+  const words = [];
+  for (const row of rows) for (const word of Object.values(row.categories ?? {})) if (!words.includes(word)) words.push(word);
+  return { words, of: (word) => theme.tones[words.indexOf(word)] ?? theme.other };
+}
+
+/** What rows of quantities share, whether every row is a category (a strip) or not (rows): a row's name, then its line or its strips. */
+class Rows extends Chart {
+  body(items, env, top) {
+    const { theme } = env, rows = this.spec.rows, w = env.width - GUTTER - PAD, two = env.arms.length > 1;
+    const tones = tonesOf(rows, theme), drawn = [], notes = [];
+    let y = top, mixed = 0, past = false, first = null, last = top;
+    // The words of the categories, each beside its tone.
+    if (tones.words.length) {
+      let x = GUTTER;
+      y += 14;
+      for (const word of tones.words) {
+        const wide = 16 + widthOf(word, SMALL) + 12;
+        if (x > GUTTER && x + wide > env.width - PAD) (x = GUTTER), (y += 14);
+        items.push(rect(x, y - 9, 11, 9, tones.of(word), { rx: 2, cls: "ch-key" }), text(x + 16, y, word, theme.muted, { size: SMALL, cls: "ch-key-words" }));
+        if (tones.of(word) === theme.other) past = true;
+        x += wide;
+      }
+      y += 6;
+    }
+    for (const row of rows) {
+      if (rows.length > 1 || !row.categories) {
+        const extent = row.categories ? null : extentOver(row.parts);
+        y += 14;
+        items.push(text(GUTTER, y - 3, fit(`${row.label}${extent?.count ? ` · ${rangeWords(extent.low, extent.high, row.unit)}` : ""}`, w, 11), theme.ink, { size: 11, cls: "ch-row-name" }));
+      }
+      first ??= y;
+      if (row.categories) {
+        for (const part of row.parts) {
+          const found = strip(part.series, { from: env.from, to: env.to, width: w, shift: part.shift }), marks = [...this.frame(env, 14)], BAND = 14;
+          const wordOf = (state) => row.categories[String(state)] ?? `Category ${state}`;
+          for (let k = 0; k + 2 < found.spans.length; k += 3) {
+            const word = wordOf(found.spans[k + 2]), fill = tones.of(word);
+            // A 2px gap in the surface's own colour parts two states that touch.
+            marks.push(rect(found.spans[k], 1, Math.max(1, found.spans[k + 1] - (found.spans[k + 1] > 4 ? 1.5 : 0)), BAND - 2, fill, { rx: found.spans[k + 1] > 6 ? 2 : 0, cls: "ch-state" }));
+            if (widthOf(word, SMALL) + 10 <= found.spans[k + 1]) marks.push(text(found.spans[k] + 5, BAND - 4.5, word, lightFill(fill) ? "#12283a" : "#ffffff", { size: SMALL, cls: "ch-state-word" }));
+          }
+          for (let k = 0; k + 2 < found.ticks.length; k += 3) marks.push(rect(found.ticks[k], 0, found.ticks[k + 1], BAND, Number.isNaN(found.ticks[k + 2]) ? theme.mixed : tones.of(wordOf(found.ticks[k + 2])), { cls: Number.isNaN(found.ticks[k + 2]) ? "ch-state-mixed" : "ch-state" }));
+          mixed += found.mixed;
+          // Which run a strip is of: a mark of the run's own tone at its left.
+          if (two) items.push(rect(GUTTER - 12, y + 2, 6, BAND - 4, theme.arms[part.arm], { rx: 2, cls: `ch-arm-key ch-arm-${part.arm}` }));
+          items.push(view(GUTTER, y, w, BAND, marks, { cls: "ch-plot ch-strip" }));
+          y += BAND + 3;
+          drawn.push(found);
+        }
+        y += 3;
+      } else {
+        const HEIGHT = 44, extent = extentOver(row.parts), scale = this.axis(items, env, y, HEIGHT, extent.low, extent.high, { ends: true, inset: 5 });
+        const made = this.traces(env, row, { ...scale, colour: (arm) => theme.arms[arm] });
+        items.push(view(GUTTER, y, w, HEIGHT, [...scale.marks, ...this.frame(env, HEIGHT), ...made.marks], { cls: "ch-plot" }));
+        drawn.push(...made.drawn);
+        y += HEIGHT + 6;
+      }
+      last = y;
+    }
+    if (mixed) notes.push(`${mixed.toLocaleString("en-US")} pixel ${mixed === 1 ? "column holds" : "columns hold"} more than one state: ${mixed === 1 ? "it is" : "each is"} drawn in grey, since no one state is the column's.`);
+    if (past) notes.push(`More than ${theme.tones.length} states: the ones past the fifth share one grey, each with its word where it fits.`);
+    const dense = this.denseNote(drawn.filter((found) => "dense" in found));
+    if (dense) notes.push(dense);
+    return { y, plot: first === null ? null : { x: GUTTER, y: first, w, h: Math.max(1, last - first - 3) }, notes, dense: Boolean(dense), mixed };
+  }
+}
+
+/** Categories over time: each a strip of its states. */
+export class StripChart extends Rows {
+  static id = "strip";
+  static label = "Strip of states";
+
+  static refuses(rows) {
+    return rows.every((row) => row.categories) ? null : "Not a category: a number is drawn as a line, or as a row.";
+  }
+}
+
+/** Several quantities as rows under one another, each on its own scale. */
+export class RowsChart extends Rows {
+  static id = "rows";
+  static label = "Rows";
+}
+
+/** One quantity against another, at the times both were saved. */
+export class PairChart extends Chart {
+  static id = "pair";
+  static label = "One against another";
+  static timed = false;
+
+  static refuses(rows) {
+    if (rows.length !== 2) return "One quantity against another needs two quantities: the first across, the second up.";
+    if (rows.some((row) => row.categories)) return "A category has no scale to lie on: it cannot be one of the two.";
+    return null;
+  }
+
+  title() {
+    const [across, up] = this.spec.rows;
+    const named = (row) => `${row.label}${row.unit && row.unit !== "1" ? ` (${row.unit})` : ""}`;
+    return this.spec.rows.length === 2 ? `${named(up)} against ${named(across)}` : super.title();
+  }
+
+  body(items, env, top, notes) {
+    const { theme } = env, [across, up] = this.spec.rows, w = env.width - GUTTER - PAD, height = Math.round(Math.min(w, env.plotHeight * 1.6));
+    const xs = extentOver(across.parts), ys = extentOver(up.parts), [yLow, yHigh] = this.spec.scale ?? [ys.low, ys.high];
+    const scale = this.axis(items, env, top, height, yLow, yHigh, { most: 4 });
+    const inset = 5, flat = !(xs.high > xs.low), xPer = flat ? 0 : (w - 2 * inset) / (xs.high - xs.low), xAt = flat ? w / 2 : inset - xPer * xs.low;
+    const marks = [...scale.marks], found = [];
+    for (const tick of flat ? [xs.low] : niceTicks(xs.low, xs.high, Math.max(2, Math.floor(w / 80)))) {
+      marks.push(line(xAt + xPer * tick, 0, xAt + xPer * tick, height, theme.line, { cls: "ch-grid" }));
+      items.push(text(GUTTER + xAt + xPer * tick, top + height + 13, number(tick), theme.muted, { size: SMALL, anchor: "middle", cls: "ch-tick" }));
+    }
+    for (const part of across.parts) {
+      const other = up.parts.find((item) => item.arm === part.arm);
+      if (!other) continue;
+      const pairs = matchesOf(part.series, other.series), a = part.series, b = other.series;
+      // Only the pairs whose time lies in the stretch of time shown.
+      const rows = [];
+      for (let k = 0; k < pairs.a.length; k += 1) if (a.t[pairs.a[k]] + part.shift >= env.from && a.t[pairs.a[k]] + part.shift <= env.to) rows.push(k);
+      const many = rows.length > 4 * w, points = [], lines = [];
+      if (many) {
+        // More pairs than the plot has room to join: every pixel that holds a pair is drawn once, and nothing is joined.
+        const seen = new Set();
+        for (const k of rows) {
+          const x = Math.round(xAt + xPer * a.v[pairs.a[k]]), y = Math.round(scale.yAt + scale.yPer * b.v[pairs.b[k]]), key = x * 65536 + y;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          points.push(x, y);
+        }
+      } else {
+        // Joined in the order of time, and only where the two samples follow one another in both series with nothing missing between.
+        let now = null, before = -2;
+        for (const k of rows) {
+          const x = xAt + xPer * a.v[pairs.a[k]], y = scale.yAt + scale.yPer * b.v[pairs.b[k]];
+          const follows = now && k === before + 1 && pairs.a[k] - pairs.a[k - 1] <= 1 && pairs.b[k] - pairs.b[k - 1] <= 1;
+          if (!follows) {
+            if (now?.length === 2) points.push(now[0], now[1]);
+            if (now?.length > 2) lines.push(now);
+            now = [];
+          }
+          now.push(x, y);
+          before = k;
+        }
+        if (now?.length === 2) points.push(now[0], now[1]);
+        if (now?.length > 2) lines.push(now);
+      }
+      const stroke = theme.arms[part.arm];
+      if (lines.length) marks.push(path(lines, stroke, { width: (ARM_WIDTHS[part.arm] ?? 2) - 0.6, cls: `ch-line ch-arm-${part.arm}` }));
+      if (points.length) marks.push(dots(points, stroke, { r: many ? 1 : 1.5, cls: `ch-dots ch-arm-${part.arm}` }));
+      found.push({ arm: part.arm, shift: part.shift, pairs, rows, a, b, many });
+      const name = env.arms.length > 1 ? `${env.arms[part.arm].label}: ` : "";
+      notes.push(`${name}${pairs.a.length.toLocaleString("en-US")} times are saved in both (${across.label} has ${pairs.ofA.toLocaleString("en-US")} saved samples, ${up.label} ${pairs.ofB.toLocaleString("en-US")}), compared exactly${rows.length < pairs.a.length ? `; ${rows.length.toLocaleString("en-US")} of them lie in the stretch of time shown` : ""}. A sample with no sample of the other at its own time is not drawn, and nothing is read between samples.${many ? " More pairs than the plot can join: each pixel that holds one is marked once." : ""}`);
+    }
+    items.push(view(GUTTER, top, w, height, marks, { cls: "ch-plot" }));
+    items.push(text(GUTTER + w / 2, top + height + 27, `${across.label}${across.unit && across.unit !== "1" ? ` (${across.unit})` : ""}`, theme.muted, { size: SMALL, anchor: "middle", cls: "ch-axis-name" }));
+    /** Where the pair saved last at or before a time of a run's own stands, in the chart's pixels; null where there is none. */
+    const markerAt = (arm, own) => {
+      const one = found.find((item) => item.arm === arm);
+      if (!one) return null;
+      let low = 0, high = one.pairs.a.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (one.a.t[one.pairs.a[middle]] <= own) low = middle + 1;
+        else high = middle;
+      }
+      if (low === 0) return null;
+      return { x: GUTTER + xAt + xPer * one.a.v[one.pairs.a[low - 1]], y: top + scale.yAt + scale.yPer * one.b.v[one.pairs.b[low - 1]], time: one.a.t[one.pairs.a[low - 1]] };
+    };
+    /** The sheet's time of the pair drawn nearest a place of the chart; null where none is drawn. */
+    const timeNear = (x, y) => {
+      let best = null, least = Infinity;
+      for (const one of found) {
+        for (const k of one.rows) {
+          const dx = GUTTER + xAt + xPer * one.a.v[one.pairs.a[k]] - x, dy = top + scale.yAt + scale.yPer * one.b.v[one.pairs.b[k]] - y, far = dx * dx + dy * dy;
+          if (far < least) (least = far), (best = one.a.t[one.pairs.a[k]] + one.shift);
+        }
+      }
+      return best;
+    };
+    return { y: top + height + 32, plot: { x: GUTTER, y: top, w, h: height }, notes: [], markerAt, timeNear };
+  }
+}
+
+/** The kinds, by the name each has in the address. */
+export const KINDS = Object.freeze({ line: LineChart, strip: StripChart, rows: RowsChart, pair: PairChart });
+
+/**
+ * The kind a chart is drawn as where none is asked for, or one the table does not have: a strip where everything
+ * charted is a category; a line where it is numbers that can share an axis; rows otherwise.
+ */
+export function defaultKind(rows, arms = 1) {
+  if (rows.length && rows.every((row) => row.categories)) return "strip";
+  return LineChart.refuses(rows, arms) ? "rows" : "line";
+}

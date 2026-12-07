@@ -33,4 +33,35 @@ theorem occupancy_from_log_weights {c kd : ℝ} (hc : 0 < c) (hk : 0 < kd) :
   apply (div_eq_div_iff (by positivity : 0 < 1 + c / kd).ne' (add_pos hk hc).ne').2
   field_simp
 
+/-- A binding site loses its ligand by dissociation or internalisation. At
+steady occupancy the import through a patch equals its saturable rate times
+patch area. Binding and internalisation multipliers refer to the same epoch. -/
+theorem steady_site_uptake {c free bound mb mi kon koff kint area : ℝ}
+    (hc : 0 ≤ c) (hs : 0 < free + bound) (hmb : 0 < mb) (hon : 0 < kon)
+    (hloss : 0 < mb * koff + mi * kint) (ha : 0 < area)
+    (balance : (mb * kon) * c * free = (mb * koff + mi * kint) * bound) :
+    area * (mi * kint * (free + bound) / area) *
+      occupancy c ((mb * koff + mi * kint) / (mb * kon)) = mi * kint * bound := by
+  rw [← occupancy_from_rates hc hs (mul_pos hmb hon) hloss balance]
+  field_simp [ha.ne', hs.ne']
+  ring
+
+/-- Away from stationarity the fine-minus-reduced uptake equals the signed
+binding imbalance times minus the internalisation rate divided by the local
+relaxation rate. All three rates here already include their epoch multipliers. -/
+theorem uptake_departure {c assoc loss : ℝ} (hc : 0 ≤ c) (ha : 0 < assoc)
+    (hl : 0 < loss) (capacity bound internal : ℝ) :
+    internal * bound - internal * capacity * occupancy c (loss / assoc) =
+      -internal * (assoc * c * (capacity - bound) - loss * bound) / (assoc * c + loss) := by
+  have hd : 0 < assoc * c + loss := add_pos_of_nonneg_of_pos (mul_nonneg ha.le hc) hl
+  have hkm : 0 < loss / assoc + c := add_pos_of_pos_of_nonneg (div_pos hl ha) hc
+  have occ : occupancy c (loss / assoc) = assoc * c / (assoc * c + loss) := by
+    unfold occupancy
+    apply (div_eq_div_iff hkm.ne' hd.ne').2
+    field_simp [ha.ne']
+    ring
+  rw [occ]
+  field_simp [hd.ne']
+  ring
+
 end CellsProofs.Chemistry.SingleSite

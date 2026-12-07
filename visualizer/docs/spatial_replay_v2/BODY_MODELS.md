@@ -6,7 +6,7 @@ fixtures' contract or under `src/cells/`.
 
 **Where it stands.** The owner decided on 7 December 2026 that a replay's body may be drawn with one of the
 viewer's species models (`DECISIONS.md`, decision 15). The viewer's side of that is built on the lane's branch
-(`VIEWER_AND_PACKAGER.md`, section 8): a library of body models, a first model, and a binding made by a stated
+(`VIEWER_AND_PACKAGER.md`, section 9): a library of body models, a first model, and a binding made by a stated
 convention, with the viewer's user choosing the model. This document proposes what a package would declare at the
 contract's next revision, so that it names its model and binds its tracks itself, and the convention is deleted.
 
@@ -188,7 +188,7 @@ names its display, so each of these is one entry there and one method of the mod
 - **A machine closer in.** The Machines side draws the flagellar motor from its own file at three levels of
   detail, and its builder can be turned by any angle (`buildMachine`, `src/lenses/machine_parts.js`). At a
   turning part's foot it would be turned by the same recorded phase. What it needs first is said in
-  `VIEWER_AND_PACKAGER.md`, section 8.
+  `VIEWER_AND_PACKAGER.md`, section 9.
 
 ## Names proposed
 

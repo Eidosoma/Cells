@@ -1,5 +1,5 @@
 // A replay's body drawn with one of the viewer's body models, without a browser (docs/spatial_replay_v2/DECISIONS.md,
-// decision 15; VIEWER_AND_PACKAGER.md, section 8): the library (src/bodies/), its binding by convention, the first
+// decision 15; VIEWER_AND_PACKAGER.md, section 9): the library (src/bodies/), its binding by convention, the first
 // model, and what the spatial replay's view makes of them (src/lenses/spatial_body.js).
 //
 // What a size must be is worked out here from the species' file as it is committed (data/species/), by the formulas

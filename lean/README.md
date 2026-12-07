@@ -6,23 +6,27 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [61 of 68 laws](COVERAGE.md#registered-laws) and [36 of 36 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [65 of 69 laws](COVERAGE.md#registered-laws) and [36 of 36 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 16 of 17 | 16 of 16 | 16 checked | 15 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 15 of 19 | 11 of 11 | 10 checked · 1 open | 11 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 3 of 4 | 18 of 18 | 16 checked · 1 failed · 1 open | 14 |
-| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 49 of 49 | 47 checked · 1 failed · 1 open | 30 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 18 of 19 | 14 of 14 | 13 checked · 1 open | 14 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 4 of 5 | 19 of 19 | 17 checked · 1 failed · 1 open | 15 |
+| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 50 of 50 | 48 checked · 1 failed · 1 open | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 30 of 30 | 30 checked | 23 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 50 of 140 claims. Across 75 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 52 of 145 claims. Across 77 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
-Each category opens its detailed claim table on GitHub. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column counts claims with a recorded measurement or literature finding, including partial evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+
+For two electroneutral symport laws, the product of free ion concentrations on each side determines transport direction. In duck red cells, net sodium entry changed sign between 50 and 100 mM external chloride. The 1:1:2 law predicts 64.47 mM from the initial concentrations. This single study tests direction. The exact reversal and absolute rate remain open. [Symport proofs and measurements](claims/reversible-electroneutral-symport.md) · [Compiled checks and independent-source review](PROGRESS.md#reversible-symport)
+
+The site-uptake proof gives both the steady import rate and its error while occupancy changes. Two independent EGF studies measured bound and internalised ligand, but fitted rates still leave a held-out uptake comparison open. The rotor replay checks work and heat through reversal, and the division replay counts both daughters through growth and extinction. [Steady uptake](claims/steady-site-uptake.md) · [Paired EGF measurements](WET_LAB_EVIDENCE.md#pair-site-uptake-steady-occupancy) · [Rotor work and heat](claims/rotor-trapezoid-work.md) · [Both-daughter inventory](claims/both-daughter-inventory.md)
 
 The loaded-rotor proof bounds the error in a trial rate using the exact equation residual. The pump proof covers entry into an initially empty potassium pool. For vesicle pores, two experiments link a visible opening to dye escape. A quantitative cargo-loss comparison still needs the pore state, vesicle volume and calibrated cargo amount for the same event. [Rotor rate](claims/loaded-rotor-rate.md) · [Empty-pool pump](claims/empty-pool-pump-rates.md) · [Paired pore evidence](WET_LAB_EVIDENCE.md#pair-vesicle-pore-dissolved-cargo)
 
@@ -39,6 +43,8 @@ FR-38 follows a producer’s RNA through cell replacement. Lean bounds the origi
 ## Biological evidence
 
 Each row in the paired wet-lab register names the assumption, what each study measured and whether the groups collected independent data. The Cells replay column records what the law predicts for the shared observable, including fitted or missing inputs. The work lists show which claims have measurements ready to pair and which still need a second dataset. [Paired evidence](WET_LAB_EVIDENCE.md) · [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) · [Claims awaiting paired review](WET_LAB_EVIDENCE.md#awaiting-paired-review)
+
+Two independent groups obtained different sodium–calcium exchanger reversals in guinea-pig heart muscle. The 3:1 law gives −21.15 mV for early whole-cell currents measured at −22 ± 2 and −19 ± 4 mV (SEM). For an excised patch at 25 mM internal sodium, it gives −62.10 mV against a measured +5.0 mV. The predictions use the supplied ion concentrations. [Paired recordings](WET_LAB_EVIDENCE.md#pair-ncx-ventricular-current-reversal) · [Proof, measurements and scope](claims/sodium-calcium-exchanger-reversal.md)
 
 Two independent Kir2.1 patch-clamp studies put the steep component of spermine block near five effective charges. In another pair, yeast and plant vacuoles both showed a positive pump-reversal shift when the lumen was acidified. The measured shifts were smaller than the fixed-fuel, tightly coupled prediction. The plant recordings leave the fuel activity quotient open. [Kir block](WET_LAB_EVIDENCE.md#pair-kir-spermine-steep-valence) · [Vacuolar pump](WET_LAB_EVIDENCE.md#pair-vacuolar-pump-lumen-gradient) · [Native replays, measurements and scope](PROGRESS.md#preparation-evidence-review)
 
@@ -76,7 +82,7 @@ In a purified *E. coli* experiment, polymerase remained on DNA after RNA release
 
 In a matched Cells control, a donor loses the same amount of labelled protein under transfer and degradation. A receiver gain or a clearance record distinguishes the mechanisms. Imaging of PSD-95 shows label spreading from one spine to two neighbors. The fate of the original label across the whole neuron over 48 hours remains open. Representing a neutral tracer by separate species rows can also change the heat attributed to mixing. [Matched donors](claims/transfer-or-degradation.md) · [Whole-cell balance](claims/regional-pulse-balance.md) · [Neutral label diffusion](claims/neutral-label-diffusion.md) · [Effect on booked heat](claims/label-mixing-power.md)
 
-At 0 mV, the published Kv1.5 activation curves predict 72.1% retained current at pH 6.8 if both preparations share a maximum conductance. A separate pulse in the same study gave 74.5 ± 1.9% (SEM). At +100 mV with the same 10 mM external potassium, acidification had little effect on current. Applying only the measured midpoint shift to the default Cells gate gives 40.5% at 0 mV. With extracellular free H changed in two independent pulse protocols, the native midpoint shift is zero versus measured shifts of +11.7 and +17.3 mV. A second pair tests why the amount of current lost to acidification depends on external potassium. [Kv1.5 pH comparison](claims/kv15-ph-activation.md) · [In-range potassium and pH replays](WET_LAB_EVIDENCE.md#pair-kv15-acid-potassium-interaction)
+At 0 mV, the published Kv1.5 activation curves predict 72.1% retained current at pH 6.8 if both pH conditions share a maximum conductance. A separate pulse in the same study gave 74.5 ± 1.9% (SEM). At +100 mV with the same 10 mM external potassium, acidification had little effect on current. Applying only the measured midpoint shift to the default Cells gate gives 40.5% at 0 mV. With the voltage-only gate, changing extracellular pH gave zero midpoint shift in replays of two protocols whose measured shifts were +11.7 and +17.3 mV. FR-63 subsequently calibrated a pH shift for each of three preparations from its two measured endpoints. A held-out comparison remains open. A second pair tests how potassium affects acid-induced current loss. [Kv1.5 pH comparison](claims/kv15-ph-activation.md) · [FR-63 calibration and held-out candidates](../docs/FR63_CALIBRATION_REPORT.md) · [Potassium and pH replays](WET_LAB_EVIDENCE.md#pair-kv15-acid-potassium-interaction)
 
 For Kv1.5 in HEK293 cells, a density-inhibition curve fitted to the two endpoints predicts a conducting fraction of 0.22 at 300 channels/µm². The same figure gives about 0.23 there, without a pointwise uncertainty. An independent channel count lets a fixed-gate current comparison distinguish changes in availability. [Density comparison](claims/channel-density-availability.md) · [Clamp proof](claims/clamped-channel-current.md)
 
@@ -125,7 +131,7 @@ python3 scripts/generate_claims.py
 python3 scripts/generate_claims.py --check
 ```
 
-To compare with today's engine registrations, run the following in the Cells environment. Omit `--check` to refresh the inventory and pages. The catalog uses the family-qualified IDs from `cells.declarations@3`. Each comparison keeps the IDs and source revision it ran with. The catalog uses the engine's rename table to link those historical runs to today's laws and operators. [Manifest source](../src/cells/registry/declarations.py#L619) · [ID translation for frozen inputs](../validation/id_table.py)
+To check the index against the engine registrations in your checkout, run the following in the Cells environment. Omit `--check` to refresh the inventory and pages. The catalog reads family-qualified IDs from the `cells.declarations@3` manifest. The engine's rename table connects each comparison's original IDs and source revision to the current catalog. [Registry manifest source](../src/cells/registry/declarations.py) · [ID translation for frozen inputs](../validation/id_table.py)
 
 ```bash
 python -B scripts/generate_claims.py --live-registry --check
@@ -259,6 +265,25 @@ cells_python=${CELLS_PYTHON:-python}
 
 <details>
 <summary>Commands for individual comparisons</summary>
+
+Replay the two electroneutral symports against the duck-cell measurements and the electrogenic sodium–calcium exchanger against two ventricular preparations.
+
+```bash
+"$cells_python" -B checks/reversible_symport.py
+"$cells_python" -B checks/sodium_calcium_exchange.py
+```
+
+For the uptake reduction, rotor reversal and both-daughter population, these commands reproduce the three comparisons against the engine. [Inputs, results and biological scope](PROGRESS.md#steady-site-uptake)
+
+```bash
+"$cells_python" -B -m pytest -q \
+  ../tests/unit/test_site_occupancy.py::test_static_lod_qss_parameter_map_and_breakpoint_union \
+  ../tests/unit/test_static_lod_site_sink_mixed.py::test_fine_vs_coarse_agreement_mixed_detail_and_dual_writer_refusal \
+  ../tests/unit/test_static_lod_site_sink_runs.py::test_full_reduction_zero_site_leaves_stiff_relief_and_snapshot_restart
+"$cells_python" -B checks/rotor_trapezoid.py
+"$cells_python" -B -m pytest -q \
+  ../tests/unit/test_assembly_lineages_v2_size_division.py::test_both_daughters_shared_pool_extinction_incomplete_and_refusals
+```
 
 Run the OL5 comparison for single-event osmotic energies, short reaction products and measured vesicle deflation. Select one calculation with `--case energy`, `--case draws`, `--case deflation` (Bhatia) or `--case intact-deflation` (Fujiwara and Yanagisawa). The release check reads the saved diagnostic events and the matching final or lysis rows in four runs. Pass `--output DIRECTORY` to retain its bundles. [Energy proof](claims/vesicle-event-energy.md) · [Release proof](claims/vesicle-lysis-returns.md) · [OL5 replay differences](PROGRESS.md#ol5-six-replays)
 
@@ -524,7 +549,7 @@ For extracellular faces, run the direction and power cases and the closed tissue
   ../tests/unit/test_surface_reference.py::test_reference_logarithmic_mean_against_decimal
 ```
 
-For closed reactions, the driver reads the declaration, checks its correspondence to Lean and runs the registered operator with the fixture’s time-zero controls. It compares all four stored species changes with the booked extents, then measures both inventory residuals at the existing tolerances for stored amounts. [Enzyme driver](checks/closed_enzyme.py) · [Tolerance definitions](../tests/unit/test_species_reactions_halfstep.py#L275)
+For closed reactions, the driver reads the declaration, checks its correspondence to Lean and runs the registered operator with the fixture’s time-zero controls. It compares all four stored species changes with the booked extents, then measures both inventory residuals at the existing tolerances for stored amounts. [Enzyme driver](checks/closed_enzyme.py) · [Amount and inventory tolerances at the tested revision](https://github.com/Eidosoma/Cells/blob/a124c937041353d395732a936a3d2b1001c2b63a/tests/unit/test_species_reactions_halfstep.py#L277-L294)
 
 ```bash
 "$cells_python" -B checks/closed_enzyme.py

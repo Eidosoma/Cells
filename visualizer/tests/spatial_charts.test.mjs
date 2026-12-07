@@ -1,0 +1,686 @@
+// The spatial replay's charts without a browser (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 8): the
+// kernels that turn saved samples into what a chart draws (src/spatial/series.js), each kind of chart
+// (src/charts/kinds.js), the address's grammar (src/charts/request.js), the sheet the page and the command line both
+// write (src/charts/sheet.js, tools/chart_replay.mjs), and the timeline's steps to a change of state
+// (src/spatial/changes.js, src/lenses/spatial_workbench_steps.js).
+//
+// What a chart must draw is written down by hand from the samples, never read back from the code under test. The
+// samples are either a few numbers written here, or the charts' own package (tools/make_chart_fixture.py), whose
+// numbers are invented and follow rules its tool states; it and two conformance fixtures are written and packed here,
+// under out/. No engine is run and no browser is started.
+//
+//   node --test tests/spatial_charts.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { KINDS, ARM_WIDTHS, GUTTER, PAD, niceTicks } from "../src/charts/kinds.js";
+import { formatCharts, parseCharts, readCharts, renumbered } from "../src/charts/request.js";
+import { DASHES, THEMES, svgOf, treeOf, wrap, writeSvg } from "../src/charts/scene.js";
+import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, sheetSvg, specOf } from "../src/charts/sheet.js";
+import { SpatialLens } from "../src/lenses/spatial.js";
+import { CARD_STYLES } from "../src/lenses/spatial_card.js";
+import { EAGER } from "../src/lenses/spatial_chart.js";
+import { CATEGORY } from "../src/lenses/spatial_colour.js";
+import { Saver, insideFrame } from "../src/lenses/spatial_workbench_save.js";
+import { changesOf, neighbourChange, sidesAt } from "../src/spatial/changes.js";
+import { Lineup } from "../src/spatial/lineup.js";
+import { openPackage } from "../src/spatial/package.js";
+import { Series, changeRows, extentOf, matchesOf, rateOf, strip, trace } from "../src/spatial/series.js";
+import { chartSheet, listOffered, openRuns } from "../tools/chart_replay.mjs";
+import { THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
+import { folderResolver } from "../tools/lib/package_folder.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+mkdirSync(path.join(ROOT, "out"), { recursive: true });
+const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-charts-"));
+test.after(() => rmSync(scratch, { recursive: true, force: true }));
+const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
+const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
+// The packages: two conformance fixtures, and the charts' own (2,049 fast samples). Written and packed once, about 1 s.
+assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks").status, 0);
+assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status, 0);
+for (const name of ["driven-shaft", "two-clocks", "busy-parts"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+const BUSY = path.join(packages, "busy-parts");
+
+/** A series written by hand: times, values, and where given which samples are there (1) or missing (0), where segments start, whether held. */
+function series(t, v, { ok = null, segs = [0], held = false, limits = null } = {}) {
+  return { runId: "run", trackId: "track", entity: "entity", place: 0, n: t.length, t: Float64Array.from(t), v: Float64Array.from(v), ok: ok ? Uint8Array.from(ok) : null, segs: Int32Array.from([...segs, t.length]), limits: Uint8Array.from(limits ?? segs.map(() => 0)), policies: segs.map(() => (held ? "hold" : "linear")), held, sampleOnly: false, note: null };
+}
+const lines = (found) => found.lines.map((line) => [...line]);
+/** The runs of a package opened, with what the charts of them share: the context of src/charts/sheet.js. */
+async function contextFor(name, ids = null, { lineup = null, width = GUTTER + PAD + 640, plotHeight = 100, theme = "light", window = null } = {}) {
+  const pkg = await openPackage(folderResolver(path.join(packages, name)));
+  const runs = await Promise.all((ids ?? pkg.runs.slice(0, 2).map((entry) => entry.run_id)).map((id) => pkg.openRun(id)));
+  return { ...contextOf({ pkg, runs, lining: new Lineup(lineup, runs.length), series: new Series() }), window, width, plotHeight, theme: THEMES[theme] };
+}
+const chartOf = (text) => parseCharts(text).charts[0];
+/** Every mark of a chart as built, the marks inside its plots among them, each with the plot it lies in. */
+function marksOf(items, inside = null) {
+  return items.flatMap((item) => (item.kind === "view" || item.kind === "group" ? marksOf(item.items, item.kind === "view" ? item : inside) : [{ ...item, inside }]));
+}
+const built = async (lens) => {
+  await lens.ready;
+  for (let k = 0; k < 200 && !lens.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(lens.built, "the view is built");
+  return lens;
+};
+
+test("a number over time: saved samples joined, a held value as steps, and a line broken where a sample is missing or a segment ends", () => {
+  // Four samples, 0, 2, 1 and 3 at 0, 1, 2 and 3 s, on 30 pixels (10 a second), with y = 10 - value. By hand: the
+  // samples stand at (0, 10), (10, 8), (20, 9) and (30, 7).
+  const scale = { from: 0, to: 3, width: 30, yAt: 10, yPer: -1 };
+  assert.deepEqual(lines(trace(series([0, 1, 2, 3], [0, 2, 1, 3]), scale)), [[0, 10, 10, 8, 20, 9, 30, 7]]);
+  // Held, each value stays until the next sample's time and then steps: across at the old value, then up or down.
+  assert.deepEqual(lines(trace(series([0, 1, 2, 3], [0, 2, 1, 3], { held: true }), scale)), [[0, 10, 10, 10, 10, 8, 20, 8, 20, 9, 30, 9, 30, 7]]);
+  // The third sample missing: the line ends at the second, and the fourth, with nothing to join it to, is a dot.
+  let found = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { ok: [1, 1, 0, 1] }), scale);
+  assert.deepEqual([lines(found), [...found.dots]], [[[0, 10, 10, 8]], [30, 7]]);
+  // Held, the second value holds up to the missing sample's time, which is as far as the reader holds it, and no further.
+  found = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { ok: [1, 1, 0, 1], held: true }), scale);
+  assert.deepEqual([lines(found), [...found.dots]], [[[0, 10, 10, 10, 10, 8, 20, 8]], [30, 7]]);
+  // Two segments of two samples: nothing is drawn across the boundary between them.
+  assert.deepEqual(lines(trace(series([0, 1, 2, 3], [0, 2, 1, 3], { segs: [0, 2] }), scale)), [[0, 10, 10, 8], [20, 9, 30, 7]]);
+  // A stretch of time from 1 s to 2 s on 10 pixels: the samples at its two ends are in it, and the line is drawn on to
+  // the sample beyond each end, off the picture (-10 and 20), so that it reaches the picture's edges.
+  assert.deepEqual(lines(trace(series([0, 1, 2, 3], [0, 2, 1, 3]), { from: 1, to: 2, width: 10, yAt: 10, yPer: -1 })), [[-10, 10, 0, 8, 10, 9, 20, 7]]);
+  // Between two samples of a held value, with none in the stretch: the value held is drawn across it.
+  assert.deepEqual(lines(trace(series([0, 1, 2, 3], [0, 2, 1, 3], { held: true }), { from: 1.25, to: 1.75, width: 10, yAt: 10, yPer: -1 })), [[-5, 8, 15, 8, 15, 9]]);
+  // A run's own times moved onto the chart's (two runs lined up at an event): half a second later, 5 pixels on.
+  assert.deepEqual(lines(trace(series([0, 1, 2, 3], [0, 2, 1, 3]), { ...scale, shift: 0.5 }))[0].slice(0, 4), [5, 10, 15, 8]);
+  assert.deepEqual(extentOf(series([0, 1, 2, 3], [0, 2, 1, 3], { ok: [1, 0, 1, 0] })), { low: 0, high: 1, count: 2 });
+});
+
+test("where samples outnumber the pixels, each column draws its least and its greatest saved value: a spike of one sample is drawn, and the chart says so", () => {
+  // 200,000 samples of a slow wave between -1 and 1 over 4 s, with one sample, number 123,457, planted at 7.
+  const N = 200_000, SPIKE = 123_457, COLUMNS = 500;
+  const t = new Float64Array(N), v = new Float64Array(N);
+  for (let n = 0; n < N; n += 1) (t[n] = (4 * n) / (N - 1)), (v[n] = Math.sin(n / 5000));
+  v[SPIKE] = 7;
+  const one = { ...series([], []), n: N, t, v, segs: Int32Array.from([0, N]) };
+  const found = trace(one, { from: 0, to: 4, width: COLUMNS, yAt: 0, yPer: 1 });
+  assert.deepEqual([found.dense, found.samples, found.columns, found.lines.length], [true, N, COLUMNS, 1]);
+  // By hand, sample by sample: the least, the greatest, the first and the last value of every column.
+  const low = new Float64Array(COLUMNS).fill(Infinity), high = new Float64Array(COLUMNS).fill(-Infinity), first = new Float64Array(COLUMNS), last = new Float64Array(COLUMNS), seen = new Uint8Array(COLUMNS);
+  for (let n = 0; n < N; n += 1) {
+    const column = Math.min(COLUMNS - 1, Math.floor((t[n] / 4) * COLUMNS));
+    if (!seen[column]) (seen[column] = 1), (first[column] = v[n]);
+    low[column] = Math.min(low[column], v[n]);
+    high[column] = Math.max(high[column], v[n]);
+    last[column] = v[n];
+  }
+  // What is drawn: for each column, at its middle, the points the line passes through.
+  const drawn = Array.from({ length: COLUMNS }, () => []), line = found.lines[0];
+  for (let k = 0; k < line.length; k += 2) drawn[Math.round(line[k] - 0.5)].push(line[k + 1]);
+  for (let column = 0; column < COLUMNS; column += 1) {
+    assert.equal(Math.min(...drawn[column]), low[column], `the least of column ${column}`);
+    assert.equal(Math.max(...drawn[column]), high[column], `the greatest of column ${column}`);
+    assert.deepEqual([drawn[column][0], drawn[column].at(-1)], [first[column], last[column]], `column ${column} is entered at its first value and left at its last`);
+  }
+  const spikeColumn = Math.floor((t[SPIKE] / 4) * COLUMNS);
+  assert.equal(high[spikeColumn], 7);
+  assert.ok(drawn[spikeColumn].includes(7), "the planted spike is drawn");
+  // With the spike taken out, nothing drawn reaches above the wave: the 7 was the spike's and no artefact.
+  v[SPIKE] = Math.sin(SPIKE / 5000);
+  assert.ok(Math.max(...trace(one, { from: 0, to: 4, width: COLUMNS, yAt: 0, yPer: 1 }).lines[0].filter((_, k) => k % 2)) <= 1);
+  v[SPIKE] = 7;
+  // As few samples as columns are drawn each where it is, with nothing put together.
+  assert.equal(trace(one, { from: 0, to: (4 * 499) / (N - 1), width: COLUMNS, yAt: 0, yPer: 1 }).dense, false);
+  // A chart of it says what it did, and its line passes through the spike's own height: 7 on a scale from -1 to 7.
+  const part = { arm: 0, run: "run", series: one, shift: 0, extent: extentOf(one) };
+  const spec = { chart_id: "chart-1", label: null, kind: "line", rows: [{ track_id: "track", entity_id: "entity", worked: null, name: "A level", label: "A level", unit: "pN", categories: null, said: null, lacking: [], parts: [part] }], scale: null, problems: [], notes: [] };
+  const made = drawChart(spec, envOf({ arms: [{ label: "A run" }], start: 0, end: 4, width: GUTTER + PAD + COLUMNS, plotHeight: 100, theme: THEMES.light }));
+  assert.match(made.notes.join(" "), /More saved samples than pixel columns \(up to 200,000 in 500\): each column draws the least and the greatest saved value in it, so no extreme is lost\./);
+  assert.match(made.says, /^A level · -1 to 7 pN\./);
+  const path_ = marksOf(made.items).find((item) => item.kind === "path" && item.cls?.startsWith("ch-line"));
+  // The plot is 100 tall with 5 clear at each end: -1 at 95 and 7 at 5.
+  assert.ok([...path_.lines[0]].some((value, k) => k % 2 === 1 && Math.abs(value - 5) < 1e-9 && Math.round(path_.lines[0][k - 1] - 0.5) === spikeColumn), "the chart's line reaches the spike's height in the spike's column");
+});
+
+test("a category over time is a strip of its states: each stretch from the sample that sets it, a short one a tick, and a column of several states said to be so", () => {
+  const eighths = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => n / 8), scale = { from: 0, to: 1, width: 80 };
+  // State 0 from 0 s, state 1 from 5/8 s to the last sample at 1 s: 50 pixels of the one, then 30 of the other.
+  let found = strip(series(eighths, [0, 0, 0, 0, 0, 1, 1, 1, 1], { held: true }), scale);
+  assert.deepEqual([[...found.spans], [...found.ticks], found.mixed], [[0, 50, 0, 50, 30, 1], [], 0]);
+  // On 4 pixels (a quarter second each), one sample of state 1 at 1/2 s lasts an eighth of a second, half a pixel: it is
+  // not lost, but drawn as a tick of its own state in its column, the third.
+  found = strip(series(eighths, [0, 0, 0, 0, 1, 0, 0, 0, 0], { held: true }), { from: 0, to: 1, width: 4 });
+  assert.deepEqual([[...found.spans], [...found.ticks], found.mixed], [[0, 2, 0, 2.5, 1.5, 0], [2, 1, 1], 0]);
+  // On one pixel, states 0, 1, 2 and 0 again each last less than it: the column holds several, and is no one state's.
+  found = strip(series(eighths, [0, 1, 2, 0, 0, 0, 0, 0, 0], { held: true }), { from: 0, to: 1, width: 1 });
+  assert.deepEqual([[...found.spans], [found.ticks[0], found.ticks[1], Number.isNaN(found.ticks[2])], found.mixed], [[], [0, 1, true], 1]);
+  // A missing sample is no state: the state before it holds up to it, and nothing is drawn from it to the next sample.
+  found = strip(series(eighths, [0, 0, 0, 0, 0, 1, 1, 1, 1], { held: true, ok: [1, 1, 0, 1, 1, 1, 1, 1, 1] }), scale);
+  assert.deepEqual([...found.spans], [0, 20, 0, 30, 20, 0, 50, 30, 1]);
+  // A state kept at its samples only is a tick at each sample, and nothing between.
+  found = strip(series([0, 0.5, 1], [0, 1, 1]), scale);
+  assert.deepEqual([[...found.spans], [...found.ticks]], [[], [0, 1, 0, 40, 1, 1, 79, 1, 1]]);
+  // A state does not hold across a boundary between segments: to its segment's last sample, and no further.
+  found = strip(series([0, 0.25, 0.5, 0.75, 1], [0, 0, 1, 1, 1], { held: true, segs: [0, 2] }), scale);
+  assert.deepEqual([...found.spans], [0, 20, 0, 40, 40, 1]);
+  assert.deepEqual([...changeRows(series(eighths, [0, 0, 0, 0, 0, 1, 1, 1, 1]))], [5]);
+  assert.deepEqual([...changeRows(series(eighths, [0, 0, 1, 1, 1, 1, 1, 1, 1], { ok: [1, 1, 1, 0, 1, 1, 1, 1, 1] }))], [2, 3, 4]);
+});
+
+test("a strip names its states in the package's own words; five parts' states stand one above the other, each run's strip marked as its own", async () => {
+  // The charts' own package: part p (0 to 4) is in state ((n + p) // (4 + p)) % 3 at sample n, 1/16 s apart, of idle,
+  // busy and spent. One run, on a plot 640 pixels wide over 4 s: 160 pixels a second, 10 a sample.
+  const one = await contextFor("busy-parts", ["slow-wheel"]);
+  const spec = await specOf(chartOf("strip(part-state)"), one);
+  assert.deepEqual(spec.rows.map((row) => [row.label, row.entity_id, row.parts.length]), [["State · Part 1", "part-0", 1], ["State · Part 2", "part-1", 1], ["State · Part 3", "part-2", 1], ["State · Part 4", "part-3", 1], ["State · Part 5", "part-4", 1]]);
+  // By hand: part 0 changes every 4 samples (40 pixels): idle, busy, spent, idle. Part 4 is idle for 4 samples, then
+  // busy for 8 (80 pixels), then spent for 8.
+  const spans = (row) => [...strip(spec.rows[row].parts[0].series, { from: 0, to: 4, width: 640 }).spans];
+  assert.deepEqual(spans(0).slice(0, 12), [0, 40, 0, 40, 40, 1, 80, 40, 2, 120, 40, 0]);
+  assert.deepEqual(spans(4).slice(0, 9), [0, 40, 0, 40, 80, 1, 120, 80, 2]);
+  const made = drawChart(spec, envOf(one)), marks = marksOf(made.items);
+  assert.equal(made.title, "State (5 parts)");
+  // Five strips, one above the other, in the parts' order, each under its part's name; the words of the states beside
+  // their tones, in the order the package names them.
+  const strips = marks.filter((item) => item.kind === "rect" && item.cls === "ch-state" && item.inside?.cls === "ch-plot ch-strip").map((item) => item.inside);
+  const tops = [...new Set(strips)].map((plot) => plot.y);
+  assert.equal(tops.length, 5);
+  assert.deepEqual(tops, [...tops].sort((a, b) => a - b));
+  assert.deepEqual(marks.filter((item) => item.cls === "ch-row-name").map((item) => item.text), ["State · Part 1", "State · Part 2", "State · Part 3", "State · Part 4", "State · Part 5"]);
+  assert.deepEqual(marks.filter((item) => item.cls === "ch-key-words").map((item) => item.text), ["idle", "busy", "spent"]);
+  assert.deepEqual(marks.filter((item) => item.cls === "ch-key").map((item) => item.fill), THEMES.light.tones.slice(0, 3));
+  // The first strip's first stretch: idle, in the first tone, 40 pixels less the gap that parts it from the next.
+  const first = marks.find((item) => item.cls === "ch-state" && item.inside === strips[0]);
+  assert.deepEqual([first.x, first.w, first.fill], [0, 38.5, THEMES.light.tones[0]]);
+  assert.ok(marks.some((item) => item.cls === "ch-state-word" && item.text === "busy"), "a state wide enough carries its word");
+  // Two runs: ten strips, two for each part, each with a mark of its run's own tone at its left.
+  const two = await contextFor("busy-parts"), both = drawChart(await specOf(chartOf("strip(part-state)"), two), envOf(two)), all = marksOf(both.items);
+  assert.equal(new Set(all.filter((item) => item.cls === "ch-state").map((item) => item.inside)).size, 10);
+  assert.deepEqual(all.filter((item) => item.cls?.startsWith("ch-arm-key")).map((item) => item.fill), Array.from({ length: 5 }, () => THEMES.light.arms).flat());
+  // A number is no category: asked as a strip, the chart says why and draws nothing; as rows, each row has its own scale.
+  assert.equal(drawChart(await specOf(chartOf("strip(part-load)"), one), envOf(one)).refused, "Not a category: a number is drawn as a line, or as a row.");
+  const rows = drawChart(await specOf(chartOf("rows(part-load,gate-state)"), one), envOf(one)), rowMarks = marksOf(rows.items);
+  // The load is n // 6 at sample n: 0 to 10 over 65 samples, held, so drawn as steps.
+  assert.deepEqual(rowMarks.filter((item) => item.cls === "ch-row-name").map((item) => item.text), ["Load of the first part · 0 to 10", "The gate"]);
+  assert.deepEqual(rowMarks.filter((item) => item.cls === "ch-tick").map((item) => item.text), ["0", "10"]);
+  assert.equal(rows.refused, null);
+});
+
+test("several quantities of one unit share an axis, told apart by tone in one run and by dash in two; of different units they do not", async () => {
+  // The driven shaft's work and heat are both in pN nm; its speed is in rad/s.
+  const one = await contextFor("driven-shaft", ["drag-1"]), two = await contextFor("driven-shaft");
+  const lineOf = async (context, text) => drawChart(await specOf(chartOf(text), context), envOf(context));
+  const strokes = (made) => marksOf(made.items).filter((item) => item.kind === "path" && item.cls?.startsWith("ch-line")).map((item) => [item.stroke, item.dash ?? null, item.width]);
+  let made = await lineOf(one, "line(shaft-work,shaft-heat)");
+  // One run: each quantity in a tone of its own, the first and the second of the tones.
+  assert.deepEqual(strokes(made), [[THEMES.light.tones[0], null, ARM_WIDTHS[0]], [THEMES.light.tones[1], null, ARM_WIDTHS[0]]]);
+  assert.match(made.says, /^Work done on the shaft, Heat given to the surroundings · 0 to 12,288 pN nm\./); // 64 x 64 x 2 = 8,192 at 2 s, and 4,096 more by 3 s
+  // Two runs: tone is the run's, as on the card, and the quantities are told apart by dash; the second run's line is the finer.
+  made = await lineOf(two, "line(shaft-work,shaft-heat)");
+  assert.deepEqual(strokes(made), [[THEMES.light.arms[0], DASHES[0], ARM_WIDTHS[0]], [THEMES.light.arms[1], DASHES[0], ARM_WIDTHS[1]], [THEMES.light.arms[0], DASHES[1], ARM_WIDTHS[0]], [THEMES.light.arms[1], DASHES[1], ARM_WIDTHS[1]]]);
+  assert.deepEqual(marksOf(made.items).filter((item) => item.cls === "ch-key-words").map((item) => item.text), ["Work done on the shaft", "Heat given to the surroundings"]);
+  // Of different units: one axis would be two scales, so the chart says what to do and draws no line.
+  made = await lineOf(one, "line(shaft-work,shaft-speed)");
+  assert.equal(made.refused, "Of different units (pN nm, rad/s): they stand in charts of their own under the one time axis, or as rows.");
+  assert.deepEqual(strokes(made), []);
+  // More than can be told apart on one axis are not overlaid.
+  assert.match(KINDS.line.refuses(Array.from({ length: 4 }, () => ({ unit: "pN", categories: null })), 2), /4 quantities on one axis of two runs cannot be told apart: no more than 3 are overlaid/);
+  assert.equal(KINDS.line.refuses(Array.from({ length: 5 }, () => ({ unit: "pN", categories: null })), 1), null);
+  // The user's scale is the chart's where it is given, and the head says that it is.
+  const context = { ...one }, scaled = drawChart(await specOf(chartOf("line(shaft-speed)!y(-100,100)"), context), envOf(context));
+  assert.match(scaled.says, /^Angular speed · -64 to 64 rad\/s · drawn on a scale set by hand, -100 to 100 rad\/s\./);
+  // Its numbers are round steps, three at most: from -100 to 100, a hundred apart.
+  assert.deepEqual(marksOf(scaled.items).filter((item) => item.cls === "ch-tick").map((item) => item.text), ["-100", "0", "100"]);
+  // A run that did not save a quantity says so under the chart; a track no run has is named.
+  const missing = await specOf(chartOf("line(no-such-track)"), one);
+  assert.deepEqual([missing.rows.length, missing.problems], [0, ['No run shown has a track "no-such-track".']]);
+  assert.match(drawChart(missing, envOf(one)).says, /No run shown has a track "no-such-track"\./);
+  assert.deepEqual(niceTicks(-64, 64, 3), [-50, 0, 50]);
+  assert.deepEqual(niceTicks(0, 3.5, 7), [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]);
+});
+
+test("one quantity against another is drawn at the times both were saved, compared exactly, and says how many those are", async () => {
+  // By hand: times 0, 1, 2 and 3 s against 0, 1.5, 2 and 3 s share 0, 2 and 3 s.
+  let found = matchesOf(series([0, 1, 2, 3], [10, 11, 12, 13]), series([0, 1.5, 2, 3], [20, 21, 22, 23]));
+  assert.deepEqual([[...found.a], [...found.b], found.ofA, found.ofB], [[0, 2, 3], [0, 2, 3], 4, 4]);
+  // A sample missing from either is no pair.
+  found = matchesOf(series([0, 1, 2], [1, 2, 3], { ok: [1, 0, 1] }), series([0, 1, 2], [4, 5, 6], { ok: [1, 1, 0] }));
+  assert.deepEqual([[...found.a], [...found.b], found.ofA, found.ofB], [[0], [0], 2, 2]);
+  // A cut saves a time twice, just before and at: both saved twice, the two states are matched each to each; saved
+  // twice in one only, the state at the time is the one matched.
+  found = matchesOf(series([0, 1, 1, 2], [1, 2, 3, 4], { segs: [0, 2] }), series([0, 1, 1, 2], [5, 6, 7, 8], { segs: [0, 2] }));
+  assert.deepEqual([[...found.a], [...found.b]], [[0, 1, 2, 3], [0, 1, 2, 3]]);
+  found = matchesOf(series([0, 1, 1, 2], [1, 2, 3, 4], { segs: [0, 2] }), series([0, 1, 2], [5, 6, 7]));
+  assert.deepEqual([[...found.a], [...found.b]], [[0, 2, 3], [0, 1, 2]]);
+  // No time in common: no pair, whatever lies between.
+  assert.equal(matchesOf(series([0, 1], [1, 2]), series([0.5, 1.5], [1, 2])).a.length, 0);
+  // The package: the first part's load is saved 65 times, 1/16 s apart, and the total 2,049 times, 1/512 s apart. Every
+  // time of the first is a time of the second (n / 16 = 32 n / 512), so 65 pairs: the load n // 6 against the total 4 t.
+  const one = await contextFor("busy-parts", ["slow-wheel"]), spec = await specOf(chartOf("pair(part-load,wheel-total)"), one), made = drawChart(spec, envOf(one));
+  assert.equal(made.title, "A total (pN nm) against Load of the first part");
+  assert.match(made.notes.join(" "), /^65 times are saved in both \(Load of the first part has 65 saved samples, A total 2,049\), compared exactly\. A sample with no sample of the other at its own time is not drawn, and nothing is read between samples\.$/);
+  assert.equal(made.timed, false);
+  // The pair saved last at or before 1 s is the one at 1 s (sample 16 of the load, 16 // 6 = 2, the total 4): where the
+  // load is 2 of 0 to 10 across and the total 4 of 0 to 16 up.
+  const at = made.markerAt(0, 1), plot = made.plot;
+  assert.equal(at.time, 1);
+  assert.ok(Math.abs(at.x - (plot.x + 5 + (2 / 10) * (plot.w - 10))) < 1e-9 && Math.abs(at.y - (plot.y + plot.h - 5 - (4 / 16) * (plot.h - 10))) < 1e-9, JSON.stringify(at));
+  assert.equal(made.timeNear(at.x + 1, at.y - 1), 1);
+  assert.equal(made.markerAt(0, -1), null);
+  // A stretch of time shown keeps only the pairs in it, and says how many: 1 s to 2 s holds samples 16 to 32, 17 pairs.
+  const zoomed = await contextFor("busy-parts", ["slow-wheel"], { window: [1, 2] });
+  assert.match(drawChart(await specOf(chartOf("pair(part-load,wheel-total)"), zoomed), envOf(zoomed)).notes.join(" "), /65 times are saved in both .*; 17 of them lie in the stretch of time shown\./);
+  assert.equal(KINDS.pair.refuses([{}]), "One quantity against another needs two quantities: the first across, the second up.");
+});
+
+test("a rate is the difference between saved samples that follow one another, by hand, and is said to be the viewer's", async () => {
+  // 0, 1, 4 and 4 at 0, 0.5, 1 and 2 s: (1 - 0) / 0.5 = 2, (4 - 1) / 0.5 = 6, (4 - 4) / 1 = 0. The last sample starts no
+  // difference: it closes the last step, at the rate before it.
+  let rate = rateOf(series([0, 0.5, 1, 2], [0, 1, 4, 4]));
+  assert.deepEqual([[...rate.v], [...rate.ok], [...rate.closes], rate.held], [[2, 6, 0, 0], [1, 1, 1, 1], [0, 0, 0, 1], true]);
+  // The second sample missing: no difference reaches it or leaves it; the third to the fourth still gives one.
+  rate = rateOf(series([0, 0.5, 1, 2], [0, 1, 4, 4], { ok: [1, 0, 1, 1] }));
+  assert.deepEqual([[...rate.ok], rate.v[2], [...rate.closes]], [[0, 0, 1, 1], 0, [0, 0, 0, 1]]);
+  // Two segments: no difference is taken across the boundary between them.
+  rate = rateOf(series([0, 0.5, 1, 2], [0, 1, 4, 4], { segs: [0, 2] }));
+  assert.deepEqual([[...rate.v], [...rate.ok], [...rate.closes]], [[2, 2, 0, 0], [1, 1, 1, 1], [0, 1, 0, 1]]);
+  // Turns from an angle: a whole turn, 2 pi, in one second is one turn a second.
+  assert.deepEqual([...rateOf(series([0, 1], [0, 2 * Math.PI]), { per: 2 * Math.PI }).v], [1, 1]);
+  // Drawn as what it is: held from the earlier sample to the later, and the last step closed.
+  assert.deepEqual(lines(trace(rateOf(series([0, 0.5, 1, 2], [0, 1, 4, 4])), { from: 0, to: 2, width: 20, yAt: 10, yPer: -1 })), [[0, 8, 5, 8, 5, 4, 10, 4, 10, 10, 20, 10]]);
+  // The package's wheel makes 3 turns a second until 2 s and 6 from then on, and its total rises by 4 pN nm a second.
+  const one = await contextFor("busy-parts", ["slow-wheel"]);
+  const turns = await specOf(chartOf("line(wheel-angle~turns)"), one), total = await specOf(chartOf("line(wheel-total~rate)"), one);
+  const found = turns.rows[0].parts[0].series, middle = 1024;
+  assert.deepEqual([turns.rows[0].label, turns.rows[0].unit, total.rows[0].label, total.rows[0].unit], ["Shaft angle: turns a second", "turns/s", "A total: rate of change", "pN nm/s"]);
+  for (let n = 0; n < found.n - 1; n += 1) assert.ok(Math.abs(found.v[n] - (n < middle ? 3 : 6)) < 1e-9, `the turns a second from sample ${n}: ${found.v[n]}`);
+  for (let n = 0; n < found.n - 1; n += 1) assert.ok(Math.abs(total.rows[0].parts[0].series.v[n] - 4) < 1e-9);
+  // By hand from the saved samples themselves, at one place: the angle of samples 10 and 11, 1/512 s apart.
+  const angle = await one.series.read(one.runs[0], "wheel-angle");
+  assert.equal(found.v[10], (angle.v[11] - angle.v[10]) / (angle.t[11] - angle.t[10]) / (2 * Math.PI));
+  assert.match(turns.rows[0].said, /^Shaft angle: turns a second is worked out by the viewer from saved samples: between two saved samples that follow one another, the later value less the earlier, over the time between them, over 2π \(one turn\)\. It is held from the earlier sample to the later\. Nothing is smoothed\.$/);
+  const made = drawChart(turns, envOf(one));
+  assert.match(made.notes.join(" "), /worked out by the viewer from saved samples/);
+  assert.match(made.says, /^Shaft angle: turns a second · 3 to 6 turns\/s\./);
+  // A rate is offered of a cumulative quantity and of an angle, and of nothing else.
+  assert.deepEqual((await specOf(chartOf("line(wheel-level~rate)"), one)).problems, ["A rate is worked out of a cumulative quantity or an unwrapped angle: A level is not one."]);
+  assert.deepEqual((await specOf(chartOf("line(wheel-total~turns)"), one)).problems, ["Turns a second are worked out of an unwrapped angle: A total is not one."]);
+  assert.deepEqual(offered(one.runs).map((item) => [item.track_id, item.entity_id, item.category, item.held, item.worked.join("+")]).filter((item) => !item[0].startsWith("part-state")), [["wheel-angle", "shaft-0", false, false, "rate+turns"], ["wheel-level", "shaft-0", false, false, ""], ["wheel-total", "shaft-0", false, false, "rate"], ["wheel-mode", "shaft-0", true, true, ""], ["part-load", "part-0", false, true, ""], ["gate-state", "body-0", true, true, ""]]);
+});
+
+test("the address's grammar: charts, entities, what is worked out, a scale and a stretch of time are read back as written", () => {
+  const text = "line(wheel-level);line(wheel-angle~turns,wheel-angle~rate)!y(-2.5,1e-7);strip(part-state@part-0,part-state@part-4)!id(two-parts);(part-load,gate-state)!label(Load%2C%20and%20the%20gate%20%28both%29);pair(wheel-angle,wheel-total);t(0.5,2)";
+  const one = (track_id, more = {}) => ({ track_id, entity_id: null, member_id: null, worked: null, ...more });
+  const read = parseCharts(text);
+  // Each chart is in the one form for what is charted. With no id written it has the id of its place; with no kind, none.
+  assert.deepEqual(read, {
+    charts: [
+      { chart_id: "chart-1", label: null, kind: "line", series: [one("wheel-level")], scale: null },
+      { chart_id: "chart-2", label: null, kind: "line", series: [one("wheel-angle", { worked: "turns" }), one("wheel-angle", { worked: "rate" })], scale: [-2.5, 1e-7] },
+      { chart_id: "two-parts", label: null, kind: "strip", series: [one("part-state", { entity_id: "part-0" }), one("part-state", { entity_id: "part-4" })], scale: null },
+      { chart_id: "chart-4", label: "Load, and the gate (both)", kind: null, series: [one("part-load"), one("gate-state")], scale: null },
+      { chart_id: "chart-5", label: null, kind: "pair", series: [one("wheel-angle"), one("wheel-total")], scale: null },
+    ],
+    window: [0.5, 2],
+    problems: [],
+  });
+  // Written again it is the same text, and read again the same charts.
+  assert.equal(formatCharts(read), text);
+  assert.deepEqual(parseCharts(formatCharts(read)), read);
+  // Through an address: what a page writes into its query is read back as the same.
+  const url = new URL("http://localhost/");
+  url.searchParams.set("charts", text);
+  assert.deepEqual(parseCharts(new URL(url.href).searchParams.get("charts")), read);
+  // A hint and an address are two spellings of one thing. The charts of the proposal's own worked example
+  // (docs/spatial_replay_v2/PRESENTATION.md, "A worked example"), given as a package would give them, and the same
+  // charts spelled as an address, are read by the one reader into the same charts.
+  const hinted = [
+    { chart_id: "speed-and-setting", label: "Speed, and the setting that drives it", kind: "lines", series: [{ track_id: "speed" }, { track_id: "setting" }] },
+    { chart_id: "angle", series: [{ track_id: "angle" }] },
+  ];
+  const fromHint = readCharts(hinted), spelled = "lines(speed,setting)!id(speed-and-setting)!label(Speed%2C%20and%20the%20setting%20that%20drives%20it);(angle)!id(angle)";
+  assert.deepEqual(fromHint, { charts: [{ chart_id: "speed-and-setting", label: "Speed, and the setting that drives it", kind: "lines", series: [one("speed"), one("setting")], scale: null }, { chart_id: "angle", label: null, kind: null, series: [one("angle")], scale: null }], problems: [] });
+  assert.equal(formatCharts(fromHint), spelled);
+  assert.deepEqual(parseCharts(spelled).charts, fromHint.charts);
+  // The form also names one entity of a track of several, and one member of a quantity with members; an entity may be
+  // a member of a population, whose id holds a colon (docs/spatial_replay_v2/POPULATIONS.md): the grammar keeps no
+  // colon for itself, and none of the three marks an id holds.
+  const members = "line(amount@cells:17/atp~rate,a.b_c-d@e.f)";
+  assert.deepEqual(parseCharts(members).charts[0].series, [{ track_id: "amount", entity_id: "cells:17", member_id: "atp", worked: "rate" }, one("a.b_c-d", { entity_id: "e.f" })]);
+  assert.equal(formatCharts(parseCharts(members)), members);
+  assert.deepEqual(readCharts([{ series: [{ track_id: "amount", entity_id: "cells:17", member_id: "atp" }] }]).charts[0].series, [{ track_id: "amount", entity_id: "cells:17", member_id: "atp", worked: null }]);
+  for (const mark of [":", ".", "_", "-", "?", "&", "=", "#", "+", "%"]) assert.ok(!formatCharts(read).replace(/%[0-9A-F]{2}/g, "").replace(/-?\d+(\.\d+)?(e-?\d+)?/g, "").replace(/[A-Za-z0-9]+([._-][A-Za-z0-9]+)*/g, "").includes(mark), `the grammar uses no "${mark}" of its own`); // with the escapes, the numbers and the ids taken out, what is left is the grammar's own marks
+  // Every 64-bit number reads back as itself: a time is compared exactly, so it may not change on the way. No "+" is
+  // written in an exponent, which an address would read as a space.
+  for (const pair of [[0.1, 0.30000000000000004], [-1e21, 1e21], [5e-324, 1.7976931348623157e308], [1 / 3, 2 / 3]]) {
+    const written = formatCharts({ charts: [{ chart_id: "chart-1", kind: "line", series: [one("a")], scale: pair }], window: pair });
+    assert.ok(!written.includes("+"), written);
+    assert.deepEqual([parseCharts(written).charts[0].scale, parseCharts(written).window], [pair, pair]);
+  }
+  // A label's words hold none of the grammar's marks once written, whatever they are.
+  const awkward = "a;b(c),d@e/f~g!h and 100% «so»";
+  assert.equal(parseCharts(formatCharts({ charts: [{ chart_id: "chart-1", label: awkward, kind: null, series: [one("a")] }] })).charts[0].label, awkward);
+  assert.equal(formatCharts({ charts: [], window: null }), "");
+  assert.deepEqual(parseCharts(""), { charts: [], window: null, problems: [] });
+  // The ids the viewer gives follow the charts' places again when one is taken away; an id that was given is kept.
+  assert.deepEqual(renumbered(read.charts.slice(1)).map((chart) => chart.chart_id), ["chart-1", "two-parts", "chart-3", "chart-4"]);
+  // What cannot be read is left out and said, each in words, in the order written; the rest is read. A kind the viewer
+  // has not is no fault of the spelling: the chart is read, and drawn as the default for what it charts.
+  const bad = parseCharts("line(a);bars(a);line();strip(a@);line(a~speed);line(a)!y(2,1);t(3,1);line:a;line(a)!z(1);line(b)!id(chart-1);pair(a,b)");
+  assert.deepEqual(bad.charts.map((chart) => [chart.chart_id, chart.kind]), [["chart-1", "line"], ["chart-2", "bars"], ["chart-3", "pair"]]);
+  assert.equal(bad.window, null);
+  assert.deepEqual(bad.problems, [
+    '"line()" charts nothing: it names at least one track.',
+    '"strip(a@)" names a series that is not a track, a track of one entity (@), a member of a quantity (/), or one of them worked out (~rate or ~turns): "a@".',
+    '"line(a~speed)" names a series that is not a track, a track of one entity (@), a member of a quantity (/), or one of them worked out (~rate or ~turns): "a~speed".',
+    '"!y(2,1)" in "line(a)!y(2,1)" is not a scale: two numbers, the lesser first, as in !y(0,64).',
+    '"t(3,1)" is not a stretch of time: two numbers, the earlier first, as in t(0.5,2).',
+    '"line:a" is not a chart: a kind, then in brackets what is charted, as in line(a-track).',
+    '"!z(1)" in "line(a)!z(1)" is no option of a chart: one of !id(), !label() and !y().',
+    '"line(b)!id(chart-1)" has the id "chart-1", which a chart before it has: it is left out.',
+  ]);
+  assert.deepEqual(readCharts([null, { series: [] }, { chart_id: "a b", series: [{ track_id: "a" }] }, { series: [{ track_id: "a" }], scale: [2, 1] }]).problems, ["Chart 1 is not a chart: an object with what it charts.", "Chart 2 charts nothing: it names at least one track.", 'Chart 3 has an id that is not one ("a b"): letters and digits joined by ".", "_" or "-".', "Chart 4 has a scale that is not one: two numbers, the lesser first."]);
+});
+
+test("a chart with no kind, or one the viewer has not, is drawn as the default for what it charts; a heading stands over the quantities' own names", async () => {
+  const one = await contextFor("busy-parts", ["slow-wheel"]);
+  const drawn = async (text) => {
+    const spec = await specOf(chartOf(text), one);
+    return [spec.kind, spec.notes, drawChart(spec, envOf(one))];
+  };
+  // Categories alone are a strip; numbers of one unit a line; a number and a category, or two units, rows.
+  assert.deepEqual((await drawn("(part-state)")).slice(0, 2), ["strip", []]);
+  assert.deepEqual((await drawn("(wheel-level)")).slice(0, 2), ["line", []]);
+  assert.deepEqual((await drawn("(wheel-level,wheel-total)")).slice(0, 2), ["rows", []]);
+  assert.deepEqual((await drawn("(part-load,gate-state)")).slice(0, 2), ["rows", []]);
+  // A word the table does not have (the proposal's example writes "lines") is drawn as the default, and the chart says so.
+  const [kind, notes, made] = await drawn("lines(wheel-level)!label(The%20level%2C%20with%20its%20one%20leap)");
+  assert.deepEqual([kind, notes], ["line", ['"lines" is no kind of chart this viewer has (line, strip, rows, pair): it is drawn as the viewer\'s default for what it charts.']]);
+  assert.equal(made.refused, null);
+  assert.match(made.notes.join(" "), /"lines" is no kind of chart this viewer has/);
+  // The heading is the chart's; what is charted keeps its own name and range under it.
+  const marks = marksOf(made.items);
+  assert.deepEqual([marks.find((item) => item.cls === "ch-chart-label").text, marks.find((item) => item.cls === "ch-chart-title").text, made.title], ["The level, with its one leap", "A level · -1 to 50 pN", "The level, with its one leap"]);
+  // A member of a quantity is asked for in the form, and this reader reads no quantity with members yet: said, not drawn.
+  assert.deepEqual((await specOf(chartOf("line(wheel-level/atp)"), one)).problems, ['A level: a member of a quantity is asked for ("atp"), and this viewer reads no quantity with members yet.']);
+});
+
+test("the command line writes what the page draws: the same SVG and the same CSV for the same request, in both themes and lined up", async () => {
+  const CHARTS = "line(wheel-level);line(wheel-angle~turns);strip(part-state);rows(part-load,gate-state);pair(part-load,wheel-total);t(0.5,3)";
+  // The page's way: the view, the charts its address asks for, and the sheet its "Save all" hands on.
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(BUSY), document: null }));
+  lens.setCharts(CHARTS);
+  // The view's address carries its charts, and under another key the body model its runs are drawn with: none here.
+  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, charts: CHARTS }]);
+  // The command line's way: the package's folder, the runs it opens by itself (the first two, as the page), the same text.
+  const { pkg, runs } = await openRuns(BUSY);
+  for (const [theme, width, plotHeight] of [["light", 720, 110], ["dark", 390, 80]]) {
+    const page = await lens.workbench.sheet({ width, plotHeight, theme }), tool = await chartSheet({ pkg, runs, charts: CHARTS, size: { width, plotHeight }, theme });
+    assert.equal(page.svg, tool.svg, `the SVG, ${theme}`);
+    assert.equal(page.csv().join(""), tool.csv().join(""), `the CSV, ${theme}`);
+    assert.equal(tool.charts, CHARTS);
+  }
+  // As a command, as its own words give it: the file it writes is the page's text, byte for byte.
+  const out = path.join(scratch, "tool", "busy.svg"), csv = path.join(scratch, "tool", "busy.csv");
+  const ran = spawnSync(process.execPath, [path.join(ROOT, "tools", "chart_replay.mjs"), BUSY, "--charts", CHARTS, "--size", "720x110", "--out", out, "--csv", csv], { encoding: "utf8" });
+  assert.equal(ran.status, 0, ran.stderr);
+  const page = await lens.workbench.sheet({ width: 720, plotHeight: 110, theme: "light" });
+  assert.equal(readFileSync(out, "utf8"), page.svg);
+  assert.equal(readFileSync(csv, "utf8"), page.csv().join(""));
+  assert.match(ran.stdout, /^wrote .*busy\.svg: 5 charts of slow-wheel and fast-wheel, 720 by \d+ pixels\nwrote .*busy\.csv: [\d,]+ lines\n$/);
+  // One chart saved alone is that chart's sheet, as the tool writes it for that chart alone.
+  const alone = await lens.workbench.sheet({ only: 2, width: 720, plotHeight: 110 });
+  assert.equal(alone.svg, (await chartSheet({ pkg, runs, charts: "strip(part-state);t(0.5,3)", size: { width: 720, plotHeight: 110 } })).svg);
+  // The sheet says what it is of: the experiment, its standing as the card gives it, that its numbers are invented, the
+  // runs by name and id, and the stretch of time; and it carries no cursor.
+  for (const words of ["Busy parts (a test&apos;s own package for the charts)", "Conformance fixture with invented numbers: not a run of any experiment · Not judged", "Invented numbers · no run of Cells&apos; engine", "Three turns a second (run slow-wheel)", "Five turns a second (run fast-wheel)", "The stretch of time shown: 0.5 s to 3 s, of 0 s to 4 s."]) assert.ok(page.svg.replaceAll("'", "&apos;").includes(words), words);
+  assert.ok(!/cursor/.test(page.svg));
+  assert.match(page.svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="720" height="[\d.]+" viewBox="0 0 720 [\d.]+" font-family="[^"]+" role="img">\n <title>Busy parts/);
+  // Lined up at the gate's opening (1.5 s in the first run, 2 s in the second), the second run is drawn half a second
+  // earlier on the first's clock; the page and the command line say so in the same words, and draw the same.
+  lens.setLineup("example.gate_opened#1");
+  const lined = await lens.workbench.sheet({ width: 720, plotHeight: 110 }), toolLined = await chartSheet({ pkg, runs, charts: CHARTS, size: { width: 720, plotHeight: 110 }, lineup: "example.gate_opened#1" });
+  assert.equal(lined.svg, toolLined.svg);
+  assert.notEqual(lined.svg, page.svg);
+  assert.match(lined.svg, /Lined up at “The gate opens”: Three turns a second is read at the playhead/);
+  assert.match(lined.svg, /Time, s: the playhead&apos;s, the runs lined up|Time, s: the playhead's, the runs lined up/);
+  // The CSV: what the file is, then one line a saved sample, at the run's own time, with the package's own names.
+  const table = (await chartSheet({ pkg, runs: [runs[0]], charts: "strip(gate-state)", size: { width: 720, plotHeight: 110 } })).csv().join("").split("\n");
+  assert.deepEqual(table.slice(0, 6), [
+    "# Busy parts (a test's own package for the charts)",
+    "# Conformance fixture with invented numbers: not a run of any experiment · Not judged",
+    "# Invented numbers · no run of Cells' engine",
+    "# Runs: slow-wheel (Three turns a second)",
+    "# Time shown: 0 s to 4 s. Each line is one saved sample at its run's own time; a missing sample has no line.",
+    "run_id,run,track_id,quantity,part_id,part,unit,worked_out,time_s,value,state",
+  ]);
+  // The gate is saved 25 times to its opening at 1.5 s (the last the state just before it) and 41 times from it.
+  assert.equal(table.length - 7, 66);
+  assert.equal(table[6], '"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",0,0,"shut"');
+  assert.deepEqual([table[30], table[31]], ['"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",1.5,0,"shut"', '"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",1.5,1,"open"']);
+  lens.dispose();
+});
+
+test("the command line refuses what the reader refuses, and says what it cannot draw", async () => {
+  const run = (...args) => spawnSync(process.execPath, [path.join(ROOT, "tools", "chart_replay.mjs"), ...args], { encoding: "utf8" });
+  const out = path.join(scratch, "refused", "out.svg");
+  // What is asked for that cannot be drawn: each said, the file not written, the command ended with 2.
+  let ran = run(BUSY, "--charts", "line(no-such-track);line(wheel-level~rate)", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, 'No run shown has a track "no-such-track".\nA rate is worked out of a cumulative quantity or an unwrapped angle: A level is not one.\n']);
+  ran = run(BUSY, "--charts", "line:wheel-level", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, '"line:wheel-level" is not a chart: a kind, then in brackets what is charted, as in line(a-track).\n']);
+  // A kind the viewer has not is no refusal: the chart is drawn as the default, the sheet says so, and so does the command.
+  const other = path.join(scratch, "refused", "default.svg");
+  ran = run(BUSY, "--charts", "bars(wheel-level)", "--out", other);
+  assert.deepEqual([ran.status, ran.stderr], [0, 'note: "bars" is no kind of chart this viewer has (line, strip, rows, pair): it is drawn as the viewer\'s default for what it charts.\n']);
+  assert.match(readFileSync(other, "utf8"), /&quot;bars&quot; is no kind of chart this viewer has|"bars" is no kind of chart this viewer has/);
+  ran = run(BUSY, "--charts", "line(wheel-level,wheel-total)", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, "Of different units (pN, pN nm): they stand in charts of their own under the one time axis, or as rows.\n"]);
+  ran = run(BUSY, "--charts", "line(wheel-level)", "--runs", "no-such-run", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, 'The package has no run "no-such-run": its runs are slow-wheel, fast-wheel.\n']);
+  ran = run(BUSY, "--charts", "line(wheel-level)", "--lineup", "example.no_such#1", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, 'The runs cannot be lined up at "example.no_such#1": they can at example.gate_opened#1, example.wheel_quickened#1.\n']);
+  assert.throws(() => readFileSync(out));
+  // A folder that holds no package, and a package whose data is not the bytes its index gives: the reader's own
+  // refusals, in the reader's own words, and the command ended with 1.
+  ran = run(path.join(scratch, "no-such-folder"), "--charts", "line(wheel-level)", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr.split("\n")[0]], [1, "The package cannot be read."]);
+  const spoilt = path.join(scratch, "spoilt");
+  cpSync(BUSY, spoilt, { recursive: true });
+  const data = path.join(spoilt, "runs", "slow-wheel", "data"), file = path.join(data, readdirSync(data).sort()[0]), bytes = readFileSync(file);
+  bytes[bytes.length - 1] ^= 1;
+  writeFileSync(file, bytes);
+  ran = run(spoilt, "--charts", "line(wheel-angle);line(wheel-level);line(wheel-total);strip(wheel-mode);strip(part-state);line(part-load);strip(gate-state)", "--runs", "slow-wheel", "--out", out);
+  assert.equal(ran.status, 1);
+  assert.match(ran.stderr, /does not have the SHA-256 that runs\/slow-wheel\/replay\.json gives\./);
+  assert.throws(() => readFileSync(out));
+  // What a package offers, as the command lists it: each quantity with what to write for it.
+  const { runs } = await openRuns(BUSY);
+  assert.deepEqual(listOffered(runs).slice(0, 4), ["Runs: slow-wheel (Three turns a second), fast-wheel (Five turns a second)", "line(wheel-angle)  Shaft angle (rad); worked out by the viewer: line(wheel-angle~rate), line(wheel-angle~turns)", "line(wheel-level)  A level (pN)", "line(wheel-total)  A total (pN nm); worked out by the viewer: line(wheel-total~rate)"]);
+  assert.deepEqual(listOffered(runs).filter((line) => line.startsWith("strip(part-state@part-4)") || line.startsWith("--lineup")), ["strip(part-state@part-4)  State · Part 5, a category", "--lineup example.gate_opened#1  at 1.5 s and 2 s", "--lineup example.wheel_quickened#1  at 2 s and 2 s"]);
+});
+
+test("the timeline's steps stop exactly on each change of a state, just before it and at it, and the reader gives another state on each side", async () => {
+  // The places of a step, by hand: changes at 1 s and 2 s, the first with another state just before it, the second not.
+  const changes = [{ time: 1, sides: async () => true }, { time: 2, sides: async () => false }];
+  const walk = async (from, direction, steps, list = changes) => {
+    const seen = [];
+    for (let place = from, k = 0; k < steps && place; k += 1) {
+      place = await neighbourChange(list, place.time, direction, place.side);
+      seen.push(place && [place.time, place.side]);
+    }
+    return seen;
+  };
+  assert.deepEqual(await walk({ time: 0, side: "at" }, 1, 4), [[1, "before"], [1, "at"], [2, "at"], null]);
+  assert.deepEqual(await walk({ time: 3, side: "at" }, -1, 4), [[2, "at"], [1, "at"], [1, "before"], null]);
+  // From between two changes, and from a change's own time on either side: nothing is skipped and nothing met twice.
+  assert.deepEqual([await neighbourChange(changes, 1.5, 1), await neighbourChange(changes, 1.5, -1), await neighbourChange(changes, 1, 1, "before"), await neighbourChange(changes, 1, -1, "before")], [{ time: 2, side: "at" }, { time: 1, side: "at" }, { time: 1, side: "at" }, null]);
+  // Times are compared exactly: a change a last digit later than the playhead is the next one, not the one it stands on.
+  const close = [{ time: 0.1 + 0.2, sides: async () => true }];
+  assert.deepEqual(await neighbourChange(close, 0.3, 1), { time: 0.30000000000000004, side: "before" });
+  assert.deepEqual(await neighbourChange(close, 0.30000000000000004, 1), null);
+  // From saved samples alone: a state changes at the time of each sample that is not the sample before; a cut's two
+  // samples at one time are one change.
+  assert.deepEqual([...changesOf(series([0, 1, 2, 2, 3], [0, 0, 0, 1, 1], { segs: [0, 3], held: true }))], [2]);
+  assert.deepEqual([...changesOf(series([0, 1, 2, 3], [0, 1, 1, 0], { held: true }))], [1, 3]);
+
+  // The package, through the view as the page drives it. The gate opens at 1.5 s in the first run and at 2 s in the
+  // second; both are on the playhead's clock, at equal time from each run's start.
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(BUSY), document: null }));
+  const steps = lens.workbench.steps;
+  assert.deepEqual(steps.choices().map((choice) => choice.id), ["wheel-mode@shaft-0", "part-state@part-0", "part-state@part-1", "part-state@part-2", "part-state@part-3", "part-state@part-4", "part-load@part-0", "gate-state@body-0", "part:part-0"]);
+  assert.deepEqual([steps.words().before, await steps.said()], ["Sample before", null]);
+  const stepped = async (direction, count) => {
+    const seen = [];
+    for (let k = 0; k < count; k += 1) {
+      await lens.player.step(direction);
+      seen.push([lens.player.time, lens.player.side]);
+    }
+    return seen;
+  };
+  /** What the reader itself gives of a state in a run at the playhead, on the playhead's side. */
+  const state = async (arm, track, entity) => {
+    const run = lens.arms[arm].run, time = lens.timeOf(lens.arms[arm]), side = lens.player.side;
+    await run.prepare(time, { side, tracks: [track] });
+    const sample = run.sample(track, time, side, { entity });
+    return sample.label ?? sample.value;
+  };
+  steps.set("gate-state@body-0");
+  assert.deepEqual([steps.words().before, steps.words().after, await steps.said()], ["Change before", "Change after", "2 changes are saved. A step rests just before a change, then at it."]);
+  lens.seek(0);
+  // Forward from the start: just before the first run's opening, then at it; just before the second run's, then at it;
+  // then no further. At each rest the run whose gate it is has another state on each side, by the reader's own word.
+  await stepped(1, 1);
+  assert.deepEqual([lens.player.time, lens.player.side, await state(0, "gate-state", "body-0")], [1.5, "before", "shut"]);
+  await stepped(1, 1);
+  assert.deepEqual([lens.player.time, lens.player.side, await state(0, "gate-state", "body-0"), await state(1, "gate-state", "body-0")], [1.5, "at", "open", "shut"]);
+  await stepped(1, 1);
+  assert.deepEqual([lens.player.time, lens.player.side, await state(1, "gate-state", "body-0")], [2, "before", "shut"]);
+  await stepped(1, 1);
+  assert.deepEqual([lens.player.time, lens.player.side, await state(1, "gate-state", "body-0")], [2, "at", "open"]);
+  assert.deepEqual(await stepped(1, 1), [[2, "at"]]);
+  // And back from the end, the same four places in the other order.
+  lens.seek(4);
+  assert.deepEqual(await stepped(-1, 5), [[2, "at"], [2, "before"], [1.5, "at"], [1.5, "before"], [1.5, "before"]]);
+  // Lined up at the gate's opening, both runs' openings are one place of the playhead, 1.5 s, where the second run is
+  // read at its own 2 s exactly; a step rests before it and at it, and there is no other.
+  lens.setLineup("example.gate_opened#1");
+  lens.seek(lens.player.start);
+  assert.deepEqual(await stepped(1, 3), [[1.5, "before"], [1.5, "at"], [1.5, "at"]]);
+  assert.deepEqual([lens.timeOf(lens.arms[1]), await state(1, "gate-state", "body-0"), await steps.said()], [2, "open", "1 change is saved. A step rests just before a change, then at it."]);
+  lens.setLineup(null);
+  // One part's state: part 0 changes every 4 samples, at 0.25 s, 0.5 s and so on, in both runs alike. By hand: idle to
+  // 0.25 s, then busy, then spent from 0.5 s.
+  steps.set("part-state@part-0");
+  lens.seek(0);
+  await stepped(1, 1);
+  assert.deepEqual([lens.player.time, lens.player.side, await state(0, "part-state", "part-0")], [0.25, "before", "idle"]);
+  await stepped(1, 1);
+  assert.deepEqual([lens.player.time, lens.player.side, await state(0, "part-state", "part-0")], [0.25, "at", "busy"]);
+  assert.deepEqual(await stepped(1, 2), [[0.5, "before"], [0.5, "at"]]);
+  assert.equal(await state(0, "part-state", "part-0"), "spent");
+  // Every state of a part: part 0's state changes at samples 4, 8, 12, ... and its load at samples 6, 12, 18, ...: the
+  // steps stop at 4, 6, 8, 12, 16 and 18 sixteenths of a second, each before and at.
+  steps.set("part:part-0");
+  lens.seek(0);
+  assert.deepEqual((await stepped(1, 12)).map(([time, side]) => `${time * 16} ${side}`), ["4 before", "4 at", "6 before", "6 at", "8 before", "8 at", "12 before", "12 at", "16 before", "16 at", "18 before", "18 at"]);
+  // The reader, asked directly at a change of the load (sample 6, 0.375 s): 0 just before, 1 at.
+  const load = await lens.series.read(lens.arms[0].run, "part-load", "part-0"), sides = await sidesAt(lens.arms[0].run, load, 0.375);
+  assert.deepEqual([sides.before.value, sides.at.value, sides.differ, (await sidesAt(lens.arms[0].run, load, 0.3125)).differ], [0, 1, true, false]);
+  // Back at saved samples, a step is a saved sample of the stream again.
+  steps.set(null);
+  lens.seek(0);
+  assert.deepEqual(await stepped(1, 1), [[1 / 512, "at"]]);
+  lens.dispose();
+});
+
+test("a series is read whole through the reader: as many samples as were saved, missing ones missing, and nothing of an entity outside its life", async () => {
+  // The driven shaft's speed is saved at every step, 129 + 65 + 33 samples in three segments, and is missing just
+  // before each change of the torque: the last sample of the first two segments.
+  const pkg = await openPackage(folderResolver(path.join(packages, "driven-shaft"))), run = await pkg.openRun("drag-1"), kept = new Series();
+  const speed = await kept.read(run, "shaft-speed");
+  assert.deepEqual([speed.n, [...speed.segs], [...speed.limits], speed.held, speed.note], [227, [0, 129, 194, 227], [1, 1, 0], true, null]);
+  assert.deepEqual([speed.ok[128], speed.ok[193], speed.ok[226], speed.v[0], speed.v[129], speed.v[194], speed.t[128], speed.t[129]], [0, 0, 1, 64, -64, 0, 2, 2]);
+  assert.deepEqual(extentOf(speed), { low: -64, high: 64, count: 225 });
+  // Read once: asked again, by the entity's place or by its id, it is the same reading, and the tracks of one stream
+  // share its times. What has been read is known without reading: the card charts a long series at once only then.
+  assert.equal(kept.has([run], "shaft-work"), false);
+  assert.equal(await kept.read(run, "shaft-speed"), speed);
+  assert.equal(await kept.read(run, "shaft-speed", "shaft-0"), speed);
+  assert.equal((await kept.read(run, "shaft-work")).t, speed.t);
+  assert.deepEqual([kept.has([run], "shaft-speed"), kept.has([run], "shaft-work"), kept.has([run], "shaft-heat"), EAGER], [true, true, false, 200_000]);
+  // What cannot be charted says why, and has no sample.
+  assert.deepEqual([(await kept.read(run, "no-such-track")).note, (await kept.read(run, "shaft-speed", "no-such-part")).note], ["This run did not save it.", 'The track records no part "no-such-part".']);
+  // A track of five parts is read part by part: part 4 of the charts' package is busy from sample 4.
+  const busy = await (await openPackage(folderResolver(BUSY))).openRun("slow-wheel"), part = await kept.read(busy, "part-state", "part-4");
+  assert.deepEqual([part.n, part.entity, part.place, [...part.v.slice(0, 6)]], [65, "part-4", 4, [0, 0, 0, 0, 1, 1]]);
+  // The fixture of two clocks: a category's samples, and what it says of itself for the charts.
+  const clocks = await (await openPackage(folderResolver(path.join(packages, "two-clocks")))).openRun("clocks-a");
+  assert.deepEqual([...(await kept.read(clocks, "slow-state")).v], [0, 0, 0, 0, 0, 1, 1, 1, 1]);
+  assert.deepEqual((await kept.read(clocks, "slow-vector")).note, "Not one number for each part: it is not charted.");
+});
+
+test("a chart's colours are the page's own, written out, and told apart for every kind of sight; its words are escaped", () => {
+  // The page's tokens, read from its stylesheet, and the spatial replay's own tones.
+  const css = readFileSync(path.join(ROOT, "src", "page.css"), "utf8");
+  const tokens = (theme) => Object.fromEntries([...(theme === "light" ? /:root\s*\{([^}]*)\}/.exec(css)[1] : /:root\[data-theme="dark"\]\s*\{([^}]*)\}/.exec(css)[1]).matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})/g)].map(([, name, value]) => [name, value.toLowerCase()]));
+  const second = /--sp-arm-1:(#[0-9a-f]{6})/.exec(CARD_STYLES)[1];
+  for (const id of ["light", "dark"]) {
+    const t = tokens(id), theme = THEMES[id];
+    assert.deepEqual([theme.surface, theme.ink, theme.muted, theme.line, theme.arms, theme.tones], [t["bg-raised"], t.fg, t.muted, t.line, [t.accent, second], CATEGORY[id]], id);
+    // The two runs' tones from one another and from the card they stand on; the grey of a column of several states and
+    // of a state past the tones from the card.
+    assert.ok(distance(theme.arms[0], theme.arms[1]) >= TH.pairNormal && leastDeficient(theme.arms[0], theme.arms[1]) >= TH.pairDeficient, `${id}: the two runs`);
+    for (const tone of [...theme.arms, theme.mixed, theme.other]) assert.ok(distance(tone, theme.surface) >= TH.surfaceNormal && leastDeficient(tone, theme.surface) >= TH.surfaceDeficient, `${id}: ${tone} on ${theme.surface}`);
+  }
+  // A package's words are data: whatever they hold, they are written as words, never as markup.
+  const scene = { width: 100, height: 20, items: [{ kind: "text", x: 1, y: 2, text: 'a <b>&"quoted"</b> name', fill: "#000", size: 11 }] };
+  const written = svgOf(scene, { title: "<script>alert(1)</script>" });
+  assert.ok(written.includes("<title>&lt;script&gt;alert(1)&lt;/script&gt;</title>") && written.includes('>a &lt;b&gt;&amp;"quoted"&lt;/b&gt; name</text>') && !written.includes("<script>"), written);
+  assert.equal(writeSvg(treeOf(scene)), svgOf(scene));
+  assert.deepEqual(wrap("one two three four", 60, 10), ["one two", "three", "four"]);
+  // Saving: a page that is its own window saves; one shown inside another page cannot know, and a window that may not
+  // look at its top is inside another.
+  assert.deepEqual([insideFrame({ self: 1, top: 1 }), insideFrame({ self: 1, top: 2 }), insideFrame({ get self() { return 1; }, get top() { throw new Error("no"); } })], [false, true, true]);
+  // Where the browser gives a page no way to make a file, the page says so and offers the text itself.
+  const given = new Saver({ document: null, win: {} }).give("a.svg", "image/svg+xml", ["<svg/>"]);
+  assert.deepEqual([given.saved, given.says, given.copy], [false, "a.svg cannot be saved here: this browser gives a page no way to make a file.", "<svg/>"]);
+});
+
+// The producer's guide (docs/spatial_replay_v2/PRODUCER_GUIDE.md, "Chart it, with no browser") prints two commands for
+// its first example. They are run here as printed, in a shell, on the package the guide's own example records: the
+// guide's shared part and its first example are written to a file and run with the engine's recorder, as the guide's
+// first command block does, and the source package is packed where the printed commands look for it. The commands
+// run from a folder that stands for visualizer/: its `tools` are this checkout's own, through a link, and its `out`
+// is the test's. What the guide says each command prints is held to what it prints.
+// Its reason: a guide whose example no longer runs, or prints something else, misleads every producer who copies it.
+// Its seconds: about 1 (the recorder once, the packager once, the tool twice, on a package of a few hundred bytes).
+const ENGINE_PYTHON = process.env.CELLS_ENGINE_PYTHON || "";
+const engineSkip = ENGINE_PYTHON && existsSync(ENGINE_PYTHON) ? false : "set CELLS_ENGINE_PYTHON to the engine's Python (with NumPy) to record the guide's example with the engine's recorder";
+test("the producer's guide's chart example runs as printed, and prints what the guide says it prints", { skip: engineSkip }, async () => {
+  const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
+  const [shared, first] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
+  const commands = [...guide.matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map((found) => found[1]).find((text) => text.includes("tools/chart_replay.mjs")).trim().split("\n");
+  assert.equal(commands.length, 2, "the guide prints two commands for the tool");
+  const stand = path.join(scratch, "guide"), source = path.join(stand, "out", "source", "turning-part"), program = path.join(stand, "turning_part.py");
+  mkdirSync(stand, { recursive: true });
+  writeFileSync(program, `${shared}\n\n${first}`);
+  const recorded = spawnSync(ENGINE_PYTHON, ["-B", program, source], { encoding: "utf8", env: { ...process.env, PYTHONPATH: path.join(ROOT, "..", "src") } });
+  assert.equal(recorded.status, 0, recorded.stderr);
+  assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), source, path.join(stand, "out", "packages", "turning-part")).status, 0);
+  symlinkSync(path.join(ROOT, "tools"), path.join(stand, "tools"));
+  const env = { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH ?? ""}` };
+  const [listed, charted] = commands.map((command) => spawnSync("sh", ["-c", command], { cwd: stand, encoding: "utf8", env }));
+  assert.deepEqual([listed.status, listed.stderr, charted.status, charted.stderr], [0, "", 0, ""]);
+  // What the guide says the first prints of the speed and of the angle, and what it says the second prints, word for word.
+  const quoted = [...guide.slice(guide.indexOf("### Chart it, with no browser")).matchAll(/`((?:line\(speed\)  |worked out by the viewer: |wrote out\/charts\/)[^`]*)`/g)].map((found) => found[1]);
+  assert.equal(quoted.length, 4, "the guide quotes two lines of each command's output");
+  for (const line of quoted.slice(0, 2)) assert.ok(listed.stdout.includes(line), `${line}\nis not in\n${listed.stdout}`);
+  assert.equal(charted.stdout, `${quoted[2]}\n${quoted[3]}\n`);
+  // The file is the sheet the page draws for the same charts, and the address the guide prints asks for those charts.
+  const { pkg, runs } = await openRuns(path.join(stand, "out", "packages", "turning-part")), asked = /--charts '([^']+)'/.exec(commands[1])[1];
+  const sheet = await chartSheet({ pkg, runs, charts: asked });
+  assert.equal(readFileSync(path.join(stand, "out", "charts", "turning-part.svg"), "utf8"), sheet.svg);
+  assert.equal(new URL(`http://localhost/${/`(\?lens=experiments&package=turning-part&charts=[^`]+)`/.exec(guide)[1]}`).searchParams.get("charts"), asked);
+  // By hand, from the example: the speed is the setting over the drag, 8 / 0.25 = 32 rad/s until the change at 0.5 s and
+  // -4 / 0.25 = -16 from it; with twice the drag, 16 and -8. The setting itself is 8 and then -4 pN nm.
+  assert.deepEqual([sheet.sheet.placed[0].built.title, sheet.sheet.placed[2].built.title], ["Angular speed · -16 to 32 rad/s", "The drive's setting · -4 to 8 pN nm"]);
+});
