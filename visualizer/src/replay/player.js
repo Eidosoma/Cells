@@ -12,9 +12,11 @@ import { clock, duration } from "./format.js";
 /**
  * Seconds of the run per second of watching, slowest first: the ladder every run is offered
  * from. Below true speed a replay is slowed, so that a short run, and a bead of a fast flow,
- * can be followed; above it, a long run is made faster.
+ * can be followed; above it, a long run is made faster. The steps of a hundred and of ten times
+ * slower stand between a thousand and four (7 December 2026): a part that turns a hundred times a
+ * second is followed turn by turn at the first and as a whole at the second.
  */
-export const LADDER = [1e-6, 1e-3, 0.25, 1, 4, 15, 60, 240];
+export const LADDER = [1e-6, 1e-3, 0.01, 0.1, 0.25, 1, 4, 15, 60, 240];
 /** A step faster than four times true speed is offered where the run still lasts this many seconds of watching. */
 export const SHORTEST = 5;
 

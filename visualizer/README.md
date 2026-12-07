@@ -586,7 +586,7 @@ system, played in the tab's place).
   Development runs and shows no result. It is the first run on the page that the engine's
   own writer wrote.
 - **Speed.** The timeline's speed lists the steps a run is offered, each in words. Every
-  run is offered slowed a million, a thousand or four times, true speed, and four times
+  run is offered slowed a million, a thousand, a hundred, ten or four times, true speed, and four times
   faster; 15, 60 and 240 times faster are offered where the run still lasts five seconds
   of watching. A run under two minutes opens at true speed; a longer one at 60 times, or
   at 15 times where 60 is not offered. What flows keeps the replay's clock and is drawn by its speed as in the Cell view: at

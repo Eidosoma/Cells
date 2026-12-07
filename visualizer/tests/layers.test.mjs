@@ -1254,7 +1254,7 @@ test("the picture's own statement of a motion layer, and the units small amounts
 
 test("a replay is slowed or made faster from its timeline: a short run opens at true speed, a long one faster; and the catalogue names an example as one, after the experiments and the development runs", () => {
   // Every run is offered the slow steps, true speed and four times faster; a faster step only where the run still lasts five seconds of watching.
-  const slow = [1e-6, 1e-3, 0.25, 1, 4];
+  const slow = [1e-6, 1e-3, 0.01, 0.1, 0.25, 1, 4];
   assert.deepEqual(LADDER, [...slow, 15, 60, 240]);
   assert.deepEqual([speedsFor(4), speedsFor(12), speedsFor(119), speedsFor(2340)], [slow, slow, [...slow, 15], [...slow, 15, 60, 240]]);
   assert.deepEqual([openingSpeed(4), openingSpeed(119), openingSpeed(120), openingSpeed(299), openingSpeed(300), openingSpeed(2340)], [1, 1, 15, 15, 60, 60]);
@@ -1279,11 +1279,13 @@ test("a replay is slowed or made faster from its timeline: a short run opens at 
   player.load({ start: 0, end: 4, t: Float32Array.of(0, 4), count: 2, indexAt: () => 0 });
   assert.equal(player.speed, 1, "a chosen speed the next run does not offer gives way to that run's own");
   // Each step in words: the button's, the picture's, and in full.
-  assert.deepEqual(LADDER.map((speed) => speedWords(speed).short), ["1/1,000,000×", "1/1,000×", "1/4×", "1×", "4×", "15×", "60×", "240×"]);
-  assert.deepEqual(LADDER.map((speed) => speedWords(speed).phrase), ["slowed 1,000,000 times", "slowed 1,000 times", "slowed 4 times", "true speed", "4 times faster", "15 times faster", "60 times faster", "240 times faster"]);
+  assert.deepEqual(LADDER.map((speed) => speedWords(speed).short), ["1/1,000,000×", "1/1,000×", "1/100×", "1/10×", "1/4×", "1×", "4×", "15×", "60×", "240×"]);
+  assert.deepEqual(LADDER.map((speed) => speedWords(speed).phrase), ["slowed 1,000,000 times", "slowed 1,000 times", "slowed 100 times", "slowed 10 times", "slowed 4 times", "true speed", "4 times faster", "15 times faster", "60 times faster", "240 times faster"]);
   assert.deepEqual(LADDER.map((speed) => speedWords(speed).says), [
     "Slowed 1,000,000 times: one second here is one microsecond of the run",
     "Slowed 1,000 times: one second here is one millisecond of the run",
+    "Slowed 100 times: one second here is 10 milliseconds of the run",
+    "Slowed 10 times: one second here is 100 milliseconds of the run",
     "Slowed 4 times: one second here is 250 milliseconds of the run",
     "True speed: one second here is one second of the run",
     "4 times faster: one second here is 4 seconds of the run",
