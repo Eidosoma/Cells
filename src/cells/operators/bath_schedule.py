@@ -93,6 +93,7 @@ CHARGE_FLOOR_C = 3e-25
 ARS_LAW = "cells.solver.imex_ars222_face_electromigration@1"
 MEASURED_DT = {ARS_LAW: 1e-3, "rk4": 1e-4}  # Solver: its largest measured step (s).
 MEASURED_FACE_RATE = 10.0  # 1/s: the fastest face (kappa / V of its other node) measured.
+MEASURED_FACE_FREE_MEMBRANE_RATE = 1.0  # 1/s: fastest membrane P*A/V measured on face-free baths.
 NEUTRAL = "neutral"  # The key of every species of valence 0.
 # {(key, direction): ((ratio, level mM), ...)}: each point passed under both solvers, ARS at 1 ms
 # and RK4 at 0.1 ms (the design's §7). Neutral species are keyed by class, ions by species ID.
@@ -104,6 +105,13 @@ MEASURED_POINTS = {
     # Milestone 2's probe I: KCl for NaCl from K 5 mM; K rises, Na falls.
     ("K", "up"): ((1.5, 7.5), (3.0, 15.0), (10.0, 50.0)),
     ("Na", "down"): ((145.0 / 142.5, 145.0), (145.0 / 135.0, 145.0), (1.45, 145.0)),
+}
+# FR-77: neutral steps at a bath with no active diffusive face conducting that species (face rates
+# all zero) and every membrane patch touching the bath at P*A/V <= MEASURED_FACE_FREE_MEMBRANE_RATE.
+# Each corner passed under both ARS(2,2,2) at 1 ms and RK4 at 0.1 ms from midpoint and equilibrium.
+FACE_FREE_MEASURED_POINTS = {
+    (NEUTRAL, "up"): ((400.0, 0.02), (100.0, 5.0)),
+    (NEUTRAL, "down"): ((1e5, 5.0),),
 }
 REGION_RTOL = 1e-9  # A step on a measured corner, to representation.
 
@@ -349,7 +357,7 @@ def face_rates(spec, bath, s):
     m = spec.model
     nodes = {c.id: c for c in m.extracellular}
     rates = []
-    for f in m.faces:
+    for f in (*m.faces, *getattr(m, "forms_faces", ())):
         if bath not in (f.sender, f.receiver):
             continue
         other = nodes[f.receiver if f.sender == bath else f.sender]
@@ -360,17 +368,41 @@ def face_rates(spec, bath, s):
     return rates
 
 
-def admitted(key, direction, ratio, level):
-    """Whether a measured point of (key, direction) dominates (ratio, level)."""
+def membrane_rates(spec, bath, s):
+    """[1/s] 1e15 * P_s * A / V_cell over every membrane patch touching `bath` (own + passive routes)."""
+    m = spec.model
+    species_name = m.species_ids[s]
+    cells = {c.id: c for c in m.cells}
+    extra_perm = {}
+    for kind_id, decl in getattr(m, "kinds", ()):
+        if kind_id != "cells.kind.passive_routes@1":
+            continue
+        for route in getattr(decl, "routes", ()):
+            if getattr(route, "host_kind", None) == "patch" and route.species == species_name:
+                perm = getattr(route, "permeability", 0.0)
+                if isinstance(perm, (int, float)) and math.isfinite(perm) and perm > 0.0:
+                    extra_perm[route.host] = extra_perm.get(route.host, 0.0) + float(perm)
+    rates = []
+    for patch in m.membranes:
+        if patch.outside != bath:
+            continue
+        perm = float(patch.permeability_m_per_s[s]) + extra_perm.get(patch.id, 0.0)
+        rates.append(1e15 * perm * patch.area_m2 / cells[patch.inside].volume_pL)
+    return rates
+
+
+def admitted(key, direction, ratio, level, *, table=MEASURED_POINTS):
+    """Whether a measured point of (key, direction) in `table` dominates (ratio, level)."""
     bound = 1.0 + REGION_RTOL
     return any(
         ratio <= r * bound and level <= c * bound
-        for r, c in MEASURED_POINTS.get((key, direction), ())
+        for r, c in table.get((key, direction), ())
     )
 
 
 def refuse_unmeasured_steps(spec, declaration, schedule):
-    """Milestone 2's rule (the design's §8): every step inside the measured region, or refused."""
+    """Milestone 2's rule (the design's §8) and FR-77's face-free neutral region (§8.4): every step
+    inside its measured region, or refused."""
     found = steps(spec, declaration, schedule)
     if not found:
         return
@@ -385,27 +417,49 @@ def refuse_unmeasured_steps(spec, declaration, schedule):
         key = NEUTRAL if valence == 0 else species
         direction = "up" if c_new > c else "down"
         ratio, level = max(c, c_new) / min(c, c_new), max(c, c_new)
-        fast = [r for r in face_rates(spec, bath, ids.index(species)) if r > MEASURED_FACE_RATE]
+        s_idx = ids.index(species)
+        rates = face_rates(spec, bath, s_idx)
+        fast = [r for r in rates if r > MEASURED_FACE_RATE]
         if fast:
             raise ConfigError(
                 f"{LAW_ID}: the step of {species} at bath {bath} at {time} s crosses a face at "
                 f"{max(fast):g}/s beside it; steps are measured only beside faces at "
                 f"kappa/V <= {MEASURED_FACE_RATE:g}/s (the design's §8)"
             )
-        if not admitted(key, direction, ratio, level):
-            points = MEASURED_POINTS.get((key, direction), ())
-            raise ConfigError(
-                f"{LAW_ID}: the {direction} step of {species} at bath {bath} at {time} s, from "
-                f"{c:g} to {c_new:g} mM (ratio {ratio:g}, level {level:g} mM), lies outside the "
-                f"measured region for ({key}, {direction}): "
-                + (
-                    "admitted steps have a ratio and a level both within one of "
-                    + ", ".join(f"(ratio {r:g}, level {lv:g} mM)" for r, lv in points)
-                    if points
-                    else "no step of that kind is measured"
+        if admitted(key, direction, ratio, level):
+            continue
+        face_free = key == NEUTRAL and not any(r > 0.0 for r in rates)
+        if face_free:
+            mem_rates = membrane_rates(spec, bath, s_idx)
+            fast_mem = [
+                r
+                for r in mem_rates
+                if r > MEASURED_FACE_FREE_MEMBRANE_RATE * (1.0 + REGION_RTOL)
+            ]
+            if fast_mem:
+                raise ConfigError(
+                    f"{LAW_ID}: the face-free {direction} step of {species} at bath {bath} at "
+                    f"{time} s crosses a membrane patch at {max(fast_mem):g}/s; face-free neutral "
+                    f"steps beyond the face-attached region are measured only at membrane rate "
+                    f"P*A/V <= {MEASURED_FACE_FREE_MEMBRANE_RATE:g}/s (the design's §8.4)"
                 )
-                + ". Dose through stairs inside the region (the design's §7 and §8)"
+            if admitted(key, direction, ratio, level, table=FACE_FREE_MEASURED_POINTS):
+                continue
+        points = MEASURED_POINTS.get((key, direction), ())
+        ff_points = FACE_FREE_MEASURED_POINTS.get((key, direction), ()) if face_free else ()
+        all_points = (*points, *ff_points)
+        raise ConfigError(
+            f"{LAW_ID}: the {direction} step of {species} at bath {bath} at {time} s, from "
+            f"{c:g} to {c_new:g} mM (ratio {ratio:g}, level {level:g} mM), lies outside the "
+            f"measured region for ({key}, {direction}): "
+            + (
+                "admitted steps have a ratio and a level both within one of "
+                + ", ".join(f"(ratio {r:g}, level {lv:g} mM)" for r, lv in all_points)
+                if all_points
+                else "no step of that kind is measured"
             )
+            + ". Dose through stairs inside the region (the design's §7 and §8)"
+        )
 
 
 def check_definition(spec, declaration, schedule, model):
