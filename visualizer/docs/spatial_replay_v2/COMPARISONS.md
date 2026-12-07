@@ -2,9 +2,17 @@
 
 From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen contract.**
 
-**Where it stands.** Written for the next revision of the contract, whose number is the lead's to give. Nothing of
-it is built. The owner said on 7 December 2026 that no backward compatibility is owed at this stage, so this
+**Where it stands.** The engine's lead answered its six questions on 7 December 2026, each as proposed, and four of
+the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
+add is listed ("What the answers add"), and each addition is written into the text where it belongs, so that this
+document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
+which takes its breaking changes in one cut. Nothing of it is built, and it stays outside the frozen contract until it
+is promoted. The owner said on 7 December 2026 that no backward compatibility is owed at this stage, so this
 proposal changes revision 1.6 where that is cleaner, and says where. `NEXT_REVISION.md` places it among the others.
+
+**How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
+proposal's six questions are 13 to 18 there, and "answer 13" to "answer 18" in this text are the lead's on them. An
+answer on another document is named with its document.
 
 ## What is missing, and why it is general
 
@@ -54,15 +62,23 @@ lists a run's parameters and its replicate identity among what no validator hold
 
 | Field | Type | Required | What it means |
 | --- | --- | --- | --- |
-| `parameters` | list of objects | required, may be empty | The parameters a run may give: each `parameter_id` (id, once), `label` (words) and `unit` (words). |
+| `parameters` | list of objects | required, may be empty | The parameters a run may give: each `parameter_id` (id, once), `label` (words) and `unit` (words; below). |
 | `comparisons` | list of objects | required, may be empty | The comparisons (below). |
+
+Both fields are in every manifest of revision 2.0, empty where a package has nothing to say (answer 17).
+
+**A parameter's `unit`.** The unit of its values, as words, as a quantity's is. A parameter with no unit gives
+`"1"`, which the curve's fixture and the example of `POPULATIONS.md` write for a quantity with no dimension. That is
+what a parameter whose values are words or `true` or `false` gives. *The lane's choice, open to the lead:* answer 14
+asks that this be specified and names two candidates, `""` and `"1"`. `"1"` leaves `unit` as words, which the
+contract holds to at least one character that is not blank; `""` would need a form of its own.
 
 **A run's entry** gains two fields, and a refused pick's entry the same two:
 
 | Field | Type | Required | What it means |
 | --- | --- | --- | --- |
-| `parameters` | object | required, may be empty | A value for each parameter the case sets: a number, words, or `true` or `false`, keyed by a declared `parameter_id`. The runs and refused picks of one case give the same. |
-| `replicate` | whole number | where its case has more than one run or pick | Which repeat it is: once within its case. |
+| `parameters` | object | required, may be empty | A value for each parameter the case sets: a number, which is finite (`value.finite`), words, or `true` or `false`, keyed by a declared `parameter_id`. The runs and refused picks of one case give the same. |
+| `replicate` | whole number, from 0, never `true` or `false` | where its case has more than one run or pick; allowed on the one run of a case too (0, for example) | Which repeat it is: once within its case. |
 
 **A comparison** (`comparisons[]`):
 
@@ -71,9 +87,9 @@ lists a run's parameters and its replicate identity among what no validator hold
 | `comparison_id` | id | required | Once among the manifest's comparisons. |
 | `kind` | `control`, `sweep` or `models` | required | From the table below. |
 | `label`, `says` | words | required | Its name, and what it compares, in the producer's words. |
-| `cases` | list of ids | required | At least two cases, each once, each the case of a run or of a refused pick. |
-| `same_world` | `true` or `false` | optional; absent, `false` | The cases' `world` frames are one frame: one origin and the same axes. Only then may the runs be drawn in one space. |
-| `aligned_at` | object | optional | `{event_kind, n}`: the times that correspond are those of the *n*-th exact event of that kind in each run (from 0). Absent, equal time from each run's own origin (section 13.3). |
+| `cases` | list of ids | required | At least two cases, each once, each the case of a run or of a refused pick. A case groups its repeats across `runs` and `refused`, and a refused case stays in the lists and on a sweep (answer 13). |
+| `same_world` | `true` or `false` | optional; absent, `false` | The cases' `world` frames are one frame: one origin and the same axes. Only then may the runs be drawn in one space (answer 16). |
+| `aligned_at` | object | optional | `{event_kind, n}`: the times that correspond are those of the *n*-th exact event of that kind in each run (from 0). Absent, equal time from each run's own origin (section 13.3). It is held over runs: a refused pick has no events and is not held to it (answer 15). |
 | `pairs` | object | optional | Where what corresponds has different ids in different cases: `tracks` and `entities`, each a list of objects that give an id for each case. Absent, equal ids correspond. |
 
 **What each kind adds:**
@@ -81,7 +97,7 @@ lists a run's parameters and its replicate identity among what no validator hold
 | Kind | Its fields | What it says |
 | --- | --- | --- |
 | `control` | `control` (one of `cases`); `changes`, a list | One case is the control of the others. Each other case has at least one change. |
-| `sweep` | `parameter_ids`, one or two declared parameters | Each case is a point: its runs give a number for each parameter, and no two cases give the same point. |
+| `sweep` | `parameter_ids`, one or two declared parameters | Each case is a point: its runs and refused picks give a number for each parameter, and no two cases give the same point. `true` and `false` are no numbers here (answer 14). |
 | `models` | `same` (words) | The cases are models of one thing. `same` says what they were given alike. |
 
 **A change** (`changes[]` of a control): what was done to one case and not to its control.
@@ -93,6 +109,11 @@ lists a run's parameters and its replicate identity among what no validator hold
 | `parameter_id` | id | optional | The parameter that differs. The two values are the cases' own. |
 | `event_ids` | list of ids | optional | Events of the case's runs that its control does not have. |
 | `track_ids` | list of ids | optional | Tracks that hold what was changed, such as a prescribed setting. |
+
+**A case that is a refused pick alone** has no run (answer 15). Its value of a change's parameter is read from its
+entry in `refused`, from that entry's `parameters`. `event_ids`, `track_ids` and `aligned_at` are held across the
+runs that are not refused, and across those only: a refused arm of a control, or a refused point of a sweep, has no
+events and no tracks, and their absence is no breach.
 
 ### A worked example
 
@@ -129,31 +150,52 @@ case `as-set` has two repeats.
 }
 ```
 
+The answers change nothing in the example, and two of them are shown by it.
+
+- **`replicate`** (answer 13) stands on the two runs of `as-set`, where it must. The cases of one run give none
+  here, and each may give one (0, for example).
+- **A refused pick alone** (answer 15): the sweep's third point, `drag-quadrupled`, has no run. Its point on the
+  sweep is read from its entry's `parameters`, and `aligned_at` is held over the runs of the other two cases only.
+
 ## What the validators would hold
 
 Both validators, in the manifest and across the documents it names. Six codes are new.
 
 - **`run.parameters`:** the manifest's `parameters` is a list of ids, each once, with a label and a unit; each key of
-  a run's or a pick's `parameters` is one of them, and each value a number, words or `true` or `false`; the runs
-  and picks of one case give the same; `replicate` is a whole number, there on each where a case has more than one,
-  and once within its case.
+  a run's or a pick's `parameters` is one of them, and each value a number, words or `true` or `false`; a number is
+  finite (`value.finite`, answer 14); a parameter that any run or pick gives words or `true` or `false` for has the
+  unit `"1"` (the lane's choice, above); the runs and picks of one case give the same; `replicate` is a whole number
+  from 0 and never `true` or `false`, there on each where a case has more than one run or pick, allowed where it
+  has one, and once within its case (answer 13).
 - **`comparison.field`:** a comparison's id stands once; its kind is of the table, with that kind's fields; its label
   and its words are words; `same_world` is `true` or `false`; `aligned_at` names a kind of event of which every run
-  of every case has at least *n* + 1 exact ones.
+  of every case has at least *n* + 1 exact ones. A case that is a refused pick alone has no run and is not held to
+  it (answer 15).
 - **`comparison.case`:** it names at least two cases, each once, and each is the case of a run or of a refused
   pick; a control is one of them.
 - **`comparison.change`:** each case but the control has a change; a change's parameter is declared and has
-  different values in the case and in its control; its events are events of every run of the case and of no run of
-  the control; its tracks are tracks of every run of the case.
-- **`comparison.sweep`:** each parameter is declared; every run and pick of every case gives a number for it; no two
-  cases give the same point.
+  different values in the case and in its control, a case with no run giving its value in its refused pick's
+  `parameters`; its events are events of every run of the case and of no run of the control; its tracks are tracks
+  of every run of the case. Events and tracks are held across the runs that are not refused only: a case, or a
+  control, that is a refused pick alone has none, and that is no breach (answer 15).
+- **`comparison.sweep`:** each parameter is declared; every run and pick of every case gives a number for it, and
+  `true` or `false` is refused as one (answer 14); no two cases give the same point.
 - **`comparison.pair`:** each entry of `pairs` gives, for each case it names, a track (or an entity) that every run
   of that case declares; paired tracks are of one kind, and paired quantities of one unit, word for word, and one
   role.
 
-**No capability.** A capability the manifest requires must be required by every run (rule 17), and a comparison is
-in no run. These are fields of the manifest in the next revision. A reader that passes them over shows the runs by
-the visitor's choice, as today, and misreads nothing recorded.
+**No capability** (answer 17). A capability the manifest requires must be required by every run (rule 17), and a
+comparison is in no run. These are fields of the manifest in revision 2.0: `parameters` and `comparisons`, each
+required and possibly empty. A reader that passes them over shows the runs by the visitor's choice, as today, and
+misreads nothing recorded.
+
+**One package.** A comparison across two packages stays words only in revision 2.0, so that a validator still reads
+one package (answer 18).
+
+**The codes of the added checks.** Answer 14 names `value.finite` for a parameter's number. Where answers 13, 14 and
+15 add a check and name no code, the code written above is the lane's choice, open to the lead: `run.parameters` for
+`replicate` and for a parameter's `unit`, `comparison.sweep` for `true` or `false` given as a point, and
+`comparison.field` and `comparison.change` for what a refused pick is not held to.
 
 **Neither validator would hold:** that a change named is the only difference between two cases; that two `world`
 frames are one, where a package says so; that two models were given the same inputs; that repeats differ in their
@@ -202,6 +244,16 @@ place. It works nothing out: it finds no sweep and names no control.
 - **Opening pairs.** A package that declares comparisons opens on its first: the control and the first other case,
   or a sweep's first two points. The card lists the comparisons by their labels, and choosing one sets the arms.
   The visitor may still put any run beside any other.
+- **The opening, exactly,** so that it can be read from the manifest alone. *The lane's choice, open to the lead:*
+  answer 19 holds a hinted time against "the default opening run" (`PRESENTATION.md`), and both validators have to
+  find the same one.
+  - **The two arms.** Of a control: the control, then the first of `cases` that is not the control. Of a sweep or of
+    two models: the first two of `cases`. Of a package with no comparison: the first two entries of `runs`, as
+    today.
+  - **The run of a case.** Of a case's repeats, the first in the manifest's `runs`. A case with no run, a refused
+    pick alone, opens as refused and shows no run.
+  - **The default opening run** is the first arm's run, or the second arm's where the first shows none. Where
+    neither arm shows a run, no run that is not refused is open, and there is no default opening run.
 - **What was changed** stands on the card in the package's words, with the parameter's two values and their unit.
   Events a change names are marked on the timeline of the arm that has them. Tracks it names are charted first.
 - **Repeats.** In space, one repeat of a case at a time, with the others a press away. On a chart, every repeat as
@@ -213,8 +265,11 @@ place. It works nothing out: it finds no sweep and names no control.
 - **A sweep.** A chart of a chosen quantity against the parameter, at the playhead's time: one mark for each run,
   that run's own value under its own policy, and several marks at one place for repeats. With two parameters, a
   grid of marks coloured by the value.
-- **An overlay in one space,** where the comparison says `same_world`: both arms about one origin, each in a tone
-  of its own that the legend names, with lengths brought to one unit. A press picks from either.
+- **An overlay in one space,** only where the comparison says `same_world: true` (answer 16): both arms about one
+  origin, each in a tone of its own that the legend names. A press picks from either.
+- **Lengths in an overlay.** Where the two runs give different length units, lengths are brought to one unit only
+  between known SI units of length in the contract's table (`m`, `mm`, `um` and `nm` in revision 1.6). With any
+  other unit the view falls back to side by side (answer 16).
 - **When the coordinates are not shared:** side by side, as today, and the card says that the package does not say
   these runs share their coordinates.
 - **Two models.** As a control's pair, with each run's model named from its own view, the package's `same` beside
@@ -223,7 +278,7 @@ place. It works nothing out: it finds no sweep and names no control.
 ## What the view must never draw
 
 - **A refused case as an empty one.** It keeps its place in the list and on a sweep's axis, marked as refused, with
-  its reason. Nothing of it is drawn as a run.
+  its reason (answer 13). Nothing of it is drawn as a run.
 - **A partial or failed arm as a whole one.** Its timeline stays hatched where it has no state, a difference has no
   point there, and its mark on a sweep says what it is.
 - **A difference across units, or between tracks that do not correspond.**
@@ -241,7 +296,8 @@ place. It works nothing out: it finds no sweep and names no control.
   manifest declares. The fixtures' `parameters` (`planned_end_s`, `sample_interval_s`) are then declared or moved.
 - **A `case_id` gains its meaning:** the runs and refused picks of one case are repeats and give the same
   parameters. In 1.6 it is an id that nothing reads.
-- **The manifest gains `parameters` and `comparisons`,** both required and possibly empty.
+- **The manifest gains `parameters` and `comparisons`,** both required and possibly empty, in revision 2.0
+  (answer 17).
 - **A refused pick's entry gains `parameters` and `replicate`.**
 - **Two lines leave "What a validator does not hold":** a run's case parameters and its replicate identity.
 - **The view's opening** is the first comparison, and no longer the first two runs of the manifest.
@@ -254,17 +310,94 @@ place. It works nothing out: it finds no sweep and names no control.
 - Codes: `run.parameters`, `comparison.field`, `comparison.case`, `comparison.change`, `comparison.sweep` and
   `comparison.pair`.
 
-## Questions for the lead
+## Questions for the lead, with the answers
+
+The lead answered on 7 December 2026, on `NEXT_REVISION.md` at `dc8391c13`, as the owner relayed it. The answers are
+numbered as that page gathers the questions: this proposal's questions 1 to 6 are its 13 to 18. Each answer stands
+under its question in the lead's words.
 
 1. A comparison names cases, and the runs and refused picks of one case are its repeats, with the same parameters
    and a `replicate` each?
+
+   > Answer 13 (the lead, 7 December 2026): As proposed. Cases group repeats across runs and refused picks (keeping
+   > refused cases visible in lists and sweeps). Require `replicate` to be a non-negative integer (not a bool),
+   > mandatory when a case has more than one run or pick and permitted (for example 0) on a single-run case too.
+
 2. A run's `parameters` read: declared once in the manifest with a label and a unit, and flat on each run?
+
+   > Answer 14 (the lead, 7 December 2026): As proposed. Validate flat `run.parameters` against the manifest's
+   > `parameters[]`. Specify clearly what `unit` holds for boolean and string parameters (`""` or `"1"`), require
+   > finite numbers (`value.finite`), and reject booleans as numeric sweep values.
+
 3. The three kinds, and a change as words with, where it can be, a parameter, events and tracks?
+
+   > Answer 15 (the lead, 7 December 2026): As proposed (`control`, `sweep`, `models`; `changes[]` with required
+   > `says` and optional `parameter_id`, `event_ids`, `track_ids`). Edge case to specify: when a case consists
+   > solely of a refused pick (no runs), validate `parameter_id` on `refused.parameters` and apply `event_ids`,
+   > `track_ids` and `aligned_at` across non-refused runs only (so a refused sweep point or arm does not trigger a
+   > false validation failure on missing events).
+
 4. An overlay in one space only where a comparison says `same_world`, and side by side otherwise?
+
+   > Answer 16 (the lead, 7 December 2026): As proposed. Overlay in one space only when `same_world: true`, side by
+   > side otherwise; convert lengths for overlay only across known SI length units in the contract's table (fall
+   > back to side by side otherwise).
+
 5. No capability, since rule 17 gives one that only the manifest needs no place: fields of the manifest in the next
    revision?
+
+   > Answer 17 (the lead, 7 December 2026): As proposed. No capability: required (possibly empty) `parameters` and
+   > `comparisons` fields in the 2.0 manifest.
+
 6. A comparison across two packages of one `experiment.group` is said in words only, since a validator reads one
    package. Enough for now?
+
+   > Answer 18 (the lead, 7 December 2026): As proposed. Cross-package comparisons stay words-only in 2.0 to
+   > preserve single-package validation.
+
+## What the answers add
+
+All six are as proposed. What follows is every addition and change the answers make. Each is written into the text
+above, in the place named.
+
+- **`replicate` is a whole number from 0, never `true` or `false`** (answer 13): required where a case has more
+  than one run or pick, and allowed on a case's one run. In the run's table and in `run.parameters`.
+- **Refused cases stay in the lists and on a sweep** (answer 13). Nothing is added: the `cases` field and "What the
+  view must never draw" said so, and now name the answer.
+- **A parameter's `unit` where its values are words or `true` or `false`** (answer 14 asks that it be specified):
+  `"1"`. Under the manifest's table and in `run.parameters`. The lane's choice, open to the lead.
+- **A parameter's number is finite,** under `value.finite` (answer 14). In the run's table and in `run.parameters`.
+- **`true` and `false` are refused as a sweep's numbers** (answer 14). In the table of kinds and in
+  `comparison.sweep`.
+- **A case that is a refused pick alone** (answer 15): its value of a change's parameter is read from its entry in
+  `refused`, and `event_ids`, `track_ids` and `aligned_at` are held across the runs that are not refused only. Under
+  the table of a change, in `comparison.field` and `comparison.change`, and under the worked example, whose sweep
+  already has such a point.
+- **Lengths in an overlay** are converted only between known SI units of length in the contract's table, and
+  otherwise the view falls back to side by side (answer 16). In "How the view would draw it".
+- **`parameters` and `comparisons` are required, possibly empty, in the manifest of revision 2.0,** with no
+  capability (answer 17). Under the manifest's table, in "No capability" and in "What it changes or removes in
+  revision 1.6".
+- **Across two packages: words only in revision 2.0** (answer 18). In "One package", under the validators' rules.
+- **From answer 19, on `PRESENTATION.md`:** a hinted time is held against "the default opening run", so the opening
+  is now stated exactly, from the manifest alone. In "The opening, exactly". The lane's choice, open to the lead.
+
+**The lane's choices, open to the lead,** gathered:
+
+- `"1"` as the unit of a parameter that has none, and the check that holds it: a parameter that any run or pick
+  gives words or `true` or `false` for has that unit;
+- what the opening is, arm by arm and repeat by repeat, and so what the default opening run is;
+- the codes of the checks for which an answer names none: `run.parameters`, `comparison.sweep`, `comparison.field`
+  and `comparison.change`, as listed under the validators' rules.
+
+**What the answers do not reach.** `pairs` is held as it was written, over the runs of each case it names. Answer
+15 names `event_ids`, `track_ids` and `aligned_at` and not `pairs`. A refused pick declares no track and no entity,
+so the rule as written asks nothing of a case with no run. That is said here and not added to the rule.
+
+**What an answer asks of a text this document does not hold.** Answer 14 puts `value.finite` on a number written in
+JSON. The contract's sentence for that code speaks of arrays, and a number in JSON that is too large for 64 bits is
+refused today by its field's own code. The code is written here as the answer names it. The contract's text has to
+say which of the two holds when revision 2.0 is written.
 
 ## Not in this proposal
 
