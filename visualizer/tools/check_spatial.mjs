@@ -41,6 +41,13 @@
 //   - colour by value from the card: each shape's colour is its value's at the time on one scale both arms share (centred
 //     on zero for a quantity of both signs), a missing value is drawn in the look of no value, a part the quantity does
 //     not cover as faint glass, a tube along its points, a category by its tones and words, and nothing chosen undoes it;
+//   - a run's body drawn with one of the viewer's body models (decision 15): the card's “Drawn as” and the page's address
+//     carry the choice, both runs are drawn with the model under the one playhead, to scale and kept in the middle; each
+//     thread stands where the recorded pose and its part's recorded angle put it, takes the tone of its part's recorded
+//     state, and is drawn as the form it sweeps out where it turns too far in a frame, the frame's stretch stated by the
+//     check itself; the picture, the legend and a part's panel say that the model is an illustration, whose it is and
+//     what of it is the run's; following, a press, measuring, colour by value (the envelope takes it) and the chart
+//     work as before; a model that does not fit is listed with its reason; and for each of these a planted fault is caught;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -49,6 +56,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import * as T from "three";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
@@ -72,7 +80,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "swimming-rod", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // A package of this check's own, as tests/spatial_view.test.mjs writes it (the same lines), with the fixture tool's own
@@ -685,6 +693,273 @@ try {
   if (rotorByAddress) await atRest();
   shown = rotorByAddress ? await values() : {};
   check("the engine's run opens by its address at a time: at 3.25 s both rotors at rest at 32 and 16 rad, the torque nought, the work and the heat 768 and 384 pN nm in pJ", rotorByAddress && same(rotorShown(shown), rotorTable([32, 16], [0, 0], [0, 0])) && same(shown["Work of the outside torque"], ["7.680e-7 pJ", "3.840e-7 pJ"]) && same(shown["Heat of the drag"], ["7.680e-7 pJ", "3.840e-7 pJ"]), JSON.stringify(shown));
+
+  // ---- a run's body drawn with one of the viewer's body models (decision 15), on the fixture of a swimming rod. What
+  // the page must show is written here by hand from the fixture's own rule (tools/make_replay_fixtures.py,
+  // swimming-rod): every 1/128 s; the rod starts at (40,000, -20,000, 5,000) nm and swims 200 nm a step along its own
+  // +x (150 in the second run), rolling one turn every 64 steps (three quarters of that in the second); part k turns
+  // (12 + k)/16 of a turn a step about its mount's +z (three quarters of that in the second); part 1 turns in reverse
+  // from 0.75 s to 1 s. The model's sizes are the species' file's: a thread 7,500 nm long (the middle of 5 to 10 µm).
+  const ROD = "swimming-rod", MODEL = "rod-bacterium.ecoli", STEP = 1 / 128, RATES = [1, 0.75];
+  const modelWords = "Illustration: not a run · the body is the viewer's model of E. coli, moved as the run recorded";
+  /** Part k's mount on the rod, from the fixture's words: its place, and the turn of +z onto its axis (an eighth turn back from the way out). */
+  const mountOf = (k) => {
+    if (k === 0) return { position: new T.Vector3(-1250, 0, 0), turn: new T.Quaternion(0, -Math.SQRT1_2, 0, Math.SQRT1_2) };
+    const [along, around] = [[-500, 0], [-250, (2 * Math.PI) / 3], [250, (4 * Math.PI) / 3], [500, Math.PI]][k - 1], lean = Math.PI / 4;
+    const axis = new T.Vector3(-Math.sin(lean), Math.cos(around) * Math.cos(lean), Math.sin(around) * Math.cos(lean));
+    return { position: new T.Vector3(along, 500 * Math.cos(around), 500 * Math.sin(around)), turn: new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), axis) };
+  };
+  /** Where a point of thread k (given in its mount's coordinates at no turn) stands from the rod's middle at step n of its first swim, in nanometres. */
+  const threadWanted = (arm, k, point, n) => {
+    const rate = RATES[arm], mount = mountOf(k);
+    return new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * rate * (12 + k) * n) / 16).applyQuaternion(mount.turn).add(mount.position).applyAxisAngle(new T.Vector3(1, 0, 0), (2 * Math.PI * rate * n) / 64).toArray();
+  };
+  // A point of each thread off its axis: a quarter of a winding out, where its helix has opened. Which point it is is the
+  // model's; where it stands at a time is the run's.
+  const threadPoint = (k) => evaluate(`${LENS}.arms[0].scene.body.model.threadOf(${k}).points[6].toArray()`);
+  const threadDrawn = (arm, k, point) => evaluate(`(() => { const lens = ${LENS}, scene = lens.arms[${arm}].scene, model = scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.inMount[${k}].matrixWorld); return [(at.x - scene.group.position.x) / lens.scale, at.y / lens.scale, at.z / lens.scale]; })()`);
+  const within = (found, wanted, bound) => Array.isArray(found) && found.every((value, n) => Math.abs(value - wanted[n]) < bound);
+  /** What each arm is drawn with: the model's id and whether its body is placed, or "shapes"; and how many of the run's declared shapes are drawn. */
+  const drawnWith = () => evaluate(`${LENS}.arms.map((arm) => [arm.scene.body ? arm.scene.body.model.constructor.id + (arm.scene.body.model.bodyShown ? "" : ":unplaced") : "shapes", arm.scene.forms.size])`);
+  const pictureWords = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot; return { labels: [...root.querySelectorAll(".label, .label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent), legend: root.querySelector("cells-legend")?.textContent || "", steps: [...root.querySelectorAll("cells-legend .ramp-step")].map((step) => [step.textContent, step.querySelector("i").style.background]), drawn: root.querySelector('select[aria-label="Drawn as"]')?.value ?? null, says: root.querySelector(".sp-drawn-says")?.textContent || "", refused: [...root.querySelectorAll(".sp-refused")].map((line) => line.textContent), address: location.search }; })()`);
+  const chooseOn = async (label, value) => {
+    await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label=${JSON.stringify(label)}]'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); })()`);
+    await atRest();
+  };
+  /**
+   * A check that could not fail checks nothing: with a fault planted in the page, the reading that held must fail, and
+   * with the fault taken away it must hold again.
+   */
+  const caught = async (name, reading, plant, undo) => {
+    await evaluate(plant);
+    await atRest();
+    const failed = !(await reading());
+    await evaluate(undo);
+    await atRest();
+    const again = await reading();
+    check(`a planted fault is caught: ${name}`, failed && again, JSON.stringify({ failedWithTheFault: failed, heldAgain: again }));
+  };
+  // The stretch of the run that one drawn frame of 1/60 s covers at a speed, stated by the check and put through the
+  // lens's own rule (sharpen) and the scene's own placing, as a frame drawn while playing would be: a row that reads how
+  // a turning part is drawn never depends on how long a frame takes on this machine.
+  const framed = (speed) => evaluate(`(() => { const lens = ${LENS}, side = lens.player.side; for (const arm of lens.arms) { const time = lens.timeOf(arm); lens.sharpen(arm, { from: time, to: time + ${speed} / 60 }); arm.scene.place(time, side, lens.originOf(arm, time, side)); } lens.stage.invalidate(); })()`);
+  const turningDrawn = () => evaluate(`${LENS}.arms.map((arm) => { const body = arm.scene.body; return { threads: body.model.threads.map((thread) => [thread.line, thread.tube].filter(Boolean).every((object) => object.visible)), swept: body.swept.map((swept) => swept.mesh.visible), solid: body.swept.map((swept) => swept.mesh.visible && swept.mesh.material === swept.solid) }; })`);
+  const all = (list, value) => list.length === 5 && list.every((item) => item === value);
+
+  await openAt(ROD, 5 * STEP);
+  let onPage = await pictureWords();
+  const offered = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled])`);
+  check("a package opens drawn with the run's own recorded shapes, and the card offers “Drawn as”: those, or the viewer's model of a species that fits", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(offered, [["", "The run's own recorded shapes", false], [MODEL, "The viewer's model of E. coli, a rod-shaped bacterium with flagella", false]]) && !onPage.legend.includes("The viewer's model") && !onPage.labels.includes(modelWords) && !/body=/.test(onPage.address), JSON.stringify({ offered, drawn: await drawnWith(), address: onPage.address }));
+  await picture("spatial-body-recorded");
+  const bothModelled = async () => same(await drawnWith(), [["rod-bacterium", 0], ["rod-bacterium", 0]]);
+  const modelledBefore = await bothModelled();
+  await chooseOn("Drawn as", MODEL);
+  await until(`${LENS}.bodies.id === ${JSON.stringify(MODEL)} && ${LENS}.arms.every((arm) => arm.scene?.body)`, 20000);
+  await atRest();
+  onPage = await pictureWords();
+  check("the model chosen on the card: both runs are drawn with it under the one playhead, and none of the declared shapes it stands for", !modelledBefore && (await bothModelled()) && onPage.drawn === MODEL && (await playhead()).time === 5 * STEP, JSON.stringify(await drawnWith()));
+  check("the page's address carries the choice, with the package: a link opens the same picture", /[?&]package=swimming-rod(&|$)/.test(onPage.address) && /[?&]body=rod-bacterium\.ecoli(&|$)/.test(onPage.address), onPage.address);
+  check("the picture says that the model is an illustration and whose it is, and still that the numbers are invented", onPage.labels.includes(modelWords) && onPage.labels.some((text) => text.includes("Invented numbers · no run of Cells' engine")), onPage.labels.join(" | "));
+  check("the legend says so too, with what of it is the run's, where its sizes come from, and that the run's own shapes are a press away; the card says it under the control", onPage.legend.includes("Illustration: not a run. The viewer's model of E. coli") && onPage.legend.includes("Invented numbers · no run of Cells' engine. Illustration: not a run. The body is drawn as the viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale.") && onPage.legend.includes("The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more. The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from") && /its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\)/.test(onPage.legend) && onPage.legend.includes("The run's own recorded shapes are a press away: “Drawn as” on the card.") && onPage.says.startsWith("An illustration, moved by the run's recorded pose and angles."), onPage.legend.slice(0, 500));
+  await caught("the picture's and the legend's words of the model, read with the run's own shapes drawn", async () => { const now = await pictureWords(); return now.labels.includes(modelWords) && now.legend.includes("Illustration: not a run. The viewer's model of E. coli"); }, `${LENS}.setBody(null)`, `${LENS}.setBody(${JSON.stringify(MODEL)})`);
+  // To scale, and kept in the middle: choosing the model keeps the rod in the middle of each arm, and the picture is
+  // fitted to the model, which reaches 1,250 + 7,500 + 200 = 8,950 nm from the rod's middle (its far mount, a thread,
+  // the thread's wave): 3.2 units of the picture. The envelope's outside as it is drawn is the rod, 2,500 nm long,
+  // with the outer membrane's middle 27.345 nm out at each end (the species' file: half the cell membrane's 5.84 nm,
+  // the 20.99 nm between the two membranes, half the outer one's 6.87 nm): 2,554.69 x 3.2 / 8,950 units long.
+  // Each arm's envelope as drawn (the box about its outside, in the picture): how long it is, and where its middle stands from the arm's.
+  const sizedNow = () => evaluate(`(() => { const lens = ${LENS}; lens.stage.scene.updateMatrixWorld(true); return lens.arms.map((arm) => { const model = arm.scene.body.model, shell = model.proxy; shell.geometry.computeBoundingBox(); const box = shell.geometry.boundingBox.clone().applyMatrix4(shell.matrixWorld); return { long: box.max.x - box.min.x, middle: [(box.max.x + box.min.x) / 2 - arm.scene.group.position.x, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], thread: model.thread.length, wide: model.thread.radius * 2 }; }); })()`);
+  const envelopeDrawn = ((2500 + 2 * (5.84 / 2 + 20.99 + 6.87 / 2)) * 3.2) / 8950;
+  const toScale = async () => (await sizedNow()).every((arm) => Math.abs(arm.long - envelopeDrawn) < 1e-4 && Math.abs(arm.thread - 7500) < 1e-6 && Math.abs(arm.wide - 30) < 1e-9);
+  const inMiddle = async () => (await sizedNow()).every((arm) => arm.middle.every((value) => Math.abs(value) < 1e-5));
+  const keeping = await evaluate(`({ follow: ${LENS}.follow, kept: ${VIEWER}.shadowRoot.querySelector('select[aria-label="Keep in the middle"]').value, bar: ${LENS}.scaleInfo() })`);
+  check("the model is to scale: each envelope 2,554.69 nm long by the picture's own scale, the rod with the outer membrane where the species' file measures it, and its threads 7,500 nm long and 30 wide; the scale bar gives 8.95 µm to 3.2 units", (await toScale()) && Math.abs(keeping.bar.micronsPerUnit - 8.95 / 3.2) < 1e-9, JSON.stringify(await sizedNow()));
+  await caught("a model drawn a tenth too large", toScale, `${LENS}.arms[1].scene.body.model.cell.scale.multiplyScalar(1.1)`, `${LENS}.arms[1].scene.body.model.cell.scale.multiplyScalar(1 / 1.1)`);
+  check("choosing the model keeps its body in the middle: each rod at the middle of its arm, and the scale bar and the card say what is kept there", (await inMiddle()) && keeping.follow === "rod-0" && keeping.kept === "rod-0" && keeping.bar.note === "centred on the part kept in the middle", JSON.stringify(keeping));
+  await caught("the rod at the middle of its arm, read with nothing kept in the middle", inMiddle, `${LENS}.setFollow(null)`, `${LENS}.setFollow("rod-0")`);
+  // Each thread where the recorded pose and the recorded angle put it, in both arms, each at its own rates: at step 5
+  // part 0 of the first run has turned 3.75 turns and part 4 exactly 5; in the second run, three quarters of each.
+  const points = [];
+  for (let k = 0; k < 5; k += 1) points.push(await threadPoint(k));
+  const turnedRight = async () => {
+    for (const arm of [0, 1]) for (let k = 0; k < 5; k += 1) if (!within(await threadDrawn(arm, k, points[k]), threadWanted(arm, k, points[k], 5), 1e-2)) return false;
+    return true;
+  };
+  check("each thread stands where the recorded pose and its part's recorded angle put it, in both runs: 3.75 turns of part 1 and 5 of part 5 in the first, three quarters of each in the second", await turnedRight(), `${JSON.stringify(await threadDrawn(0, 0, points[0]))} for ${JSON.stringify(threadWanted(0, 0, points[0], 5))}`);
+  await caught("a thread turned a twentieth of a turn more than its part's recorded angle", turnedRight, `(() => { const model = ${LENS}.arms[1].scene.body.model; model.inMount[3].rotateOnAxis(model.out[3], Math.PI / 10); })()`, `(() => { const model = ${LENS}.arms[1].scene.body.model; model.inMount[3].rotateOnAxis(model.out[3], -Math.PI / 10); })()`);
+  await picture("spatial-body-two");
+  // A recorded state on the part: at 0.8 s part 2 of each run turns in reverse. Its thread takes the second tone of the
+  // legend's key, and the others the first; at 0.5 s every one turns forward.
+  const tones = () => evaluate(`${LENS}.arms.map((arm) => arm.scene.body.model.threads.map((thread) => { const c = (thread.tube ?? thread.line).material.color; return [c.r, c.g, c.b]; }))`);
+  const forward = await linear("#0072b2"), reverse = await linear("#e69f00");
+  const stateShown = async () => (await tones()).every((arm) => arm.every((tone, k) => within(tone, k === 1 ? reverse : forward, 1e-4)));
+  await evaluate(`${LENS}.seek(0.8)`);
+  await atRest();
+  onPage = await pictureWords();
+  check("a turning part's recorded state is shown on its thread: the part that turns in reverse in the second tone of the legend's key, the others in the first, each tone with its word", (await stateShown()) && onPage.legend.includes("Turning state, on each thread") && same(onPage.steps.map(([text]) => text), ["forward", "reverse"]) && onPage.legend.includes("Each thread takes the tone of its turning part's recorded state: the key gives each tone its word."), JSON.stringify({ tones: await tones(), steps: onPage.steps }));
+  await caught("the tone of a part that turns in reverse, read at a time when every part turns forward", stateShown, `${LENS}.seek(0.5)`, `${LENS}.seek(0.8)`);
+  // ---- a slow speed where the turning is seen. The parts turn 96 to 128 times a second (72 to 96 in the second run).
+  // In one drawn frame of 1/60 s: at true speed 1.2 to 2.1 turns, and at a tenth of it 0.12 to 0.21: past an eighth
+  // of a turn for every part but the second run's slowest, so there a thread is drawn as the form it sweeps out.
+  // At a hundredth, 0.012 to 0.021 of a turn: under a sixteenth, and every thread is followed turn by turn.
+  await press("cells-timeline .tl-speed");
+  const speeds = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll("cells-timeline .tl-speed-step b")].map((step) => step.textContent)`);
+  await press('cells-timeline .tl-speed-step[data-speed="0.01"]');
+  check("the timeline offers a tenth and a hundredth of true speed, and a press takes the hundredth", ["1/100×", "1/10×", "1×"].every((text) => speeds.includes(text)) && (await until(`${LENS}.player.speed === 0.01`, 10000)), speeds.join(" "));
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
+  await framed(0.01);
+  let turning = await turningDrawn();
+  const followed = async () => (await turningDrawn()).every((arm) => all(arm.threads, true) && all(arm.swept, false));
+  check("in a frame at a hundredth of true speed every thread is followed: drawn as it is, with no swept form", turning.every((arm) => all(arm.threads, true) && all(arm.swept, false)), JSON.stringify(turning));
+  await picture("spatial-body-slowed");
+  await framed(1);
+  turning = await turningDrawn();
+  check("in a frame at true speed every thread turns more than a turn: none is drawn, and each is the form its turn sweeps out, solid in its place", turning.every((arm) => all(arm.threads, false) && all(arm.swept, true) && all(arm.solid, true)), JSON.stringify(turning));
+  await picture("spatial-body-swept");
+  await framed(0.1);
+  turning = await turningDrawn();
+  // At a tenth: the first run's parts turn 0.16 to 0.21 of a turn, past an eighth: swept. The second run's turn 0.12,
+  // 0.13, 0.14, 0.15 and 0.16: its first, between a sixteenth and an eighth, is still drawn, faintly, with its swept
+  // form about it; the other four are swept.
+  check("in a frame at a tenth of true speed the first run's threads are swept, and the second run's slowest, under an eighth of a turn, is still drawn with its swept form about it", all(turning[0].threads, false) && all(turning[0].solid, true) && same(turning[1].threads, [true, false, false, false, false]) && all(turning[1].swept, true) && same(turning[1].solid, [false, true, true, true, true]), JSON.stringify(turning));
+  await framed(0.01);
+  await caught("that every thread is followed, read in a frame stated at true speed", followed, `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const time = lens.timeOf(arm); lens.sharpen(arm, { from: time, to: time + 1 / 60 }); arm.scene.place(time, lens.player.side, lens.originOf(arm, time, lens.player.side)); } })()`, `${LENS}.show(true)`);
+  // Played at the hundredth, the playhead moves a hundredth as fast as the clock, and a pause holds it: nothing here reads a frame's length.
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
+  await press("cells-timeline .tl-play");
+  const slowPlayed = (await until(`${LENS}.player.playing`, 10000)) && (await until(`${LENS}.player.time > 0.5005 && ${LENS}.shown.time > 0.5005`, 30000));
+  await press("cells-timeline .tl-play");
+  const slowPaused = await until(`!${LENS}.player.playing`, 10000);
+  await atRest();
+  const slowAt = await playhead();
+  check("played at a hundredth of true speed the playhead and the picture move, slowly; a press pauses them, and every thread is sharp again", slowPlayed && slowPaused && slowAt.time > 0.5005 && slowAt.time < 0.75 && (await followed()), JSON.stringify(slowAt));
+  await evaluate(`${LENS}.player.setSpeed(1)`);
+  // ---- following, choosing, measuring, colour by value and the chart, with the model drawn.
+  await evaluate(`${LENS}.seek(${5 * STEP})`);
+  await atRest();
+  await chooseOn("Keep in the middle", "part-0");
+  // Part 1's mount is at the rod's rear end, 1,250 nm from its middle: kept in the middle, the rod stands that far off.
+  const kept = await evaluate(`(() => { const lens = ${LENS}; return lens.arms.map((arm) => { const model = arm.scene.body.model; return { part: Math.hypot(...model.partAt.slice(0, 3)) / lens.scale, rod: Math.hypot(...model.bodyAt) / lens.scale }; }); })()`);
+  check("another part kept in the middle: a turning part's mount stands at the middle of its arm and the rod 1,250 nm from it, at the model's own scale", kept.every((arm) => arm.part < 1e-6 && Math.abs(arm.rod - 1250) < 1e-6) && Math.abs((await evaluate(`${LENS}.scale`)) - 3.2 / 8950) < 1e-12, JSON.stringify(kept));
+  await chooseOn("Keep in the middle", "rod-0");
+  // A press on a thread chooses its turning part, at the level of detail the page opens on, where a thread is a line a
+  // pixel wide: the press is taken by the room the thread turns in, which draws nothing. Pressed 3,000 nm along thread 3.
+  const pressThread = async () => {
+    await evaluate(`${VIEWER}.select(null)`);
+    await atRest();
+    const at = await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, model = lens.arms[0].scene.body.model, at = model.out[2].clone().multiplyScalar(3000); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.inMount[2].matrixWorld); v.stage.project(at, at); return { x: at.x, y: at.y }; })()`);
+    for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+    return until(`${VIEWER}.state.selected === "spatial:rates-1:part-2"`, 4000);
+  };
+  const lineLevel = await evaluate(`${LENS}.arms[0].scene.body.model.threads[2].tube === null || !${LENS}.arms[0].scene.body.model.threads[2].tube.parent.visible`);
+  check("a press on a thread chooses its turning part, where the thread is drawn as a line", (await pressThread()) && lineLevel, JSON.stringify({ lineLevel, selected: await evaluate(`${VIEWER}.state.selected`) }));
+  await caught("a press on a thread, with what a press finds it by taken away", pressThread, `${LENS}.arms[0].scene.body.model.threads.forEach((thread) => (thread.proxy.visible = false))`, `${LENS}.arms[0].scene.body.model.threads.forEach((thread) => (thread.proxy.visible = true))`);
+  await evaluate(`${VIEWER}.select(null)`);
+  await atRest();
+  // A press on the rod chooses the run's own part, and its panel says what it is drawn as.
+  const rodOnScreen = await evaluate(`(() => { const v = ${VIEWER}, arm = v.current.arms[0], out = arm.scene.group.position.clone(); v.stage.project(out, out); return { x: out.x, y: out.y }; })()`);
+  for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: rodOnScreen.x, y: rodOnScreen.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  const rodChosen = await until(`${VIEWER}.state.selected === "spatial:rates-1:rod-0"`, 10000);
+  await atRest();
+  const rodPanel = await evaluate(`(() => { const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel"), terms = [...panel.querySelectorAll(".facts dt")], fact = (name) => terms.find((term) => term.textContent === name)?.nextElementSibling?.textContent || ""; return { drawn: fact("Drawn as"), plain: panel.textContent.includes("Invented numbers · no run of Cells' engine. Nothing here is a finding."), heads: [...panel.querySelectorAll(".panel-list h4")].map((head) => head.textContent.trim()), labels: [...panel.querySelectorAll(".item-label")].map((label) => label.textContent), links: panel.querySelectorAll(".item-links a").length, text: panel.textContent }; })()`);
+  check("a press on the model chooses the run's own part; its panel says it is drawn as the viewer's model, an illustration, with each size and its source, the picture's own choices, and that the run's shapes are a press away", rodChosen && rodPanel.drawn === "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration, not a run. The run's own shapes (capsule, marker (an illustration)) are a press away, under “Drawn as” on the card." && rodPanel.plain && rodPanel.heads.includes("The model drawn · Illustration: not a run") && ["What it is", "What the run records of it", "The rod", "Its envelope", "Its flagella", "Its ribosomes", "The picture's own choices", "Sources of its sizes"].every((label) => rodPanel.labels.includes(label)) && rodPanel.links >= 8 && rodPanel.text.includes("it does not bend at a hook, trail behind the cell or join a bundle"), JSON.stringify({ ...rodPanel, text: rodPanel.text.slice(0, 200) }));
+  await picture("spatial-body-panel");
+  // Measured from the rod to a turning part: between their recorded places, the origins of their recorded frames; part
+  // 2's mount is 500 nm back and 500 nm out, 707.11 nm from the rod's middle at every time.
+  await press(".sp-measure-from");
+  await until(`${LENS}.measureFrom === "spatial:rates-1:rod-0"`, 10000);
+  await evaluate(`${VIEWER}.select("spatial:rates-1:part-1")`);
+  await atRest();
+  distanceWords = await measured();
+  check("measuring reads the run's recorded places with the model drawn: 707.11 nm from the rod to its second turning part", distanceWords.startsWith("707.11 nm between Rod and Turning part 2 at 0.039063 s: the distance between their recorded places"), distanceWords);
+  await press(".sp-measure-stop");
+  await evaluate(`${VIEWER}.select(null)`);
+  await atRest();
+  // Colour by a quantity of the rod: the level is -80 + 40 n / 256 mV at step n (and -80 + 20 n / 256 in the second
+  // run), so the scale both arms share runs from -80 to -40. At step 64 the first run's is -70, a quarter of the way:
+  // the page's second step of its ramp; the second run's is -75, half way between its first step and its second.
+  await evaluate(`${LENS}.seek(0.5)`);
+  await atRest();
+  await colourBy("rod-level");
+  const skins = () => evaluate(`${LENS}.arms.map((arm) => { const model = arm.scene.body.model, c = model.skin?.material.color; return { carrier: model.carrier, skin: Boolean(model.skin?.visible), under: model.inner.visible, colour: c ? [c.r, c.g, c.b] : null, finish: model.skin?.material.userData.finish ?? null, faint: model.threads.map((thread) => (thread.tube ?? thread.line).material.opacity) }; })`);
+  const steps = await evaluate(`["--seq-0", "--seq-1"].map((name) => getComputedStyle(${VIEWER}).getPropertyValue(name).trim())`);
+  const parse = (hex) => [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16) / 255);
+  const secondStep = await linear(steps[1]), between = await sRGB(...parse(steps[0]).map((value, n) => (value + parse(steps[1])[n]) / 2));
+  let skinned = await skins();
+  legendWords = await scaleWords();
+  const tinted = async () => { const now = await skins(); return now[0].skin && within(now[0].colour, secondStep, 1e-4) && now[1].skin && within(now[1].colour, between, 1e-4); };
+  check("coloured by a quantity of the rod, each model's envelope takes the colour of its value at the time on the scale both runs share, in the illustration's finish; the threads, which record none, are faint", (await tinted()) && skinned.every((arm) => arm.carrier === "body" && arm.finish === "illustrated" && !arm.under && arm.faint.every((opacity) => opacity < 0.3)) && legendWords.title === "LevelmV" && same(legendWords.ticks, ["-80", "-40"]) && legendWords.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration") && legendWords.text.includes("Glass: not recorded here") && legendWords.text.includes("Illustration: not a run. The viewer's model of E. coli"), `${JSON.stringify(skinned)} ${JSON.stringify(legendWords.ticks)}`);
+  await caught("the envelope's colour, read at another time, when the value is another", tinted, `${LENS}.seek(1)`, `${LENS}.seek(0.5)`);
+  await picture("spatial-body-coloured");
+  // The chart of a track chosen on the card still stands, both runs on it.
+  await press('.sp-row .sp-name[title="An invented level of the rod, rising at a constant rate"]');
+  const charted = (await until(`${LENS}.plot === "rod-level"`, 10000)) && (await evaluate(`${VIEWER}.shadowRoot.querySelectorAll(".sp-chart .sp-line").length`)) === 2;
+  check("the chart of a track chosen on the card stands with the model drawn, both runs on it", charted);
+  await colourBy("");
+  skinned = await skins();
+  check("coloured by nothing again, the model wears its own: its envelope's skin is gone, the cell under it is drawn, and its threads are whole", skinned.every((arm) => arm.carrier === null && !arm.skin && arm.under && arm.faint.every((opacity) => opacity > 0.5)), JSON.stringify(skinned));
+  // Many seeks with a model drawn make no new graphics objects: the model is made once and placed again.
+  const modelBefore = await objects();
+  for (let k = 0; k < 30; k += 1) {
+    await evaluate(`${LENS}.seek(${((k * 487) % 2000) / 1000})`);
+    await until(`!${LENS}.waiting && ${LENS}.shown.time === ${LENS}.player.time`, 10000);
+  }
+  await atRest();
+  const modelAfter = await objects();
+  check("thirty seeks with the model drawn leave the picture's graphics objects as they were", same(modelBefore, modelAfter), `${JSON.stringify(modelBefore)} then ${JSON.stringify(modelAfter)}`);
+  // Near: the whole cell as the Scope view draws it, its threads as tubes to scale.
+  await evaluate(`${LENS}.seek(0.5)`);
+  await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[0]; lens.stage.rig.setView({ target: arm.scene.group.position.clone(), distance: 4.2, azimuth: 0.6, polar: 1.2 }); lens.stage.invalidate(); })()`);
+  await atRest();
+  await until(`${LENS}.arms[0].scene.body.model.levelId === "near"`, 20000);
+  await settled({ moving: "auto" });
+  const nearLevel = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let ribosomes = 0, hairs = 0; model.root.traverse((object) => { if (object.isInstancedMesh) (object.count > 1000 ? (ribosomes += object.count) : (hairs += object.count)); }); return { level: model.levelId, ribosomes, hairs, tubes: model.threads.every((thread) => thread.tube?.visible), labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent) }; })()`);
+  // The file counts 6,800 ribosomes, each drawn as its two subunits, and 200 to 500 hairs, of which the Scope view draws 120.
+  check("near, the model is the whole cell: every ribosome the species' file counts, its hairs, and each thread a tube to scale; the picture's words keep their place on the screen", nearLevel.level === "near" && nearLevel.ribosomes === 2 * 6800 && nearLevel.hairs === 120 && nearLevel.tubes && nearLevel.labels.includes(modelWords) && nearLevel.labels.some((text) => text.includes("Invented numbers")), JSON.stringify(nearLevel));
+  await picture("spatial-body-near");
+  await evaluate(`${LENS}.fit()`);
+  // The run's own recorded shapes are a press away: chosen, the picture, the legend and the address are as they opened.
+  await chooseOn("Drawn as", "");
+  await until(`${LENS}.bodies.id === null`, 10000);
+  await atRest();
+  onPage = await pictureWords();
+  // The rod was last kept in the middle by the card's own control, a visitor's choice: it stays kept, at the scale that fits the whole path.
+  const wholeAgain = await evaluate(`({ follow: ${LENS}.follow, whole: ${LENS}.scale === ${LENS}.whole })`);
+  check("the run's own recorded shapes again: nothing of the model is left in the picture, its words or the address; the picture is fitted to the whole path, and the part the visitor chose to keep in the middle stays kept", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && !onPage.labels.includes(modelWords) && !onPage.legend.includes("The viewer's model") && !/body=/.test(onPage.address) && wholeAgain.follow === "rod-0" && wholeAgain.whole && onPage.legend.includes("A shape the run records: smooth and glossy"), JSON.stringify({ address: onPage.address, ...wholeAgain, legend: onPage.legend.slice(0, 120) }));
+  // By its address: the same picture with no press.
+  const openByAddress = async (body) => {
+    await open(`${base}?lens=experiments&package=${ROD}${body ? `&body=${body}` : ""}&time=${5 * STEP}&still=1`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await atRest();
+  };
+  await openByAddress(MODEL);
+  onPage = await pictureWords();
+  const byAddressDrawn = async () => (await bothModelled()) && (await turnedRight());
+  check("a link opens the same picture: the package, drawn with the model, each thread where its recorded angle puts it", (await byAddressDrawn()) && onPage.drawn === MODEL && onPage.labels.includes(modelWords) && onPage.refused.length === 0, JSON.stringify({ drawn: await drawnWith(), labels: onPage.labels }));
+  // The same address with its `body=` taken away opens the run's own shapes, so the reading fails; put back, it holds again.
+  await openByAddress(null);
+  const withoutBody = await byAddressDrawn();
+  await openByAddress(MODEL);
+  check("a planted fault is caught: the same address with its body= taken away", !withoutBody && (await byAddressDrawn()), JSON.stringify({ failedWithTheFault: !withoutBody }));
+  // An address that names a model there is none of says so, and the run's own shapes are drawn.
+  await openByAddress("rod-bacterium.nobody");
+  onPage = await pictureWords();
+  check("an address that names a model there is none of draws the run's own shapes, and the card says why", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(onPage.refused, ["This run cannot be drawn with the model: this viewer has no model “rod-bacterium.nobody” for the species it shows. It is drawn with its own recorded shapes."]) && !onPage.labels.includes(modelWords), JSON.stringify(onPage.refused));
+  // A run the model does not fit: the body of this fixture is a capsule 16 nm long. The model is listed, not offered, with the reason.
+  await openAt("body-with-part", 0);
+  const unfit = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled, option.title])`);
+  check("a run the model does not fit: it is listed, not offered, and says why in words", unfit.length === 2 && unfit[1][0] === MODEL && unfit[1][1] === "The viewer's model of E. coli, a rod-shaped bacterium with flagella: does not fit this run" && unfit[1][2] === true && unfit[1][3].startsWith("This run cannot be drawn with it: its rod is 16 nm long and 4 nm across, more than 2 times away from the 2.5 µm by 1 µm the file of E. coli draws its cell"), JSON.stringify(unfit));
+  // A package with no body to bind (a shaft on a body that stands still) is offered no model: its card is as it was
+  // before there were any. Asked for by the address all the same, the card says why the run's own shapes are drawn.
+  await openAt("driven-shaft", 1.25);
+  const noControl = await evaluate(`${VIEWER}.shadowRoot.querySelector('select[aria-label="Drawn as"]') === null && ${VIEWER}.shadowRoot.querySelectorAll(".sp-refused").length === 0`);
+  await open(`${base}?lens=experiments&package=driven-shaft&body=${MODEL}&time=1.25&still=1`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  onPage = await pictureWords();
+  check("a run with no recorded pose has no body for a model: its card offers none, and an address that asks for one is told why", noControl && onPage.drawn === null && same(onPage.refused, ["This run cannot be drawn with the model of E. coli, a rod-shaped bacterium with flagella: Drag 1 pN nm s/rad: no entity's frame is moved in the world by a recorded pose, so it has no body for a model to be moved by. It is drawn with its own recorded shapes."]) && same(await drawnWith(), [["shapes", 4], ["shapes", 4]]) && !onPage.labels.includes(modelWords), JSON.stringify({ noControl, drawn: onPage.drawn, refused: onPage.refused }));
 
   // ---- marks on a narrow window, a phone's 390 by 844: there the opening view draws the shaft about 2.4 pixels round,
   // and a mark of the picture's 6 would outweigh it. A mark is drawn no wider than the part it marks, nor under 2
