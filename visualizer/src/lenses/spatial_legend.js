@@ -119,5 +119,8 @@ export const LEGEND_STYLES = `
 .swatch-sp-model{background:radial-gradient(circle at 36% 32%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 30%,#fff) 0 20%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 55%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bio-membrane,var(--accent)) 80%,transparent);border-radius:40%}
 .sp-drawn-says{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
 .swatch-sp-path{background:linear-gradient(to bottom,transparent 0 40%,var(--fg) 40% 60%,transparent 60%);border-radius:0}
+.sp-path-views{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.sp-path-views .pill-button{font-size:12px;padding:3px 10px}
+.sp-path-views .pill-button[aria-pressed="true"]{background:color-mix(in srgb,var(--fg) 12%,transparent)}
 .label-model{white-space:normal;max-width:min(640px,calc(100vw - 24px));text-align:center;line-height:1.25}
 `;

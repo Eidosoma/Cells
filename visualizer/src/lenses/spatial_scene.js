@@ -153,6 +153,7 @@ export class ArmScene {
     this.shapeIndex = new Map(this.shapes.map((shape, i) => [shape.representation_id, i]));
     this.body = body;
     this.path = null; // the path of one of the run's parts, where the view draws one (`setPath`, src/lenses/spatial_path.js)
+    this.zoom = 1; // how much larger than its scale the lens draws the arm's group just now (an eased change of scale): a size on the screen counts it
     this.modelled = new Uint8Array(this.shapes.length);
     if (body) this.shapes.forEach((shape, i) => (this.modelled[i] = body.draws(shape.entity_id) ? 1 : 0));
     // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
@@ -523,7 +524,7 @@ export class ArmScene {
     this.tip.copy(this.group.position);
     if (place) this.tip.add(place);
     const distance = Math.max(1e-6, camera.position.distanceTo(this.tip));
-    return height / (2 * distance * Math.tan((camera.fov * Math.PI) / 360));
+    return (this.zoom * height) / (2 * distance * Math.tan((camera.fov * Math.PI) / 360));
   }
 
   /**

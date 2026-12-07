@@ -241,15 +241,15 @@ test("in the view: “Path” draws a part's path in each arm; its colour is the
   near([...first.valued.values].filter((_, n) => n % 64 === 0), [-80, -70, -60, -50, -40], 1e-9);
   assert.match(lens.chrome().legend.note.more, /The path's colour is the recorded Level where the body then was: each stretch takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there\./);
   // A quantity saved at other times (the reading, every eighth step, read as a straight line across no more than
-  // eight steps, its sample at step 104 masked): at step n it reads n / 8 by the track's own rule, so the stops stand
-  // at the same steps; from step 97 to step 111 no value stands, and the path is grey there.
+  // eight steps, its sample at step 40 masked): at step n it reads n / 8 by the track's own rule, so the stops stand
+  // at the same steps; from step 33 to step 47 no value stands, and the path is grey there.
   await lens.setColour("rod-reading");
   await rest();
   assert.deepEqual([0, 64, 128, 192, 256].map((n) => first.colourAt(n)), stops);
   near([4, 96, 112, 250].map((n) => first.valued.values[n]), [0.5, 12, 14, 31.25], 1e-9);
-  assert.deepEqual([...first.valued.has].map((has, n) => (has ? null : n)).filter((n) => n !== null), Array.from({ length: 15 }, (_, k) => 97 + k));
-  assert.deepEqual([97, 104, 111].map((n) => first.colourAt(n)), ["#5f666d", "#5f666d", "#5f666d"]);
-  assert.notEqual(first.colourAt(96), "#5f666d");
+  assert.deepEqual([...first.valued.has].map((has, n) => (has ? null : n)).filter((n) => n !== null), Array.from({ length: 15 }, (_, k) => 33 + k));
+  assert.deepEqual([33, 40, 47].map((n) => first.colourAt(n)), ["#5f666d", "#5f666d", "#5f666d"]);
+  assert.ok(first.colourAt(32) !== "#5f666d" && first.colourAt(48) !== "#5f666d", "the places on either side of them have a value, and its colour");
   // A quantity the run records for other parts (the turning parts' state) colours no path of the rod: it wears its own ink.
   await lens.setColour("part-state");
   await rest();
@@ -281,4 +281,78 @@ test("in the view: “Path” draws a part's path in each arm; its colour is the
   await built(early);
   assert.deepEqual([early.paths.mode, early.paths.entity], ["whole", "rod-0"]);
   early.dispose();
+});
+
+test("the card's two presses on a path: the whole path in the picture, and back to the body; the picture eases from the one to the other, and ends in the ordinary state", async () => {
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "moving-rod")), document: null }));
+  const rest = async () => {
+    for (let n = 0; n < 1500 && lens.pending; n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  const opened = { whole: lens.whole, centres: lens.arms.map((arm) => [...arm.centre]) };
+  lens.setPath("whole");
+  await rest();
+  lens.seek(64 * DT);
+  await rest();
+  lens.show(true);
+  // The picture holds the whole path: every saved place of each arm lies within the picture's reach of its arm's
+  // middle, with room for the shapes about it; and the scale is no larger than the one the package opened at.
+  const reach = 3.2 / lens.whole;
+  assert.ok(lens.whole <= opened.whole * (1 + 1e-12) && lens.moment > 1250 && lens.moment < 2500, `the shapes reach ${lens.moment} nm at one time: the rod's 1,250 and its parts`);
+  for (const arm of lens.arms) {
+    const places = arm.scene.path.places;
+    let far = 0;
+    for (let n = 0; n < places.n; n += 1) far = Math.max(far, Math.hypot(...[0, 1, 2].map((axis) => places.xyz[3 * n + axis] - arm.centre[axis])));
+    assert.ok(far + lens.moment <= reach * (1 + 1e-12), `${arm.label}: its path is in the picture`);
+  }
+  assert.deepEqual([lens.pathView(), lens.follow, lens.scale === lens.whole], ["whole", null, true]);
+  // Back to the body: the path's part kept in the middle, at the scale at which the picture reaches two and a half
+  // times as far as the shapes do at one time.
+  lens.seePath("body");
+  await rest();
+  assert.deepEqual([lens.pathView(), lens.follow, lens.close], ["body", "rod-0", true]);
+  near([lens.scale], [3.2 / (2.5 * lens.moment)], 1e-15);
+  assert.ok(lens.scale > 3 * lens.whole, "the body is drawn more than three times larger than at the scale of this path, fifteen of its lengths long");
+  assert.equal(lens.scaleInfo().note, "centred on the part kept in the middle");
+  // The ease, as it stands at its start, on the way and at its end. At its start each arm's group shows the picture as
+  // it was before the press: a point of the run (here the rod's own place at step 64) stands where it stood, at the
+  // scale it had. With no stage the lens eases nothing by itself, so the ease is set here as the press sets it.
+  const before = { scale: lens.whole, follow: null }, arm = lens.arms[0], rod = rodAt(64);
+  const inPicture = (point) => {
+    const group = arm.scene.group, origin = lens.originOf(arm, 64 * DT, "at");
+    return [0, 1, 2].map((axis) => group.position.getComponent(axis) + group.scale.x * (point[axis] - origin[axis]) * lens.scale);
+  };
+  const was = [0, 1, 2].map((axis) => (axis === 0 ? arm.offset : 0) + (rod[axis] - arm.centre[axis]) * before.scale);
+  lens.ease = { from: before, elapsed: 0 };
+  lens.zoomArms();
+  near(inPicture(rod), was, 1e-9);
+  near([arm.scene.group.scale.x, arm.scene.zoom, lens.zoomNow()], [before.scale / lens.scale, before.scale / lens.scale, before.scale / lens.scale], 1e-12);
+  // The scale bar gives the scale in effect: at the start, the scale before the press.
+  near([lens.scaleInfo().micronsPerUnit], [0.001 / before.scale], 1e-9);
+  // Half way through its time the picture is drawn at the scale half way between the two, by their ratio.
+  lens.ease.elapsed = 350;
+  lens.zoomArms();
+  near([arm.scene.group.scale.x], [Math.sqrt(before.scale / lens.scale)], 1e-12);
+  near([lens.scaleInfo().micronsPerUnit], [0.001 / Math.sqrt(before.scale * lens.scale)], 1e-9);
+  // The rod, which the picture ends centred on, moves steadily towards its arm's middle: it is nearer than it was.
+  assert.ok(Math.abs(inPicture(rod)[0] - arm.offset) < Math.abs(was[0] - arm.offset) && Math.abs(inPicture(rod)[0] - arm.offset) > 0);
+  // At its end, and after it, nothing of the ease is left: each group at its arm's own place, at its own size.
+  lens.ease.elapsed = 700;
+  lens.zoomArms();
+  near([...arm.scene.group.position.toArray(), arm.scene.group.scale.x, arm.scene.zoom], [arm.offset, 0, 0, 1, 1], 1e-12);
+  near(inPicture(rod), [arm.offset, 0, 0], 1e-9);
+  lens.ease = null;
+  lens.zoomArms();
+  near([...arm.scene.group.position.toArray(), arm.scene.group.scale.x, lens.zoomNow()], [arm.offset, 0, 0, 1, 1], 1e-12);
+  // And the whole path again.
+  lens.seePath("whole");
+  await rest();
+  assert.deepEqual([lens.pathView(), lens.follow, lens.close, lens.scale === lens.whole], ["whole", null, false, true]);
+  // With no path there is no such press, and the picture is fitted as the package opened.
+  lens.seePath("body");
+  lens.setPath(null);
+  await rest();
+  lens.seePath("body");
+  assert.deepEqual([lens.close, lens.scale === lens.whole], [false, true]);
+  near([lens.whole, ...lens.arms.flatMap((found) => found.centre)], [opened.whole, ...opened.centres.flat()], 1e-9);
+  lens.dispose();
 });

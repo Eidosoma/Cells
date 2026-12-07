@@ -51,6 +51,13 @@
 //     the model's own key in the legend is read whole without scrolling inside the legend, in both themes and on a
 //     phone's window; and a run whose turning parts' mounts are declared illustrations is drawn with the model, each
 //     thread's foot at the point of the rod's surface nearest its declared mount, with the words that say so;
+//   - the path a part has taken (src/lenses/spatial_path.js): “Path” on the card and the page's address carry the
+//     choice; each arm's path is its own run's saved places, each where the fixture's rule puts it, joined; so far
+//     ends on the playhead's own saved sample, on both sides of an event; a whole path draws the rest fainter; its
+//     colour is the recorded value where the body then was, read by the track's own rule and off the drawn picture;
+//     the legend's key and words are in view, in both themes; the card's two presses bring the whole path into the
+//     picture and the body back, by an ease the scale bar follows; a body model is drawn on its path, at its far
+//     level at the path's scale; and for each of these a planted fault is caught;
 //   - the charts' workbench (src/lenses/spatial_workbench.js), on a package of this check's own with long series, five
 //     parts and their states (tools/make_chart_fixture.py): a package opened with no chart asked for shows the card's
 //     one chart as before; a press opens the bench; several charts stand under one cursor, the playhead, also while the
@@ -1030,6 +1037,158 @@ try {
   await picture("spatial-body-schematic-coloured");
   await chooseOn("Colour by", "");
   await atRest();
+  // ---- the path a part has taken (src/lenses/spatial_path.js), on the fixture of the moving rod. What a path must be
+  // is written here by hand from the fixture's own rule: the rod starts at (40,000, -20,000, 5,000) nm and moves 200 nm
+  // a step (150 in the second run) along its own +x for 96 steps, stands and turns a quarter turn over 32 steps, moves
+  // on 64 steps along the world's +y, turns again over 32 steps, and moves on 32 steps along the world's -x. Its
+  // reading, on a slower stream of its own, is n/8 at step n by the track's own rule (a straight line between two
+  // readings eight steps apart), and nothing from step 33 to step 47 (the reading at step 40 is masked).
+  const rodPlace = (n, rate = 1) => {
+    const step = 200 * rate;
+    if (n <= 96) return [40000 + step * n, -20000, 5000];
+    if (n <= 128) return [40000 + step * 96, -20000, 5000];
+    if (n <= 192) return [40000 + step * 96, -20000 + step * (n - 128), 5000];
+    if (n <= 224) return [40000 + step * 96, -20000 + step * 64, 5000];
+    return [40000 + step * 96 - step * (n - 224), -20000 + step * 64, 5000];
+  };
+  const openPath = async (query) => {
+    await open(`${base}?lens=experiments&package=${ROD}${query}`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await until(`!${LENS}.pending`, 30000);
+    await atRest();
+  };
+  /** What each arm draws of its path: how many places, the row it is drawn up to, the rows of the part so far and of the part to come, and whether the part to come is shown. */
+  const pathDrawn = () => evaluate(`${LENS}.arms.map((arm) => { const trail = arm.scene.path; if (!trail) return null; const past = trail.drawn("past"), ahead = trail.drawn("ahead"); return { places: trail.places.n, row: trail.row, past: past.map((rows) => [rows[0], rows.at(-1), rows.length]), ahead: ahead.map((rows) => [rows[0], rows.at(-1), rows.length]), whole: trail.drawnAhead.every((line) => line.visible), faint: trail.drawnAhead[0].material.opacity }; })`);
+  await openPath(`&time=${64 * STEP}&still=1`);
+  const pathOptions = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Path"] option')].map((option) => option.textContent)`);
+  const noPath = await pathDrawn();
+  await chooseOn("Path", "sofar");
+  await until(`${LENS}.paths.mode === "sofar" && !${LENS}.pending`, 20000);
+  await atRest();
+  const pathChosen = async () => { const drawn = await pathDrawn(); return drawn.every((arm) => arm && arm.places === 257 && arm.row === 64 && same(arm.past, [[0, 64, 65]]) && !arm.whole); };
+  onPage = await pictureWords();
+  check("“Path” on the card draws each arm's path so far: the rod's 257 saved places, joined up to the playhead's own; the address carries the choice with the package; and no package opens with one", same(pathOptions, ["None", "So far", "Whole"]) && same(noPath, [null, null]) && (await pathChosen()) && /[?&]path=sofar(&|$)/.test(onPage.address) && /[?&]package=moving-rod(&|$)/.test(onPage.address), JSON.stringify({ pathOptions, noPath, drawn: await pathDrawn(), address: onPage.address }));
+  await caught("that a path is drawn, read with the path taken away", pathChosen, `${LENS}.setPath(null)`, `${LENS}.setPath("sofar")`);
+  await until(`!${LENS}.pending`, 20000);
+  // Its points are the saved places, each where it was saved: every one of both arms' against the fixture's rule, and
+  // the place at the playhead where the rod itself is drawn.
+  const pathPoints = () => evaluate(`${LENS}.arms.map((arm) => { const trail = arm.scene.path, points = trail.past.attributes.position.array; return Array.from({ length: trail.places.n }, (_, row) => [0, 1, 2].map((axis) => points[3 * row + axis] + trail.base[axis])); })`);
+  const pointsRight = async () => { const points = await pathPoints(); return points.every((arm, k) => arm.length === 257 && arm.every((point, n) => within(point, rodPlace(n, RATES[k]), 2e-3))); };
+  const endAtBody = await evaluate(`(() => { const lens = ${LENS}; lens.stage.scene.updateMatrixWorld(true); return lens.arms.map((arm) => { const trail = arm.scene.path, points = trail.past.attributes.position.array, at = new (lens.root.position.constructor)(points[3 * 64], points[3 * 64 + 1], points[3 * 64 + 2]).applyMatrix4(trail.group.matrixWorld), frame = arm.run.frame("rod-frame", lens.timeOf(arm), "at"), origin = lens.originOf(arm, lens.timeOf(arm), "at"); return [at.x - (arm.offset + (frame.position[0] - origin[0]) * lens.scale), at.y - (frame.position[1] - origin[1]) * lens.scale, at.z - (frame.position[2] - origin[2]) * lens.scale]; }); })()`);
+  check("the path's points are the saved places: each of the 257 of each arm where the fixture's rule puts it, and the place at the playhead where the rod itself is drawn", (await pointsRight()) && endAtBody.every((off) => off.every((value) => Math.abs(value) < 1e-6)), JSON.stringify({ endAtBody, sample: (await pathPoints())[1][200] }));
+  await caught("a saved place, read with one point of the line moved half a micrometre", pointsRight, `(() => { const trail = ${LENS}.arms[1].scene.path; trail.past.attributes.position.array[3 * 128] += 500; })()`, `(() => { const trail = ${LENS}.arms[1].scene.path; trail.past.attributes.position.array[3 * 128] -= 500; })()`);
+  // So far ends on the playhead's own saved sample: on both sides of the event at 0.75 s (step 96, where a part
+  // reverses), and on the earlier sample between two.
+  const soFarAt = async (time, side) => {
+    await evaluate(`${LENS}.seek(${time}, ${JSON.stringify(side)})`);
+    await until(`!${LENS}.pending`, 20000);
+    await atRest();
+    return (await pathDrawn()).map((arm) => [arm.row, arm.past.length, arm.past[0]?.[1]]);
+  };
+  const sides = { before: await soFarAt(96 * STEP, "before"), at: await soFarAt(96 * STEP, "at"), between: await soFarAt(96.5 * STEP, "at") };
+  const endsOnSample = async () => same(await soFarAt(96 * STEP, "at"), [[96, 1, 96], [96, 1, 96]]);
+  check("the path so far ends exactly on the playhead's saved sample: just before the event at 0.75 s and at it, and on the earlier sample between two", same(sides.before, [[96, 1, 96], [96, 1, 96]]) && same(sides.at, [[96, 1, 96], [96, 1, 96]]) && same(sides.between, [[96, 1, 96], [96, 1, 96]]), JSON.stringify(sides));
+  const oneLater = await soFarAt(97 * STEP, "at");
+  check("a planted fault is caught: where the path so far ends, read one saved sample later", !same(oneLater, [[96, 1, 96], [96, 1, 96]]) && (await endsOnSample()), JSON.stringify(oneLater));
+  // Whole: every place, the part still to come fainter; and the legend's words, with the path's own key read whole.
+  await chooseOn("Path", "whole");
+  await until(`${LENS}.paths.mode === "whole" && !${LENS}.pending`, 20000);
+  await atRest();
+  const wholeDrawn = await pathDrawn();
+  onPage = await pictureWords();
+  const pathKey = () => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), item = [...legend.querySelectorAll(".legend-item")].find((found) => found.textContent.includes("The path of Rod")), note = legend.querySelector(".legend-note.is-marked"); if (!item || !note) return { found: false }; const box = legend.getBoundingClientRect(), at = item.getBoundingClientRect(), foot = note.getBoundingClientRect(); return { found: true, text: item.querySelector(".legend-label").textContent, scrolled: legend.scrollTop, inside: at.height > 0 && at.top >= box.top && at.bottom <= box.bottom, above: at.bottom <= foot.top + 0.5, said: note.textContent.includes("The path is the run's saved places of Rod, joined straight from each to the next.") && foot.bottom <= box.bottom + 0.5 }; })()`);
+  const pathKeyWhole = async () => { const key = await pathKey(); return key.found && key.text === "The path of Rod: its saved places, joined" && key.scrolled === 0 && key.inside && key.above && key.said; };
+  check("a whole path draws every saved place, the part still to come fainter; the legend has the path's own key, read whole without scrolling, and says in view that the path is the run's saved places joined", wholeDrawn.every((arm) => arm.whole && arm.faint < 0.5 && same(arm.past, [[0, 96, 97]]) && same(arm.ahead, [[96, 256, 161]])) && (await pathKeyWhole()) && onPage.legend.includes("Nothing is drawn between two saved places but the straight line that joins them") && onPage.legend.includes("All of the path is drawn: the part still to come is fainter.") && /[?&]path=whole(&|$)/.test(onPage.address), JSON.stringify({ wholeDrawn, key: await pathKey() }));
+  await caught("the path's key in the legend, read with the note at the legend's foot made tall enough to cover it", pathKeyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+  await picture("spatial-path-whole");
+  // Colour along the path: by the reading, which is saved at other times than the rod's places. The scale runs from 0
+  // to 32, so the page's ramp of a magnitude has its five stops at steps 0, 64, 128, 192 and 256; three of them are read
+  // here (64, 128, 192: #3987e5, #256abf, #184f95), and the places with no value (33 to 47, while the rod moves) are in
+  // the look of no value (#5f666d). Then the drawn picture itself is read, with the camera brought near the places
+  // about step 40 so that a stretch is some pixels long: every stretch behind the playhead (which stands at step 96)
+  // is drawn at its full strength.
+  await colourBy("rod-reading");
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  const pathColours = () => evaluate(`(() => { const trail = ${LENS}.arms[0].scene.path; return { at: [64, 128, 192].map((row) => trail.colourAt(row)), none: Array.from({ length: 257 }, (_, row) => row).filter((row) => trail.colourAt(row) === "#5f666d"), values: [4, 96, 112, 250].map((row) => trail.valued.values[row]), at48: trail.colourAt(48), at32: trail.colourAt(32) }; })()`);
+  const coloured = await pathColours();
+  onPage = await pictureWords();
+  const keyWithColour = await pathKeyWhole(); // beside a scale, the path's key is still read whole
+  await picture("spatial-path-coloured");
+  await evaluate(`(() => { const lens = ${LENS}, trail = lens.arms[0].scene.path, points = trail.past.attributes.position.array; lens.stage.scene.updateMatrixWorld(true); const at = new (lens.root.position.constructor)(points[120], points[121], points[122]).applyMatrix4(trail.group.matrixWorld); lens.stage.rig.setView({ target: at, distance: 1.6, azimuth: 0, polar: 1.12 }); lens.stage.invalidate(); })()`);
+  await atRest();
+  /**
+   * The colours drawn about a point of the first arm's path: `share` of the way from one saved place to the next. A
+   * block of the picture's own pixels, read as the frame is drawn.
+   */
+  const pathPixels = (from, share) => evaluate(`(() => { const v = ${VIEWER}, lens = v.current, trail = lens.arms[0].scene.path, points = trail.past.attributes.position.array, Vector = lens.root.position.constructor; lens.stage.scene.updateMatrixWorld(true); const a = new Vector(points[3 * ${from}], points[3 * ${from} + 1], points[3 * ${from} + 2]), b = new Vector(points[3 * ${from} + 3], points[3 * ${from} + 4], points[3 * ${from} + 5]), at = a.lerp(b, ${share}).applyMatrix4(trail.group.matrixWorld).project(lens.stage.camera); const gl = lens.stage.renderer.getContext(), x = Math.round((at.x + 1) / 2 * gl.drawingBufferWidth), y = Math.round((at.y + 1) / 2 * gl.drawingBufferHeight), size = 3, out = new Uint8Array(size * size * 4); lens.stage.draw(); lens.stage.renderer.setRenderTarget(null); gl.readPixels(x - 1, y - 1, size, size, gl.RGBA, gl.UNSIGNED_BYTE, out); const a2 = new Vector(points[3 * ${from}], points[3 * ${from} + 1], points[3 * ${from} + 2]).applyMatrix4(trail.group.matrixWorld).project(lens.stage.camera), b2 = new Vector(points[3 * ${from} + 3], points[3 * ${from} + 4], points[3 * ${from} + 5]).applyMatrix4(trail.group.matrixWorld).project(lens.stage.camera); return { pixels: Array.from({ length: size * size }, (_, k) => [out[4 * k], out[4 * k + 1], out[4 * k + 2]]), long: Math.hypot((b2.x - a2.x) / 2 * gl.drawingBufferWidth, (b2.y - a2.y) / 2 * gl.drawingBufferHeight) }; })()`);
+  const bytesOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const drawnIn = async (from, share, hex) => (await pathPixels(from, share)).pixels.some((pixel) => pixel.every((value, n) => Math.abs(value - bytesOf(hex)[n]) <= 3));
+  // The stretch from step 39 to step 40 ends where no value stands: grey. The stretch from 47 to 48 ends at a place with
+  // a value, and is in that value's colour from end to end, also right beside the grey place it leaves: no colour is
+  // blended from one place to the next. And the stretch from 32 to 33 is grey right beside the coloured place it leaves.
+  const stretch = await pathPixels(47, 0.5);
+  const drawnRight = async () => (await drawnIn(39, 0.5, "#5f666d")) && (await drawnIn(47, 0.5, coloured.at48)) && (await drawnIn(47, 0.2, coloured.at48)) && !(await drawnIn(47, 0.2, "#5f666d")) && (await drawnIn(32, 0.2, "#5f666d")) && !(await drawnIn(32, 0.2, coloured.at32));
+  check("the path's colour is the recorded value where the body then was: the reading's own at steps 64, 128 and 192 by the track's rule, and no value from step 33 to 47; drawn, each stretch is in the colour of the place it ends at from end to end, with none blended from the place before, and grey where no value stands; the legend says so", same(coloured.at, ["#3987e5", "#256abf", "#184f95"]) && same(coloured.none, Array.from({ length: 15 }, (_, k) => 33 + k)) && within(coloured.values, [0.5, 12, 14, 31.25], 1e-9) && keyWithColour && stretch.long > 6 && (await drawnRight()) && onPage.legend.includes("The path's colour is the recorded Reading where the body then was: each stretch takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there."), JSON.stringify({ coloured: { ...coloured, none: [coloured.none[0], coloured.none.at(-1), coloured.none.length] }, stretch: { long: stretch.long, middle: stretch.pixels[4] } }));
+  await caught("the colours drawn about step 40, read with the place at step 48 painted grey", drawnRight, `(() => { const trail = ${LENS}.arms[0].scene.path, c = trail.colours; trail.keptBytes = [c[144], c[145], c[146]]; c.set([0x5f, 0x66, 0x6d], 144); trail.past.attributes.color.needsUpdate = true; ${LENS}.stage.invalidate(); })()`, `(() => { const trail = ${LENS}.arms[0].scene.path; trail.colours.set(trail.keptBytes, 144); trail.past.attributes.color.needsUpdate = true; ${LENS}.stage.invalidate(); })()`);
+  await picture("spatial-path-coloured-near");
+  await evaluate(`${LENS}.fit()`);
+  await atRest();
+  await colourBy("");
+  // In the dark theme the path wears the theme's light ink, and its key is still read whole.
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await atRest();
+  const darkInk = await evaluate(`${LENS}.arms.map((arm) => arm.scene.path.colourAt(64))`);
+  check("in the dark theme the path wears the theme's light ink, and its key in the legend is read whole", same(darkInk, ["#dfe6ec", "#dfe6ec"]) && (await pathKeyWhole()), JSON.stringify({ darkInk, key: await pathKey() }));
+  await picture("spatial-path-dark");
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await atRest();
+  const lightInk = await evaluate(`${LENS}.arms.map((arm) => arm.scene.path.colourAt(64))`);
+  check("a planted fault is caught: the path's ink, read in the light theme where the dark one's was held", !same(lightInk, ["#dfe6ec", "#dfe6ec"]) && same(lightInk, ["#27313b", "#27313b"]), JSON.stringify(lightInk));
+  // By its address: the same picture with no press; and an address that asks for a path the viewer does not draw says so.
+  await openPath(`&path=whole&time=${96 * STEP}&still=1`);
+  const byPathAddress = async () => { const drawn = await pathDrawn(); return drawn.every((arm) => arm && arm.whole && arm.row === 96 && same(arm.past, [[0, 96, 97]])); };
+  const addressed = await byPathAddress();
+  await openPath(`&time=${96 * STEP}&still=1`);
+  const withoutPath = await pathDrawn();
+  await openPath(`&path=backwards&time=${96 * STEP}&still=1`);
+  onPage = await pictureWords();
+  check("a link opens the same path; the same address with its path= taken away draws none (the planted fault); and a path the viewer does not draw is refused on the card in words", addressed && same(withoutPath, [null, null]) && same(await pathDrawn(), [null, null]) && same(onPage.refused, ["No path is drawn: this viewer draws a path “so far” or “whole”, not “backwards”."]), JSON.stringify({ addressed, withoutPath, refused: onPage.refused }));
+  // The card's two presses, with the run playing no more and the picture free to ease (no still): the whole path, and
+  // back to the body. The picture eases from the one to the other, the scale bar follows, and the end is the ordinary state.
+  await open(`${base}?lens=experiments&package=${ROD}&path=whole&time=${64 * STEP}`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await evaluate(`(${LENS}.player.pause(), ${LENS}.seek(${64 * STEP}))`);
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  const viewNow = () => evaluate(`(() => { const lens = ${LENS}, root = ${VIEWER}.shadowRoot; return { view: lens.pathView(), follow: lens.follow, larger: lens.scale / lens.whole, easing: Boolean(lens.ease), zoom: lens.zoomNow(), groups: lens.arms.map((arm) => [arm.scene.group.scale.x, arm.scene.group.position.x - arm.offset]), bar: lens.scaleInfo().micronsPerUnit, pressed: [...root.querySelectorAll(".sp-path-views button")].map((button) => button.getAttribute("aria-pressed")) }; })()`);
+  const atWhole = await viewNow();
+  await press(".sp-path-body");
+  const onTheWay = await evaluate(`new Promise((resolve) => { const lens = ${LENS}, seen = []; const look = () => { seen.push([Boolean(lens.ease), lens.zoomNow(), lens.scaleInfo().micronsPerUnit]); if (lens.ease && seen.length < 400) requestAnimationFrame(look); else resolve(seen); }; look(); })`);
+  await atRest();
+  const atBody = await viewNow();
+  const broughtToBody = async () => { const now = await viewNow(); return now.view === "body" && now.follow === "rod-0" && now.larger > 3 && !now.easing && now.zoom === 1 && now.groups.every(([size, moved]) => size === 1 && moved === 0) && same(now.pressed, ["false", "true"]); };
+  const easeSteps = onTheWay.filter(([easing]) => easing);
+  check("“Back to the body” brings the picture to the rod, kept in the middle at the body's scale, by an ease: the picture is drawn at scales between the two on the way, each larger than the one before, the scale bar gives the scale in effect at each, and at the end nothing of the ease is left", atWhole.view === "whole" && atWhole.follow === null && same(atWhole.pressed, ["true", "false"]) && (await broughtToBody()) && easeSteps.length >= 3 && easeSteps.every(([, zoom], k) => zoom > 0 && zoom <= 1 && (k === 0 || zoom >= easeSteps[k - 1][1])) && easeSteps.every(([, zoom, bar]) => Math.abs(bar * zoom - atBody.bar) < 1e-9 * atBody.bar) && Math.abs(atWhole.bar / atBody.bar - atBody.larger) < 1e-9 * atBody.larger, JSON.stringify({ atWhole, atBody, steps: [easeSteps.length, easeSteps[0], easeSteps.at(-1)] }));
+  await picture("spatial-path-body");
+  await press(".sp-path-whole");
+  await atRest();
+  const backAtWhole = await viewNow();
+  check("“See the whole path” brings the whole path back into the picture, nothing kept in the middle; the reading that the picture stands at the body then fails (the planted fault)", backAtWhole.view === "whole" && backAtWhole.follow === null && backAtWhole.larger === 1 && !backAtWhole.easing && same(backAtWhole.pressed, ["true", "false"]) && !(await broughtToBody()), JSON.stringify(backAtWhole));
+  // With a body model drawn the path is drawn with it: at the body's scale the whole cell on its path, and at the
+  // path's scale the model at its far level.
+  await openPath(`&path=whole&body=${MODEL}&time=${64 * STEP}&still=1`);
+  const modelNear = await evaluate(`({ view: ${LENS}.pathView(), levels: ${LENS}.arms.map((arm) => arm.scene.body.model.levelId), paths: ${LENS}.arms.map((arm) => Boolean(arm.scene.path) && arm.scene.path.row) })`);
+  const bothKeys = (await keyWhole()) && (await pathKeyWhole()); // the model's key and the path's, both read whole in one legend
+  await picture("spatial-path-model");
+  await press(".sp-path-whole");
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  const modelFar = await evaluate(`({ view: ${LENS}.pathView(), follow: ${LENS}.follow, levels: ${LENS}.arms.map((arm) => arm.scene.body.model.levelId), modelled: ${LENS}.arms.map((arm) => arm.scene.body.model.constructor.id), paths: ${LENS}.arms.map((arm) => Boolean(arm.scene.path) && arm.scene.path.row) })`);
+  const farLevel = async () => same(await evaluate(`${LENS}.arms.map((arm) => arm.scene.body.model.levelId)`), ["far", "far"]);
+  check("a path is drawn with a body model too: at the body's scale the whole cell on its path, with the model's key and the path's both read whole in the legend, and at the path's scale the model at its far level", modelNear.view === "body" && same(modelNear.levels, ["whole", "whole"]) && same(modelNear.paths, [64, 64]) && bothKeys && modelFar.view === "whole" && modelFar.follow === null && same(modelFar.levels, ["far", "far"]) && same(modelFar.paths, [64, 64]), JSON.stringify({ modelNear, modelFar }));
+  await picture("spatial-path-model-whole");
+  await caught("the model's far level at the path's scale, read with the picture brought back to the body", farLevel, `${LENS}.seePath("body")`, `${LENS}.seePath("whole")`);
   // A run the model does not fit: the body of this fixture is a capsule 16 nm long. The model is listed, not offered, with the reason.
   await openAt("body-with-part", 0);
   const unfit = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled, option.title])`);
@@ -1123,6 +1282,14 @@ try {
   await atRest();
   check("on a phone's window the legend of a run with schematic mounts shows the model's key whole and its words on the mounts, with nothing scrolled", await schematicInView(), JSON.stringify({ key: await keyRead(), mounts: await mountsInView() }));
   await picture("spatial-body-schematic-narrow");
+  // A path on the phone's window: drawn as its address asks, with its key read whole and its words in view in the opened legend.
+  await openPath(`&path=whole&time=${96 * STEP}&still=1`);
+  await press(".legend-toggle");
+  await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await atRest();
+  check("on a phone's window a path is drawn, and in the opened legend its key is read whole with its words in view", (await byPathAddress()) && (await pathKeyWhole()), JSON.stringify({ drawn: await pathDrawn(), key: await pathKey() }));
+  await caught("the path's key on the phone, read with the note at the legend's foot made tall enough to cover it", pathKeyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+  await picture("spatial-path-narrow");
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 

@@ -157,6 +157,15 @@ export class SpatialCard {
         ? h("label", { class: "sp-choice sp-path-of" }, h("span", {}, "Path of"), h("select", { class: "run-select", "aria-label": "Path of", onchange: (event) => view.setPath(paths.mode, event.target.value) }, ...entities.map((entity) => h("option", { value: entity.id, selected: paths.entity === entity.id }, entity.label))))
         : null,
       paths.mode ? h("p", { class: "sp-drawn-says sp-path-says" }, `The saved places of ${label}, joined straight from each to the next. The legend says how it is read.`) : null,
+      // Two presses: the whole path in the picture, and back to the body. The one the picture stands at is marked.
+      paths.mode
+        ? h(
+            "div",
+            { class: "sp-path-views", role: "group", "aria-label": "Where the picture stands on the path" },
+            h("button", { class: "pill-button sp-path-whole", type: "button", "aria-pressed": String(view.pathView() === "whole"), onclick: () => view.seePath("whole") }, "See the whole path"),
+            h("button", { class: "pill-button sp-path-body", type: "button", "aria-pressed": String(view.pathView() === "body"), onclick: () => view.seePath("body") }, "Back to the body")
+          )
+        : null,
       refused,
     ];
   }

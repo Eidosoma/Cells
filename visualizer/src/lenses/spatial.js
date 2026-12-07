@@ -84,6 +84,8 @@ const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
 const GAP = RADIUS * 2.5; // from one arm's centre to the next's
 const FILL = 0.62; // how much of the screen's half height, or half width, the arms reach across in the opening view
 const CLOSEST = 1.5; // how near the camera may come to the middle of the picture, in the picture's units; nearer while a body model is drawn
+const BODY_ROOM = 2.5; // brought to the body with the run's own shapes, the picture reaches this many times as far as the shapes do at one time
+const EASE_MS = 700; // how long the picture takes from the whole path to the body, or back
 /**
  * The look this view asks of the stage (core/look.js): studio reflections, filmic light, and contact shade where parts
  * come close, reaching less than a tenth of the room between two arms, so that one run never shades another. While
@@ -124,6 +126,9 @@ export class SpatialLens {
     this.follow = null; // an entity id whose frame the picture is centred on, or null
     this.bodies = new BodyChoice(this, species); // what the runs' bodies are drawn as: their own recorded shapes, or one of the viewer's body models (spatial_body.js)
     this.paths = new PathChoice(this); // the path a part has taken, where one is drawn: so far, or whole (spatial_path.js)
+    this.close = false; // whether a press of a path's brought the picture to the body (`seePath`)
+    this.ease = null; // an eased change of the picture's scale under way: { from: { scale, follow }, elapsed }
+    this.moment = 0; // how far the runs' shapes reach at one time, in the run's length unit
     this.plot = null; // the track charted
     this.series = new Series(); // the samples the card's chart reads, once for each run and track
     this.card = new SpatialCard(this);
@@ -237,9 +242,14 @@ export class SpatialLens {
     this.unit = runs[0]?.view.coordinates.length_unit ?? "nm";
     this.whole = extent > 0 ? RADIUS / extent : 1; // the scale at which everything the runs' shapes pass through fits
     this.arms.forEach((arm, k) => (arm.centre = bounds[k]?.centre ?? [0, 0, 0]));
+    // What was looked at is kept: a path, once read, is fitted with it (`reframe`), and how far the shapes reach at one
+    // time is what the picture is fitted to when it is brought to the body (`scaleNow`).
+    this.arms.forEach((arm, k) => (arm.surveyed = surveyed[k]));
+    this.moment = Math.max(0, ...surveyed.flat().map((item) => item.radius));
+    this.ease = null;
     this.bodies.settle(); // a body model asked for while the runs were read, or drawn before these runs were shown
     this.paths.settle(); // and a path asked for meanwhile
-    this.scale = this.bodies.scaleFor(this.whole, RADIUS);
+    this.scale = this.scaleNow();
     // The quantity that coloured the arms before is read again for these: its scale is theirs, both together.
     const wanted = this.colourChoice;
     this.colouring = null;
@@ -293,10 +303,11 @@ export class SpatialLens {
     this.paths.recolour();
   }
 
-  /** A path's places are read: it is drawn, and the picture's words follow. */
+  /** A path's places are read: it is drawn, the picture is fitted to hold all of it, and the picture's words follow. */
   pathRead() {
     if (!this.built) return;
-    this.trail();
+    if (this.reframe()) this.rescale(true);
+    else this.trail();
     if (this.active) this.show(true);
     this.stage?.invalidate?.();
     this.onChrome?.();
@@ -618,7 +629,12 @@ export class SpatialLens {
 
   /** Where the picture is centred in an arm's world, in the run's length unit: the followed entity's frame, or the middle of the arm's shapes at the start. */
   originOf(arm, time, side) {
-    const frameId = this.follow ? arm.run.entities.get(this.follow)?.frame_id : null;
+    return this.originWith(arm, time, side, this.follow);
+  }
+
+  /** The same with a given part kept in the middle (or none): where the picture was centred before a press, for the ease from it. */
+  originWith(arm, time, side, follow) {
+    const frameId = follow ? arm.run.entities.get(follow)?.frame_id : null;
     const frame = frameId ? arm.run.frame(frameId, time, side) : null;
     return frame?.available ? frame.position : arm.centre;
   }
@@ -657,6 +673,7 @@ export class SpatialLens {
       if (this.player.playing) this.prefetch(arm.run, at);
     }
     this.shown = { time, side };
+    if (this.ease) this.zoomArms(time, side); // the centres moved with the time: the ease is drawn from where they now are
     this.readout();
     this.stage?.invalidate?.();
   }
@@ -701,8 +718,16 @@ export class SpatialLens {
   update(dt, time, real) {
     if (!this.active) return false;
     this.player.tick(real ?? dt);
+    if (this.ease) {
+      // An ease of the picture's scale (`seePath`): a step of it at each frame, to its end. `dt` is the frame's step in
+      // milliseconds for what glides, never more than a tenth of a second, so that a hitch is no jump.
+      this.ease.elapsed += dt;
+      if (this.ease.elapsed >= EASE_MS) this.ease = null;
+      this.zoomArms();
+      this.stage?.invalidate?.();
+    }
     this.watch();
-    return this.player.playing || Boolean(this.waiting);
+    return this.player.playing || Boolean(this.waiting) || Boolean(this.ease);
   }
 
   /** Go to a time of the run, paused. Asked before the package is read, it is made once the run is there. */
@@ -719,7 +744,8 @@ export class SpatialLens {
 
   /** The page's scale bar: none where nothing is drawn (the trace view). */
   scaleInfo() {
-    return this.built && !this.traced ? { micronsPerUnit: MICRONS[this.unit] / this.scale, note: this.follow ? "centred on the part kept in the middle" : "" } : null;
+    // While the picture eases from one scale to another the bar gives the scale in effect at the frame.
+    return this.built && !this.traced ? { micronsPerUnit: MICRONS[this.unit] / (this.scale * this.zoomNow()), note: this.follow ? "centred on the part kept in the middle" : "" } : null;
   }
 
   // ------------------------------------------------------------ what can be chosen and read (spatial_inspector.js)
@@ -796,6 +822,11 @@ export class SpatialLens {
 
   setFollow(id) {
     this.follow = id || null;
+    this.close = false; // the visitor's own choice of what is kept in the middle: no press of a path's brought the picture to it
+    if (this.ease) {
+      this.ease = null;
+      this.zoomArms();
+    }
     this.bodies.followed = null; // the visitor's own choice now, whatever a model had kept in the middle
     if (!this.rescale()) this.show(true);
     this.onChrome?.();
@@ -826,7 +857,7 @@ export class SpatialLens {
    */
   rescale(remake = false) {
     if (!this.built) return false;
-    const scale = this.bodies.scaleFor(this.whole, RADIUS);
+    const scale = this.scaleNow();
     if (scale === this.scale && !remake) return false;
     this.scale = scale;
     this.recolour();
@@ -852,6 +883,108 @@ export class SpatialLens {
   // ------------------------------------------------------------ the path a part has taken (spatial_path.js)
 
   /**
+   * The picture's scale as it now should be: fitted to everything (`whole`); or, while a body model is drawn and a
+   * part it draws is kept in the middle, to the model (spatial_body.js); or, where a press brought the picture to the
+   * body of a path with the run's own shapes drawn (`seePath`), to what those shapes cover at one time.
+   */
+  scaleNow() {
+    const fitted = this.bodies.scaleFor(this.whole, RADIUS);
+    if (fitted !== this.whole || !this.close || !this.follow || !(this.moment > 0)) return fitted;
+    return Math.max(this.whole, RADIUS / (BODY_ROOM * this.moment));
+  }
+
+  /**
+   * Where each arm is centred, and the scale at which everything fits (`whole`): what the runs' shapes pass through
+   * at the times looked at and, where a path is drawn and read, every one of the path's saved places, with room for
+   * the shapes about it. The times looked at are a few; a path's places are all of them. Returns whether it changed.
+   */
+  reframe() {
+    let extent = 0, changed = false;
+    for (const arm of this.arms) {
+      const found = arm.surveyed ?? [], places = this.paths.mode ? this.paths.trails.get(arm.run)?.trail?.places : null;
+      if (!found.length) continue;
+      const low = [0, 1, 2].map((n) => Math.min(...found.map((item) => item.centre[n] - item.radius))), high = [0, 1, 2].map((n) => Math.max(...found.map((item) => item.centre[n] + item.radius)));
+      if (places?.n) for (let n = 0; n < 3; n += 1) (low[n] = Math.min(low[n], places.low[n] - this.moment)), (high[n] = Math.max(high[n], places.high[n] + this.moment));
+      const centre = low.map((value, n) => (value + high[n]) / 2);
+      let radius = Math.max(...found.map((item) => Math.hypot(item.centre[0] - centre[0], item.centre[1] - centre[1], item.centre[2] - centre[2]) + item.radius));
+      if (places?.n) {
+        const { xyz, ok, n } = places;
+        let far = 0;
+        for (let row = 0; row < n; row += 1) if (!ok || ok[row]) far = Math.max(far, Math.hypot(xyz[3 * row] - centre[0], xyz[3 * row + 1] - centre[1], xyz[3 * row + 2] - centre[2]));
+        radius = Math.max(radius, far + this.moment);
+      }
+      if (arm.centre.some((value, n) => Math.abs(value - centre[n]) > 1e-9 * Math.max(1, radius))) changed = true;
+      arm.centre = centre;
+      extent = Math.max(extent, radius);
+    }
+    const whole = extent > 0 ? RADIUS / extent : 1;
+    if (Math.abs(whole - this.whole) > 1e-12 * whole) changed = true;
+    this.whole = whole;
+    return changed;
+  }
+
+  /** Where the picture stands on a path: "body" where the path's part is kept in the middle at the body's scale, else "whole". */
+  pathView() {
+    return this.paths.mode && this.follow === this.paths.entity && this.scale > this.whole ? "body" : "whole";
+  }
+
+  /**
+   * The card's two presses on a path. "whole": the whole path in the picture, nothing kept in the middle. "body": back
+   * to the body, the path's part kept in the middle at the body's scale (a model's, where one is drawn; else what the
+   * run's shapes cover at one time). The picture eases from the one to the other: each arm's contents are drawn
+   * larger or smaller about its own middle over EASE_MS, since the arms keep their places beside one another, and the
+   * scale bar gives the scale in effect at each frame. The end is the ordinary state, with nothing of the ease left.
+   */
+  seePath(where) {
+    if (!this.built || !this.paths.mode || !["whole", "body"].includes(where)) return;
+    const time = this.player.time, side = this.player.side, from = { scale: this.scale, follow: this.follow };
+    if (where === "whole") (this.follow = null), (this.close = false);
+    else (this.follow = this.paths.entity), (this.close = true);
+    this.bodies.followed = null; // the visitor's own choice now
+    const remade = this.rescale();
+    // Still pictures arrive at once (the rig's `instant`), as a flight of the camera does.
+    this.ease = this.active && !this.stage?.rig?.instant && (from.scale !== this.scale || from.follow !== this.follow) ? { from, elapsed: 0 } : null;
+    if (!remade) this.show(true);
+    this.zoomArms(time, side);
+    this.onChrome?.();
+  }
+
+  /** How far the ease has come, from 0 to 1, slow at both ends. */
+  eased() {
+    const u = Math.min(1, this.ease.elapsed / EASE_MS);
+    return u * u * (3 - 2 * u);
+  }
+
+  /** How much larger than its scale the picture is drawn just now: 1 but while it eases from one scale to another. */
+  zoomNow() {
+    if (!this.ease) return 1;
+    const k0 = this.ease.from.scale / this.scale;
+    return Math.pow(k0, 1 - this.eased());
+  }
+
+  /**
+   * Each arm's group as the ease has it now: at the start it shows the picture as it was (the scale and the centre
+   * before the press), at the end as it is, and between them it is that picture drawn larger or smaller about one
+   * fixed point of the screen. With no ease the groups stand at their arms' own places, at their own size.
+   */
+  zoomArms(time = this.player.time, side = this.player.side) {
+    const k = this.zoomNow(), k0 = this.ease ? this.ease.from.scale / this.scale : 1;
+    for (const arm of this.arms) {
+      if (!arm.scene) continue;
+      const group = arm.scene.group;
+      arm.scene.zoom = k;
+      group.scale.setScalar(k);
+      group.position.set(arm.offset, 0, 0);
+      if (!this.ease) continue;
+      // Where the picture was centred before the press, from where it is centred now, at the scale before the press.
+      const at = this.timeOf(arm), now = this.originOf(arm, at, side), then = this.originWith(arm, at, side, this.ease.from.follow);
+      const share = Math.abs(k0 - 1) > 1e-9 ? (k - 1) / (k0 - 1) : 1 - this.eased();
+      group.position.set(arm.offset + (now[0] - then[0]) * this.ease.from.scale * share, (now[1] - then[1]) * this.ease.from.scale * share, (now[2] - then[2]) * this.ease.from.scale * share);
+    }
+    this.seen = null; // sizes on the screen follow the zoom: each arm is told at the next frame
+  }
+
+  /**
    * Draw the path of a part through its saved places: `mode` "sofar" (up to the playhead) or "whole" (all of it, the
    * part still to come fainter), of the entity named (none: the part kept in the middle if it has a path, else the
    * first that has), or no path (null). Also takes what an address says, "whole@<entity>". A path that cannot be
@@ -860,7 +993,9 @@ export class SpatialLens {
   setPath(mode, entity = null) {
     const asked = typeof mode === "string" && mode.includes("@") ? parsePath(mode) : mode ? { mode, entity } : null;
     if (!this.paths.choose(asked?.mode ?? null, asked?.entity ?? null)) return;
-    this.trail();
+    if (!this.paths.mode) this.close = false; // with no path there is no press that brought the picture to the body
+    if (this.reframe() || !this.paths.mode) this.rescale(true);
+    else this.trail();
     if (this.active) this.show(true);
     this.stage?.invalidate?.();
     this.onAddress?.();
