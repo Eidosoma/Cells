@@ -11,7 +11,6 @@ import numpy as np
 from cells.kinds import transporter
 from tests.unit import test_cycle_kind as fixture
 
-
 DATA = Path(__file__).parent / "data" / "haas1982_symport_reversal.json"
 
 
@@ -56,7 +55,9 @@ def replay():
         state, stored = fixture.put(spec, initial, parameters, concentrations)
         s = jax.tree.map(jnp.asarray, state)
         for availability in (0.0, 0.375, 1.0):
-            available = control._replace(cycle_availability=control.cycle_availability * availability)
+            available = control._replace(
+                cycle_availability=control.cycle_availability * availability
+            )
             c = jax.tree.map(jnp.asarray, available)
             expected = []
             for case in cases:

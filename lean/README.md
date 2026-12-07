@@ -264,6 +264,12 @@ cells_python=${CELLS_PYTHON:-python}
 <details>
 <summary>Commands for individual comparisons</summary>
 
+Replay the two electroneutral symports and compare the direction of sodium transport with the duck-cell measurements.
+
+```bash
+"$cells_python" -B checks/reversible_symport.py
+```
+
 For the uptake reduction, rotor reversal and both-daughter population, these commands reproduce the three comparisons against the engine. [Inputs, results and biological scope](PROGRESS.md#steady-site-uptake)
 
 ```bash
