@@ -939,6 +939,33 @@ model keeps its GPU path: the ionic ensembles, @1's batched worlds of 9 November
 checks of 10 November. Re-checking that earlier evidence under D330's criteria, run-to-run
 determinism included, is a logged follow-up (D336).
 
+### 10.5 Re-qualification after D478 compensated global material summation (7 December 2026)
+
+D336's failure record above stays permanent. After D478 replaced uncompensated global material
+sums with the fixed-depth binary Knuth `TwoSum` tree (`cells.numerics.compensated_sum`), a fresh
+pre-registered qualification protocol (`docs/GPU_DEVICE_CHECKS_QUALIFICATION.md`, tagged
+`gpu-l4-device-checks-qualify-2026-12-07` at `bf55274d3` before running) executed cold from an
+immutable snapshot on NVIDIA L4 (`cuda:0`) under `XLA_FLAGS="--xla_gpu_deterministic_ops=true"`.
+All six gating blocks **`G1`–`G6` passed** with zero post-registration amendments:
+
+- **`G1`/`G2`:** `c1_identical == true` on `5/5` worlds (`W_GJ_13`, `W_GJ_0`, `W_T825_D`,
+  `W_T825_S`, `W_C825_S`), `"total"` spread `0.0` on `4/5` worlds and `6.939e-18` on `W_GJ_13`
+  (down from `0.514` in D336), worst non-total spread `4.620e-04 <= 0.1`, `0` handbacks.
+- **`G3`–`G6`:** `33/33` GPU-enabled tests passed (`694.08 s`) plus batched `world_id = 3`
+  planted-fault refusal; `20,000`-step `W_GJ_13` run completed with `0` handbacks and `"total"`
+  spread `6.939e-18`; scalar VRAM `29.4–103.8 MB <= 2 GiB` and batched `W = 64` VRAM `3.70 GB <= 12 GiB`;
+  `5/5` multi-process flagged repeatability runs bitwise identical (`0` differing bytes), batched
+  parity `"total"` spread `0.0`, and unflagged diagnostic confirmed non-deterministic (`identical = false`).
+
+With this pass, `cells.execution.row_checks.admit` and `cells.execution.vector_windows.refuse_unqualified_gpu`
+admit `cells.model.resolved_pump_tissue@1`, `cells.model.resolved_pump_tissue@2`,
+`cells.model.resolved_pump_tissue@3`, and `cells.model.resolved_pump_composite@1` under
+`cells.solver.capacitive_reduction_gauged_damped_newton@2` and
+`cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1` on GPU **strictly** when
+`XLA_FLAGS` contains the exact token `--xla_gpu_deterministic_ops=true` (closing D336's batched
+`@1`/`@2`/`@3` determinism follow-up as well), while preserving fail-closed `ConfigError` refusals
+for missing flags, substring traps, live retiring operators, and all other model/solver families.
+
 ## Sources
 
 - **Code** at 3c10b833:

@@ -451,7 +451,8 @@
   "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured/measured.json",
   "/mnt/workspaces/Cells/fr59-landing2-d148-20261201/measured-v2-clean/measured.json",
   "/mnt/workspaces/Cells/spatial-replay-m0-rev16-20261201/measured/measured.json",
-  "/mnt/workspaces/Cells/gate-static-lod-20261202/measured.json"
+  "/mnt/workspaces/Cells/gate-static-lod-20261202/measured.json",
+  "/mnt/workspaces/Cells/stack-fr78-gpu-20261207/gpu_measured/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3856,6 +3857,13 @@
    "root": ".claude/worktrees/static-lod-site-sink",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-02T17:11:53+00:00"
+  },
+  {
+   "git_revision": "04843cb8014a4cd275961257f95cfbac4ce3d66b",
+   "dirty": false,
+   "root": ".worktrees/gpu-l4-qualify",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-07T15:27:15+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -8058,18 +8066,20 @@
    },
    {
     "file": "tests/unit/test_window_row_checks.py",
-    "seconds": 63.68,
+    "seconds": 155.21,
     "exit_code": 0,
     "counts": {
-     "passed": 10
+     "passed": 10,
+     "skipped": 1
     }
    },
    {
     "file": "tests/unit/test_window_row_checks_composite.py",
-    "seconds": 33.88,
+    "seconds": 77.82,
     "exit_code": 0,
     "counts": {
-     "passed": 2
+     "passed": 2,
+     "skipped": 1
     }
    },
    {
