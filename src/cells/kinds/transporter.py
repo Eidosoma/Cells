@@ -3199,8 +3199,12 @@ def _turning_coupled(p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_
     b_v_w = xp.where(turned_run_w, scale_w * b_psi_p[pop_w] * sign_w, 0.0)
     pair_active = turned_run_w[:, None] & turned_run_w[None, :]
     same_host = (host_w[:, None] == host_w[None, :]) & pair_active
-    dj_dv_w = xp.sum(xp.where(same_host, op_a * b_v_w[None, :], 0.0), axis=1)
-    cross_dv_w = xp.sum(xp.where(~same_host & pair_active, xp.abs(op_a) * xp.abs(b_v_w)[None, :], 0.0), axis=1)
+    dj_dv_w = entity_sum(xp.where(same_host, op_a * b_v_w[None, :], 0.0), axis=1, xp=xp)
+    cross_dv_w = entity_sum(
+        xp.where(~same_host & pair_active, xp.abs(op_a) * xp.abs(b_v_w)[None, :], 0.0),
+        axis=1,
+        xp=xp,
+    )
     d_psi = xp.where(running, dj_dv_w[index] * sign_p / scale, 0.0)
     cross_d_psi = xp.where(running, cross_dv_w[index] / scale, 0.0)
     b_lnc_w = xp.where(turned_run_w[None, :], scale_w[None, :] * b_lnc_p[:, pop_w], 0.0)
@@ -3214,8 +3218,8 @@ def _turning_coupled(p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_
         & pr_w[None, :, None, :]
         & pair_active[None, None, :, :]
     )
-    b_matched = xp.sum(xp.where(match, b_lnc_w[None, :, None, :], 0.0), axis=1)  # [K, W, W]
-    dj_dlnc_w = xp.sum(op_a[None, :, :] * b_matched, axis=2)  # [K, W]
+    b_matched = entity_sum(xp.where(match, b_lnc_w[None, :, None, :], 0.0), axis=1, xp=xp)  # [K, W, W]
+    dj_dlnc_w = entity_sum(op_a[None, :, :] * b_matched, axis=2, xp=xp)  # [K, W]
     d_ln_c = xp.where(running[None, :], dj_dlnc_w[:, index] / scale[None, :], 0.0)
     slope = xp.where(running, 1.0 / xp.maximum(xp.diag(op_a)[index], 1e-30), 1.0)
     load_parts_w = xp.abs(w0_w) + xp.abs(croot.r_tilde) @ xp.abs(croot.j)
@@ -3601,8 +3605,8 @@ def _coupled_cross_material(e, amount, bath, bounded, sensitivity, p, *, xp):
     on_m = xp.any(same_pair, axis=0)  # [K_n, W_m, W_n]: partner row (k_n, n) already on rotor m
     pair_active = turned_run_w[:, None] & turned_run_w[None, :]
     unmatched = (~on_m) & pair_active[None, :, :]
-    cross_w = xp.sum(
-        xp.where(unmatched, xp.abs(op_a)[None, :, :] * u_w[:, None, :], 0.0), axis=(0, 2)
+    cross_w = entity_sum(
+        xp.where(unmatched, xp.abs(op_a)[None, :, :] * u_w[:, None, :], 0.0), axis=(0, 2), xp=xp
     ) / scale_w
     return xp.where(e.turning.running, cross_w[p.cycle_rotor_index], 0.0)
 
