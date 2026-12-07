@@ -161,12 +161,13 @@ Claims with at least two datasets awaiting their first paired review (12). Sever
 
 ## Seeking a second dataset
 
-<details><summary>Claims with one recorded dataset (25)</summary>
+<details><summary>Claims with one recorded dataset (26)</summary>
 
 - [A fixed-gate current curve identifies the product of channel abundance and availability](claims/clamped-channel-current.md#biological-evidence)
 - [A held bath can return to its original composition after supplying solute and work to tissue](claims/scheduled-bath-exchange.md#biological-evidence)
 - [A size-triggered division preserves each membrane species across both daughter records](claims/size-threshold-division.md#biological-evidence)
 - [An inward membrane tube reduces the lumen inside a vesicle’s outer contour](claims/vesicle-deflation-geometry.md#biological-evidence)
+- [Cargo valence sets the voltage dependence of ATP-driven transport](claims/atp-cargo-stall.md#biological-evidence)
 - [Charge carriers reconcile daughter volume and membrane shares at division](claims/isopotential-division.md#biological-evidence)
 - [Each compartment belongs to one cell and its charge sets its lumen voltage](claims/owned-compartment-inventory.md#biological-evidence)
 - [Electroneutral symport reverses when endpoint concentration products are equal](claims/reversible-electroneutral-symport.md#biological-evidence)
