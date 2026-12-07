@@ -366,7 +366,8 @@ same in both.
 
 With the same tool, which can now measure a fixture with a body model drawn
 (`--fixture moving-rod [--runs 1] --body rod-bacterium.ecoli [--finest]`; the fixture and two of its tracks had
-other names when these were taken, and the same numbers). Six runs in one session, one after
+other names when these were taken, and it has since gained a fourth quantity of the rod on a stream of its own,
+section 10; what was measured had the same numbers). Six runs in one session, one after
 another, each on the graphics card (an L4 through Vulkan; the wrapper's log says so for each), in a window of
 1440 by 900 with one browser on one core, with the samples of 3 December.
 
@@ -969,9 +970,12 @@ the charts use for a part), written with the package's own name when the choice 
 `body=` and `charts=`, each under its own key.
 
 **The words.** The legend has the path's own key, "The path of …: its saved places, joined". The note that
-stays in the legend's view says that the path is the run's saved places joined straight from each to the next;
-the words that scroll say where it breaks, how much of it is drawn, what its colour is, that each run's path is
-drawn within its own room, and that it is two pixels wide whatever its distance. With a path drawn, as with a
+stays in the legend's view says that the path is the run's saved places joined straight from each to the next
+and, where a quantity colours it, that its colour is that recorded quantity where the body then was; the words
+that scroll say where it breaks, how much of it is drawn, the rule of its colour in full, that each run's path
+is drawn within its own room, and that it is two pixels wide whatever its distance. What could not be read is
+said on the card: a path whose places did not come draws nothing, and one whose colour's values did not all
+come keeps its own ink, never the look of no value. With a path drawn, as with a
 body model, the note that stays keeps to the marks, so that the keys are read whole.
 
 **The choices of the picture.**
@@ -980,7 +984,8 @@ body model, the note that stays keeps to the marks, so that the keys are read wh
    width in the run.
 2. A stretch takes the colour of the place it ends at, not of the place it leaves: the stretch that arrives at
    the playhead then shows the value there.
-3. The part of a whole path still to come is drawn at about a quarter of its strength.
+3. The part of a whole path still to come is fainter: each of the line's four copies is drawn at 0.28 of its
+   strength, which is about half where two of them lie over one another.
 4. Brought to the body with the run's own shapes, the picture reaches two and a half times as far as the
    shapes do at one time.
 5. Kept in the middle, a part is centred where the reader puts it at the playhead; between two saved samples

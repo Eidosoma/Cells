@@ -306,11 +306,11 @@ export class PathChoice {
         .then(
           (places) => {
             if (this.trails.get(run) !== held || token !== this.token) return;
-            held.note = places.note;
+            held.note = places.note ? `The path's places could not be read: ${places.note}` : null;
             held.trail = new PathTrail(run, places, { mode: this.mode, dark: Boolean(this.view.stage?.palette?.dark) });
           },
           (error) => {
-            held.note = String(error?.says || error?.message || error);
+            held.note = `The path's places could not be read: ${String(error?.says || error?.message || error)}`;
           }
         )
         .finally(() => {
@@ -334,6 +334,7 @@ export class PathChoice {
       const track = colouring ? run.tracks.get(colouring.trackId) : null;
       const records = track && track.kind === "quantity" && !track.onPoints && track.entities.includes(held.entity) && track.layout?.value === 1 && Object.keys(track.layout).length === 1;
       if (!records) {
+        held.unpainted = null;
         trail.paint(null, null);
         continue;
       }
@@ -347,7 +348,10 @@ export class PathChoice {
       this.reading += 1;
       this.valuesOf(run, track, trail.places, held.entity, () => this.trails.get(run) === held && this.view.colouring?.trackId === track.id)
         .then((valued) => {
-          if (valued && this.trails.get(run) === held && this.view.colouring?.trackId === track.id) trail.paint(valued, this.view.colouring.scale);
+          if (!valued || this.trails.get(run) !== held || this.view.colouring?.trackId !== track.id) return;
+          // A value that could not be read is not drawn as no value: the path keeps its own ink, and the card says why.
+          held.unpainted = valued.unread ? `The path is not coloured by ${track.label}: its value at ${valued.unread.toLocaleString("en-US")} of the path's ${trail.places.n.toLocaleString("en-US")} saved places could not be read.` : null;
+          if (!valued.unread) trail.paint(valued, this.view.colouring.scale);
         })
         .finally(() => {
           if (held.valuing === track.id) held.valuing = null;
@@ -357,10 +361,14 @@ export class PathChoice {
     }
   }
 
-  /** A quantity's value at each of an entity's saved places: { trackId, values, has }, or null where the reading was overtaken. */
+  /**
+   * A quantity's value at each of an entity's saved places: { trackId, values, has, unread }, or null where the
+   * reading was overtaken. `unread` counts the places whose value could not be read (its resource did not come):
+   * that is not "no value there", and a path with any is left in its own ink, with words that say so.
+   */
   async valuesOf(run, track, places, entity, wanted) {
     const { n, t, segs, limits } = places, values = new Float64Array(n), has = new Uint8Array(n), ask = { entity }, needs = new Set(), keep = new Set();
-    let g = 0;
+    let g = 0, unread = 0;
     for (let row = 0; row < n; row += 1) {
       while (row >= segs[g + 1]) g += 1;
       // A place that is the state just before a boundary is read on that side of its time.
@@ -374,12 +382,13 @@ export class PathChoice {
         found = run.sample(track.id, t[row], side, ask);
       }
       if (found.value !== undefined && Number.isFinite(found.value)) (values[row] = found.value), (has[row] = 1);
+      else if (found.status === "loading") unread += 1; // not read, which is not the same as no value there
       if (row % SLICE === SLICE - 1) {
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (!wanted()) return null;
       }
     }
-    return { trackId: track.id, values, has };
+    return { trackId: track.id, values, has, unread };
   }
 
   drop(run) {
@@ -397,9 +406,9 @@ export class PathChoice {
     return this.entities().length > 1 ? `${this.mode}@${this.entity}` : this.mode;
   }
 
-  /** Why a path is not read for some arm, in words, or null. */
+  /** What went unread, in words, for the card: an arm's places, or the values a colour needs. Each said once. */
   notes() {
-    return [...this.trails.values()].map((held) => held.note).filter(Boolean);
+    return [...new Set([...this.trails.values()].flatMap((held) => [held.note, held.unpainted]).filter(Boolean))];
   }
 
   dispose() {
@@ -410,8 +419,9 @@ export class PathChoice {
 
 /**
  * What the legend says of a path drawn: { items, stays, coloured, notes }, or null where none is. `stays` is what
- * stays in the legend's view; `coloured`, what its colour is, where a quantity colours it (said also where the legend
- * keeps to its shortest words); `notes` the rest, in full.
+ * stays in the legend's view: that the path is the run's saved places joined and, where a quantity colours it, what
+ * its colour is. `coloured` is the rule of that colour in full (said also where the legend keeps to its shortest
+ * words), and `notes` the rest; both scroll with the keys.
  */
 export function pathLegend(view) {
   const paths = view.paths;
@@ -420,8 +430,8 @@ export function pathLegend(view) {
   const track = colouring ? run.tracks.get(colouring.trackId) : null, coloured = Boolean(track && [...paths.trails.values()].some((held) => held.trail?.valued?.trackId === track.id));
   return {
     items: [{ label: `The path of ${label}: its saved places, joined`, swatch: "sp-path", passive: true }],
-    stays: [`The path is the run's saved places of ${label}, joined straight from each to the next.`],
-    coloured: coloured ? `The path's colour is the recorded ${track.label} where the body then was: each stretch takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there.` : null,
+    stays: [`The path is the run's saved places of ${label}, joined straight from each to the next.`, ...(coloured ? [`Its colour is the recorded ${track.label} where the body then was.`] : [])],
+    coloured: coloured ? "Each stretch of the path takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there." : null,
     notes: [
       "Nothing is drawn between two saved places but the straight line that joins them, and the line breaks where the run has no place between two: a missing place, a part not alive, or a boundary where its state may jump.",
       paths.mode === "whole" ? "All of the path is drawn: the part still to come is fainter." : "The path is drawn up to the last saved place at or before the playhead.",

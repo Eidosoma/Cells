@@ -1114,6 +1114,9 @@ try {
   const coloured = await pathColours();
   onPage = await pictureWords();
   const keyWithColour = await pathKeyWhole(); // beside a scale, the path's key is still read whole
+  // What the path's colour is stands in the note that stays in the legend's view, not only among the words that scroll.
+  const colourInView = (words) => evaluate(`(() => { const legend = ${VIEWER}.shadowRoot.querySelector("cells-legend"), note = legend.querySelector(".legend-note.is-marked"); if (!note) return false; const box = legend.getBoundingClientRect(), at = note.getBoundingClientRect(); return note.textContent.includes(${JSON.stringify(words)}) && legend.scrollTop === 0 && at.top >= box.top && at.bottom <= box.bottom + 0.5 && at.bottom <= innerHeight; })()`);
+  const colourSaid = await colourInView("Its colour is the recorded Reading where the body then was.");
   await picture("spatial-path-coloured");
   await evaluate(`(() => { const lens = ${LENS}, trail = lens.arms[0].scene.path, points = trail.past.attributes.position.array; lens.stage.scene.updateMatrixWorld(true); const at = new (lens.root.position.constructor)(points[120], points[121], points[122]).applyMatrix4(trail.group.matrixWorld); lens.stage.rig.setView({ target: at, distance: 1.6, azimuth: 0, polar: 1.12 }); lens.stage.invalidate(); })()`);
   await atRest();
@@ -1129,7 +1132,7 @@ try {
   // blended from one place to the next. And the stretch from 32 to 33 is grey right beside the coloured place it leaves.
   const stretch = await pathPixels(47, 0.5);
   const drawnRight = async () => (await drawnIn(39, 0.5, "#5f666d")) && (await drawnIn(47, 0.5, coloured.at48)) && (await drawnIn(47, 0.2, coloured.at48)) && !(await drawnIn(47, 0.2, "#5f666d")) && (await drawnIn(32, 0.2, "#5f666d")) && !(await drawnIn(32, 0.2, coloured.at32));
-  check("the path's colour is the recorded value where the body then was: the reading's own at steps 64, 128 and 192 by the track's rule, and no value from step 33 to 47; drawn, each stretch is in the colour of the place it ends at from end to end, with none blended from the place before, and grey where no value stands; the legend says so", same(coloured.at, ["#3987e5", "#256abf", "#184f95"]) && same(coloured.none, Array.from({ length: 15 }, (_, k) => 33 + k)) && within(coloured.values, [0.5, 12, 14, 31.25], 1e-9) && keyWithColour && stretch.long > 6 && (await drawnRight()) && onPage.legend.includes("The path's colour is the recorded Reading where the body then was: each stretch takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there."), JSON.stringify({ coloured: { ...coloured, none: [coloured.none[0], coloured.none.at(-1), coloured.none.length] }, stretch: { long: stretch.long, middle: stretch.pixels[4] } }));
+  check("the path's colour is the recorded value where the body then was: the reading's own at steps 64, 128 and 192 by the track's rule, and no value from step 33 to 47; drawn, each stretch is in the colour of the place it ends at from end to end, with none blended from the place before, and grey where no value stands; the legend says so", same(coloured.at, ["#3987e5", "#256abf", "#184f95"]) && same(coloured.none, Array.from({ length: 15 }, (_, k) => 33 + k)) && within(coloured.values, [0.5, 12, 14, 31.25], 1e-9) && keyWithColour && stretch.long > 6 && (await drawnRight()) && colourSaid && onPage.legend.includes("Each stretch of the path takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there."), JSON.stringify({ coloured: { ...coloured, none: [coloured.none[0], coloured.none.at(-1), coloured.none.length] }, stretch: { long: stretch.long, middle: stretch.pixels[4] } }));
   await caught("the colours drawn about step 40, read with the place at step 48 painted grey", drawnRight, `(() => { const trail = ${LENS}.arms[0].scene.path, c = trail.colours; trail.keptBytes = [c[144], c[145], c[146]]; c.set([0x5f, 0x66, 0x6d], 144); trail.past.attributes.color.needsUpdate = true; ${LENS}.stage.invalidate(); })()`, `(() => { const trail = ${LENS}.arms[0].scene.path; trail.colours.set(trail.keptBytes, 144); trail.past.attributes.color.needsUpdate = true; ${LENS}.stage.invalidate(); })()`);
   await picture("spatial-path-coloured-near");
   await evaluate(`${LENS}.fit()`);
@@ -1189,6 +1192,22 @@ try {
   check("a path is drawn with a body model too: at the body's scale the whole cell on its path, with the model's key and the path's both read whole in the legend, and at the path's scale the model at its far level", modelNear.view === "body" && same(modelNear.levels, ["whole", "whole"]) && same(modelNear.paths, [64, 64]) && bothKeys && modelFar.view === "whole" && modelFar.follow === null && same(modelFar.levels, ["far", "far"]) && same(modelFar.paths, [64, 64]), JSON.stringify({ modelNear, modelFar }));
   await picture("spatial-path-model-whole");
   await caught("the model's far level at the path's scale, read with the picture brought back to the body", farLevel, `${LENS}.seePath("body")`, `${LENS}.seePath("whole")`);
+  // The longest legend there is: a run with schematic mounts, drawn with the model, its path whole and coloured. Both
+  // keys are read whole, and the note that stays says, in view, that the mounts are schematic, that the path is the
+  // saved places joined, and what its colour is.
+  const openLongest = async () => {
+    await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&path=whole&time=${64 * STEP}&still=1`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await until(`!${LENS}.pending`, 30000);
+    await colourBy("rod-reading");
+    await until(`!${LENS}.pending`, 30000);
+    await atRest();
+  };
+  const longest = async () => (await keyWhole()) && (await pathKeyWhole()) && (await mountsInView()) && (await colourInView("Its colour is the recorded Reading where the body then was."));
+  await openLongest();
+  check("the longest legend (schematic mounts, a body model, a path and a colour): the model's key and the path's are read whole, and the note that stays says in view that the mounts are schematic, that the path is the saved places joined, and what its colour is", await longest(), JSON.stringify({ model: await keyRead(), path: await pathKey() }));
+  await caught("the longest legend's keys, read with the note at the legend's foot made tall enough to cover them", longest, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
+  await picture("spatial-path-longest-legend");
   // A run the model does not fit: the body of this fixture is a capsule 16 nm long. The model is listed, not offered, with the reason.
   await openAt("body-with-part", 0);
   const unfit = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled, option.title])`);
@@ -1290,6 +1309,13 @@ try {
   check("on a phone's window a path is drawn, and in the opened legend its key is read whole with its words in view", (await byPathAddress()) && (await pathKeyWhole()), JSON.stringify({ drawn: await pathDrawn(), key: await pathKey() }));
   await caught("the path's key on the phone, read with the note at the legend's foot made tall enough to cover it", pathKeyWhole, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = "700px"`, `${VIEWER}.shadowRoot.querySelector("cells-legend .legend-note.is-marked").style.minHeight = ""`);
   await picture("spatial-path-narrow");
+  // And the longest legend on the phone's window, opened.
+  await openLongest();
+  await press(".legend-toggle");
+  await until(`${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await atRest();
+  check("on a phone's window the longest legend, opened, has both keys read whole and its words on the mounts, the path and its colour in view", await longest(), JSON.stringify({ model: await keyRead(), path: await pathKey() }));
+  await picture("spatial-path-longest-legend-narrow");
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 

@@ -140,6 +140,8 @@ export class SpatialCard {
     const refused = paths.refusal ? h("p", { class: "sp-refused", role: "status" }, paths.refusal) : null;
     if (!entities.length || view.traced) return refused;
     const label = entities.find((entity) => entity.id === paths.entity)?.label ?? "";
+    // What could not be read of a path (its places, or the values of the quantity that would colour it), in words.
+    const unread = paths.notes().map((words) => h("p", { class: "sp-refused sp-path-unread", role: "status" }, words));
     return [
       h(
         "label",
@@ -166,6 +168,7 @@ export class SpatialCard {
             h("button", { class: "pill-button sp-path-body", type: "button", "aria-pressed": String(view.pathView() === "body"), onclick: () => view.seePath("body") }, "Back to the body")
           )
         : null,
+      ...unread,
       refused,
     ];
   }

@@ -98,11 +98,14 @@ export function legendOf(view) {
    * where they are, and that the run's own shapes are a press away (`stays`, spatial_body.js); and that a path is the
    * run's saved places joined (`stays`, spatial_path.js). The rest of the words stand above it and scroll with the
    * keys (`more`, src/ui/legend.js), so that the keys are read whole without scrolling, whatever the window. With
-   * neither drawn the note is one, as it was.
+   * neither drawn the note is one, as it was. Where a model, a path and a colour are all there the legend is at its
+   * longest, and the note that stays leaves the way back to the run's own shapes (the model's last words) to the
+   * words that scroll: the card's own "Drawn as" stands above it.
    */
   function split(all) {
     if (!model && !path) return { text: all.join(" ") };
-    const inSight = [...(pkg.example ? [all[0]] : []), ...(model?.stays ?? []), ...(path?.stays ?? [])];
+    const models = model ? (path && colouring ? model.stays.slice(0, -1) : model.stays) : [];
+    const inSight = [...(pkg.example ? [all[0]] : []), ...models, ...(path?.stays ?? [])];
     return { text: inSight.join(" "), more: all.filter((words) => !inSight.includes(words)).join(" ") };
   }
 }

@@ -239,7 +239,9 @@ test("in the view: “Path” draws a part's path in each arm; its colour is the
   assert.deepEqual([0, 64, 128, 192, 256].map((n) => first.colourAt(n)), stops);
   assert.deepEqual([0, 128, 256].map((n) => second.colourAt(n)), [stops[0], stops[1], stops[2]], "the second run's level, on the scale both share");
   near([...first.valued.values].filter((_, n) => n % 64 === 0), [-80, -70, -60, -50, -40], 1e-9);
-  assert.match(lens.chrome().legend.note.more, /The path's colour is the recorded Level where the body then was: each stretch takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there\./);
+  // What its colour is stays in the legend's view, with the words that the path is the saved places joined; the rule in full scrolls.
+  assert.equal(lens.chrome().legend.note.text, "Invented numbers · no run of Cells' engine. The path is the run's saved places of Rod, joined straight from each to the next. Its colour is the recorded Level where the body then was.");
+  assert.match(lens.chrome().legend.note.more, /Each stretch of the path takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there\./);
   // A quantity saved at other times (the reading, every eighth step, read as a straight line across no more than
   // eight steps, its sample at step 40 masked): at step n it reads n / 8 by the track's own rule, so the stops stand
   // at the same steps; from step 33 to step 47 no value stands, and the path is grey there.
@@ -250,6 +252,21 @@ test("in the view: “Path” draws a part's path in each arm; its colour is the
   assert.deepEqual([...first.valued.has].map((has, n) => (has ? null : n)).filter((n) => n !== null), Array.from({ length: 15 }, (_, k) => 33 + k));
   assert.deepEqual([33, 40, 47].map((n) => first.colourAt(n)), ["#5f666d", "#5f666d", "#5f666d"]);
   assert.ok(first.colourAt(32) !== "#5f666d" && first.colourAt(48) !== "#5f666d", "the places on either side of them have a value, and its colour");
+  // A value that could not be read is not "no value": a path with any keeps its own ink, and the card is given the
+  // words. Here the reader is made to say "being read" for one place's value, as it does of a resource that has not come.
+  const sample = lens.arms[0].run.sample;
+  lens.arms[0].run.sample = function (id, time, ...rest) {
+    return id === "rod-level" && time === 64 * DT ? { status: "loading" } : sample.call(this, id, time, ...rest);
+  };
+  first.valued = null;
+  await lens.setColour("rod-level");
+  await rest();
+  assert.deepEqual([first.valued, first.colourAt(0), second.colourAt(0) === stops[0]], [null, "#27313b", true], "the first arm's path keeps its ink; the second's, whose values were read, is coloured");
+  assert.deepEqual(lens.paths.notes(), ["The path is not coloured by Level: its value at 1 of the path's 257 saved places could not be read."]);
+  lens.arms[0].run.sample = sample;
+  await lens.setColour(null);
+  await rest();
+  assert.deepEqual(lens.paths.notes(), []);
   // A quantity the run records for other parts (the turning parts' state) colours no path of the rod: it wears its own ink.
   await lens.setColour("part-state");
   await rest();
