@@ -41,6 +41,11 @@ Read them in this order.
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests, what it does not claim, and where the build stands |
 | `SURFACES.md` | A proposal for the capability after the first release: a surface of polygons with values on its faces, which a sheet of cells is. Not part of the frozen contract; put to the engine's lead |
 | `SHAPES.md` | A proposal for more shapes: six more forms, a body of any shape as a surface, and seeing inside a shape. Not part of the frozen contract; put to the owner and the engine's lead |
+| `NEXT_REVISION.md` | The next revision's scope on one page (7 December 2026): what is built, designed and only proposed, an order in which they could land, and the questions for the lead gathered. A list of proposals, not part of the frozen contract |
+| `FIELDS.md` | A proposal: a quantity in space, given by a rule or sampled on a grid, and what bodies exchange with it. Not part of the frozen contract; put to the engine's lead |
+| `POPULATIONS.md` | A proposal: many like bodies in compact tables, and a large sheet's cells and junctions the same way. Not part of the frozen contract; put to the engine's lead |
+| `COMPARISONS.md` | A proposal: what a package says about how its runs relate (a control, a sweep, two models of one thing). Not part of the frozen contract; put to the engine's lead |
+| `PRESENTATION.md` | A proposal: hints on how a package is first shown (opening runs, charts, camera), which a reader may ignore. Not part of the frozen contract; put to the engine's lead |
 | `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen |
 
 ## Which text holds
