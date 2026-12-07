@@ -163,15 +163,18 @@ cycle forms' module (`laws/cycles/forms.py`, "What a cycle form is").
 - **The row** says its kinetics and how many modes, roles and parameters it has. A null form
   says "none".
 - **The section "Its general form"** says, key by key:
-  - `kinetics`: which of the four kinetic forms, in the module's words (factored, diagram, net
-    flow, monomial);
+  - `kinetics`: which of the five kinetic forms, in the module's words (factored, diagram, net
+    flow, monomial, and serial loaded, which main gained with FR-78 on 7 December 2026);
   - `modes`: each mode by its ID, and each row's change per forward cycle, signed: an integer,
     or a parameter's name, which a leading "-" negates;
   - `roles`: each role with the valence it requires of the species it binds, or any valence;
   - `rows`: each a role at the N or P end of its host;
-  - the kinetics' own data (`saturation`, `diagram`, `flux_terms` or `monomial`): what it is,
-    never the data: a factored form's Hill factors per mode and their rows, a diagram's states,
-    steps and Hill cycles, a net-flow form's terms, a monomial form's rates and read roles;
+  - the kinetics' own data (`saturation`, `diagram`, `flux_terms`, `monomial` or
+    `serial_loaded`): what it is, never the data: a factored form's Hill factors per mode and
+    their rows, a diagram's states, steps and Hill cycles, a net-flow form's terms, a monomial
+    form's rates and read roles, and of a serial loaded form the parameter that holds its
+    intermediate state's energy, how its drive is split across the chemical step, and the row
+    that inhibits its attempt rate;
   - `ph_bands`: the row whose pH stays within a band, and the band's two parameters;
   - `temperature_K`: the domain, low to high, in K.
 - **The section "Its general form: its parameters"** says each parameter with its unit and its
