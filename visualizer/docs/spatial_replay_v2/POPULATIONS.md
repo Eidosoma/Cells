@@ -1,0 +1,404 @@
+# Spatial replay v2: many bodies in compact form, a proposal
+
+From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen contract.**
+
+**Where it stands.** Written for the next revision of the contract, whose number is the lead's to give. Nothing of
+it is built. The owner said on 7 December 2026 that no backward compatibility is owed at this stage, so this
+proposal changes revision 1.6 where that is cleaner, and says where. It also designs what the lead's answer 11 on
+surfaces left for later: the cells and junctions of a large sheet as typed arrays (`SURFACES.md`, "The lead's
+answers"). `NEXT_REVISION.md` places it among the others.
+
+## What is missing, and why it is general
+
+In revision 1.6 every entity is an object in the view's JSON, every shape names one entity, every track lists its
+entities by id, and every array lists them again in its index. That is right for a few bodies that differ. It does
+not hold for many that are alike:
+
+- **The view's cap.** A body declared one by one costs about 130 bytes as an entity (`SURFACES.md`, question 11)
+  and about 250 as a shape (counted on the guide's heading shape). About 22,000 bodies fill the 8 MiB of a view.
+- **The index's cap.** Each array lists its entities' ids, about 14 bytes each. 200,000 bodies on eight arrays are
+  22 MB of ids for each segment.
+- **Lives and descent.** A body that is born, divides or is retired is a `lifetime` object and a relationship,
+  each in JSON.
+
+The need has nothing to do with what the bodies are. Many like bodies moving in a medium, the cells of a large
+sheet and the junctions between them all ask for the same thing: rows of a table in place of objects in JSON. The
+specification foresaw it twice: section 8.3 names "entity sets" as a kind of domain that revision 1.6 never needed,
+and section 11.2 says that a population may keep one table of all its entities and leave out what is not alive by a
+mask.
+
+## The main choice
+
+**A member of a population is an entity. Only its declaration is compact.**
+
+A population is a domain of kind `population`. Each of its epochs has a table of members in typed arrays: a number
+for each that keeps its meaning for the whole run, and its life. A track, or a shape, names the population in place
+of a list of entities. Its arrays keep the axis they have today, `entity`, and that axis is the epoch's table, row
+for row.
+
+What follows from members being entities:
+
+- **Every kind of track that lies on entities serves a population as it is:** a position, a direction, a pose, a
+  phase, a quantity of numbers, of a vector or of a category, and a quantity with members. The masks are today's,
+  `[sample, entity]`, and rule 5 already says that no sample is given outside a life.
+- **A member has an id,** derived and never stored: the population's id, a colon and the member's number, as
+  `bodies:4172`. Wherever the contract takes an entity's id it takes a member's.
+- **A chosen few are followed in full detail with nothing new.** A track of their own on a finer stream, a frame
+  driven by their own pose, shapes, a curve, events: each names the member's id, as it would any entity's.
+
+**Set aside:**
+
+- **Members that are not entities,** on an axis of their own. Every kind of track would need a second form, and the
+  followed few a second declaration tied to their rows.
+- **A list of who is there at each saved time,** as formats for particles have it. It is the most compact where
+  bodies come and go quickly, but it is a second layout of a sampled array: a row would no longer be a fixed number
+  of places, and a member could not be read across time without a search. Epochs bound the waste instead.
+- **A new epoch at every birth.** Each change of epoch cuts the stream (as a curve's does), so a run with a thousand
+  births would have a thousand segments. An epoch's table lists everyone alive at some time in it, and the mask
+  leaves out who is not there yet.
+- **A member named by an object,** `{population, member}`, wherever an id stands. It is safer to read than a string,
+  but it changes every place of the contract that takes an entity's id today. The string's form is held instead.
+
+## One mechanism, or three?
+
+Asked with this proposal: does one mechanism serve a large sheet's cells, many like bodies and the members of a
+quantity (`SURFACES.md`, "What the answers add")?
+
+- **A large sheet and many bodies: one.** The cells of a sheet are a population, and its junctions are another
+  ("A large sheet", below).
+- **A quantity's members: not the same axis.** A quantity's members are what is measured (kinds, channels, sites); a
+  population's are whom it is measured on. A run with an amount of each of three kinds in each of 2,000 bodies needs
+  both at once, as `[sample, entity, member]`, and has both here with no change to either.
+- **They meet in two places.** A recorded distribution over a population uses a quantity's members as its bins
+  ("Summaries"). And both are one idea, an axis whose places are named once: in JSON where they are few and each has
+  a label of its own, in a table where they are many and alike.
+- **The word.** "Member" then has two senses in the text. The axes cannot be confused: a population's members lie on
+  `entity`. Should the lead want one word for one thing, a population's could be its individuals.
+
+## What a package would hold
+
+### A population (`domains[]`, kind `population`)
+
+| Field | Type | Required | What it means |
+| --- | --- | --- | --- |
+| `domain_id` | id | required | The population's id, and the first part of every member's id. |
+| `kind` | `population` | required | |
+| `entity_id` | entity id | required | A declared entity: the population as a whole, of instance kind `context`, as a sheet's own entity is. Its recorded summaries are that entity's quantities. |
+| `of` | object | required | What each member is: `type` (namespaced, as an entity's) and `label` (words). A member is shown as the label and its number: "Body 4172". Every member is of instance kind `individual`. |
+| `epochs` | list | required | Held as any domain's. Each gives `member_count` (at least 1) and `arrays`. |
+| `joins` | id | optional | For a population of junctions: the population its two ends are members of ("A large sheet"). |
+
+A population has no frame of its own: each of its tracks states the frame its values are in.
+
+**An epoch's table.** Static arrays over `[entity]`, the axis its tracks' arrays have, each one chunk, in one order:
+
+| Array | Type | Required | What it holds |
+| --- | --- | --- | --- |
+| `numbers` | `uint32` | required | Each member's number, strictly increasing. A number stands for one member for the whole run and is never used again, as an entity's id is not. |
+| `birth_s`, with `born` | `float64`, `uint8` | optional, together | When each member was born. `born` is 0 for a member there at the run's start, whose `birth_s` is not read. Absent, all are there at the start. |
+| `death_s`, with `retired` | `float64`, `uint8` | optional, together | When each was retired, and 0 for one there at the run's end. A member is alive over `[birth_s, death_s)`, as an entity is. |
+| `parent`, with `has_parent` | `uint32`, `uint8` | optional, together | The number of the member each descends from. Division retires the parent and gives the daughters new numbers (section 6.2). |
+
+- **Who is in an epoch's table:** every member alive at some time in the epoch, and no other.
+- **One epoch for the whole run** is the simple case, and is section 11.2's table of all entities. A run with a
+  high turnover makes more, so that a row is not kept for a member long gone. Its streams are cut where an epoch
+  changes, as a curve's are, and a member there on both sides has a row on each.
+
+### A member's id
+
+`<domain_id>:<number>`, the number in digits with no leading zero. No declared entity has an id of that form for a
+declared population. It is taken wherever an entity's id is: a track's `entity_ids`, a shape's `entity_id`, a
+domain's `entity_id`, a relationship's ends, an event's `entity_ids`, and what a declaration of detail applies to.
+
+The mark between the two parts is provisional. A member's id will stand in the viewer's addresses, whose grammar is
+another builder's, and an address keeps some marks for itself (`#` is one). The colon is to be settled with it.
+
+### A track of a population
+
+A track gives exactly one of `entity_ids` and `population_id`. With `population_id`:
+
+- its kind is `position`, `direction`, `rigid_pose`, `phase` or `quantity` (and `exchange`, where `FIELDS.md` is
+  taken up);
+- each entry names its `topology_epoch`, and each array has the epoch's `member_count` places along `entity`, in the
+  table's order, with no list of ids in the index;
+- its mask is `[sample, entity]`, and is 0 wherever a member is not alive;
+- a `rigid_pose` gives `parent_frame_id` and no `frame_ids`: a member's pose drives no declared frame, and nothing
+  is parented to it. A member that others stand on is one of the followed few, with a frame and a pose track of its
+  own.
+
+### A shape of a population
+
+A shape gives exactly one of `entity_id` and `population_id`. With `population_id` it is drawn once for each member
+alive: a `marker`, a `sphere`, a `capsule`, a `heading_glyph` or one of the six forms (`SHAPES.md`), with one set
+of dimensions for all. It is placed by a track of the same population: `position_track_id` or `pose_track_id`. A
+`heading_glyph`, and any form that has an `axis`, may follow `direction_track_id`.
+
+### The followed few
+
+Nothing new. A member that needs more than a row is named by its id: `"entity_ids": ["bodies:17"]` on a pose track
+that drives a declared frame, a shape with `"entity_id": "bodies:17"`, a curve whose domain is that member's. The
+view draws such a member from its own tracks, and does not draw the population's shape for it a second time.
+
+### Summaries
+
+- **Recorded by the run:** a quantity of the population's own entity, whose `quantity` says what it summarises:
+  `summary: {population_id, statistic, of_track_id, where}`.
+  - `statistic` is from a table: `count`, `sum`, `mean`, `least`, `most`, `quantile` (with `q`, from 0 to 1) or
+    `distribution`.
+  - `of_track_id` names the population's quantity it is a statistic of, and is absent for a `count`.
+  - `where`, optional, narrows it: `{"kind": "box", "frame_id", "low", "high"}` for the members in a region, or
+    `{"kind": "category", "track_id", "value"}` for those in a state.
+  - A `distribution` is a quantity with members (`quantity_members@1`), each member a bin that gives `low` and
+    `high`.
+- **Worked out by the viewer:** allowed, and always labelled as its own ("How the view would draw it").
+
+### A large sheet (the lead's answer 11)
+
+| Answer 11 asks for | Here |
+| --- | --- |
+| The entities of the sheet's faces, as typed arrays for each epoch | A population of cells. The surface's epoch names it (`face_population: {domain_id, epoch_id}`) in place of `face_entity_ids`, and face *f* is its row *f* |
+| Each junction's two ends as a pair of rows | A population of junctions that says `joins`, with two more columns in its table, `from` and `to`: members' numbers of the population it joins |
+| A seam's two places where it has one | `seam`, `float64` over `[entity, end, xyz]`, with `has_seam` |
+| A quantity of junctions lying on the junctions' rows | A quantity that names the junctions' population, with `directed` as built |
+| Declaring each entity in JSON stays for small sheets and for entities that differ | It stays. An end that is one declared entity for every row, such as a bath, is named once on the domain in place of that column |
+
+### A worked example
+
+Invented numbers. 2,000 like bodies, of which one is followed, with a recorded count of those in the left half.
+
+```json
+{
+ "entities": [
+  {"id": "all-bodies", "label": "The bodies", "type": "example.bodies", "instance_kind": "context",
+   "lifetime": {"birth_s": null, "death_s": null}}
+ ],
+ "domains": [
+  {"domain_id": "bodies", "kind": "population", "entity_id": "all-bodies",
+   "of": {"type": "example.body", "label": "Body"},
+   "epochs": [
+    {"epoch_id": "p0", "start_s": 0.0, "end_s": null, "member_count": 2000,
+     "arrays": {"numbers": "bodies-p0-numbers", "birth_s": "bodies-p0-birth", "born": "bodies-p0-born",
+      "death_s": "bodies-p0-death", "retired": "bodies-p0-retired",
+      "parent": "bodies-p0-parent", "has_parent": "bodies-p0-has-parent"}}]}
+ ],
+ "frames": [
+  {"frame_id": "body-17-frame", "parent_frame_id": "world", "pose_track_id": "body-17-pose",
+   "origin": {"kind": "simulated", "says": "Invented numbers, written as a model's output would be."}}
+ ],
+ "representations": [
+  {"representation_id": "body-arrows", "population_id": "bodies", "frame_id": "world", "kind": "heading_glyph",
+   "length": 3.0, "radius": 0.5, "position_track_id": "places", "direction_track_id": "headings",
+   "origin": {"kind": "illustrative", "says": "Drawn for the picture: the model has a place and a heading, and no size."}}
+ ],
+ "tracks": [
+  {"track_id": "places", "kind": "position", "population_id": "bodies", "frame_id": "world", "stream_id": "steps",
+   "origin": {"kind": "simulated", "says": "Invented numbers, written as a model's output would be."},
+   "segments": [
+    {"segment_id": "s0", "topology_epoch": "p0", "arrays": {"value": "places-s0", "validity": "places-valid-s0"},
+     "interpolation": {"value": "linear", "max_gap_s": 0.25, "basis": "Invented: a constant velocity between samples"}}]},
+  {"track_id": "body-17-pose", "kind": "rigid_pose", "entity_ids": ["bodies:17"], "frame_ids": ["body-17-frame"],
+   "parent_frame_id": "world", "stream_id": "fine-steps",
+   "origin": {"kind": "simulated", "says": "Invented numbers, written as a model's output would be."},
+   "segments": []},
+  {"track_id": "count-left", "kind": "quantity", "entity_ids": ["all-bodies"], "stream_id": "steps",
+   "quantity": {"meaning": "Bodies alive in the left half", "unit": "1", "role": "state",
+    "summary": {"population_id": "bodies", "statistic": "count",
+     "where": {"kind": "box", "frame_id": "world", "low": [-640.0, -640.0, -320.0], "high": [0.0, 640.0, 320.0]}}},
+   "origin": {"kind": "simulated", "says": "Invented numbers, written as a model's output would be."},
+   "segments": []}
+ ]
+}
+```
+
+The two tracks with no entries are cut short here; a track's entries are as revision 1.6 has them.
+
+## What the validators would hold
+
+Both validators, each rule under a code. Four codes are new.
+
+- **`population.table`:** an epoch's `numbers` is a static `uint32` array of `member_count` rows in one chunk,
+  strictly increasing. The optional arrays come in their pairs, with the same rows, their flags 0 and 1. A birth is
+  before its death. Every member is alive at some time in its epoch. A member that stands in two epochs has the
+  same birth, death and parent in both. A parent is a number of the population. A population that says `joins`
+  names a declared population, and its `from` and `to` are numbers of it.
+- **`population.track`:** a track gives exactly one of `entity_ids` and `population_id`; with a population its kind
+  is one of those above; each entry names an epoch and lies in it; its arrays have `member_count` places along
+  `entity` and no index map for it; a `rigid_pose` gives no `frame_ids`.
+- **`population.shape`:** a shape gives exactly one of `entity_id` and `population_id`; with a population its kind is
+  one that can be drawn for each member, and the tracks it follows are of that population and of the right kinds.
+- **`quantity.summary`:** a summary names a declared population, a statistic of the table, a quantity of that
+  population where the statistic needs one, and a region or a category that is well formed; a `distribution` has
+  members that give their edges in order.
+- **`entity.id`,** widened: no declared entity has the id of a member's form for a declared population, and an id of
+  that form names a number that stands in one of the population's tables.
+- **`lifetime.sample`,** as rule 5 has it, read from the table: no unmasked sample of a member outside its life,
+  on the population's tracks and on its own.
+- **Capabilities** (`capability.undeclared`): `populations@1` where a domain of kind `population` stands;
+  `lifetimes@1` where any member is born or retired within the run.
+
+**Neither validator would hold:** that a followed member's own track agrees with its row of the population's; that a
+recorded summary is what the members give (a run may summarise at every step and save its members at every tenth);
+that a parent was alive when its daughter was born; that a table of junctions names each pair once.
+
+## What a producer would write
+
+A sketch of the recorder's interface. No recorder writes this yet.
+
+```python
+bodies = rec.Domain(
+    {"domain_id": "bodies", "kind": "population", "entity_id": "all-bodies",
+     "of": {"type": "example.body", "label": "Body"},
+     "epochs": [{"epoch_id": "p0", "start_s": 0.0, "end_s": None, "member_count": 2000}]},
+    {"p0": {"numbers": numbers,                       # uint32 [entity], as the model numbers them
+            "birth_s": born_at, "born": was_born,      # float64 and uint8 [entity]
+            "death_s": retired_at, "retired": was_retired,
+            "parent": parent, "has_parent": has_parent}},
+)
+places = rec.Track(
+    {"track_id": "places", "kind": "position", "population_id": "bodies", "frame_id": "world",
+     "stream_id": "steps", "origin": INVENTED},
+    {"value": {"p0": where}},                          # float64 [time, entity, xyz], by the epoch's id
+    {"value": "linear", **LINEAR},
+)
+```
+
+- **A population is a `Domain`,** as a curve's points and a surface's faces are: one class, one more kind in its
+  table.
+- **Arrays come one for each epoch,** by the epoch's id, as a curve's do.
+- **The recorder masks a member outside its life,** from the table: that is mechanical. It refuses a mask of the
+  producer's that gives a value there, a number used twice, and a table that is not in order.
+- **A run that saved every tenth body** says so in `detail.recording_reduction` (`selection`), and records the count
+  of all of them as a summary.
+
+## What the reader keeps, and what it fetches
+
+**Kept while an epoch is shown:** its table, 27 bytes a member with every column, as typed arrays. A member's id is
+made when it is asked for, and no object stands for a member.
+
+**Fetched for a frame:** for each track shown, the two rows about the playhead's time, read as typed arrays over the
+resource they lie in, with no copy. One pass blends them into the buffer the card draws from.
+
+**Not read:** one member's value over the whole run is one place of every row. Charting it means reading the whole
+track, so a chart of a member is offered where that fits the reader's budget, and for the followed few, whose own
+tracks are small.
+
+### The sizes, for three cases
+
+Invented cases. Each member has a place and a heading at 64 bits (24 bytes each), a number at 32 bits, a category
+in a byte, and a byte in each of the four masks: 57 bytes at a saved time.
+
+| | Small | Middling | Large |
+| --- | --- | --- | --- |
+| Members | 2,000 | 20,000 | 200,000 |
+| Saved times | 500 | 1,000 | 2,000 |
+| One saved time | 111 KiB | 1.09 MiB | 10.9 MiB |
+| The whole run | 54 MiB | 1.06 GiB | 21.2 GiB |
+| The table | 53 KiB | 527 KiB | 5.15 MiB |
+| One row of places | 47 KiB | 469 KiB | 4.58 MiB |
+| Played through in 30 s | 1.8 MiB a second | 36 MiB a second | 725 MiB a second |
+| The buffer sent to the card each frame (seven numbers of 32 bits a member) | 55 KiB | 547 KiB | 5.3 MiB |
+| Triangles, at 2 a member and at 60 | 4,000 and 120,000 | 40,000 and 1,200,000 | 400,000 and 12,000,000 |
+| The same bodies declared one by one today: entities and shapes | 0.76 MB | 7.6 MB, near the cap | 76 MB |
+| Their ids in the index today, eight arrays, one segment | 0.22 MB | 2.2 MB | 22 MB |
+
+- **Small** fits today's budget of 64 MiB whole. It could be declared one by one today, at three quarters of a
+  megabyte of JSON.
+- **Middling** is where the table is needed: today's form is near the view's cap before a track is declared.
+- **Large** opens, since nothing is read but a table of 5 MiB and two rows for each track. It does not play through
+  at speed from a server: 725 MiB a second is more than a line carries. It plays by stepping over saved times, each
+  shown as saved. With places and headings at 32 bits a member costs 33 bytes and not 57, which waits for the rule that
+  section 7.2 asks for: a stated and checked error for 32-bit coordinates. That rule is not proposed here.
+
+### The limit proposed, provisional
+
+**An epoch has at most 524,288 members** (2<sup>19</sup>).
+
+- **Why.** It is the most that today's budget of 64 MiB shows with a place and a heading. Two saved times of both,
+  with their masks, are 100 bytes a member, 50 MiB. The whole table is 27 bytes a member, 13.5 MiB. Together they
+  are 63.5 MiB. A column of the table at 64 bits is then 4 MiB, the size a resource aims at.
+- **What is known.** For a surface of 100,000 faces the reader blends two saved rows in one to two milliseconds, and
+  the view places a moving surface in 9 to 10 ms (`SURFACES.md`, measured once on a loaded machine). No population
+  has been drawn.
+- **What it waits for.** A frame's time and a pick's time for 100,000 and for 500,000 bodies, at 2 and at 60
+  triangles each, on the lane's card and on a laptop's. And the time to fetch and check one resource of 5 MiB and
+  of 12 MiB: above 174,762 members a row of 64-bit places no longer fits the 4 MiB a resource aims at.
+- **Past it:** rows cut along the entity axis too, as `FIELDS.md` cuts a grid into bricks. Not proposed here.
+
+## How the view would draw it
+
+- **One draw for each shape of a population,** however many members: the form's triangles once, and for each member
+  a place, a heading and a value in one buffer, about a local origin (`VIEWER_AND_PACKAGER.md`, section 3). Places
+  are composed in 64 bits on the processor.
+- **Detail by size on the screen.** A member that covers a few pixels is drawn as a flat mark of 2 triangles. That
+  is rendering detail, and the legend says so.
+- **Colour by a member's quantity,** on one scale for the runs shown, with the look of no value where it is masked.
+- **A press picks a member.** Its panel gives its id and label, its life, its parent and its daughters, and each
+  value at the saved time. The camera can keep it in the middle. A chosen member may show its trail: its saved
+  places, joined only where its policy joins them.
+- **The list of parts** has one line for a population, with its count, and finds a member by its number.
+- **A followed member** is drawn from its own tracks, in the detail they give.
+- **A recorded summary** stands on the card and charts under the population's name, with its origin.
+- **The viewer's own working out.** The number alive at the playhead's time, read from the recorded lives, and the
+  least, the most and a histogram of a quantity at the saved time shown. Each is labelled as worked out by the
+  viewer from the members saved, drawn apart from recorded series, and never over more than the reader has read.
+- **A large sheet** is drawn as surfaces are (`SURFACES.md`), its cells and junctions found in their tables.
+
+## What the view must never draw
+
+- **A member where it is not recorded:** outside its life, where its mask is 0, or between two saved times past its
+  policy and its `max_gap_s`.
+- **A birth, a death or a division as a process.** A daughter is there from its first sample. Nothing splits,
+  grows or fades, since nothing recorded says how.
+- **Descent as a thing in space.** A line from a parent to a daughter, where drawn, is the picture's own and is
+  labelled as lineage.
+- **Members merged for speed as an aggregate.** A mark that stands for several far members is the picture's, and its
+  count is the viewer's. An entity of instance kind `aggregate` is a different, recorded thing.
+- **Its own count as the run's.** Where the recording was thinned, the viewer's count is of the members saved and
+  says so. A recorded count is never replaced by it.
+- **A density as a field.** A map of how many members lie where is the viewer's binning, and is labelled so. A
+  field is recorded (`FIELDS.md`).
+- **A smoothed path, or a roll.** As today: saved places only, and no turn about a heading.
+
+## What it changes or removes in revision 1.6
+
+- **A kind of domain, `population`.** It takes up section 8.3's "entity sets", which revision 1.6 lists and never
+  needed a domain for.
+- **A track gives exactly one of `entity_ids` and `population_id`.** In 1.6 `entity_ids` is required.
+- **A shape gives exactly one of `entity_id` and `population_id`.** In 1.6 `entity_id` is required, and only a
+  marker and a heading follow a position track. A population's shape of any allowed kind does.
+- **Rule 18 gains an exception:** a pose track of a population lists no frames and drives none.
+- **Rule 5 reads a member's life from its table.**
+- **Rule 14 (one array, one place) gains places that name an array:** each array of an epoch's table.
+- **An entity id of a member's form is reserved** for a declared population.
+- **Removed: `index_maps.entity`,** for every track and not only a population's. A track already names its entities
+  once, and the part of rule 14 that holds the two lists equal is there only because the list is written twice. A
+  population's arrays would otherwise be the one case with no map.
+- **Section 11.2's table of all entities** becomes this mechanism with one epoch.
+- **On the lane's branch,** not in 1.6: `face_entity_ids` and a junction's two relationships stay for a small sheet,
+  and a large one names populations.
+
+## Names proposed
+
+- The capability `populations@1`; the domain kind `population`; `population_id` on a track and on a shape; `of`,
+  `joins` and `member_count`; the arrays `numbers`, `birth_s`, `born`, `death_s`, `retired`, `parent`, `has_parent`,
+  `from`, `to`, `seam` and `has_seam`; `face_population`; a quantity's `summary`.
+- Codes: `population.table`, `population.track`, `population.shape`, `quantity.summary`.
+
+## Questions for the lead
+
+1. A member as an entity whose declaration is a row: a domain of kind `population`, every kind of track on the
+   `entity` axis as it is, and the member's id derived as `<population>:<number>`?
+2. Membership by epochs, with one epoch for the whole run as the simple case?
+3. A pose track and a shape of a population with no frame for each member, as rule 18's one exception?
+4. A large sheet as two populations, the junctions' ends given as members' numbers: is that the compact form your
+   answer 11 meant?
+5. A recorded summary as a quantity of the population's own entity that says `summary`, with a distribution's bins
+   as the quantity's members; and whatever the viewer works out always labelled as its own?
+6. `index_maps.entity` removed for every track, and the limit of 2<sup>19</sup> members until a population is
+   measured?
+
+## Not in this proposal
+
+A table of events (one for each of many divisions would not fit an events file, and lives are in the table
+already); 32-bit places with a stated error; rows cut along the entity axis; members of different sizes, which may
+meet `BODY_MODELS.md`; a population whose members change their kind.
