@@ -2738,6 +2738,19 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **PASS (`done = 0`, `73.2 min` total, merged tree `ad6744b528e7` verified bit-for-bit identical to gated top `997222b54c6e`):** `preflight` 0, `ruff` 0 (`4` changed `.py` files), IDs `11,989 → 12,002` (`+13`, `0` missing), pre-lock `9/9` (`553 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `2,160 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`518` ran + `9` reused, `1,192 s`, cold `0`), G1 **`113/113` equal** (`problems 0`, `489 s`, cold `0`), privacy scan `0/0/0/0`.
 - **Doc sync:** updated stale "Not started" status line in `docs/FEATURE_REQUESTS.md` under `## FR-17` to reflect Stage 1 (D317) and Rank #3 (D476).
 
+## D480: `lean-ncx-20261207` (`ccc92307f`) and `visualizer` `850707327` refresh (`1314336f7`) merged via Lane B stack gate
+
+2026-12-07.
+
+- **Head 1 — `lean-ncx-20261207` (`1503eb6a6` → `ccc92307f`, 12 commits, 23 files strictly under `lean/`, `0` outside):**
+  - Supersedes and consolidates all four 7 December Lean branches (`lean-registry-sync-20261207` `3d7d953da`, `lean-site-rotor-daughters-20261207` `3abc1338d`, `lean-symport-20261207` `58957da33`, and `lean-ncx-20261207` `1503eb6a6`): refreshes `lean/registry.json`, `lean/COVERAGE.md`, and `lean/README.md` against live engine laws/operators, adds 5 new Lean 4.19 claims (`140 → 145`: steady site uptake with paired EGF evidence, rotor trapezoid work, both-daughter inventory, reversible electroneutral symport with Haas 1982 reversal evidence, and `3:1` cardiac sodium–calcium exchanger reversal with mixed Hinata/Fujioka ventricular evidence; paired wet-lab evidence now covers `52/145` claims across `77` comparisons).
+  - Pre-merge checks: `/mnt/workspaces/Cells/lead-tools/lean-ready.sh 1503eb6a6 ... origin/main` passed trial merge (`23` files, `0` outside `lean/`), cited-commit check (`0` missing), and both privacy pattern lists (`0 / 0` across all `12` commits and messages). Superseded/cold Lane B Lean units (`cells-lean-symport-gate`, `cells-lean-ncx-gate`) were replaced under D224 by the single warm shared-cache Lane B stack gate below.
+- **Head 2 — `origin/visualizer` (`37923710b` → `1314336f7`, 10 files strictly under `visualizer/data/`, `0` outside):**
+  - Refreshes the Engine map, Laws library, declarations, and Experiments cards against `main` (`850707327`, after D475, D476, and D478): places `src/cells/numerics/compensated_sum.py` on "One identity per species" (`341/341` engine files, `1,197` relations), adds FR-72 / D475 trapezoid-beside-rotors and D478 compensated-sum notes, and updates Field solver status from "not started" to FR-17 Stage 1 (D317) + Rank #3 slimming (D476).
+  - Viewer checks: `npm test` `1,005` total (`999` pass / `0` fail / `6` skipped; `1,004` pass / `1` skipped with engine checkout), `tools/check_all.mjs` `120/120` scenarios (`2,831` checks), `0` broken source anchors, privacy scan `0/0/0/0`.
+- **Warm Lane B 2-head non-`src/` stack gate (`/mnt/workspaces/Cells/stack-lean-viz-20261207/out/gate/gate.log`):**
+  - **PASS (`done = 0`, `49.1 min` total, merged tree `c01534955244` verified bit-for-bit identical to gated stack top `f74560b2a278`):** `preflight` 0, `ruff` 0 (`3` changed `.py` files), IDs `12,002 → 12,002` (`0` changes, `0` missing), pre-lock `7/7` guards (`1,266 s`, cold `0`), full warm Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,678 s`, cold `0`), privacy scan `0/0/0/0`.
+
 
 
 

@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-07 UTC (post-D479).
+Last updated: 2026-12-07 UTC (post-D480).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D479; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D480; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-07 (D479)
+## Active tracks as of 2026-12-07 (D480)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,14 +27,19 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`; D458, D461, D465, D467, D468, D470, D471, D474, D477):**
-  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refresh (`abcf7dfc7`, D467), Shared state layer return + archived source links (`5344b1f55`, D468), dynamic Engine-map reading of `lean/claims.json` (`676ca3c78`, D470), software-drawing frame-time budget + adapter contract test + `49` hand-fixed source links (`5e9e90dee`, D471), `72` archived pre-reset plan links + `main` Engine-map refresh (`14ad28e87`, D474), and the D474 OL4 Engine-map ruling + FR-71–FR-75 refresh (`22d9621ef`, D477) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`; D471):**
-  `lean-neon-parity-20261202` (`5918f056c`) merged: **`140`** verified claims (`+6`, `20` new Lean 4.19 theorems), direct proofs for `61/69` laws and `36/36` operators on `main` (Lean follow-up: regenerate `lean/registry.json`, `lean/COVERAGE.md`, `lean/README.md`).
+- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480):**
+  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refreshes through `850707327` (`1314336f7`, D480: `341/341` engine files, `1,197` relations, D475/D476/D478 summaries), Shared state layer return, dynamic `lean/claims.json` reading, and the D474 OL4 Engine-map ruling are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
+- **Lean formal proofs (`603978118`, `ccc92307f`; D471, D480):**
+  `lean-ncx-20261207` (`1503eb6a6` → `ccc92307f`, D480) merged: **`145`** verified claims (`+5`: steady site uptake, rotor trapezoid work, both-daughter inventory, reversible electroneutral symport, `3:1` cardiac NCX reversal), refreshed `lean/registry.json`, `lean/COVERAGE.md`, and `lean/README.md`, with paired wet-lab evidence covering `52/145` claims across `77` comparisons.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 7 December 2026
+
+- **`lean-ncx-20261207` (`ccc92307f`) and `visualizer` `850707327` refresh (`1314336f7`) merged via warm Lane B stack gate (D480):**
+  - **`lean-ncx-20261207` (`1503eb6a6` → `ccc92307f`, 23 files strictly under `lean/`):** consolidates all four 7 Dec Lean branches (`registry-sync`, `site-rotor-daughters`, `symport`, `ncx`), bringing verified claims to **`145`** (`+5`), paired wet-lab evidence to `52/145` (`77` comparisons), and refreshing `lean/registry.json`/`COVERAGE.md`/`README.md`. `lean-ready.sh` trial merge, cited-commit check, and both privacy lists **`0/0`**.
+  - **`visualizer` (`37923710b` → `1314336f7`, 10 files strictly under `visualizer/data/`):** refreshes Engine map (`341/341` files, `1,197` relations), Laws library, declarations, and cards through `850707327` (D475, D476, D478); `npm test` `999/1,005` (`1,004/1,005` with engine), `check_all.mjs` `120/120` scenarios (`2,831` checks), privacy `0/0/0/0`.
+  - [Warm Lane B 2-head non-`src/` stack gate](/mnt/workspaces/Cells/stack-lean-viz-20261207/out/gate/gate.log) **PASS (`done = 0`, `49.1 min`)**: `ruff` 0, IDs `12,002 → 12,002`, pre-lock `7/7`, full warm Tiers 1+2 `527/527` `0 changed`, cold `0`, merged tree `c01534955244` bit-for-bit identical to gated top `f74560b2a278`.
 
 - **FR-76 (`ba22c0bd0`) and FR-77 (`d1f2b11a1`) landed via 2-head Lane A full `src/` stack gate (D479):**
   - **FR-76 (`fr76-schedule-bulk` `2f430d5e7` → `ba22c0bd0`, 2 files, `0` new test files, `0` new test IDs):** replaces per-timestamp `Schedule.at(time)` with bulk `Schedule.values(name, time_array)` expansion in `Experiment._held_availabilities()` (`surface_pump_v3_spec.py`), bitwise identical FP64 ($O(T^2) \to O(T \log T)$).
