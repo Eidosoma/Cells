@@ -408,8 +408,8 @@ test("the command line writes what the page draws: the same SVG and the same CSV
   // The page's way: the view, the charts its address asks for, and the sheet its "Save all" hands on.
   const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(BUSY), document: null }));
   lens.setCharts(CHARTS);
-  // The view's address carries its charts, and under another key the body model its runs are drawn with: none here.
-  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, charts: CHARTS }]);
+  // The view's address carries its charts, and under keys of their own the body model its runs are drawn with and a path: neither here.
+  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, path: null, charts: CHARTS }]);
   // The command line's way: the package's folder, the runs it opens by itself (the first two, as the page), the same text.
   const { pkg, runs } = await openRuns(BUSY);
   for (const [theme, width, plotHeight] of [["light", 720, 110], ["dark", 390, 80]]) {

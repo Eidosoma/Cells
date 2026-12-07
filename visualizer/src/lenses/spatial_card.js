@@ -60,6 +60,7 @@ export class SpatialCard {
       this.armChoice(),
       this.lineupChoice(),
       this.drawnAs(),
+      this.pathControl(),
       // Where nothing is drawn, the traces are the view: first, above the values at the playhead.
       view.traced ? this.traces() : null,
       // Above the values: in sight when the legend takes its room for a scale.
@@ -127,6 +128,37 @@ export class SpatialCard {
         ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration, moved as the run recorded` }, `The viewer's model of ${choice.label}${choice.offered ? "" : ": does not fit this run"}`))
       )
     ), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, refused];
+  }
+
+  /**
+   * "Path": the path of a part through the run's saved places (src/lenses/spatial_path.js): none, as every package
+   * opens; so far, up to the playhead; or whole. Where more than one part has a recorded place in the world, whose.
+   * A path asked for by the page's address that cannot be drawn says so under the control.
+   */
+  pathControl() {
+    const view = this.view, paths = view.paths, entities = paths.entities();
+    const refused = paths.refusal ? h("p", { class: "sp-refused", role: "status" }, paths.refusal) : null;
+    if (!entities.length || view.traced) return refused;
+    const label = entities.find((entity) => entity.id === paths.entity)?.label ?? "";
+    return [
+      h(
+        "label",
+        { class: "sp-choice sp-path" },
+        h("span", {}, "Path"),
+        h(
+          "select",
+          { class: "run-select", "aria-label": "Path", "aria-busy": paths.busy ? "true" : null, onchange: (event) => view.setPath(event.target.value || null, paths.entity) },
+          h("option", { value: "", selected: !paths.mode }, "None"),
+          h("option", { value: "sofar", selected: paths.mode === "sofar", title: "The saved places up to the playhead, joined" }, "So far"),
+          h("option", { value: "whole", selected: paths.mode === "whole", title: "Every saved place, joined: the part still to come fainter" }, "Whole")
+        )
+      ),
+      paths.mode && entities.length > 1
+        ? h("label", { class: "sp-choice sp-path-of" }, h("span", {}, "Path of"), h("select", { class: "run-select", "aria-label": "Path of", onchange: (event) => view.setPath(paths.mode, event.target.value) }, ...entities.map((entity) => h("option", { value: entity.id, selected: paths.entity === entity.id }, entity.label))))
+        : null,
+      paths.mode ? h("p", { class: "sp-drawn-says sp-path-says" }, `The saved places of ${label}, joined straight from each to the next. The legend says how it is read.`) : null,
+      refused,
+    ];
   }
 
   /**

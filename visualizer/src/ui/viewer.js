@@ -358,6 +358,8 @@ class CellsViewer extends HTMLElement {
     if (query.get("time")) this.current?.seek?.(Number(query.get("time")));
     // A package's view: the body model its runs' bodies are drawn with (`body=`; absent, the runs' own recorded shapes).
     if (query.get("body")) this.current?.setBody?.(query.get("body"));
+    // And the path of one of its parts (`path=`: "sofar" or "whole", with "@<entity>" where it names one; src/lenses/spatial_path.js).
+    if (query.get("path")) this.current?.setPath?.(query.get("path"));
     // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
     if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
     const navigation = this.navigation;
@@ -469,7 +471,7 @@ class CellsViewer extends HTMLElement {
         // folder the visitor chose has no address.
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body ? pack.id : undefined } });
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path ? pack.id : undefined } });
         };
         // A view whose parts change under an open panel (another run is loaded) asks for it again.
         lens.onPanel = () => {
@@ -897,7 +899,7 @@ class CellsViewer extends HTMLElement {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "package", "body", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
       // A view's own keys (a play package's `body` and `charts`): set where the view gives a value, taken away where it gives
       // none, left where it says nothing; a way back to the landing takes them away with the rest of a view's address.
       if (views) url.searchParams.delete("charts");

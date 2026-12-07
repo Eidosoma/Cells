@@ -179,7 +179,7 @@ export function rowAt(places, time, side = "at") {
   if (g < 0 && side !== "before") g = spans.findIndex((span) => span.start <= time && (time < span.end || (time === span.end && span.endInclusive)));
   if (g < 0) {
     // In no segment on that side: every row of the segments that ended before the time.
-    for (let k = spans.length - 1; k >= 0 && g < 0; k -= 1) if (spans[k].end < time || (side === "before" && spans[k].end <= time)) g = k;
+    for (let k = spans.length - 1; k >= 0 && g < 0; k -= 1) if (spans[k].end <= time) g = k;
     return g < 0 ? -1 : segs[g + 1] - 1;
   }
   // The last row of that segment whose time is not after the time; none there: the last row of the segments before.

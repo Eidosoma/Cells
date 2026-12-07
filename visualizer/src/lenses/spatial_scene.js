@@ -152,6 +152,7 @@ export class ArmScene {
     this.shapes = [...run.shapes.values()];
     this.shapeIndex = new Map(this.shapes.map((shape, i) => [shape.representation_id, i]));
     this.body = body;
+    this.path = null; // the path of one of the run's parts, where the view draws one (`setPath`, src/lenses/spatial_path.js)
     this.modelled = new Uint8Array(this.shapes.length);
     if (body) this.shapes.forEach((shape, i) => (this.modelled[i] = body.draws(shape.entity_id) ? 1 : 0));
     // Which shapes the quantity that colours the picture covers: a shape of an entity its track records, or a curve
@@ -499,7 +500,21 @@ export class ArmScene {
     this.resizeMarks();
     // A body model shows the level of detail its size on the screen asks for.
     if (this.body?.fit(this)) changed = true;
+    this.path?.fit(this);
     return changed;
+  }
+
+  /**
+   * Draw a part's path in this arm (a PathTrail, src/lenses/spatial_path.js), or none (null). The trail is the lens's,
+   * kept across scenes: it is placed with the shapes at each time and let go of, not disposed, with the scene.
+   */
+  setPath(path) {
+    if (this.path === (path ?? null)) return;
+    if (this.path) this.group.remove(this.path.group);
+    this.path = path ?? null;
+    if (!this.path) return;
+    this.group.add(this.path.group);
+    if (this.view) this.path.fit(this);
   }
 
   /** How many pixels of the screen one of the picture's units covers at a place of the arm (a Vector3 in its group; its middle where none). */
@@ -606,6 +621,7 @@ export class ArmScene {
     for (const sweep of this.sweeps) this.placeSweep(sweep, origin);
     this.placeSwept(time, side, origin);
     this.body?.place(time, side, origin, this);
+    this.path?.place(time, side, origin, this);
     this.unplaced = missing;
     this.absent = gone; // shapes of entities not alive at the time
     return this.unplaced;
@@ -750,6 +766,7 @@ export class ArmScene {
   dispose() {
     // A body model is its arm's, not this scene's: it is let go of here and kept for the scene made next.
     if (this.body) this.group.remove(this.body.group);
+    if (this.path) this.group.remove(this.path.group); // the lens's, as the body model is
     for (const form of this.forms.values()) {
       for (const geometry of form.geometries) geometry?.dispose();
       form.mesh.dispose();

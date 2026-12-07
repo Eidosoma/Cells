@@ -70,6 +70,7 @@ import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
 import { BodyChoice } from "./spatial_body.js";
+import { PathChoice, parsePath } from "./spatial_path.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
 import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
@@ -122,6 +123,7 @@ export class SpatialLens {
     this.stretch = { from: 0, to: 0 }; // the stretch of an arm's run a drawn frame covers, written in place at each frame
     this.follow = null; // an entity id whose frame the picture is centred on, or null
     this.bodies = new BodyChoice(this, species); // what the runs' bodies are drawn as: their own recorded shapes, or one of the viewer's body models (spatial_body.js)
+    this.paths = new PathChoice(this); // the path a part has taken, where one is drawn: so far, or whole (spatial_path.js)
     this.plot = null; // the track charted
     this.series = new Series(); // the samples the card's chart reads, once for each run and track
     this.card = new SpatialCard(this);
@@ -236,6 +238,7 @@ export class SpatialLens {
     this.whole = extent > 0 ? RADIUS / extent : 1; // the scale at which everything the runs' shapes pass through fits
     this.arms.forEach((arm, k) => (arm.centre = bounds[k]?.centre ?? [0, 0, 0]));
     this.bodies.settle(); // a body model asked for while the runs were read, or drawn before these runs were shown
+    this.paths.settle(); // and a path asked for meanwhile
     this.scale = this.bodies.scaleFor(this.whole, RADIUS);
     // The quantity that coloured the arms before is read again for these: its scale is theirs, both together.
     const wanted = this.colourChoice;
@@ -272,7 +275,37 @@ export class SpatialLens {
       arm.scene.group.position.x = arm.offset;
       this.root.add(arm.scene.group);
     });
+    this.trail();
     this.seen = null; // the screen the scenes were last told of: they are told again at the next frame
+  }
+
+  /**
+   * Each arm's scene given its part's path, where one is drawn and its places are read (spatial_path.js): with two
+   * arms each path is drawn within its own arm's room, so that no run's path runs through the other's picture.
+   */
+  trail() {
+    for (const arm of this.arms) {
+      if (!arm.scene) continue;
+      const trail = this.paths.of(arm);
+      trail?.setRoom(this.arms.length > 1 ? [arm.offset - GAP / 2, arm.offset + GAP / 2] : null);
+      arm.scene.setPath(trail);
+    }
+    this.paths.recolour();
+  }
+
+  /** A path's places are read: it is drawn, and the picture's words follow. */
+  pathRead() {
+    if (!this.built) return;
+    this.trail();
+    if (this.active) this.show(true);
+    this.stage?.invalidate?.();
+    this.onChrome?.();
+  }
+
+  /** A path's colours are read: the frame is drawn again, and the legend's words follow. */
+  pathPainted() {
+    this.stage?.invalidate?.();
+    this.onChrome?.();
   }
 
   colours() {
@@ -396,8 +429,9 @@ export class SpatialLens {
   }
 
   get pending() {
-    // A run or a range on its way; a body model's level of detail still to be built; or the charts' workbench busy.
-    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.workbench.busy;
+    // A run or a range on its way; a body model's level of detail still to be built; a path's places or its colours
+    // being read; or the charts' workbench busy.
+    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy;
   }
 
   // ------------------------------------------------------------ the lens's life
@@ -453,6 +487,7 @@ export class SpatialLens {
     this.stopLook?.();
     for (const arm of this.arms) arm.scene?.dispose();
     this.bodies.dispose();
+    this.paths.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
   }
@@ -462,6 +497,8 @@ export class SpatialLens {
     // A scale's colours are the theme's own: made again for it, and the state painted again.
     if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges);
     this.bodies.setPalette(this.stage?.palette);
+    this.paths.setTheme(dark); // then painted again on the scale as it now is, with the scenes
+    this.paths.recolour();
     for (const arm of this.arms) {
       arm.scene?.setColours(colours);
       arm.scene?.setTheme(dark);
@@ -809,7 +846,25 @@ export class SpatialLens {
    * writes it when the view calls `onAddress`.
    */
   address() {
-    return { body: this.bodies.id, charts: this.workbench.address() };
+    return { body: this.bodies.id, path: this.paths.address(), charts: this.workbench.address() };
+  }
+
+  // ------------------------------------------------------------ the path a part has taken (spatial_path.js)
+
+  /**
+   * Draw the path of a part through its saved places: `mode` "sofar" (up to the playhead) or "whole" (all of it, the
+   * part still to come fainter), of the entity named (none: the part kept in the middle if it has a path, else the
+   * first that has), or no path (null). Also takes what an address says, "whole@<entity>". A path that cannot be
+   * drawn is not, and the card says why. Asked before the runs are read, it is taken up once they are.
+   */
+  setPath(mode, entity = null) {
+    const asked = typeof mode === "string" && mode.includes("@") ? parsePath(mode) : mode ? { mode, entity } : null;
+    if (!this.paths.choose(asked?.mode ?? null, asked?.entity ?? null)) return;
+    this.trail();
+    if (this.active) this.show(true);
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
   }
 
   /** The page laid its cards out again: where the workbench stands at the picture's right, the picture is fitted to the room it leaves. */

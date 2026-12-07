@@ -11,6 +11,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SpatialLens } from "../src/lenses/spatial.js";
+import { sequenceStops } from "../src/lenses/spatial_colour.js";
+import { PathTrail } from "../src/lenses/spatial_path.js";
 import { openPackage } from "../src/spatial/package.js";
 import { pathEntities, placeSource, readPlaces, rowAt, stretchesOf } from "../src/spatial/places.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
@@ -25,6 +28,13 @@ const PACKED = ["moving-rod", "lives", "heading", "body-with-part"];
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status, 0);
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
+/** Until a lens has made its picture: its package read and its scenes built. Its own state is waited on, never a fixed time. */
+async function built(lens) {
+  await lens.ready;
+  for (let n = 0; n < 1500 && !lens.built && !lens.failed; n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(lens.built, lens.failed?.words ?? "the lens did not build");
+  return lens;
+}
 const near = (found, wanted, bound = 1e-9) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify([...found])} is not ${JSON.stringify(wanted)}`);
 
 // The moving rod's own rule, by hand (the first run): every 1/128 s; it starts at (40,000, -20,000, 5,000) nm and
@@ -117,4 +127,158 @@ test("whose path: a body a recorded pose moves in the world, or a part with a re
   // A body with a part fixed on it and a part turned on it: the body has a path, its parts have none of their own.
   const body = await open("body-with-part", "body-a");
   assert.deepEqual(pathEntities(body).map((entity) => entity.id), ["body-0"]);
+});
+
+test("the line through the saved places: every place where it was saved, joined to the next; so far ends on the playhead's sample; whole draws the rest; kept in the middle it is only moved", async () => {
+  const rod = await open("moving-rod", "rates-1"), places = await readPlaces(rod, placeSource(rod, "rod-0"));
+  const trail = new PathTrail(rod, places, { mode: "sofar" });
+  // Its points are the saved places, given from the middle of their bounds: equal to the fixture's rule within what a
+  // 32-bit number holds of a place up to 9,600 nm from that middle (under a thousandth of a nanometre).
+  const points = trail.past.attributes.position.array;
+  assert.deepEqual([trail.base, points.length], [[49600, -13600, 5000], 3 * 257]);
+  for (let n = 0; n <= 256; n += 1) near([0, 1, 2].map((axis) => points[3 * n + axis] + trail.base[axis]), rodAt(n), 1e-3);
+  // Each place is joined to the next, and to no other: 256 pairs of rows.
+  assert.equal(trail.pairs, 256);
+  assert.deepEqual([...trail.past.index.array.subarray(0, 6)], [0, 1, 1, 2, 2, 3]);
+  const scene = { scale: 0.001, view: null }, upTo = (row) => [Array.from({ length: row + 1 }, (_, n) => n)];
+  // So far: up to the playhead's own sample, on both sides of the event at 0.75 s (step 96), and no further between two samples.
+  for (const [time, side, row] of [[96 * DT, "before", 96], [96 * DT, "at", 96], [96.5 * DT, "at", 96], [97 * DT, "at", 97], [2, "at", 256]]) {
+    trail.place(time, side, [0, 0, 0], scene);
+    assert.deepEqual([trail.row, trail.drawn("past")], [row, upTo(row)], `${time} ${side}`);
+  }
+  // At the first sample one place is drawn through, which joins nothing.
+  trail.place(0, "at", [0, 0, 0], scene);
+  assert.deepEqual([trail.row, trail.drawn("past")], [0, []]);
+  // The rest, from the playhead's sample on, is the part still to come: drawn only for a whole path, and fainter.
+  trail.place(96 * DT, "at", [0, 0, 0], scene);
+  assert.deepEqual(trail.drawn("ahead"), [Array.from({ length: 161 }, (_, n) => 96 + n)]);
+  assert.deepEqual([trail.drawnPast.every((line) => line.visible), trail.drawnAhead.some((line) => line.visible)], [true, false]);
+  trail.setMode("whole");
+  assert.deepEqual([trail.drawnAhead.every((line) => line.visible), trail.drawnAhead[0].material.opacity < 0.5, trail.drawnPast[0].material.opacity], [true, true, 1]);
+  // Where the picture is centred and at what scale moves and scales the line's group: no point of it is written again.
+  const before = points.slice();
+  trail.place(96 * DT, "at", [59200, -20000, 5000], { scale: 0.002, view: null });
+  near(trail.group.position.toArray(), [(49600 - 59200) * 0.002, (-13600 + 20000) * 0.002, 0], 1e-12);
+  assert.equal(trail.group.scale.x, 0.002);
+  assert.deepEqual(points, before);
+  // The line is two pixels wide: four copies of it, each a whole pixel from the others on a screen 1,000 by 500.
+  trail.fit({ view: { camera: { aspect: 2 }, height: 500 } });
+  assert.deepEqual(trail.drawnPast.map((line) => line.material.userData.nudge.value.toArray()), [[0, 0], [2 / 1000, 0], [0, 2 / 500], [2 / 1000, 2 / 500]]);
+  trail.dispose();
+
+  // A path with breaks, on places written by hand: rows 0 and 1 joined, row 2 masked, row 3 alone, a boundary, rows 4
+  // and 5 joined, rows 5 and 6 too far apart. Two pairs in all, and so far never draws across a break.
+  const broken = { n: 7, t: Float64Array.from([0, 1, 2, 3, 3, 4, 6.5]), xyz: Float64Array.from([0, 0, 0, 1, 0, 0, 2, 0, 0, 3, 0, 0, 3, 1, 0, 4, 1, 0, 9, 1, 0]), ok: Uint8Array.from([1, 1, 0, 1, 1, 1, 1]), segs: Int32Array.from([0, 4, 7]), spans: [{ start: 0, end: 3, endInclusive: false }, { start: 3, end: 6.5, endInclusive: true }], limits: Uint8Array.from([1, 0]), joins: Float64Array.from([Infinity, 2]), low: [0, 0, 0], high: [9, 1, 0] };
+  broken.stretches = stretchesOf(broken);
+  const gapped = new PathTrail(rod, broken, { mode: "whole" });
+  assert.deepEqual([gapped.pairs, [...gapped.past.index.array]], [2, [0, 1, 4, 5]]);
+  assert.deepEqual([-1, 0, 1, 2, 3, 4, 5, 6].map((row) => gapped.pairsUpTo(row)), [0, 0, 1, 1, 1, 1, 2, 2]);
+  gapped.place(3, "before", [0, 0, 0], scene);
+  assert.deepEqual([gapped.row, gapped.drawn("past"), gapped.drawn("ahead")], [3, [[0, 1]], [[4, 5]]]);
+  gapped.place(6.5, "at", [0, 0, 0], scene);
+  assert.deepEqual([gapped.row, gapped.drawn("past"), gapped.drawn("ahead")], [6, [[0, 1], [4, 5]], []]);
+  gapped.dispose();
+});
+
+test("in the view: “Path” draws a part's path in each arm; its colour is the recorded value where the body then was; the legend and the address say so", async () => {
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "moving-rod")), document: null }));
+  const rest = async () => {
+    for (let n = 0; n < 1500 && lens.pending; n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(!lens.pending, "the lens came to rest");
+  };
+  // Every package opens with no path; the rod is the one part with a recorded place in the world.
+  assert.deepEqual([lens.paths.mode, lens.paths.entities(), lens.address().path, lens.arms.map((arm) => arm.scene.path)], [null, [{ id: "rod-0", label: "Rod" }], null, [null, null]]);
+  const plain = JSON.stringify(lens.chrome().legend);
+  let addressed = 0;
+  lens.onAddress = () => (addressed += 1);
+  lens.setPath("sofar");
+  await rest();
+  assert.deepEqual([lens.paths.mode, lens.paths.entity, lens.address().path, addressed], ["sofar", "rod-0", "sofar", 1]);
+  const [first, second] = lens.arms.map((arm) => arm.scene.path);
+  assert.ok(first && second && first !== second, "each arm has its own");
+  // Each arm's is its own run's saved places: the second run moves 150 nm a step.
+  near([...first.places.xyz.subarray(3 * 96, 3 * 96 + 3)], rodAt(96), 1e-9);
+  near([...second.places.xyz.subarray(3 * 96, 3 * 96 + 3)], [40000 + 150 * 96, -20000, 5000], 1e-9);
+  // With two arms each path keeps to its own arm's room in the picture: half the arms' gap to either side of its arm.
+  const gap = lens.arms[1].offset - lens.arms[0].offset;
+  near([...first.room, ...second.room], [lens.arms[0].offset - gap / 2, lens.arms[0].offset + gap / 2, lens.arms[1].offset - gap / 2, lens.arms[1].offset + gap / 2], 1e-12);
+  // At the playhead: so far, up to its sample, on both sides of the event at 0.75 s.
+  for (const side of ["before", "at"]) {
+    lens.seek(96 * DT, side);
+    await rest();
+    lens.show(true);
+    assert.deepEqual([first.row, first.drawn("past").length, first.drawn("past")[0].at(-1), second.row], [96, 1, 96, 96], side);
+  }
+  // Kept in the middle, the path is moved with the picture's centre: its place under the rod is the rod's own.
+  lens.setFollow("rod-0");
+  await rest();
+  lens.show(true);
+  near(first.group.position.toArray(), [0, 1, 2].map((axis) => (first.base[axis] - rodAt(96)[axis]) * lens.scale), 1e-9);
+  lens.setFollow(null);
+  // A scene made again (another scale, another colour) keeps the trail it had: no place is read twice.
+  lens.recolour();
+  assert.deepEqual(lens.arms.map((arm) => arm.scene.path), [first, second]);
+  // Whole: the same trails, with the part still to come shown.
+  lens.setPath("whole");
+  await rest();
+  assert.deepEqual([lens.arms[0].scene.path === first, first.mode, first.drawnAhead[0].visible, lens.address().path], [true, "whole", true, "whole"]);
+
+  // The legend: the path's own key, that it is the saved places joined, where it breaks, and how wide it is drawn.
+  const legend = lens.chrome().legend;
+  assert.ok(legend.items.some((item) => item.label === "The path of Rod: its saved places, joined" && item.swatch === "sp-path"));
+  assert.equal(legend.note.text, "Invented numbers · no run of Cells' engine. The path is the run's saved places of Rod, joined straight from each to the next.");
+  assert.match(legend.note.more, /Nothing is drawn between two saved places but the straight line that joins them, and the line breaks where the run has no place between two: a missing place, a part not alive, or a boundary where its state may jump\. All of the path is drawn: the part still to come is fainter\. Each run's path is drawn within its own run's room in the picture\. A path is two pixels wide whatever its distance: it has no width in the run\./);
+  assert.ok(!/colour is the recorded/.test(JSON.stringify(legend)), "nothing colours it yet");
+
+  // Colour by a quantity of the rod on the path's own stream: its level is -80 + 40 n / 256 mV at step n (and
+  // -80 + 20 n / 256 in the second run), so the scale runs from -80 to -40 and the ramp's five stops stand at steps
+  // 0, 64, 128, 192 and 256 of the first run. Each saved place takes the colour of its own value.
+  const stops = sequenceStops(null, false);
+  await lens.setColour("rod-level");
+  await rest();
+  assert.deepEqual([0, 64, 128, 192, 256].map((n) => first.colourAt(n)), stops);
+  assert.deepEqual([0, 128, 256].map((n) => second.colourAt(n)), [stops[0], stops[1], stops[2]], "the second run's level, on the scale both share");
+  near([...first.valued.values].filter((_, n) => n % 64 === 0), [-80, -70, -60, -50, -40], 1e-9);
+  assert.match(lens.chrome().legend.note.more, /The path's colour is the recorded Level where the body then was: each stretch takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there\./);
+  // A quantity saved at other times (the reading, every eighth step, read as a straight line across no more than
+  // eight steps, its sample at step 104 masked): at step n it reads n / 8 by the track's own rule, so the stops stand
+  // at the same steps; from step 97 to step 111 no value stands, and the path is grey there.
+  await lens.setColour("rod-reading");
+  await rest();
+  assert.deepEqual([0, 64, 128, 192, 256].map((n) => first.colourAt(n)), stops);
+  near([4, 96, 112, 250].map((n) => first.valued.values[n]), [0.5, 12, 14, 31.25], 1e-9);
+  assert.deepEqual([...first.valued.has].map((has, n) => (has ? null : n)).filter((n) => n !== null), Array.from({ length: 15 }, (_, k) => 97 + k));
+  assert.deepEqual([97, 104, 111].map((n) => first.colourAt(n)), ["#5f666d", "#5f666d", "#5f666d"]);
+  assert.notEqual(first.colourAt(96), "#5f666d");
+  // A quantity the run records for other parts (the turning parts' state) colours no path of the rod: it wears its own ink.
+  await lens.setColour("part-state");
+  await rest();
+  assert.deepEqual([first.valued, first.colourAt(64)], [null, "#27313b"]);
+  await lens.setColour(null);
+  await rest();
+  // The dark theme: the path's own ink is the light one.
+  lens.paths.setTheme(true);
+  assert.equal(first.colourAt(64), "#dfe6ec");
+  lens.paths.setTheme(false);
+
+  // No path again: the scenes hold none, the address says none, and the legend is the one the package opened with.
+  lens.setPath(null);
+  await rest();
+  assert.deepEqual([lens.paths.mode, lens.address().path, lens.arms.map((arm) => arm.scene.path), lens.paths.trails.size], [null, null, [null, null], 0]);
+  assert.equal(JSON.stringify(lens.chrome().legend), plain);
+  // What an address may say: a mode, a mode and a part, a part with no path, a mode there is none of.
+  lens.setPath("whole@rod-0");
+  assert.deepEqual([lens.paths.mode, lens.paths.entity, lens.paths.refusal], ["whole", "rod-0", null]);
+  lens.setPath("sofar@part-2");
+  assert.deepEqual([lens.paths.mode, lens.paths.refusal], [null, "No path is drawn of Turning part 3: the run records no place of its own for “Turning part 3”: no position, and no pose that moves its frame."]);
+  lens.setPath("backwards");
+  assert.deepEqual([lens.paths.mode, lens.paths.refusal], [null, "No path is drawn: this viewer draws a path “so far” or “whole”, not “backwards”."]);
+  lens.dispose();
+  // Asked for before the runs are read, as an address asks: taken up once they are.
+  const early = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "moving-rod")), document: null });
+  early.setPath("whole");
+  assert.equal(early.paths.mode, null);
+  await built(early);
+  assert.deepEqual([early.paths.mode, early.paths.entity], ["whole", "rod-0"]);
+  early.dispose();
 });
