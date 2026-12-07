@@ -120,6 +120,7 @@ MODELS = MappingProxyType(
                 "cells.laws.cycles.na_k_2anion_symport_reversible_tanh",
                 "cells.laws.cycles.electroneutral_symport_reversible_tanh",
                 "cells.laws.cycles.ion_rotary_step",  # FR-62: an ion's step that turns a rotor.
+                "cells.laws.cycles.ion_rotary_serial",  # FR-78: serial reversible loaded rotary motor.
                 # The general binding closure (cells.binding.rapid_binding@1), seam C's: the binding owner's
                 # line, a recorded exception (the lead, 18 November 2026).
                 "cells.laws.reactions.rapid_binding",

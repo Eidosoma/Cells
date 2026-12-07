@@ -4242,3 +4242,399 @@ def test_trapezoid_booking_beside_rotors_closes_ledgers_and_keeps_heat_nonnegati
     )
     with pytest.raises(ValueError, match="require cells.heat.trapezoid_nonnegative@1"):
         kind_registry.bound(dyn_no_trap, ())
+
+
+def test_coupled_rotors_and_serial_loaded_motor_match_reference_and_close_ledgers(monkeypatch):
+    """FR-78: joint SPD viscous shaft coupling (rotor_couplings) and reversible two-step serial
+    loaded motor kinetics (cells.cycle.ion_rotary_serial@1). Verifies:
+    1) 5-shaft coupled SPD resistance torque-edge benchmark (unforced cruise vs selective opposing
+       torque back-driving shaft 0 and slowing unforced neighbors, exact J+/J-, power closure,
+       external work isolated to rotor_external_work_pJ);
+    2) exact finite-difference parity of coupled dJ/dV and coupled dJ/d ln c (including N-side
+       inhibition);
+    3) single-shaft serial_loaded vs independent SciPy brentq across cruise, doubled drag,
+       opposing torque, and acid/neutral pH drives (<= 1e-9);
+    4) mixed coupled group (turned + free + locked + disabled) stepped under FR-72 trapezoid heat
+       with strictly non-negative per-shaft drag heat and closed group rotor_energy / per-shaft
+       rotor_turns ledgers, plus to_dict() round-trip;
+    5) all fail-closed parse/definition/bare-term refusals, planted group-ledger corruption, and
+       D148 static-absence on uncoupled ion_rotary_step@1. Host only: ~3 s."""
+    from scipy.optimize import brentq
+
+    from cells.execution.errors import NumericalError
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.laws.mechanics import overdamped_rotor as rotor_law
+
+    SERIAL = ion_rotary_serial.DECLARED_ID
+    assert ion_rotary_serial.CYCLE.errors() == []
+
+    def serial_pop(
+        name="m0",
+        ion="X",
+        c=60,
+        e_kt=3.200827785449053,
+        ki=6.705810166865249e-4,
+        k=3.612854493341793e-5,
+        n_end="a",
+        **over,
+    ):
+        entry = dict(
+            id=name, host="membrane_0", law=SERIAL, orientation={"N": n_end}, capacity_fmol_s=k,
+            roles={"ion": ion},
+            parameters={"steps_per_turn": c, "intermediate_energy_kT": e_kt, "inhibition_k_mM": ki},
+            held_rows=[], one_way=True,
+        )
+        entry.update(over)
+        return entry
+
+    # 1. Exact 5-shaft coupled SPD resistance benchmark (docs/COUPLED_ROTARY_LOAD_DESIGN.md §4).
+    r_diag, r_off = 0.151965111605, -0.005838638395
+    r_mat = [[r_diag if i == j else r_off for j in range(5)] for i in range(5)]
+    pops5 = [serial_pop(f"m{i}") for i in range(5)]
+    rotors5 = [shaft(f"r{i}", f"m{i}", (r_diag, "rad_per_s"), 1) for i in range(5)]
+    coupling5 = [
+        dict(
+            id="coupled_5",
+            rotors=[f"r{i}" for i in range(5)],
+            resistance=dict(per="rad_per_s", matrix=r_mat),
+        )
+    ]
+    raw5 = rotor_world(
+        pops5,
+        rotors5,
+        [torque("r0", (0.0, -308.734553))],
+        end=0.004,
+        x=(3.981069147e-5, 1.0e-4),
+    )
+    raw5["model"]["temperature_K"] = 310.15
+    raw5["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = coupling5
+    spec5 = parse_spec(raw5)
+    # Round-trip to_dict preserves rotor_couplings and parses to identical fingerprint.
+    assert parse_spec(spec5.to_dict()).fingerprint == spec5.fingerprint
+    assert transporter.ROTOR_COUPLINGS_KEY in spec5.to_dict()["model"][transporter.MODEL_KEY]
+    _, state5, p5, ctrl5 = start(spec5)
+    volts5 = np.array([-0.109916930, 0.0])  # V = phi_in - phi_out = -109.916930 mV
+    e_forced = transporter._evaluate(state5, volts5, ctrl5, p5, xp=np)
+    rv_forced = transporter._rotor_values(e_forced, ctrl5, p5, xp=np)
+    assert bool(np.all(e_forced.valid))
+    # Compare against unforced cruise (tau_x = 0 on all 5 shafts).
+    ctrl0 = ctrl5._replace(rotor_torque_pN_nm=np.zeros(5))
+    e_cruise = transporter._evaluate(state5, volts5, ctrl0, p5, xp=np)
+    rv_cruise = transporter._rotor_values(e_cruise, ctrl0, p5, xp=np)
+    assert bool(np.all(e_cruise.valid))
+    assert float(rv_forced.omega[0]) == pytest.approx(-338.66189, abs=1e-4)
+    for i in range(1, 5):
+        assert float(rv_forced.omega[i]) == pytest.approx(941.80862, abs=1e-4)
+        # Neighbor slowing relative to unforced cruise (-30.14 rad/s vs 0 in uncoupled rotors).
+        assert float(rv_forced.omega[i] - rv_cruise.omega[i]) == pytest.approx(-30.14, abs=0.05)
+    # One-way fluxes per rotor match exact reference values and close J+ - J- == J.
+    scale5 = float(p5.cycle_rotor_scale[0])
+    assert float(e_forced.j_plus[0, 0] * scale5) == pytest.approx(3066.782, abs=1e-2)
+    assert float(e_forced.j_minus[0, 0] * scale5) == pytest.approx(6300.765, abs=1e-2)
+    assert float(e_forced.j_plus[0, 1] * scale5) == pytest.approx(10596.633, abs=1e-2)
+    assert float(e_forced.j_minus[0, 1] * scale5) == pytest.approx(1603.024, abs=1e-2)
+    np.testing.assert_allclose(e_forced.j[0], e_forced.j_plus[0] - e_forced.j_minus[0], rtol=1e-13, atol=1e-18)
+    # Exact group power closure and strictly non-negative Cholesky drag heat on every shaft.
+    assert np.all(np.asarray(rv_forced.drag_heat) >= 0.0)
+    q_fluid = float(np.sum(rv_forced.drag_heat))
+    w_motor = float(np.sum(rv_forced.population_work))
+    w_ext = float(np.sum(rv_forced.external_work))
+    assert abs(w_motor + w_ext - q_fluid) / q_fluid <= 1e-12
+    # External torque appears solely in shaft 0's external_work; shafts 1..4 have zero external work.
+    assert float(rv_forced.external_work[0]) == pytest.approx(
+        rotor_law.PJ_PER_PN_NM * (-308.734553) * float(rv_forced.omega[0]), rel=1e-14
+    )
+    np.testing.assert_array_equal(np.asarray(rv_forced.external_work[1:]), np.zeros(4))
+
+    # 2. Exact finite-difference parity of coupled dJ/dV and coupled dJ/d ln c (P and inhibited N).
+    pr5 = transporter.probe(state5, volts5, ctrl5, p5, xp=np)
+    eps_v = 1e-7
+    j_vp = transporter._evaluate(state5, volts5 + np.array([eps_v, 0.0]), ctrl5, p5, xp=np).j[0]
+    j_vm = transporter._evaluate(state5, volts5 - np.array([eps_v, 0.0]), ctrl5, p5, xp=np).j[0]
+    np.testing.assert_allclose(pr5.modes.d_j_d_v[0], (j_vp - j_vm) / (2 * eps_v), rtol=1e-7, atol=1e-18)
+    eps_lnc = 1e-7
+    c_in0, c_out0 = 3.981069147e-5, 1.0e-4
+    # Row 0 is ion@P (outside), row 1 is ion@N (inside, inhibited).
+    s_pp, _ = put(spec5, state5, p5, {"X": (c_in0, c_out0 * math.exp(eps_lnc))})
+    s_pm, _ = put(spec5, state5, p5, {"X": (c_in0, c_out0 * math.exp(-eps_lnc))})
+    j_pp = transporter._evaluate(s_pp, volts5, ctrl5, p5, xp=np).j[0]
+    j_pm = transporter._evaluate(s_pm, volts5, ctrl5, p5, xp=np).j[0]
+    np.testing.assert_allclose(e_forced.d_j_d_ln_c[0, 0], (j_pp - j_pm) / (2 * eps_lnc), rtol=1e-7, atol=1e-18)
+    s_np, _ = put(spec5, state5, p5, {"X": (c_in0 * math.exp(eps_lnc), c_out0)})
+    s_nm, _ = put(spec5, state5, p5, {"X": (c_in0 * math.exp(-eps_lnc), c_out0)})
+    j_np = transporter._evaluate(s_np, volts5, ctrl5, p5, xp=np).j[0]
+    j_nm = transporter._evaluate(s_nm, volts5, ctrl5, p5, xp=np).j[0]
+    np.testing.assert_allclose(e_forced.d_j_d_ln_c[0, 1], (j_np - j_nm) / (2 * eps_lnc), rtol=1e-7, atol=1e-18)
+
+    # 3. Single-shaft serial_loaded vs independent SciPy brentq across drag, torque, and pH regimes.
+    e_kt = 3.200827785449053
+    ki = 6.705810166865249e-4
+    k_att = 3.612854493341793e-5
+    theta60 = 2.0 * math.pi / 60.0
+    kbt_310 = rotor_law.kbt_pn_nm(310.15)
+    for gamma_val, tau_val, v_mV, c_in, c_out in (
+        (r_diag, 0.0, -109.916930, 3.981069147e-5, 1.0e-4),       # cruise
+        (2.0 * r_diag, 0.0, -109.916930, 3.981069147e-5, 1.0e-4), # doubled drag
+        (r_diag, -308.734553, -109.916930, 3.981069147e-5, 1.0e-4),  # back-driving
+        (r_diag, 0.0, -90.0, 1.0e-4, 1.0e-2),                     # acid bath (pH 5 vs 7)
+        (r_diag, 0.0, -140.0, 1.0e-5, 1.0e-4),                    # alkaline cytosol (pH 8 vs 7)
+    ):
+        raw1 = rotor_world(
+            [serial_pop("m0", c=60, e_kt=e_kt, ki=ki, k=k_att)],
+            [shaft("r0", "m0", (gamma_val, "rad_per_s"), 1)],
+            [torque("r0", (0.0, tau_val))],
+            x=(c_in, c_out),
+        )
+        raw1["model"]["temperature_K"] = 310.15
+        sp1 = parse_spec(raw1)
+        _, st1, p1, ct1 = start(sp1)
+        vv1 = np.array([v_mV * 1e-3, 0.0])
+        ev1 = transporter._evaluate(st1, vv1, ct1, p1, xp=np)
+        rv1 = transporter._rotor_values(ev1, ct1, p1, xp=np)
+        assert bool(np.all(ev1.valid))
+        # Independent SciPy brentq root directly from the closed-form two-step serial equation.
+        psi_val = (F / (R * 310.15)) * (v_mV * 1e-3)
+        drive = math.log(c_out / c_in) - psi_val
+        k_rot = (k_att * rotor_law.N_PER_FMOL) / (1.0 + c_in / ki)
+
+        def f_brent(omega, g=gamma_val, tv=tau_val, dr=drive, kr=k_rot):
+            w_val = theta60 * (g * omega - tv) / kbt_310
+            u = math.exp(0.5 * (dr - e_kt))
+            rv = math.exp(w_val - e_kt)
+            denom = u + 1.0 / u + 1.0 + rv
+            j_net = kr * (u - rv / u) / denom
+            return omega - theta60 * j_net
+
+        om_ref = brentq(f_brent, -5000.0, 5000.0, xtol=1e-14, rtol=1e-14)
+        assert float(rv1.omega[0]) == pytest.approx(om_ref, rel=0.0, abs=1e-9)
+
+    # 4. Mixed coupled group (3 turned + 1 free + 1 locked + 1 disabled) stepped under FR-72
+    #    trapezoid heat: non-negative drag heat per shaft, closed rotor_energy & rotor_turns.
+    r6_diag, r6_off = 0.15, -0.008
+    r6 = [[r6_diag if i == j else r6_off for j in range(6)] for i in range(6)]
+    pops6 = [
+        serial_pop("m0"),
+        serial_pop("m1"),
+        rotary("m2", ion="X", c=12, lam=0.4, zeta=0.5, k=2e-6, n_end="a"),  # mixed monomial+serial!
+        serial_pop("m3"),  # turned rotor r3 locked
+        serial_pop("m4"),  # turned rotor r4 disabled (availability = 0)
+    ]
+    rotors6 = [
+        shaft("r0", "m0", (r6_diag, "rad_per_s"), 2),
+        shaft("r1", "m1", (r6_diag, "rad_per_s"), 2),
+        shaft("r2", "m2", (r6_diag, "rad_per_s"), 2),
+        shaft("r3", "m3", (r6_diag, "rad_per_s"), 2),
+        shaft("r4", "m4", (r6_diag, "rad_per_s"), 2),
+        shaft("r5", None, (r6_diag, "rad_per_s"), 2),  # free rotor in the coupled group!
+    ]
+    raw6 = trapezoid_booked(
+        rotor_world(
+            pops6,
+            rotors6,
+            [
+                torque("r0", (0.0, -250.0)),
+                dict(torque("r3", (0.0, 10.0)), lock=[{"time": 0.0, "locked": 1}]),
+                torque("r5", (0.0, 15.0)),
+            ],
+            end=0.004,
+            x=(3.981069147e-5, 1.0e-4),
+        )
+    )
+    raw6["model"]["temperature_K"] = 310.15
+    raw6["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(id="mixed_6", rotors=[f"r{i}" for i in range(6)], resistance=dict(per="rad_per_s", matrix=r6))
+    ]
+    raw6["experiment"][transporter.SCHEDULE_KEY] = [
+        dict(transporter_id="m4", schedule=[{"time": 0.0, "availability": 0.0}])
+    ]
+    _, _, p6, states6, used6, diag6 = rotor_steps(raw6, 4)
+    assert diag6["max_rotor_energy_error_pJ"] <= 1e-18
+    assert diag6["max_rotor_turns_error_rad"] <= 1e-11
+    # Locked rotor r3 and disabled rotor r4 stay at zero angle; free rotor r5 turns via coupling+torque.
+    assert float(states6[-1].rotor_angle_rad[3]) == 0.0
+    assert float(states6[-1].rotor_angle_rad[4]) == 0.0
+    assert float(states6[-1].rotor_angle_rad[5]) != 0.0
+    # Every step's per-shaft Cholesky drag heat increment is strictly non-negative.
+    for a, b in zip(states6[:-1], states6[1:], strict=True):
+        assert np.all(np.asarray(b.rotor_dissipated_energy_pJ - a.rotor_dissipated_energy_pJ) >= 0.0)
+    # Bare potential-free calls fail closed (+inf) for serial_loaded, matching monomial.
+    assert np.any(np.isinf(transporter.stage_term(states6[0], None, used6[0], p6, xp=np)))
+    assert np.any(np.isinf(transporter.material_term(states6[0], None, used6[0], p6, xp=np)))
+
+    # 5. Planted corruption: dropping a coupled shaft from rotor_group_matrix breaks rotor_energy.
+    orig_rotor_initial = transporter._rotor_initial
+
+    def corrupt_rotor_initial(spec, declaration):
+        st, v = orig_rotor_initial(spec, declaration)
+        if "rotor_group_matrix" in v:
+            v["rotor_group_matrix"] = np.eye(v["rotor_group_matrix"].shape[0])
+        return st, v
+
+    monkeypatch.setattr(transporter, "_rotor_initial", corrupt_rotor_initial)
+    with pytest.raises(NumericalError, match="rotor_energy"):
+        rotor_steps(raw6, 2)
+    monkeypatch.undo()
+
+    # 6. Fail-closed parse & definition refusals for rotor_couplings and serial_loaded.
+    def coupled_plant(couplings=None, *, backend=None, projective=False, rotors_over=None, pops_over=None):
+        r = copy.deepcopy(raw5)
+        if pops_over is not None:
+            r["model"][transporter.MODEL_KEY]["populations"] = pops_over
+        if rotors_over is not None:
+            r["model"][transporter.MODEL_KEY]["rotors"] = rotors_over
+        if couplings is not None:
+            r["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = couplings
+        if backend is not None:
+            r["execution"]["backend"] = backend
+        if projective:
+            r["execution"]["projective"] = {
+                "method": "cells.execution.projective_forward_euler@1",
+                "burst_steps": 2,
+                "jump": {"rule": "fixed", "steps": 2, "min_steps": 1},
+            }
+        return r
+
+    asym = [row[:] for row in r_mat]
+    asym[0][1] += 1e-3
+    non_spd = [[r_diag if i == j else -0.1 for j in range(5)] for i in range(5)]
+    diag_bad = [row[:] for row in r_mat]
+    diag_bad[0][0] = r_diag * 1.1
+    mismatch_rotors = copy.deepcopy(rotors5)
+    mismatch_rotors[1]["count"] = 2
+    bad_inh = copy.deepcopy(pops5)
+    bad_inh[0]["parameters"]["inhibition_k_mM"] = -1.0
+    refusal_cases = (
+        (coupled_plant([]), "non-empty list of rotor couplings"),
+        (coupled_plant([dict(id="one", rotors=["r0"], resistance=dict(per="rad_per_s", matrix=[[r_diag]]))]), "2 to 16 distinct rotor IDs"),
+        (coupled_plant([dict(id="asym", rotors=[f"r{i}" for i in range(5)], resistance=dict(per="rad_per_s", matrix=asym))]), "not symmetric"),
+        (coupled_plant([dict(id="nonspd", rotors=[f"r{i}" for i in range(5)], resistance=dict(per="rad_per_s", matrix=non_spd))]), "not symmetric positive definite"),
+        (coupled_plant([dict(id="diagbad", rotors=[f"r{i}" for i in range(5)], resistance=dict(per="rad_per_s", matrix=diag_bad))]), "does not match rotor"),
+        (
+            coupled_plant([
+                dict(id="g1", rotors=["r0", "r1"], resistance=dict(per="rad_per_s", matrix=[[r_diag, r_off], [r_off, r_diag]])),
+                dict(id="g2", rotors=["r1", "r2"], resistance=dict(per="rad_per_s", matrix=[[r_diag, r_off], [r_off, r_diag]])),
+            ]),
+            "already belongs to coupling",
+        ),
+        (coupled_plant(rotors_over=mismatch_rotors), "equal count"),
+        (coupled_plant(pops_over=bad_inh), "inhibition_k_mM"),
+        (coupled_plant(backend="gpu"), "cpu backend only"),
+        (coupled_plant(projective=True), "execution.projective"),
+    )
+    for bad_raw, pattern in refusal_cases:
+        with pytest.raises(ConfigError, match=pattern):
+            parse_spec(bad_raw)
+
+    # 7. D148 static-absence & B1/B2/B3 regression checks.
+    plain_raw = rotor_world([rotary("m0")], [shaft("r0", "m0")])
+    with scoped():
+        plain_spec = parse_spec(plain_raw)
+        _, _, p_plain, _ = start(plain_spec)
+    for field in (*transporter.SERIAL_LOADED_FIELDS, *transporter.ROTOR_COUPLED_LAYOUT_FIELDS):
+        assert field not in type(p_plain)._fields
+    assert transporter.ROTOR_COUPLINGS_KEY not in plain_spec.to_dict()["model"][transporter.MODEL_KEY]
+    # Uncoupled rotor keeps exact 3-field RotorEntry inside OneWayEntry (no CoupledRotorEntry).
+    plain_entry = transporter.structure_entry(dict(plain_spec.model.kinds)[transporter.KIND_ID])
+    assert isinstance(plain_entry.entry, transporter.RotorEntry)
+    assert len(plain_entry.entry) == 3
+    coupled_entry = transporter.structure_entry(dict(spec5.model.kinds)[transporter.KIND_ID])
+    assert isinstance(coupled_entry.entry, transporter.CoupledRotorEntry)
+
+    # B1 regression: entity axis W is last on all ROTOR_COUPLED_LAYOUT_FIELDS so lifecycle_axis
+    # and partition.kind_role_fields accept the bound coupled kind without error.
+    from cells.models import pump_composite_adapter as adapter
+    from cells.operators import partition
+    from cells.registry import kind_registry
+
+    bound_coupled = kind_registry.bound(transporter.TRANSPORTER, coupled_entry)
+    for fname in transporter.ROTOR_COUPLED_LAYOUT_FIELDS:
+        assert transporter.FIELD_AXES[fname] == ("cycle_rotor_partner", transporter.ROTOR_AXIS)
+        assert (
+            adapter.lifecycle_axis(fname, bound_coupled.field_axes[fname], bound_coupled.internal_axes)
+            == transporter.ROTOR_AXIS
+        )
+    role_fields = partition.kind_role_fields(
+        SimpleNamespace(inner=SimpleNamespace(BOUND_KINDS=(bound_coupled,)))
+    )
+    assert isinstance(role_fields, tuple)
+
+    # B2 regression: coupled material_term bounds cross-species spectral radius (positive off-diag).
+    r2_diag, r2_off = 0.20, 0.195
+    raw_xs = rotor_world(
+        [
+            serial_pop("mw", ion="W", c=10, e_kt=2.0, ki=1.0, k=1e-4, n_end="a"),
+            serial_pop("mz", ion="Z", c=10, e_kt=2.0, ki=1.0, k=1e-4, n_end="a"),
+        ],
+        [
+            shaft("rw", "mw", (r2_diag, "rad_per_s"), 1),
+            shaft("rz", "mz", (r2_diag, "rad_per_s"), 1),
+        ],
+        [torque("rw", (0.0, 0.0)), torque("rz", (0.0, 0.0))],
+        w=(0.05, 1.0),
+    )
+    raw_xs["model"]["species"].append({"id": "Z", "valence": 0, "standard_mu_RT": 0.0})
+    for nd in (*raw_xs["model"]["cells"], *raw_xs["model"]["extracellular"]):
+        nd["initial_amount_fmol"]["Z"] = (0.05 if nd["id"] == "cell_0" else 1.0) * nd["volume_pL"]
+    for patch in raw_xs["model"]["membranes"]:
+        patch["permeability_m_per_s"]["Z"] = 0.0
+    raw_xs["execution"]["material_balance_atol_fmol"]["Z"] = 1e-10
+    raw_xs["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(
+            id="cross_sp",
+            rotors=["rw", "rz"],
+            resistance=dict(per="rad_per_s", matrix=[[r2_diag, r2_off], [r2_off, r2_diag]]),
+        )
+    ]
+    spec_xs = parse_spec(raw_xs)
+    _, st_xs, p_xs, ct_xs = start(spec_xs)
+    v_xs = np.array([0.0, 0.0])
+    mat_rate = float(transporter.material_term(st_xs, v_xs, ct_xs, p_xs, xp=np)[0])
+    # Exact 2x2 cell-only ODE Jacobian spectral radius by finite difference on (n_W, n_Z).
+    sp_ids = list(spec_xs.model.species_ids)
+    iw, iz = sp_ids.index("W"), sp_ids.index("Z")
+    jac_xs = np.zeros((2, 2))
+    dn = 1e-7
+    for col, sidx in enumerate((iw, iz)):
+        inc_p = st_xs.amount_increment.copy()
+        inc_m = st_xs.amount_increment.copy()
+        inc_p[sidx, 0] += dn
+        inc_m[sidx, 0] -= dn
+        rp = transporter.rates(st_xs._replace(amount_increment=inc_p), v_xs, ct_xs, p_xs, xp=np).cell
+        rm = transporter.rates(st_xs._replace(amount_increment=inc_m), v_xs, ct_xs, p_xs, xp=np).cell
+        jac_xs[0, col] = (float(rp[iw, 0]) - float(rm[iw, 0])) / (2 * dn)
+        jac_xs[1, col] = (float(rp[iz, 0]) - float(rm[iz, 0])) / (2 * dn)
+    rho_xs = float(np.max(np.abs(np.linalg.eigvals(jac_xs))))
+    assert rho_xs > 0.0
+    assert mat_rate >= rho_xs * (1.0 - 1e-6), (mat_rate, rho_xs)
+
+    # B3 regression: subtraction-free serial_one_way matches 60-digit Decimal at extreme arguments.
+    with localcontext() as ctx:
+        ctx.prec = 60
+        for d_val, w_val, e_val, a_val in (
+            (-30.0, 30.0, -20.0, 0.0),
+            (30.0, -30.0, -20.0, 0.75),
+            (-16.0, 39.10, -10.0, 0.5),
+        ):
+            jp, jm, jn, lam, zet, dneg = rotor_law.serial_one_way(
+                np.array([10.0]),
+                np.array([-d_val]),
+                np.array([w_val]),
+                np.array([e_val]),
+                np.array([a_val]),
+                xp=np,
+            )
+            dd, dw, de, da = (Decimal(str(v)) for v in (d_val, w_val, e_val, a_val))
+            e1 = (da * (dd - de)).exp()
+            e2 = (-(Decimal(1) - da) * (dd - de)).exp()
+            e3 = Decimal(1)
+            e4 = (dw - de).exp()
+            s_dec = e1 + e2 + e3 + e4
+            k_dec = Decimal(10).exp()
+            jp_dec = k_dec * e1 / s_dec
+            jm_dec = jp_dec * (-dd + dw).exp()
+            lam_dec = e4 / s_dec
+            zet_dec = (e2 + da * (e3 + e4)) / s_dec
+            dneg_dec = lam_dec * jp_dec + ((e1 + e2 + e3) / s_dec) * jm_dec
+            assert float(lam[0]) == pytest.approx(float(lam_dec), rel=1e-13, abs=0.0)
+            assert float(zet[0]) == pytest.approx(float(zet_dec), rel=1e-13, abs=0.0)
+            assert float(dneg[0]) == pytest.approx(float(dneg_dec), rel=1e-13, abs=0.0)

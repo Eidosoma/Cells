@@ -116,6 +116,9 @@ PJ_PER_PN_NM = 1e-9
 DRAG_CONVENTIONS = ("rad_per_s", "Hz")  # A drag's declared unit: per rad/s, or per Hz.
 BISECTIONS = 52  # Exact halvings of t in [0, 1]: the bracket's guaranteed reduction, L_br.
 POLISH = 4  # Newton steps held inside the bisection's last bracket.
+COUPLED_NEWTON_STEPS = 24  # Fixed damped-Newton iterations for coupled SPD viscous loads (FR-78).
+COUPLED_MAX_STEP = 4.0  # Max |dw| (k_BT) per damped-Newton iteration to guard exponentials.
+MAX_COUPLED_ROTORS = 16  # Max rotors in one coupled viscous group in version 1.
 UNIT_ROUNDOFF = float(np.finfo(np.float64).eps) / 2  # u = 2^-53.
 BOLTZMANN_PN_NM_PER_K = 1.380649e-2  # k_B in pN·nm/K: 1.380649e-23 J/K (SI, exact) x 1e21.
 ARGUMENT_BOUND = 60.0  # a_max: the largest admitted absolute sum of an argument's parts.
@@ -254,3 +257,198 @@ def root_admitted(root, *, xp=jnp):
 # 1 + 2^(1/2)) and the stages' turnover against the one-way records' trapezoid of the step's ends.
 SOLVE_SAFETY = 8.0
 SOLVE_SHARE = SOLVE_SAFETY * (2.0 * EVALUATION_BOUND + 10.0 + 2.0 * LOAD_BOUND) * UNIT_ROUNDOFF
+
+
+def serial_one_way(log_k_rot, x, w, energy_kT, drive_split, *, xp=jnp):
+    """Two-step serial reversible loaded motor rates per rotor (FR-78).
+
+    Returns (j+, j-, j, lambda_eff, zeta_eff, -dj/dw), evaluated in shifted log space for
+    overflow safety while preserving strict local detailed balance j+/j- = exp(-(x + w)) and
+    sign-exact net flux j = j+ - j-.
+    """
+    drive = -x
+    delta = drive - energy_kT
+    l1 = drive_split * delta
+    l2 = -(1.0 - drive_split) * delta
+    l3 = xp.zeros_like(l1)
+    l4 = w - energy_kT
+    m = xp.maximum(xp.maximum(l1, l2), xp.maximum(l3, l4))
+    e1 = xp.exp(l1 - m)
+    e2 = xp.exp(l2 - m)
+    e3 = xp.exp(l3 - m)
+    e4 = xp.exp(l4 - m)
+    s = e1 + e2 + e3 + e4
+    log_denom = m + xp.log(s)
+    log_plus = log_k_rot + l1 - log_denom
+    loaded = x + w
+    plus = xp.exp(log_plus)
+    minus = xp.exp(log_plus + loaded)
+    net = sign_exact_flux(log_plus, loaded, xp=xp)
+    # Subtraction-free forms avoid catastrophic cancellation when one term dominates s.
+    lambda_eff = e4 / s
+    one_minus_lambda = (e1 + e2 + e3) / s
+    zeta_eff = (e2 + drive_split * (e3 + e4)) / s
+    dj_dw_neg = lambda_eff * plus + one_minus_lambda * minus
+    return plus, minus, net, lambda_eff, zeta_eff, dj_dw_neg
+
+
+def solve_serial_scalar(log_k_rot, x, w0, r, energy_kT, drive_split, *, xp=jnp):
+    """Uncoupled scalar root for a serial_loaded motor (FR-78): 52 bisections + 4 Newton steps."""
+    _, _, j_free, _, _, _ = serial_one_way(log_k_rot, x, w0, energy_kT, drive_split, xp=xp)
+    sign = xp.where(j_free < 0, -1.0, 1.0)
+    cap = xp.abs(x + w0) / xp.where(r > 0, r, 1.0)
+    end = xp.where(r > 0, sign * xp.minimum(xp.abs(j_free), cap), j_free)
+
+    def residual(j):
+        _, _, net, _, _, _ = serial_one_way(log_k_rot, x, w0 + r * j, energy_kT, drive_split, xp=xp)
+        return j - net
+
+    def halve(carry):
+        low, high = carry
+        middle = 0.5 * (low + high)
+        below = sign * residual(middle * end) < 0
+        return xp.where(below, middle, low), xp.where(below, high, middle)
+
+    zero = xp.zeros_like(j_free)
+    t_low, t_high = _loop(BISECTIONS, halve, (zero, zero + 1.0), xp=xp)
+    a, b = t_low * end, t_high * end
+    low, high = xp.minimum(a, b), xp.maximum(a, b)
+
+    def newton(j):
+        _, _, net, _, _, d_neg = serial_one_way(
+            log_k_rot, x, w0 + r * j, energy_kT, drive_split, xp=xp
+        )
+        slope = 1.0 + r * d_neg
+        step = j - (j - net) / slope
+        step = xp.where(xp.isfinite(step), step, j)
+        return xp.minimum(xp.maximum(step, low), high)
+
+    j = _loop(POLISH, newton, 0.5 * (t_low + t_high) * end, xp=xp)
+    j = xp.where(r > 0, j, j_free)
+    w = w0 + r * j
+    plus, minus, net, _, _, d_neg = serial_one_way(log_k_rot, x, w, energy_kT, drive_split, xp=xp)
+    slope = 1.0 + r * d_neg
+    return Root(j, w, plus, minus, j_free, slope, j - net)
+
+
+class CoupledRoot(NamedTuple):
+    """Coupled SPD viscous-load root at one stage, each [W]: j (cycles/s/rotor), w (k_BT/cycle),
+    j+, j-, -dj/dw, residual w - w0 - R_tilde @ j, and effective dimensionless R_tilde [W, W]."""
+
+    j: object
+    w: object
+    j_plus: object
+    j_minus: object
+    dj_dw_neg: object
+    residual: object
+    r_tilde: object
+
+
+def schur_free_elimination(resistance, torque, turned_mask, free_mask, *, xp=jnp):
+    """Eliminate free unlocked rotors from an SPD resistance matrix via static-masked Schur
+    complement (FR-78).
+
+    Returns (R_eff, tau_eff, free_tau_sol, free_rt_sol):
+    - R_eff [W, W]: effective SPD resistance on turned_mask (identity on inactive diagonals);
+    - tau_eff [W]: effective external torque on turned_mask;
+    - free_tau_sol [W] and free_rt_sol [W, W]: so free rotor speeds are
+      where(free_mask, free_tau_sol - free_rt_sol @ omega_turned, 0).
+    """
+    W = resistance.shape[0]
+    eye = xp.eye(W, dtype=resistance.dtype)
+    r_ff = xp.where(free_mask[:, None] & free_mask[None, :], resistance, eye)
+    r_tf = xp.where(turned_mask[:, None] & free_mask[None, :], resistance, 0.0)
+    tau_f = xp.where(free_mask, torque, 0.0)
+    free_tau_sol = xp.where(free_mask, xp.linalg.solve(r_ff, tau_f), 0.0)
+    free_rt_sol = xp.where(free_mask[:, None], xp.linalg.solve(r_ff, r_tf.T), 0.0)
+    r_schur = resistance - r_tf @ free_rt_sol
+    r_eff = xp.where(turned_mask[:, None] & turned_mask[None, :], r_schur, 0.0)
+    tau_eff = xp.where(turned_mask, torque - r_tf @ free_tau_sol, 0.0)
+    return r_eff, tau_eff, free_tau_sol, free_rt_sol
+
+
+def solve_coupled(eval_motor, w0, r_tilde, w_init, active_mask, *, xp=jnp):
+    """Solve w - w0 - r_tilde @ j(w) = 0 on active_mask for SPD r_tilde and monotone motor law
+    (-dj/dw >= 0) via fixed-length damped Newton with step clamp and monotone backtracking."""
+    W = w0.shape[0]
+    eye = xp.eye(W, dtype=w0.dtype)
+    mask2 = active_mask[:, None] & active_mask[None, :]
+    r_act = xp.where(mask2, r_tilde, 0.0)
+    w0_act = xp.where(active_mask, w0, 0.0)
+
+    def _res(w):
+        _, _, j_net, _ = eval_motor(w)
+        j_act = xp.where(active_mask, j_net, 0.0)
+        return xp.where(active_mask, w - w0_act - r_act @ j_act, 0.0)
+
+    def step(w):
+        _, _, j_net, d_neg = eval_motor(w)
+        j_act = xp.where(active_mask, j_net, 0.0)
+        d_act = xp.where(active_mask, d_neg, 0.0)
+        f = xp.where(active_mask, w - w0_act - r_act @ j_act, 0.0)
+        jac = eye + r_act * d_act[None, :]
+        dw = xp.where(active_mask, -xp.linalg.solve(jac, f), 0.0)
+        dw = xp.where(xp.isfinite(dw), dw, 0.0)
+        max_dw = xp.max(xp.abs(dw))
+        cap = xp.where(
+            max_dw > COUPLED_MAX_STEP,
+            COUPLED_MAX_STEP / xp.where(max_dw > COUPLED_MAX_STEP, max_dw, 1.0),
+            1.0,
+        )
+        dw = dw * cap
+        f_norm = xp.sum(f * f)
+        best_w = w
+        best_norm = f_norm
+        for alpha in (0.0625, 0.125, 0.25, 0.5, 1.0):
+            cand = xp.where(active_mask, w + alpha * dw, 0.0)
+            fc = _res(cand)
+            cn = xp.sum(fc * fc)
+            ok = xp.all(xp.isfinite(cand)) & xp.isfinite(cn) & (cn <= f_norm)
+            best_w = xp.where(ok, cand, best_w)
+            best_norm = xp.where(ok, cn, best_norm)
+        # If residual already at zero, best_w stays w; otherwise take best decreasing alpha.
+        return xp.where(best_norm <= f_norm, best_w, w)
+
+    w = _loop(COUPLED_NEWTON_STEPS, step, xp.where(active_mask, w_init, 0.0), xp=xp)
+    plus, minus, j_net, d_neg = eval_motor(w)
+    j_act = xp.where(active_mask, j_net, 0.0)
+    res = xp.where(active_mask, w - w0_act - r_act @ j_act, 0.0)
+    return CoupledRoot(
+        j_act,
+        xp.where(active_mask, w, 0.0),
+        xp.where(active_mask, plus, 0.0),
+        xp.where(active_mask, minus, 0.0),
+        xp.where(active_mask, d_neg, 0.0),
+        res,
+        r_act,
+    )
+
+
+def coupled_root_admitted(croot, w0, active_mask, *, xp=jnp):
+    """Per-rotor admission check for a coupled SPD Newton root (FR-78)."""
+    scale_w = (
+        xp.abs(croot.w)
+        + xp.abs(w0)
+        + xp.abs(croot.r_tilde) @ (xp.abs(croot.j) + croot.j_plus + croot.j_minus)
+    )
+    bound = UNIT_ROUNDOFF * (2.0 * EVALUATION_BOUND + 128.0) * xp.maximum(scale_w, 1.0)
+    finite = (
+        xp.isfinite(croot.w)
+        & xp.isfinite(croot.j)
+        & xp.isfinite(croot.j_plus)
+        & xp.isfinite(croot.j_minus)
+        & xp.isfinite(croot.dj_dw_neg)
+        & xp.isfinite(croot.residual)
+    )
+    return xp.where(active_mask, finite & (xp.abs(croot.residual) <= bound), True)
+
+
+def coupled_derivative_operator(r_tilde, dj_dw_neg, active_mask, *, xp=jnp):
+    """[W, W] exact implicit response matrix (I + diag(-dj/dw) @ R_tilde)^(-1) on active_mask."""
+    W = r_tilde.shape[0]
+    eye = xp.eye(W, dtype=r_tilde.dtype)
+    mask2 = active_mask[:, None] & active_mask[None, :]
+    r_act = xp.where(mask2, r_tilde, 0.0)
+    d_act = xp.where(active_mask, dj_dw_neg, 0.0)
+    mat = eye + d_act[:, None] * r_act
+    return xp.linalg.solve(mat, eye)

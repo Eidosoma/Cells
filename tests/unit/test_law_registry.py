@@ -60,6 +60,7 @@ from cells.laws.cycles import (
     cytochrome_c_oxygen_proton_cycle,
     electrogenic_nucleotide_exchange,
     held_reductant_supply,
+    ion_rotary_serial,
     ion_rotary_step,
     nadh_ubiquinone_proton_cycle,
     phosphate_proton_symport,
@@ -309,7 +310,7 @@ def test_cycle_and_route_laws_name_their_step_terms():
         # The population axis's two hooks, by name (calcium step 5; FR-62's rotary step).
         **{
             (m.DECLARED_ID, "stage_term"): "stage_term"
-            for m in (exchange, atp_transporter_v2, ion_rotary_step)
+            for m in (exchange, atp_transporter_v2, ion_rotary_step, ion_rotary_serial)
         },
         **{
             (m.DECLARED_ID, "material_term"): "material_term"
@@ -326,6 +327,7 @@ def test_cycle_and_route_laws_name_their_step_terms():
                 phosphate_proton_symport,
                 potassium_proton_exchange,
                 ion_rotary_step,
+                ion_rotary_serial,
             )
         },
     }
@@ -445,6 +447,7 @@ def test_kinds_and_the_inner_model_find_their_laws_by_interface_and_host():
                 held_reductant_supply,  # The matrix's NADH supply (the second head).
                 adenylate_kinase,  # The intermembrane space's kinase (the second head).
                 ion_rotary_step,  # FR-62: an ion's step that turns a rotor.
+                ion_rotary_serial,  # FR-78: reversible serial loaded ion rotary motor.
             )
         },
     }

@@ -612,7 +612,7 @@ def test_a_rotation_keeps_its_contract_on_the_monomial_form_and_refuses_its_plan
     (rate,) = form.monomial.rates
     plants = {
         "its rotation is a Rotation": form._replace(rotation=(1,)),
-        "admitted on the monomial form alone": form._replace(kinetics="net_flow"),
+        "admitted on monomial or serial_loaded forms only": form._replace(kinetics="net_flow"),
         "one integer step count per mode": form._replace(rotation=r._replace(steps=(1.5,))),
         "exactly one turning mode": form._replace(rotation=r._replace(steps=(0,))),
         "steps_per_turn names a positive integer parameter": form._replace(
