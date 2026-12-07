@@ -1,0 +1,102 @@
+// What the timeline's steps stop at in the spatial replay's view (src/lenses/spatial.js): the saved samples of a
+// stream, as before, or the changes of a state (docs/spatial_replay_v2/SPECIFICATION.md, section 13.2).
+//
+// A state is a quantity of one number that is a category, or that is held from each sample to the next: it keeps a
+// value and then takes another. Chosen, the timeline's steps (its arrow keys, the card's two buttons) go from change to
+// change of it: of one state of one part, or of every state of a part. A step rests just before a change first, where
+// the run has another state there, and then at it (src/spatial/changes.js), on the playhead's own clock. With two runs
+// shown, the changes are those of both: each run's own time put on the playhead's (src/spatial/lineup.js: `stop`, so
+// that the run is read at its own recorded time exactly there).
+//
+// The choice lives here, on the view's workbench; the card reads it and holds none.
+
+import { offered } from "../charts/sheet.js";
+import { changesOf, neighbourChange, sidesAt } from "../spatial/changes.js";
+
+export class StepChoice {
+  constructor(view) {
+    this.view = view;
+    this.choice = null; // the id of what the steps stop at, or null: the saved samples
+    this.found = null; // { key, changes }: the changes of the choice, for the arms and the lineup they were read for
+  }
+
+  /** The states of the runs shown: what `offered` gives of them (src/charts/sheet.js) that is a category or is held. */
+  states() {
+    return this.view.built ? offered(this.view.arms.map((arm) => arm.run)).filter((item) => item.category || item.held) : [];
+  }
+
+  /** What the steps can stop at besides saved samples: [{ id, label, states }], each state alone, then every state of a part that has several. */
+  choices() {
+    const states = this.states(), run = this.view.arms[0]?.run, out = states.map((item) => ({ id: `${item.track_id}@${item.entity_id}`, label: `Changes of ${item.label}`, states: [item] }));
+    for (const entity of [...new Set(states.map((item) => item.entity_id))]) {
+      const mine = states.filter((item) => item.entity_id === entity);
+      if (mine.length > 1) out.push({ id: `part:${entity}`, label: `Changes of any state of ${run?.entities.get(entity)?.label ?? entity}`, states: mine });
+    }
+    return out;
+  }
+
+  /** Stop at the changes of one of `choices()` (its id), or at saved samples (null). */
+  set(id) {
+    this.choice = this.choices().some((item) => item.id === id) ? id : null;
+    this.found = null;
+    this.view.onChrome?.();
+  }
+
+  /** The words of the two controls that step. */
+  words() {
+    return this.chosen() ? { before: "Change before", after: "Change after", group: "Changes of state" } : { before: "Sample before", after: "Sample after", group: "Saved samples" };
+  }
+
+  /** The choice as it stands for the runs shown: one of `choices()`, or null where the steps stop at saved samples. */
+  chosen() {
+    return this.choice ? (this.choices().find((item) => item.id === this.choice) ?? null) : null;
+  }
+
+  /**
+   * The changes of the choice in the runs shown, on the playhead's clock, in order, each time once: [{ time, sides }]
+   * (src/spatial/changes.js). Read once for the arms and the lineup they are of.
+   */
+  async changes() {
+    const view = this.view, chosen = this.chosen();
+    if (!chosen) return [];
+    const key = `${chosen.id}\n${view.arms.map((arm) => arm.run.id).join(",")}\n${view.lining.choice?.id ?? ""}`;
+    if (this.found?.key === key && this.found.arms === view.arms) return this.found.changes;
+    const arms = view.arms, lining = view.lining, at = new Map(); // a playhead time -> who changes there
+    for (const arm of arms) {
+      for (const state of chosen.states) {
+        if (!arm.run.tracks.get(state.track_id)?.entities.includes(state.entity_id)) continue;
+        const series = await view.series.read(arm.run, state.track_id, state.entity_id);
+        for (const own of changesOf(series)) {
+          const time = lining.stop(arm.k, own);
+          if (!at.has(time)) at.set(time, []);
+          at.get(time).push({ run: arm.run, series, own });
+        }
+      }
+    }
+    const changes = [...at.entries()].sort((a, b) => a[0] - b[0]).map(([time, who]) => {
+      let asked = null;
+      // Whether any state that changes there is another just before: asked of the reader, once, when a step looks at it.
+      const sides = () => (asked ??= Promise.all(who.map((one) => sidesAt(one.run, one.series, one.own))).then((all) => all.some((found) => found.differ)));
+      return { time, sides };
+    });
+    if (arms === view.arms && lining === view.lining) this.found = { key, arms, changes };
+    return changes;
+  }
+
+  /**
+   * The place the timeline steps to from a place, where the steps stop at changes: a promise of { time, side }, or of
+   * null where no change lies that way. Null (no promise) where the steps stop at saved samples: the view's own way.
+   */
+  neighbour(time, direction, side) {
+    if (!this.chosen()) return null;
+    return this.changes().then((changes) => neighbourChange(changes, time, direction, side));
+  }
+
+  /** How many changes the choice has in the runs shown, in words; null where the steps stop at saved samples. */
+  async said() {
+    const chosen = this.chosen();
+    if (!chosen) return null;
+    const count = (await this.changes()).length;
+    return count ? `${count.toLocaleString("en-US")} ${count === 1 ? "change is" : "changes are"} saved. A step rests just before a change, then at it.` : "No change of it is saved: a step stays where it is.";
+  }
+}
