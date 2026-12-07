@@ -19,6 +19,7 @@ import CellsProofs.Chemistry.ArrivalWindow
 import CellsProofs.Chemistry.MarkedRelease
 import CellsProofs.Chemistry.GardCatalysis
 import CellsProofs.Chemistry.LineageFission
+import CellsProofs.Chemistry.BranchingDivision
 import CellsProofs.Chemistry.PoolWithdrawal
 import CellsProofs.Chemistry.PoolWithdrawalEnergy
 import CellsProofs.Chemistry.MatchedBuffer
