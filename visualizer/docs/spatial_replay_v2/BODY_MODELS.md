@@ -44,7 +44,7 @@ did not record, and the view marks it so on the picture, in the legend and in a 
    | --- | --- | --- |
    | `pose` | The body's place and turn | `frame_id`: a frame of the run that a recorded pose moves |
    | `shape` | How the body lies in its frame, and its size | `representation_id`: a declared shape of the entity, and `stands_for`: which surface of the body that shape is (`cell_membrane`, `outer_surface`) |
-   | `turning` | Each turning part: its phase and, where recorded, its state | A list, each with `entity_id`, `frame_id` (a frame with a phase attachment on the body's frame), `role` (what the part is: `flagellum`), `leaves` (`+axis` or `-axis`: which way along its turning axis the part leaves the body), and `state_track_id` where a categorical state is recorded |
+   | `turning` | Each turning part: its phase and, where recorded, its state | A list, each with `entity_id`, `frame_id` (a frame with a phase attachment on the body's frame), `role` (what the part is: `flagellum`), `leaves` (`+axis` or `-axis`: which way along its turning axis the part leaves the body), `foot` (`mount`: the part stands on the body at its frame's declared mount; `placed`: the run does not record where the part stands, and the viewer places its foot by the kind's own rule), and `state_track_id` where a categorical state is recorded |
    | `places` | A recorded quantity shown in place | A list, each with `track_id`, `place` (a place the kind names: `envelope`, `filament`, `motor`, `cytoplasm`) and `display` (how it is shown: `tint`, `beads`, `level`) |
 
 4. **What a package still does not choose:** the model's sizes, its colours, its finish, its levels of detail,
@@ -77,8 +77,8 @@ flagella carries (`data/species/ecoli.json`, `schema/SPECIES.md`).
         "pose": { "frame_id": "rod-frame" },
         "shape": { "representation_id": "rod-shape", "stands_for": "cell_membrane" },
         "turning": [
-          { "entity_id": "part-0", "frame_id": "part-0-frame", "role": "flagellum", "leaves": "+axis", "state_track_id": "part-state" },
-          { "entity_id": "part-1", "frame_id": "part-1-frame", "role": "flagellum", "leaves": "+axis", "state_track_id": "part-state" }
+          { "entity_id": "part-0", "frame_id": "part-0-frame", "role": "flagellum", "leaves": "+axis", "foot": "mount", "state_track_id": "part-state" },
+          { "entity_id": "part-1", "frame_id": "part-1-frame", "role": "flagellum", "leaves": "+axis", "foot": "mount", "state_track_id": "part-state" }
         ],
         "places": [
           { "track_id": "rod-level", "place": "envelope", "display": "tint" },
@@ -90,7 +90,8 @@ flagella carries (`data/species/ecoli.json`, `schema/SPECIES.md`).
 }
 ```
 
-(The fixture has five turning parts; two are written out.)
+(The fixture has five turning parts; two are written out. The fixture `schematic-mounts` is the same run with
+its parts' frames declared as illustrations, off the rod: each of its entries would say `"foot": "placed"`.)
 
 ## What a validator would hold
 
@@ -105,8 +106,9 @@ Both validators, with one code for each breach, as for every part of the contrac
   for `rod_bacterium`); `stands_for` is one of the kind's surfaces.
 - Each `turning` entry: `frame_id` names a frame whose parent is the pose's frame and which has a phase
   attachment; `entity_id` is the entity of that frame; `role` is one the kind names; `leaves` is `+axis` or
-  `-axis`; `state_track_id`, where given, names a quantity with categories that records that entity. A frame is
-  bound once.
+  `-axis`; `foot` is `mount` or `placed`, and `mount` is refused on a frame whose origin is `illustrative`: a
+  mount drawn for context is not where a part stands; `state_track_id`, where given, names a quantity with
+  categories that records that entity. A frame is bound once.
 - Each `places` entry: `track_id` names a quantity that records the body's entity (for a place of the body) or a
   bound turning part (for a place of the parts); `place` is one the kind names; `display` is one the place takes,
   and a display takes the quantity's role (a `tint` a level or a category of one number; `beads` a rate with a
@@ -115,11 +117,12 @@ Both validators, with one code for each breach, as for every part of the contrac
 - `taxon`, where given, is a whole number greater than zero. A validator does not look it up.
 
 A viewer, not a validator, holds what needs the viewer's own files: that it has a model of the kind and a file
-for the taxon, and that the declared shape's size is one the file's organism can have.
+for the taxon, that the declared shape's size is one the file's organism can have, and that a part whose `foot`
+is `mount` stands on the declared shape's surface.
 
 ## What the convention could not know
 
-Found while building the first model on the convention (`src/bodies/binding.js`). Each is a field above.
+Found while building the first model on the convention (`src/bodies/binding.js`): ten things. Each is a field above.
 
 1. **Which entity is the body.** The convention takes the one entity whose frame a recorded pose moves in the
    world. A run with two such entities is refused: nothing says which is meant. `entity_id` says.
@@ -151,6 +154,17 @@ Found while building the first model on the convention (`src/bodies/binding.js`)
    place of the helix. That is a further port of the kind, proposed here and not designed.
 9. **What a state's words mean.** A state is shown by a tone for each of its words, as the run writes them. The
    model does not know which word is which way round, and does not need to.
+10. **Where a part stands on the body, when the run does not record it.** A run may record that a part turns,
+    and by how much, without recording where on the body the part stands: its frames then hang on schematic
+    mounts, off the body. The convention reads this from the frame's own origin. Where a turning part's frame is
+    declared `illustrative`, the mount is taken as schematic, and the model puts that thread's foot at the point
+    of the rod's surface nearest the declared mount, says so in the legend and in the part's panel, and leaves
+    following and measuring to the run's own declarations (nothing is measured to a place the run declares an
+    illustration). Where the frame has any other origin, the mount is a stated place: it is never moved, and a
+    run whose stated mount stands off the rod is refused. Both halves are a reading of a field written to say
+    something else, and "nearest" is a guess: five mounts drawn on a ring behind a rod say nothing of where five
+    flagella stand on it, and threads placed so can turn through one another's room. `foot` says which is meant,
+    and a kind may then offer a rule of its own for `placed` (spread over the surface, or at one pole).
 
 ## Further displays
 

@@ -474,17 +474,45 @@ convention, read from the run's own declarations:
 - the capsule the run declares for that entity says how the body lies in its frame, and how long and wide it is;
 - its turning parts are the entities whose frames hang from the body's frame by a phase attachment, each on the
   mount and about the axis the package gives;
+- a turning part's mount is schematic where the run declares that part's frame an illustration (the frame's
+  `origin.kind` is `illustrative`), and a stated place where the frame has any other origin (`simulated`,
+  `reconstructed`, `prescribed`, `empirical` or `observed`);
 - a part's state is the first quantity with categories that the run records for it;
 - a quantity of one number recorded for the body can be shown at a place of the body, and one recorded for the
   turning parts at a place of theirs.
 
 A run that does not fit is refused in words that say why. On the card the model is then listed, not offered,
 with the reason: more than one entity moved by a recorded pose; lengths in a unit the viewer has no size for; no
-capsule for the body; no turning part; a body more than twice away from the size the species' file draws; a mount
-that stands off the body's surface by more than a tenth of its radius. The last two bounds are the viewer's own,
-with no source, and say so. A run in which no entity is moved by a recorded pose has no body at all: its card
+capsule for the body; no turning part; a body more than twice away from the size the species' file draws; a
+stated mount that stands off the body's surface by more than a tenth of its radius. The last two bounds are the
+viewer's own, with no source, and say so. A run in which no entity is moved by a recorded pose has no body at all: its card
 offers no model and lists none, and is as it was before there were models. Where the page's address asks for a
 model all the same, the card says why the run's own shapes are drawn.
+
+**A mount the run declares an illustration.** A run may record that a part turns, and by how much, and not where
+the part stands on its body: it then hangs the part's frame on a schematic mount, off the body, and declares that
+frame an illustration. The rule is decided by what the package says, for each part by itself:
+
+- **The frame is declared an illustration.** The run has not recorded where the part stands. The model places
+  that part's foot itself, at the point of the body's surface nearest the declared mount (for the rod, one
+  function, `byRod` in `src/bodies/rod_bacterium.js`, answers both this and whether a stated mount is on the
+  rod). The thread stands there as every thread does: along the axis its part turns about, on the side that faces
+  away from the rod, turned by the recorded phase about the axis through that foot and no more. The foot is moved
+  by a vector fixed in the body's frame and turned with the body at each frame; the part's own turn stays the
+  reader's. The foot's drum, the form the thread sweeps and what a press finds the thread by stand at the same
+  foot.
+- **The frame has any other origin.** The mount is a place the run states. It is never moved: its foot stands on
+  it exactly, the bound above holds, and a run whose stated mount stands off the rod is refused as before.
+- **A schematic mount on the rod's own long axis** has no one nearest point of the surface. The run is refused in
+  words; no foot is placed by a guess.
+
+The legend then says "The run's mounts are schematic: the model puts each such thread's foot on the rod's surface,
+at the point nearest its mount." A part's panel says, under "Where its foot stands", that the run declares the
+part's mount an illustration, where the model put the foot and how far that is from the declared mount. Following
+and measuring stay the run's: a part kept in the middle is centred on the mount the run declares, where nothing
+is now drawn, and nothing is measured to a part whose place the run declares an illustration, as before there
+were models. The fixture `schematic-mounts` is such a run: five mounts on a ring of the rod's own radius just
+beyond its rear end, each turning about the rod's long axis, each 225 nm off the rod's surface.
 
 **The levels of detail** are chosen by the body's size on the screen. A layer is built the first time it is
 wanted, after the frame that first wants it and not in it, so that no picture waits for it: as a package opens
@@ -504,7 +532,8 @@ one does not flicker between two. A level for a machine at a turning part's foot
 view's own builders, with no size of its own.
 
 - **From the run:** the rod's length and width (its declared capsule, taken as the cell membrane, as the Scope
-  view takes a species' own shape), and for each thread the mount and the axis of a turning part.
+  view takes a species' own shape), and for each thread the mount and the axis of a turning part (the axis alone
+  where the mount is schematic).
 - **From the species' file,** each with its source: the wall and the outer membrane at their measured places, the
   chromosome's length, the count and the measured shape of its ribosomes, its hairs, and each thread's length and
   width (the middle of the ranges the file gives).
@@ -516,9 +545,14 @@ view's own builders, with no size of its own.
 
 - **On the picture:** "Illustration: not a run · the body is the viewer's model of …, moved as the run recorded",
   for as long as a model is drawn. While one is, those words and the words that the numbers are invented keep one
-  place on the screen, since the camera may come near.
+  place on the screen, since the camera may come near. On a phone's window, which is narrower than the words are
+  long, they wrap inside it and are held that much lower, clear of the page's controls.
 - **In the legend:** its own key, whose model it is, what of it is the run's, where its sizes come from, and that
-  the run's own shapes are a press away.
+  the run's own shapes are a press away. The note that stays at the legend's foot keeps to the marks (that the
+  numbers are invented, that the model is an illustration and whose, that the run's shapes are a press away); the
+  rest of the words stand above it and scroll with the keys (`note.more`, an optional field of the page's legend
+  that other views do not give). So the model's own key is read whole without scrolling inside the legend, in
+  both themes and on a phone's window.
 - **In a part's panel:** what the part is drawn as, each size with its source and a link, and the choices below.
 - **A package whose numbers are invented still says so** in all three places.
 
@@ -532,6 +566,10 @@ view's own builders, with no size of its own.
 4. Until a thread to scale would be about a pixel and a half wide, it is a line one pixel wide, which is wider
    than it is.
 5. The run's capsule is taken as the cell membrane, not as the cell's outside.
+6. Where the run's mount is schematic, the thread's foot is put at the point of the rod's surface nearest the
+   declared mount. Mounts drawn close together then give threads that turn through one another's room (the five
+   of the fixture `schematic-mounts` overlap by 25 nm), since each thread is a rigid helix of its own and no
+   bundle is drawn. Each foot's drum stands along its thread's axis, not along the way out of the surface there.
 
 **In the view.**
 
@@ -556,13 +594,14 @@ view's own builders, with no size of its own.
 - **Following, a press, measuring, the chart.** A press on the rod chooses the run's own body, and a press on a
   thread its turning part, at every level of detail. Where a thread is a line one pixel wide the press is taken
   by the room the thread turns in, a form that draws nothing. Places are read from the reader, never from the
-  picture, so measuring and following are unchanged.
+  picture, so measuring and following are unchanged, for a part whose foot the model placed too.
 
 **What a frame costs.** For a body with n turning parts, placing it reads n + 1 frames from the reader and n
-states (or the values of the quantity that colours a place), composes n + 1 matrices, and places a swept body for
-each part that turns fast. Nothing is made at a frame, and the cost does not grow with what the layers hold.
-Without a browser (`tests/body_models.test.mjs`): a body with 96 turning parts is placed in about 0.3 ms a frame,
-of which the model's own matrices take about 0.01 ms.
+states (or the values of the quantity that colours a place), composes n + 1 matrices, turns one vector with the
+body for each foot the model placed itself, and places a swept body for each part that turns fast. Nothing is
+made at a frame, and the cost does not grow with what the layers hold. Without a browser
+(`tests/body_models.test.mjs`): a body with 96 turning parts, 48 of them on schematic mounts, is placed in about
+0.2 to 0.3 ms a frame, of which the model's own matrices take about 0.01 ms.
 
 **Not built: the motor at a thread's foot.** The Machines side's flagellar motor can be turned by any angle
 (`buildMachine`, `src/lenses/machine_parts.js`), and at a thread's foot it would be turned by the same recorded
