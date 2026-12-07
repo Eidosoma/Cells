@@ -2,11 +2,20 @@
 
 From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen contract.**
 
-**Where it stands.** Written for the next revision of the contract, whose number is the lead's to give. Nothing of
-it is built. The owner said on 7 December 2026 that no backward compatibility is owed at this stage, so this
+**Where it stands.** The engine's lead answered its six questions on 7 December 2026, each as proposed, and four of
+the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
+add is listed ("What the answers add"), and each addition is written into the text where it belongs, so that this
+document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
+which takes its breaking changes in one cut. Nothing of it is built, and it stays outside the frozen contract until it
+is promoted. The owner said on 7 December 2026 that no backward compatibility is owed at this stage, so this
 proposal changes revision 1.6 where that is cleaner, and says where. It also designs what the lead's answer 11 on
 surfaces left for later: the cells and junctions of a large sheet as typed arrays (`SURFACES.md`, "The lead's
-answers"). `NEXT_REVISION.md` places it among the others.
+answers"). The lead answered that this is the compact form that answer meant (answer 10). `NEXT_REVISION.md` places
+it among the others.
+
+**How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
+proposal's six questions are 7 to 12 there, and "answer 7" to "answer 12" in this text are the lead's on them. An
+answer on another document is named with its document.
 
 ## What is missing, and why it is general
 
@@ -73,7 +82,9 @@ quantity (`SURFACES.md`, "What the answers add")?
   ("Summaries"). And both are one idea, an axis whose places are named once: in JSON where they are few and each has
   a label of its own, in a table where they are many and alike.
 - **The word.** "Member" then has two senses in the text. The axes cannot be confused: a population's members lie on
-  `entity`. Should the lead want one word for one thing, a population's could be its individuals.
+  `entity`. The lead answered that the JSON keys are unambiguous, and that prose may write "population member" and
+  "quantity member", or "individual" (answer 7). This text writes "population member" and "quantity member" where
+  the two meet, and "member" alone where only a population's can be meant.
 
 ## What a package would hold
 
@@ -81,12 +92,13 @@ quantity (`SURFACES.md`, "What the answers add")?
 
 | Field | Type | Required | What it means |
 | --- | --- | --- | --- |
-| `domain_id` | id | required | The population's id, and the first part of every member's id. |
+| `domain_id` | id | required | The population's id, and the first part of every member's id. It is of the contract's id form, which has no colon ("A member's id"). |
 | `kind` | `population` | required | |
 | `entity_id` | entity id | required | A declared entity: the population as a whole, of instance kind `context`, as a sheet's own entity is. Its recorded summaries are that entity's quantities. |
 | `of` | object | required | What each member is: `type` (namespaced, as an entity's) and `label` (words). A member is shown as the label and its number: "Body 4172". Every member is of instance kind `individual`. |
 | `epochs` | list | required | Held as any domain's. Each gives `member_count` (at least 1) and `arrays`. |
 | `joins` | id | optional | For a population of junctions: the population its two ends are members of ("A large sheet"). |
+| `from_entity_id`, `to_entity_id` | entity id | optional, only with `joins` | For a population of junctions: a declared entity that is the first end, or the second, of every junction in it, in place of the `from` or the `to` column ("A large sheet"). |
 
 A population has no frame of its own: each of its tracks states the frame its values are in.
 
@@ -99,6 +111,11 @@ A population has no frame of its own: each of its tracks states the frame its va
 | `death_s`, with `retired` | `float64`, `uint8` | optional, together | When each was retired, and 0 for one there at the run's end. A member is alive over `[birth_s, death_s)`, as an entity is. |
 | `parent`, with `has_parent` | `uint32`, `uint8` | optional, together | The number of the member each descends from. Division retires the parent and gives the daughters new numbers (section 6.2). |
 
+- **What a row must satisfy** (answer 8). A `birth_s` is finite where `born` is 1, and a `death_s` where `retired`
+  is 1. Where a member is both born and retired within the run, its birth is strictly before its death:
+  `birth_s < death_s`. Where `has_parent` is 1, `parent` is not the member's own number.
+- **No least and most.** The chunks of a table's arrays give no `value_min` and no `value_max`: they are tables of
+  ids, of flags and of lives, and no scale is read from them (`FIELDS.md`, "Which arrays give them").
 - **Who is in an epoch's table:** every member alive at some time in the epoch, and no other.
 - **One epoch for the whole run** is the simple case, and is section 11.2's table of all entities. A run with a
   high turnover makes more, so that a row is not kept for a member long gone. Its streams are cut where an epoch
@@ -106,32 +123,42 @@ A population has no frame of its own: each of its tracks states the frame its va
 
 ### A member's id
 
-`<domain_id>:<number>`, the number in digits with no leading zero. No declared entity has an id of that form for a
-declared population. It is taken wherever an entity's id is: a track's `entity_ids`, a shape's `entity_id`, a
-domain's `entity_id`, a relationship's ends, an event's `entity_ids`, and what a declaration of detail applies to.
+`<domain_id>:<number>` (answer 7). No declared entity has an id of that form for a declared population. It is taken
+wherever an entity's id is: a track's `entity_ids`, a shape's `entity_id`, a domain's `entity_id`, a relationship's
+ends, an event's `entity_ids`, and what a declaration of detail applies to.
 
-The mark between the two parts is provisional. A member's id will stand in the viewer's addresses, whose grammar is
-another builder's, and an address keeps some marks for itself (`#` is one). The colon is to be settled with it.
+- **The number is written one way:** the decimal digits of its `uint32` value, with no sign, no space and no leading
+  zero, except that the number zero is `0`. So `bodies:17` is a member's id, and `bodies:017` and `bodies:+17` are
+  not.
+- **The id parts one way.** A `domain_id` holds no colon. That is already so: revision 1.6 holds a `domain_id` to
+  its id form (letters and digits, joined by single dots, underscores or hyphens; `domain.field`), which has none.
+  The lead asked that the colon be forbidden there so that `<domain_id>:<number>` parses unambiguously, and the id
+  form does it. An entity's id is held to no such form and may hold a colon, which is why no declared entity may
+  have an id of a member's form.
+- **The mark between the two parts is still to be settled** against the viewer's address grammar (answer 7). A
+  member's id will stand in the viewer's addresses, whose grammar is another builder's, and an address keeps some
+  marks for itself (`#` is one). Until it is settled the colon stands.
 
 ### A track of a population
 
 A track gives exactly one of `entity_ids` and `population_id`. With `population_id`:
 
 - its kind is `position`, `direction`, `rigid_pose`, `phase` or `quantity` (and `exchange`, where `FIELDS.md` is
-  taken up);
+  taken up). It is never `field`: a field's track names the field's one entity (`FIELDS.md`, answer 1);
 - each entry names its `topology_epoch`, and each array has the epoch's `member_count` places along `entity`, in the
   table's order, with no list of ids in the index;
 - its mask is `[sample, entity]`, and is 0 wherever a member is not alive;
 - a `rigid_pose` gives `parent_frame_id` and no `frame_ids`: a member's pose drives no declared frame, and nothing
-  is parented to it. A member that others stand on is one of the followed few, with a frame and a pose track of its
-  own.
+  is parented to it. This is rule 18's one exception (answer 9). A member that others stand on is one of the
+  followed few, with a frame and a pose track of its own.
 
 ### A shape of a population
 
 A shape gives exactly one of `entity_id` and `population_id`. With `population_id` it is drawn once for each member
 alive: a `marker`, a `sphere`, a `capsule`, a `heading_glyph` or one of the six forms (`SHAPES.md`), with one set
 of dimensions for all. It is placed by a track of the same population: `position_track_id` or `pose_track_id`. A
-`heading_glyph`, and any form that has an `axis`, may follow `direction_track_id`.
+`heading_glyph`, and any form that has an `axis`, may follow `direction_track_id`. It follows these tracks directly,
+with no frame for each member (answer 9).
 
 ### The followed few
 
@@ -141,26 +168,42 @@ view draws such a member from its own tracks, and does not draw the population's
 
 ### Summaries
 
-- **Recorded by the run:** a quantity of the population's own entity, whose `quantity` says what it summarises:
-  `summary: {population_id, statistic, of_track_id, where}`.
+- **Recorded by the run:** a quantity of the population's own entity, the context entity, whose `quantity` says what
+  it summarises: `summary: {population_id, statistic, of_track_id, where}` (answer 11).
   - `statistic` is from a table: `count`, `sum`, `mean`, `least`, `most`, `quantile` (with `q`, from 0 to 1) or
     `distribution`.
   - `of_track_id` names the population's quantity it is a statistic of, and is absent for a `count`.
-  - `where`, optional, narrows it: `{"kind": "box", "frame_id", "low", "high"}` for the members in a region, or
-    `{"kind": "category", "track_id", "value"}` for those in a state.
-  - A `distribution` is a quantity with members (`quantity_members@1`), each member a bin that gives `low` and
-    `high`.
-- **Worked out by the viewer:** allowed, and always labelled as its own ("How the view would draw it").
+  - `where`, optional, narrows it: `{"kind": "box", "frame_id", "low", "high"}` for the population members in a
+    region, or `{"kind": "category", "track_id", "value"}` for those in a state.
+  - A `distribution` is a quantity with members (`quantity_members@1`): each quantity member is a bin that gives
+    `low` and `high`.
+  - **A bin is half open** (answer 11): it holds the values from `low` up to `high` and not `high` itself,
+    `[low, high)`. The bins are in order and do not overlap: each bin's `low` is below its `high`, and no bin's
+    `low` is below the `high` of the bin before it.
+- **Worked out by the viewer:** allowed, and always labelled as its own, as worked out from the saved rows only
+  ("How the view would draw it").
 
-### A large sheet (the lead's answer 11)
+### A large sheet (the lead's answer 11 on `SURFACES.md`)
 
-| Answer 11 asks for | Here |
+| Answer 11 on `SURFACES.md` asks for | Here |
 | --- | --- |
 | The entities of the sheet's faces, as typed arrays for each epoch | A population of cells. The surface's epoch names it (`face_population: {domain_id, epoch_id}`) in place of `face_entity_ids`, and face *f* is its row *f* |
 | Each junction's two ends as a pair of rows | A population of junctions that says `joins`, with two more columns in its table, `from` and `to`: members' numbers of the population it joins |
 | A seam's two places where it has one | `seam`, `float64` over `[entity, end, xyz]`, with `has_seam` |
 | A quantity of junctions lying on the junctions' rows | A quantity that names the junctions' population, with `directed` as built |
-| Declaring each entity in JSON stays for small sheets and for entities that differ | It stays. An end that is one declared entity for every row, such as a bath, is named once on the domain in place of that column |
+| Declaring each entity in JSON stays for small sheets and for entities that differ | It stays. An end that is one declared entity for every row, such as a bath, is named once on the domain, as `from_entity_id` or `to_entity_id`, in place of that column |
+
+The lead answered that this is exactly the compact form meant, and added two checks (answer 10).
+
+- **A surface's epoch and the population's epoch it names agree.** Where a surface's epoch gives `face_population`,
+  its `face_count` equals that population epoch's `member_count`, and its time, from `start_s` to `end_s`, lies
+  inside the population epoch's.
+- **A constant end has a field of its own.** `from_entity_id` on the junctions' domain names one declared entity as
+  the first end of every junction, and `to_entity_id` as the second. Each end is given exactly one way: by its
+  column in every epoch's table, or by its field on the domain, never by both. *The names are the lane's choice,
+  open to the lead:* answer 10 asks that the exact name be fixed, and gives these two as its example.
+- **Two ends in one population are two members.** Where both ends are columns, so that both are members of the
+  population the junctions join, a row's `from` and `to` are different numbers.
 
 ### A worked example
 
@@ -217,24 +260,39 @@ The two tracks with no entries are cut short here; a track's entries are as revi
 Both validators, each rule under a code. Four codes are new.
 
 - **`population.table`:** an epoch's `numbers` is a static `uint32` array of `member_count` rows in one chunk,
-  strictly increasing. The optional arrays come in their pairs, with the same rows, their flags 0 and 1. A birth is
-  before its death. Every member is alive at some time in its epoch. A member that stands in two epochs has the
-  same birth, death and parent in both. A parent is a number of the population. A population that says `joins`
-  names a declared population, and its `from` and `to` are numbers of it.
+  strictly increasing. The optional arrays come in their pairs, with the same rows, their flags 0 and 1. A
+  `birth_s` is finite where `born` is 1, and a `death_s` where `retired` is 1; where both flags are 1 the birth is
+  strictly before the death (answer 8). Every member is alive at some time in its epoch. A member that stands in two
+  epochs has the same birth, death and parent in both. A parent is a number of the population, and never the
+  member's own (answer 8). A population that says `joins` names a declared population, and its `from` and `to` are
+  numbers of it. Each end of a junction is given exactly one way, its column or `from_entity_id` / `to_entity_id` on
+  the domain, which names a declared entity; where both ends are columns, a row's `from` and `to` differ
+  (answer 10).
+- **`surface.entities`,** widened (answer 10): a surface's epoch that gives `face_population` names a declared
+  population and one of its epochs; its `face_count` is that epoch's `member_count`; and its time lies inside that
+  epoch's.
 - **`population.track`:** a track gives exactly one of `entity_ids` and `population_id`; with a population its kind
-  is one of those above; each entry names an epoch and lies in it; its arrays have `member_count` places along
-  `entity` and no index map for it; a `rigid_pose` gives no `frame_ids`.
+  is one of those above, and so never `field`; each entry names an epoch and lies in it; its arrays have
+  `member_count` places along `entity` and no index map for it; a `rigid_pose` gives `parent_frame_id` and no
+  `frame_ids` (answer 9).
 - **`population.shape`:** a shape gives exactly one of `entity_id` and `population_id`; with a population its kind is
   one that can be drawn for each member, and the tracks it follows are of that population and of the right kinds.
 - **`quantity.summary`:** a summary names a declared population, a statistic of the table, a quantity of that
   population where the statistic needs one, and a region or a category that is well formed; a `distribution` has
-  members that give their edges in order.
+  members that give their edges as half-open bins, `[low, high)`, each `low` below its `high`, in order and with no
+  overlap (answer 11).
 - **`entity.id`,** widened: no declared entity has the id of a member's form for a declared population, and an id of
-  that form names a number that stands in one of the population's tables.
+  that form names a number, written the one way a member's is, that stands in one of the population's tables
+  (answer 7).
 - **`lifetime.sample`,** as rule 5 has it, read from the table: no unmasked sample of a member outside its life,
   on the population's tracks and on its own.
 - **Capabilities** (`capability.undeclared`): `populations@1` where a domain of kind `population` stands;
   `lifetimes@1` where any member is born or retired within the run.
+
+**The codes of the added checks.** Answer 8 names `population.table` for its three. Where answers 7, 10 and 11 add
+a check and name no code, the code written above is the lane's choice, open to the lead: `population.table` for a
+junction's ends, `surface.entities` for a surface's epoch against its population's, `quantity.summary` for the bins,
+and `entity.id` for the way a member's number is written.
 
 **Neither validator would hold:** that a followed member's own track agrees with its row of the population's; that a
 recorded summary is what the members give (a run may summarise at every step and save its members at every tenth);
@@ -311,7 +369,9 @@ in a byte, and a byte in each of the four masks: 57 bytes at a saved time.
 
 ### The limit proposed, provisional
 
-**An epoch has at most 524,288 members** (2<sup>19</sup>).
+**An epoch has at most 524,288 members** (2<sup>19</sup>). The lead adopted the limit as provisional (answer 12),
+pending the measurements named under "What it waits for": the draw on a graphics card, and the fetch of a resource
+of 5 to 12 MiB.
 
 - **Why.** It is the most that today's budget of 64 MiB shows with a place and a heading. Two saved times of both,
   with their masks, are 100 bytes a member, 50 MiB. The whole table is 27 bytes a member, 13.5 MiB. Together they
@@ -339,8 +399,9 @@ in a byte, and a byte in each of the four masks: 57 bytes at a saved time.
 - **A followed member** is drawn from its own tracks, in the detail they give.
 - **A recorded summary** stands on the card and charts under the population's name, with its origin.
 - **The viewer's own working out.** The number alive at the playhead's time, read from the recorded lives, and the
-  least, the most and a histogram of a quantity at the saved time shown. Each is labelled as worked out by the
-  viewer from the members saved, drawn apart from recorded series, and never over more than the reader has read.
+  least, the most and a histogram of a quantity at the saved time shown. Each is visibly labelled as worked out by
+  the viewer from the saved rows only (answer 11), drawn apart from recorded series, and never over more than the
+  reader has read.
 - **A large sheet** is drawn as surfaces are (`SURFACES.md`), its cells and junctions found in their tables.
 
 ## What the view must never draw
@@ -366,36 +427,130 @@ in a byte, and a byte in each of the four masks: 57 bytes at a saved time.
 - **A track gives exactly one of `entity_ids` and `population_id`.** In 1.6 `entity_ids` is required.
 - **A shape gives exactly one of `entity_id` and `population_id`.** In 1.6 `entity_id` is required, and only a
   marker and a heading follow a position track. A population's shape of any allowed kind does.
-- **Rule 18 gains an exception:** a pose track of a population lists no frames and drives none.
+- **Rule 18 gains its one exception** (answer 9): a pose track of a population gives `parent_frame_id`, lists no
+  frames and drives none.
 - **Rule 5 reads a member's life from its table.**
 - **Rule 14 (one array, one place) gains places that name an array:** each array of an epoch's table.
 - **An entity id of a member's form is reserved** for a declared population.
-- **Removed: `index_maps.entity`,** for every track and not only a population's. A track already names its entities
-  once, and the part of rule 14 that holds the two lists equal is there only because the list is written twice. A
-  population's arrays would otherwise be the one case with no map.
+- **Removed: `index_maps.entity`,** for every track and not only a population's, in revision 2.0 (answer 12). A
+  track already names its entities once, and the part of rule 14 that holds the two lists equal is there only
+  because the list is written twice. A population's arrays would otherwise be the one case with no map.
 - **Section 11.2's table of all entities** becomes this mechanism with one epoch.
 - **On the lane's branch,** not in 1.6: `face_entity_ids` and a junction's two relationships stay for a small sheet,
-  and a large one names populations.
+  and a large one names populations. The code `surface.entities` gains the check of a surface's epoch against the
+  population's epoch it names (answer 10).
 
 ## Names proposed
 
 - The capability `populations@1`; the domain kind `population`; `population_id` on a track and on a shape; `of`,
-  `joins` and `member_count`; the arrays `numbers`, `birth_s`, `born`, `death_s`, `retired`, `parent`, `has_parent`,
-  `from`, `to`, `seam` and `has_seam`; `face_population`; a quantity's `summary`.
+  `joins` and `member_count`; `from_entity_id` and `to_entity_id` (the lane's choice, open to the lead); the arrays
+  `numbers`, `birth_s`, `born`, `death_s`, `retired`, `parent`, `has_parent`, `from`, `to`, `seam` and `has_seam`;
+  `face_population`; a quantity's `summary`.
 - Codes: `population.table`, `population.track`, `population.shape`, `quantity.summary`.
 
-## Questions for the lead
+## Questions for the lead, with the answers
+
+The lead answered on 7 December 2026, on `NEXT_REVISION.md` at `dc8391c13`, as the owner relayed it. The answers are
+numbered as that page gathers the questions: this proposal's questions 1 to 6 are its 7 to 12. Each answer stands
+under its question in the lead's words.
 
 1. A member as an entity whose declaration is a row: a domain of kind `population`, every kind of track on the
    `entity` axis as it is, and the member's id derived as `<population>:<number>`?
+
+   > Answer 7 (the lead, 7 December 2026): As proposed. Members stay entities on the existing `entity` axis,
+   > declared via `domains[]` kind `population`, derived id `<domain_id>:<number>` (canonical `uint32` decimal, no
+   > leading zeros except `0`). Forbid `:` inside `domain_id` itself so that `<domain_id>:<number>` parses
+   > unambiguously, and settle the separator against the viewer's address grammar. (JSON keys are unambiguous; in
+   > prose you may write "population member" and "quantity member", or "individual".)
+
 2. Membership by epochs, with one epoch for the whole run as the simple case?
+
+   > Answer 8 (the lead, 7 December 2026): As proposed. Membership by epochs, one epoch for the whole run as the
+   > simple case. Under `population.table`, require strict `birth_s < death_s` when `born == 1` and
+   > `retired == 1`, finite `birth_s`/`death_s` when their flag is 1, and `parent != own number` when
+   > `has_parent == 1`.
+
 3. A pose track and a shape of a population with no frame for each member, as rule 18's one exception?
+
+   > Answer 9 (the lead, 7 December 2026): As proposed. Rule 18's one exception: a population `rigid_pose` track
+   > declares `parent_frame_id` and no `frame_ids` (driving no child frames), and a population shape follows
+   > `position_track_id` / `pose_track_id` / `direction_track_id` directly.
+
 4. A large sheet as two populations, the junctions' ends given as members' numbers: is that the compact form your
    answer 11 meant?
+
+   > Answer 10 (the lead, 7 December 2026): As proposed: this is exactly the compact form answer 11 on
+   > `SURFACES.md` meant. Add two validator checks:
+   >
+   > - When a surface epoch names `face_population: {domain_id, epoch_id}`, require
+   >   `face_count == population_epoch.member_count` and require the surface epoch's time span to lie inside the
+   >   population epoch's span.
+   > - Fix the exact field name for a constant declared entity end (for example `from_entity_id` / `to_entity_id`,
+   >   mutually exclusive with the `from` / `to` array column), and when both ends join the same population,
+   >   require `from != to`.
+
 5. A recorded summary as a quantity of the population's own entity that says `summary`, with a distribution's bins
    as the quantity's members; and whatever the viewer works out always labelled as its own?
+
+   > Answer 11 (the lead, 7 December 2026): As proposed. Recorded summaries carry `summary` on the population's
+   > context entity (distribution bins via `quantity_members@1`, specifying the `[low, high)` half-open bin
+   > convention with ordered non-overlapping edges); viewer-computed counts and histograms stay visibly labelled as
+   > viewer-derived from saved rows only.
+
 6. `index_maps.entity` removed for every track, and the limit of 2<sup>19</sup> members until a population is
    measured?
+
+   > Answer 12 (the lead, 7 December 2026): As proposed. Remove `index_maps.entity` globally across all tracks in
+   > 2.0, and adopt the provisional 2^19 (524,288) members an epoch limit pending GPU draw and 5 to 12 MiB resource
+   > fetch measurements.
+
+## What the answers add
+
+All six are as proposed. What follows is every addition and change the answers make. Each is written into the text
+above, in the place named.
+
+- **A member's number is written one way** (answer 7): the decimal of its `uint32` value, with no leading zero
+  except for `0`. In "A member's id" and in `entity.id`.
+- **No colon in a `domain_id`** (answer 7). Nothing is added: the id form that revision 1.6 holds a `domain_id` to
+  has none, and "A member's id" now says so.
+- **The mark between the two parts** stays to be settled against the viewer's address grammar (answer 7). In "A
+  member's id". It is still open.
+- **The two senses of "member"** (answer 7): the JSON keys are unambiguous, and the prose writes "population member"
+  and "quantity member" where the two meet. In "One mechanism, or three?" and in "Summaries".
+- **Three checks under `population.table`** (answer 8): a birth strictly before its death where a member is both
+  born and retired within the run; a finite `birth_s` and `death_s` where its flag is 1; a parent that is not the
+  member itself. Under the epoch's table and in `population.table`.
+- **Rule 18's one exception, stated whole** (answer 9): a population's pose track gives `parent_frame_id` and no
+  `frame_ids`, and a population's shape follows its tracks directly. In "A track of a population", "A shape of a
+  population" and `population.track`.
+- **A surface's epoch against the population's epoch it names** (answer 10): the same count, and its time inside.
+  In "A large sheet" and in `surface.entities`.
+- **A constant end's field,** `from_entity_id` or `to_entity_id`, never beside its column; and two different members
+  where both ends are columns (answer 10). In the population's fields, in "A large sheet", in `population.table` and
+  in "Names proposed". The two names are the lane's choice, open to the lead: they are the answer's own example.
+- **A distribution's bins are half open,** `[low, high)`, in order and without overlap (answer 11). In "Summaries"
+  and in `quantity.summary`.
+- **The viewer's own counts and histograms** are visibly labelled as worked out from the saved rows only
+  (answer 11). In "Summaries" and in "How the view would draw it".
+- **`index_maps.entity` goes for every track in revision 2.0,** and the limit of 2<sup>19</sup> members an epoch is
+  provisional until a graphics card's draw and a fetch of 5 to 12 MiB are measured (answer 12). In "The limit
+  proposed" and in "What it changes or removes in revision 1.6".
+- **From answers on `FIELDS.md`:** a population's track is never of kind `field` (answer 1 there), and the arrays of
+  an epoch's table give no least and most (answer 4 there). In "A track of a population" and under the epoch's
+  table.
+
+**The lane's choices, open to the lead,** gathered: the names `from_entity_id` and `to_entity_id`; and the codes of
+the checks for which an answer names none (`population.table` for a junction's ends, `surface.entities` for a
+surface's epoch against its population's, `quantity.summary` for the bins, `entity.id` for the way a member's number
+is written).
+
+**The worked example is not changed.** Its one population has no junction and its one summary is a count, so no
+answer reaches it. Its followed member's id, `bodies:17`, is written the one way answer 7 fixes.
+
+**What an answer asks of a text this document does not hold.** Answer 9 changes rule 18 of the contract's text.
+Answer 10 settles what answer 11 on `SURFACES.md` left for later, and adds to the code `surface.entities`, which is
+of the surfaces proposal. Answer 12 removes `index_maps.entity` from section 11 and from rule 14. None of those texts
+is changed here.
 
 ## Not in this proposal
 

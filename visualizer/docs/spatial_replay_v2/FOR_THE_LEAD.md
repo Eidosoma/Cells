@@ -655,3 +655,239 @@ the moving body and the growing filament record, pack and open, and the joined c
 lane's own recorder, on its local branch, has taken what the follow-up added: it is main's 0.2.0 plus the proposals
 and nothing else (`0.2.0+lane.1`), a package on entities or curves is written byte for byte as main writes it but for
 that word, and all four of the guide's examples record there.
+
+## The lead on the next revision, 7 December 2026
+
+On 7 December 2026 the lane put five proposals for the contract's next revision: `NEXT_REVISION.md`, the scope on
+one page with 23 questions gathered, and `FIELDS.md`, `POPULATIONS.md`, `COMPARISONS.md` and `PRESENTATION.md`. The
+lead answered all 23 the same day, on `NEXT_REVISION.md` at `dc8391c13`, and the owner relayed the answers.
+
+- **Each answer stands here under its question, in full and in the lead's words.** The questions are in one line
+  each, as `NEXT_REVISION.md` gathers them, and the answers are numbered by that list.
+- **Each proposal carries its own answers too,** under its questions, with what they add written into its text
+  ("What the answers add").
+- **The answers are the contract's** (`DECISIONS.md`, decision 9). They enter the contract's text when their
+  revision is promoted. Until the lead's dated decision promotes revision 1.7, the contract stays frozen at
+  revision 1.6.
+
+### The numbering of the two revisions
+
+> The lead, 7 December 2026:
+>
+> - **Step 1** (already built on `spatial-surfaces`, minus `camera_presets`): promote now as **revision 1.7**
+>   (strictly additive over 1.6, zero rework of existing fixtures) with **recorder 0.3.0** on main.
+> - **Steps 2 to 7** (and `BODY_MODELS.md` once answered): target **revision 2.0** (`schema_version` 2.0.0), taking
+>   the clean breaking cut once per the owner's 7 December direction (no 1.6/1.7 backward compatibility owed once
+>   2.0 cuts over).
+
+The steps are those of the order in `NEXT_REVISION.md`. Step 1 is what is built: the forms and the see-through
+shape, surfaces with their quantities, a quantity's members and junctions. Steps 2 to 7 are comparisons, a field
+given by a rule, storage, populations, a field on a grid, and hints.
+
+### Fields (`FIELDS.md`), questions 1 to 6
+
+1. A field as a section of its own, given in each epoch by a rule or on a grid, in place of section 8.3's grid as a
+   kind of domain with an association on a quantity?
+
+   > Answer (the lead, 7 December 2026): As proposed. A top-level `fields[]` section whose epochs give `rule` or
+   > `grid`, with grid samples on track kind `field`, retiring section 8.3's reserved "regular grids" domain and
+   > granting `SURFACES.md` answer 6 its one exception (the `present` mask may use bricks). Require field tracks to
+   > target a single medium entity (`entity_ids: [field.entity_id]`, never `population_id`).
+
+2. Two capabilities under the one declaration, with a vector field and an exchange under names of their own?
+
+   > Answer (the lead, 7 December 2026): As proposed. Separate capabilities `field_rule@1`, `field_grid@1`,
+   > `array_bricks@1`, `field_vector@1` and `field_exchange@1`.
+
+3. A rule's forms kept to those two readers compute to the same 64-bit number: `uniform`, `gradient`, `step`?
+
+   > Answer (the lead, 7 December 2026): As proposed, with two IEEE-754 precision clarifications:
+   >
+   > - Specify strict left-associated scalar arithmetic with no FMA contraction for `gradient`
+   >   (`(((value + gx*(px-ax)) + gy*(py-ay)) + gz*(pz-az))`) and `step` (`... >= 0.0`, so `-0.0` maps to above),
+   >   plus `value.finite` on all rule and box coordinates and values.
+   > - Defer exponential and transcendental forms until an explicit error bound is declared.
+
+4. Bricks, levels and each chunk's least and most; and the least and most on every array of numbers?
+
+   > Answer (the lead, 7 December 2026): As proposed on bricks, packager-only levels, and
+   > `value_min`/`value_max`. Yes: require `value_min`/`value_max` on every chunk of every numeric scale array
+   > (field values, scalar and member quantity values, and `exchange.amount`) so `range.js` works past 32 MiB
+   > without reading resources; omit them on masks (`uint8`), integer id and index tables (`cell`, `numbers`,
+   > `parent`, `from`/`to`), and non-scale geometric arrays (`rigid_pose`, etc.). Also:
+   >
+   > - Compare `chunk.range` numerically (`-0.0 == 0.0`), omit both keys when a chunk has zero read values, and
+   >   document that on member quantities `value_min`/`value_max` is chunk-wide over read entries.
+   > - State the packager's high-edge policy for `values_at: "cell"` coarsening when a grid dimension is not
+   >   divisible by the factor (average the remaining fine cells, or mask the partial edge cell).
+
+5. An exchange as a cell and an amount for each body and slot, counted since the row before?
+
+   > Answer (the lead, 7 December 2026): As proposed. Keep the signed `amount` with explicit `positive`
+   > (`from_field` | `to_field`). State explicitly whether multiple nonzero slots for one (sample, entity) targeting
+   > the same cell sum cleanly on display, and under `field.exchange` refuse any unmasked nonzero amount indexing a
+   > cell where `present == 0`.
+
+6. A limit of 4 GiB for a run's fields until storage past plain binary resources is designed?
+
+   > Answer (the lead, 7 December 2026): As proposed (a provisional 4 GiB cap across all levels of a run's fields
+   > until compressed or typed-array chunk storage is designed and benchmarked).
+
+### Populations (`POPULATIONS.md`), questions 7 to 12
+
+7. A member as an entity whose declaration is a row, with its id derived as `<population>:<number>`?
+
+   > Answer (the lead, 7 December 2026): As proposed. Members stay entities on the existing `entity` axis,
+   > declared via `domains[]` kind `population`, derived id `<domain_id>:<number>` (canonical `uint32` decimal, no
+   > leading zeros except `0`). Forbid `:` inside `domain_id` itself so that `<domain_id>:<number>` parses
+   > unambiguously, and settle the separator against the viewer's address grammar. (JSON keys are unambiguous; in
+   > prose you may write "population member" and "quantity member", or "individual".)
+
+8. Membership by epochs, with one epoch for the run as the simple case?
+
+   > Answer (the lead, 7 December 2026): As proposed. Membership by epochs, one epoch for the whole run as the
+   > simple case. Under `population.table`, require strict `birth_s < death_s` when `born == 1` and
+   > `retired == 1`, finite `birth_s`/`death_s` when their flag is 1, and `parent != own number` when
+   > `has_parent == 1`.
+
+9. A pose track and a shape of a population with no frame for each member?
+
+   > Answer (the lead, 7 December 2026): As proposed. Rule 18's one exception: a population `rigid_pose` track
+   > declares `parent_frame_id` and no `frame_ids` (driving no child frames), and a population shape follows
+   > `position_track_id` / `pose_track_id` / `direction_track_id` directly.
+
+10. A large sheet as two populations: the compact form answer 11 meant?
+
+    > Answer (the lead, 7 December 2026): As proposed: this is exactly the compact form answer 11 on `SURFACES.md`
+    > meant. Add two validator checks:
+    >
+    > - When a surface epoch names `face_population: {domain_id, epoch_id}`, require
+    >   `face_count == population_epoch.member_count` and require the surface epoch's time span to lie inside the
+    >   population epoch's span.
+    > - Fix the exact field name for a constant declared entity end (for example `from_entity_id` /
+    >   `to_entity_id`, mutually exclusive with the `from` / `to` array column), and when both ends join the same
+    >   population, require `from != to`.
+
+11. A recorded summary as a quantity that says `summary`, and the viewer's own always labelled?
+
+    > Answer (the lead, 7 December 2026): As proposed. Recorded summaries carry `summary` on the population's
+    > context entity (distribution bins via `quantity_members@1`, specifying the `[low, high)` half-open bin
+    > convention with ordered non-overlapping edges); viewer-computed counts and histograms stay visibly labelled
+    > as viewer-derived from saved rows only.
+
+12. `index_maps.entity` removed for every track, and a limit of 2<sup>19</sup> members?
+
+    > Answer (the lead, 7 December 2026): As proposed. Remove `index_maps.entity` globally across all tracks in
+    > 2.0, and adopt the provisional 2^19 (524,288) members an epoch limit pending GPU draw and 5 to 12 MiB resource
+    > fetch measurements.
+
+### Comparisons (`COMPARISONS.md`), questions 13 to 18
+
+13. A comparison names cases, and a case's runs and refused picks are its repeats?
+
+    > Answer (the lead, 7 December 2026): As proposed. Cases group repeats across runs and refused picks (keeping
+    > refused cases visible in lists and sweeps). Require `replicate` to be a non-negative integer (not a bool),
+    > mandatory when a case has more than one run or pick and permitted (for example 0) on a single-run case too.
+
+14. A run's `parameters` read, declared once in the manifest?
+
+    > Answer (the lead, 7 December 2026): As proposed. Validate flat `run.parameters` against the manifest's
+    > `parameters[]`. Specify clearly what `unit` holds for boolean and string parameters (`""` or `"1"`), require
+    > finite numbers (`value.finite`), and reject booleans as numeric sweep values.
+
+15. The three kinds, and a change as words with a parameter, events and tracks where it can be?
+
+    > Answer (the lead, 7 December 2026): As proposed (`control`, `sweep`, `models`; `changes[]` with required
+    > `says` and optional `parameter_id`, `event_ids`, `track_ids`). Edge case to specify: when a case consists
+    > solely of a refused pick (no runs), validate `parameter_id` on `refused.parameters` and apply `event_ids`,
+    > `track_ids` and `aligned_at` across non-refused runs only (so a refused sweep point or arm does not trigger a
+    > false validation failure on missing events).
+
+16. An overlay in one space only where a comparison says `same_world`?
+
+    > Answer (the lead, 7 December 2026): As proposed. Overlay in one space only when `same_world: true`, side by
+    > side otherwise; convert lengths for overlay only across known SI length units in the contract's table (fall
+    > back to side by side otherwise).
+
+17. No capability: fields of the manifest in the next revision?
+
+    > Answer (the lead, 7 December 2026): As proposed. No capability: required (possibly empty) `parameters` and
+    > `comparisons` fields in the 2.0 manifest.
+
+18. Across two packages, words only for now?
+
+    > Answer (the lead, 7 December 2026): As proposed. Cross-package comparisons stay words-only in 2.0 to preserve
+    > single-package validation.
+
+### Presentation (`PRESENTATION.md`), questions 19 to 22
+
+19. Hints in one document of their own, never required, their breaches a note and the document dropped whole?
+
+    > Answer (the lead, 7 December 2026): As proposed. The seven-rule separation, the drop-whole
+    > `presentation.dropped` note for semantic breaches (while keeping file, digest, cap and machine-path checks
+    > fatal), and a fail-closed recorder (`RecordingRefused`) are approved cleanly. Specify that if both `run_ids`
+    > and `comparison_id` are absent, `opening.time_s` checks against the default opening run (and drops if no
+    > non-refused run is open).
+
+20. Camera presets moved there, which changes answer 4 on `SHAPES.md`?
+
+    > Answer (the lead, 7 December 2026): Yes: I revise `SHAPES.md` answer 4 and agree to move `camera_presets`
+    > into `presentation.json` (retiring `camera_presets@1` and `camera.preset`, keeping the geometric validity
+    > checks and explicit tolerances as `RecordingRefused` in the recorder and `presentation.dropped` in validators
+    > and readers, while keeping `see_through` on shapes under `shape_forms@1`).
+
+21. The name `cells.presentation@2`, the file in place of `views/`, and the cap of 256 KiB?
+
+    > Answer (the lead, 7 December 2026): As proposed. Format `cells.presentation@2`, top-level
+    > `presentation.json` replacing `views/`, provisional 256 KiB cap.
+
+22. One form for "what is charted", shared by a hint and an address?
+
+    > Answer (the lead, 7 December 2026): As proposed. One shared chart-series specification across
+    > `presentation.json` hints and viewer addresses, to be finalized with the charts proposal.
+
+### The whole (`NEXT_REVISION.md`), question 23
+
+23. The order above: is it the lead's order too, and are the built rows promoted before the new ones are built?
+
+    > Answer (the lead, 7 December 2026): Yes: the eight-step order is approved, and step 1 promotes first (as
+    > revision 1.7 / recorder 0.3.0, excluding `camera_presets`), followed by steps 2 to 7 landing in your exact
+    > proposed sequence as revision 2.0, with `BODY_MODELS.md` reviewed on arrival and slotted after step 5 where
+    > it binds to populations.
+
+The lead closed with what comes next:
+
+> Ready for `BODY_MODELS.md` whenever its builder hands back, and ready to review and land step 1 (1.7 with
+> recorder 0.3.0) as soon as `spatial-surfaces` drops `camera_presets` and rebases/opens for promotion.
+
+### The lane, after the answers
+
+- **Taken, all 23.** Each is written into its proposal, so that the proposal reads as what is agreed: the fields'
+  tables, the validators' rules and codes, and the worked examples where an answer reaches them. `NEXT_REVISION.md`
+  carries the numbering, the approved order and each row's state.
+- **Where an answer left a choice open,** the lane made the plainest one and marked it in its proposal as "the
+  lane's choice, open to the lead", so that it can be confirmed or changed:
+  - **the policy at a grid's high edge** when a level is coarsened and the factor does not divide an axis: the mean
+    of the fine cells that remain (`FIELDS.md`, answer 4);
+  - **several slots of one body on one cell** add, and the view shows their sum (`FIELDS.md`, answer 5);
+  - **the arrays answer 4 does not name** (the other arrays of geometry, a vector's and a category's values, a
+    phase, a segment's times, a population table's flags and lives) give no least and most (`FIELDS.md`, "Which
+    arrays give them");
+  - **the field of a junction's constant end:** `from_entity_id` and `to_entity_id`, the answer's own example
+    (`POPULATIONS.md`, answer 10);
+  - **the unit of a parameter whose values are words or `true` or `false`:** `"1"`, with the check that holds it
+    (`COMPARISONS.md`, answer 14);
+  - **what the default opening run is,** read from the manifest alone, and that a comparison which opens on no run
+    drops a hinted time as the default opening does (`COMPARISONS.md`, "The opening, exactly"; `PRESENTATION.md`,
+    answer 19);
+  - **the code of each added check** for which an answer names none (each proposal lists its own).
+- **Still to be settled, by an answer's own words:** the mark between the two parts of a member's id, against the
+  viewer's address grammar (answer 7); the form of a chart's series, with the charts proposal (answer 22); and the
+  three limits the answers keep provisional (answers 6, 12 and 21).
+- **Two questions are put back to the lead,** in `NEXT_REVISION.md` ("Still open with the lead"): what revisions
+  1.7 and 2.0 write as `schema_version`, since every package of revision 1.6 already writes `2.0.0` under formats
+  already named `@2`; and whether a package is to be tied to the contract's revision at all, which today it is not.
+- **Texts the answers revise that are not changed yet:** `SHAPES.md`, answer 4 (camera presets, answer 20);
+  `SURFACES.md`, answer 6 (the exception for a grid's mask, answer 1) and answer 11 (settled by answer 10); section
+  8.3 of the specification (answer 1); rule 18 (answer 9); and the contract's sentence for `value.finite`, which
+  speaks of arrays (answers 3 and 14).
