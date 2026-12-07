@@ -366,3 +366,270 @@ took the recommendation above for each. Any of them can be changed before the co
 2. **How two arms are drawn:** side by side in one picture.
 3. **The motor in release 1:** plain shapes. The drawn machine comes after it, as an optional representation.
 4. **The packager's language:** Python, standard library only.
+
+## 8. The charts
+
+Built on 7 December 2026, after the owner asked for charts on demand: any recorded quantities of a package, several
+at once, charted when asked, in the viewer and outside it. Section 3's "The chart" was the plan before any of it;
+this section says what stands. It changes nothing in the contract: a chart reads what revision 1.6 already holds.
+
+### One core, two callers
+
+| Part | Where | What it is |
+| --- | --- | --- |
+| A series | `src/spatial/series.js` | One entity of one track of one run read whole into arrays of 64-bit numbers, through the reader's own store and rules, and the kernels a chart draws with |
+| A scene | `src/charts/scene.js` | Plain marks in pixels, with three ways out: a tree of SVG elements, the text of an SVG file, a canvas |
+| The kinds | `src/charts/kinds.js` | One parent class and a table of four kinds |
+| What is asked for | `src/charts/request.js` | The one form for a chart asked for, and its spelling in an address |
+| The sheet | `src/charts/sheet.js` | From charts asked for and runs opened to charts drawn under one time axis, and their samples as CSV |
+| The workbench | `src/lenses/spatial_workbench.js` | The page's own: its box, its controls, the cursor, the address |
+| The command line | `tools/chart_replay.mjs` | The same sheet written to a file, with no browser |
+
+The core has no page under it. It measures no text, since Node has none to measure with: a width is estimated from
+the number of characters, on the wide side. Its colours are written into each chart, in the page's two themes, so
+that a file needs no stylesheet. The page builds its charts from the same marks, and what it saves is the text the
+command line writes for the same request: a test holds the two equal byte for byte, and the browser check holds a
+file the page saved equal to the command line's.
+
+### The kinds
+
+| Kind | What it draws | It refuses |
+| --- | --- | --- |
+| `line` | Numbers over time on one axis. A held value as steps, any other as its saved samples joined. Several quantities of one unit share the axis: told apart by tone in one run, by dash in two, where tone is the run's | A category; quantities of different units; more than five on one axis in one run, or three in two |
+| `strip` | A category over time: a strip of its states, each in a tone with the package's own word for it. Several are strips one above another | A number |
+| `rows` | Several quantities as rows under one another, each on its own scale: a number as a small line, a category as a strip | Nothing |
+| `pair` | One quantity against another: the first across, the second up, at the times both were saved | Fewer or more than two; a category |
+
+- **A scale** is the range of the saved samples of everything on the axis, over the whole of the runs shown, or two
+  numbers the visitor sets. The chart's head gives the range, and says where the scale was set by hand.
+- **Two quantities share an axis only where their units are one.** Of different units they stand in charts of their
+  own under the one time axis, or as rows. A chart never has two scales.
+- **A chart with no kind,** or with a word the table does not have, is drawn as the default for what it charts: a
+  strip for categories, a line for numbers that can share an axis, rows otherwise. The chart says which word it did
+  not know.
+- **Nothing is drawn across a gap.** A missing sample and a boundary between two segments break a line. A held value
+  holds up to the next sample of its segment, also where that sample is missing, and no further. A sample with a
+  gap on both its sides is a dot.
+- **What cannot be drawn is said where the chart would stand,** never an empty box: a track no run shown has, a run
+  that did not save it, a reading the reader refused.
+
+### Where samples outnumber the pixels
+
+A series of any length is charted. The card's chart refused more than 200,000 samples; that limit is gone.
+
+Where the saved samples in the stretch of time shown are more than the plot's pixel columns, each column draws one
+upright line from the least to the greatest saved value in it, entered at its first value and left at its last. So
+no extreme is lost: a spike of one sample among two million is drawn at its own height. The chart says that it did
+this, under itself, with how many samples went into how many columns.
+
+A strip does the same for states. A stretch narrower than a column is a tick in its column, in its own tone where it
+is the only short one there. A column that holds several states is drawn grey, and the chart says how many such
+columns there are, since no one state is the column's.
+
+One quantity against another has no columns of time. Up to four pairs a pixel of width, consecutive pairs are joined
+where the two samples follow one another in both series; past that, every pixel that holds a pair is marked once,
+nothing is joined, and the chart says so.
+
+### What the viewer works out
+
+Two things are offered, of two kinds of track, and each is a difference between saved samples and nothing more:
+
+- **A rate of change** (`~rate`), of a cumulative quantity and of an unwrapped angle: between two saved samples that
+  follow one another, the later value less the earlier, over the time between them.
+- **Turns a second** (`~turns`), of an unwrapped angle: the same, over 2π.
+
+Each is held from the earlier sample to the later, with no value where either sample is missing or a boundary lies
+between them. Nothing is smoothed. The chart's head names it ("Shaft angle: turns a second"), a note under the chart
+says "worked out by the viewer from saved samples" and how, and the CSV marks its lines `rate` or `turns`.
+
+### Two runs
+
+Both runs shown are in every chart, in the two tones the card gives them. Each is drawn at its own time. Where the
+runs are lined up at an event (section 13.3 of the specification), the second run's samples are moved onto the first
+run's clock by the fixed offset, the sheet says so in the card's own words, and the time axis is named "the
+playhead's, the runs lined up". A run that did not save a quantity is named under the chart.
+
+### One form for what is charted, and its spelling
+
+A chart asked for is one object, whoever asks: the page's address, the command line, the workbench's own state, or a
+package that would say which charts to show first (`PRESENTATION.md`, a proposal, whose names these are).
+
+```json
+{"chart_id": "speed-and-setting", "label": "Speed, and the setting that drives it", "kind": "line",
+ "series": [{"track_id": "speed"}, {"track_id": "setting", "entity_id": "part"}], "scale": [0, 64]}
+```
+
+| Field | What it means |
+| --- | --- |
+| `chart_id` | An id, once among the charts. Without one, `chart-` and the chart's place, from one |
+| `label` | A heading for the chart, optional. Never a quantity's name: each series keeps its track's own, under it |
+| `kind` | A word of the table of kinds, optional |
+| `series` | What is charted together, in order. Each names a `track_id`; an `entity_id` for one entity of a track of several (without it, every entity); a `member_id` for one member of a quantity with members; and `worked`, `rate` or `turns` |
+| `scale` | The visitor's scale, `[least, greatest]`, optional |
+
+`PRESENTATION.md` has the first four fields and the first three of a series. `worked` and `scale` are this
+section's, and so are the order of a pair's two series and the stretch of time below: they are put to that
+proposal in the builder's report, not written into it. This reader reads no quantity with members yet, so a
+`member_id` is read, carried and answered with a sentence.
+
+The address spells the same charts in its parameter `charts`:
+
+```
+charts  = part *( ";" part )
+part    = chart / window
+chart   = [ kind ] "(" series *( "," series ) ")" *( "!" option )
+series  = track [ "@" entity ] [ "/" member ] [ "~" worked ]
+worked  = "rate" / "turns"
+option  = "id(" id ")" / "label(" words ")" / "y(" number "," number ")"
+window  = "t(" number "," number ")"
+```
+
+```
+?lens=experiments&package=driven-shaft&charts=line(shaft-speed);line(shaft-work,shaft-heat)!y(0,12288);(shaft-phase~turns)!id(turns);t(0.5,2.5)
+```
+
+- **Its own marks are eight:** `;` `(` `)` `,` `@` `/` `~` `!`. None is a mark an id holds (`.` `_` `-`), nor the
+  colon, which `POPULATIONS.md` proposes for a member of a population (`<domain>:<number>`, an entity's id here),
+  nor one of the address's own (`?` `&` `=` `#` `+` `%`).
+- **`t(from,to)`** is the stretch of time shown on every chart, on the playhead's clock, in seconds. It is the
+  address's, not a chart's.
+- **A label's words** are written with every character but letters, digits, `.` `_` `-` as `%` and its code.
+- **A number** is written as JavaScript writes a 64-bit number, so it reads back as the same number.
+- **What cannot be read is left out and said,** in words, on the bench or by the command; the rest is read.
+- **Which runs are shown is not part of it.** They are the page's own choice, and the command line's `--runs`.
+- **A package opened from a folder has no address,** so no link can carry its charts, and the bench says so.
+
+### The workbench on the page
+
+- **It opens from the card** ("Open the charts' workbench"), with the chart the card charts, or by an address that
+  has `charts`. A package opened with neither shows the card's one chart as before.
+- **Where it stands.** On a wide window, at the picture's right, and the picture is fitted to the room it leaves;
+  "Wide" lays it over the picture. On a phone it lies over the picture. It sets its own foot above the timeline's
+  head, wherever the page has put the timeline, so it never covers it.
+- **One cursor, the playhead,** on every chart with the time axis: one line moved at each move of the playhead, and
+  nothing drawn again for it. On a chart of one quantity against another a ring marks, for each run, the pair saved
+  last at or before the playhead.
+- **A press goes to that time.** A drag across a chart shows that stretch of time alone on every chart; "Zoom in",
+  "Zoom out" and "Whole run" do the same by a control. While the run plays past the stretch shown, the stretch
+  follows it, a whole stretch at a time.
+- **The run's events** are a line through every chart, numbered over the axis and named under it. An event known
+  only within an interval is drawn as the stretch it lies in.
+- **Each chart** can be drawn as another kind, given another quantity or lose one, given a scale by hand, saved, and
+  taken away. "Add a chart" offers every quantity, what the viewer works out, every part of a track of several,
+  everything saved of one part, and one quantity against another.
+- **The keyboard.** Every chart and control can be tabbed to. With a chart in focus the arrows step the playhead as
+  the timeline's do, `+` and `-` change the stretch of time, and `0` or Escape show the whole.
+- **Saving.** A chart, or all of them, as SVG, as PNG (two pixels for each of the sheet's) and as CSV: the
+  package's title, its standing as the card gives it, that its numbers are invented where they are, the runs' ids
+  and names, then one line a saved sample with the track's id, the quantity's and the part's own names and the unit.
+  The page's content policy rules what the page loads, and a download made of the page's own bytes loads nothing, so
+  it does not forbid one. A frame can: a page shown inside another page's sandboxed frame is refused a download
+  unless that frame allows it, and is told nothing. The page cannot read its frame's rules. So a page that is its
+  own window saves and says what it saved; a page shown inside another tries, says that the file may not have
+  come, and puts the file's own text beside the words to be copied, or the picture to be saved by hand.
+
+### Steps to a change of state
+
+The timeline's steps (its arrow keys, the card's two controls) go along the saved samples of a stream, as before, or,
+where the visitor chooses so on the card ("The steps stop at"), from change to change of a state: a quantity of one
+number that is a category, or is held from sample to sample. One state of one part can be chosen, or every state of
+a part.
+
+- **A change is at the time of the saved sample that is not the sample before it,** compared as 64-bit numbers with
+  no slack, as the playhead compares an event's time.
+- **A step rests just before a change, then at it.** Whether a change has a "before" to rest at is asked of the
+  reader, which gives the state on both sides. A state kept at its samples only has no other state just before, and
+  a step rests at it alone.
+- **With two runs shown, the changes are those of both,** each run's own time put on the playhead's so that the run
+  is read at its own recorded time exactly there (`src/spatial/lineup.js`).
+- **A life's birth and death are not stops** unless a saved sample changes there.
+
+### The command line
+
+```sh
+node tools/chart_replay.mjs out/packages/driven-shaft --list
+node tools/chart_replay.mjs out/packages/driven-shaft --charts 'line(shaft-speed);(shaft-phase~turns)' --out out/charts/shaft.svg --csv out/charts/shaft.csv
+```
+
+It reads a play package through the reader, takes one run or two (`--runs`; the first two unless said), a lineup
+(`--lineup`), a width and a plot's height (`--size`, 960x120 unless said) and a theme, and writes the sheet. It
+refuses what the reader refuses, and what a kind refuses: it ends with 2 and the reasons where what is asked for
+cannot be drawn, and with 1 where the package cannot be read. A sheet carries no cursor: where the playhead stands
+is the page's. `PRODUCER_GUIDE.md` has an example that a test runs as printed.
+
+### What it costs: measured, 7 December 2026
+
+With `tools/measure_charts.mjs`, which holds no bound and is no check, and for the kernel alone with a count of
+processor time. The machine was busy throughout with other work, on processors shared with other runs: a load
+average of 27 to 35 over 32 processors for the run given here, the fourth of the day, and of 38 to 56 for the three
+before it. A plain loop that finds the least and the greatest of 2,000,000 numbers took 17.5 ms on it. So these are
+costs on a loaded machine, and no budget is set from them.
+
+**Drawing a series,** on 1,000 pixel columns, with no page (the middle of seven):
+
+| | 200,000 samples | 2,000,000 samples |
+| --- | --- | --- |
+| The kernel: each column's first, least, greatest and last, as a path | 7 ms of processor time (10 ms by the clock) | 62 ms (77 ms) |
+| A whole chart, to the text of its SVG | 20 ms | 83 ms |
+| What is drawn, and the file | 4,000 points, 50 kB | 4,000 points, 50 kB |
+| A stretch of a hundredth of the run | 1 ms | 2 ms |
+| Its range, once | 3 ms | 35 ms |
+| Its rate, once | 10 ms | 87 ms |
+| A strip of a state that changes every third sample | 17 ms | 38 ms |
+| Held while charted | 3.2 MB | 32 MB |
+
+- **The cost is one pass over the samples of the stretch shown,** about 30 billionths of a second a sample here.
+  What is drawn does not grow with the series: four points a column at most.
+- **A series is held whole while it is charted:** 8 bytes a sample for its values, 8 for its times (once for every
+  track of one stream), and a byte where samples can be missing.
+- **Nothing is kept between two drawings.** A change of the stretch of time passes over the samples again.
+
+**The package the page was measured on:** the charts' own (`tools/make_chart_fixture.py --samples 2000001`), two
+runs of 2,000,001 fast samples each, 132 MB in 38 resources; written in 7 s and packed in 17 s.
+
+**Through the reader, with no page:** one series of 2,000,001 samples read whole from disk, every resource held to
+its digest, in 0.74 s. A sheet of six charts of both runs, as the command line writes it, in 3.8 s; its SVG is 412 kB.
+
+**On the page,** in a window of 1440 by 900 on the graphics card (an L4 through Vulkan), opened by an address with
+six charts of both runs (three lines, one of them a rate and one turns a second; two strips; one quantity against
+another):
+
+| | Median (least to most) |
+| --- | --- |
+| The workbench drawn with all six, from the navigation's start | 6.5 s (6.1 to 8.8), 5 openings |
+| The page at rest, from the navigation's start | 6.6 s |
+| Held by the charts' series | 208 MB; each run's store keeps to its 64 MiB besides |
+| The charts drawn again for another stretch of time | 0.57 s (0.36 to 0.75) |
+| The workbench's own work at each move of the playhead | 0.14 ms, the mean of 99 moves, on a clock that steps by 0.1 ms |
+| Between frames while playing, the workbench open | 33 ms (95 in 100 under 67 ms) |
+| Between frames while playing, the workbench closed | 33 ms (95 in 100 under 67 ms) |
+
+The two runs before it, at a load of 38 to 46, gave 8.0 and 8.5 s to the workbench drawn, and 50 ms between frames
+with the workbench open and closed alike.
+
+- **The cursor's own work is about as small as the page's clock can tell.** It is an element of the page laid over
+  each chart, so moving it draws no chart again. The page's clock steps by a tenth of a millisecond; most moves read
+  as one step, and the mean is the figure given.
+- **In three runs the open workbench added nothing to the time between frames** that the measurement could tell:
+  50 ms open and closed, twice, and 33 ms open and closed. The medians fall on steps of 16.7 ms, so a cost under a
+  step would not show.
+- **An indication, not a finding, that a cursor inside the picture costs frames.** The first run of the day had the
+  cursor as a line inside each chart's picture: 67 ms between frames with the workbench open against 50 ms closed.
+  That is one play on each side, at a load of 40 to 56. It was reason enough to move the cursor out of the
+  pictures; it does not show how much that gained.
+- **The frames are not the idle machine's.** The view played at 16.7 ms a frame on an idle machine on 3 December
+  (section 6), on a smaller package. Here the time between frames fell from 50 ms to 33 ms as the load fell from
+  about 40 to about 30, which points to the load and does not prove it. The workbench has not been measured on a
+  quiet machine.
+- **Opening is the reading.** 132 MB are fetched, each resource held to its digest, and copied out. A series is
+  read when a chart asks for it, and not before.
+- **The card's one chart reads too, up to a length.** A package opened with no chart in its address still shows
+  the card's chart, which reads its one track whole in each run shown as the card is built, as it always did. A
+  track of more than 200,000 samples a run it used to refuse. Now it offers it ("Chart it: 2,000,001 saved samples
+  to read") and reads it when asked: the card is built whenever the view changes, and a reading of 32 MB a run is
+  not what building a card should cost. Once read, it stays charted. This was looked at by hand in the browser, on
+  the charts' package at 200,001 samples; no row of the browser check holds it.
+- **Open:** a second pass over two million samples at every change of the stretch of time is 0.6 s for six charts
+  of two runs.
+  Keeping each series' least and greatest by powers of two of samples would make it a matter of the columns alone.
+  It is not built.

@@ -316,6 +316,36 @@ What a source package holds, for each run: `view.json` (what the run is), `sourc
 lies), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
 `experiment_package.json`, is at the top.
 
+### Chart it, with no browser
+
+From `visualizer/`, on the play package the third line above wrote. It needs Node and nothing else.
+
+```sh
+node tools/chart_replay.mjs out/packages/turning-part --list
+node tools/chart_replay.mjs out/packages/turning-part --charts 'line(speed);line(angle~turns);line(setting)' --out out/charts/turning-part.svg --csv out/charts/turning-part.csv
+```
+
+1. **List.** The first line prints what the package's runs offer to chart, each with what to write for it:
+   `line(speed)  Angular speed (rad/s), held`, and for the angle also
+   `worked out by the viewer: line(angle~rate), line(angle~turns)`.
+2. **Chart.** The second writes three charts under one time axis, both runs in each, and prints
+   `wrote out/charts/turning-part.svg: 3 charts of as-set and drag-doubled, 960 by 663 pixels` and
+   `wrote out/charts/turning-part.csv: 31 lines`.
+   - **It is the picture the page draws.** The same code draws both, so the file is, byte for byte, what
+     "Save all" on the page's workbench hands on for the same charts at the same width.
+   - **The charts are written as the page's address writes them,** between single quotes, since a shell reads
+     brackets and semicolons as its own. The page takes the same text:
+     `?lens=experiments&package=turning-part&charts=line(speed);line(angle~turns);line(setting)`.
+     `VIEWER_AND_PACKAGER.md`, section 8, has the grammar.
+   - **Nothing is made up.** A held value is drawn as steps and any other as its saved samples joined. The speed
+     has no saved value just before the change, and its line stops there. The turns a second are worked out by
+     the viewer from the saved angle, and the chart and the CSV say so.
+   - **It reads the package as the page does,** through the same reader, and refuses what the page refuses. It
+     ends with 2 and the reason where what is asked for cannot be drawn, and with 1 where the package cannot be
+     read.
+   - `--runs`, `--lineup`, `--size` and `--theme` choose the runs, line two up at an event, and set the sheet's
+     width, a plot's height and the page's light or dark theme. The tool's first lines say how.
+
 ## The choices that are yours
 
 ### Where a stream is cut
