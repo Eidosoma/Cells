@@ -1,7 +1,7 @@
 # Pre-Registered L4 GPU Device-Checks and Composite Qualification Protocol
 
 Date: 2026-12-07 (UTC; initial pre-registration tagged 2026-12-06, driver harness fix tagged 2026-12-07 with zero `src/` or threshold changes)  
-Status: **PASSED (`G1`–`G6`, 2026-12-07 UTC; independent review and Lane A gate pending) — pre-registered before run at tag `gpu-l4-device-checks-qualify-2026-12-07` (D308, D336, D454)**  
+Status: **PASSED & LANDED (`G1`–`G6`, 2026-12-07 UTC; D482, `1e475e0b2`, Round 2 independent review `APPROVE`, full `src/` gate `done = 0`) — pre-registered before run at tag `gpu-l4-device-checks-qualify-2026-12-07` (D308, D336, D454)**  
 Supersedes: D330 / D335 / D336 (which closed as failed on `G2` and remains permanently on record in `docs/WINDOW_DEVICE_CHECKS_DESIGN.md §10`).
 
 > Harness fix note (2026-12-07): The initial 2026-12-06 run from `gpu-l4-device-checks-qualify-2026-12-06` (`2405345fe`) passed `G1`/`G2` on `W_GJ_13` (`total` spread `6.94e-18`, worst `1.20e-13`, `c1=True`) and `W_GJ_0` (`total` spread `0.0`, worst `9.05e-18`, `c1=True`), then exited on `W_T825_D` inside the validation driver (`validation/execution/gpu_row_checks.py:host_ratios` calling `model.magnitudes` on `cells.model.resolved_pump_tissue@3`, which exposes `channel_magnitudes`). Fixing that driver lookup and re-tagging `gpu-l4-device-checks-qualify-2026-12-07` changes zero `src/` lines and zero `G1`–`G7` criteria.
