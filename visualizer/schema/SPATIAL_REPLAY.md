@@ -5,12 +5,21 @@ Status: frozen — revision 1.6 (2026-12-01, D456/D457/D458; engine Milestone 0 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
 names what they do not hold. The reasons are in the specification (`docs/spatial_replay_v2/SPECIFICATION.md`,
-revision 1.6, sections 5 to 12), and are not repeated here.
+revision 1.7, sections 5 to 12), and are not repeated here.
 
 **How it came to be frozen.** The engine's lead agreed the specification's sections 5 to 11 and its names on 1 December
 2026, at its revision 1.5 (`docs/spatial_replay_v2/FOR_THE_LEAD.md`), and revision 1.6 as written, with this text, the same
 day. What revision 1.6 adds is listed in `docs/spatial_replay_v2/AMENDMENTS.md`. The status line above is the lead's own
 wording. A name that changes under a later decision changes in the name table first ("Where each name is written").
+
+**Revision 1.7** (7 December 2026) is revision 1.6 with what the lead promoted that day: surfaces of polygons with
+quantities on their faces and vertices (`sheet_geometry@1`, `surface_quantity@1`), six more forms of a shape and a
+shape seen through (`shape_forms@1`), a quantity's members (`quantity_members@1`), and junctions (`junctions@1`).
+They were proposals (`docs/spatial_replay_v2/SURFACES.md`, `SHAPES.md`) and are this contract's now; this text states
+each where its field stands. It adds to revision 1.6: every fixture of revision 1.6, and Milestone 0's committed
+package, is read as it was by both validators, and no code changed its meaning. Five things that revision 1.6 passed
+over are held now, and "What revision 1.7 holds that revision 1.6 passed over", near the end, names them. Camera
+presets are not in it: a package declares none (`SHAPES.md` says where they went).
 
 **What holds it.**
 
@@ -19,12 +28,14 @@ wording. A name that changes under a later decision changes in the name table fi
 - `checkPackage` in `src/spatial/package.js`, the reader's validator: JavaScript, with `src/spatial/check.js`,
   `src/spatial/arrays.js` and its copy of the name table, `src/spatial/contract.js`. It reads play packages only.
 - `tests/spatial_replay.test.mjs`: on one table of breaches the two give the same code, and on the sound packages
-  none; and on packages made wrong one value at a time (a node of a document of four sound packages replaced by a
+  none; and on packages made wrong one value at a time (a node of a document of nine sound packages replaced by a
   list, an object, a number, a string, `null`, `true`, `1.5`, a 400-digit integer or, for a string, a key of every
-  JavaScript object; every 29th such pair, in document order), neither stops, and the two give the same verdict and
-  the same codes. Every pair (48,514 packages) was run once outside the suite, with no difference.
+  JavaScript object; every 29th such pair, in document order, and every 97th of the five packages revision 1.7
+  added), neither stops, and the two give the same verdict and the same codes. Every pair of each package's documents
+  was run once outside the suite, with no difference (48,514 packages for the first four).
 - `schema/spatial_replay/`: `registry.json`, the name table, and one JSON Schema (draft 2020-12) of each document,
-  written by `tools/replay_schema.py`, which also writes this text's tables of track kinds and of shape kinds.
+  written by `tools/replay_schema.py`, which also writes this text's tables of track kinds, of shape kinds, of
+  capabilities and of codes.
 
 Where this text says "the validators", both hold the rule. Where one alone does, it names that one. "Where the two
 validators differ" lists what is left between them.
@@ -191,14 +202,14 @@ empty. A run whose array index cannot be read is checked no further than its vie
 | `entities` | list | required | The entities (below). | `view.field` |
 | `relationships` | list | required | The relationships (below). | `view.field` |
 | `representations` | list | required | The shapes (below). | `view.field` |
-| `domains` | list | required | Where a curve's points lie (below); empty where the run has no curve. | `view.field` |
+| `domains` | list | required | Where a curve's points, or a surface's vertices and faces, lie (below); empty where the run has neither. | `view.field` |
 | `streams` | list | required | The sampling schedules (below). | `view.field` |
 | `tracks` | list | required | The recorded values (below). | `view.field` |
 | `events` | list, or path | required | The events (below), or the path of the events file, from the view's folder. | `view.field`, `path.form` |
 | `provenance` | object | required | Its `reference`, where it is a string, is the path of a JSON document from the view's folder (below). Its other fields are not read. | `view.field`, `path.form` |
 | `unavailable` | list | required | What the run did not model or record. Its entries are not read. | `view.field` |
 | `detail` | object | required | The three declarations of detail (below). | `view.field`, `detail.field` |
-| `required_capabilities` | list of capabilities | required | What a reader must have to play this run: every track's capability, `lifetimes@1` where an entity is born or retired, `events@1` where the run has an event, `raw_binary@1` where its index holds an array, and every capability the manifest requires (rule 17). | `view.field`, `capability.form`, `capability.unknown`, `capability.undeclared`, `capability.scope` |
+| `required_capabilities` | list of capabilities | required | What a reader must have to play this run: every track's capability, a surface's, a shape's form's and `see_through`'s, a quantity's members' and a junction's (rule 17 lists what needs which), `lifetimes@1` where an entity is born or retired, `events@1` where the run has an event, `raw_binary@1` where its index holds an array, and every capability the manifest requires. | `view.field`, `capability.form`, `capability.unknown`, `capability.undeclared`, `capability.scope` |
 | `optional_capabilities` | list of capabilities | required | As the manifest's. | `view.field`, `capability.form`, `capability.optional` |
 | `laws`, `constants`, `unstated` | any | optional | Not read by a validator. | |
 
@@ -267,9 +278,29 @@ Invented numbers (the fixture `many-turns`):
 
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
-| `kind` | words | required | What the relationship is. Any words: the kinds are not held to a list. | `relationship.field` |
+| `kind` | words | required | What the relationship is. Any words: the kinds are not held to a list, but for the two of a junction (below). | `relationship.field`, `capability.undeclared`, `junction.ends` |
 | `from`, `to` | entity id | required | Declared entities. | `relationship.field` |
 | `intervals` | list of objects | required | When it holds: each `start_s` (a time) and `end_s` (a time after `start_s`, or `null` or absent: the run's end). | `relationship.field` |
+
+**A junction** (`junctions@1`) is an entity that joins two others. It is the `from` of two relationships: one of the
+kind `junction_from`, to its first end, and one of the kind `junction_to`, to its second, so that which end is which
+is never in doubt and a signed quantity of it keeps its sign.
+
+- A view with a relationship of either kind requires `junctions@1`, whatever else the relationship gives
+  (`capability.undeclared`, said once for the view).
+- An entity that is the `from` of a relationship of either kind has exactly one of each; their two `to` are two
+  different entities, neither of them the junction itself; and their `intervals` are the same list: as many, in the
+  same order, each with the same `start_s` and the same `end_s` as 64-bit numbers, an end of `null` or absent the
+  same as another (`junction.ends`). A junction one of whose two relationships is not sound is said by that
+  relationship's own code, and is held no further.
+- A quantity may say how it is signed only where every entity of its track is such a `from` ("`quantity`", below).
+
+Invented numbers (the fixture `junctions`: the junction between two cells of a sheet):
+
+```json
+[{"kind": "junction_from", "from": "j-0-1", "to": "cell-0", "intervals": [{"start_s": 0.0, "end_s": null}]},
+ {"kind": "junction_to", "from": "j-0-1", "to": "cell-1", "intervals": [{"start_s": 0.0, "end_s": null}]}]
+```
 
 ### Shapes (`representations[]`)
 
@@ -304,7 +335,42 @@ Invented numbers (the fixture `many-turns`):
 Each `radius` and `length` is a number above 0. A `position_track_id` names a declared `position` track, and a
 `direction_track_id` a declared `direction` track, that records the shape's entity and is expressed in the shape's
 frame. A `curve_track_id` names a declared `curve` track whose one entity is the shape's, in a domain whose frame is
-the shape's frame. Any other kind of shape may give a `position`, three numbers in its frame, where it stands in place of the frame's origin (`representation.field`).
+the shape's frame. Any other kind of shape but a `segment` may give a `position`, three numbers in its frame, where it stands in place of the frame's origin (`representation.field`).
+
+**The six forms** (`shape_forms@1`): `ellipsoid`, `cylinder`, `ring`, `cone`, `box` and `helix`. A view with a
+shape of one of these kinds requires `shape_forms@1` (`capability.undeclared`). Each is given by its dimensions in
+its shape's frame and is centred on the shape's position, as a capsule is.
+
+- An `ellipsoid`'s `radii` and a `box`'s `size` are three numbers, each above 0, along the frame's x, y and z.
+- A `cylinder` has flat ends; a disc is a short one. A `cone`'s `axis` runs from its base to its tip, its `radius` is
+  its base's, its base is half its `length` behind the position and its tip half ahead.
+- A `ring` lies in the plane across its `axis`; its `radius` is to the middle of its tube, and its `tube_radius` is
+  less than its `radius`, as 64-bit numbers.
+- A `helix` runs along its `axis` from half its `length` behind the position to half ahead, at its `radius` from the
+  axis, rising by its `pitch` each turn, drawn as a tube of its `tube_radius`, which is less than its `radius`. Its
+  `hand` is `right` or `left`: a right-handed helix turns as a right-handed screw going along its axis. Its `start`,
+  a unit vector, is the way from the axis to the helix at its low end, so that every reader draws it the same way
+  round. **`start` is at a right angle to `axis`:** the dot product of the two unit vectors is at most `1e-9` in
+  size, the bound rule 7 gives a unit vector's norm in JSON. The products are added one term at a time (x, then y,
+  then z), in both validators. It is held only where both are unit vectors, which rule 7 says of each first.
+- Every `axis` and `start` is a unit vector (rule 7, `unit.norm`). A dimension of the wrong type or missing, and a
+  rule across dimensions that does not hold, is `representation.field`.
+
+A helix is a declared form, not a recorded curve: it names no track, and no quantity lies along it.
+
+**`see_through`** (`shape_forms@1`). A shape that has an inside (the table's last column) may say `see_through`,
+`true` or `false`: whether it is drawn so that what lies inside it can be seen. It changes the drawing only; what is
+inside what is said by a relationship. A view with a shape that gives the field at all, whatever it gives, requires
+`shape_forms@1` (`capability.undeclared`); a value that is not `true` or `false`, and the field on a shape with no
+inside, is `representation.field`.
+
+**A `surface`** draws a surface: its `domain_id` names a declared domain of the kind `surface`, of the shape's
+entity, in the shape's frame (`representation.field`). It needs no capability of its own: its domain does.
+
+**A `segment`** (`junctions@1`) is a straight line between its two `ends`, two places of three numbers each in its
+frame, which are not one place: they differ in some coordinate as 64-bit numbers (`+0` and `-0` are one number). It
+has no `position`. It is the seam of a junction whose two ends share no edge of a surface; its entity is not held to
+be a junction. A view with a segment requires `junctions@1` (`capability.undeclared`).
 
 Invented numbers (the fixture `many-turns`):
 
@@ -312,20 +378,43 @@ Invented numbers (the fixture `many-turns`):
 {"representation_id": "shaft-shape", "entity_id": "shaft-0", "frame_id": "shaft-frame", "kind": "capsule", "axis": [0.0, 0.0, 1.0], "length": 6.0, "radius": 0.5, "origin": {"kind": "illustrative", "says": "Drawn for context. No state of a model is behind it."}}
 ```
 
+Invented numbers (the fixture `forms`: a body seen through, and a helix on a frame that a recorded angle turns; and
+the fixture `junctions`: the seam of a junction whose two cells share no edge):
+
+```json
+{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "body-frame", "kind": "ellipsoid", "radii": [6.0, 4.0, 3.0], "see_through": true, "origin": {"kind": "illustrative", "says": "Drawn for context. No state of a model is behind it."}}
+```
+
+```json
+{"representation_id": "filament-shape", "entity_id": "filament-0", "frame_id": "wheel-frame", "kind": "helix", "axis": [0.0, 0.0, 1.0], "radius": 0.5, "pitch": 1.0, "length": 4.0, "tube_radius": 0.125, "hand": "right", "start": [1.0, 0.0, 0.0], "position": [2.0, 0.0, 2.0], "origin": {"kind": "illustrative", "says": "Drawn for context. No state of a model is behind it."}}
+```
+
+```json
+{"representation_id": "j-0-3-seam", "entity_id": "j-0-3", "frame_id": "world", "kind": "segment", "ends": [[1.0, 1.0, 0.5], [3.0, 3.0, 0.5]], "origin": {"kind": "illustrative", "says": "Drawn for context. No state of a model is behind it."}}
+```
+
 ### Domains (`domains[]`) and their epochs
 
-A domain says where a curve's points lie. Its kind is `material_curve`, the one the validators read.
+A domain says where the elements lie that a track's values are on: a curve's points (`material_curve`), or a
+surface's vertices and faces (`surface`). These are the two kinds the validators read.
 
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
 | `domain_id` | id | required | Once among the view's domains. | `domain.field` |
-| `kind` | `material_curve` | required | | `domain.field` |
-| `entity_id` | entity id | required | A declared entity: the curve's. | `domain.field` |
-| `frame_id` | id | required | A declared frame or `world`: the frame of the curve's points. | `domain.field` |
+| `kind` | `material_curve` or `surface` | required | A view with a domain of the kind `surface` requires `sheet_geometry@1`. | `domain.field`, `capability.undeclared` |
+| `entity_id` | entity id | required | A declared entity: the curve's, or the one the surface belongs to (a body, or a sheet as a whole). | `domain.field` |
+| `frame_id` | id | required | A declared frame or `world`: the frame of the curve's points, or of the surface's vertices. | `domain.field` |
+| `flat` | `true` or `false` | optional, on a `surface` | `true`: every vertex of the surface has one height (below). On a `material_curve` it is not read. | `domain.field`, `surface.vertices` |
 | `epochs` | list of objects | required | The topology epochs, at least one, in time order: each begins where the one before ends, as the same number; only the last may end at `null` (the run's end); all lie inside the run's `time`. | `domain.field` |
 
 **An epoch** (`epochs[]`): `epoch_id` (id, once in its domain), `start_s` (a time), `end_s` (a time after `start_s`,
-or `null`; the key is present), `point_count` (a whole number of at least 2). Each breach is `domain.field`.
+or `null`; the key is present), and what its kind counts. Within one epoch the number of the domain's elements and
+what they mean stay fixed. Each breach is `domain.field`.
+
+- **Of a `material_curve`:** `point_count` (a whole number of at least 2).
+- **Of a `surface`:** `vertex_count` (a whole number of at least 3), `face_count` (a whole number of at least 1), and
+  `arrays`, an object that names the epoch's static arrays (below). A count that is whole by its value is that number
+  (`24.0` is 24).
 
 Invented numbers (the fixture `curve`):
 
@@ -333,6 +422,49 @@ Invented numbers (the fixture `curve`):
 {"domain_id": "curve-0-domain", "kind": "material_curve", "entity_id": "curve-0", "frame_id": "world",
  "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "point_count": 5}, {"epoch_id": "e1", "start_s": 0.5, "end_s": null, "point_count": 9}]}
 ```
+
+**A surface's epoch** (`sheet_geometry@1`) is a set of polygons that share vertices: a sheet of cells, or the surface
+of one body.
+
+| Field | Type | Required | What it means | Code |
+| --- | --- | --- | --- | --- |
+| `vertex_count`, `face_count` | whole numbers | required | At least 3 vertices and at least 1 face. | `domain.field` |
+| `arrays` | object | required | `face_offsets` and `face_vertices`, each an array id, always; `vertices`, an array id, where the surface does not move in this epoch. | `domain.field`, `surface.faces`, `surface.vertices`, `array.shared` |
+| `vertex_ids` | list of words | optional | One id for each vertex, each once. Absent, a vertex is known by its place. | `domain.field` |
+| `face_ids` | list of words | optional | One id for each face, each once. Absent, a face is known by its place. | `domain.field` |
+| `face_entity_ids` | list of entity ids | optional | Where the faces are entities, as the cells of a sheet are: one declared entity for each face, each once, in the faces' order, each alive throughout the epoch, `[start_s, end_s)` (the last epoch's: to the run's end). | `surface.entities` |
+
+- **What joins what.** Face *f*'s vertices are `face_vertices` from `face_offsets[f]` up to `face_offsets[f + 1]`,
+  each the place of a vertex among the epoch's. `face_offsets` is a static `uint32` array over `["face_bound"]` with
+  `face_count + 1` rows, and `face_vertices` a static `uint32` array over `["face_vertex"]`; neither axis is mapped.
+  Held by reading them, in this order: the offsets start at 0, go up by at least three for each face and end at the
+  length of `face_vertices`; the epoch has no more vertices than `face_vertices` has places; each face's vertices
+  are the epoch's own, none twice in one face; and every vertex is on a face (`surface.faces`). So no count stands
+  that the data read does not back. Which way round a face's vertices go is not held.
+- **Its vertices, exactly one way** (`surface.vertices`). Where the surface does not move in the epoch: `vertices`,
+  a static `float64` array over `["vertex", "xyz"]` with `vertex_count` rows, its `xyz` axis mapped to
+  `["x", "y", "z"]`, in the surface's frame. Where it moves: the entries of one track of the kind `surface` that
+  name the epoch ("Tracks", below). An epoch with both, with neither, or with two such tracks is refused.
+- **A static array is one chunk,** has no time bounds, and is named by nothing else (`surface.faces` or
+  `surface.vertices` for its form, `chunk.time`, `array.shared`).
+- **A face's id keeps its meaning.** Where two epochs of one surface both list `face_ids` and `face_entity_ids`, a
+  face id that stands in both names the same entity in both (`surface.entities`). What is new has an id of its own.
+- **A flat surface.** Where the domain says `flat: true`, the z of every vertex of every epoch's static array, and of
+  every unmasked vertex of every row of the track that moves it, is one 64-bit number in the surface's frame (`+0`
+  and `-0` are one) (`surface.vertices`). `flat: false`, or no `flat`, holds nothing.
+
+Invented numbers (the fixture `junctions`: a flat sheet of four cells, each face an entity):
+
+```json
+{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", "flat": true,
+ "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": null, "vertex_count": 9, "face_count": 4,
+   "face_ids": ["f0", "f1", "f2", "f3"], "face_entity_ids": ["cell-0", "cell-1", "cell-2", "cell-3"],
+   "arrays": {"face_offsets": "e0-face-offsets", "face_vertices": "e0-face-vertices", "vertices": "e0-vertices"}}]}
+```
+
+A division, a death, an exchange of neighbours or a new mesh is a new epoch, with new arrays and new ids for what is
+new; nothing is interpolated across the change. A lifetime says when a cell is there and an event what happened, as
+for any entity.
 
 ### Streams (`streams[]`) and their segments
 
@@ -367,8 +499,8 @@ What every track gives:
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
 | `track_id` | id | required | Once among the view's tracks. | `track.id` |
-| `kind` | a kind of track | required | One of the seven kinds below, with that kind's fields. Its capability is in the view's `required_capabilities` (rule 17). | `track.kind`, `capability.undeclared` |
-| `entity_ids` | list of entity ids | required | Declared entities, at least one, each once. A curve, its material frames, and a quantity on a curve's points have exactly one. | `track.entity`, `track.field` |
+| `kind` | a kind of track | required | One of the eight kinds below, with that kind's fields. Its capability is in the view's `required_capabilities` (rule 17). | `track.kind`, `capability.undeclared` |
+| `entity_ids` | list of entity ids | required | Declared entities, at least one, each once. A track on a domain's elements has exactly one, the domain's: a curve, its material frames and a quantity on its points; a surface that moves and a quantity on its faces or vertices. | `track.entity`, `track.field` |
 | `stream_id` | id | required | A declared stream. | `track.stream` |
 | `segments` | list of objects | required | The track's entries: one for each segment of its stream in which it has data, each segment once. The list may be empty. | `track.field`, `track.segment` |
 | `origin` | object | required | An origin. | `origin.kind` |
@@ -381,8 +513,8 @@ Other fields of a track (the fixtures write `label`) are not read.
 | --- | --- | --- | --- | --- |
 | `segment_id` | id | required | A segment of the track's stream. | `track.segment` |
 | `arrays` | object | required | Each array of the track's kind, by its role (the table of kinds below), as an array id, and an optional mask as `validity` (rule 6). No `time`: the stream's segment states its times. A curve's entry may also name `material`. | `track.array`, `track.field`, `array.shared` |
-| `interpolation` | object | required | One policy for each array of the kind, by its role (`value`, or a pose's `position` and `orientation`, a curve's `points`, a material frame's `orientation`), from those the kind allows. Where one of them is `linear`, `slerp` or `phase_linear`, `max_gap_s` (a number above 0) and `basis` (words) are given too. | `track.interpolation` |
-| `topology_epoch` | id | a curve, its material frames, a quantity on its points | The epoch of the curve's domain this entry lies in (rule 20). | `track.epoch` |
+| `interpolation` | object | required | One policy for each array of the kind, by its role (`value`, or a pose's `position` and `orientation`, a curve's `points`, a material frame's `orientation`, a surface's `vertices`), from those the kind allows. Where one of them is `linear`, `slerp` or `phase_linear`, `max_gap_s` (a number above 0) and `basis` (words) are given too. | `track.interpolation` |
+| `topology_epoch` | id | a track on a domain's elements: a curve, its material frames, a quantity on its points; a surface, a quantity on its faces or vertices | The epoch of the domain this entry lies in (rule 20). | `track.epoch` |
 | `support` | | never | An entry has no support of its own. | `track.field` |
 
 Invented numbers (the fixture `driven-shaft`: the speed is held from each sample to the next, and its left-limit
@@ -395,8 +527,11 @@ sample at a change of the torque is masked):
 **The kinds of track.** Each array has axis zero `sample`, with as many rows as its segment's times; the axes after
 it, and the dtypes it may have, are these. An entity axis is mapped (`index_maps.entity`) to the track's
 `entity_ids`, the same ids in the same order. A component axis `xyz` is mapped to `["x", "y", "z"]`, and `xyzw` to
-`["x", "y", "z", "w"]`. A point axis is mapped to the ids of the curve's points. The table is the validators' own
-(`TRACKS` in `tools/check_replay_package.py` and in `src/spatial/check.js`), and is not in the name table.
+`["x", "y", "z", "w"]`. A point axis is mapped to the ids of the curve's points. A `vertex` and a `face` axis are not
+mapped: their epoch lists their ids, where it lists them, and each is known by its place otherwise. A `member` axis,
+the last of a quantity that lists members, is as long as that list and is not mapped: the quantity lists its members
+once. The table is the validators' own (`TRACKS` in `tools/check_replay_package.py` and in `src/spatial/check.js`),
+and is not in the name table.
 
 <!-- track kinds: written by tools/replay_schema.py; do not edit by hand -->
 | Kind | Capability | Arrays: role, axes after `sample`, dtypes | Interpolations allowed |
@@ -415,8 +550,11 @@ it, and the dtypes it may have, are these. An entity axis is mapped (`index_maps
 <!-- end of track kinds -->
 
 Every kind may name a mask, `validity`: `uint8` over `[sample, entity]`, or `[sample, point]` for a curve, its
-material frames and a quantity on its points. No kind allows `static`. A `float32` array is refused where the table
-gives `float64` alone (32-bit coordinates need a stated error budget, which the contract does not give yet).
+material frames and a quantity on its points, `[sample, vertex]` for a surface and a quantity on its vertices, and
+`[sample, face]` for a quantity on its faces. A quantity that lists members has one place in its mask for each
+entity (or point, face or vertex), not for each member: an entity's members are given or missing together. No kind
+allows `static`. A `float32` array is refused where the table gives `float64` alone (32-bit coordinates need a
+stated error budget, which the contract does not give yet).
 
 **Each kind's own fields.**
 
@@ -427,14 +565,16 @@ gives `float64` alone (32-bit coordinates need a stated error budget, which the 
 | `phase` | `zero_definition` | words | required | Where the phase's zero is. | `track.field` |
 | `phase` | `direction_words` | object | optional | `positive`, `negative`, `seen_from`, each words; or `null`. | `track.field` |
 | `quantity` | `quantity` | object | required | What the values are (below). | `quantity.field` |
-| `quantity` | `association` | `entity` or `material_point` | optional | Where the values lie; absent, `entity`. | `quantity.field` |
+| `quantity` | `association` | `entity`, `material_point`, `face` or `vertex` | optional | Where the values lie; absent, `entity`. On a curve's points it needs `curve_quantity@1`, on a surface's faces or vertices `surface_quantity@1`, in place of `entity_quantity@1`. | `quantity.field`, `capability.undeclared` |
 | `quantity` on a curve's points | `curve_track_id` | id | required | The curve track it lies on: of the same one entity, on the same stream; in each entry the curve's epoch and the curve's points in the same order (rule 20). | `track.field`, `track.epoch`, `curve.material` |
+| `quantity` on a surface's faces or vertices | `domain_id` | id | required | The surface it lies on: a declared domain of the kind `surface`, of the track's one entity. Each entry names an epoch of it and holds that epoch's number of faces, or of vertices (rule 20). | `track.field`, `track.epoch` |
 | `rigid_pose` | `parent_frame_id` | id | required | The frame the poses are in. | `track.field`, `frame.track` |
 | `rigid_pose` | `frame_ids` | list of ids | required | The frame each entity's pose drives, one for each entity in the same order, each once; each a declared frame that names this track as its `pose_track_id` (rule 18). | `track.field`, `frame.track` |
 | `position`, `direction` | `frame_id` | id | required | A declared frame or `world`: the frame the values are in. | `track.field` |
 | `curve` | `domain_id` | id | required | A declared domain of the curve's own entity. | `track.field` |
 | `curve` | `material` | object | required | `coordinate`: `reference_arc_length` (with `unit`, one of `m`, `mm`, `um`, `nm`), `normalized`, or `index`. | `track.field` |
 | `material_frames` | `curve_track_id` | id | required | As a quantity's on a curve's points. | `track.field`, `track.epoch`, `curve.material` |
+| `surface` | `domain_id` | id | required | The surface whose vertices it moves: a declared domain of the kind `surface`, of the track's one entity. Each entry names an epoch of it and holds that epoch's number of vertices, in the domain's frame; an epoch whose vertices it gives has no static `vertices` (rule 20). | `track.field`, `track.epoch`, `surface.vertices` |
 
 **`quantity`** (of a `quantity` track)
 
@@ -446,12 +586,71 @@ gives `float64` alone (32-bit coordinates need a stated error budget, which the 
 | `categories` | object | where `role` is `categorical` | A name (words) for each stored number, keyed by the number written whole with no leading zero (`0\|[1-9][0-9]*`), at least one. An unmasked stored number with no name is refused. | `quantity.field`, `quantity.category` |
 | `components` | `["x", "y", "z"]` | for a vector | A vector of three components; never on a category. | `quantity.field` |
 | `basis_frame_id` | id | where `components` is given | A declared frame or `world`: the frame the components are in. | `quantity.field` |
+| `members` | list of objects | optional, on a quantity of numbers | The quantity's named members (`quantity_members@1`, below). Never on a vector or a category. | `quantity.field`, `capability.undeclared`, `track.array` |
+| `directed` | `from_to`, `to_minus_from` or `from_minus_to` | optional, on a quantity of junctions | How the quantity is signed (`junctions@1`, below). Never on a vector or a category. | `quantity.field`, `capability.undeclared` |
 
 Other fields of `quantity` (the fixtures write `sign`) are not read.
 
+**A quantity's members** (`quantity_members@1`). A quantity of numbers may hold several named kinds of one thing:
+an amount of each of many kinds, or a value at each of several sites. It lists them as `members`: a list of at least one
+object, each a `member_id` (an id, once in the list) and a `label` (words). Its values then have one more axis, last,
+named `member`, as long as the list and in its order: `[sample, entity, member]`, or over a curve's points or a
+surface's faces or vertices in the entity's place. Unit, role, origin and interpolation are one for all members, and
+so is each place of the mask.
+
+- A view with a quantity that gives `members` at all, whatever it gives, requires `quantity_members@1`
+  (`capability.undeclared`).
+- A list that is not of this form, and `members` on a vector or a category, is `quantity.field`, and that track's
+  rows are then not read.
+- A value array without the `member` axis, of another length along it, or that maps it, is `track.array`.
+
+**How a quantity of junctions is signed** (`junctions@1`). A quantity every one of whose entities is a junction may
+say `directed`: `from_to`, a flow counted positive from the junction's first end to its second; `to_minus_from` or
+`from_minus_to`, a difference between the two ends. A quantity that does not say has no direction.
+
+- A view with a quantity that gives `directed` at all requires `junctions@1` (`capability.undeclared`).
+- A word other than the three, and `directed` on a vector or a category, is `quantity.field`; a quantity with
+  members may say it.
+- Each declared entity of its track is the `from` of a relationship of the kind `junction_from` or `junction_to`
+  (`quantity.field`).
+
+Invented numbers (the fixture `junctions`: the amount of each of three members in each of four cells, and the flow
+through each of seven junctions; the two tracks' origins are left out here):
+
+```json
+{"track_id": "cell-amount", "kind": "quantity", "label": "Amounts in each cell", "entity_ids": ["cell-0", "cell-1", "cell-2", "cell-3"], "stream_id": "sheet",
+ "quantity": {"meaning": "An invented amount of each of three members in each cell", "unit": "amol", "role": "state",
+  "members": [{"member_id": "m0", "label": "First"}, {"member_id": "m1", "label": "Second"}, {"member_id": "m2", "label": "Third"}]},
+ "segments": [{"segment_id": "s0", "arrays": {"value": "cell-amount-values"}, "interpolation": {"value": "linear", "max_gap_s": 0.25, "basis": "Invented: a constant rate between samples"}}]}
+```
+
+```json
+{"track_id": "junction-flow", "kind": "quantity", "label": "The flow through each junction", "entity_ids": ["j-0-1", "j-0-2", "j-1-3", "j-2-3", "j-0-3", "j-bath", "j-node"], "stream_id": "sheet",
+ "quantity": {"meaning": "The flow of m0 through each junction, from its first end to its second", "unit": "amol/s", "role": "rate", "directed": "from_to"},
+ "segments": [{"segment_id": "s0", "arrays": {"value": "junction-flow-values"}, "interpolation": {"value": "hold", "basis": "Invented: set at each sample and held to the next"}}]}
+```
+
+The first track's array, `cell-amount-values`, is `float64` over `["sample", "entity", "member"]`, of the shape
+`[5, 4, 3]`, its entity axis mapped to the four cells and its member axis to nothing.
+
+**A surface that moves, and a quantity on its faces or vertices.** A track of the kind `surface` gives the surface's
+vertices over time, in the epochs its entries name; what joins them is each epoch's own. A quantity whose
+`association` is `face` or `vertex` gives one value (a number, a vector, a category, or a number for each member)
+for each face, or each vertex, of the epoch its entry names. Their arrays' `vertex` and `face` axes are as long as
+the epoch's `vertex_count` and `face_count` (`track.epoch`). A quantity of a sheet's cells is none of these: it is a
+quantity of the entities that the sheet's faces are, with the association `entity`.
+
+Invented numbers (the fixture `surface`: a body's surface that grows, in its first epoch):
+
+```json
+{"track_id": "body-0-vertices", "kind": "surface", "label": "The body's surface", "entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "surface",
+ "origin": {"kind": "simulated", "provider_ref": "fixture", "says": "Invented numbers, written as a model's output would be."},
+ "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"vertices": "body-vertices-s0"}, "interpolation": {"vertices": "linear", "max_gap_s": 0.25, "basis": "Invented: each vertex moves at a constant velocity"}}]}
+```
+
 **A curve's material coordinates.** A curve whose `material.coordinate` is `reference_arc_length` or `normalized`
 names in each entry, as `arrays.material`, a static array: `float64` over `["point"]`, its point axis mapped to the
-ids of its points, with no time bounds on its chunks, strictly increasing (and from 0 to 1 where it is `normalized`),
+ids of its points, in one chunk, with no time bounds on it, strictly increasing (and from 0 to 1 where it is `normalized`),
 named by nothing else. A curve whose coordinate is `index` names none. The ids of its points are the epoch's points:
 as many as the epoch's `point_count`, and each other array of the entry (`points`, its mask) lists the same ids in the
 same order (`curve.material`, `track.epoch`, `track.array`, `chunk.time`, `array.shared`).
@@ -596,8 +795,12 @@ saved as an `.npz`):
 **A data file** is read whole, no further than the length its entry in `resources` gives, and held to that length
 (`resource.length`) and to its SHA-256 (`resource.digest`); an entry that gives a length over 1 GiB is not read
 (`size.cap`). Every file `resources` lists is read so, whether a chunk names it or not. A `float64` or `float32` array
-that a segment or a track names holds only finite values (`value.finite`): a missing value is masked, never `NaN`.
-Neither validator reads the values of an array that nothing names.
+that a segment, a track or a domain's epoch names holds only finite values (`value.finite`): a missing value is
+masked, never `NaN`. Neither validator reads the values of an array that nothing names.
+
+**A static array** has no `sample` axis and no time: a curve's material coordinates (`["point"]`), and a surface's
+epoch's `face_offsets` (`["face_bound"]`), `face_vertices` (`["face_vertex"]`) and `vertices` (`["vertex", "xyz"]`).
+Each is one chunk with no time bounds, at both levels, and the packager carries it whole, cut by no segment.
 
 ## The packaging report (`packaging_report.json`)
 
@@ -617,8 +820,9 @@ Each rule is held by both validators unless it says otherwise; each names its co
    and last rows (`chunk.time`); a complete run's valid interval against `time` (`view.completion`); an epoch's
    `start_s` against the `end_s` of the epoch before it (`domain.field`); an exact event's `time_s` against a
    segment's start or a held sample (`event.boundary`). Where two times differ, the sentence names both. Every chunk
-   of an array that a segment or a track names gives both time bounds; a chunk of a curve's material coordinates
-   gives neither (`chunk.time`); a chunk of an array that nothing names is not held to either.
+   of an array that a segment or a track names gives both time bounds; the one chunk of a static array (a curve's
+   material coordinates, a surface's epoch's arrays) gives neither (`chunk.time`); a chunk of an array that nothing
+   names is not held to either.
 2. **One boundary is one number** wherever rule 1 compares it. A lifetime's or a relationship interval's end that lies
    on a boundary is not compared with it.
 3. **What breaks at an exact event.** For each `continuity` entry with `continuous: false`, the track's stream has a
@@ -633,16 +837,20 @@ Each rule is held by both validators unless it says otherwise; each names its co
 5. **Lifetimes.** An entity is alive over `[birth_s, death_s)`. No unmasked sample of a track gives an entity a state
    at a time outside that (`lifetime.sample`). A segment's left-limit sample (its last, where
    `terminal_sample_role` is `left_limit`) is the state just before its time: an entity is alive there at its own
-   death and not yet at its own birth. A row of a track on a curve's points is a sample of the curve's entity where
-   any of its points is unmasked. An entity with a `birth_s` or a `death_s` that is not `null` needs `lifetimes@1` in
-   its view's `required_capabilities` (`capability.undeclared`).
+   death and not yet at its own birth. A row of a track on a domain's elements (a curve's points, a surface's
+   vertices or faces) is a sample of the domain's entity where any of its elements is unmasked. An entity with a
+   `birth_s` or a `death_s` that is not `null` needs `lifetimes@1` in its view's `required_capabilities`
+   (`capability.undeclared`). The entity of each face of a surface's epoch is alive throughout the epoch
+   (`surface.entities`).
 6. **Masks.** An entry names its mask as `arrays.validity`, and only there. It is `uint8` over `[sample, entity]`
-   (`[sample, point]` on a curve's points), with as many rows as the segment's times and an entity axis mapped to the
-   track's entities (`track.array`, `track.entity`). It holds 0 and 1 only (`mask.values`). An array, a mask too,
+   (`[sample, point]` on a curve's points, `[sample, vertex]` or `[sample, face]` on a surface's), with as many rows
+   as the segment's times and an entity axis mapped to the track's entities (`track.array`, `track.entity`). It has
+   no `member` axis: the members of a quantity are given or missing together. It holds 0 and 1 only (`mask.values`). An array, a mask too,
    belongs to one entry: an array named by two places is refused (`array.shared`), so one mask serves one track in
    one segment.
 7. **Unit norms.** A unit vector or a unit quaternion lies within `1e-9` of norm 1 (`unit.norm`): in JSON, a static
-   transform's and a mount's or rest's `orientation`, an `axis_in_mount`, a capsule's `axis`; in `float64` arrays,
+   transform's and a mount's or rest's `orientation`, an `axis_in_mount`, a capsule's, a cylinder's, a ring's, a
+   cone's and a helix's `axis`, and a helix's `start`; in `float64` arrays,
    every row of a pose's `orientation` and of a material frame's `orientation`, masked or not, and every unmasked row
    of a direction's `value`. The registry's bound for `float32` (`1e-5`) is used by no validator: no unit array may be
    `float32`.
@@ -672,11 +880,13 @@ Each rule is held by both validators unless it says otherwise; each names its co
     `example`, none is used, registered or not (`name.reserved`). A name that is not of the namespaced form is said by
     its own code only.
 13. **A run id once**, across `runs` and `refused` together (`run.twice`).
-14. **One array, one place.** An array is named by one place only: a segment's `time`, or one role of one entry
-    (including `validity` and `material`) (`array.shared`). Each array a track names fits its role: its dtype, its
-    axes, its number of rows (its segment's times), its entity axis (the track's entities), its component axis and its
-    point axis (`track.array`, `track.entity`). Its descriptor's `array_id` is its key, and its chunks cover its rows
-    once each, in order (`array.descriptor`, `chunk.rows`).
+14. **One array, one place.** An array is named by one place only: a segment's `time`, one role of one entry
+    (including `validity` and `material`), or one role of one epoch of a surface (`array.shared`). Each array a track
+    names fits its role: its dtype, its axes, its number of rows (its segment's times), its entity axis (the track's
+    entities), its component axis, its point, vertex or face axis and its member axis (`track.array`, `track.entity`).
+    Its descriptor's `array_id` is its key, and its chunks cover its rows once each, in order (`array.descriptor`,
+    `chunk.rows`). A static array is one chunk (`track.array` for a curve's material coordinates; `surface.faces`
+    and `surface.vertices` for a surface's epoch's).
 15. **Times of a segment.** A segment's time array is declared, `float64`, of one axis with at least one row
     (`segment.time`) and finite (`value.finite`). It is read chunk by chunk, in order, and no further than the first
     thing wrong: a chunk's times increase strictly, and its first is after the `time_max_s` the chunk before it states
@@ -689,23 +899,37 @@ Each rule is held by both validators unless it says otherwise; each names its co
 17. **Capabilities.** Each required capability, in the manifest and in each view, is one the contract defines; a
     reserved one is named as reserved (`capability.unknown`). An optional one that the contract does not define is a
     note (`capability.optional`). Each track's capability, by its kind (a quantity by its `association`), is in its
-    view's `required_capabilities` (`capability.undeclared`), and so is `lifetimes@1` where an entity is born or
-    retired (rule 5), `events@1` where the run has at least one event (in its view or its events file), and
-    `raw_binary@1` where its index holds at least one array, at either level (`capability.undeclared`). Every
-    capability the manifest requires, every run's view requires too (`capability.scope`): a package requires only what
-    every run requires. A refused pick has no view and is not held to it.
+    view's `required_capabilities` (`capability.undeclared`). So is each of these, where the view has what needs it
+    (`capability.undeclared`):
+    - `sheet_geometry@1`: a domain of the kind `surface`;
+    - `shape_forms@1`: a shape of the kind `ellipsoid`, `cylinder`, `ring`, `cone`, `box` or `helix`, or a shape that
+      gives `see_through`;
+    - `quantity_members@1`: a quantity that gives `members`;
+    - `junctions@1`: a relationship of the kind `junction_from` or `junction_to`, a quantity that gives `directed`, or
+      a shape of the kind `segment`;
+    - `lifetimes@1`: an entity that is born or retired (rule 5);
+    - `events@1`: at least one event, in the view or in its events file;
+    - `raw_binary@1`: at least one array in the run's index, at either level.
+
+    Where a field needs a capability, its presence decides, whatever it holds: `see_through: false` needs
+    `shape_forms@1` as `see_through: true` does. Every capability the manifest requires, every run's view requires
+    too (`capability.scope`): a package requires only what every run requires. A run may require a capability it
+    does not use. A refused pick has no view and is not held to it.
 18. **Frames.** The frames form a tree rooted at `world` (`frame.parent`). A frame has one transform
     (`frame.transform`) and an origin (`origin.kind`). A frame driven by a pose and the pose track name each other, under one parent; a pose track
     lists only declared frames that it drives (`frame.track`). A position or a direction track, and a vector quantity's
     `basis_frame_id`, name a declared frame or `world` (`track.field`, `quantity.field`).
 19. **What a shape follows.** A shape's position track, direction track or curve track is of the right kind and records
-    the shape's entity in the shape's frame (as "Shapes" says) (`representation.field`).
-20. **Curves and epochs.** A curve's domain is declared and is of the curve's entity (`track.field`). Each entry of a
-    curve names an epoch of its domain, lies inside that epoch's time (a segment that excludes its end may end where
-    the epoch ends), and holds the epoch's number of points (`track.epoch`). A material frame and a quantity on the
-    curve's points lie on a declared curve track of the same entity and stream (`track.field`); in each segment the
-    curve has points in, each names the curve's epoch (`track.epoch`) and lists the curve's point ids in the same order
-    (`curve.material`).
+    the shape's entity in the shape's frame, and a `surface` shape's domain is a surface of the shape's entity in the
+    shape's frame (as "Shapes" says) (`representation.field`).
+20. **Domains and epochs.** A track that names its domain (a curve; a surface that moves; a quantity on a surface's
+    faces or vertices) names a declared one, of the track's one entity and of the kind its elements are of
+    (`track.field`). Each of its entries names an epoch of that domain, lies inside that epoch's time (a segment that
+    excludes its end may end where the epoch ends), and holds the epoch's number of points, or of vertices or faces
+    (`track.epoch`). A material frame and a quantity on a curve's points lie on a declared curve track of the same
+    entity and stream (`track.field`); in each segment the curve has points in, each names the curve's epoch
+    (`track.epoch`) and lists the curve's point ids in the same order (`curve.material`). Each epoch of a surface gives
+    its vertices exactly one way, a static array or the entries of one `surface` track (`surface.vertices`).
 21. **Completion.** Valid intervals lie inside the run's time, each in order; a complete run's one interval is its
     whole time; a partial run has at least one; a partial and a failed run give their reason in words
     (`view.completion`).
@@ -720,6 +944,14 @@ Each rule is held by both validators unless it says otherwise; each names its co
 25. **Segments inside the run.** Where the run's `time` and its `completion` can be read, every segment's support lies
     inside the run's time and inside one of its valid intervals: `start_s` and `end_s` both, as numbers, whichever of
     its ends the support includes (`segment.outside`). So a failed run with no valid interval holds no segment.
+26. **Surfaces.** In each epoch of a surface, what joins what is backed by the arrays read: no count stands that the
+    data does not back (`surface.faces`). Where its faces are entities, each face's entity is declared, stands once
+    in the epoch and is alive throughout it, and a face id that two epochs both list names one entity in both
+    (`surface.entities`). A surface that says it is flat has every vertex, static or sampled and unmasked, at one
+    height (`surface.vertices`).
+27. **Junctions.** An entity that is the `from` of a relationship of the kind `junction_from` or `junction_to` has
+    exactly one of each, to two different entities that are not itself, over the same intervals (`junction.ends`). A
+    quantity that says `directed` is of such entities only (`quantity.field`).
 
 ## The registry
 
@@ -737,13 +969,21 @@ Each rule is held by both validators unless it says otherwise; each names its co
 - **`origins`**: `simulated`, `reconstructed`, `prescribed`, `empirical`, `observed`, `illustrative`.
 - **`instance_kinds`**: `individual`, `aggregate`, `context`.
 - **`dtypes`**, each with the bytes of one element: `float64` 8, `float32` 4, `uint8` 1, `uint32` 4, `int32` 4.
-- **`track_kinds`**: `phase`, `rigid_pose`, `position`, `direction`, `quantity`, `curve`, `material_frames`, each with
-  its capability in `track_capability` (the table of kinds above).
+- **`track_kinds`**: `phase`, `rigid_pose`, `position`, `direction`, `quantity`, `curve`, `material_frames`,
+  `surface`, each with its capability in `track_capability` (the table of kinds above).
 - **`interpolations`**: `sample_only`, `hold`, `linear`, `slerp`, `phase_linear`. Each kind allows its own (the
   table of kinds). A constant is a static array or a field, not a policy.
 - **`quantity_roles`**: `state`, `rate`, `cumulative`, `categorical`, `diagnostic`. **`quantity_associations`**:
-  `entity` (`entity_quantity@1`), `material_point` (`curve_quantity@1`).
-- **`domain_kinds`**: `material_curve`. **`material_coordinates`**: `reference_arc_length`, `normalized`, `index`.
+  `entity` (`entity_quantity@1`), `material_point` (`curve_quantity@1`), `face` and `vertex` (`surface_quantity@1`).
+  **`quantity_field_capability`**: `members` (`quantity_members@1`), `directed` (`junctions@1`): what a quantity
+  that gives the field requires.
+- **`domain_kinds`**: `material_curve`, `surface`. **`domain_capability`**: `surface` (`sheet_geometry@1`).
+  **`material_coordinates`**: `reference_arc_length`, `normalized`, `index`.
+- **`shape_capability`**: `ellipsoid`, `cylinder`, `ring`, `cone`, `box` and `helix` (`shape_forms@1`), `segment`
+  (`junctions@1`): what a shape of the kind requires. **`see_through_capability`**: `shape_forms@1`.
+- **`junction_kinds`**: `junction_from`, `junction_to`, in that order: the first end's, the second's.
+  **`relationship_capability`**: each of the two (`junctions@1`). **`directions`**: `from_to`, `to_minus_from`,
+  `from_minus_to`.
 - **`event_timings`**: `exact`, `interval`. The validators test the two words themselves, not this list.
 - **`length_units`**: `m`, `mm`, `um`, `nm`. **`quaternion_order`**: `xyzw`. **`component_axes`**: `xyz` is
   `x`, `y`, `z`; `xyzw` is `x`, `y`, `z`, `w`.
@@ -787,16 +1027,25 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `junctions@1` | Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge |
 <!-- end of capabilities -->
 
-**Reserved** (`reserved_capabilities`): `sheet_geometry@1`, with no reader. A package or a run that requires it is
-refused by its name (`capability.unknown`).
+**Reserved** (`reserved_capabilities`): none at this revision. Revision 1.6 reserved `sheet_geometry@1`, with no
+reader, and refused by its name a package or a run that required it; revision 1.7 defines it. A capability the
+contract does not define is refused by its name where it is required (`capability.unknown`): `camera_presets@1`
+is such a one.
 
 ### Names the validators hold outside the name table
 
 These are written in each validator's own code and are not in `registry.json`:
 
-- The shape kinds and their fields (`SHAPES` in both validators), and the kinds of track with their arrays and
-  interpolations (`TRACKS` in both): the tables above, which `tools/replay_schema.py` writes from the tools' validator's
-  tables and checks.
+- The shape kinds and their fields (`SHAPES` in both validators, with the rule of each dimension in `DIMENSIONS` and
+  `RULES` and each rule across dimensions in `ACROSS`), and the kinds of track with their arrays and interpolations
+  (`TRACKS` in both): the tables above, which `tools/replay_schema.py` writes from the tools' validator's tables and
+  checks.
+- What each kind of domain counts and names (a class for each kind in both validators, named in `DOMAINS`): the
+  epoch's fields `point_count`, `vertex_count`, `face_count`, `vertex_ids`, `face_ids`, `face_entity_ids` and
+  `arrays`; a surface's static roles `face_offsets`, `face_vertices` and `vertices` with their axes `face_bound`,
+  `face_vertex` and `vertex`; and the axes `point`, `vertex`, `face` and `member` of a track's arrays.
+- A helix's `hand`: `right`, `left`. The fields `members` (with `member_id` and `label`), `directed`, `see_through`
+  and `flat`.
 - The literals `world` (the root frame), `right` (the handedness), `rad` (a phase's unit), `left_limit` (the one
   terminal sample role), `refused` (a refused pick's status) and `run` (what `applies_to` may be in place of an
   object).
@@ -817,7 +1066,7 @@ These are written in each validator's own code and are not in `registry.json`:
   an order of two such numbers differently. The mutation test makes neither.
 
 Otherwise the two give one verdict and one set of codes: on the table of breaches, and on every package of the test
-that makes the values of four sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may
+that makes the values of nine sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may
 differ in their words, and the reader's validator says a problem once for each file and field.
 
 ## What a validator does not hold
@@ -829,8 +1078,10 @@ A package that breaks it passes both.
 
 - The canonical layout: where each document lies (`runs/<run-id>/...`), that a source package has no packaging
   report, and that a play package has no source index. A file that nothing names is not read.
-- Any field the validators do not know, anywhere: it is passed over, with no note. No field is refused for needing a
-  capability of its own.
+- Any field the validators do not know, anywhere: it is passed over, with no note. A view's `camera_presets` is such a
+  field. Four names are not passed over since revision 1.7, and need a capability where they stand: a shape's
+  `see_through`, a quantity's `members` and `directed`, and a relationship's kind `junction_from` or `junction_to`
+  ("What revision 1.7 holds that revision 1.6 passed over", below).
 - That a package whose numbers are invented carries `example`.
 - `licence` as an SPDX identifier (it is held as words); `example.made_by`, and `example.says` as the registry's
   words; the subjects' other fields; `judgement.summary.day` as a day (it is held as words); `provenance` beyond being
@@ -848,7 +1099,10 @@ A package that breaks it passes both.
   context.
 - That nothing is alive outside the run's own time, beyond rule 25: samples are held to the lifetime alone.
 - A relationship's kind as one of `part_of`, `located_in`, `attached_to`, `descends_from`, `connected_to` and
-  `measured_from`; its intervals in order, apart, and inside the run's time; a division's convention and its lineage.
+  `measured_from` (the two kinds of a junction are held: "Relationships"); its intervals in order, apart, and inside
+  the run's time; a division's convention and its lineage.
+- Of a junction: its times against its two ends' lifetimes; that no two junctions join one pair; whether its two ends
+  share an edge of a surface; that a `segment` lies at its junction's ends, or that a segment's entity is a junction.
 
 **Coordinates, poses and phase (section 7).**
 
@@ -864,6 +1118,14 @@ A package that breaks it passes both.
 - A curve's radius and its physical or visual status, beyond a tube's `radius` above 0.
 - A domain's reference geometry and extent.
 - A field's `attachment`, `geometry_configuration` and `validity` support (not read).
+- Of a surface: which way round a face's vertices go (a reader draws both sides); that a face is flat, convex, or does
+  not cross itself; that faces share edges consistently, or do not overlap; anything of the heights of a surface that
+  does not say `flat: true`; that equal vertex ids in two epochs mean the same vertex, or equal face ids the same face
+  where an epoch lists no face ids or no entities for its faces; that a change of epoch has an event; that a face's
+  entity is related to the surface's own.
+- Of the six forms: a helix's pitch against its tube (its coils may overlap); that a shape that says `see_through`
+  has anything inside it; that a shape no run records is declared an illustration (an origin is held to its list of
+  kinds only).
 
 **Time, events and validity (section 9).**
 
@@ -877,7 +1139,9 @@ A package that breaks it passes both.
 
 **Quantities, evidence and detail (section 10).**
 
-- A quantity's sign convention, its temperature where it is in `kBT`, and its validation status.
+- A quantity's sign convention beyond `directed` on a quantity of junctions, its temperature where it is in `kBT`,
+  and its validation status.
+- That one `member_id` means the same on two tracks, and anything of a member beyond its id and its label.
 - An origin's reconstruction metadata and the components it depends on (`provider_ref`, `says` and the like are not
   read).
 - That a synthetic package says in a physical approximation that its numbers are invented; that a reduction is stated
@@ -896,6 +1160,31 @@ A package that breaks it passes both.
 Nothing is known to. Three places where they did were settled in revision 1.6 of the specification, each the way
 the validators already held it: a mask belongs to the one entry that names it (section 9.5), a marker always says
 where it is (section 8.1), and `static` is reserved, used by no kind of track (section 9.2).
+
+## What revision 1.7 holds that revision 1.6 passed over
+
+Revision 1.7 adds to revision 1.6. A package that names nothing revision 1.7 added is read by both validators as
+revision 1.6 read it: the same verdict, the same codes, and for a sound package the same report. Five things that
+revision 1.6 passed over are held now. The engine's lead agreed each before it was promoted
+(`docs/spatial_replay_v2/SURFACES.md`, answers 6 and 10; `SHAPES.md`, "As built on the lane's branch"), so that no
+reader passes over a sign, a member, a seam or a see-through shape in silence.
+
+| What a package may carry | At revision 1.6 | At revision 1.7 |
+| --- | --- | --- |
+| A shape's `see_through` | Not read | Needs `shape_forms@1` (`capability.undeclared`); with it, `true` or `false`, on a shape that has an inside (`representation.field`) |
+| A quantity's `members` | Not read | Needs `quantity_members@1` (`capability.undeclared`); with it, a list of members, and one more axis of its values (`quantity.field`, `track.array`) |
+| A quantity's `directed` | Not read | Needs `junctions@1` (`capability.undeclared`); with it, one of three words, on a quantity of junctions (`quantity.field`) |
+| A relationship of the kind `junction_from` or `junction_to` | Read as any kind: words | Needs `junctions@1` (`capability.undeclared`); with it, exactly one of each from its junction, to two different entities, over the same intervals (`junction.ends`) |
+| A curve's material coordinates in more than one chunk | Read | Refused (`track.array`): a static array is one chunk |
+
+Two things change and refuse nothing. One of `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`,
+`quantity_members@1` and `junctions@1` named as an optional capability was a note at revision 1.6
+(`capability.optional`) and is none now. And where revision 1.6 refused a kind of shape, of track or of domain, or
+an association, that revision 1.7 reads, the package may be refused under another code where it is still not sound.
+
+The engine's recorder writes none of the five unasked: since version 0.2.0 it refused each of the first four names
+before it wrote anything, and it writes every array in one chunk, as the packager does. Revision 1.6's fixtures and
+Milestone 0's committed package have none of them.
 
 ## The codes
 
@@ -1005,7 +1294,8 @@ makes a package unreadable; a note does not.
   `src/spatial/contract.js` holds the reader's copy. `tests/spatial_replay.test.mjs` holds the two equal, and
   `registry.json` equal to the reader's.
 - `tools/replay_schema.py --write` writes `schema/spatial_replay/` from the name table and from the tools' validator's
-  tables (`TRACKS`, `SHAPES`), and the tables of track kinds and of shape kinds in this text, between their marks;
+  tables (`TRACKS`, `SHAPES`, `DOMAINS`, `CODES`), and the tables of track kinds, of shape kinds, of capabilities and
+  of codes in this text, between their marks;
   `--check` exits 1 and names each committed file, or table, that is not what it would write. The test runs
   `--check`.
 - Each schema states what one document's structure can state: types, required fields, names and forms. What needs an

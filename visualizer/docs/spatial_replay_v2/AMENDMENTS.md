@@ -280,3 +280,45 @@ and one set of codes on every package of a test that puts a wrong value into eac
 
 Two codes are new: `segment.outside` and `capability.scope`. The contract's text says, in its own section, what a
 validator still does not hold.
+
+## Revision 1.7: surfaces, more shapes, members and junctions promoted, 7 December 2026
+
+The lane built two proposals ahead of the contract, on a branch (`DECISIONS.md`, decisions 10 to 12): surfaces,
+with a quantity's members and junctions (`SURFACES.md`), and more shapes (`SHAPES.md`). The lead answered every
+question put on both, on 1 and 2 December. On 7 December 2026 the lead ruled that what was built is promoted as
+revision 1.7, strictly additive over revision 1.6 and with no rework of its fixtures, with recorder 0.3.0, and
+without camera presets (`FOR_THE_LEAD.md`). The two files keep the record of each proposal and its answers. What
+revision 1.7 put into the text:
+
+| Settled | Where |
+| --- | --- |
+| A surface of polygons is a kind of domain: its epochs with their numbers of vertices and faces; what joins what, as static arrays held by reading them; its vertices given one way, a static array or a track of the kind `surface`; its faces entities where it says so; a face's id that keeps its meaning; and a flat surface held to one height | §8.3, §8.5, §4.2 |
+| A quantity on a surface's faces or vertices | §8.4 |
+| A quantity's members: one more axis of its values, last, and one place in the mask for each entity | §10.1 |
+| A junction: an entity with two relationships of kinds the contract holds, one to each end; how a quantity of junctions is signed; a `segment` for a seam on no edge | §6.3, §10.1, §8.1 |
+| Six more forms of a shape, each with its dimensions; a shape seen through, on a shape that has an inside; the tolerance of a helix's `start`, 1e-9 on its dot product with the axis | §8.1 |
+| A static array is one chunk; a surface's vertex and face axes and a quantity's member axis are not mapped to ids | §11.2 |
+| What a run requires for each of these; where a field needs a capability, its presence decides | §5.6 |
+| A field the contract did not name may be named by a later revision and given a capability | §5.7 |
+| Five capabilities are defined, and none is reserved | §12.6 |
+| A package declares no camera preset: presets come in a later revision, in a document of hints | §13.1, §13.2 |
+
+Four codes are new: `surface.faces`, `surface.vertices`, `surface.entities` and `junction.ends`, 91 in all. Six
+codes say more than they said and mean what they meant: `capability.undeclared`, `domain.field`, `quantity.field`,
+`representation.field`, `track.array` and `track.epoch`. No code is gone, and none changed from a problem to a note
+or back.
+
+**Camera presets were built and agreed, and are not promoted.** The lead revised the answer that had agreed them
+(`SHAPES.md`, answer 4): they are how a package is first shown, not what a run recorded, and move into a document
+of hints in a later revision. The capability `camera_presets@1`, the view's section and the code `camera.preset`
+never entered the contract. `SHAPES.md` keeps the checks of a preset's geometry, with their tolerances, for that
+document.
+
+**What revision 1.7 holds that revision 1.6 passed over.** Five things, each agreed by the lead before it was
+promoted (`SURFACES.md`, answers 6 and 10; `SHAPES.md`, "As built on the lane's branch"). Revision 1.6 passed over
+a field it did not know and held a relationship's kind to no list. A view that gives `see_through` on a shape,
+`members` or `directed` on a quantity, or a relationship of the kind `junction_from` or `junction_to`, now requires
+its capability and is then held to the rules of that name. And a static array is one chunk, which binds a curve's
+material coordinates. The contract's text has the table (`visualizer/schema/SPATIAL_REPLAY.md`, "What revision 1.7
+holds that revision 1.6 passed over"). The recorder wrote none of the five unasked: version 0.2.0 refused each of
+the four names, and it writes every array in one chunk.
