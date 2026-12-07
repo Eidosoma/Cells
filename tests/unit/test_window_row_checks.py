@@ -17,6 +17,7 @@ marker value. Unmarked steps add exactly zero.
 """
 
 import json
+import os
 
 import jax
 import jax.numpy as jnp
@@ -223,3 +224,48 @@ def test_a_residual_in_the_band_is_handed_back_and_the_run_goes_on():
     assert [w.diagnostics for w in device[2:]] == [w.diagnostics for w in host[2:]]
     counts = report(spec, 4)
     assert (counts["windows"], counts["host_decided"]["above_band"]) == (4, 2)
+
+
+@pytest.mark.skipif(os.environ.get("CELLS_TEST_GPU") != "1", reason="explicit CUDA G3 test")
+def test_gpu_guard_band_refusal_and_handback_on_cuda(monkeypatch):
+    """G3 on L4 GPU: under-read residual in (0.5, 1] is handed back and refused identically to
+    host (accepted if band raised to 1.0); in-band clean residual hands back and stays bitwise."""
+    raw = surface_pump_fixtures.definition("release", backend="gpu", solver=imex.ARS222_ID)
+    raw["experiment"]["end_time"] = 0.0012
+    raw["experiment"]["observation_times"] = [0.0, 0.0007]
+    control = raw["experiment"]["pump_controls"][0]
+    base, grid = control["schedule"], EventGrid(parse_spec(raw))
+    entries = {e["time"]: e["availability"] for e in base}
+    end = float(grid[12])
+    entries.setdefault(end, [e["availability"] for e in base if e["time"] <= end][-1])
+    entries[float(grid[8])] = SMALL
+    control["schedule"] = [dict(time=t, availability=a) for t, a in sorted(entries.items())]
+    spec_over = parse_spec(raw)
+    host_seen, host_error = refusal(spec_over, 4, "host")
+    assert message_head(str(host_error)) == surface_pump.LEDGER_MESSAGE + LEDGER
+    with monkeypatch.context() as patch:
+        patch.setattr(surface_pump, "device_checks", UNDER_READ)
+        seen, error = refusal(spec_over, 4, "device")
+        assert (type(error), str(error)) == (type(host_error), str(host_error))
+        assert_same_windows(host_seen, seen)
+        patch.setattr(row_checks, "HOST_DECIDES_ABOVE", 1.0)
+        accepted = report(spec_over, 4)
+        assert accepted["host_decided"] == {"failed": 0, "above_band": 0}
+        assert 0.5 < accepted["max_ratios"][LEDGER] <= 1.0
+    # Clean in-band residual (steps 9-10 -> 0.7x bound) hands back and runs bitwise on GPU.
+    raw_in = surface_pump_fixtures.definition("release", backend="gpu", solver=imex.ARS222_ID)
+    raw_in["experiment"]["end_time"] = 0.0012
+    raw_in["experiment"]["observation_times"] = [0.0, 0.0007, 0.0012]
+    ctrl_in = raw_in["experiment"]["pump_controls"][0]
+    b_in, g_in = ctrl_in["schedule"], EventGrid(parse_spec(raw_in))
+    e_in = {e["time"]: e["availability"] for e in b_in}
+    end_in = float(g_in[10])
+    e_in.setdefault(end_in, [e["availability"] for e in b_in if e["time"] <= end_in][-1])
+    e_in[float(g_in[8])] = SMALL
+    ctrl_in["schedule"] = [dict(time=t, availability=a) for t, a in sorted(e_in.items())]
+    spec_in = parse_spec(raw_in)
+    host_in, dev_in = windows(spec_in, 4, "host"), windows(spec_in, 4, "device")
+    assert_same_windows(host_in, dev_in)
+    assert [(w.row_checks.decided_by, w.row_checks.handed_back) for w in dev_in] == [
+        ("device", None)
+    ] * 2 + [("host", "above_band")] * 2

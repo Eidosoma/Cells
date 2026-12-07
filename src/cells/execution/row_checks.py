@@ -15,11 +15,16 @@ Only a window that is clean with that margin is accepted on the device's word. I
 then the device's maxima, reported and not judged (ruling 3); they agree with the host's to
 rounding, not bitwise.
 
-Qualification: CPU only, so a GPU backend is refused, and so is a composition with a live
-retiring operator (admit; design §9.2).
+Qualification: CPU-qualified for models implementing device checks, and NVIDIA L4 GPU-qualified
+only for cells.model.resolved_pump_tissue@1/@2/@3 and cells.model.resolved_pump_composite@1 under
+dense @2 or FR-17 sparse @1 field solvers when XLA_FLAGS unambiguously sets
+--xla_gpu_deterministic_ops=true (admit; docs/GPU_DEVICE_CHECKS_QUALIFICATION.md, design §10.5).
+Any other GPU model/solver, missing/conflicting flag, or live retiring operator fails closed.
 """
 
 import inspect
+import os
+import shlex
 from dataclasses import dataclass, field, replace
 from time import perf_counter
 from types import MappingProxyType
@@ -38,6 +43,39 @@ HOST_DECIDES_ABOVE = 0.5  # The guard band: above this ratio to its bound, the h
 MODES = ("host", "device")
 HOOKS = ("device_checks", "device_check_constants", "DEVICE_CHECKS", "DEVICE_DIAGNOSTICS")
 HANDED_BACK = ("failed", "above_band")  # Why the host decided a window.
+GPU_DETERMINISTIC_FLAG = "--xla_gpu_deterministic_ops=true"
+GPU_QUALIFIED_MODELS = frozenset(
+    (
+        "cells.model.resolved_pump_tissue@1",
+        "cells.model.resolved_pump_tissue@2",
+        "cells.model.resolved_pump_tissue@3",
+        "cells.model.resolved_pump_composite@1",
+    )
+)
+GPU_QUALIFIED_FIELD_SOLVERS = frozenset(
+    (
+        "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+        "cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1",
+    )
+)
+
+
+def has_gpu_deterministic_ops_flag(env=None):
+    """Whether XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (D335).
+
+    Fails closed on unset/non-string values, malformed quoting, substring traps, or any
+    conflicting/negated token mentioning xla_gpu_deterministic_ops (e.g.
+    --xla_gpu_deterministic_ops=false, =0, =FALSE, --noxla_gpu_deterministic_ops).
+    """
+    raw = (os.environ if env is None else env).get("XLA_FLAGS", "")
+    if not isinstance(raw, str) or not raw:
+        return False
+    try:
+        tokens = shlex.split(raw)
+    except ValueError:
+        return False
+    matches = [tok for tok in tokens if "xla_gpu_deterministic_ops" in tok.lower()]
+    return bool(matches) and all(tok == GPU_DETERMINISTIC_FLAG for tok in matches)
 
 
 def _takes_margins(checks):
@@ -60,21 +98,32 @@ def _live_retiring(model, spec):
 def admit(spec):
     """Refuse device row checks for a definition they cannot serve (fail-closed).
 
-    Two cases are refused because they are not yet qualified (the lead's rulings of 16 November
-    2026, D187: no claim without teeth):
-    - a GPU backend: the one host-against-device spread measured on a GPU (D330, the composite)
-      failed its qualification (D336), and no other model's is measured;
-    - a composition with a live retiring operator: its device checks read adjusted rows, and
-      that branch's refusals have no planted test yet.
+    GPU device mode requires XLA_FLAGS to include --xla_gpu_deterministic_ops=true (D335) and is
+    admitted only for the qualified pump/composite models and field solvers
+    (docs/GPU_DEVICE_CHECKS_QUALIFICATION.md). A composition with a live retiring operator stays
+    refused because its adjusted rows' refusals have no planted test yet.
     """
     if not spec.execution.jit:
         raise ConfigError("row_checks device requires a compiled run (execution.jit true)")
-    if spec.execution.backend != "cpu":
-        raise ConfigError(
-            "row_checks device is qualified on the CPU only; a GPU backend is refused: D336's "
-            "measurement did not qualify the device's own row checks"
-        )
     model = get_model(spec.model)
+    if spec.execution.backend != "cpu":
+        if not has_gpu_deterministic_ops_flag():
+            raise ConfigError(
+                "row_checks device on a GPU requires XLA_FLAGS to include "
+                f"{GPU_DETERMINISTIC_FLAG} (D335, D336)"
+            )
+        model_id = getattr(model, "MODEL_ID", None)
+        if model_id not in GPU_QUALIFIED_MODELS:
+            raise ConfigError(
+                f"row_checks device on a GPU is not qualified for {model_id!r}; "
+                "a GPU backend is refused"
+            )
+        solver = getattr(spec.execution, "field_solver", None)
+        if solver not in GPU_QUALIFIED_FIELD_SOLVERS:
+            raise ConfigError(
+                f"row_checks device on a GPU is not qualified for field_solver {solver!r}; "
+                "a GPU backend is refused"
+            )
     missing = [name for name in HOOKS if not hasattr(model, name)]
     if missing:
         raise ConfigError(

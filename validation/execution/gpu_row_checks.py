@@ -89,6 +89,15 @@ def digest(window):
     return whole.hexdigest()[:16], each
 
 
+def _magnitudes_fn(model):
+    """Return a model's host ledger-magnitudes callable across @1, @2, @3, and composite@1."""
+    for name in ("magnitudes", "channel_magnitudes", "calcium_magnitudes", "pump_magnitudes"):
+        fn = getattr(model, name, None)
+        if fn is not None:
+            return fn
+    raise AttributeError(f"{model!r} exposes no ledger-magnitudes function")
+
+
 def host_ratios(model, spec, p, constants, window):
     """Each ledger's largest |residual| / bound over the window's rows, with NumPy: the host twin
     of the device checks' margins (models/surface_pump_checks.row_checks): 0 for a zero residual,
@@ -96,6 +105,7 @@ def host_ratios(model, spec, p, constants, window):
     history = window.history
     first = window.final.step_index - (len(window.times) - 1)
     ratios = {name: 0.0 for name in model.DEVICE_CHECKS[1:-1]}
+    magnitudes_fn = _magnitudes_fn(model)
     with np.errstate(all="ignore"):
         for k in range(len(window.times)):
             row = type(history)(*(np.asarray(v)[k] for v in history))
@@ -106,7 +116,7 @@ def host_ratios(model, spec, p, constants, window):
                 np.asarray(constants.material_atol),
                 np.asarray(constants.energy_rtol),
                 steps=first + k,
-                magnitudes=model.magnitudes(row, p, xp=np),
+                magnitudes=magnitudes_fn(row, p, xp=np),
                 xp=np,
             )
             for (name, value), bound in zip(b.items(), bounds, strict=True):
