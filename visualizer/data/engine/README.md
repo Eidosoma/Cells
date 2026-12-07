@@ -82,6 +82,14 @@ after FR-71 (D472) and FR-73 to FR-75 (D473). Its export lists the same 69 laws,
 that its forms are `base`, and `cells.operator.size_threshold_division@1` admits a second
 continuation, `both`, beside `first`. Its rename map is the same as the 5 December one.
 
+The 7 December refresh uses clean main revision `850707327ed7050ce68f3d2e9e920027523b2c6e`,
+after FR-72 (D475), the sparse Cholesky's 32-bit indices and level bands (D476) and the
+compensated `total` ledger (D478). Its export lists the same 69 laws, six kinds, 36 operators
+and 14 active models as the 6 December one. No declaration changed; ten pieces' declaration
+lines moved. The kind contract's new `trapezoid_companion_fields` (D475) and the new ledger role
+`produced_compensation` (D478) are not in it, since a kind's entry holds neither. Its rename map
+is the same as the 6 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
