@@ -3454,11 +3454,10 @@ def _conductance(e, p, *, xp):
     """[P] each population's |dI/dV| (S), I its current a to b and V = phi_a - phi_b."""
     rt = R * p.temperature
     total = entity_sum(p.cycle_charge_moved * e.d_j_d_psi, axis=0, xp=xp)
-    mag = xp.abs(total)
     if e.turning is not None and e.turning.cross_d_psi is not None:  # Static (FR-78).
         q_t = _take(p.cycle_charge_moved, p.cycle_turning_mode, xp=xp)
-        mag = mag + xp.abs(q_t) * e.turning.cross_d_psi
-    return CHARGE_PER_FMOL * (F / rt) * mag
+        return CHARGE_PER_FMOL * (F / rt) * (xp.abs(total) + xp.abs(q_t) * e.turning.cross_d_psi)
+    return CHARGE_PER_FMOL * (F / rt) * xp.abs(total)
 
 
 def _population_stage_term(read, potentials, control, p, *, xp):
@@ -3512,11 +3511,11 @@ def _material_slopes(read, potentials, control, p, *, xp):
     if ends:
         neutral = neutral | p.cycle_row_end_chemistry
     own = MATERIAL_FIELDS[0] in type(p)._fields  # Static: only where a law declares the term.
-    bath = xp.concatenate((xp.zeros(p.active.size, dtype=bool), p.reservoir))[e.row_node]
     bounded = through = neutral
-    moved = None
+    moved = bath = None
     if own:  # Every row such a population moves, but at a held bath, whose rows do not relax.
         moved = p.cycle_row_present & ~p.cycle_row_held & xp.any(p.cycle_nu != 0, axis=0)
+        bath = xp.concatenate((xp.zeros(p.active.size, dtype=bool), p.reservoir))[e.row_node]
         moved = moved & ~bath & p.cycle_material[None, :]
         bounded = neutral | moved
         through = bounded if ends else moved  # Any other population's rows stay as they were.
@@ -3538,6 +3537,8 @@ def _material_slopes(read, potentials, control, p, *, xp):
         slope = xp.where(bare, xp.inf, slope)
     cross_p = None
     if e.turning is not None and e.turning.coupled_material is not None:  # Static (FR-78).
+        if bath is None:
+            bath = xp.concatenate((xp.zeros(p.active.size, dtype=bool), p.reservoir))[e.row_node]
         cross_p = _coupled_cross_material(e, amount, bath, bounded, sensitivity, p, xp=xp)
         nu_t = xp.abs(_take(p.cycle_nu, p.cycle_turning_mode, xp=xp))
         if not own:
@@ -3590,10 +3591,11 @@ def _coupled_cross_material(e, amount, bath, bounded, sensitivity, p, *, xp):
     sp_w = p.cycle_row_species[:, pop_w]
     nd_w = e.row_node[:, pop_w]
     pr_w = p.cycle_row_present[:, pop_w]
+    act_w = u_active[:, pop_w]
     same_pair = (
         (sp_w[:, None, :, None] == sp_w[None, :, None, :])
         & (nd_w[:, None, :, None] == nd_w[None, :, None, :])
-        & pr_w[:, None, :, None]
+        & act_w[:, None, :, None]
         & pr_w[None, :, None, :]
     )  # [K_m, K_n, W_m, W_n]
     on_m = xp.any(same_pair, axis=0)  # [K_n, W_m, W_n]: partner row (k_n, n) already on rotor m
