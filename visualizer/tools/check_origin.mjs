@@ -64,6 +64,7 @@ import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE, ROOT } from "./lib/build_page.mjs";
+import { pageWaits } from "./lib/page_waits.mjs";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (outDir) await mkdir(outDir, { recursive: true });
@@ -254,6 +255,43 @@ try {
   const mark = (text = EXAMPLE) =>
     evaluate(`(() => { const v = ${V}, root = v.shadowRoot, labels = [...root.querySelectorAll(".labels .label")].filter((el) => el.textContent === ${JSON.stringify(text)}); const el = labels[0]; if (!el) return { count: 0 }; const r = el.getBoundingClientRect(), o = v.getBoundingClientRect(); const box = { left: r.left - o.left + 4, top: r.top - o.top + 2, right: r.right - o.left - 4, bottom: r.bottom - o.top - 2 }; const bar = root.querySelector(".bar").getBoundingClientRect(); const cards = v.blockedRects(); const over = cards.filter((c) => box.left < c.right && box.right > c.left && box.top < c.bottom && box.bottom > c.top); return { count: labels.length, off: el.classList.contains("is-off"), inside: r.left >= o.left && r.right <= o.right && r.top >= o.top && r.bottom <= o.bottom, uncovered: over.length === 0 && r.top >= bar.bottom - 2, box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], over: over.map((c) => [Math.round(c.left), Math.round(c.top), Math.round(c.right), Math.round(c.bottom)]), bar: Math.round(bar.bottom) }; })()`);
   const markShows = (m) => m.count === 1 && !m.off && m.inside && m.uncovered;
+  // The page at rest (tools/lib/page_waits.mjs): no camera in flight, no frame owed, no view moving, two frames running.
+  const { settled } = pageWaits({ evaluate, viewer: V });
+  /**
+   * The lipid's head to press on the assembly: of the lipids in their places, nearest the camera first, the first whose
+   * head a visitor can press, at its middle and 4 px to each side of it. There nothing of the page lies over the canvas (a
+   * card, a label), and the first drawn thing on the line of sight is that lipid's own head, on the see-through near side.
+   * What is drawn there is asked of a ray of three.js's own over the view's meshes, the hidden ones left out; the page's
+   * pick, which the press is there to test, is not asked. A nearer lipid that stands behind something is passed over and
+   * what it stands behind is said (`nearer`): the composition's wheel crosses the front of a protocell, and a press on a
+   * lipid behind its near arc rightly chooses the wheel. { x, y, type, nearer }, or { nearer } where no head can be pressed.
+   */
+  const headToPress = () =>
+    evaluate(`(() => {
+      const v = ${V}, l = v.current, side = l.sides[0], st = v.stage, root = v.shadowRoot, r = v.canvas.getBoundingClientRect();
+      const Vector3 = st.camera.position.constructor, ray = new st.raycaster.constructor(), point = new st.pointer.constructor(), matrix = new side.group.matrix.constructor(), at = new Vector3();
+      ray.params.Line.threshold = ray.params.Points.threshold = 0.02; // a line counts where it is drawn, not a unit round it
+      const heads = new Set(side.meshes.layers.flatMap((layer) => layer.heads));
+      const shown = (object) => { for (let node = object; node; node = node.parent) if (!node.visible) return false; return true; };
+      const met = (x, y) => {
+        if (root.elementFromPoint(x, y) !== v.canvas) return { page: true };
+        point.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+        ray.setFromCamera(point, st.camera);
+        return ray.intersectObjects(l.pickRoots, true).find((hit) => shown(hit.object)) || null;
+      };
+      // The head met is this lipid's own: the instance that was hit stands at the lipid's place, and is drawn in the see-through layer.
+      const stands = (hit, p) => Boolean(hit?.object) && heads.has(hit.object) && (hit.object.getMatrixAt(hit.instanceId, matrix), at.setFromMatrixPosition(matrix).applyMatrix4(hit.object.matrixWorld).distanceTo(p) < 1e-3);
+      const own = (hit, p) => stands(hit, p) && hit.object.userData.layer === 1;
+      const what = (hit, p) => (!hit ? "nothing drawn" : hit.page ? "a card or a label of the page" : hit.object === side.ring.mesh ? "the composition's wheel" : stands(hit, p) ? "its own head, drawn solid" : heads.has(hit.object) ? "another lipid's head" : "another part of the picture");
+      const seen = side.layout.beads.filter((b) => b.pos && b.axis && b.flight >= 1).map((b) => { const p = new Vector3(...b.pos).add(side.group.position); const q = st.project(p, p.clone()); return { x: r.left + q.x, y: r.top + q.y, z: q.z, type: b.type, p }; }).filter((b) => b.x > r.left + 20 && b.x < r.right - 20 && b.y > r.top + 80 && b.y < r.bottom - 80).sort((a, b) => a.z - b.z);
+      const nearer = [];
+      for (const b of seen) {
+        const over = [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].map(([dx, dy]) => met(b.x + dx, b.y + dy)).find((hit) => !own(hit, b.p));
+        if (over === undefined) return { x: b.x, y: b.y, type: b.type, nearer };
+        nearer.push(what(over, b.p));
+      }
+      return { nearer };
+    })()`);
   /** On a phone, the band under the bar: the card folded to its line (whole), the rail's button apart from it, both under the bar, and the bar on one row. */
   const band = () =>
     evaluate(`(() => { const root = ${V}.shadowRoot, shown = (el) => Boolean(el) && el.getClientRects().length > 0, t = root.querySelector(".view-toggle"), r = root.querySelector(".rail-toggle"), line = t?.firstChild, bar = root.querySelector(".bar"); const a = shown(t) ? t.getBoundingClientRect() : null, b = shown(r) ? r.getBoundingClientRect() : null, under = bar.getBoundingClientRect().bottom - 0.5; const kids = [...bar.children].filter(shown).map((el) => el.getBoundingClientRect()).filter((k) => k.width > 1); return { folded: Boolean(a) && !shown(root.querySelector("#cells-view")), words: line?.textContent ?? null, whole: Boolean(line) && line.scrollWidth <= line.clientWidth + 1, rail: Boolean(b), apart: !a || !b || a.right <= b.left - 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5, belowBar: (!a || a.top >= under) && (!b || b.top >= under), oneRow: kids.every((p) => kids.every((q) => p.top < q.bottom - 1 && q.top < p.bottom - 1)), first: root.querySelector('.switch [data-lens="cell"]')?.innerText.trim() ?? null, railUnder: root.querySelector(".frame").classList.contains("rail-under") }; })()`);
@@ -640,12 +678,21 @@ try {
     }
 
     // ---------------------------------------------------------- a press on a head, and a key
-    await evaluate(`(() => { const l = ${L}; l.player.pause(); l.player.seek(30.55); })()`);
-    await sleep(1500);
-    const head = await evaluate(`(() => { const v = ${V}, l = v.current, side = l.sides[0]; const r = v.canvas.getBoundingClientRect(); const seen = side.layout.beads.filter((b) => b.pos && b.axis).map((b) => { const p = new v.stage.camera.position.constructor(...b.pos).add(side.group.position); const q = v.stage.project(p, p.clone()); return { x: r.left + q.x, y: r.top + q.y, z: q.z, type: b.type }; }).filter((b) => b.x > r.left + 20 && b.x < r.right - 20 && b.y > r.top + 80 && b.y < r.bottom - 80).sort((a, b) => a.z - b.z); return seen[0] || null; })()`);
-    if (head) await click(head.x, head.y, 1200);
+    // The head's place is read from the page and pressed in a later round trip, so the picture stands between the two: the
+    // view is held (its own hold: the clock is not ticked and nothing eases on by itself) and the page is waited to rest,
+    // the camera's flight after the Protocell press over and no frame owed, so that no frame is drawn between the read and
+    // the press. Unheld, the lipids still eased apart 1.5 s after the seek: up to five pixels in three frames (7 December 2026).
+    // Which lipid stands nearest the camera follows from how many lipids the layout has made since the page opened, so from
+    // how long the steps above took. Until 7 December 2026 the nearest was pressed whatever stood before it, and for some
+    // counts, several in a row, that is the composition's wheel (its composition was then chosen) or a label of the picture
+    // (nothing was): headToPress passes such a lipid over, and the type chosen must be the pressed lipid's own.
+    await evaluate(`(() => { const l = ${L}; l.player.pause(); l.player.seek(30.55); l.hold(true); })()`);
+    const unrest = await settled().then(() => null, (error) => error.message);
+    const head = await headToPress();
+    if (head.type !== undefined) await click(head.x, head.y, 1200);
     s = await state();
-    check("a real press on a lipid's head of the protocell (through its see-through near side) chooses its type, and the panel says what it is", (await evaluate(`${L}.shape`)) === "protocell" && /^assembly:type:\d+$/.test(s.selected || "") && /A molecule type/.test(s.panel), JSON.stringify([s.selected, s.panel.slice(0, 80)]));
+    await evaluate(`${L}.hold(false)`);
+    check("a real press on a lipid's head of the protocell (through its see-through near side) chooses its type, and the panel says what it is", !unrest && (await evaluate(`${L}.shape`)) === "protocell" && head.type !== undefined && s.selected === `assembly:type:${head.type}` && /A molecule type/.test(s.panel), JSON.stringify([s.selected, s.panel.slice(0, 80), head, unrest]));
     await shot(`${NAME}-type`);
     await key("Escape");
     await evaluate(`${V}.canvas.focus()`);
