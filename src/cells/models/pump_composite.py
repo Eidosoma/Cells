@@ -62,6 +62,7 @@ from cells.models import surface_pump
 from cells.models.surface_pump import DOMAIN_MESSAGE
 from cells.models.surface_pump_checks import row_checks
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
+from cells.numerics.compensated_sum import finalize_total
 from cells.numerics.fixed_step import rk4_checked_step
 from cells.numerics.surface_field import SPARSE_SOLVER_ID
 from cells.operators.contract import (
@@ -266,19 +267,35 @@ ROTOR_ADMITTED = ("cells.operator.cell_owned_compartments@1",)
 
 
 def rotor_errors(pairs, spec):
-    """FR-61 and FR-62: one message per operator outside ROTOR_ADMITTED beside a declared rotor
-    (the transporter kind's rotor axis); [] without rotors."""
+    """FR-61, FR-62 and FR-71: one message per operator outside ROTOR_ADMITTED beside a declared
+    rotor (the transporter kind's rotor axis), except passive closed
+    cells.operator.local_species_reactions@1 declarations admitted by
+    buffered_proton_composition; [] without rotors."""
+    from cells.registry import buffered_proton_composition as composition
+
     rotors = [
         r.id for _, declared in getattr(spec.model, "kinds", ()) for r in getattr(declared, "rotors", ())
     ]  # fmt: skip
     if not rotors:
         return []
-    return [
-        f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
-        f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
-        for op, _ in pairs
-        if op.LAW_ID not in ROTOR_ADMITTED
-    ]
+    errors = []
+    for op, declaration in pairs:
+        if op.LAW_ID in ROTOR_ADMITTED:
+            continue
+        if op.LAW_ID == composition.REACTIONS_LAW_ID and declaration is not None:
+            admitted, reason = composition.admitted_reactions_beside_rotors(spec, declaration)
+            if admitted:
+                continue
+            errors.append(
+                f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
+                f"(FR-61, FR-62, FR-71, D327)"
+            )
+            continue
+        errors.append(
+            f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
+            f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
+        )
+    return errors
 
 
 def exact_patch_errors(pairs, spec):
@@ -300,11 +317,37 @@ def exact_patch_errors(pairs, spec):
 
 
 def empty_row_errors(pairs, spec):
-    """FR-59's landing 2, the composite's admission (version 1): one message per operator where the
-    definition declares initially_empty rows. The composite with no operator is admitted; []
-    without initially_empty."""
-    if not getattr(spec.model, "initially_empty", ()):
+    """FR-59 landing 2 & FR-74/FR-75: keep FR-59's charged-row refusal untouched; admit
+    neutral-only initially_empty rows at finite extracellular nodes beside driven mass-action
+    cells.operator.local_species_reactions@1 and balanced partial-wash
+    cells.operator.liquid_routing@1 on CPU."""
+    empty = getattr(spec.model, "initially_empty", ())
+    if not empty:
         return []
+    charge = dict(zip(spec.model.species_ids, spec.model.valence, strict=True))
+    if all(charge[species] == 0 for _, species in empty):
+        errors = []
+        if getattr(spec.execution, "backend", None) != "cpu":
+            errors.append("neutral initially_empty operator composition requires the cpu backend")
+        for op, declaration in pairs:
+            if op.LAW_ID == "cells.operator.local_species_reactions@1":
+                if getattr(declaration, "templates", ()):
+                    errors.append(
+                        f"{op.LAW_ID} templates are refused beside neutral initially_empty rows"
+                    )
+                if any(r.law != "mass_action" for r in declaration.reactions):
+                    errors.append(
+                        "neutral initially_empty reactions require driven mass action"
+                    )
+                if any(r.catalyst is not None for r in declaration.reactions):
+                    errors.append(
+                        "neutral initially_empty reactions refuse catalysts"
+                    )
+            elif op.LAW_ID != "cells.operator.liquid_routing@1":
+                errors.append(
+                    f"{op.LAW_ID} is refused beside neutral initially_empty rows"
+                )
+        return errors
     return [
         f"{op.LAW_ID} is refused beside initially_empty rows (FR-59, version 1: no composite "
         "operator runs beside initially_empty rows)"
@@ -2454,11 +2497,14 @@ class Composition:
         adjust=False: state is already the adjusted row (a retiring composition's checks)."""
         row = self._adjusted(state, p, xp=xp) if adjust else state
         inner = self.inner.balances if xp is np else self.inner.device_balances
-        result = inner(self.inner.inner_state(row), self.inner.inner_layout(p))
+        result = inner(
+            self.inner.inner_state(row), self.inner.inner_layout(p), keep_total_pair=True
+        )
         extra = {}
         for op in self.operators:
             result, ledgers = op.ledger_terms(result, row, p, xp=xp)
             extra |= ledgers
+        finalize_total(result)
         if self.owns_view_energy and self._live_closers(p):
             energy, electrode = self._view_energy_terms(row, p, xp=xp)[:2]
             result["energy"] = result["energy"] + energy

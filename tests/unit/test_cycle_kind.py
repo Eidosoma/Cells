@@ -77,7 +77,7 @@ from cells.laws.cycles import electroneutral_symport_reversible_tanh as salt
 from cells.laws.cycles import ion_rotary_step
 from cells.laws.cycles import na_k_2anion_symport_reversible_tanh as nkcc
 from cells.laws.cycles import sodium_calcium_exchange_symmetric_barrier as na_ca
-from cells.laws.cycles.forms import CycleForm, Diagram, FluxTerm, Saturation
+from cells.laws.cycles.forms import CycleForm, FluxTerm, Saturation
 from cells.laws.mechanics import overdamped_rotor as rotor_law
 from cells.laws.pumps import atp_transporter_v2 as atp_pump
 from cells.models import surface_pump_v3
@@ -3011,15 +3011,30 @@ def test_the_four_laws_read_a_closures_free_rows():
             for law, case in zip(planted, cases.values(), strict=True):
                 with pytest.raises(ConfigError, match=reason):
                     parse_spec(world(dict(case.entry, law=law.law_id)))
-        # FR-62's rotary step reads no closure and declares no base forms in version 1, so a
-        # turning population at a closure's row is refused by name (docs/ROTARY_LOAD_DESIGN.md §14.4).
+        # FR-71: ion_rotary_step@1 declares base forms and reads cells.binding.rapid_binding@1,
+        # so a turning population at a general closure's row is admitted, while unread or formless
+        # planted copies stay refused by name.
         turning = world(cases["exchange"].entry)
         turning["model"]["transporters"] = {
             "populations": [rotary("rot_0", ion="K", k=1e-6)],
             "rotors": [shaft("s_0", "rot_0")],
         }
-        with pytest.raises(ConfigError, match="lack cells.binding.rapid_binding@1|no base forms"):
-            parse_spec(turning)
+        parse_spec(turning)
+        rot_unread = dataclasses.replace(
+            ion_rotary_step.LAW, law_id="seamtest.cycle.rotary_unread@1", reads=()
+        )
+        rot_formless = dataclasses.replace(
+            ion_rotary_step.LAW, law_id="seamtest.cycle.rotary_formless@1", forms=None
+        )
+        with law_registry.scope(laws.extended(rot_unread, rot_formless)):
+            for planted_rot, reason in (
+                (rot_unread, "lack cells.binding.rapid_binding@1"),
+                (rot_formless, "declares no base forms"),
+            ):
+                bad = copy.deepcopy(turning)
+                bad["model"]["transporters"]["populations"][0]["law"] = planted_rot.law_id
+                with pytest.raises(ConfigError, match=reason):
+                    parse_spec(bad)
     assert bool(ok) and bool(valid)
     m = transporter.probe(read, volts, control, p, xp=np).modes
     nodes = (*raw["model"]["cells"], *raw["model"]["extracellular"])
@@ -3404,13 +3419,19 @@ def test_a_row_that_version_1s_proton_buffer_holds_is_refused_to_a_law_with_the_
     for entry in (uniports[1], pump):
         with pytest.raises(ConfigError, match="moves H at cell_0, a row that version 1's proton"):
             parsed(entry)
-    # FR-62's rotary step declares the material term (§14.4): its proton row is refused alike.
+    # FR-71: ion_rotary_step@1 moving version 1's buffered proton row is admitted on CPU (with
+    # proton_buffer.free_log_sensitivity providing d ln h / d n_H); non-CPU backends and moving
+    # an inert buffer row stay refused.
     raw = tk.charged_world()
     raw["model"]["transporters"] = {
         "populations": [rotary("rot_0", ion="H", k=1e-9)], "rotors": [shaft("s_0", "rot_0")],
     }
-    with tk.scoped(*tk.CHARGED_KINDS), pytest.raises(ConfigError, match="a row that version 1's proton"):
+    with tk.scoped(*tk.CHARGED_KINDS):
         parse_spec(raw)
+        gpu = copy.deepcopy(raw)
+        gpu["execution"]["backend"] = "gpu"
+        with pytest.raises(ConfigError, match="a row that version 1's proton"):
+            parse_spec(gpu)
 
 
 # ------------------------------------------------------------------ M2 on this device (amendment 2)
@@ -3953,9 +3974,10 @@ def test_a_rotor_declaration_is_refused_with_its_reason(name):
 
 
 def test_labels_the_trapezoid_and_every_operator_but_one_are_refused_beside_a_rotor_by_name():
-    """FR-61, FR-62 (§14.3, §14.4): version 1 refuses FR-42's labels on a row a turning population
-    moves (its label_refusals; the labels' operator is refused beside a rotor before them), the
-    trapezoid heat booking beside a rotor, and a rotor schedule on a world without rotors, by name;
+    """FR-61, FR-62, FR-72 (§14.3, §14.4): refuses FR-42's labels on a row a turning population
+    moves (its label_refusals; the labels' operator is refused beside a rotor before them),
+    cells.heat.trapezoid_nonnegative@1 beside a rotor under IMEX Euler (admitted under ARS(2,2,2)
+    and implicit-conductance solvers), and a rotor schedule on a world without rotors, by name;
     the composite's allow-list admits cells.operator.cell_owned_compartments@1 alone beside a rotor,
     and refuses every other registered operator by name. Parses only: about 0.5 s."""
     from cells.models import pump_composite
@@ -3964,10 +3986,11 @@ def test_labels_the_trapezoid_and_every_operator_but_one_are_refused_beside_a_ro
     raw = rotor_world([rotary("m0", ion="W")], [shaft("r0", "m0")])
     picked = copy.deepcopy(raw)
     picked["model"]["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
+    picked["execution"]["solver"] = "cells.solver.imex_euler_face_electromigration@1"
     stray = exchange_world(exchanger(capacity=1e-6))
     stray["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [torque("r0", (0.0, 1.0))]
     for world, reason in (
-        (picked, "is refused beside a rotor in version 1"),
+        (picked, "requires ARS\\(2,2,2\\) or an implicit-conductance solver"),
         (stray, "schedules a declaration's rotors; it declares none"),
     ):
         with scoped(), pytest.raises(ConfigError, match=reason):
@@ -4063,3 +4086,159 @@ def test_turning_refusals_names_a_refused_stage_and_no_admitted_one(rotary_world
         plain = parse_spec(exchange_world(exchanger(capacity=1e-6)))
         _, s, q, c = start(plain)
         assert transporter.turning_refusals(s, potentials_for(q), c, q) == []
+
+
+def test_trapezoid_booking_beside_rotors_closes_ledgers_and_keeps_heat_nonnegative(monkeypatch):
+    """FR-72: cells.heat.trapezoid_nonnegative@1 on cells.kind.transporter@1 beside public rotors
+    books cycle heat, rotor drag heat, and both rotor work fields jointly by trapezoid under
+    ARS(2,2,2) and implicit-conductance solvers, keeping heat increments non-negative across sharp
+    transients where ARS(2,2,2)'s negative weight (-0.7071) trips dissipation checks, preserving
+    every physical state field bitwise, closing rotor_energy/rotor_turns/global energy, catching
+    a planted omission of companion work fields, and enforcing kind_registry seam validation.
+    Host only: about 2 s."""
+    from cells.execution.errors import NumericalError
+    from cells.models import surface_pump_v3 as v3
+    from cells.registry import kind_registry
+
+    # 1. Stall-crossing voltage relaxation via a gentle K leak at dt = 2.5e-4:
+    #    default ARS(2,2,2) books negative rotor drag heat and cycle heat via delta = -0.707 and
+    #    fails check_values on dissipation monotonicity, while FR-72 trapezoid keeps both heats
+    #    >= 0, preserves every physical state field bitwise, and closes all ledgers (rotor_energy,
+    #    rotor_turns, global energy) with nonzero external torque work W_x and population work W_p.
+    raw = rotor_world(
+        [rotary("m0", ion="X", capacity_fmol_s=1e-2)],
+        [shaft("r0", "m0", (0.01, "Hz"), 20)],
+        [torque("r0", (0.0, -0.15))],
+        end=0.005,
+        x=(26.0, 10.0),
+    )
+    raw["execution"]["dt"] = 2.5e-4
+    raw["execution"]["max_steps"] = 40
+    raw = _leak(raw)
+    raw["model"]["channels"][-1]["max_permeability_m_per_s"] = 5e-8
+    with scoped():
+        spec_tab = parse_spec(copy.deepcopy(raw))
+        impl_tab = get_model(spec_tab.model)
+        st_tab, p_tab = impl_tab.initial_values(spec_tab)
+        ctrl_tab = impl_tab.Control(*(v[0] for v in control_values(spec_tab, [0.0])))
+        next_tab, ok_tab = impl_tab.imex_step(st_tab, spec_tab.execution.dt, ctrl_tab, p_tab, xp=np)
+        assert bool(ok_tab)
+        assert float(next_tab.rotor_dissipated_energy_pJ[0]) < -1e-13
+        assert float(next_tab.cycle_dissipated_energy_pJ[0]) < -1e-17
+    with pytest.raises(NumericalError, match="dissipated_energy_pJ|dissipation"):
+        rotor_steps(raw, 2)
+    trap = trapezoid_booked(raw)
+    spec_tr, impl_tr, p_tr, states_tr, _, diag_tr = rotor_steps(trap, 4)
+    assert float(states_tr[1].rotor_dissipated_energy_pJ[0]) > 0.0
+    assert float(states_tr[1].cycle_dissipated_energy_pJ[0]) > 0.0
+    assert abs(float(states_tr[-1].rotor_external_work_pJ[0])) > 1e-12
+    assert abs(float(states_tr[-1].rotor_population_energy_pJ[0])) > 1e-12
+    assert all(
+        float(b.rotor_dissipated_energy_pJ[0] - a.rotor_dissipated_energy_pJ[0]) >= 0.0
+        and float(b.cycle_dissipated_energy_pJ[0] - a.cycle_dissipated_energy_pJ[0]) >= 0.0
+        for a, b in zip(states_tr[:-1], states_tr[1:], strict=True)
+    )
+    # Physical state fields match tableau step bit-for-bit; only the 4 trapezoid fields differ.
+    booked_set = set(v3.trapezoid_fields(impl_tr.structure))
+    assert booked_set == {
+        "cycle_dissipated_energy_pJ",
+        "rotor_dissipated_energy_pJ",
+        "rotor_external_work_pJ",
+        "rotor_population_energy_pJ",
+    }
+    scale_set = {"rotor_energy_scale_pJ"}
+    for field in next_tab._fields:
+        if field in booked_set or field in scale_set:
+            continue
+        np.testing.assert_array_equal(getattr(states_tr[1], field), getattr(next_tab, field))
+    assert diag_tr["max_rotor_energy_error_pJ"] <= 1e-21
+    assert diag_tr["max_rotor_turns_error_rad"] <= 1e-12
+
+    # 2. Planted fault: booking drag heat alone on trapezoid (dropping companion work fields)
+    #    breaks rotor_energy well above its rounding + SOLVE_SHARE bound and fails check_values.
+    orig_trapezoid_fields = v3.trapezoid_fields
+    monkeypatch.setattr(
+        v3,
+        "trapezoid_fields",
+        lambda structure: tuple(
+            f
+            for f in orig_trapezoid_fields(structure)
+            if f not in transporter.ROTOR_TRAPEZOID_WORK_FIELDS
+        ),
+    )
+    with pytest.raises(NumericalError, match="rotor_energy"):
+        rotor_steps(trap, 2)
+    monkeypatch.undo()
+
+    # 3. Free rotor (0 populations) + locked rotor + N2 implicit-conductance solver all close.
+    free_raw = trapezoid_booked(
+        rotor_world(
+            [],
+            [shaft("r0", None, (1.5, "rad_per_s"), 2), shaft("r1", None, (0.5, "Hz"), 1)],
+            [
+                torque("r0", (0.0, 3.0), (0.002, -1.5)),
+                dict(
+                    torque("r1", (0.0, 2.0)),
+                    lock=[{"time": 0.0, "locked": 0}, {"time": 0.003, "locked": 1}],
+                ),
+            ],
+            end=0.005,
+        )
+    )
+    _, _, _, free_states, _, free_diag = rotor_steps(free_raw, 5)
+    assert free_diag["max_rotor_energy_error_pJ"] == 0.0
+    assert float(free_states[4].rotor_dissipated_energy_pJ[1]) == float(
+        free_states[3].rotor_dissipated_energy_pJ[1]
+    )
+    n2_raw = copy.deepcopy(trap)
+    n2_raw["execution"]["solver"] = "cells.solver.imex_ars222_implicit_conductances@1"
+    _, _, _, n2_states, _, n2_diag = rotor_steps(n2_raw, 3)
+    assert float(n2_states[1].rotor_dissipated_energy_pJ[0]) > 0.0
+    assert n2_diag["max_rotor_energy_error_pJ"] <= 1e-21
+
+    # 4. kind_registry seam validation on trapezoid_companion_fields (static and bound).
+    bad_field = kind_registry.Kind(
+        kind_id="tests.kind.bad_companion@1",
+        model_key="bad_companion",
+        state_axes=(("bad_dissipated_energy_pJ", ("cell",)),),
+        heat_bookings=(transporter.TRAPEZOID_BOOKING,),
+        trapezoid_companion_fields=("nonexistent_field_pJ",),
+    )
+    assert any("does not hold" in e for e in kind_registry.declaration_errors(bad_field))
+    no_trap = kind_registry.Kind(
+        kind_id="tests.kind.no_trap@1",
+        model_key="no_trap",
+        state_axes=(("bad_work_pJ", ("cell",)),),
+        trapezoid_companion_fields=("bad_work_pJ",),
+    )
+    assert any(
+        "require cells.heat.trapezoid_nonnegative@1" in e
+        for e in kind_registry.declaration_errors(no_trap)
+    )
+    dyn_bad = kind_registry.Kind(
+        kind_id="tests.kind.dyn_bad_companion@1",
+        model_key="dyn_bad_companion",
+        heat_bookings=(transporter.TRAPEZOID_BOOKING,),
+        declared_fields=lambda _e: kind_registry.KindFields(
+            (("bad_dissipated_energy_pJ", ("cell",)),),
+            (),
+            (),
+            (),
+            trapezoid_companion_fields=("nonexistent_field_pJ",),
+        ),
+    )
+    with pytest.raises(ValueError, match="trapezoid_companion_fields name distinct own state"):
+        kind_registry.bound(dyn_bad, ())
+    dyn_no_trap = kind_registry.Kind(
+        kind_id="tests.kind.dyn_no_trap@1",
+        model_key="dyn_no_trap",
+        declared_fields=lambda _e: kind_registry.KindFields(
+            (("bad_work_pJ", ("cell",)),),
+            (),
+            (),
+            (),
+            trapezoid_companion_fields=("bad_work_pJ",),
+        ),
+    )
+    with pytest.raises(ValueError, match="require cells.heat.trapezoid_nonnegative@1"):
+        kind_registry.bound(dyn_no_trap, ())

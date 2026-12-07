@@ -25,9 +25,10 @@ exactly one rotor, and the kind refuses one that turns none.
 
 **Its step terms** are the kind's: its charge slope (stage_term) and its material rate
 (material_term), the sum over its two rows on each of them, at the loaded and solved evaluation,
-each slope of the turning mode divided by the loop's f′ ≥ 1. It declares no base forms in version 1,
-so a general binding closure's admission refuses its moves at a closure's node by name, and version
-1's proton buffer's rows are refused by the material term's own rule.
+each slope of the turning mode divided by the loop's f′ ≥ 1. It declares base forms and reads
+`cells.binding.rapid_binding@1`, so a proton-coupled rotor may move a buffered proton row under
+either `cells.kind.rapid_proton_buffer@1` or `cells.binding.rapid_binding@1` while its material
+term reads the closure's free-concentration sensitivity.
 
 **Not claimed:** any machine's step size, rates, load share, voltage share or stoichiometry; slip,
 which is another law's mode with zero steps; a non-integer ion-to-step ratio; thermal motion of the
@@ -72,6 +73,8 @@ LAW = CycleLaw(
     stage_term="stage_term",  # The kind's: its charge slope at both ends.
     material_term="material_term",  # The kind's: its rate over the rows it moves.
     cycle=CYCLE,
+    reads=("cells.binding.rapid_binding@1",),
+    forms="base",
     host="cells.kind.transporter@1",
     provenance="cited",
     source=Citation(

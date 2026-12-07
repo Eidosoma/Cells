@@ -125,3 +125,179 @@ def test_memory_refusals_are_typed_with_unchanged_messages(monkeypatch):
         checkpoint_batch_limits(guarded)
     with pytest.raises(MemoryRefusal, match="^Estimated aggregate arrays exceed batch"):
         plan_batch(guarded)
+
+
+def test_shared_leaf_in_axes_none_seams_and_parity(monkeypatch):
+    """SharedLeaf shares large cohort-identical resident leaves via in_axes=None without
+    changing keys/seams, false-sharing varying or differing-bit leaves, or moving results."""
+    import numpy as np
+
+    from cells.definitions.specs import parse_spec
+    from cells.execution.state import initialise
+    from cells.execution.vector_windows import (
+        SharedLeaf,
+        _bytes_equal,
+        _is_shared,
+        spec_world_key,
+    )
+    from cells.numerics import surface_imex as imex
+    from validation.tissue import surface_pump_fixtures
+
+    # Guardrails: no nested SharedLeaf; exact byte equality distinguishes -0.0 and NaN bits.
+    with pytest.raises(TypeError, match="cannot wrap another SharedLeaf"):
+        SharedLeaf(SharedLeaf(np.zeros(2)))
+    assert not _bytes_equal(np.array([-0.0]), np.array([0.0]))
+    assert not _bytes_equal(np.array([1.0], dtype=np.float32), np.array([1.0], dtype=np.float64))
+    assert _bytes_equal(np.array([np.nan]), np.array([np.nan]))
+
+    # Baseline run with sharing disabled (reusing any cached unshared executable) vs lowered
+    # threshold (64 B) exercising SharedLeaf on a real compiled @1 cohort.
+    specs = [definition(), definition(scale=1.1)]
+    spec = cohort(specs)
+    monkeypatch.setattr(vector_windows, "SHARED_LEAF_MIN_BYTES", 10**12)
+    baseline = run_vector_windowed(spec, POLICY)
+
+    monkeypatch.setattr(vector_windows, "SHARED_LEAF_MIN_BYTES", 64)
+    vector_windows._EXECUTABLES.clear()
+    # W=1 never wraps leaves in SharedLeaf.
+    single_plan = plan_vector_windows(cohort([specs[0]]), POLICY)
+    single_real = window_arguments(single_plan)
+    assert not any(_is_shared(v) for v in jax.tree.leaves(single_real.args, is_leaf=_is_shared))
+
+    # W=2 heterogeneous worlds share identical large leaves while keeping state/rounds/varying
+    # leaves batched; abstract and real window_arguments match keys and reuse one executable.
+    plan = plan_vector_windows(spec, POLICY)
+    abstract = window_arguments(plan, abstract=True)
+    real = window_arguments(plan)
+    assert all(isinstance(v, jax.ShapeDtypeStruct) for v in jax.tree.leaves(abstract.args))
+    assert all(isinstance(v, jax.Array) for v in jax.tree.leaves(real.args))
+    assert not any(
+        _is_shared(v) for v in jax.tree.leaves(real.args[:7], is_leaf=_is_shared)
+    )  # state + rounds never shared
+    shared_param_names = {
+        name
+        for name, val in zip(real.args[7]._fields, real.args[7], strict=True)
+        if _is_shared(val)
+    }
+    assert "field_capacitor_matrix" in shared_param_names
+    assert not _is_shared(real.args[7].pump_capacity)  # Varies across the two worlds.
+    key = window_key(abstract.model, abstract.args, abstract.rows)
+    assert key == window_key(real.model, real.args, real.rows)
+    assert key[0] == spec_world_key(abstract.model, specs[0], initialise(specs[0]))
+
+    # Reject SharedLeaf placed illegally in state or round arguments.
+    bad_args = (SharedLeaf(real.args[0]), *real.args[1:])
+    with pytest.raises(ValueError, match="cannot use SharedLeaf"):
+        window_key(real.model, bad_args, real.rows)
+
+    _, compiled_s, _ = compile_window(abstract.model, abstract.args, abstract.rows)
+    assert compiled_s > 0.0
+    shared_run = run_vector_windowed(spec, POLICY)
+    assert shared_run.timings["compile_seconds"] == 0.0
+
+    # States and diagnostics agree tightly (bitwise on small @1) with unshared baseline.
+    for wid in (1, 2):
+        for a, b in zip(
+            shared_run.worlds[wid].final.state, baseline.worlds[wid].final.state, strict=True
+        ):
+            np.testing.assert_array_equal(np.asarray(a), np.asarray(b))
+        assert shared_run.worlds[wid].diagnostics == baseline.worlds[wid].diagnostics
+
+    # Varying capacitance in world 2 changes field_capacitor_matrix: must NOT be shared, and
+    # must produce a distinct window_key from the shared-topology cohort.
+    raw_cap = surface_pump_fixtures.definition("release", solver=imex.ARS222_ID)
+    raw_cap["experiment"]["end_time"] = 0.0012
+    raw_cap["experiment"]["observation_times"] = [0.0, 0.0007, 0.0012]
+    for m in raw_cap["model"]["membranes"]:
+        m["capacitance_F"] *= 1.25
+    varied_spec = cohort([specs[0], parse_spec(raw_cap)])
+    varied_plan = plan_vector_windows(varied_spec, POLICY)
+    varied_abs = window_arguments(varied_plan, abstract=True)
+    varied_real = window_arguments(varied_plan)
+    assert not _is_shared(varied_abs.args[7].field_capacitor_matrix)
+    assert not _is_shared(varied_real.args[7].field_capacitor_matrix)
+    varied_key = window_key(varied_abs.model, varied_abs.args, varied_abs.rows)
+    assert varied_key == window_key(varied_real.model, varied_real.args, varied_real.rows)
+    assert varied_key != key
+
+    # Replica cohort with explicit differing checkpoint layouts in the same plan.groups:
+    # _abstract_resident and resident_inputs must inspect each world's layout (not just group[0]).
+    replica_spec = cohort([specs[0], specs[0]])
+    replica_plan = plan_vector_windows(replica_spec, POLICY)
+    assert replica_plan.groups == ((0, 1),)
+    cp1 = initialise(specs[0])
+    cp2 = initialise(parse_spec(raw_cap))
+    # Build two distinct Checkpoint objects whose layouts differ on field_capacitor_matrix;
+    # bypass start validation via _abstract_resident / resident_inputs directly to test grouping.
+    diff_starts = {1: cp1, 2: replace(cp1, layout=cp2.layout)}
+    sharding = jax.sharding.SingleDeviceSharding(jax.devices("cpu")[0])
+    _, abs_p, _, _ = vector_windows._abstract_resident(
+        replica_plan, diff_starts, varied_real.model, sharding
+    )
+    _, real_p, _, _, _ = vector_windows.resident_inputs(
+        replica_plan, diff_starts, varied_real.model, jax.devices("cpu")[0]
+    )
+    assert not _is_shared(abs_p.field_capacitor_matrix)
+    assert not _is_shared(real_p.field_capacitor_matrix)
+    assert abs_p.field_capacitor_matrix.shape == real_p.field_capacitor_matrix.shape
+    assert jax.tree.structure(abs_p) == jax.tree.structure(real_p)
+
+    # Synthetic fast check of step-refusal & check-failure propagation with SharedLeaf params:
+    # avoids a second 30 s full-model compile while verifying _vector_window masking/bits.
+    import jax.numpy as jnp
+
+    def toy_step(state, dt, control, p, active):
+        nxt = state + dt * (p["shared"] @ state + p["scale"] * control)
+        return nxt, jnp.all(nxt < 10.0)
+
+    def toy_checks(prev, row, p, c, step_idx):
+        bad = jnp.any(row > c["limit"])
+        return jnp.array([bad]), jnp.array([jnp.max(jnp.abs(row))])
+
+    state0 = jnp.array([[0.5, 0.5], [0.5, 0.5]])
+    steps = jnp.full((2, 3), 0.5)
+    counts = jnp.array([3, 3], dtype=jnp.int32)
+    table = jnp.array([[0.1, 0.1], [2.0, 2.0]])
+    index = jnp.zeros((2, 3), dtype=jnp.int32)
+    slots = jnp.full((2, 3), 1, dtype=jnp.int32)
+    origin = jnp.zeros((2,), dtype=jnp.int64)
+    mat = jnp.array([[0.5, 0.0], [0.0, 0.5]])
+    params_sh = {"shared": SharedLeaf(mat), "scale": jnp.array([1.0, 4.0])}
+    params_st = {"shared": jnp.stack([mat, mat]), "scale": jnp.array([1.0, 4.0])}
+    active_sh = SharedLeaf(jnp.array([True, True]))
+    active_st = jnp.array([[True, True], [True, True]])
+    const_sh = {"limit": SharedLeaf(jnp.array(3.0))}
+    const_st = {"limit": jnp.array([3.0, 3.0])}
+    o_sh = vector_windows._compiled_vector_window(
+        state0,
+        steps,
+        counts,
+        table,
+        index,
+        slots,
+        origin,
+        params_sh,
+        active_sh,
+        const_sh,
+        step=toy_step,
+        checks=toy_checks,
+        rows=1,
+    )
+    o_st = vector_windows._compiled_vector_window(
+        state0,
+        steps,
+        counts,
+        table,
+        index,
+        slots,
+        origin,
+        params_st,
+        active_st,
+        const_st,
+        step=toy_step,
+        checks=toy_checks,
+        rows=1,
+    )
+    assert np.array_equal(np.asarray(o_sh[1]), np.array([-1, 1], dtype=np.int32))
+    for a, b in zip(o_sh, o_st, strict=True):
+        np.testing.assert_array_equal(np.asarray(a), np.asarray(b))

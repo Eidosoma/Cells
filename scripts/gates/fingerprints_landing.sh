@@ -31,7 +31,7 @@ REPO=${REPO%/.git}
 PY=${PY:-/mnt/workspaces/Cells/venv-cpu/bin/python}
 T=$G/fingerprints.py
 MAP=${MAP:-$H/scripts/moves/move2.json}
-G1=${G1:-/mnt/workspaces/Cells/liquid-routing-build-20261128/round/c1-769682a7/merged}  # C1 renewed for D433, as gate.sh's.
+G1=${G1:-/mnt/workspaces/Cells/compensated-total-sum-20261206/c1-13a14aee5/merged}  # C1 renewed for D478, as gate.sh's.
 GATE_CACHE=${GATE_CACHE-/mnt/workspaces/Cells/gate-cache}
 TABLE=src/cells/registry/renamed_ids.py
 export JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES= PYTHONDONTWRITEBYTECODE=1 JAX_ENABLE_X64=1

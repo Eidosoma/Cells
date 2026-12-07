@@ -120,8 +120,8 @@
    "text": "As D192 records the checked finding: in a closed two-type world, the preprint's single-event kernel generically fails Kolmogorov's cycle criterion (a rank-one catalysis matrix is the exception); the original authors' kernel is not established either way; the preprint's vector-Poisson contracts were not tested; the preprint's driven runs are not affected; the pair-consistent form is exactly reversible. The engine builds both forms, and its first experiment measures the difference. The viewer shows the two side by side only for two runs of the engine of one world, and judges neither.",
    "record": [
     {
-     "path": "docs/DECISIONS.md",
-     "where": "D192: the reversibility finding, as checked"
+     "path": "docs/history/DECISIONS_D001_D400.md",
+     "where": "D192: GARD: the design choices, and the comparison approved"
     }
    ]
   },
@@ -131,11 +131,11 @@
    "text": "On 17 November 2026 the user decided that Cells builds its own first-principles engine, with GARD kept only for comparison (D197). GARD becomes one declared law set on general machinery: exact stochastic events, assemblies exchanging with a held phase, fission and lineage, a thermodynamic ledger and the run records. Cells' own engine takes its laws from physical chemistry: catalysis that is thermodynamically consistent, physical assemblies, and explicit sources of free energy. Its first choices were decided the same day (D199); nothing of it is built.",
    "record": [
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D197: Cells builds its own first-principles origin-of-life engine; GARD is for comparison only"
     },
     {
-     "path": "docs/DECISIONS.md",
+     "path": "docs/history/DECISIONS_D001_D400.md",
      "where": "D199: The origin-of-life engine's first decisions, and relationship tracking"
     }
    ]

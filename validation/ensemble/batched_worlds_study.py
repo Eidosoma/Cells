@@ -292,16 +292,26 @@ def part_components(args):
     label = f"components-model{args.model}-worlds{args.worlds}"
     report = dict(part="components", model=args.model, worlds=args.worlds, window=args.window)
     plan, model, state, current, arguments, _ = setup(args, args.window * 3, report)
+    from cells.execution import vector_windows as vw
+
     # Window arguments: state, then the round's steps, counts, held controls,
     # their index, observation slots and first step index; then the residents.
     _, steps, counts, table, held, _, _, params, active, constants = arguments(current, state)
+    p_axes, a_axes, c_axes = vw._vmap_axes(params), vw._vmap_axes(active), vw._vmap_axes(constants)
+    params, active, constants = (
+        vw._unwrap_shared(params),
+        vw._unwrap_shared(active),
+        vw._unwrap_shared(constants),
+    )
     control = jax.tree.map(lambda t: t[:, 0], table)
     dt = steps[:, 0]
 
     @jax.jit
     def stepping(state):
+        stepped = jax.vmap(model.checked_step, in_axes=(0, 0, 0, p_axes, a_axes))
+
         def body(y, _):
-            y, _ = jax.vmap(model.checked_step)(y, dt, control, params, active)
+            y, _ = stepped(y, dt, control, params, active)
             return y, None
 
         return jax.lax.scan(body, state, None, length=args.window)[0]
@@ -310,13 +320,17 @@ def part_components(args):
 
     @jax.jit
     def checking(state):
+        checked = jax.vmap(model.device_checks, in_axes=(0, 0, p_axes, c_axes, 0))
+
         def body(total, _):
-            failed, values = jax.vmap(model.device_checks)(state, state, params, constants, zero)
+            failed, values = checked(state, state, params, constants, zero)
             return total + values.sum() + failed.sum(), None
 
         return jax.lax.scan(body, 0.0, None, length=args.window)[0]
 
     matrix = params.field_capacitor_solve_matrix
+    if matrix.ndim == 2:
+        matrix = jnp.broadcast_to(matrix, (args.worlds, *matrix.shape))
     factor = jax.jit(jax.vmap(jnp.linalg.cholesky))
     solve = jax.jit(jax.vmap(lambda f, b: cho_solve((f, True), b)))
     rhs = jnp.ones(matrix.shape[:2])
@@ -341,6 +355,17 @@ def part_components(args):
     report["nodes"] = int(matrix.shape[-1])
 
 
+def steady_ms_per_batch_step(timings, steps):
+    """Per-step steady-state batch time (ms), excluding one-time preflight, compile and binding."""
+    steady_seconds = (
+        timings["total_run_seconds"]
+        - timings["preflight_seconds"]
+        - timings["compile_seconds"]
+        - timings["static_preparation_seconds"]
+    )
+    return 1e3 * steady_seconds / steps
+
+
 def part_endtoend(args):
     from cells.execution.vector_windows import run_vector_windowed
 
@@ -358,11 +383,11 @@ def part_endtoend(args):
         window=args.window,
         steps=steps,
         wall_seconds=wall,
+        preflight_seconds=t["preflight_seconds"],
+        total_run_seconds=t["total_run_seconds"],
         timings=t,
         resources=result.resources,
-        steady_ms_per_batch_step=1e3
-        * (t["total_run_seconds"] - t["compile_seconds"] - t["static_preparation_seconds"])
-        / steps,
+        steady_ms_per_batch_step=steady_ms_per_batch_step(t, steps),
         diagnostics_max={
             k: max(w.diagnostics[k] for w in result.worlds.values())
             for k in next(iter(result.worlds.values())).diagnostics
@@ -665,6 +690,8 @@ def part_summary(args):
                 steps=r["steps"],
                 ms_per_batch_step=r["steady_ms_per_batch_step"],
                 ms_per_world_step=r["steady_ms_per_batch_step"] / r["worlds"],
+                preflight_seconds=r.get("preflight_seconds", r["timings"]["preflight_seconds"]),
+                total_run_seconds=r.get("total_run_seconds", r["timings"]["total_run_seconds"]),
                 # The host waits for a window only after finishing the previous
                 # one (the device runs ahead), so this is the wait left over, not
                 # the device time: the vector part measures that.

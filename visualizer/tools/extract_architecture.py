@@ -4,7 +4,12 @@
 What comes from the checkout (and so cannot drift from it):
   * which files belong to each part, their counts and lines;
   * which part uses which, from the import statements;
-  * the plan's gates and the shared-state entities.
+  * on the part whose overlay entry says `"facts_from": "lean_claims"`, the Lean proofs project's counts from its own
+    index (lean/claims.json), its coverage page's sentence on paired wet-lab evidence, and the day the index last
+    changed as the part's date;
+  * the plan's shared-state entities, from its table "The central abstraction: shared physical state"; and its
+    gates where the overlay names a section for them, which it does not: the engine's docs reset of 30 November
+    2026 (D454) replaced the working order they belonged to.
 
 What comes from the engine's declarations manifest (data/engine/declarations.json,
 cells.declarations@3), written by the engine at the checkout's own revision from a clean tree
@@ -479,7 +484,8 @@ class Build:
 
     def operator_relations(self):
         found = self.found_operators
-        field_entity = self.overlay["shared_state"]["fields"]
+        mapped = "shared_state" in self.overlay
+        field_entity = self.overlay["shared_state"]["fields"] if mapped else {}
         state_id = self.state_ids
         providers, acceptors, closers = defaultdict(list), {}, defaultdict(list)
         for law, record in found.items():
@@ -511,7 +517,10 @@ class Build:
                 elif field not in acceptors:
                     ledgers.append(field)
             if ledgers:
-                entity["facts"].append(["Books into the inner model's ledgers", join_names(ledgers)])
+                # With no shared-state entities to draw a write to, what is left is said as the manifest's format page
+                # says an operator's `writes`: into the inner model's fields.
+                label = "Books into the inner model's ledgers" if mapped else "Writes into the inner model's fields"
+                entity["facts"].append([label, join_names(ledgers)])
             for field in values.get("VIEW_FIELDS") or []:
                 if field in field_entity:
                     self.link(identifier, state_id[field_entity[field]], "provides", field)
@@ -644,6 +653,12 @@ class Build:
                     ["Laws, kinds and operators", f"{pieces['law']}, {pieces['kind']} and {pieces['operator']}"],
                     ["Active models", f"{len(manifest['models'])}"],
                 ]
+            as_of = component.get("as_of")
+            if component.get("facts_from") == "lean_claims":
+                # The Lean proofs project's own counts, read from its index at the checkout read, so that they cannot go
+                # stale between refreshes; the part's date is the day the index last changed on that history.
+                lean_facts, as_of = self.lean_claims(as_of)
+                facts += lean_facts
             # The laws, kinds and family operators the engine declares from this part's files (its manifest's
             # module_path). A family operator is an operator of an interface other than the composite's.
             declared = [piece for piece in self.declarations["pieces"] if is_drawn_on_its_part(piece) and piece.get("module_path") in paths]
@@ -666,7 +681,7 @@ class Build:
                 "kind": "component",
                 "group": component["layer"],
                 "status": component.get("status"),
-                "as_of": component.get("as_of"),
+                "as_of": as_of,
                 "plain": component.get("plain", ""),
                 "detail": detail,
                 "facts": facts,
@@ -706,6 +721,46 @@ class Build:
                 if other and other != owner and owner in self.entities and other in self.entities:
                     self.link(owner, other, "uses")
 
+    def lean_claims(self, as_of):
+        """The Lean proofs project's counts, from its own index (lean/claims.json) at the checkout read.
+
+        Facts: how many claims the index lists, how many are proved in Lean and how many open (each claim's
+        `formal.status`), its numerical checks against the engine by `numerical.status`, and the titles of those that
+        failed. Beside them, the first two sentences of its coverage page (lean/COVERAGE.md) on paired wet-lab
+        evidence, in its own words. The date returned is the day the index last changed on the checkout's first-parent
+        history (main's), or `as_of` where the checkout cannot say."""
+        try:
+            claims = json.loads((self.repo / "lean" / "claims.json").read_text(encoding="utf-8"))["claims"]
+            formal = Counter(claim["formal"]["status"] for claim in claims)
+            numerical = Counter(claim["numerical"]["status"] for claim in claims)
+            failed = [claim["title"] for claim in claims if claim["numerical"]["status"] == "failed"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            self.warnings.append(f"lean/claims.json is not read as the Lean index: {error!r}")
+            return [], as_of
+
+        def tally(counts, named):
+            return ", ".join(f"{counts.get(status, 0):,} {status}" for status in [*named, *sorted(set(counts) - set(named))])
+
+        revision = git(self.repo, "rev-parse", "--short=8", "HEAD").strip()
+        facts = [
+            ["Read by this map", f"lean/claims.json, its index, at {revision}" if revision else "lean/claims.json, its index"],
+            ["Claims", f"{len(claims):,}"],
+            ["In Lean", tally(formal, ("proved", "open"))],
+            ["Numerical checks against the engine", tally(numerical, ("checked", "failed", "open"))],
+        ]
+        if failed:
+            facts.append(["Numerical checks that failed", "; ".join(failed)])
+        coverage = self.repo / "lean" / "COVERAGE.md"
+        lines = coverage.read_text(encoding="utf-8").splitlines() if coverage.is_file() else []
+        line = next((re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line) for line in lines if line.startswith("[Paired wet-lab evidence]")), "")
+        words = re.match(r"(Paired wet-lab evidence covers [^.]*\.\s+Across [^.]*\.)", line)
+        if words:
+            facts.append(["Paired wet-lab evidence, in its coverage page's words", words.group(1)])
+        else:
+            self.warnings.append("lean/COVERAGE.md: its sentence on paired wet-lab evidence is not found as the map reads it")
+        day = git(self.repo, "log", "-1", "--first-parent", "--format=%cd", "--date=short", "--", "lean/claims.json").strip()
+        return facts, day or as_of
+
     def coverage(self):
         read = [path for path in self.files if path.startswith("src/cells/") and path.endswith(".py")]
         legacy = [path for path in read if self.is_legacy(path)]
@@ -719,13 +774,19 @@ class Build:
     # ------------------------------------------------------------ plan document
 
     def shared_state(self):
-        config = self.overlay["shared_state"]
+        # The plan's table of shared physical state, read where the overlay names it. The engine's docs reset of 30
+        # November 2026 (its D454) took it out of the plan, and main restored it as a standing table on 4 December
+        # 2026 (1c75ec300). An overlay that names none gives no shared-state entities, and no operator's write is
+        # drawn to one.
+        self.state_ids = {}
+        config = self.overlay.get("shared_state")
+        if config is None:
+            return
         lines = (self.repo / config["doc"]).read_text(encoding="utf-8").splitlines()
         start = next((i for i, line in enumerate(lines) if line.lstrip("# ").strip() == config["heading"]), None)
         rows = table_after(lines, start + 1)[1:] if start is not None else []
         if not rows:
             self.warnings.append(f"shared-state table not found in {config['doc']}")
-        self.state_ids = {}
         for row in rows:
             name = unmark(row[0])
             identifier = "state." + re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
@@ -748,7 +809,12 @@ class Build:
                 raise SystemExit(f"overlay maps {field} to unknown entity {name}")
 
     def gates(self):
-        config = self.overlay["gates"]
+        # The plan's gates, read where the overlay names them. The overlay names none: the same docs reset replaced the
+        # 12 to 17 November working order they belonged to (D454), and the plan holds them no more. An overlay that
+        # names none gives no gates.
+        config = self.overlay.get("gates")
+        if config is None:
+            return
         lines = (self.repo / config["doc"]).read_text(encoding="utf-8").splitlines()
         parsed = []
         for index, line in enumerate(lines):

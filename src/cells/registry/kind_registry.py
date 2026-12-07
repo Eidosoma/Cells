@@ -526,6 +526,9 @@ class Kind:
     # The seams' declarations (CORE_SEAMS §4.2, §6.1, §7.3; the docstring's last list).
     energy_roles: object = MappingProxyType({})  # {state field: EnergyRole}
     heat_bookings: tuple = ()  # Versioned booking IDs its routes admit beyond the tableau.
+    # State fields (e.g. coupled work fields) booked alongside heat fields under
+    # cells.heat.trapezoid_nonnegative@1 so the kind's own ledgers stay closed (FR-72).
+    trapezoid_companion_fields: tuple = ()
     partition_roles: object = MappingProxyType({})  # {field: PartitionRole}
     ledgers: Callable | None = None  # (declaration) -> ((ledger, diagnostic), ...)
     ledger_bounds: Callable | None = None  # (row, p, tol, steps, *, xp) -> their bounds
@@ -571,6 +574,7 @@ class KindFields(NamedTuple):
     readout_columns: tuple
     without: tuple = ()
     one_way_records: tuple = ()  # FR-50: (OneWayRecord, ...) the entry declares.
+    trapezoid_companion_fields: tuple = ()  # FR-72: companion fields booked by trapezoid.
 
 
 class OneWayRecord(NamedTuple):
@@ -665,7 +669,15 @@ ENERGY_ROLES = ("heat", "work", "stored")
 PARTITION_ROLES = ("extensive", "intensive", "history", "structural")
 # ledger_terms' keys that fold into today's ten ledgers by role (rule (a)); a kind's own ledgers
 # take other names.
-LEDGER_TERM_ROLES = ("cell", "outside", "produced", "heat_pJ", "work_pJ", "stored_pJ")
+LEDGER_TERM_ROLES = (
+    "cell",
+    "outside",
+    "produced",
+    "produced_compensation",
+    "heat_pJ",
+    "work_pJ",
+    "stored_pJ",
+)
 
 
 class EnergyRole(NamedTuple):
@@ -1120,6 +1132,23 @@ def declaration_errors(kind):
             "its heat_bookings are distinct booking IDs (namespace.heat.name@major), the tableau "
             "never among them"
         )
+    companions = kind.trapezoid_companion_fields
+    if not (
+        isinstance(companions, tuple)
+        and all(isinstance(f, str) and f for f in companions)
+        and len(set(companions)) == len(companions)
+    ):
+        out.append("its trapezoid_companion_fields are distinct state field names")
+    elif companions:
+        if not (isinstance(bookings, tuple) and "cells.heat.trapezoid_nonnegative@1" in bookings):
+            out.append(
+                "trapezoid_companion_fields require cells.heat.trapezoid_nonnegative@1 in "
+                "heat_bookings"
+            )
+        if static:
+            stray = sorted(set(companions) - set(kind.state_fields))
+            if stray:
+                out.append(f"trapezoid_companion_fields name fields it does not hold: {stray}")
     parts = kind.partition_roles
     if not isinstance(parts, Mapping) or not all(isinstance(k, str) and k for k in parts):
         out.append("its partition_roles map field names to PartitionRole")
@@ -1467,6 +1496,21 @@ def bound(kind, entry):
                 f"Kind {kind.kind_id}'s one_way_records are OneWayRecords naming its own state "
                 f"fields, not {record!r}"
             )
+    companions = fields.trapezoid_companion_fields
+    if not (
+        isinstance(companions, tuple)
+        and all(isinstance(f, str) and f in names for f in companions)
+        and len(set(companions)) == len(companions)
+    ):
+        raise ValueError(
+            f"Kind {kind.kind_id}'s trapezoid_companion_fields name distinct own state fields, "
+            f"not {companions!r}"
+        )
+    if companions and "cells.heat.trapezoid_nonnegative@1" not in kind.heat_bookings:
+        raise ValueError(
+            f"Kind {kind.kind_id}'s trapezoid_companion_fields require "
+            "cells.heat.trapezoid_nonnegative@1 in heat_bookings"
+        )
     absent = dict.fromkeys(without) | ({} if records else dict.fromkeys(ONE_WAY_HOOKS))
     return replace(
         kind,
@@ -1476,6 +1520,7 @@ def bound(kind, entry):
         readout_columns=tuple(fields.readout_columns),
         declared_fields=None,
         one_way_records=records,
+        trapezoid_companion_fields=companions,
         **absent,
     )
 

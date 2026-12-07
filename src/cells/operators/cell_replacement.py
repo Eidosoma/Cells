@@ -70,6 +70,7 @@ from cells.laws.junctions import junction_gate
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump_v3 as ionic
 from cells.models import surface_tissue as tissue
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators.contract import Occupant, Operator
@@ -427,7 +428,7 @@ def _terms(result, state, *, xp):
     """@3's ledgers with the replacement terms, in @3's order and keys."""
     net = state.replacement_removed_fmol - state.replacement_supplied_fmol
     result["local"] = result["local"] + net
-    result["total"] = result["total"] + entity_sum(net, axis=1, xp=xp)
+    add_total_term(result, net, xp=xp)
     result["global_charge"] = result["global_charge"] + entity_sum(
         state.replacement_charge_C, axis=None, xp=xp
     )

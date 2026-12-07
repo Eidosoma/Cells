@@ -154,7 +154,8 @@ export class Stage {
   frame(time) {
     if (this.disposed) return;
     // A frame's timestamp can be a little earlier than the clock read when it was asked for.
-    const { dt, real } = frameTimes(time - this.last);
+    const gap = time - this.last;
+    const { dt, real } = frameTimes(gap);
     this.last = time;
     let animating = this.rig.update(dt);
     if (document.visibilityState === "visible") {
@@ -167,8 +168,9 @@ export class Stage {
       drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
       for (const callback of this.afterRender) callback();
       this.needsRender = false;
-      // A device that cannot keep a moving picture smooth gives up part of the rich look.
-      if (animating && this.moving) this.look.frame(dt);
+      // A device that cannot keep a moving picture smooth gives up part of the rich look. The look is told the
+      // whole time since the frame before, not dt, which stops at a tenth of a second: it judges how slow.
+      if (animating && this.moving) this.look.frame(gap);
     }
     this.moving = animating;
     if (!this.disposed && animating && document.visibilityState === "visible") {

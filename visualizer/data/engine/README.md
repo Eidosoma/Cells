@@ -15,8 +15,10 @@ written at another revision than the checkout it reads, and one written from a t
 
 Some things are still read from the engine's source, because this file does not hold them, or
 does not hold them apart:
-- the files, their sizes and imports, the plan's gates and the shared-state table, which are
-  not pieces;
+- the files, their sizes and imports, and the plan's shared-state table, which are not pieces
+  (the table was out of the plan from the engine's docs reset of 30 November 2026 until main
+  restored it on 4 December; the plan's gates are not read, since that reset, D454, replaced the
+  working order they belonged to);
 - five class attributes of each composite operator, read through the class this file names, and
   checked against the file where it holds them:
   - `RK4` and `ACCEPTS_WRITES`, which it does not hold;
@@ -56,8 +58,43 @@ with 14 active models. Piece identifiers follow `namespace.family.name@major`.
 The 29 November refresh uses clean main revision `93df6f0501edf76eafdbfc1e3d71dd2370ded9ff`.
 Its export lists 65 laws, six kinds, 37 operators and 14 active models.
 
+The 3 December refresh uses clean main revision `0ee645318b60eaa7dc94cf4b86ecae9f72b729a4`.
+Its export lists 69 laws, six kinds, 36 operators and 14 active models: four laws are new
+(`cells.assembly_mechanics.pore_episode@1`, `cells.cycle.ion_rotary_step@1`,
+`cells.cycle.nak_atp_mass_action_nonnegative@1` and
+`cells.operator_representation.site_uptake_saturable_sink@1`), and the retired
+`cells.operator.scheduled_compartment_wash@1` is no longer declared. Its rename map is the same
+as the 29 November one.
+
+The 4 December refresh uses clean main revision `1c75ec300d3115b9bcb77960029d859910c583fa`,
+where the plan's shared-state table stands again. Its export lists the same 69 laws, six kinds,
+36 operators and 14 active models as the 3 December one; only a declaration's line moved.
+
+The 5 December refresh uses clean main revision `c2de9fc1f4c6ac7d49954145ea03118f96acc7c6`,
+where the plan as it stood before the docs reset is archived
+(`docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`). Its export lists the same 69 laws, six
+kinds, 36 operators and 14 active models as the 4 December one.
+
+The 6 December refresh uses clean main revision `b74e713dd6c96dcf09d6213586a61bd299394332`,
+after FR-71 (D472) and FR-73 to FR-75 (D473). Its export lists the same 69 laws, six kinds,
+36 operators and 14 active models as the 5 December one. Two declarations changed:
+`cells.cycle.ion_rotary_step@1` now declares that it reads `cells.binding.rapid_binding@1` and
+that its forms are `base`, and `cells.operator.size_threshold_division@1` admits a second
+continuation, `both`, beside `first`. Its rename map is the same as the 5 December one.
+
+The 7 December refresh uses clean main revision `850707327ed7050ce68f3d2e9e920027523b2c6e`,
+after FR-72 (D475), the sparse Cholesky's 32-bit indices and level bands (D476) and the
+compensated `total` ledger (D478). Its export lists the same 69 laws, six kinds, 36 operators
+and 14 active models as the 6 December one. No declaration changed; ten pieces' declaration
+lines moved. The kind contract's new `trapezoid_companion_fields` (D475) and the new ledger role
+`produced_compensation` (D478) are not in it, since a kind's entry holds neither. Its rename map
+is the same as the 6 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
 Use the map from the same revision as the declarations export. Then regenerate the Engine
-scene against that revision.
+scene against that revision. A map refresh also needs the Experiments cards' gathering
+(`python3 tools/build_cards.py --gather --evidence <the evidence folders> --repo <a checkout of
+the engine>`, without `--revision`), because the cards cite the map at the revision its scene
+states (`schema/EXPERIMENT_CARDS.md`).

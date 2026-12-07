@@ -252,7 +252,11 @@ def event(lane, layout, structure, m):
     membrane = jnp.sum(jnp.where(layout.place_phase == kernel.MEMBRANE, slots, 0), axis=1)
     fits = (jnp.max(slots) <= structure.molecules) & (jnp.max(pool) <= structure.molecules)
     fits = fits & (jnp.max(membrane) <= structure.molecules)
-    lysed = in_slot & kernel.lysis_at(pool + slots[slot], layout)
+    lysed = (
+        in_slot & kernel.lysis_at(pool + slots[slot], layout)
+        if structure.geometry is not None
+        else jnp.asarray(False)
+    )
     events = lane.events + 1
     status = jnp.where(
         lysed,

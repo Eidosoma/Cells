@@ -116,6 +116,7 @@ from cells.numerics import one_way_split
 from cells.numerics import surface_field as field
 from cells.numerics import surface_imex as imex
 from cells.numerics import surface_transport as surface
+from cells.numerics.compensated_sum import add_total_pair, add_total_vector, finalize_total
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.fixed_step import rk4_checked_step
 from cells.numerics.species_sums import entity_sum, species_sum
@@ -4075,9 +4076,9 @@ def imex_step(
         end_rates, end_ok, *_ = explicit_rates(stage, at, control, p, xp=xp, **whole)
         valid &= end_ok
     if booked:
-        # The trapezoid, written once: each booked class's heat rates at the end state, averaged
-        # with stage 0's. Only those heat fields change; the state is the tableau's. Junctions
-        # keep their own switch above.
+        # The trapezoid, written once: each booked class's heat rates (and any declared companion
+        # work fields, FR-72) at the end state, averaged with stage 0's. Only those booked ledger
+        # fields change; the physical state is the tableau's. Junctions keep their own switch above.
         start_rates = explicit[0]
         if n2:  # Stage 0's explicit rates hold the remainder alone: the start's whole rates.
             start_rates, start_ok, *_ = explicit_rates(state, start, control, p, xp=xp, **whole)
@@ -4683,7 +4684,16 @@ def _check_held_rows(spec, kinds):
                 )
 
 
-LEDGER_TERM_KEYS = ("cell", "outside", "produced", "heat_pJ", "work_pJ", "stored_pJ")
+PRODUCED_COMPENSATION_KEY = "produced_compensation"
+LEDGER_TERM_KEYS = (
+    "cell",
+    "outside",
+    "produced",
+    PRODUCED_COMPENSATION_KEY,
+    "heat_pJ",
+    "work_pJ",
+    "stored_pJ",
+)
 
 
 def _check_device_hooks(kinds, state, p, control, *, ledgers=(), tol=None):
@@ -4709,6 +4719,7 @@ def _check_device_hooks(kinds, state, p, control, *, ledgers=(), tol=None):
         cell=np.shape(state.amount_increment),
         outside=np.shape(state.extracellular_amount_increment),
         produced=np.shape(state.amount_increment)[:1],
+        produced_compensation=np.shape(state.amount_increment)[:1],
     )
     tree = jax.tree.structure(state)
     for kind in kinds:
@@ -4738,6 +4749,12 @@ def _check_device_hooks(kinds, state, p, control, *, ledgers=(), tol=None):
             for key, shape in shapes.items():
                 if key in terms and tuple(terms[key].shape) != shape:
                     refuse(kind, "ledger_terms", f"returns {key} of shape {terms[key].shape}")
+            if PRODUCED_COMPENSATION_KEY in terms and "produced" not in terms:
+                refuse(
+                    kind,
+                    "ledger_terms",
+                    f"returns {PRODUCED_COMPENSATION_KEY} without produced",
+                )
             missing = [ledger for ledger in own if ledger not in terms]
             if missing:  # E (§7.3): each declared ledger is valued under its own name.
                 refuse(kind, "ledger_terms", f"values none of its declared ledgers {missing}")
@@ -5603,9 +5620,11 @@ class StepChecks(first.StepChecks):
             raise ConfigError("Resolved junction step exceeds conservative kinetic bound")
 
 
-def balances(state, p, *, structure=None):
+def balances(state, p, *, structure=None, keep_total_pair=False):
     total = state.membrane_transferred + channel_to_membrane(state.channel_transferred, p, xp=np)
-    result = second.balances(state._replace(membrane_transferred=total), p)
+    result = second.balances(
+        state._replace(membrane_transferred=total), p, keep_total_pair=True
+    )
     result["energy"] += entity_sum(
         species_sum(state.channel_dissipated_energy_pJ, xp=np), axis=None, xp=np
     )
@@ -5618,6 +5637,8 @@ def balances(state, p, *, structure=None):
     if exact_patches(structure):  # FR-59: the energy ledger less the recorded excess, last.
         excess = entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=np)
         result[EXACT_LEDGER] = result["energy"] - excess
+    if not keep_total_pair:
+        finalize_total(result)
     return result
 
 
@@ -5666,7 +5687,15 @@ def _fold_kind_ledgers(result, state, p, kinds, *, xp, ledgers=()):
         if "outside" in terms:
             result["outside"] = result["outside"] - terms["outside"]
         if "produced" in terms:
-            result["total"] = result["total"] - terms["produced"]
+            if PRODUCED_COMPENSATION_KEY in terms:
+                add_total_pair(
+                    result,
+                    (terms["produced"], terms[PRODUCED_COMPENSATION_KEY]),
+                    xp=xp,
+                    sign=-1,
+                )
+            else:
+                add_total_vector(result, terms["produced"], xp=xp, sign=-1)
         if "heat_pJ" in terms:
             result["energy"] = result["energy"] + entity_sum(terms["heat_pJ"], axis=None, xp=xp)
         if "work_pJ" in terms:
@@ -5742,11 +5771,12 @@ OWN_HEAT_FIELDS = MappingProxyType(
 
 
 def trapezoid_fields(structure):
-    """The heat fields the step books by cells.heat.trapezoid_nonnegative@1 (seam D, §6.2), in the
-    structure's class order: each picked own class's (OWN_HEAT_FIELDS), and each picked kind's
-    state fields whose energy role is heat (kind_registry.energy_role). () by default, so the
-    step's branch is static and today's programs are unchanged. A kind that admits another
-    booking books it itself."""
+    """The fields the step books by cells.heat.trapezoid_nonnegative@1 (seam D, §6.2; FR-72), in
+    the structure's class order: each picked own class's (OWN_HEAT_FIELDS), and each picked kind's
+    state fields whose energy role is heat (kind_registry.energy_role) plus any declared
+    trapezoid_companion_fields (e.g. rotor works booked jointly with rotor drag heat so rotor_energy
+    remains closed). () by default, so the step's branch is static and today's programs are
+    unchanged. A kind that admits another booking books it itself."""
     if structure is None or not structure.heat_bookings:
         return ()
     kinds = {kind_registry.qualified(kind.kind_id): kind for kind in _kinds(structure)}
@@ -5763,6 +5793,7 @@ def trapezoid_fields(structure):
             for name in kind.state_fields
             if (role := kind_registry.energy_role(kind, name)) is not None and role.role == "heat"
         ]
+        out += [name for name in kind.trapezoid_companion_fields if name not in out]
     return tuple(out)
 
 
@@ -5954,6 +5985,7 @@ def _check_initially_empty(spec, structure):
         )
     outside_by_id = {o.id: o for o in m.extracellular}
     valence_by_species = dict(zip(m.species_ids, m.valence, strict=True))
+    has_charged = any(valence_by_species[s] != 0 for _, s in empty)
     for node_id, species_id in empty:
         if node_id in outside_by_id and outside_by_id[node_id].reservoir:
             raise ConfigError(
@@ -5964,10 +5996,21 @@ def _check_initially_empty(spec, structure):
                 "electrode or pump, or a large finite pool)"
             )
         if valence_by_species[species_id] == 0:
-            raise ConfigError(
-                f"initially_empty refuses neutral species {species_id} at {node_id} in version 1 "
-                "(charged rows only)"
-            )
+            if has_charged:
+                raise ConfigError(
+                    f"initially_empty refuses neutral species {species_id} at {node_id} beside "
+                    "charged initially_empty rows"
+                )
+            if node_id not in outside_by_id:
+                raise ConfigError(
+                    f"initially_empty refuses neutral species {species_id} at cell node {node_id} "
+                    "(finite extracellular nodes only)"
+                )
+            if getattr(spec.execution, "backend", None) != "cpu":
+                raise ConfigError(
+                    f"initially_empty neutral row ({node_id}, {species_id}) is qualified on the "
+                    "cpu backend only"
+                )
     nodes_by_id = {n.id: n for n in (*m.cells, *m.extracellular)}
     for node_id in sorted({n for n, _ in empty}):
         node = nodes_by_id[node_id]
@@ -6027,6 +6070,11 @@ def _check_initially_empty(spec, structure):
                 for node in nodes:
                     if (node, species) not in empty_set:
                         continue
+                    if valence_by_species[species] == 0 and mover in INNER_MOVERS:
+                        raise ConfigError(
+                            f"initially_empty refuses {mover} {entity} moving neutral row "
+                            f"({node}, {species})"
+                        )
                     if mover == "membrane":
                         if law_id not in inner_laws.EMPTY_ROW_ROUTE_LAWS[inner_laws.MEMBRANES]:
                             raise ConfigError(
@@ -6497,10 +6545,12 @@ def _kind_ledger_limits(
     return flows, (*bounds, *extra)
 
 
-def device_balances(state, p, *, structure=None):
+def device_balances(state, p, *, structure=None, keep_total_pair=False):
     """balances() with jax.numpy: the same channel terms, then @2's, in the same order."""
     total = state.membrane_transferred + channel_to_membrane(state.channel_transferred, p, xp=jnp)
-    result = second.device_balances(state._replace(membrane_transferred=total), p)
+    result = second.device_balances(
+        state._replace(membrane_transferred=total), p, keep_total_pair=True
+    )
     result["energy"] += entity_sum(
         species_sum(state.channel_dissipated_energy_pJ, xp=jnp), axis=None, xp=jnp
     )
@@ -6513,6 +6563,8 @@ def device_balances(state, p, *, structure=None):
     if exact_patches(structure):  # FR-59: the energy ledger less the recorded excess, last.
         excess = entity_sum(getattr(state, EXACT_EXCESS), axis=None, xp=jnp)
         result[EXACT_LEDGER] = result["energy"] - excess
+    if not keep_total_pair:
+        finalize_total(result)
     return result
 
 

@@ -5,7 +5,7 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff"
+  "revision": "850707327ed7050ce68f3d2e9e920027523b2c6e"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
@@ -31,8 +31,8 @@
   "81d5de7b48b6164e0f449a2b22d11b739de4a7f2",
   "82452a0eacd192f912035fb8bca39f0bea49d589",
   "840488e0bfe29ee1e28e91e11cb105fe9e42a896",
+  "850707327ed7050ce68f3d2e9e920027523b2c6e",
   "90392025b4b102dcd18dab0e7c2de4b66191f1c8",
-  "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
   "95f30b5533366bd72fa6f047f989c2b9f61226a0",
   "a4b2db3d0c2f1114121f612579e4dfde2cb64bd5",
   "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06",
@@ -112,7 +112,7 @@
   {
    "card": "tumour-tissue",
    "part": "exp.gap_junction",
-   "path": "docs/DECISIONS.md",
+   "path": "docs/history/DECISIONS_D001_D400.md",
    "where": "D325: the gap-junction replication's GJ-L1 comparison passes",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
    "missing": "place"
@@ -120,7 +120,7 @@
   {
    "card": "tumour-tissue",
    "part": "exp.gap_junction",
-   "path": "docs/DECISIONS.md",
+   "path": "docs/history/DECISIONS_D001_D400.md",
    "where": "D388: GJ-N1 is judged: the \"neither\" threshold passes on the line and on the 2D field",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
    "missing": "place"
@@ -142,7 +142,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
-   "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
+   "revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
    "missing": "place"
   },
   {
@@ -162,19 +162,19 @@
    "missing": "place"
   },
   {
-   "card": "parity",
-   "part": "exp.parity",
+   "card": "mg0",
+   "part": "exp.mg0",
    "path": "PROGRESS.md",
-   "where": "Plan table",
-   "revision": "93df6f0501edf76eafdbfc1e3d71dd2370ded9ff",
+   "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
+   "revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
    "missing": "place"
   },
   {
-   "card": "parity",
-   "part": "exp.parity",
-   "path": "PROGRESS.md",
-   "where": "Plan table",
-   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "card": "conduction",
+   "part": "exp.conduction",
+   "path": "docs/DECISIONS.md",
+   "where": "D156, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3",
+   "revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
    "missing": "place"
   },
   {

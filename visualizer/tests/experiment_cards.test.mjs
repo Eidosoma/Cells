@@ -301,8 +301,9 @@ test("the gap-junction card distinguishes development replays from the two recor
     assert.match(card.standing.says, /25 × 25 grid/);
     assert.match(card.standing.says, /9 × 9 sheet shown here comes from earlier development runs/);
     assert.match(card.standing.says, /full tissue study, including its 3D case, is still open/);
+    // D325 and D388 stand in the engine's archive of decisions D1 to D400 since its docs reset of 30 November 2026.
     for (const decision of ["D325", "D388"]) {
-      assert.ok(card.standing.sources.some((source) => source.path === "docs/DECISIONS.md" && source.where.startsWith(decision)));
+      assert.ok(card.standing.sources.some((source) => source.path === "docs/history/DECISIONS_D001_D400.md" && source.where.startsWith(decision)));
     }
     for (const part of card.replay.parts) assert.match(part.status, /^Development work, not judged/);
     assert.deepEqual(agreementWords(card), []);

@@ -106,6 +106,7 @@ from cells.models import surface_pump as first
 from cells.numerics import ideal_mixing
 from cells.numerics import liquid_propagator as propagators
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators.contract import EXCHANGED, LiquidExchange, Operator, Read
 from cells.operators.species_turnover import scatter_add
@@ -633,12 +634,10 @@ def parse_program(raw, base, declaration):
             entry["schedule"], "concentration_mM", f"inlet {inlet}'s {species}", dt, end
         )
         for time, value in changes:
-            if not value > 0.0:
+            if value < 0.0:
                 raise refusal(
                     INLET,
-                    f"inlet {inlet}'s {species} is {value:g} mM from {time:g} s; no species is set "
-                    "to an exact zero (@3 keeps every species positive), so a tracer-free inlet is "
-                    "declared at the species' trace",
+                    f"inlet {inlet}'s {species} is negative ({value:g} mM) from {time:g} s",
                 )
         inlets.append((inlet, species, changes))
     missing = [(i, s) for i in declaration.inlets for s in neutral if (i, s) not in seen]
@@ -771,6 +770,25 @@ def parse_program(raw, base, declaration):
                 )
             _balance(node, inflow[node], outflow[node], f"at the event at {time:g} s")
         events.append(Event(time, tuple(portions)))
+    zero_feed = any(v == 0 for _, _, series in inlets for _, v in series)
+    if zero_feed or getattr(base.model, "initially_empty", ()):
+        if getattr(base.execution, "backend", None) != "cpu":
+            raise refusal(
+                INLET, "exact neutral zeros in liquid routing are qualified on the cpu backend only"
+            )
+        wash_only = (
+            len(nodes) == len(declaration.inlets) == len(declaration.sinks) == 1
+            and not declaration.collectors
+            and not flows
+            and links == {(declaration.inlets[0], nodes[0]), (nodes[0], declaration.sinks[0])}
+        )
+        if not wash_only or any(
+            len(e.portions) != 2 or any(p.fraction is None or p.fraction >= 1 for p in e.portions)
+            for e in events
+        ):
+            raise refusal(
+                INLET, "exact neutral zeros require balanced partial single-node wash events"
+            )
     return Program(tuple(inlets), tuple(flows), tuple(events))
 
 
@@ -1406,11 +1424,16 @@ def wash_terms(n, volume, fraction, buffer_mM, ion, temperature, *, xp):
     supply = xp.where(neutral, f * volume * cb, sample)
     change = xp.where(neutral, supply - sample, 0.0)
     rt = 1e-3 * R * temperature
-    f_sample = xp.where(neutral, rt * sample * (xp.log(c_n) - 1.0), 0.0)
-    f_buffer = xp.where(neutral, rt * f * volume * cb * (xp.log(cb) - 1.0), 0.0)
+    f_sample = xp.where(
+        neutral, rt * sample * (xp.log(xp.where(c_n == 0, 1.0, c_n)) - 1.0), 0.0
+    )
+    f_buffer = xp.where(
+        neutral, rt * f * volume * cb * (xp.log(xp.where(cb == 0, 1.0, cb)) - 1.0), 0.0
+    )
     mixed = (1.0 - f) * c_n + f * cb
-    kept = ideal_mixing.phi(f * (c_n - cb) / mixed, c_n / mixed, xp=xp)
-    added = ideal_mixing.phi((1.0 - f) * (cb - c_n) / mixed, cb / mixed, xp=xp)
+    scale = xp.where(mixed == 0, 1.0, mixed)
+    kept = ideal_mixing.phi(f * (c_n - cb) / scale, c_n / scale, xp=xp)
+    added = ideal_mixing.phi((1.0 - f) * (cb - c_n) / scale, cb / scale, xp=xp)
     heat = xp.where(neutral, rt * volume * mixed * ((1.0 - f) * kept + f * added), 0.0)
     return sample, supply, change, f_sample, f_buffer, heat
 
@@ -1772,8 +1795,15 @@ def _wash_form(start, new, control, p, due, index, *, xp):
         xp.abs(f_sample) + xp.abs(f_buffer) + heat + xp.where(exchanged, rt * stored * level, 0.0)
     )
     magnitude = species_sum(xp.where(on, terms, 0.0), xp=xp)
+    allowed_empty = getattr(p, "empty_outside_rows", False)
     checks = dict(
-        amount=xp.all(xp.where(on, xp.isfinite(after) & (after > 0), True)),
+        amount=xp.all(
+            xp.where(
+                on,
+                xp.isfinite(after) & ((after > 0) | (allowed_empty & (after == 0))),
+                True,
+            )
+        ),
         heat=xp.all(xp.isfinite(heat_node) & (heat_node >= 0))
         & xp.all(xp.isfinite(sample_energy) & xp.isfinite(buffer_energy)),
     )
@@ -2502,7 +2532,12 @@ class LiquidRouting(Operator):
 
     def control_valid(self, control, p, *, xp):
         c = control.routing_inlet_mM
-        valid = xp.all(xp.isfinite(c) & (c > 0))
+        partial = (
+            p.routing_event_general.shape[0] == 0 and p.routing_segment_nodes.shape[0] == 0
+        )
+        valid = xp.all(
+            xp.isfinite(c) & ((c > 0) | (partial & ~p.routing_ion[:, None] & (c == 0)))
+        )
         valid &= xp.all(xp.isfinite(control.routing_events_due) & (control.routing_events_due >= 0))
         segments = p.routing_segment_nodes.shape[0]
         g = control.routing_segment
@@ -2523,7 +2558,7 @@ class LiquidRouting(Operator):
         F_delivered (static: only with collectors)."""
         out = node_out(row, p, xp=xp)
         result["outside"] = result["outside"] + out
-        result["total"] = result["total"] + entity_sum(out, axis=1, xp=xp)
+        add_total_term(result, out, xp=xp)
         exchanged = row.routing_supplied_free_energy_pJ - row.routing_removed_free_energy_pJ
         result["energy"] = result["energy"] + entity_sum(
             row.routing_mixing_heat_pJ - exchanged, axis=None, xp=xp

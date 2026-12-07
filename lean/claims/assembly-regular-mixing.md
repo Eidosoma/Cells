@@ -13,11 +13,11 @@ Updating the symmetric pair energy equals recomputing it from all membrane count
 
 **Proved**
 
-- [CellsProofs.Chemistry.AssemblyMixing.quadratic_update](../CellsProofs/Chemistry/AssemblyMixing.lean#L94)
-- [CellsProofs.Chemistry.AssemblyMixing.regular_change](../CellsProofs/Chemistry/AssemblyMixing.lean#L105)
-- [CellsProofs.Chemistry.AssemblyMixing.binary_specialization](../CellsProofs/Chemistry/AssemblyMixing.lean#L115)
-- [CellsProofs.Chemistry.AssemblyMixing.binary_insert](../CellsProofs/Chemistry/AssemblyMixing.lean#L121)
-- [CellsProofs.Chemistry.AssemblyMixing.binary_chemical_potential](../CellsProofs/Chemistry/AssemblyMixing.lean#L128)
+- [CellsProofs.Chemistry.AssemblyMixing.quadratic_update](../CellsProofs/Chemistry/AssemblyMixing.lean#L105)
+- [CellsProofs.Chemistry.AssemblyMixing.regular_change](../CellsProofs/Chemistry/AssemblyMixing.lean#L116)
+- [CellsProofs.Chemistry.AssemblyMixing.binary_specialization](../CellsProofs/Chemistry/AssemblyMixing.lean#L126)
+- [CellsProofs.Chemistry.AssemblyMixing.binary_insert](../CellsProofs/Chemistry/AssemblyMixing.lean#L132)
+- [CellsProofs.Chemistry.AssemblyMixing.binary_chemical_potential](../CellsProofs/Chemistry/AssemblyMixing.lean#L139)
 
 Direct proof subject `cells.free_energy.regular_mixing@1`
 

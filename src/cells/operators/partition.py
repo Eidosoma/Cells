@@ -70,6 +70,7 @@ from cells.laws.electrochemistry import CHARGE_PER_FMOL
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_tissue as tissue
 from cells.numerics import surface_field
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum
 from cells.operators import membrane_state
@@ -1300,7 +1301,7 @@ class IsopotentialPartition(Operator):
     def ledger_terms(self, result, row, p, *, xp):
         moved = row.partition_moved_fmol
         result["local"] = result["local"] - moved
-        result["total"] = result["total"] - entity_sum(moved, axis=1, xp=xp)
+        add_total_term(result, moved, xp=xp, sign=-1)
         result["energy"] = result["energy"] - entity_sum(row.partition_work_pJ, axis=None, xp=xp)
         return result, self.own_ledgers(row, p, xp=xp)
 

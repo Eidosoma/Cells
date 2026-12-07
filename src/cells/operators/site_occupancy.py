@@ -75,6 +75,7 @@ from cells.definitions.specs import ConfigError, _fields
 from cells.laws.electrochemistry import R as R_GAS
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum
 from cells.operators import species_common as common
 from cells.operators.contract import Operator, Read
@@ -2403,9 +2404,8 @@ class SiteOccupancy(Operator):
         )
         result["local"] = result["local"] + local
         result["outside"] = result["outside"] + outside
-        result["total"] = (
-            result["total"] + entity_sum(local, axis=1, xp=xp) + entity_sum(outside, axis=1, xp=xp)
-        )
+        add_total_term(result, local, xp=xp)
+        add_total_term(result, outside, xp=xp)
         energy, _ = site_energy(row, p, xp=xp)
         result["energy"] = (
             result["energy"]

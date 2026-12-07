@@ -13,13 +13,13 @@ For a membrane with N molecules and a molecules of the incoming species, the act
 
 **Proved**
 
-- [CellsProofs.Chemistry.AssemblyMixing.site_add](../CellsProofs/Chemistry/AssemblyMixing.lean#L20)
-- [CellsProofs.Chemistry.AssemblyMixing.measure_shift](../CellsProofs/Chemistry/AssemblyMixing.lean#L29)
-- [CellsProofs.Chemistry.AssemblyMixing.ideal_insert](../CellsProofs/Chemistry/AssemblyMixing.lean#L48)
-- [CellsProofs.Chemistry.AssemblyMixing.ideal_insertion_activity](../CellsProofs/Chemistry/AssemblyMixing.lean#L56)
-- [CellsProofs.Chemistry.AssemblyMixing.ideal_activity_error](../CellsProofs/Chemistry/AssemblyMixing.lean#L65)
-- [CellsProofs.Chemistry.AssemblyMixing.first_insertion](../CellsProofs/Chemistry/AssemblyMixing.lean#L71)
-- [CellsProofs.Chemistry.AssemblyMixing.ideal_transfer](../CellsProofs/Chemistry/AssemblyMixing.lean#L81)
+- [CellsProofs.Chemistry.AssemblyMixing.site_add](../CellsProofs/Chemistry/AssemblyMixing.lean#L31)
+- [CellsProofs.Chemistry.AssemblyMixing.measure_shift](../CellsProofs/Chemistry/AssemblyMixing.lean#L40)
+- [CellsProofs.Chemistry.AssemblyMixing.ideal_insert](../CellsProofs/Chemistry/AssemblyMixing.lean#L59)
+- [CellsProofs.Chemistry.AssemblyMixing.ideal_insertion_activity](../CellsProofs/Chemistry/AssemblyMixing.lean#L67)
+- [CellsProofs.Chemistry.AssemblyMixing.ideal_activity_error](../CellsProofs/Chemistry/AssemblyMixing.lean#L76)
+- [CellsProofs.Chemistry.AssemblyMixing.first_insertion](../CellsProofs/Chemistry/AssemblyMixing.lean#L82)
+- [CellsProofs.Chemistry.AssemblyMixing.ideal_transfer](../CellsProofs/Chemistry/AssemblyMixing.lean#L92)
 
 Direct proof subject `cells.free_energy.ideal_mixing@1`
 

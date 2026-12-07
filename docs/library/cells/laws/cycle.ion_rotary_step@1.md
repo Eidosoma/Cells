@@ -43,7 +43,7 @@ rotor's inertia and thermal motion, and torques that depend on the angle.
 
 | Role | What | Unit | Which way is positive |
 | --- | --- | --- | --- |
-| Reads | None declared | | |
+| Reads | `cells.binding.rapid_binding@1`, current at each inner stage | | |
 | Changes | `ion@P`: -1 per cycle | | inward-positive, per forward cycle |
 | Changes | `ion@N`: 1 per cycle | | inward-positive, per forward cycle |
 

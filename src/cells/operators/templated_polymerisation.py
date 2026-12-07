@@ -308,6 +308,7 @@ from cells.laws.electrochemistry import R
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump as first
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
+from cells.numerics.compensated_sum import add_total_term
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
 from cells.operators import species_reactions
@@ -3525,7 +3526,7 @@ class TemplatedPolymerisation(Operator):
         gains the standard term + heat (module docstring)."""
         cell = row.poly_consumed_fmol - row.poly_produced_fmol
         result["local"] = result["local"] + cell
-        result["total"] = result["total"] + entity_sum(cell, axis=1, xp=xp)
+        add_total_term(result, cell, xp=xp)
         result["energy"] = (
             result["energy"]
             + entity_sum(row.poly_standard_energy_pJ, axis=None, xp=xp)
@@ -3536,7 +3537,7 @@ class TemplatedPolymerisation(Operator):
                 row.poly_outside_consumed_fmol - row.poly_outside_produced_fmol
             ) @ p.poly_out_slot_hot  # fmt: skip
             result["outside"] = result["outside"] + node
-            result["total"] = result["total"] + entity_sum(node, axis=1, xp=xp)
+            add_total_term(result, node, xp=xp)
             result["energy"] = (
                 result["energy"]
                 + entity_sum(row.poly_outside_standard_energy_pJ, axis=None, xp=xp)

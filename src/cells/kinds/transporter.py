@@ -138,11 +138,12 @@ each exponential's argument at most ARGUMENT_BOUND (60) in the absolute sum of i
 counted as (F/RT)(|φ_N| + |φ_P|) (B10, B15), which holds |x|, |w| and |X| within it (two-sided); turning_refusals
 names a stage so refused (the argument bound, the root's check), for the registered comparison's naming pass. The
 controls' domain (control_domain) replaces the [0, 1] rule: availabilities in [0, 1], torques finite, locks
-0 or 1. Refused by name in version 1: labels on a row a turning population moves (label_refusals),
-the trapezoid booking beside a rotor (_check_population_axis), and the general binding closure's
-rows (the law declares no base forms). Every field, hook and column of the axis exists only where
-rotors are declared (ROTOR_HOOKS in declared_fields' without), so a definition without them keeps
-its structure entry, fields and programs (D148).
+0 or 1. Refused by name: labels on a row a turning population moves (label_refusals), and
+cells.heat.trapezoid_nonnegative@1 beside a rotor under IMEX Euler (_check_population_axis; under
+ARS(2,2,2) and implicit-conductance solvers, FR-72 books rotor drag heat and both rotor works
+jointly by trapezoid so rotor_energy remains closed). Every field, hook and column of the axis
+exists only where rotors are declared (ROTOR_HOOKS in declared_fields' without), so a definition
+without them keeps its structure entry, fields and programs (D148).
 
 Version 1's layout:
 
@@ -257,6 +258,7 @@ from cells.modules import (
     Schedule,
     bounded_integer,
     close_one_way,
+    compensated_axis_pair,
     declared_schedule,
     entity_sum,
     finite_number,
@@ -1332,6 +1334,13 @@ ROTOR_STATE_AXES = (
     ("rotor_energy_scale_pJ", (ROTOR_AXIS,)),  # rotor_energy's running scale (book).
     ("rotor_angle_scale_rad", (ROTOR_AXIS,)),  # rotor_turns' running scale (book).
 )
+# FR-72: booked jointly with rotor_dissipated_energy_pJ under cells.heat.trapezoid_nonnegative@1 so
+# rotor_energy = W_p + W_x - D stays closed to rounding + SOLVE_SHARE at every step.
+ROTOR_TRAPEZOID_WORK_FIELDS = ("rotor_external_work_pJ", "rotor_population_energy_pJ")
+ROTOR_TRAPEZOID_SOLVERS = (
+    "cells.solver.imex_ars222_face_electromigration@1",
+    "cells.solver.imex_ars222_implicit_conductances@1",
+)
 ROTOR_LAYOUT_FIELDS = (
     "rotor_host",  # [W]: its patch's slot
     "rotor_present",  # [W]: Q2's presence, anded with its patch's activity
@@ -1846,13 +1855,14 @@ def declared_fields(entry):
             + (GENERAL_ONE_WAY_FIELDS if axis else V1_ONE_WAY_FIELDS),
             one_way_records=(GENERAL_ONE_WAY_RECORD if axis else V1_ONE_WAY_RECORD,),
         )
-    if isinstance(entry, RotorEntry):  # FR-61, FR-62: the rotor axis and its hooks.
+    if isinstance(entry, RotorEntry):  # FR-61, FR-62, FR-72: the rotor axis and its hooks.
         fields = declared_fields(entry.entry)
         return KindFields(
             fields.state_axes + ROTOR_STATE_AXES,
             fields.layout_fields + ROTOR_LAYOUT_FIELDS,
             fields.control_fields + ROTOR_CONTROL_FIELDS,
             fields.readout_columns + ROTOR_READOUT_COLUMNS,
+            trapezoid_companion_fields=ROTOR_TRAPEZOID_WORK_FIELDS,
         )
     if isinstance(entry, CycleAxis):
         layout = GENERAL_LAYOUT_FIELDS + (MONOMIAL_FIELDS if _declares_monomial(entry) else ())
@@ -3014,13 +3024,14 @@ def _population_ledger_terms(state, p, *, xp):
     counted = entity_sum(p.cycle_nu * state.cycle_count[:, None, :], axis=0, xp=xp)
     rows = xp.where(moved, counted, 0.0)
     nodes = _flat_scatter(rows, p.cycle_row_species, row_node, (species, n + o), xp=xp)
-    produced = entity_sum(nodes, axis=1, xp=xp)
+    produced, produced_compensation = compensated_axis_pair(nodes, axis=1, xp=xp)
     rt = R * p.temperature
     stored = 1e-3 * rt * entity_sum(state.cycle_count * p.cycle_moved_standard_RT, axis=0, xp=xp)
     terms = dict(
         cell=nodes[:, :n],
         outside=nodes[:, n:],
         produced=produced,
+        produced_compensation=produced_compensation,
         heat_pJ=state.cycle_dissipated_energy_pJ,
         work_pJ=state.cycle_metabolic_work_pJ,
         stored_pJ=stored,
@@ -3234,11 +3245,14 @@ def _check_population_axis(spec, declaration):
     buffered = {(row, node) for node, rows in buffers for row in (proton, *rows)}
     picked = dict(getattr(m, "heat_bookings", ())).get(KIND_ID)
     if picked == TRAPEZOID_BOOKING and isinstance(declaration, RotorDeclaration):
-        raise ConfigError(
-            f"{TRAPEZOID_BOOKING} is refused beside a rotor in version 1: it books the kind's heat "
-            "fields alone, so the rotor's drag heat would leave its works on the tableau and "
-            "rotor_energy would carry the step's truncation (docs/ROTARY_LOAD_DESIGN.md §14.1)"
-        )
+        solver = getattr(getattr(spec, "execution", None), "solver", None)
+        if solver not in ROTOR_TRAPEZOID_SOLVERS:
+            raise ConfigError(
+                f"{TRAPEZOID_BOOKING} beside a rotor requires ARS(2,2,2) or an "
+                f"implicit-conductance solver (not {solver!r}): IMEX Euler's tableau "
+                "weight is already non-negative while its one-way turnover records use "
+                "start-only weights"
+            )
     if picked == TRAPEZOID_BOOKING:  # K2: the booking's contract, a non-negative power per state.
         for t in declaration:
             if cycle_form(t.law).kinetics == "net_flow":
@@ -3283,12 +3297,24 @@ def _check_population_axis(spec, declaration):
                     "there and the law declares its moves in base forms"
                 )
         if _bounds_material(t):
+            rotor_proton = (
+                isinstance(declaration, RotorDeclaration)
+                and qualified(t.law) == "cells.cycle.ion_rotary_step@1"
+            )
+            on_cpu = getattr(getattr(spec, "execution", None), "backend", None) == "cpu"
             for species, node in _rows(t, held=False):
                 if (species, node) in buffered:
+                    if rotor_proton and on_cpu and species == proton:
+                        continue
                     raise ConfigError(
                         f"{where}: {t.law} declares a material term and moves {species} at {node}, "
                         "a row that version 1's proton buffer holds: its read has no derivative "
                         "for the term, so nothing would bound the row (a general closure's has)"
+                    )
+                if rotor_proton and not on_cpu and species == proton and node in held_protons:
+                    raise ConfigError(
+                        f"{where}: {t.law} moving buffered proton row {species} at {node} is "
+                        "qualified on the cpu backend only"
                     )
     # One law moves a species by ATP on a patch (D175). Version 2 of the ATP-driven law is the
     # equation of @3's own calcium pump and of version 1's two laws (docs/

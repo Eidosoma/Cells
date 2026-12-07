@@ -554,7 +554,10 @@ carried an outside workload (§14.8).
      - D is the drag heat's rate at the step's start, at stage γ and at its end.
      - δ = 1 − 1/(2γ) ≈ −0.707 for ARS(2,2,2).
    - That is zero only at a constant speed. The trapezoid is refused by name beside a rotor in version 1, and a row in
-     the build confirms the residual.
+     the build confirms the residual. *(Update, 6 December 2026 — FR-72, `36dd9de28`, D475: lifted under
+     `cells.solver.imex_ars222_face_electromigration@1` and `cells.solver.imex_ars222_implicit_conductances@1` by
+     declaring `rotor_external_work_pJ` and `rotor_population_energy_pJ` as `trapezoid_companion_fields` on `RotorEntry`
+     so drag heat and both rotor works are booked jointly by trapezoid; IMEX Euler stays refused by name.)*
 9. **The tableau's weight δ ≈ −0.707** (S, by the same row of the tableau).
    - The drag heat's increment is non-negative only where its rate at stage γ is at least −δ/(1 − δ) ≈ 0.41 of its
      rate at the step's start.
@@ -645,7 +648,7 @@ Each admitted combination has a check, and each other one is refused by name.
 | Both step terms at the loaded X | Admitted | Host rows against finite differences, with drag. Refusal 4 in world B |
 | A free rotor, with no population | Admitted | World A |
 | Labels (FR-42) on a row a turning population moves | Refused by name | – |
-| The trapezoid booking beside a rotor | Refused by name | §14.1, item 8 |
+| The trapezoid booking beside a rotor | Refused in v1; admitted under ARS(2,2,2) & N2 via FR-72 (D475) | §14.1, item 8 (IMEX Euler remains refused by name) |
 | Rotation on a diagram or net-flow form, or on a monomial affinity share above 1 | Refused by the form's errors, at the law's registration | – |
 | Rotation on a factored form | Refused by name | No rotating factored law exists |
 | Version 1's keys turning a rotor; a rotor turned by two populations; a population turning two rotors; two turning modes or none; a rotating law's population that turns no rotor; a rotor on another patch than its population; §5's other refusals | Refused by name | – |

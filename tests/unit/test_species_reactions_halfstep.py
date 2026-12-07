@@ -32,7 +32,7 @@ import numpy as np
 import pytest
 
 from cells.definitions.specs import parse_spec
-from cells.laws.reactions.mass_action import reversible_flux
+from cells.laws.reactions.mass_action import reversible_flux, reversible_flux_entries
 from cells.operators import species_reactions as sr
 from cells.registry.models import get_model
 from validation.tissue import species_reactions_fixtures as rfx
@@ -42,6 +42,19 @@ R_SI = Decimal("6.02214076e23") * Decimal("1.380649e-23")  # N_A k_B, exact (SI 
 RT_PJ = Decimal("1e-3") * R_SI * Decimal("310")  # pJ/fmol at the fixtures' 310 K.
 RT = float(RT_PJ)
 CELL = {"cells": ["cell_0"]}
+
+
+def dense_nu(p):
+    """Reconstruct dense [rows, route] stoichiometry nu = beta - alpha from the sparse layout."""
+    k, count = len(p.reaction_rows), len(p.reaction_route_node)
+    nu = np.zeros((k, count))
+    if count:
+        np.add.at(
+            nu,
+            (np.asarray(p.reaction_entry_row), np.arange(count)[:, None]),
+            np.asarray(p.reaction_entry_beta) - np.asarray(p.reaction_entry_alpha),
+        )
+    return nu
 
 
 def bind(raw):
@@ -169,6 +182,105 @@ def test_the_passive_kernel_meets_its_closed_form_and_each_plant_misses_it():
     assert passive_kernel_errors(lambda a, r, p, d, k: kernel(a, r, p, -d, k)) == ["states"]
     unsigned = lambda *args: tuple(np.abs(v) for v in kernel(*args))  # noqa: E731
     assert passive_kernel_errors(unsigned) == ["near equilibrium", "states"]
+
+
+def test_reversible_flux_entries_matches_dense_reversible_flux():
+    """Sparse reversible_flux_entries agrees with dense reversible_flux on near-equilibrium and
+    random 1-, 2-, and 3-species reactions, including padded zero-coefficient slots."""
+
+    def sparse_wrapper(activity, reactants, products, delta_mu, scale):
+        log_a = np.log(activity)  # [S, R]
+        # Transpose to route-major [R, S] (already sorted in ascending species row order),
+        # and append two padded zero-coefficient slots pointing at row 0 to check padding safety.
+        pad_log = np.broadcast_to(log_a[0:1, :].T, (activity.shape[1], 2))
+        pad_zero = np.zeros((activity.shape[1], 2))
+        entry_log_a = np.concatenate((log_a.T, pad_log), axis=1)
+        entry_alpha = np.concatenate((reactants.T, pad_zero), axis=1)
+        entry_beta = np.concatenate((products.T, pad_zero), axis=1)
+        return reversible_flux_entries(entry_log_a, entry_alpha, entry_beta, delta_mu, scale, xp=np)
+
+    assert passive_kernel_errors(sparse_wrapper) == []
+    rng = np.random.default_rng(43)
+    for n_species, alpha_col, beta_col in (
+        (2, [1.0, 0.0], [0.0, 1.0]),
+        (3, [2.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        (6, [1.0, 1.0, 1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+    ):
+        routes = 32
+        activity = 10 ** rng.uniform(-6, 3, (n_species, routes))
+        dmu = rng.uniform(-8, 8, routes)
+        scale = 10 ** rng.uniform(-3, 2, routes)
+        alpha = np.tile(np.array(alpha_col)[:, None], (1, routes))
+        beta = np.tile(np.array(beta_col)[:, None], (1, routes))
+        dense_net, dense_aff = reversible_flux(activity, alpha, beta, dmu, scale, xp=np)
+        sparse_net, sparse_aff = sparse_wrapper(activity, alpha, beta, dmu, scale)
+        np.testing.assert_array_equal(sparse_net, dense_net)
+        np.testing.assert_array_equal(sparse_aff, dense_aff)
+
+
+def test_unbounded_product_driven_reaction_uses_dynamic_entry_width():
+    """Driven mass_action and michaelis_menten do not cap product count: 8-product (M = 9,
+    unrolled species_sum) and 19-product (M = 20 > UNROLLED_TERMS, scan fallback) reactions bind
+    with dynamic entry width, stay finite under NumPy error traps, and close stoichiometry,
+    moieties and energy exactly."""
+    for n_products in (8, 19):
+        m_width = n_products + 1
+        products = tuple(f"P{i}" for i in range(1, n_products + 1))
+        species = (
+            [rfx.species("S", moieties={f"M{i}": 1 for i in range(1, n_products + 1)})]
+            + [rfx.species("E", moieties={"E": 1})]
+            + [rfx.species(name, moieties={f"M{i}": 1}) for i, name in enumerate(products, 1)]
+        )
+        reactions = [
+            rfx.mass_action("split_ma", CELL, {"S": 1}, dict.fromkeys(products, 1), 2.0),
+            rfx.michaelis_menten(
+                "split_mm", CELL, "S", dict.fromkeys(products, 1), 1.5, 5e-4, catalyst="E"
+            ),
+            rfx.mass_action("clear_p1", CELL, {"P1": 1}, {}, 0.5),
+        ]
+        raw = rfx.face_free_network(
+            ("E", *products),
+            species,
+            reactions,
+            rfx.always(["split_ma", "split_mm", "clear_p1"]),
+            profile=dict(S=dict(cell_0=1e-3), E=dict(cell_0=2e-4), P1=dict(cell_0=1e-4)),
+            end=0.1,
+            dt=0.01,
+        )
+        spec, _, op, state, p = bind(raw)
+        assert np.asarray(p.reaction_entry_row).shape == (3, m_width)
+        # Route 0 (S -> P1..Pn): rows [0, 2..n+1] strictly ascending; E (row 1) not touched.
+        assert np.asarray(p.reaction_entry_row)[0].tolist() == [0, *range(2, n_products + 2)]
+        assert np.asarray(p.reaction_entry_alpha)[0].tolist() == [1.0] + [0.0] * n_products
+        assert np.asarray(p.reaction_entry_beta)[0].tolist() == [0.0] + [1.0] * n_products
+        # Route 1 (MM with catalyst E at row 1): same touched rows + catalyst row 1.
+        assert int(p.reaction_route_catalyst[1]) == 1 and bool(p.reaction_route_has_catalyst[1])
+        # Route 2 (P1 -> 0): 1 touched row [2] + n_products zero-padded slots.
+        assert np.asarray(p.reaction_entry_row)[2].tolist() == [2] + [0] * n_products
+        assert np.asarray(p.reaction_entry_alpha)[2].tolist() == [1.0] + [0.0] * n_products
+        assert np.asarray(p.reaction_entry_beta)[2].tolist() == [0.0] * m_width
+        m = np.ones(3)
+        with np.errstate(divide="raise", invalid="raise", over="raise"):
+            terms = sr.half_step_terms(state, m, 0.005, p, xp=np)
+            new, ok = step(op, state, p, m, 0.005)
+        assert ok and terms.valid and terms.driven_only[0]
+        dxi = new.reaction_extent_fmol - state.reaction_extent_fmol
+        assert np.all(dxi > 0)
+        nu = dense_nu(p)
+        all_names = ("S", "E", *products)
+        for k_idx, name in enumerate(all_names):
+            dn = amount(spec, new, p, name) - amount(spec, state, p, name)
+            expected = float(nu[k_idx] @ dxi)
+            assert dn == pytest.approx(expected, rel=1e-12, abs=1e-18), name
+        # Catalyst E is read, never written.
+        assert amount(spec, new, p, "E") == amount(spec, state, p, "E")
+        # Driven-only exact energy booking: W = dG, H = 0.
+        standard = standard_potentials(spec)
+        dg = free_energy(spec, new, p, all_names, "cell_0", standard) - free_energy(
+            spec, state, p, all_names, "cell_0", standard
+        )
+        assert float(terms.heat[0]) == 0.0
+        assert abs(Decimal(float(terms.work[0])) - dg) <= Decimal("1e-12") * abs(dg)
 
 
 def test_open_linear_kinetics_follow_turnovers_closed_form_at_third_order():
@@ -304,7 +416,7 @@ def test_the_bookings_are_exact_on_random_states():
             for s, v in zip(NAMES, p.reaction_standard_mu_RT, strict=True)
         }
         routes = spec.model.operators[0].routes
-        nu = np.asarray(p.reaction_products) - np.asarray(p.reaction_reactants)
+        nu = dense_nu(p)
         dxi = new.reaction_extent_fmol - state.reaction_extent_fmol
         start = sr.node_amounts(state, p, xp=np)
         change = np.where(terms.written, terms.dn, 0.0)
@@ -408,7 +520,7 @@ def closed_form_heats(terms, state, p, h):
         x = d / a
         ratio = 1 + x / 2 - x * x / 6 if abs(x) < 1e-6 else (1 + x) * math.log1p(x) / x
         mu[k] = RT * (math.log(a / float(p.volume[0])) + ratio - 1) + standard[k]
-    nu = np.asarray(p.reaction_products) - np.asarray(p.reaction_reactants)
+    nu = dense_nu(p)
     share = -terms.extent * (nu * mu[:, None]).sum(axis=0)
     (j1, j2, j3), (a1, a2, a3) = terms.rates, terms.affinities
     quadrature = h * RT * (j1 * a1 + j2 * a2 + 4 * j3 * a3) / 6
@@ -620,3 +732,286 @@ def test_the_observed_rates_and_affinities():
     assert affinity[0] == rates.affinity[0] and affinity[0] != 0.0
     assert affinity[1:].tolist() == [0.0, 0.0, 0.0, 0.0]  # Driven routes.
     assert set(columns) == {*sr.STATE_AXES, *sr.READOUT_COLUMNS}
+
+
+def test_monoprotic_buffered_passive_reactions_exact_delta_sc_and_lag_envelope():
+    """FR-71: host math checks for monoprotic buffered passive reactions (v1 and general, B=2
+    binders, two simultaneous reactions including |nu_H|=2): exact multi-binder Delta S_c against
+    high-precision quadrature, exact energy ledger closure, free-H observed rates, buffered stage
+    stability denominator, slow-buffer lag refusal, and multiplier=0 idle bitwise parity."""
+    import copy
+
+    from scipy.integrate import quad
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.kinds import proton_buffer
+    from cells.laws.electrochemistry import R
+    from cells.laws.reactions import rapid_proton_buffer as rpb
+    from validation.tissue import pump_water_fixtures as wfx
+
+    ln10 = math.log(10.0)
+    c0 = 1000.0
+    def h_of(ph):
+        return c0 * 10.0 ** (-ph)
+
+    def make_buffered(mode, *, k_on=1e8, mult=1.0, kf=5.0):
+        raw = copy.deepcopy(wfx.heredity_cell("D", end_time=0.004))
+        m = raw["model"]
+        cell = m["cells"][0]["id"]
+        m["standard_concentration_mM"] = c0
+        for s in m["species"]:
+            s["standard_mu_RT"] = 0.0
+        b1 = dict(id="B1", valence=-1, standard_mu_RT=0.0)
+        b2 = dict(id="B2", valence=-1, standard_mu_RT=0.0)
+        if mode == "v1":
+            b1["protonated_standard_mu_RT"] = -6.8 * ln10
+            b2["protonated_standard_mu_RT"] = -7.6 * ln10
+        else:
+            b1["forms"] = [dict(id="HB1", counts={"H": 1}, standard_mu_RT=-6.8 * ln10, valence=0)]
+            b2["forms"] = [dict(id="HB2", counts={"H": 1}, standard_mu_RT=-7.6 * ln10, valence=0)]
+        m["species"] += [
+            dict(id="H", valence=1, standard_mu_RT=0.0),
+            b1,
+            b2,
+            dict(id="HA", valence=0, standard_mu_RT=-7.0 * ln10),
+            dict(id="A", valence=-1, standard_mu_RT=0.0),
+            dict(id="H2C", valence=0, standard_mu_RT=-14.2 * ln10),
+            dict(id="C2", valence=-2, standard_mu_RT=0.0),
+        ]
+        h0, k1, k2 = h_of(7.4), h_of(6.8), h_of(7.6)
+        heq = h0 + 30.0 * h0 / (h0 + k1) + 20.0 * h0 / (h0 + k2)
+        for node, h_c, b1_c, b2_c in (
+            (m["cells"][0], heq, 30.0, 20.0),
+            (m["extracellular"][0], h_of(7.4), 1e-9, 1e-9),
+        ):
+            v = node["volume_pL"]
+            node["initial_amount_fmol"] |= dict(
+                H=h_c * v, B1=b1_c * v, B2=b2_c * v, HA=4.0 * v, A=1.0 * v, H2C=2.0 * v, C2=1.0 * v
+            )
+            node["fixed_charge_equivalent_fmol"] -= (h_c - b1_c - b2_c - 1.0 - 2.0) * v
+        for patch in m["membranes"]:
+            patch["permeability_m_per_s"] |= dict.fromkeys(
+                ("H", "B1", "B2", "HA", "A", "H2C", "C2"), 0.0
+            )
+        raw["execution"]["material_balance_atol_fmol"] |= dict.fromkeys(
+            ("H", "B1", "B2", "HA", "A", "H2C", "C2"), 1e-10
+        )
+        if mode == "v1":
+            m[proton_buffer.MODEL_KEY] = [
+                dict(
+                    read_id="cells.kind.rapid_proton_buffer@1",
+                    proton_row="H",
+                    buffers={cell: ["B1", "B2"]},
+                    k_on_per_mM_s={"B1": k_on, "B2": k_on},
+                )
+            ]
+        else:
+            m[proton_buffer.MODEL_KEY] = [
+                dict(
+                    read_id="cells.binding.rapid_binding@1",
+                    ligand_rows=["H"],
+                    proton_row="H",
+                    binders={cell: ["B1", "B2"]},
+                    k_on_per_mM_s={"B1": {"H": k_on}, "B2": {"H": k_on}},
+                )
+            ]
+        listed = [
+            dict(id="H", moieties={"H": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+            dict(
+                id="HA",
+                moieties={"H": 1, "A": 1},
+                standard_mu_RT=-7.0 * ln10,
+                catalogue=None,
+                evidence=None,
+            ),
+            dict(id="A", moieties={"A": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+            dict(
+                id="H2C",
+                moieties={"H": 2, "C": 1},
+                standard_mu_RT=-14.2 * ln10,
+                catalogue=None,
+                evidence=None,
+            ),
+            dict(id="C2", moieties={"C": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+        ]
+        rxs = [
+            dict(
+                id="ha", sites={"cells": [cell]}, reactants={"HA": 1}, products={"H": 1, "A": 1},
+                law=sr.PASSIVE_LAW, forward_rate_per_s=kf, factors=[],
+            ),
+            dict(
+                id="h2c", sites={"cells": [cell]}, reactants={"H2C": 1}, products={"H": 2, "C2": 1},
+                law=sr.PASSIVE_LAW, forward_rate_per_s=0.5 * kf, factors=[],
+            ),
+        ]
+        return rfx.with_reactions(
+            cs.frozen_definition(raw),
+            listed,
+            rxs,
+            [("ha", None, [(0.0, mult)]), ("h2c", None, [(0.0, mult)])],
+            c0=c0,
+        )
+
+    for mode in ("v1", "general"):
+        spec, model, op, state, p = bind(make_buffered(mode))
+        m = np.ones(2)
+        h = 5e-4
+        terms = sr.half_step_terms(state, m, h, p, xp=np)
+        new, ok = op.half_step(state, h, control(m), p, xp=np)
+        assert ok and bool(terms.valid)
+        # Verify multi-binder Delta S_c matches numerical quadrature of RT*V*ln(h/H) dH
+        net = sr.network(p, m, xp=np)
+        buf = sr._buffer_context(state, net, p, xp=np)
+        n = sr.node_amounts(state, p, xp=np)
+        n0 = float(n[buf.proton_row, 0])
+        dn = float(terms.dn[buf.proton_row, 0])
+        vol = float(net.volume[0])
+        H0, H1 = n0 / vol, (n0 + dn) / vol
+        b_arr = np.asarray(buf.binder_mM[:, 0])
+        k_arr = np.asarray(buf.k_mM)
+        h0_s, _ = rpb.free_proton(H0, b_arr, k_arr, xp=np)
+        h1_s, _ = rpb.free_proton(H1, b_arr, k_arr, xp=np)
+        dsc_exact = float(
+            sr._buffer_energy_change(
+                np.array([float(h0_s), 1.0]),
+                np.array([float(h1_s), 1.0]),
+                n[buf.proton_row],
+                terms.dn[buf.proton_row],
+                buf,
+                net,
+                xp=np,
+            )[0]
+        )
+        rt = 1e-3 * R * float(p.temperature)
+        def _integrand(H, _rt=rt, _vol=vol, _b=b_arr, _k=k_arr):
+            return _rt * _vol * math.log(float(rpb.free_proton(H, _b, _k, xp=np)[0]) / H)
+
+        dsc_quad, _ = quad(_integrand, H0, H1, epsabs=1e-15, epsrel=1e-13)
+        assert abs(dsc_exact - dsc_quad) <= 1e-12 * max(abs(dsc_quad), 1e-15)
+        # Verify full composite energy ledger closure over the half-step
+        assert float(terms.heat[0]) == -float(terms.free_energy[0]) and float(terms.work[0]) == 0.0
+        bal = model.balances(new, p)
+        assert abs(float(bal["energy"])) <= 1e-12
+        # Verify observe uses free H (not stored total H_eq)
+        cols = op.observe({}, state, control(m), p, None, model, spec)
+        eff, _, _ = sr._free_proton_amounts(n, buf, net, xp=np)
+        expected_rates = sr.route_rates(eff, net, p, xp=np)
+        assert np.allclose(
+            cols["reaction_rate_fmol_per_s"], expected_rates.rate, rtol=1e-14, atol=0
+        )
+        # Verify idle multiplier=0 keeps state bitwise identical
+        idle, ok_idle = op.half_step(state, h, control(np.zeros(2)), p, xp=np)
+        assert ok_idle
+        for a, b in zip(state, idle, strict=True):
+            assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+        # Verify slow-buffer kinetic lag breach refuses the half-step
+        _, _, op_slow, st_slow, p_slow = bind(make_buffered(mode, k_on=1.0, kf=50.0))
+        _, ok_slow = op_slow.half_step(st_slow, h, control(m), p_slow, xp=np)
+        assert not bool(ok_slow)
+
+
+def test_neutral_initially_empty_driven_reactions_and_refusals():
+    """FR-74: neutral initially_empty rows at finite extracellular nodes compose with driven
+    mass-action cells.operator.local_species_reactions@1: missing substrate gives zero uptake,
+    reactions create absent products from exact zero with closed energy ledgers, Hill factors stay
+    finite at zero, sterile blanks remain exact zero, stage_report/observe handle zero, and
+    out-of-scope inputs are refused."""
+    from cells.definitions.specs import ConfigError
+
+    def make_empty_world(amounts, *, declare_empty=True, passive=False, cell_empty=False,
+                         perm_s=0.0, backend="cpu", with_factor=True):
+        raw = rfx.species_world(
+            ("A", "B", "P", "R"),
+            faces=False,
+            dt=0.01,
+            end=0.02,
+            observation_times=[0.0, 0.01, 0.02],
+        )
+        ecs = next(n for n in raw["model"]["extracellular"] if n["id"] == "ecs_0")
+        v = ecs["volume_pL"]
+        for name, val in amounts.items():
+            ecs["initial_amount_fmol"][name] = (
+                1.0 * v if (cell_empty and val == 0.0) else float(val) * v
+            )
+        if perm_s:
+            raw["model"]["membranes"][0]["permeability_m_per_s"]["P"] = perm_s
+        empty_list = [k for k, val in amounts.items() if val == 0.0]
+        if declare_empty and empty_list:
+            raw["model"]["initially_empty"] = (
+                {"cell_0": empty_list} if cell_empty else {"ecs_0": empty_list}
+            )
+            if cell_empty:
+                cell = raw["model"]["cells"][0]
+                for k in empty_list:
+                    cell["initial_amount_fmol"][k] = 0.0
+        listed = [
+            rfx.species("A", moieties={"a": 1}),
+            rfx.species("B", moieties={"b": 1}),
+            rfx.species("P", moieties={"a": 1, "b": 1}),
+            rfx.species("R", moieties={"r": 1}),
+        ]
+        factors = [
+            rfx.hill("hill_activation", "R", 0.5, 2.0),
+            rfx.hill("hill_inhibition", "P", 0.5, 2.0),
+        ] if with_factor else []
+        rxs = [
+            rfx.mass_action("grow", {"outside": ["ecs_0"]}, {"A": 1, "B": 1}, {"P": 1}, 2.0,
+                            factors=factors),
+        ]
+        ctrls = [("grow", None, [(0.0, 1.0)])]
+        if passive:
+            rxs.append(
+                rfx.passive("rev", {"outside": ["ecs_0"]}, {"A": 1, "B": 1}, {"P": 1}, 0.1)
+            )
+            ctrls.append(("rev", None, [(0.0, 1.0)]))
+        raw["execution"]["backend"] = backend
+        return rfx.with_reactions(raw, listed, rxs, ctrls)
+
+    # 1. Create absent product P from exact zero with Hill inhibition at P=0 (=1.0)
+    spec, model, op, state, p = bind(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}))
+    m_on = np.ones(1)
+    new, ok = op.half_step(state, 0.005, control(m_on), p, xp=np)
+    assert bool(ok) and bool(sr.reactions_domain_valid(new, p, xp=np))
+    assert bool(model.domain_valid(new, p, p.active, xp=np))
+    p_idx = spec.model.species_ids.index("P")
+    ecs_idx = [n.id for n in spec.model.extracellular].index("ecs_0")
+    p_after = float(p.extracellular_amount_reference[p_idx, ecs_idx] +
+                    new.extracellular_amount_increment[p_idx, ecs_idx])
+    assert p_after > 0.0
+    bal = model.balances(new, p)
+    assert abs(float(bal["energy"])) <= 1e-12
+    rep = sr.stage_report(state, control(m_on), p, 0.01)
+    assert rep["valid"] and rep["admitted"] and math.isfinite(rep["start_rate_per_s"])
+    obs = op.observe({}, state, control(m_on), p, None, model, spec)
+    assert float(obs["reaction_rate_fmol_per_s"][0]) > 0.0
+    assert float(obs["reaction_affinity_RT"][0]) == 0.0
+
+    # 2. Missing substrate A=0 gives exact zero uptake; missing Hill activator R=0 stays sterile
+    for zero_case in (
+        {"A": 0.0, "B": 0.5, "P": 0.0, "R": 0.5},
+        {"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.0},
+    ):
+        _, m2, op2, st2, p2 = bind(make_empty_world(zero_case))
+        new2, ok2 = op2.half_step(st2, 0.005, control(m_on), p2, xp=np)
+        assert bool(ok2) and bool(sr.reactions_domain_valid(new2, p2, xp=np))
+        assert float(new2.reaction_extent_fmol[0]) == 0.0
+        assert abs(float(m2.balances(new2, p2)["energy"])) == 0.0
+
+    # 3. Refusals: undeclared zero, passive reaction, cell node, inner mover, GPU
+    with pytest.raises(ConfigError):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, declare_empty=False))
+    with pytest.raises(ConfigError, match="require driven mass action"):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, passive=True))
+    with pytest.raises(ConfigError, match="finite extracellular nodes only"):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, cell_empty=True))
+    with pytest.raises(ConfigError, match="zero membrane, junction and channel permeability only"):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, perm_s=1e-9))
+    mover_raw = make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5})
+    ecs_m = next(n for n in mover_raw["model"]["extracellular"] if n["id"] == "ecs_0")
+    ecs_m["initial_amount_fmol"]["S"] = 0.0
+    mover_raw["model"]["initially_empty"]["ecs_0"].append("S")
+    mover_raw["model"]["membranes"][1]["permeability_m_per_s"]["S"] = 1e-9
+    with pytest.raises(ConfigError, match="initially_empty refuses membrane"):
+        parse_spec(mover_raw)
+    with pytest.raises(ConfigError, match="cpu backend"):
+        parse_spec(make_empty_world({"A": 1.0, "B": 0.5, "P": 0.0, "R": 0.5}, backend="gpu"))
