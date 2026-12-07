@@ -36,6 +36,139 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "sodium-calcium-exchanger-reversal": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.sodium_calcium_exchange_symmetric_barrier@1"
+      ],
+      "operators": [],
+      "engine_revision": "a13a0fe6fd4731167cf339016eb9c3ae259674e3",
+      "record_revision": "a13a0fe6fd4731167cf339016eb9c3ae259674e3",
+      "sources": {
+        "Three-sodium, one-calcium cycle and barrier parameters": "src/cells/laws/cycles/sodium_calcium_exchange_symmetric_barrier.py#L61",
+        "Monomial one-way rate and signed flux": "src/cells/laws/cycles/forms.py#L1563",
+        "Cycle free energy and endpoint orientation": "src/cells/kinds/transporter.py#L2439",
+        "Outward current, heat and ion rows": "src/cells/kinds/transporter.py#L3387",
+        "Independent decimal one-way rates and voltage-clamp fixture": "tests/unit/test_cycle_kind.py#L1991"
+      },
+      "driver": "lean/checks/sodium_calcium_exchange.py",
+      "record": "lean/PROGRESS.md#sodium-calcium-exchange",
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+        "Ventricular current reversal measurements": "lean/checks/data/ncx_current_reversals.json"
+      }
+    },
+    "reversible-electroneutral-symport": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.electroneutral_symport_reversible_tanh@1",
+        "cells.cycle.na_k_2anion_symport_reversible_tanh@1"
+      ],
+      "operators": [],
+      "engine_revision": "f2d45914c033d290fb61384aa0929add1c886c34",
+      "sources": {
+        "Two-ion counts and carrier form": "src/cells/laws/cycles/electroneutral_symport_reversible_tanh.py#L51",
+        "Sodium, potassium and two anions per cycle": "src/cells/laws/cycles/na_k_2anion_symport_reversible_tanh.py#L48",
+        "Monomial evaluation and signed flux": "src/cells/laws/cycles/forms.py#L1563",
+        "Tissue cycle readout and heat": "src/cells/kinds/transporter.py#L3387",
+        "Independent concentration-product reference and stage fixture": "tests/unit/test_cycle_kind.py#L2025"
+      },
+      "driver": "lean/checks/reversible_symport.py",
+      "record": "lean/PROGRESS.md#reversible-symport",
+      "record_revision": "d810864b5e7f53050b94ac891ec649a09c29b611",
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+        "Initial concentrations and graph-read net sodium": "lean/checks/data/haas1982_symport_reversal.json"
+      }
+    },
+    "steady-site-uptake": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.operator_representation.site_uptake_saturable_sink@1"
+      ],
+      "operators": [
+        "cells.operator.site_occupancy@1",
+        "cells.operator.scheduled_species_exchange@1"
+      ],
+      "engine_revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
+      "sources": {
+        "Epoch parameters and units": "src/cells/laws/representations/site_uptake_saturable_sink.py#L477",
+        "Lowering to an import route": "src/cells/laws/representations/site_uptake_saturable_sink.py#L612",
+        "Binding and internalisation rates": "src/cells/operators/site_occupancy.py#L1376",
+        "Finite-pool saturable removal": "src/cells/operators/species_exchange.py#L336",
+        "Four control epochs": "tests/unit/test_site_occupancy.py#L1746",
+        "Mixed explicit and reduced patches": "tests/unit/test_static_lod_site_sink_mixed.py#L70",
+        "Fully reduced run, zero-site cases and restart": "tests/unit/test_static_lod_site_sink_runs.py#L122",
+        "Site and pool fixture": "validation/tissue/site_occupancy_fixtures.py"
+      },
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Chemistry/SingleSiteBinding.lean",
+        "Ligand observations and rate-fit provenance": "lean/checks/data/site_uptake_observations.json"
+      },
+      "driver": "tests/unit/test_static_lod_site_sink_mixed.py",
+      "record": "lean/PROGRESS.md#steady-site-uptake",
+      "record_revision": "2219db61e2e63b26c27df4e4b39242d138e5021e"
+    },
+    "rotor-trapezoid-work": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.ion_rotary_step@1"
+      ],
+      "operators": [],
+      "engine_revision": "a1053a285097d6f695122f724fd945389357a775",
+      "sources": {
+        "Signed rate under load": "src/cells/laws/mechanics/overdamped_rotor.py#L197",
+        "Conversion to speed, heat and work": "src/cells/kinds/transporter.py#L2751",
+        "Common endpoint booking": "src/cells/models/surface_pump_v3.py#L4063",
+        "Host reference and missing-companion control": "tests/unit/test_cycle_kind.py#L4091"
+      },
+      "driver": "lean/checks/rotor_trapezoid.py",
+      "record": "lean/PROGRESS.md#rotor-trapezoid-work",
+      "record_revision": "2219db61e2e63b26c27df4e4b39242d138e5021e",
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Transport/LoadedRotor.lean"
+      }
+    },
+    "both-daughter-inventory": {
+      "kind": "engine",
+      "models": [
+        "cells.model.assembly_lineages@2"
+      ],
+      "laws": [
+        "cells.reaction.stochastic_mass_action@1",
+        "cells.free_energy.ideal_mixing@1"
+      ],
+      "operators": [
+        "cells.operator.size_threshold_division@1"
+      ],
+      "engine_revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
+      "sources": {
+        "Ranked membrane partition": "src/cells/models/assembly_lineages_v2/size_division.py#L306",
+        "Both-daughter event history": "src/cells/models/assembly_lineages_v2/size_division.py#L549",
+        "Growth, extinction and slot exhaustion": "tests/unit/test_assembly_lineages_v2_size_division.py#L284"
+      },
+      "driver": "tests/unit/test_assembly_lineages_v2_size_division.py",
+      "record": "lean/PROGRESS.md#both-daughter-inventory",
+      "record_revision": "2219db61e2e63b26c27df4e4b39242d138e5021e",
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Chemistry/BranchingDivision.lean",
+        "Complementary daughter counts": "lean/CellsProofs/Chemistry/LineageFission.lean",
+        "Single-bath transfer counts": "lean/CellsProofs/Chemistry/SharedPool.lean"
+      }
+    },
     "routed-compartment-wash": {
       "kind": "engine",
       "models": [
@@ -5022,6 +5155,332 @@
     }
   },
   "claims": [
+    {
+      "id": "sodium-calcium-exchanger-reversal",
+      "category": "pumps-and-cotransport",
+      "title": "Three sodium ions and one calcium ion set the exchanger reversal voltage",
+      "statement": "An active cycle exports calcium exactly when V_N − V_P is below 3 E_Na − 2 E_Ca. The common saturation and capacity factors cancel at reversal. Raising internal sodium by a factor f shifts that voltage by −3 (RT/F) ln(f) at fixed calcium and external sodium.",
+      "assumptions": [
+        "A forward cycle imports three Na⁺ from P to N and exports one Ca²⁺ from N to P. It moves one positive charge inward. Voltage and Nernst potentials use N minus P and the same units.",
+        "Free concentrations are positive at the exchanger, the standard chemical terms cancel, and RT/F is positive. The two one-way rates share a positive capacity, availability and saturation denominator. The native monomial form admits ΔG/(RT) ≤ 80.",
+        "The half-voltage split and the saturation parameters are the engine’s synthetic kinetics. The biological comparison uses a current zero with nominal bulk or pipette concentrations."
+      ],
+      "uses": [
+        "atp-cycle"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.sodium_calcium_exchange_symmetric_barrier@1"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.SodiumCalciumExchange.symmetric_barrier_rate": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.drive_relative_to_reversal": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.active_stall_iff": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.calcium_export_iff": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.internal_sodium_shift": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean",
+          "CellsProofs.Transport.SodiumCalciumExchange.inward_charge": "lean/CellsProofs/Transport/SodiumCalciumExchange.lean"
+        },
+        "sources": {
+          "Cells specializes its local cycle flux, sign and stall theorems": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/CellsProofs/Transport/ATPCycle.lean#L23",
+          "Mathlib log of a quotient, used for the sodium and calcium Nernst terms": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "sodium-calcium-exchanger-reversal"
+        ],
+        "result": "Three combinations of capacity and half-saturations gave 15 compiled outward-current roots across five ionic conditions. Their maximum absolute departure from the 3:1 formula was below 5 × 10⁻¹⁴ mV. A 60-digit calculation checked the net and both one-way rates. The four ion rows, charge sign, heat sign, half-voltage split and alternative 4:1 root control all passed."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Zero of the exchanger-specific membrane current at known membrane-face sodium and calcium activities.",
+        "unit": "mV (inside minus outside)",
+        "finding": "The early whole-cell current reversed near the 3:1 prediction. In excised patches, all four example reversals were more positive than the 3:1 prediction from bulk concentrations. Matched local activities remain open. [Hinata et al., Table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2290698/#tbl3) · [Fujioka et al., Figs. 2–3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2269815/)",
+        "evidence": [
+          {
+            "dataset_id": "hinata2002_ncx_initial_current@1",
+            "manifest": "lean/checks/data/ncx_current_reversals.json",
+            "citation": "Hinata et al. (2002)",
+            "doi": "10.1113/jphysiol.2002.025866",
+            "locator": "Figure 5 and Table 3, initial exchanger current during nickel washout.",
+            "context": "Guinea-pig ventricular whole cells, 36 °C. Bath Na and Ca were 200 and 0.5 mM. Pipette Na was 20 mM and free Ca was set to 226 nM.",
+            "role": "descriptive",
+            "uncertainty": "Means ± SEM. Table 3 gives n = 5 and 7 at the two holds, while Results gives n = 5 for both. Figure 3 measured intracellular calcium in a different condition.",
+            "assessment": "Against −21.15 mV from the prescribed concentrations, early reversal was −22 ± 2 mV at a −20 mV hold and −19 ± 4 mV at a −90 mV hold. Both residuals are smaller than one reported SEM.",
+            "report": "lean/PROGRESS.md#sodium-calcium-exchange"
+          },
+          {
+            "dataset_id": "fujioka2000_ncx_patch_current@1",
+            "manifest": "lean/checks/data/ncx_current_reversals.json",
+            "citation": "Fujioka, Komeda and Matsuoka (2000)",
+            "doi": "10.1111/j.1469-7793.2000.t01-2-00339.x",
+            "locator": "Figure 2B and accompanying Results, four fitted zero-current voltages. Figure 3B gives apparent coupling across patches.",
+            "context": "Excised inside-out guinea-pig ventricular macro patches at 36–37 °C. The pipette had 145 mM Na and 2 mM Ca. Cytoplasmic solution free Ca was set to 1 µM.",
+            "role": "descriptive",
+            "uncertainty": "The illustrative I–V zeros have no pointwise uncertainty. The separate coupling estimate at 25 mM cytoplasmic Na is 4.1 ± 0.3 SD over seven patches, using bulk concentrations in place of local activities.",
+            "assessment": "At 9, 15, 25 and 40 mM cytoplasmic Na, observed fitted current zeros were +42.5, +15.0, +5.0 and −29.5 mV. Cells gives +19.68, −21.21, −62.10 and −99.73 mV at 36.5 °C. The measured shifts establish a preparation-specific discrepancy under the supplied concentrations.",
+            "report": "lean/PROGRESS.md#sodium-calcium-exchange"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "ncx-ventricular-current-reversal",
+            "assumption": "A fixed three-sodium, one-calcium exchange cycle predicts ventricular exchanger current reversal from the supplied bulk ion concentrations.",
+            "datasets": [
+              "hinata2002_ncx_initial_current@1",
+              "fujioka2000_ncx_patch_current@1"
+            ],
+            "outcome": "different_results",
+            "independence": "Separate investigator groups and recordings in guinea-pig ventricle. One group studied early whole-cell washout currents and the other used excised inside-out patches.",
+            "comparison": "Hinata’s two early reversals agree with the 3:1 prediction within one reported SEM. Fujioka’s four illustrative reversals all lie more positive than the prediction. Their pooled inference at 25 mM internal Na was 4.1 ± 0.3 (SD, n = 7).",
+            "replay": {
+              "status": "partial",
+              "assessment": "The compiled law predicts −21.15 mV in the whole-cell series, compared with −22 ± 2 and −19 ± 4 mV. In the patch at 25 mM internal Na it predicts −62.10 mV against +5.0 mV. No rate parameter was fitted. Local activities and calcium flux at the measured current zeros remain open."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "reversible-electroneutral-symport",
+      "category": "pumps-and-cotransport",
+      "title": "Electroneutral symport reverses when endpoint concentration products are equal",
+      "statement": "For the two-ion and the Na/K/two-anion cycle laws, positive available capacity gives net import exactly when the source concentration product exceeds the destination product. The absolute rate is bounded by the available capacity and the cycle dissipates nonnegative heat.",
+      "assumptions": [
+        "Concentrations are positive and use the same units at both endpoints. Each ion’s exponent is its count per cycle. Net positive flux goes from P to N. The cycle’s standard free-energy difference and transported charge are zero.",
+        "The two-ion population declares one or two cations and one or two anions in an electroneutral ratio. The other law moves one Na, one K and two monovalent anions. Neither form includes a fuel or mechanical load.",
+        "Capacity times availability is nonnegative. An inactive population has zero flux at any gradient. The stall equivalence requires positive available capacity. The engine admits dimensionless free energy log(N/P) ≤ 80."
+      ],
+      "uses": [],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.electroneutral_symport_reversible_tanh@1",
+          "cells.cycle.na_k_2anion_symport_reversible_tanh@1"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.ReversibleSymport.rate_eq_tanh": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.stall_iff": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.import_iff": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.capacity_bound": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.heat_nonneg": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.salt_affinity": "lean/CellsProofs/Transport/ReversibleSymport.lean",
+          "CellsProofs.Transport.ReversibleSymport.nkcc_affinity": "lean/CellsProofs/Transport/ReversibleSymport.lean"
+        },
+        "sources": {
+          "Mathlib’s real hyperbolic tangent identity, specialized to the cycle affinity": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L717",
+          "Mathlib’s log quotient, used locally to derive both concentration products": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "reversible-electroneutral-symport"
+        ],
+        "result": "All 192 compiled CPU rate checks passed against a 60-digit concentration-product reference. The maximum absolute error was 1.78 × 10⁻¹⁵ fmol/s at unit capacity. Charge transport was zero and heat nonnegative. Giving a synthetic cycle one anion instead of two reversed its predicted direction."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Net inward cation transport as external chloride crosses the concentration-product reversal, with intracellular ion activities measured over the same interval.",
+        "unit": "mM chloride and mmol Na per kg cell solids per 10 min",
+        "finding": "Duck erythrocytes switched from net sodium loss to gain between 50 and 100 mM external chloride. The initial 1:1:2 product predicts 64.47 mM. The flux scale, precise crossing and independent replication remain open. [Haas et al., Fig. 7](https://doi.org/10.1085/jgp.80.1.125)",
+        "evidence": [
+          {
+            "dataset_id": "haas1982_duck_net_sodium@1",
+            "manifest": "lean/checks/data/haas1982_symport_reversal.json",
+            "citation": "Haas, Schmidt and McManus (1982), Fig. 7",
+            "doi": "10.1085/jgp.80.1.125",
+            "locator": "Figure 7, printed page 142. Net sodium change with norepinephrine minus the parallel curve with furosemide present.",
+            "context": "Duck red cells at 41 °C, 30 mM external Na and 100 mM external K. Initial cell Na, K and Cl were 7.8, 174.9 and 95.6 mM.",
+            "role": "descriptive",
+            "uncertainty": "Graph-read flux differences have no pointwise errors. The two markers nearly overlap at 50 mM. The drawn curves cross near 52 mM without a sampled point there.",
+            "assessment": "At 25, 50, 100 and 150 mM bath chloride the graph-read differences are approximately −5.8, −0.4, +6.8 and +11.5 mmol/kg cell solids over ten minutes. The predicted initial signs match. Interval flux magnitude needs a preparation-specific capacity and time-matched conditions.",
+            "report": "lean/PROGRESS.md#reversible-symport"
+          }
+        ]
+      }
+    },
+    {
+      "id": "steady-site-uptake",
+      "category": "reactions-and-binding",
+      "title": "Steady site occupancy gives the saturable import rate",
+      "statement": "At fixed free ligand and epoch multipliers, balanced occupancy gives exactly the reduced patch uptake. Away from balance, the signed difference between explicit and reduced uptake is proportional to the instantaneous change in bound sites.",
+      "assumptions": [
+        "One ligand occupies one site. A patch has positive area and fixed positive capacity S = free + bound. Its external concentration c is nonnegative.",
+        "In an active binding epoch, a = m_b k_on > 0, i = m_i k_int ≥ 0 and ℓ = m_b k_off + i > 0. The engine uses K_M = ℓ/a and V_max = i S/area.",
+        "The steady formula assumes dB/dt = a c (S − B) − ℓ B = 0. For general B the uptake error is −i (dB/dt)/(a c + ℓ). Predicting a full finite-volume trajectory also requires the reduction’s relaxation and pool-size conditions."
+      ],
+      "uses": [
+        "single-site-binding",
+        "site-occupancy-stages",
+        "saturable-species-exchange"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator_representation.site_uptake_saturable_sink@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.SingleSite.steady_site_uptake": "lean/CellsProofs/Chemistry/SingleSiteBinding.lean",
+          "CellsProofs.Chemistry.SingleSite.uptake_departure": "lean/CellsProofs/Chemistry/SingleSiteBinding.lean"
+        },
+        "sources": {
+          "Cells specializes its local kinetic occupancy theorem": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/CellsProofs/Chemistry/SingleSiteBinding.lean#L19",
+          "ATOMS Lab Langmuir derivation adapted in that local theorem": "https://github.com/ATOMSLab/LeanChemicalTheories/blob/00841fedb86c0af282f515eda7e83a525a42e048/src/adsorption/langmuir_kinetics.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "steady-site-uptake"
+        ],
+        "result": "Three engine checks passed. The active epochs gave K_M of 0.003, 0.005 and 0.009 mM, and the idle epoch gave zero maximum uptake. Explicit and reduced patch amounts stayed within twice the declared epsilon cap relative to the starting external amount. The reduced patch took up over 5% of that amount."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Surface-bound ligand and internalised cargo after an external concentration change, with measured free ligand, capacity and independently determined rates in the same preparation.",
+        "unit": "Assay rates in min⁻¹. The engine uses mM and fmol/s.",
+        "finding": "Measurements in two preparations resolve both ligand pools. The low-dose human fibroblast series shows a period of approximately steady surface binding. A held-out prediction of uptake through the initial transient remains open.",
+        "evidence": [
+          {
+            "dataset_id": "wiley1982_egf_surface_internal@1",
+            "manifest": "lean/checks/data/site_uptake_observations.json",
+            "citation": "Wiley and Cunningham (1982), Figs. 6–8",
+            "doi": "10.1016/S0021-9258(18)34709-4",
+            "locator": "Figure 7 gives the 1 ng/mL time course. Figure 8 compares dose and surface label over the first 15 min.",
+            "context": "Human fibroblasts at 37 °C with paired surface and internal EGF label.",
+            "role": "calibration",
+            "fit": [
+              "Internal-to-surface time courses at the tested doses"
+            ],
+            "uncertainty": "For doses up to 1 ng/mL the reported mean was 0.157 min⁻¹ with SD 0.008 min⁻¹ across doses.",
+            "assessment": "The 0.03 ng/mL surface pool was approximately steady and the fitted slope was 0.166 min⁻¹. The 1 ng/mL early slope was 0.153 min⁻¹. Surface clearance at higher doses limits a constant-occupancy interpretation.",
+            "report": "lean/PROGRESS.md#steady-site-uptake"
+          },
+          {
+            "dataset_id": "felder1992_egf_surface_internal@1",
+            "manifest": "lean/checks/data/site_uptake_observations.json",
+            "citation": "Felder et al. (1992), Fig. 3 and Table II",
+            "doi": "10.1083/jcb.117.1.203",
+            "locator": "Figure 3, untreated wild-type series at 0.5, 3 and 18 nM. Table II gives the fitted internalisation rates.",
+            "context": "Mouse fibroblasts expressing wild-type human EGF receptor at 37 °C, with paired surface and internal label.",
+            "role": "calibration",
+            "fit": [
+              "Joint uptake fits at all three nominal concentrations"
+            ],
+            "uncertainty": "The authors give parameter-fit uncertainties below 10% and agreement within 20% between repeat fits.",
+            "assessment": "The fitted rates were 0.47, 0.29 and 0.20 min⁻¹ as dose rose. Two apparent affinity classes and the evolving surface pool limit transfer of one fitted rate across doses.",
+            "report": "lean/PROGRESS.md#steady-site-uptake"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "site-uptake-steady-occupancy",
+            "assumption": "One rapidly equilibrating site class with independently measured rates predicts uptake after a dose change.",
+            "datasets": [
+              "wiley1982_egf_surface_internal@1",
+              "felder1992_egf_surface_internal@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Distinct investigators and preparations used separate EGF measurements in human and mouse fibroblasts.",
+            "comparison": "One low-dose series maintained roughly steady surface binding for 15 min. In the other preparation apparent internalisation rates fell from 0.47 to 0.20 min⁻¹ across three doses. Uptake in both experiments contributed to the rate estimates.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "A quantitative comparison requires independently fixed rates and a measured free-ligand time course over the uptake interval."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "rotor-trapezoid-work",
+      "category": "pumps-and-cotransport",
+      "title": "A common trapezoid preserves rotor work and nonnegative drag heat",
+      "statement": "External work and the turning population’s work add to viscous heat. Applying the same trapezoid to all three powers preserves that balance through a reversal. With positive count, drag and duration, drag heat is zero exactly when both sampled speeds are zero.",
+      "assumptions": [
+        "The rotor is overdamped. At each endpoint its speed is the signed angular step times cycles per second. Thermal energy is positive and the population and external torque use the same sign convention.",
+        "Drag power is N γ ω², with the pN·nm to pJ conversion included. Both works and the heat use the same controls, endpoints and duration. The zero-heat criterion concerns the two endpoint samples."
+      ],
+      "uses": [
+        "loaded-rotor-rate"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.ion_rotary_step@1"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.LoadedRotor.turned_power_balance": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.trapezoid_work_heat": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.trapezoid_drag_nonneg": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.trapezoid_drag_zero_iff": "lean/CellsProofs/Transport/LoadedRotor.lean"
+        },
+        "sources": {
+          "Mathlib square nonnegativity, applied to both endpoint speeds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "rotor-trapezoid-work"
+        ],
+        "result": "Eight CPU float64 steps crossed stall. All drag-heat increments were positive. Reconstructing from the observed endpoint speeds gave maximum errors below 9.31 × 10⁻²⁵ pJ for drag heat, 2.07 × 10⁻²⁵ pJ for external work and 6.86 × 10⁻²² pJ for population work. Squaring the averaged speed missed a step by 3.29 × 10⁻¹¹ pJ."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Synchronized angular speed, applied torque, drag or dissipated heat, and work delivered by the turning population through a reversal.",
+        "unit": "rad/s, pN·nm and pJ",
+        "finding": "ATP synthase ring counts constrain ideal angular stoichiometry. A simultaneous measurement of the three energy terms at a controlled reversal remains open. [Structural evidence](https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/WET_LAB_EVIDENCE.md#pair-mammalian-rotor-coupling)",
+        "evidence": []
+      }
+    },
+    {
+      "id": "both-daughter-inventory",
+      "category": "molecular-assembly",
+      "title": "Both daughters preserve a shared finite inventory and each split records two births",
+      "statement": "Every committed prefix retains the initial material count across the bath and all slots. From one founder, the life table contains one plus twice the number of completed splits, including descendants that have already died.",
+      "assumptions": [
+        "Track one conserved unit per marked molecule. This may be an individual species in the absence of conversion, or a moiety carried by both forms of an interconversion. External supply and discard are absent.",
+        "A transfer moves one marked unit between an active slot and the common finite bath. A split writes complementary daughter counts into the parent slot and one distinct empty slot. Extinction closes a slot after its last material leaves.",
+        "The proof takes the realised ranks and quota as inputs. It applies to committed prefixes, including the prefix saved when no daughter slot is available. The life count includes the founder and each recorded birth."
+      ],
+      "uses": [
+        "size-threshold-division",
+        "shared-pool-inventory"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.size_threshold_division@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.BranchingDivision.split_inventory": "lean/CellsProofs/Chemistry/BranchingDivision.lean",
+          "CellsProofs.Chemistry.BranchingDivision.step_accounts": "lean/CellsProofs/Chemistry/BranchingDivision.lean",
+          "CellsProofs.Chemistry.BranchingDivision.history_inventory_and_lives": "lean/CellsProofs/Chemistry/BranchingDivision.lean"
+        },
+        "sources": {
+          "Imported Mathlib finite-sum update at an occupied index": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Piecewise.lean#L229",
+          "Cells ranked partition and complementary daughter inventories": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/CellsProofs/Chemistry/LineageFission.lean#L42",
+          "Cells single-bath transfer inventory": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/CellsProofs/Chemistry/SharedPool.lean#L24"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "both-daughter-inventory"
+        ],
+        "result": "The compiled growth run kept all 43 material units and recorded 21 lives at 10 splits. The loss run retained all 47 lives at 23 splits, including 24 extinctions. The one-slot run stopped after five events with one life and zero splits. All three ledgers closed."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "One finite bath and both daughter inventories by species through repeated fission and extinction, retaining the extinct descendants in the record.",
+        "unit": "Molecule counts, splits and lives",
+        "finding": "The paired daughter diameters already recorded for mechanical liposome division constrain geometry. They leave the shared-bath molecular inventory and multigeneration life count open. [Paired diameter measurements](https://doi.org/10.1021/acsnano.7b08411)",
+        "evidence": []
+      }
+    },
     {
       "id": "loaded-rotor-rate",
       "category": "pumps-and-cotransport",

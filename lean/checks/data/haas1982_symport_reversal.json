@@ -1,0 +1,17 @@
+{
+  "doi": "10.1085/jgp.80.1.125",
+  "locator": "Figure 7, printed page 142",
+  "preparation": "Duck erythrocytes",
+  "temperature_C": 41,
+  "readout": "Ten-minute net sodium content change with norepinephrine, minus the parallel value with furosemide also present. Positive is net entry.",
+  "unit": "mmol Na per kg cell solids per 10 min",
+  "initial_cell_mM": {"Na": 7.8, "K": 174.9, "Cl": 95.6},
+  "cell_concentration_uncertainty": "The caption prints ±0.1, ±0.4 and ±0.7 mM in Na, K and Cl order. It specifies SEM and n = 16 beside the Na value.",
+  "bath_mM": {"Na": 30, "K": 100},
+  "calculated_membrane_voltage_mV": -12.4,
+  "bath_chloride_mM": [25, 50, 100, 150],
+  "net_sodium_graph_read": [-5.8, -0.4, 6.8, 11.5],
+  "drawn_curve_crossing_mM_approx": 52,
+  "uncertainty": "Approximate differences read from the two series. The markers nearly overlap at 50 mM. No pointwise flux errors are shown, and the crossing of the drawn lines is interpolated.",
+  "scope": "The assay follows net sodium over ten minutes. The concentration-product prediction uses initial concentrations. Ion activities, time-matched ionic inventories, and chloride flux at reversal were unmeasured."
+}

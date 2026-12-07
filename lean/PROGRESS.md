@@ -1,5 +1,56 @@
 # Cells proof comparisons
 
+<a id="sodium-calcium-exchange"></a>
+
+## 7 December 2026 · Sodium–calcium exchanger reversal in two preparations
+
+With the cell as the N endpoint, each forward cycle imports three Na⁺, exports one Ca²⁺ and carries one elementary charge inward. Six Lean theorems specialize the cycle flux to the symmetric barrier, give its active reversal at 3 E_Na − 2 E_Ca and relate the direction of calcium transport to that voltage. Changing intracellular sodium by a factor f moves reversal by −3 (RT/F) ln(f) with the other concentrations held fixed. The axiom reports list `propext`, `Classical.choice` and `Quot.sound`. [Proof](CellsProofs/Transport/SodiumCalciumExchange.lean) · [Engine law](../src/cells/laws/cycles/sodium_calcium_exchange_symmetric_barrier.py)
+
+The CPU replay located the zero of the compiled outward current for three choices of capacity and half-saturations at each of five ionic conditions. All 15 zeros were within 5 × 10⁻¹⁴ mV of the analytic reversal. Signed charge, the four ion rows, nonnegative heat and both one-way rates passed their numerical controls. The 4:1 alternative gave a resolved nonzero current in the registered 3:1 engine at all five conditions. This is a comparison of current reversal using supplied free concentrations. The rate constants were chosen for the numerical controls. [Replay driver](checks/sodium_calcium_exchange.py) · [Primary measurements and input assumptions](checks/data/ncx_current_reversals.json)
+
+| Preparation and condition | Intracellular Na (mM) | Observed reversal (mV) | Cells 3:1 (mV) |
+| --- | ---: | ---: | ---: |
+| Hinata, whole cell, initial washout, −20 mV hold | 20 | −22 ± 2 | −21.15 |
+| Hinata, whole cell, initial washout, −90 mV hold | 20 | −19 ± 4 | −21.15 |
+| Fujioka, excised patch | 9 | +42.5 | +19.68 |
+| Fujioka, excised patch | 15 | +15.0 | −21.21 |
+| Fujioka, excised patch | 25 | +5.0 | −62.10 |
+| Fujioka, excised patch | 40 | −29.5 | −99.73 |
+
+Hinata’s early means both fall within one reported SEM of the prediction from the specified pipette and bath concentrations. For the −90 mV hold, Table 3 gives seven cells and the Results give five. At the later −20 mV-hold endpoint the two sources also give different SEMs. Figure 3’s intracellular calcium measurements used a different condition. [Hinata et al., Fig. 5 and Table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2290698/#tbl3)
+
+Fujioka’s four numbers are fitted current zeros from illustrative traces, with no error bars for those zeros. At 25 mM intracellular sodium the same paper separately gives an apparent 4.1 ± 0.3 sodium ions per calcium (SD, seven patches), inferred from reversal and bulk concentrations. The replay uses 36.5 °C, the midpoint of the recorded solution-temperature range. The two groups had distinct authors and preparations. Their results differ on applying fixed 3:1 coupling to bulk concentrations. Membrane-face activities and calcium flux at the measured current zeros remain open. [Fujioka et al., Figs. 2–3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2269815/)
+
+<a id="reversible-symport"></a>
+
+## 7 December 2026 · Reversal of the two electroneutral symport laws
+
+For both cycle laws, let P and N be the products of free concentrations at the two endpoints, with each ion raised to its count per cycle. Net import from P to N is capacity × availability × (P − N)/(P + N). Seven Lean theorems relate this to the engine’s tanh form, derive each law’s log affinity and establish direction, stall, the capacity bound and nonnegative heat. The stall equivalence assumes positive available capacity. All seven use only `propext`, `Classical.choice` and `Quot.sound`. [Lean proof](CellsProofs/Transport/ReversibleSymport.lean) · [Two-ion law](../src/cells/laws/cycles/electroneutral_symport_reversible_tanh.py) · [1 Na, 1 K, 2 anion law](../src/cells/laws/cycles/na_k_2anion_symport_reversible_tanh.py)
+
+The compiled CPU stage ran the three synthetic salts (1:1, 1:2 and 2:1) and the Na/K/two-anion cycle at eight concentration settings, three availabilities and two voltages. All 192 rates agreed with a separate 60-digit product calculation within the engine test’s allowance of 2 × 10⁻¹³ times the available capacity. At unit capacity the maximum absolute error across the replay was 1.78 × 10⁻¹⁵ fmol/s. Charge transport was zero and heat nonnegative throughout. A synthetic anion-count control gave −1/17 fmol/s for two anions. Substituting one anion predicts +1/7. [Frozen source revision](https://github.com/Eidosoma/Cells/commit/f2d45914c033d290fb61384aa0929add1c886c34) · [Compiled replay](checks/reversible_symport.py) · [Decimal reference](https://github.com/Eidosoma/Cells/blob/f2d45914c033d290fb61384aa0929add1c886c34/tests/unit/test_cycle_kind.py#L2025-L2036)
+
+Haas, Schmidt and McManus measured net sodium change in duck red cells over ten minutes. Subtracting the furosemide series gives approximately −5.8, −0.4, +6.8 and +11.5 mmol/kg cell solids at 25, 50, 100 and 150 mM extracellular chloride. At the reported initial concentrations, the 1:1:2 model puts reversal at 64.47 mM, inside the sampled 50–100 mM sign bracket. The points nearly coincide at 50 mM, the drawn curves cross near 52 mM, and the figure gives no pointwise flux errors. The comparison supports the chloride-driven change in direction. Absolute rate, precise reversal and ion activities during those ten minutes remain open. [Haas et al., Fig. 7](https://doi.org/10.1085/jgp.80.1.125) · [Inputs and graph-reading limits](checks/data/haas1982_symport_reversal.json)
+
+The independent-lab search found one-way tracer uptake in kidney cells and inhibitor-sensitive net uptake in Ehrlich cells. A matched chloride series with net cation movement measured on both sides of reversal could not be verified in those records. The duck-cell comparison therefore has one dataset. [McRoberts et al.](https://pubmed.ncbi.nlm.nih.gov/6277890/) · [Geck et al.](https://pubmed.ncbi.nlm.nih.gov/7407122/)
+
+## 7 December 2026 · Steady uptake, rotor work and both-daughter division
+
+Nine Lean 4.19 theorems cover the active uptake reduction, rotor energy at two endpoints and material in a dividing population. Their axiom reports list `propext`, `Classical.choice` and `Quot.sound`. The CPU float64 comparisons used the engine at [850707327](https://github.com/Eidosoma/Cells/commit/850707327ed7050ce68f3d2e9e920027523b2c6e).
+
+<a id="steady-site-uptake"></a>
+
+**Site uptake (D462).** For an active epoch let a be the association coefficient including its multiplier, i the internalisation rate, ℓ the sum of dissociation and internalisation rates, c the free ligand concentration, B the bound amount and S the capacity. Lean gives K_M = ℓ/a and proves that patch uptake agrees with iB at steady occupancy. At any occupancy the explicit-minus-reduced uptake is −i (dB/dt)/(a c + ℓ). This identifies the observable that diagnoses the reduction during a transient. Three engine checks passed, including the fully reduced and mixed compiled worlds. Three active epochs gave K_M of 0.003, 0.005 and 0.009 mM. The idle epoch gave zero maximum uptake. In the mixed world uptake exceeded 5% of the starting external pool, and free and internal amount differences each stayed within twice the declared epsilon cap on that pool’s scale. [Proof](CellsProofs/Chemistry/SingleSiteBinding.lean) · [Epoch map](../tests/unit/test_site_occupancy.py#L1746) · [Mixed patches](../tests/unit/test_static_lod_site_sink_mixed.py#L70) · [Full reduction and restart](../tests/unit/test_static_lod_site_sink_runs.py#L122)
+
+Two independent groups measured surface-bound and internalised EGF in the same samples. Wiley and Cunningham observed approximately steady surface binding at 0.03 ng/mL over 15 min and estimated an internalisation rate of 0.166 min⁻¹. Felder et al. measured both pools after three doses in a different preparation. Their fitted rates decreased from 0.47 to 0.29 to 0.20 min⁻¹ as nominal EGF increased from 0.5 to 3 to 18 nM. Both groups used uptake measurements to estimate the rates. The reduced law still lacks a prediction against held-out uptake with independently determined rates and measured free ligand over time. [Wiley and Cunningham, Figs. 6–8](https://doi.org/10.1016/S0021-9258(18)34709-4) · [Felder et al., Fig. 3 and Table II](https://doi.org/10.1083/jcb.117.1.203) · [Conditions and uncertainty](checks/data/site_uptake_observations.json)
+
+<a id="rotor-trapezoid-work"></a>
+
+**Loaded rotor (FR-71/72).** With signed speed ω, applied torque and positive drag γ, the work delivered by the turning population plus external work equals Nγω² after unit conversion. Using the same trapezoid for all three quantities preserves that balance. From the nine compiled speed observations in an eight-step reversal, we reconstructed each booked increment. Speeds ranged from −749.47 to +98.37 rad/s. The smallest drag-heat increment was 4.21 × 10⁻¹¹ pJ. Maximum absolute differences were 9.31 × 10⁻²⁵ pJ for drag heat, 2.07 × 10⁻²⁵ pJ for external work and 6.86 × 10⁻²² pJ for population work (rounded up). Squaring the average speed missed a step by 3.29 × 10⁻¹¹ pJ. The FR-72 host control caught a missing companion work field, and the buffered composite test passed on the same engine. A simultaneous biological measurement of speed, torque and heat through reversal remains open. [Proof](CellsProofs/Transport/LoadedRotor.lean) · [Endpoint replay](checks/rotor_trapezoid.py) · [Independent FR-72 qualification and buffered composite](https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/docs/DECISIONS.md#L2658)
+
+<a id="both-daughter-inventory"></a>
+
+**Both daughters (FR-73).** The proof follows one conserved count through a common finite bath, occupied slots, ranked splits and extinction. From one founder, each committed split adds two births to the life table. In the compiled growth fixture A and B interconvert, so the conserved count is A + B. Its final bath and membranes retained all 43 units after 160 events. Ten divisions produced 21 life records. In the loss fixture, 23 divisions produced 47 lives, including 24 extinct descendants. With one slot the engine returned `incomplete` after five events with one life and zero splits. All three saved ledgers closed. The test also checked each daughter’s species count at the split. A wet-lab comparison would need a common bath and both daughters followed over successive divisions. [Proof](CellsProofs/Chemistry/BranchingDivision.lean) · [Compiled fixtures and saved tables](../tests/unit/test_assembly_lineages_v2_size_division.py#L284)
+
 ## 2 December 2026 · Routing, loaded transport and vesicle mechanics
 
 The CPU float64 replays used a clean snapshot of `2578756de`. Its engine and validation trees are those of main at `cb1a5c4d4`. The four groups of engine regression tests passed 22 cases in total. Lean 4.19 checked 20 new theorem declarations. Their axiom reports list `propext`, `Classical.choice` and `Quot.sound`.
