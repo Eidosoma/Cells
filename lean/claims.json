@@ -36,6 +36,88 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "steady-site-uptake": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.operator_representation.site_uptake_saturable_sink@1"
+      ],
+      "operators": [
+        "cells.operator.site_occupancy@1",
+        "cells.operator.scheduled_species_exchange@1"
+      ],
+      "engine_revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
+      "sources": {
+        "Epoch parameters and units": "src/cells/laws/representations/site_uptake_saturable_sink.py#L477",
+        "Lowering to an import route": "src/cells/laws/representations/site_uptake_saturable_sink.py#L612",
+        "Binding and internalisation rates": "src/cells/operators/site_occupancy.py#L1376",
+        "Finite-pool saturable removal": "src/cells/operators/species_exchange.py#L336",
+        "Four control epochs": "tests/unit/test_site_occupancy.py#L1746",
+        "Mixed explicit and reduced patches": "tests/unit/test_static_lod_site_sink_mixed.py#L70",
+        "Fully reduced run, zero-site cases and restart": "tests/unit/test_static_lod_site_sink_runs.py#L122",
+        "Site and pool fixture": "validation/tissue/site_occupancy_fixtures.py"
+      },
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Chemistry/SingleSiteBinding.lean",
+        "Ligand observations and rate-fit provenance": "lean/checks/data/site_uptake_observations.json"
+      },
+      "driver": "tests/unit/test_static_lod_site_sink_mixed.py",
+      "record": "lean/PROGRESS.md#steady-site-uptake",
+      "record_revision": "2219db61e2e63b26c27df4e4b39242d138e5021e"
+    },
+    "rotor-trapezoid-work": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.ion_rotary_step@1"
+      ],
+      "operators": [],
+      "engine_revision": "a1053a285097d6f695122f724fd945389357a775",
+      "sources": {
+        "Signed rate under load": "src/cells/laws/mechanics/overdamped_rotor.py#L197",
+        "Conversion to speed, heat and work": "src/cells/kinds/transporter.py#L2751",
+        "Common endpoint booking": "src/cells/models/surface_pump_v3.py#L4063",
+        "Host reference and missing-companion control": "tests/unit/test_cycle_kind.py#L4091"
+      },
+      "driver": "lean/checks/rotor_trapezoid.py",
+      "record": "lean/PROGRESS.md#rotor-trapezoid-work",
+      "record_revision": "2219db61e2e63b26c27df4e4b39242d138e5021e",
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Transport/LoadedRotor.lean"
+      }
+    },
+    "both-daughter-inventory": {
+      "kind": "engine",
+      "models": [
+        "cells.model.assembly_lineages@2"
+      ],
+      "laws": [
+        "cells.reaction.stochastic_mass_action@1",
+        "cells.free_energy.ideal_mixing@1"
+      ],
+      "operators": [
+        "cells.operator.size_threshold_division@1"
+      ],
+      "engine_revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
+      "sources": {
+        "Ranked membrane partition": "src/cells/models/assembly_lineages_v2/size_division.py#L306",
+        "Both-daughter event history": "src/cells/models/assembly_lineages_v2/size_division.py#L549",
+        "Growth, extinction and slot exhaustion": "tests/unit/test_assembly_lineages_v2_size_division.py#L284"
+      },
+      "driver": "tests/unit/test_assembly_lineages_v2_size_division.py",
+      "record": "lean/PROGRESS.md#both-daughter-inventory",
+      "record_revision": "2219db61e2e63b26c27df4e4b39242d138e5021e",
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Chemistry/BranchingDivision.lean",
+        "Complementary daughter counts": "lean/CellsProofs/Chemistry/LineageFission.lean",
+        "Single-bath transfer counts": "lean/CellsProofs/Chemistry/SharedPool.lean"
+      }
+    },
     "routed-compartment-wash": {
       "kind": "engine",
       "models": [
@@ -5022,6 +5104,185 @@
     }
   },
   "claims": [
+    {
+      "id": "steady-site-uptake",
+      "category": "reactions-and-binding",
+      "title": "Steady site occupancy gives the saturable import rate",
+      "statement": "At fixed free ligand and epoch multipliers, balanced occupancy gives exactly the reduced patch uptake. Away from balance, the signed difference between explicit and reduced uptake is proportional to the instantaneous change in bound sites.",
+      "assumptions": [
+        "One ligand occupies one site. A patch has positive area and fixed positive capacity S = free + bound. Its external concentration c is nonnegative.",
+        "In an active binding epoch, a = m_b k_on > 0, i = m_i k_int ≥ 0 and ℓ = m_b k_off + i > 0. The engine uses K_M = ℓ/a and V_max = i S/area.",
+        "The steady formula assumes dB/dt = a c (S − B) − ℓ B = 0. For general B the uptake error is −i (dB/dt)/(a c + ℓ). Predicting a full finite-volume trajectory also requires the reduction’s relaxation and pool-size conditions."
+      ],
+      "uses": [
+        "single-site-binding",
+        "site-occupancy-stages",
+        "saturable-species-exchange"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator_representation.site_uptake_saturable_sink@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.SingleSite.steady_site_uptake": "lean/CellsProofs/Chemistry/SingleSiteBinding.lean",
+          "CellsProofs.Chemistry.SingleSite.uptake_departure": "lean/CellsProofs/Chemistry/SingleSiteBinding.lean"
+        },
+        "sources": {
+          "Cells specializes its local kinetic occupancy theorem": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/CellsProofs/Chemistry/SingleSiteBinding.lean#L19",
+          "ATOMS Lab Langmuir derivation adapted in that local theorem": "https://github.com/ATOMSLab/LeanChemicalTheories/blob/00841fedb86c0af282f515eda7e83a525a42e048/src/adsorption/langmuir_kinetics.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "steady-site-uptake"
+        ],
+        "result": "Three engine checks passed. The active epochs gave K_M of 0.003, 0.005 and 0.009 mM, and the idle epoch gave zero maximum uptake. Explicit and reduced patch amounts stayed within twice the declared epsilon cap relative to the starting external amount. The reduced patch took up over 5% of that amount."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Surface-bound ligand and internalised cargo after an external concentration change, with measured free ligand, capacity and independently determined rates in the same preparation.",
+        "unit": "Assay rates in min⁻¹. The engine uses mM and fmol/s.",
+        "finding": "Measurements in two preparations resolve both ligand pools. The low-dose human fibroblast series shows a period of approximately steady surface binding. A held-out prediction of uptake through the initial transient remains open.",
+        "evidence": [
+          {
+            "dataset_id": "wiley1982_egf_surface_internal@1",
+            "manifest": "lean/checks/data/site_uptake_observations.json",
+            "citation": "Wiley and Cunningham (1982), Figs. 6–8",
+            "doi": "10.1016/S0021-9258(18)34709-4",
+            "locator": "Figure 7 gives the 1 ng/mL time course. Figure 8 compares dose and surface label over the first 15 min.",
+            "context": "Human fibroblasts at 37 °C with paired surface and internal EGF label.",
+            "role": "calibration",
+            "fit": [
+              "Internal-to-surface time courses at the tested doses"
+            ],
+            "uncertainty": "For doses up to 1 ng/mL the reported mean was 0.157 min⁻¹ with SD 0.008 min⁻¹ across doses.",
+            "assessment": "The 0.03 ng/mL surface pool was approximately steady and the fitted slope was 0.166 min⁻¹. The 1 ng/mL early slope was 0.153 min⁻¹. Surface clearance at higher doses limits a constant-occupancy interpretation.",
+            "report": "lean/PROGRESS.md#steady-site-uptake"
+          },
+          {
+            "dataset_id": "felder1992_egf_surface_internal@1",
+            "manifest": "lean/checks/data/site_uptake_observations.json",
+            "citation": "Felder et al. (1992), Fig. 3 and Table II",
+            "doi": "10.1083/jcb.117.1.203",
+            "locator": "Figure 3, untreated wild-type series at 0.5, 3 and 18 nM. Table II gives the fitted internalisation rates.",
+            "context": "Mouse fibroblasts expressing wild-type human EGF receptor at 37 °C, with paired surface and internal label.",
+            "role": "calibration",
+            "fit": [
+              "Joint uptake fits at all three nominal concentrations"
+            ],
+            "uncertainty": "The authors give parameter-fit uncertainties below 10% and agreement within 20% between repeat fits.",
+            "assessment": "The fitted rates were 0.47, 0.29 and 0.20 min⁻¹ as dose rose. Two apparent affinity classes and the evolving surface pool limit transfer of one fitted rate across doses.",
+            "report": "lean/PROGRESS.md#steady-site-uptake"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "site-uptake-steady-occupancy",
+            "assumption": "One rapidly equilibrating site class with independently measured rates predicts uptake after a dose change.",
+            "datasets": [
+              "wiley1982_egf_surface_internal@1",
+              "felder1992_egf_surface_internal@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Distinct investigators and preparations used separate EGF measurements in human and mouse fibroblasts.",
+            "comparison": "One low-dose series maintained roughly steady surface binding for 15 min. In the other preparation apparent internalisation rates fell from 0.47 to 0.20 min⁻¹ across three doses. Uptake in both experiments contributed to the rate estimates.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "A quantitative comparison requires independently fixed rates and a measured free-ligand time course over the uptake interval."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "rotor-trapezoid-work",
+      "category": "pumps-and-cotransport",
+      "title": "A common trapezoid preserves rotor work and nonnegative drag heat",
+      "statement": "External work and the turning population’s work add to viscous heat. Applying the same trapezoid to all three powers preserves that balance through a reversal. With positive count, drag and duration, drag heat is zero exactly when both sampled speeds are zero.",
+      "assumptions": [
+        "The rotor is overdamped. At each endpoint its speed is the signed angular step times cycles per second. Thermal energy is positive and the population and external torque use the same sign convention.",
+        "Drag power is N γ ω², with the pN·nm to pJ conversion included. Both works and the heat use the same controls, endpoints and duration. The zero-heat criterion concerns the two endpoint samples."
+      ],
+      "uses": [
+        "loaded-rotor-rate"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.ion_rotary_step@1"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.LoadedRotor.turned_power_balance": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.trapezoid_work_heat": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.trapezoid_drag_nonneg": "lean/CellsProofs/Transport/LoadedRotor.lean",
+          "CellsProofs.Transport.LoadedRotor.trapezoid_drag_zero_iff": "lean/CellsProofs/Transport/LoadedRotor.lean"
+        },
+        "sources": {
+          "Mathlib square nonnegativity, applied to both endpoint speeds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "rotor-trapezoid-work"
+        ],
+        "result": "Eight CPU float64 steps crossed stall. All drag-heat increments were positive. Reconstructing from the observed endpoint speeds gave maximum errors below 9.31 × 10⁻²⁵ pJ for drag heat, 2.07 × 10⁻²⁵ pJ for external work and 6.86 × 10⁻²² pJ for population work. Squaring the averaged speed missed a step by 3.29 × 10⁻¹¹ pJ."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Synchronized angular speed, applied torque, drag or dissipated heat, and work delivered by the turning population through a reversal.",
+        "unit": "rad/s, pN·nm and pJ",
+        "finding": "ATP synthase ring counts constrain ideal angular stoichiometry. A simultaneous measurement of the three energy terms at a controlled reversal remains open. [Structural evidence](https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/WET_LAB_EVIDENCE.md#pair-mammalian-rotor-coupling)",
+        "evidence": []
+      }
+    },
+    {
+      "id": "both-daughter-inventory",
+      "category": "molecular-assembly",
+      "title": "Both daughters preserve a shared finite inventory and each split records two births",
+      "statement": "Every committed prefix retains the initial material count across the bath and all slots. From one founder, the life table contains one plus twice the number of completed splits, including descendants that have already died.",
+      "assumptions": [
+        "Track one conserved unit per marked molecule. This may be an individual species in the absence of conversion, or a moiety carried by both forms of an interconversion. External supply and discard are absent.",
+        "A transfer moves one marked unit between an active slot and the common finite bath. A split writes complementary daughter counts into the parent slot and one distinct empty slot. Extinction closes a slot after its last material leaves.",
+        "The proof takes the realised ranks and quota as inputs. It applies to committed prefixes, including the prefix saved when no daughter slot is available. The life count includes the founder and each recorded birth."
+      ],
+      "uses": [
+        "size-threshold-division",
+        "shared-pool-inventory"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.size_threshold_division@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.BranchingDivision.split_inventory": "lean/CellsProofs/Chemistry/BranchingDivision.lean",
+          "CellsProofs.Chemistry.BranchingDivision.step_accounts": "lean/CellsProofs/Chemistry/BranchingDivision.lean",
+          "CellsProofs.Chemistry.BranchingDivision.history_inventory_and_lives": "lean/CellsProofs/Chemistry/BranchingDivision.lean"
+        },
+        "sources": {
+          "Imported Mathlib finite-sum update at an occupied index": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Piecewise.lean#L229",
+          "Cells ranked partition and complementary daughter inventories": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/CellsProofs/Chemistry/LineageFission.lean#L42",
+          "Cells single-bath transfer inventory": "https://github.com/Eidosoma/Cells/blob/850707327ed7050ce68f3d2e9e920027523b2c6e/lean/CellsProofs/Chemistry/SharedPool.lean#L24"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "both-daughter-inventory"
+        ],
+        "result": "The compiled growth run kept all 43 material units and recorded 21 lives at 10 splits. The loss run retained all 47 lives at 23 splits, including 24 extinctions. The one-slot run stopped after five events with one life and zero splits. All three ledgers closed."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "One finite bath and both daughter inventories by species through repeated fission and extinction, retaining the extinct descendants in the record.",
+        "unit": "Molecule counts, splits and lives",
+        "finding": "The paired daughter diameters already recorded for mechanical liposome division constrain geometry. They leave the shared-bath molecular inventory and multigeneration life count open. [Paired diameter measurements](https://doi.org/10.1021/acsnano.7b08411)",
+        "evidence": []
+      }
+    },
     {
       "id": "loaded-rotor-rate",
       "category": "pumps-and-cotransport",

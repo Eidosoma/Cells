@@ -6,24 +6,25 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [61 of 69 laws](COVERAGE.md#registered-laws) and [36 of 36 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [62 of 69 laws](COVERAGE.md#registered-laws) and [36 of 36 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 16 of 17 | 16 of 16 | 16 checked | 15 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 15 of 19 | 11 of 11 | 10 checked · 1 open | 11 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 3 of 4 | 18 of 18 | 16 checked · 1 failed · 1 open | 14 |
-| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 49 of 49 | 47 checked · 1 failed · 1 open | 30 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 15 of 19 | 12 of 12 | 11 checked · 1 open | 12 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 4 of 5 | 19 of 19 | 17 checked · 1 failed · 1 open | 15 |
+| [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 50 of 50 | 48 checked · 1 failed · 1 open | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 30 of 30 | 30 checked | 23 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
-| [Laws awaiting a category](COVERAGE.md#uncategorized-laws) | 0 of 1 | — | — | 0 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 50 of 140 claims. Across 75 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 51 of 143 claims. Across 76 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column counts claims with a recorded measurement or literature finding, including partial evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+
+The site-uptake proof gives both the steady import rate and its error while occupancy changes. Two independent EGF studies measured bound and internalised ligand, but fitted rates still leave a held-out uptake comparison open. The rotor replay checks work and heat through reversal, and the division replay counts both daughters through growth and extinction. [Steady uptake](claims/steady-site-uptake.md) · [Paired EGF measurements](WET_LAB_EVIDENCE.md#pair-site-uptake-steady-occupancy) · [Rotor work and heat](claims/rotor-trapezoid-work.md) · [Both-daughter inventory](claims/both-daughter-inventory.md)
 
 The loaded-rotor proof bounds the error in a trial rate using the exact equation residual. The pump proof covers entry into an initially empty potassium pool. For vesicle pores, two experiments link a visible opening to dye escape. A quantitative cargo-loss comparison still needs the pore state, vesicle volume and calibrated cargo amount for the same event. [Rotor rate](claims/loaded-rotor-rate.md) · [Empty-pool pump](claims/empty-pool-pump-rates.md) · [Paired pore evidence](WET_LAB_EVIDENCE.md#pair-vesicle-pore-dissolved-cargo)
 
@@ -260,6 +261,18 @@ cells_python=${CELLS_PYTHON:-python}
 
 <details>
 <summary>Commands for individual comparisons</summary>
+
+For the uptake reduction, rotor reversal and both-daughter population, these commands reproduce the three comparisons against the engine. [Inputs, results and biological scope](PROGRESS.md#steady-site-uptake)
+
+```bash
+"$cells_python" -B -m pytest -q \
+  ../tests/unit/test_site_occupancy.py::test_static_lod_qss_parameter_map_and_breakpoint_union \
+  ../tests/unit/test_static_lod_site_sink_mixed.py::test_fine_vs_coarse_agreement_mixed_detail_and_dual_writer_refusal \
+  ../tests/unit/test_static_lod_site_sink_runs.py::test_full_reduction_zero_site_leaves_stiff_relief_and_snapshot_restart
+"$cells_python" -B checks/rotor_trapezoid.py
+"$cells_python" -B -m pytest -q \
+  ../tests/unit/test_assembly_lineages_v2_size_division.py::test_both_daughters_shared_pool_extinction_incomplete_and_refusals
+```
 
 Run the OL5 comparison for single-event osmotic energies, short reaction products and measured vesicle deflation. Select one calculation with `--case energy`, `--case draws`, `--case deflation` (Bhatia) or `--case intact-deflation` (Fujiwara and Yanagisawa). The release check reads the saved diagnostic events and the matching final or lysis rows in four runs. Pass `--output DIRECTORY` to retain its bundles. [Energy proof](claims/vesicle-event-energy.md) · [Release proof](claims/vesicle-lysis-returns.md) · [OL5 replay differences](PROGRESS.md#ol5-six-replays)
 

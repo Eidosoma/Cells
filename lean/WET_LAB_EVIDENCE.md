@@ -9,7 +9,7 @@ Each row names one Cells assumption and two public primary experimental records.
 | Supported by both studies | 42 |
 | Challenged by both studies | 10 |
 | Different experimental results | 4 |
-| Comparison unresolved | 14 |
+| Comparison unresolved | 15 |
 | Independent replication unconfirmed | 5 |
 
 ## Cells replay results
@@ -22,7 +22,7 @@ The last column records what Cells predicts for the observable the studies share
 | Shared observable reproduced | 14 |
 | Representable with declared inputs | 11 |
 | Partial replay or missing inputs | 20 |
-| Replicated target unresolved | 20 |
+| Replicated target unresolved | 21 |
 | Awaiting replay | 2 |
 
 <a id="replicated-observations-missed-by-the-tested-law"></a>
@@ -115,6 +115,7 @@ D351 requires at least two independent labs to measure the same quantity on the 
 
 | Assumption and claim | Measurements and scope | Independence and sources | Cells replay |
 | --- | --- | --- | --- |
+| <a id="pair-site-uptake-steady-occupancy"></a>One rapidly equilibrating site class with independently measured rates predicts uptake after a dose change. [Steady site occupancy gives the saturable import rate](claims/steady-site-uptake.md#biological-evidence) | One low-dose series maintained roughly steady surface binding for 15 min. In the other preparation apparent internalisation rates fell from 0.47 to 0.20 min⁻¹ across three doses. Uptake in both experiments contributed to the rate estimates. | Distinct investigators and preparations used separate EGF measurements in human and mouse fibroblasts. [Wiley and Cunningham (1982), Figs. 6–8](https://doi.org/10.1016/S0021-9258(18)34709-4) · [Felder et al. (1992), Fig. 3 and Table II](https://doi.org/10.1083/jcb.117.1.203) | **Replicated target unresolved.** A quantitative comparison requires independently fixed rates and a measured free-ligand time course over the uptake interval. |
 | <a id="pair-vesicle-pore-dissolved-cargo"></a>The open-pore cargo balance predicts the amount of dissolved cargo lost during a single osmotic episode. [An open pore carries solute with the liquid and down its concentration gradient](claims/vesicle-pore-cargo-balance.md#biological-evidence) | Both observations link a visible pore to dye escape. Neither supplies calibrated inventory, volume and pore geometry together. The nested-vesicle signal also declines while the pore is closed. | Different groups collected the two records, using a hypotonic single vesicle and an osmotically balanced nested vesicle. [Chabanon et al. (2017), Fig. 4C–D and Movie S7](https://doi.org/10.1016/j.bpj.2017.03.018) · [Kirchhofer (2021), doctoral thesis, Fig. 5.5](https://doi.org/10.25932/publishup-52842) | **Replicated target unresolved.** The compiled synthetic episode closes its cargo books against an independent solve. The two experiments do not supply a same-episode input and output series for scoring the amount. |
 | <a id="pair-swelling-solute-gross-turnover"></a>Swelling changes the gross production and loss rates of the measured intracellular solute. [Solute amount and water volume determine concentration during swelling](claims/fr65-turnover-volume.md#biological-evidence) | In hepatocytes calculated ATP concentration fell while ATP amount rose slightly. Trout cells lost taurine per g dry solids during volume recovery. Neither series separately measured production and loss of that solute. | Independent hepatocyte ATP and trout red-cell taurine experiments measured different solutes. The trout measurements also appear on the osmotic-water claim. [Meijer et al. (1993), Figs. 1–3 and Table 2](https://doi.org/10.1111/j.1432-1033.1993.tb18053.x) · [Guizouarn et al. (2000), Fig. 1 and Table 1](https://doi.org/10.1111/j.1469-7793.2000.t01-1-00147.x) | **Awaiting replay.** The proved identities relate concentration to the net amount and water volume. A joint compiled replay and independent gross-rate observations of the same solute remain open. |
 | <a id="pair-same-wash-collected-and-retained-tracer"></a>Tracer in the collected liquid and tracer left in the original chamber together account for the starting tracer after one well-mixed withdrawal and blank refill. [A compartment wash accounts for each tracer label in the sample and the well](claims/fr44-label-wash.md#biological-evidence) | The chip assayed two concentrations after a split and downstream dilution. The chamber study followed the retained optical signal. Each lacks at least one measured inventory needed to close the experimental balance. | These are the same two independent studies used for the dilution direction. Neither provides paired withdrawn and retained tracer amounts for one chamber exchange. [Vloemans et al. (2024), Fig. 4A](https://doi.org/10.1039/D4LC00195H) · [Stubbington (2018), §3.3.3, Fig. 3.6](https://etheses.durham.ac.uk/id/eprint/12771/1/ThesisLS_final.pdf#page=61) | **Partial replay or missing inputs.** The compiled run accounts for both inventories with a maximum discrepancy of 4.44 × 10⁻¹⁶ fmol. A quantitative comparison requires measured amounts and volumes on both sides of the same wash. |
