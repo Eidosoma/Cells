@@ -1,5 +1,26 @@
 # Cells proof comparisons
 
+<a id="sodium-calcium-exchange"></a>
+
+## 7 December 2026 · Sodium–calcium exchanger reversal in two preparations
+
+With the cell as the N endpoint, each forward cycle imports three Na⁺, exports one Ca²⁺ and carries one elementary charge inward. Six Lean theorems specialize the cycle flux to the symmetric barrier, give its active reversal at 3 E_Na − 2 E_Ca and relate the direction of calcium transport to that voltage. Changing intracellular sodium by a factor f moves reversal by −3 (RT/F) ln(f) with the other concentrations held fixed. The axiom reports list `propext`, `Classical.choice` and `Quot.sound`. [Proof](CellsProofs/Transport/SodiumCalciumExchange.lean) · [Engine law](../src/cells/laws/cycles/sodium_calcium_exchange_symmetric_barrier.py)
+
+The CPU replay located the zero of the compiled outward current for three choices of capacity and half-saturations at each of five ionic conditions. All 15 zeros were within 5 × 10⁻¹⁴ mV of the analytic reversal. Signed charge, the four ion rows, nonnegative heat and both one-way rates passed their numerical controls. The 4:1 alternative gave a resolved nonzero current in the registered 3:1 engine at all five conditions. This is a comparison of current reversal using supplied free concentrations. The rate constants were chosen for the numerical controls. [Replay driver](checks/sodium_calcium_exchange.py) · [Primary measurements and input assumptions](checks/data/ncx_current_reversals.json)
+
+| Preparation and condition | Intracellular Na (mM) | Observed reversal (mV) | Cells 3:1 (mV) |
+| --- | ---: | ---: | ---: |
+| Hinata, whole cell, initial washout, −20 mV hold | 20 | −22 ± 2 | −21.15 |
+| Hinata, whole cell, initial washout, −90 mV hold | 20 | −19 ± 4 | −21.15 |
+| Fujioka, excised patch | 9 | +42.5 | +19.68 |
+| Fujioka, excised patch | 15 | +15.0 | −21.21 |
+| Fujioka, excised patch | 25 | +5.0 | −62.10 |
+| Fujioka, excised patch | 40 | −29.5 | −99.73 |
+
+Hinata’s early means both fall within one reported SEM of the prediction from the specified pipette and bath concentrations. For the −90 mV hold, Table 3 gives seven cells and the Results give five. At the later −20 mV-hold endpoint the two sources also give different SEMs. Figure 3’s intracellular calcium measurements used a different condition. [Hinata et al., Fig. 5 and Table 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2290698/#tbl3)
+
+Fujioka’s four numbers are fitted current zeros from illustrative traces, with no error bars for those zeros. At 25 mM intracellular sodium the same paper separately gives an apparent 4.1 ± 0.3 sodium ions per calcium (SD, seven patches), inferred from reversal and bulk concentrations. The replay uses 36.5 °C, the midpoint of the recorded solution-temperature range. The two groups had distinct authors and preparations. Their results differ on applying fixed 3:1 coupling to bulk concentrations. Membrane-face activities and calcium flux at the measured current zeros remain open. [Fujioka et al., Figs. 2–3](https://pmc.ncbi.nlm.nih.gov/articles/PMC2269815/)
+
 <a id="reversible-symport"></a>
 
 ## 7 December 2026 · Reversal of the two electroneutral symport laws

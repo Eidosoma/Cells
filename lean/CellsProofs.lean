@@ -91,4 +91,5 @@ import CellsProofs.Transport.RegulatedAvailability
 import CellsProofs.Transport.ReversibleSymport
 import CellsProofs.Transport.SodiumAnionSymport
 import CellsProofs.Transport.SodiumAnionDiagram
+import CellsProofs.Transport.SodiumCalciumExchange
 import CellsProofs.Transport.SpeciesExchange
