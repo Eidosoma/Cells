@@ -58,6 +58,7 @@ export class SpatialCard {
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       this.armChoice(),
       this.lineupChoice(),
+      this.drawnAs(),
       // Where nothing is drawn, the traces are the view: first, above the values at the playhead.
       view.traced ? this.traces() : null,
       // Above the values: in sight when the legend takes its room for a scale.
@@ -103,6 +104,28 @@ export class SpatialCard {
       words ? h("p", { class: "sp-lineup-words" }, words) : null,
       this.nowLine,
     ];
+  }
+
+  /**
+   * "Drawn as": the runs' own recorded shapes, as every package opens, or one of the viewer's body models that fits
+   * the runs shown (src/lenses/spatial_body.js; decision 15). A model that does not fit is listed, not offered, with
+   * the reason; one asked for by the page's address that does not fit says so under the control.
+   */
+  drawnAs() {
+    const view = this.view, choices = view.bodies.choices();
+    if (!choices.length) return null;
+    const refused = view.bodies.refusal ? h("p", { class: "sp-refused", role: "status" }, view.bodies.refusal) : null;
+    return [h(
+      "label",
+      { class: "sp-choice sp-drawn" },
+      h("span", {}, "Drawn as"),
+      h(
+        "select",
+        { class: "run-select", "aria-label": "Drawn as", onchange: (event) => view.setBody(event.target.value || null) },
+        h("option", { value: "", selected: !view.bodies.id }, `The run's own recorded shapes`),
+        ...choices.map((choice) => h("option", { value: choice.id, selected: view.bodies.id === choice.id, disabled: !choice.offered, title: choice.why ? `This run cannot be drawn with it: ${choice.why}.` : `The viewer's model of ${choice.label}: an illustration, moved as the run recorded` }, `The viewer's model of ${choice.label}${choice.offered ? "" : ": does not fit this run"}`))
+      )
+    ), view.bodies.id ? h("p", { class: "sp-drawn-says" }, "An illustration, moved by the run's recorded pose and angles. The legend says what is the run's.") : null, refused];
   }
 
   /**

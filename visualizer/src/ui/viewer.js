@@ -356,6 +356,8 @@ class CellsViewer extends HTMLElement {
     if (query.get("finding")) this.current?.setFinding?.(query.get("finding"));
     // A replay: which run, where the playhead stands, which record colours the sheet.
     if (query.get("time")) this.current?.seek?.(Number(query.get("time")));
+    // A package's view: the body model its runs' bodies are drawn with (`body=`; absent, the runs' own recorded shapes).
+    if (query.get("body")) this.current?.setBody?.(query.get("body"));
     const navigation = this.navigation;
     const stillOpening = () => !signal.aborted && this.navigation === navigation;
     const settle = () => {
@@ -452,12 +454,17 @@ class CellsViewer extends HTMLElement {
         });
         // From a part, its networks: the whole's opening run, not whatever run the runs' view held last (another card's).
         const whole = part ? (this.model.raw.replays?.experiments || []).find((item) => item.id === part)?.part_of : null;
-        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still") }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
+        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: Boolean(this.packagesBase()), root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [] }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };
         if (lens.address && id === "laws") lens.onAddress = () => {
           if (this.current === lens) this.writeAddress({ laws: lens.address(), select: lens.selected });
+        };
+        // A package's view says which body model its runs are drawn with (`body=`), and with it the package this page's
+        // server keeps (`package=`), so that the link opens the same picture. A folder a visitor chose has no address.
+        if (pack) lens.onAddress = () => {
+          if (this.current === lens && pack.kept) this.writeAddress({ own: { package: pack.id, body: lens.bodies.id } });
         };
         // A view whose parts change under an open panel (another run is loaded) asks for it again.
         lens.onPanel = () => {
@@ -753,7 +760,7 @@ class CellsViewer extends HTMLElement {
   /** A package this page's server keeps, by its folder's name, as `showPackage` takes it; null where there is no such server or the name is not a folder's. */
   localPackage(id, title = null) {
     const base = this.packagesBase();
-    return base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || "") ? { id, name: title || id, resolver: httpResolver(`${base}${id}`) } : null;
+    return base && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(id || "") ? { id, name: title || id, resolver: httpResolver(`${base}${id}`), kept: true } : null;
   }
 
   /** The packages the local server keeps, for the landing's list: [{ id, title, level, example }]; none where it cannot say. */
@@ -878,14 +885,21 @@ class CellsViewer extends HTMLElement {
    * own (a view changes what it shows by its own controls). In a frame that keeps its address (a published artifact's)
    * nothing is written and nothing breaks; there only the outer link's #name reaches the page, read as a view's id alone.
    */
-  writeAddress({ lens, select = undefined, views = false, laws } = {}) {
+  writeAddress({ lens, select = undefined, views = false, laws, own = null } = {}) {
     try {
       const url = new URL(location.href);
       if (lens) {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "package", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (views) for (const key of ["run", "part", "example", "package", "body", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      // A view's own keys, each written where it has a value and taken away where it has none (a package's `body=`).
+      if (own) {
+        for (const [key, value] of Object.entries(own)) {
+          if (value) url.searchParams.set(key, value);
+          else url.searchParams.delete(key);
+        }
+      }
       if (lens && lens !== "laws") for (const key of ["lawModel", "lawFamily", "lawOrigin", "lawWhere", "lawRelation", "lawTrail", "trace", "compare"]) url.searchParams.delete(key);
       if (laws) {
         if (["declared", "design", "all"].includes(url.searchParams.get("show"))) url.searchParams.delete("show");

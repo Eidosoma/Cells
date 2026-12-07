@@ -1,7 +1,8 @@
 // The spatial replay's view: a play package of the v2 contract, played in three dimensions in the Experiments tab's
 // place (docs/spatial_replay_v2/SPECIFICATION.md, section 13).
 //
-// It shows what the package recorded and what the package says of it, and nothing else:
+// It shows what the package recorded and what the package says of it. As a package opens, it draws what the package
+// declares and nothing else:
 //   - every shape is placed by the reader (src/spatial/package.js) from recorded state at the playhead's time, on its
 //     side ("at", or "before" an event); a shape with no state at that time is not drawn;
 //   - the words are the package's own: its experiment, its runs, its quantities with their units, its events;
@@ -11,7 +12,12 @@
 //     an exact event of a kind both have, each read at its own time, the offset said;
 //   - runs that record no shape are shown as traces on the card (the trace view), with nothing drawn.
 //
-// It names no species and no model.
+// A run's body may also be drawn with one of the viewer's body models (docs/spatial_replay_v2/DECISIONS.md, decision
+// 15; spatial_body.js): chosen under "Drawn as", a model stands in place of the declared shapes of the entities it
+// draws, moved by the run's recorded pose and angles and to scale, and everything of it that the run did not record
+// is marked as an illustration on the picture, in the legend and in a part's panel (rule 11). The run's own shapes stay
+// a press away. This view's code still names no species: a model is a kind of body, and reads a species' sizes from
+// the scene's own entry of it.
 //
 // Where each thing lives:
 //   SpatialLens     (here)                  the view's life as the page sees it (src/ui/viewer.js: activate, update,
@@ -24,6 +30,9 @@
 //   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
+//   BodyChoice      spatial_body.js         what the runs' bodies are drawn as: their own recorded shapes, or a body
+//                                           model (src/bodies/) that fits them; and BodyScene, one arm's model, bound
+//                                           to its run and placed from the reader inside its ArmScene
 //   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube, a
 //                                           body of revolution
 //   finishes        spatial_finish.js       how a recorded shape, an illustration and a mark are told apart
@@ -44,7 +53,8 @@
 // on the lens (the card reads it, and never holds a choice itself); a new kind of shape, in ArmScene (its parts in
 // its constructor, its placing in `placePart`) with any new geometry in spatial_forms.js and its key in the legend;
 // a new section of the card, one method of SpatialCard put in its place in `own`; a new kind of thing to choose and
-// describe, a subclass of Picked in spatial_inspector.js, with its id in spatial_ids.js.
+// describe, a subclass of Picked in spatial_inspector.js, with its id in spatial_ids.js; a new body model, a class and
+// an entry of the table in src/bodies/ (nothing here changes for it).
 
 import * as T from "../three.js";
 import { mountStyles } from "../ui/entry_views.js";
@@ -56,6 +66,7 @@ import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead
 import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
+import { BodyChoice } from "./spatial_body.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
 import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
@@ -67,6 +78,7 @@ const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
 const GAP = RADIUS * 2.5; // from one arm's centre to the next's
 const FILL = 0.62; // how much of the screen's half height, or half width, the arms reach across in the opening view
+const CLOSEST = 1.5; // how near the camera may come to the middle of the picture, in the picture's units; nearer while a body model is drawn
 /**
  * The look this view asks of the stage (core/look.js): studio reflections, filmic light, and contact shade where parts
  * come close, reaching less than a tenth of the room between two arms, so that one run never shades another. While
@@ -84,9 +96,11 @@ export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entit
 export class SpatialLens {
   /**
    * `resolver` gives the package's files (src/spatial/resolver.js); `name` is what the page calls the package until
-   * its own title is read. `back` is called by nobody here: the page's own control leaves the view.
+   * its own title is read. `back` is called by nobody here: the page's own control leaves the view. `species` are the
+   * scene's species (schema/SPECIES.md), from whose entries the viewer's body models read their sizes (none: no model
+   * is offered).
    */
-  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document } = {}) {
+  constructor(stage, labels, { resolver, name = "Experiment", autoplay = true, local = false, root = null, document = globalThis.document, species = [] } = {}) {
     this.stage = stage;
     /** Whether the page is its own server's (tools/serve.mjs). On any other page a package marked private is refused. */
     this.local = local;
@@ -103,6 +117,7 @@ export class SpatialLens {
     this.lining = new Lineup(); // how each arm's own time is read from the playhead's (src/spatial/lineup.js)
     this.stretch = { from: 0, to: 0 }; // the stretch of an arm's run a drawn frame covers, written in place at each frame
     this.follow = null; // an entity id whose frame the picture is centred on, or null
+    this.bodies = new BodyChoice(this, species); // what the runs' bodies are drawn as: their own recorded shapes, or one of the viewer's body models (spatial_body.js)
     this.plot = null; // the track charted
     this.series = new Series(); // the samples the card's chart reads, once for each run and track
     this.card = new SpatialCard(this);
@@ -212,8 +227,10 @@ export class SpatialLens {
     });
     const extent = Math.max(...bounds.map((found) => found?.radius ?? 0), 0);
     this.unit = runs[0]?.view.coordinates.length_unit ?? "nm";
-    this.scale = extent > 0 ? RADIUS / extent : 1;
+    this.whole = extent > 0 ? RADIUS / extent : 1; // the scale at which everything the runs' shapes pass through fits
     this.arms.forEach((arm, k) => (arm.centre = bounds[k]?.centre ?? [0, 0, 0]));
+    this.bodies.settle(); // a body model asked for while the runs were read, or drawn before these runs were shown
+    this.scale = this.bodies.scaleFor(this.whole, RADIUS);
     // The quantity that coloured the arms before is read again for these: its scale is theirs, both together.
     const wanted = this.colourChoice;
     this.colouring = null;
@@ -244,7 +261,7 @@ export class SpatialLens {
         this.root.remove(arm.scene.group);
         arm.scene.dispose();
       }
-      arm.scene = new ArmScene(arm.run, { scale: this.scale, colours, numbers: this.stage?.numbers ?? null, dark: Boolean(this.stage?.palette?.dark), colouring: this.colouring });
+      arm.scene = new ArmScene(arm.run, { scale: this.scale, colours, numbers: this.stage?.numbers ?? null, dark: Boolean(this.stage?.palette?.dark), colouring: this.colouring, body: this.bodies.of(arm) });
       arm.offset = (k - (this.arms.length - 1) / 2) * GAP;
       arm.scene.group.position.x = arm.offset;
       this.root.add(arm.scene.group);
@@ -382,7 +399,7 @@ export class SpatialLens {
     const { stage } = this;
     this.active = true;
     stage.scene.add(this.root);
-    stage.rig.limits = { minDistance: 1.5, maxDistance: 80, minPolar: 0.05, maxPolar: Math.PI - 0.05 };
+    stage.rig.limits = { minDistance: this.bodies.closest() ?? CLOSEST, maxDistance: 80, minPolar: 0.05, maxPolar: Math.PI - 0.05 };
     // The sun as the other views left it, given back on leaving: this view lets it cast shadows between the parts.
     const sun = stage.sun;
     if (sun) this.sunBefore ??= { cast: sun.castShadow, position: sun.position.clone(), target: sun.target?.position.clone(), bias: sun.shadow.bias, normalBias: sun.shadow.normalBias, intensity: sun.shadow.intensity, box: ["left", "right", "top", "bottom", "near", "far"].map((key) => sun.shadow.camera[key]) };
@@ -425,6 +442,7 @@ export class SpatialLens {
     if (this.active) this.deactivate();
     this.stopLook?.();
     for (const arm of this.arms) arm.scene?.dispose();
+    this.bodies.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
   }
@@ -433,6 +451,7 @@ export class SpatialLens {
     const colours = this.colours(), dark = Boolean(this.stage?.palette?.dark);
     // A scale's colours are the theme's own: made again for it, and the state painted again.
     if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges);
+    this.bodies.setPalette(this.stage?.palette);
     for (const arm of this.arms) {
       arm.scene?.setColours(colours);
       arm.scene?.setTheme(dark);
@@ -518,6 +537,7 @@ export class SpatialLens {
     const p = camera.position, seen = this.seen;
     if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
     this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
+    if (this.pinned) this.bodies.pin(this.pinned, stage);
     for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height });
     stage.invalidate?.();
   }
@@ -531,6 +551,12 @@ export class SpatialLens {
       note.boost = 1000;
       this.tags.push(note);
     }
+    // And, where a body model is drawn, that it is an illustration (rule 11): over the picture too, above those words.
+    // Both then keep their place on the screen however near the camera comes (spatial_body.js, pin).
+    const model = this.bodies.names(this.labels, new T.Vector3(0, RADIUS * (this.arms.length > 1 ? 1.42 : 1.15), 0));
+    if (model) this.tags.push(model);
+    this.pinned = model ? [...this.tags] : null;
+    this.seen = null;
     // Runs with no shape have nothing to draw: the picture says where their values are, and names no arm over nothing.
     if (this.traced) {
       this.tags.push(this.labels.add({ text: `${this.arms.length > 1 ? "These runs record" : "This run records"} no shape to draw: ${this.arms.length > 1 ? "their" : "its"} values are traced on the card.`, anchor: new T.Vector3(0, 0, 0), priority: 960, kind: "note label-region", lift: 0 }));
@@ -722,8 +748,41 @@ export class SpatialLens {
 
   setFollow(id) {
     this.follow = id || null;
-    this.show(true);
+    this.bodies.followed = null; // the visitor's own choice now, whatever a model had kept in the middle
+    if (!this.rescale()) this.show(true);
     this.onChrome?.();
+  }
+
+  // ------------------------------------------------------------ a body drawn with a model (spatial_body.js)
+
+  /**
+   * Draw the runs' bodies with one of the viewer's body models (its id, as `bodies.choices()` gives it), or with the
+   * runs' own recorded shapes (null), which is how every package opens. A model that does not fit the runs shown is
+   * not drawn, and the card says why. Asked before the runs are read (the page's address), it is taken up once they are.
+   */
+  setBody(id) {
+    if (!this.bodies.choose(id || null)) return;
+    this.rescale(true);
+    if (this.active) {
+      this.stage.rig.limits.minDistance = this.bodies.closest() ?? CLOSEST;
+      this.names();
+    }
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
+   * The picture's scale as it now should be: fitted to everything the runs' shapes pass through, or, while a body model
+   * is drawn and a part it draws is kept in the middle, to the model (spatial_body.js). Where it changed, or with
+   * `remake`, the scenes are made again at it and the state is shown again. Returns whether they were.
+   */
+  rescale(remake = false) {
+    if (!this.built) return false;
+    const scale = this.bodies.scaleFor(this.whole, RADIUS);
+    if (scale === this.scale && !remake) return false;
+    this.scale = scale;
+    this.recolour();
+    return true;
   }
 
   // ------------------------------------------------------------ what the page shows round the picture
