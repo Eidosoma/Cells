@@ -563,10 +563,21 @@ def structure_entry(declaration):
         current = any(t.current_readout for t in declaration)
         laws = tuple(sorted({t.law for t in declaration}))
         entry = CycleAxis(laws, asks, ends, current, any(map(_bounds_material, declaration)))
-        if isinstance(declaration, RotorDeclaration):  # FR-61, FR-62, FR-78: only where rotors are.
+        if isinstance(declaration, RotorDeclaration):  # FR-61, FR-62, FR-78, FR-85: only where rotors are.
             entry = RotorEntry(entry, any(r.turned for r in declaration.rotors))
             if declaration.couplings:
                 entry = CoupledRotorEntry(entry)
+            if (
+                declaration.scheduled_direction
+                or declaration.scheduled_drag
+                or declaration.scheduled_resistance
+            ):
+                entry = ScheduledRotorEntry(
+                    entry,
+                    direction=declaration.scheduled_direction,
+                    drag=declaration.scheduled_drag,
+                    resistance=declaration.scheduled_resistance,
+                )
     else:
         entry = (
             tuple(sorted({t.law for t in declaration})),
@@ -667,21 +678,30 @@ def series_name(population_id):
 
 def parse_schedule(raw, base, declaration):
     """The population axis's availability schedules from `transporter_controls` (module
-    docstring), and the rotor axis's torque and lock schedules from `rotor_controls`; or None
-    without either key: the kind declares no schedule, so the definition keeps today's change
-    records, every availability is 1, every torque 0 and no rotor locked (the lead's ruling (A)).
-    A series exists only for a key the definition gives, so it writes back as declared."""
-    if SCHEDULE_KEY not in raw and ROTOR_SCHEDULE_KEY not in raw:
+    docstring), the rotor axis's torque, lock, direction and drag schedules from `rotor_controls`,
+    and any coupled SPD viscous resistance schedules from `rotor_coupling_controls` (FR-85); or
+    None without any of those keys: the kind declares no schedule, so the definition keeps today's
+    change records, every availability is 1, every torque 0, no rotor locked, every direction +1
+    and every drag/resistance static (the lead's ruling (A)). A series exists only for a key the
+    definition gives, so it writes back as declared."""
+    if (
+        SCHEDULE_KEY not in raw
+        and ROTOR_SCHEDULE_KEY not in raw
+        and ROTOR_COUPLING_SCHEDULE_KEY not in raw
+    ):
         return None
     series = ()
     if SCHEDULE_KEY in raw:
         series += _availability_series(raw, declaration)
     if ROTOR_SCHEDULE_KEY in raw:
         series += _rotor_series(raw[ROTOR_SCHEDULE_KEY], declaration)
+    if ROTOR_COUPLING_SCHEDULE_KEY in raw:
+        series += _coupling_series(raw[ROTOR_COUPLING_SCHEDULE_KEY], declaration)
     return Schedule(series)
 
 
 TORQUE_VALUE, LOCK_VALUE = "torque_pN_nm", "locked"
+DIRECTION_VALUE, DRAG_VALUE = "direction", "drag"
 
 
 def torque_series(rotor_id):
@@ -690,6 +710,18 @@ def torque_series(rotor_id):
 
 def lock_series(rotor_id):
     return f"{rotor_id}.lock"
+
+
+def direction_series(rotor_id):
+    return f"{rotor_id}.direction"
+
+
+def drag_series(rotor_id):
+    return f"{rotor_id}.drag"
+
+
+def resistance_series(coupling_id, i, j):
+    return f"{coupling_id}.resistance[{i},{j}]"
 
 
 def _lock_points(entries, name):
@@ -707,14 +739,45 @@ def _lock_points(entries, name):
     return Schedule(((name, tuple(points)),)).series[0][1]  # The shared rule for times.
 
 
+def _direction_points(entries, name):
+    """FR-85: a shaft gear/sense schedule's ((time, value), ...): strict integer +1 or -1 only
+    (booleans, reals and other integers refused), times from 0 and strictly increasing."""
+    if not isinstance(entries, list) or not entries:
+        raise ConfigError(f"{name} is a non-empty list of {{time, {DIRECTION_VALUE}}} entries")
+    points = []
+    for entry in entries:
+        require_fields(entry, {"time", DIRECTION_VALUE}, f"an entry of {name}")
+        held = entry[DIRECTION_VALUE]
+        if type(held) is not int or held not in (-1, 1):
+            raise ConfigError(f"{name}: {DIRECTION_VALUE} is the integer 1 or -1")
+        points.append((finite_number(entry["time"], f"{name}: time"), float(held)))
+    return Schedule(((name, tuple(points)),)).series[0][1]
+
+
+def _drag_points(entries, name):
+    """FR-85: a scalar drag schedule's ((time, value), ...): positive finite numbers in the rotor's
+    declared drag.per convention, times from 0 and strictly increasing."""
+    if not isinstance(entries, list) or not entries:
+        raise ConfigError(f"{name} is a non-empty list of {{time, {DRAG_VALUE}}} entries")
+    points = []
+    for entry in entries:
+        require_fields(entry, {"time", DRAG_VALUE}, f"an entry of {name}")
+        held = finite_number(entry[DRAG_VALUE], f"{name}: {DRAG_VALUE}", positive=True)
+        points.append((finite_number(entry["time"], f"{name}: time"), held))
+    return Schedule(((name, tuple(points)),)).series[0][1]
+
+
 def _rotor_series(entries, declaration):
-    """The rotor axis's series from `rotor_controls`: [{"rotor_id", "torque"?, "lock"?}], each
-    rotor at most once; a torque needs its rotor's external_source, a lock is 0 or 1."""
+    """The rotor axis's series from `rotor_controls`:
+    [{"rotor_id", "torque"?, "lock"?, "direction"?, "drag"?}], each rotor at most once; a torque
+    needs its rotor's external_source, a lock is 0 or 1, a direction (+1 or -1) applies to turned
+    rotors only, and a scalar drag (> 0) applies to uncoupled rotors only."""
     if not isinstance(declaration, RotorDeclaration):
         raise ConfigError(f"{ROTOR_SCHEDULE_KEY} schedules a declaration's rotors; it declares none")
     if not isinstance(entries, list) or not entries:
         raise ConfigError(f"{ROTOR_SCHEDULE_KEY} is a non-empty list of rotor schedules")
     rotors = {r.id: r for r in declaration.rotors}
+    coupled_ids = {rid for c in declaration.couplings for rid in c.rotors}
     out, seen = [], set()
     for entry in entries:
         optional = set(ROTOR_SCHEDULE_OPTIONAL) & set(entry) if isinstance(entry, dict) else set()
@@ -726,7 +789,10 @@ def _rotor_series(entries, declaration):
             raise ConfigError(f"{ROTOR_SCHEDULE_KEY}: rotor {name!r} is scheduled twice")
         seen.add(name)
         if not optional:
-            raise ConfigError(f"{ROTOR_SCHEDULE_KEY}: rotor {name!r}'s entry schedules a torque, a lock or both")
+            raise ConfigError(
+                f"{ROTOR_SCHEDULE_KEY}: rotor {name!r}'s entry schedules at least one of torque, "
+                "lock, direction or drag"
+            )
         if "torque" in entry:
             if rotors[name].external_source is None:
                 raise ConfigError(
@@ -740,6 +806,114 @@ def _rotor_series(entries, declaration):
             out.append((torque_series(name), points))
         if "lock" in entry:
             out.append((lock_series(name), _lock_points(entry["lock"], f"{ROTOR_SCHEDULE_KEY} {name} lock")))
+        if "direction" in entry:
+            if not rotors[name].turned:
+                raise ConfigError(
+                    f"{ROTOR_SCHEDULE_KEY}: rotor {name!r} is a free rotor (no turned_by); "
+                    "direction schedules apply only to turned rotors"
+                )
+            out.append(
+                (
+                    direction_series(name),
+                    _direction_points(entry["direction"], f"{ROTOR_SCHEDULE_KEY} {name} direction"),
+                )
+            )
+        if "drag" in entry:
+            if name in coupled_ids:
+                raise ConfigError(
+                    f"{ROTOR_SCHEDULE_KEY}: rotor {name!r} belongs to a {ROTOR_COUPLINGS_KEY} "
+                    f"group; schedule its viscous resistance via {ROTOR_COUPLING_SCHEDULE_KEY} "
+                    "instead of drag"
+                )
+            out.append(
+                (
+                    drag_series(name),
+                    _drag_points(entry["drag"], f"{ROTOR_SCHEDULE_KEY} {name} drag"),
+                )
+            )
+    return tuple(out)
+
+
+def _coupling_series(entries, declaration):
+    """FR-85: scheduled coupled SPD viscous resistance series from `rotor_coupling_controls`:
+    [{"coupling_id", "per"?, "resistance": [{"time", "matrix"}, ...]}]. Every scheduled matrix is
+    validated symmetric and Cholesky-SPD at parse time and stored as upper-triangular scalar series
+    in declared units."""
+    if not isinstance(declaration, RotorDeclaration) or not declaration.couplings:
+        raise ConfigError(
+            f"{ROTOR_COUPLING_SCHEDULE_KEY} requires declared {MODEL_KEY}.{ROTOR_COUPLINGS_KEY}"
+        )
+    if not isinstance(entries, list) or not entries:
+        raise ConfigError(
+            f"{ROTOR_COUPLING_SCHEDULE_KEY} is a non-empty list of rotor coupling schedules"
+        )
+    by_id = {c.id: c for c in declaration.couplings}
+    out, seen = [], set()
+    for entry in entries:
+        optional = (
+            set(ROTOR_COUPLING_SCHEDULE_OPTIONAL) & set(entry) if isinstance(entry, dict) else set()
+        )
+        require_fields(
+            entry,
+            set(ROTOR_COUPLING_SCHEDULE_FIELDS) | optional,
+            f"an entry of {ROTOR_COUPLING_SCHEDULE_KEY}",
+        )
+        cid = entry["coupling_id"]
+        if cid not in by_id:
+            raise ConfigError(f"{ROTOR_COUPLING_SCHEDULE_KEY}: unknown rotor coupling {cid!r}")
+        if cid in seen:
+            raise ConfigError(
+                f"{ROTOR_COUPLING_SCHEDULE_KEY}: rotor coupling {cid!r} is scheduled twice"
+            )
+        seen.add(cid)
+        coupling = by_id[cid]
+        per = entry.get("per", coupling.resistance_per)
+        if per not in rotor.DRAG_CONVENTIONS:
+            raise ConfigError(
+                f"{ROTOR_COUPLING_SCHEDULE_KEY} {cid}: per is "
+                f"{' or '.join(map(repr, rotor.DRAG_CONVENTIONS))}"
+            )
+        if per != coupling.resistance_per:
+            raise ConfigError(
+                f"{ROTOR_COUPLING_SCHEDULE_KEY} {cid}: per={per!r} does not match the coupling's "
+                f"declared resistance.per={coupling.resistance_per!r}"
+            )
+        res_entries = entry["resistance"]
+        if not isinstance(res_entries, list) or not res_entries:
+            raise ConfigError(
+                f"{ROTOR_COUPLING_SCHEDULE_KEY} {cid}: resistance is a non-empty list of "
+                "{time, matrix} entries"
+            )
+        g = len(coupling.rotors)
+        times_list, mats_declared = [], []
+        for bp in res_entries:
+            require_fields(
+                bp,
+                {"time", "matrix"},
+                f"an entry of {ROTOR_COUPLING_SCHEDULE_KEY} {cid} resistance",
+            )
+            t = finite_number(bp["time"], f"{ROTOR_COUPLING_SCHEDULE_KEY} {cid}: time")
+            _, sym_decl, _ = _validate_spd_matrix(
+                bp["matrix"],
+                g,
+                per,
+                f"{ROTOR_COUPLING_SCHEDULE_KEY} {cid} at time {t}",
+            )
+            times_list.append(t)
+            mats_declared.append(sym_decl)
+        if times_list[0] != 0.0 or any(
+            b <= a for a, b in zip(times_list, times_list[1:], strict=False)
+        ):
+            raise ConfigError(
+                f"{ROTOR_COUPLING_SCHEDULE_KEY} {cid}: resistance schedule starts at time 0 and "
+                "its times strictly increase"
+            )
+        for i in range(g):
+            for j in range(i, g):
+                pts = tuple(
+                    (t, mat[i][j]) for t, mat in zip(times_list, mats_declared, strict=True)
+                )
+                out.append((resistance_series(cid, i, j), pts))
     return tuple(out)
 
 
@@ -794,10 +968,36 @@ def schedule_to_dict(schedule, declaration):
             entry["lock"] = [
                 {"time": time, LOCK_VALUE: int(held)} for time, held in series[lock_series(r.id)]
             ]
+        if direction_series(r.id) in series:
+            entry["direction"] = [
+                {"time": time, DIRECTION_VALUE: int(held)}
+                for time, held in series[direction_series(r.id)]
+            ]
+        if drag_series(r.id) in series:
+            entry["drag"] = series_to_dict(series[drag_series(r.id)], value=DRAG_VALUE)
         if entry:
             entries.append(dict(rotor_id=r.id, **entry))
     if entries:
         out[ROTOR_SCHEDULE_KEY] = entries
+    couplings = getattr(declaration, "couplings", ())
+    coupling_entries = []
+    for c in couplings:
+        if resistance_series(c.id, 0, 0) not in series:
+            continue
+        g = len(c.rotors)
+        base_pts = series[resistance_series(c.id, 0, 0)]
+        res_out = []
+        for idx_t, (time, _) in enumerate(base_pts):
+            mat = [[0.0] * g for _ in range(g)]
+            for i in range(g):
+                for j in range(i, g):
+                    val = series[resistance_series(c.id, i, j)][idx_t][1]
+                    mat[i][j] = val
+                    mat[j][i] = val
+            res_out.append({"time": time, "matrix": mat})
+        coupling_entries.append(dict(coupling_id=c.id, resistance=res_out))
+    if coupling_entries:
+        out[ROTOR_COUPLING_SCHEDULE_KEY] = coupling_entries
     return out
 
 
@@ -819,10 +1019,69 @@ def control_values(spec, declaration, times):
         out = dict(
             cycle_availability=np.stack(populations, axis=-1) if populations else np.ones((T, 0))
         )
-        if isinstance(declaration, RotorDeclaration):  # FR-61, FR-62.
+        if isinstance(declaration, RotorDeclaration):  # FR-61, FR-62, FR-85.
             rotors = declaration.rotors
             out["rotor_torque_pN_nm"] = np.stack([column(torque_series(r.id), 0.0) for r in rotors], axis=-1)
             out["rotor_lock"] = np.stack([column(lock_series(r.id), 0.0) for r in rotors], axis=-1)
+            if declaration.scheduled_direction:
+                out["rotor_direction"] = np.stack(
+                    [column(direction_series(r.id), 1.0) for r in rotors], axis=-1
+                )
+            if declaration.couplings and (
+                declaration.scheduled_resistance or declaration.scheduled_drag
+            ):
+                W = len(rotors)
+                rotor_idx = {r.id: w for w, r in enumerate(rotors)}
+                r_mats = np.zeros((T, W, W), dtype=np.float64)
+                l_mats = np.zeros((T, W, W), dtype=np.float64)
+                for w, r in enumerate(rotors):
+                    if drag_series(r.id) in names:
+                        vals = column(drag_series(r.id), r.drag_value)
+                        gamma_t = vals / (2.0 * math.pi) if r.drag_per == "Hz" else vals
+                    else:
+                        gamma_t = np.full(T, r.gamma, dtype=np.float64)
+                    r_mats[:, w, w] = gamma_t
+                    l_mats[:, w, w] = np.where(gamma_t > 0.0, np.sqrt(np.maximum(gamma_t, 0.0)), 0.0)
+                for c in declaration.couplings:
+                    idx = [rotor_idx[rid] for rid in c.rotors]
+                    g = len(idx)
+                    if resistance_series(c.id, 0, 0) in names:
+                        scale = 1.0 / (2.0 * math.pi) if c.resistance_per == "Hz" else 1.0
+                        cols_ij = {
+                            (i, j): column(resistance_series(c.id, i, j), 0.0) * scale
+                            for i in range(g)
+                            for j in range(i, g)
+                        }
+                        for t_i in range(T):
+                            block = np.zeros((g, g), dtype=np.float64)
+                            for i in range(g):
+                                for j in range(i, g):
+                                    v = float(cols_ij[(i, j)][t_i])
+                                    block[i, j] = v
+                                    block[j, i] = v
+                            chol_block = np.linalg.cholesky(block)
+                            for a, wi in enumerate(idx):
+                                for b, wj in enumerate(idx):
+                                    r_mats[t_i, wi, wj] = block[a, b]
+                                    l_mats[t_i, wi, wj] = chol_block[a, b]
+                    else:
+                        block = np.asarray(c.resistance_rad, dtype=np.float64)
+                        chol_block = np.linalg.cholesky(block)
+                        for a, wi in enumerate(idx):
+                            for b, wj in enumerate(idx):
+                                r_mats[:, wi, wj] = block[a, b]
+                                l_mats[:, wi, wj] = chol_block[a, b]
+                out["rotor_resistance_matrix_ctrl"] = r_mats
+                out["rotor_resistance_chol_ctrl"] = np.swapaxes(l_mats, -2, -1).copy()
+            elif declaration.scheduled_drag:
+                drag_cols = []
+                for r in rotors:
+                    if drag_series(r.id) in names:
+                        vals = column(drag_series(r.id), r.drag_value)
+                        drag_cols.append(vals / (2.0 * math.pi) if r.drag_per == "Hz" else vals)
+                    else:
+                        drag_cols.append(np.full(T, r.gamma, dtype=np.float64))
+                out["rotor_drag_gamma"] = np.stack(drag_cols, axis=-1)
         return out
     patches = [p.id for p in spec.model.membranes]
     present = np.zeros(spec.execution.membrane_capacity)
@@ -1382,12 +1641,23 @@ ROTOR_COUPLED_LAYOUT_FIELDS = (
     "rotor_group_matrix",  # [V, W]: transposed group map (1 at [m, rep(g)], so G^T @ x sums g)
 )
 ROTOR_CONTROL_FIELDS = ("rotor_torque_pN_nm", "rotor_lock")  # [W]
+# FR-85: opt-in scheduled rotor state and control fields (present only when scheduled, D148).
+ROTOR_DIRECTION_STATE_AXES = (("rotor_geared_turn_rad", (ROTOR_AXIS,)),)
+ROTOR_DIRECTION_CONTROL_FIELDS = ("rotor_direction",)  # [W]: +1 or -1 shaft gear/sense
+ROTOR_DRAG_CONTROL_FIELDS = ("rotor_drag_gamma",)  # [W]: scalar drag (pN·nm·s/rad)
+ROTOR_COUPLED_CONTROL_FIELDS = (
+    "rotor_resistance_matrix_ctrl",  # [V, W]: scheduled SPD physical resistance R (pN·nm·s/rad)
+    "rotor_resistance_chol_ctrl",  # [V, W]: transposed Cholesky factor L^T of R
+)
 ROTOR_READOUT_COLUMNS = ("rotor_speed_rad_s", "rotor_population_torque_pN_nm")  # [W]
 ROTOR_LEDGERS = (("rotor_energy", "rotor_energy_error_pJ"), ("rotor_turns", "rotor_turns_error_rad"))
 ROTOR_HOOKS = ("control_domain", "book", "ledgers", "ledger_bounds")
 ROTOR_SCHEDULE_KEY = "rotor_controls"
 ROTOR_SCHEDULE_FIELDS = ("rotor_id",)
-ROTOR_SCHEDULE_OPTIONAL = ("torque", "lock")
+ROTOR_SCHEDULE_OPTIONAL = ("torque", "lock", "direction", "drag")
+ROTOR_COUPLING_SCHEDULE_KEY = "rotor_coupling_controls"
+ROTOR_COUPLING_SCHEDULE_FIELDS = ("coupling_id", "resistance")
+ROTOR_COUPLING_SCHEDULE_OPTIONAL = ("per",)
 
 
 class CycleAxis(NamedTuple):
@@ -1471,14 +1741,47 @@ class RotorCoupling(NamedTuple):
 
 class RotorDeclaration(PopulationAxis):
     """The population axis with its rotors (the dict form of the model key): iterating gives the
-    populations, as every population-axis hook reads them, `rotors` the rotor axis, and `couplings`
-    any coupled SPD resistance groups (FR-78). Equality and hashing include rotors and couplings."""
+    populations, as every population-axis hook reads them, `rotors` the rotor axis, `couplings`
+    any coupled SPD resistance groups (FR-78), and internal static schedule-capability flags
+    (FR-85, bound from experiment schedules at parse so static rotor worlds keep exact D148
+    static absence without adding model JSON keys)."""
 
-    def __new__(cls, populations, rotors, couplings=()):
+    def __new__(
+        cls,
+        populations,
+        rotors,
+        couplings=(),
+        scheduled_direction=False,
+        scheduled_drag=False,
+        scheduled_resistance=False,
+    ):
         out = super().__new__(cls, populations)
         out.rotors = tuple(rotors)
         out.couplings = tuple(couplings)
+        out.scheduled_direction = bool(scheduled_direction)
+        out.scheduled_drag = bool(scheduled_drag)
+        out.scheduled_resistance = bool(scheduled_resistance)
         return out
+
+    def with_schedule(self, schedule):
+        """Return a RotorDeclaration carrying static capability flags for any FR-85 scheduled
+        direction, drag, or coupled resistance series, or `self` unchanged when none are present."""
+        if schedule is None:
+            return self
+        names = set(schedule.names)
+        has_dir = any(direction_series(r.id) in names for r in self.rotors)
+        has_drag = any(drag_series(r.id) in names for r in self.rotors)
+        has_res = any(resistance_series(c.id, 0, 0) in names for c in self.couplings)
+        if not (has_dir or has_drag or has_res):
+            return self
+        return RotorDeclaration(
+            tuple(self),
+            self.rotors,
+            self.couplings,
+            has_dir,
+            has_drag,
+            has_res,
+        )
 
     def __eq__(self, other):
         return (
@@ -1486,18 +1789,48 @@ class RotorDeclaration(PopulationAxis):
             and tuple.__eq__(self, other)
             and self.rotors == other.rotors
             and self.couplings == other.couplings
+            and self.scheduled_direction == other.scheduled_direction
+            and self.scheduled_drag == other.scheduled_drag
+            and self.scheduled_resistance == other.scheduled_resistance
         )
 
     def __ne__(self, other):
         return not self == other
 
     def __hash__(self):
-        return hash((tuple(self), self.rotors, self.couplings))
+        return hash(
+            (
+                tuple(self),
+                self.rotors,
+                self.couplings,
+                self.scheduled_direction,
+                self.scheduled_drag,
+                self.scheduled_resistance,
+            )
+        )
 
     def __reduce__(self):
+        if self.scheduled_direction or self.scheduled_drag or self.scheduled_resistance:
+            return (
+                RotorDeclaration,
+                (
+                    tuple(self),
+                    self.rotors,
+                    self.couplings,
+                    self.scheduled_direction,
+                    self.scheduled_drag,
+                    self.scheduled_resistance,
+                ),
+            )
         return (RotorDeclaration, (tuple(self), self.rotors, self.couplings))
 
     def __repr__(self):
+        if self.scheduled_direction or self.scheduled_drag or self.scheduled_resistance:
+            return (
+                f"RotorDeclaration({tuple(self)!r}, {self.rotors!r}, {self.couplings!r}, "
+                f"{self.scheduled_direction!r}, {self.scheduled_drag!r}, "
+                f"{self.scheduled_resistance!r})"
+            )
         if self.couplings:
             return f"RotorDeclaration({tuple(self)!r}, {self.rotors!r}, {self.couplings!r})"
         return f"RotorDeclaration({tuple(self)!r}, {self.rotors!r})"
@@ -1519,6 +1852,18 @@ class CoupledRotorEntry(NamedTuple):
 
     entry: object  # A RotorEntry.
     marker: str = ROTOR_COUPLINGS_KEY
+
+
+class ScheduledRotorEntry(NamedTuple):
+    """FR-85: wraps a RotorEntry or CoupledRotorEntry only when scheduled direction, scalar drag,
+    or coupled SPD resistance is declared in the experiment, so static rotor worlds keep their
+    exact structure_entry, fields and compiled jaxpr untouched (D148)."""
+
+    entry: object  # A RotorEntry or CoupledRotorEntry.
+    direction: bool = False
+    drag: bool = False
+    resistance: bool = False
+    marker: str = "rotor_scheduled"
 
 
 def _today_keys(raw):
@@ -1773,6 +2118,51 @@ def _signed_finite(value, name):
     return result
 
 
+def _validate_spd_matrix(mat_raw, g, per, where):
+    """Validate a g x g symmetric positive-definite viscous resistance matrix in declared `per`
+    units (FR-78, FR-85). Returns (raw_rows, sym_declared_rows, mat_sym_rad)."""
+    if not (
+        isinstance(mat_raw, list)
+        and len(mat_raw) == g
+        and all(isinstance(row, list) and len(row) == g for row in mat_raw)
+    ):
+        raise ConfigError(f"{where}: resistance.matrix must be a {g}x{g} list of numbers")
+    raw_rows = tuple(
+        tuple(
+            _signed_finite(mat_raw[i][j], f"{where}: resistance.matrix[{i}][{j}]")
+            for j in range(g)
+        )
+        for i in range(g)
+    )
+    mat_rad = np.array(
+        [[rotor.drag_per_rad(v, per) for v in row] for row in raw_rows], dtype=np.float64
+    )
+    for i in range(g):
+        for j in range(i + 1, g):
+            scale_ij = max(1.0, abs(float(mat_rad[i, i])), abs(float(mat_rad[j, j])))
+            if abs(float(mat_rad[i, j] - mat_rad[j, i])) > 1e-12 * scale_ij:
+                raise ConfigError(
+                    f"{where}: resistance matrix is not symmetric "
+                    f"(entry ({i},{j})={mat_rad[i, j]} vs ({j},{i})={mat_rad[j, i]})"
+                )
+    mat_sym = 0.5 * (mat_rad + mat_rad.T)
+    try:
+        chol = np.linalg.cholesky(mat_sym)
+    except np.linalg.LinAlgError:
+        raise ConfigError(
+            f"{where}: resistance matrix is not symmetric positive definite (Cholesky failed)"
+        ) from None
+    if not np.all(np.isfinite(chol)) or np.any(np.diag(chol) <= 0.0):
+        raise ConfigError(
+            f"{where}: resistance matrix is not symmetric positive definite "
+            "(non-positive Cholesky pivot)"
+        )
+    sym_declared = tuple(
+        tuple(0.5 * (raw_rows[i][j] + raw_rows[j][i]) for j in range(g)) for i in range(g)
+    )
+    return raw_rows, sym_declared, mat_sym
+
+
 def _parse_rotor_couplings(entries, rotors, taken):
     """Parse optional rotor_couplings (FR-78): disjoint SPD viscous resistance groups."""
     if not isinstance(entries, list) or not entries:
@@ -1818,44 +2208,7 @@ def _parse_rotor_couplings(entries, rotors, taken):
             raise ConfigError(
                 f"{where}: resistance.per is {' or '.join(map(repr, rotor.DRAG_CONVENTIONS))}"
             )
-        mat_raw = res["matrix"]
-        g = len(names)
-        if not (
-            isinstance(mat_raw, list)
-            and len(mat_raw) == g
-            and all(isinstance(row, list) and len(row) == g for row in mat_raw)
-        ):
-            raise ConfigError(f"{where}: resistance.matrix must be a {g}x{g} list of numbers")
-        raw_rows = tuple(
-            tuple(
-                _signed_finite(mat_raw[i][j], f"{where}: resistance.matrix[{i}][{j}]")
-                for j in range(g)
-            )
-            for i in range(g)
-        )
-        mat_rad = np.array(
-            [[rotor.drag_per_rad(v, per) for v in row] for row in raw_rows], dtype=np.float64
-        )
-        for i in range(g):
-            for j in range(i + 1, g):
-                scale_ij = max(1.0, abs(float(mat_rad[i, i])), abs(float(mat_rad[j, j])))
-                if abs(float(mat_rad[i, j] - mat_rad[j, i])) > 1e-12 * scale_ij:
-                    raise ConfigError(
-                        f"{where}: resistance matrix is not symmetric "
-                        f"(entry ({i},{j})={mat_rad[i, j]} vs ({j},{i})={mat_rad[j, i]})"
-                    )
-        mat_sym = 0.5 * (mat_rad + mat_rad.T)
-        try:
-            chol = np.linalg.cholesky(mat_sym)
-        except np.linalg.LinAlgError:
-            raise ConfigError(
-                f"{where}: resistance matrix is not symmetric positive definite (Cholesky failed)"
-            ) from None
-        if not np.all(np.isfinite(chol)) or np.any(np.diag(chol) <= 0.0):
-            raise ConfigError(
-                f"{where}: resistance matrix is not symmetric positive definite "
-                "(non-positive Cholesky pivot)"
-            )
+        raw_rows, _, mat_sym = _validate_spd_matrix(res["matrix"], len(names), per, where)
         for i, rid in enumerate(names):
             gamma_i = by_id[rid].gamma
             if abs(float(mat_sym[i, i]) - gamma_i) > 1e-12 * max(1.0, abs(gamma_i)):
@@ -2031,7 +2384,9 @@ def declared_fields(entry):
     OneWayEntry its entry's, with the layout's one-way records, their mask and hooks (FR-50)."""
     if isinstance(entry, OneWayEntry):
         fields = declared_fields(entry.entry)
-        axis = isinstance(entry.entry, (CycleAxis, RotorEntry, CoupledRotorEntry))
+        axis = isinstance(
+            entry.entry, (CycleAxis, RotorEntry, CoupledRotorEntry, ScheduledRotorEntry)
+        )
         return fields._replace(
             state_axes=fields.state_axes
             + (GENERAL_ONE_WAY_STATE_AXES if axis else V1_ONE_WAY_STATE_AXES),
@@ -2039,6 +2394,19 @@ def declared_fields(entry):
             + (GENERAL_ONE_WAY_FIELDS if axis else V1_ONE_WAY_FIELDS),
             one_way_records=(GENERAL_ONE_WAY_RECORD if axis else V1_ONE_WAY_RECORD,),
         )
+    if isinstance(entry, ScheduledRotorEntry):  # FR-85: opt-in scheduled rotor controls.
+        fields = declared_fields(entry.entry)
+        state_axes = fields.state_axes
+        control_fields = fields.control_fields
+        if entry.direction:
+            state_axes = state_axes + ROTOR_DIRECTION_STATE_AXES
+            control_fields = control_fields + ROTOR_DIRECTION_CONTROL_FIELDS
+        coupled = isinstance(entry.entry, CoupledRotorEntry)
+        if coupled and (entry.resistance or entry.drag):
+            control_fields = control_fields + ROTOR_COUPLED_CONTROL_FIELDS
+        elif entry.drag:
+            control_fields = control_fields + ROTOR_DRAG_CONTROL_FIELDS
+        return fields._replace(state_axes=state_axes, control_fields=control_fields)
     if isinstance(entry, CoupledRotorEntry):  # FR-78: coupled SPD resistance matrices.
         fields = declared_fields(entry.entry)
         return fields._replace(layout_fields=fields.layout_fields + ROTOR_COUPLED_LAYOUT_FIELDS)
@@ -2331,6 +2699,8 @@ def _rotor_initial(spec, declaration):
         v["rotor_resistance_chol"] = l_mat.T.copy()
         v["rotor_group_matrix"] = g_mat.T.copy()
     state = {name: np.zeros(W) for name, _ in ROTOR_STATE_AXES}
+    if declaration.scheduled_direction:  # FR-85: cumulative geared turn integral (D148).
+        state["rotor_geared_turn_rad"] = np.zeros(W)
     return state, v
 
 
@@ -2946,8 +3316,14 @@ def _turning(p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_s_psi, n
     index = p.cycle_rotor_index
     if p.rotor_count.shape[0]:  # Static: an empty rotor axis has nothing to read.
         torque = control.rotor_torque_pN_nm[index]
+        if "rotor_direction" in type(control)._fields:  # Static (FR-85).
+            torque = control.rotor_direction[index] * torque
         locked = (control.rotor_lock > 0.5)[index] | ~_rotor_active(p, xp=xp)[index]
-        gamma = p.rotor_gamma[index]
+        gamma = (
+            control.rotor_drag_gamma[index]
+            if "rotor_drag_gamma" in type(control)._fields
+            else p.rotor_gamma[index]
+        )
     else:
         torque = gamma = xp.zeros(mode.shape)
         locked = xp.zeros(mode.shape, dtype=bool)
@@ -3083,9 +3459,14 @@ def _turning_coupled(p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_
     torque_w = control.rotor_torque_pN_nm
     locked_w = (control.rotor_lock > 0.5) | ~_rotor_active(p, xp=xp)
     free_run_w = ~p.rotor_turned & ~locked_w
+    r_phys = (
+        control.rotor_resistance_matrix_ctrl
+        if "rotor_resistance_matrix_ctrl" in type(control)._fields
+        else p.rotor_resistance_matrix
+    )
     if P == 0:  # Static: free coupled rotors only (empty populations list).
         _, _, free_tau_sol, _ = rotor.schur_free_elimination(
-            p.rotor_resistance_matrix, torque_w, xp.zeros(W, dtype=bool), free_run_w, xp=xp
+            r_phys, torque_w, xp.zeros(W, dtype=bool), free_run_w, xp=xp
         )
         free_omega = xp.where(free_run_w, free_tau_sol, 0.0)
         z = xp.zeros(0)
@@ -3099,8 +3480,13 @@ def _turning_coupled(p, control, x, q, psi, psi_parts, log_plus, d_log_s, d_log_
     pop_w = p.rotor_population
     running = p.cycle_turns & _take(on, mode, xp=xp) & ~locked_w[index]
     turned_run_w = p.rotor_turned & ~locked_w & running[pop_w]
+    if "rotor_direction" in type(control)._fields:  # Static (FR-85).
+        dir_w = xp.where(p.rotor_turned, control.rotor_direction, 1.0)
+        r_motor, torque_motor = rotor.motor_frame_load(r_phys, torque_w, dir_w, xp=xp)
+    else:
+        r_motor, torque_motor = r_phys, torque_w
     r_eff, tau_eff, free_tau_sol, free_rt_sol = rotor.schur_free_elimination(
-        p.rotor_resistance_matrix, torque_w, turned_run_w, free_run_w, xp=xp
+        r_motor, torque_motor, turned_run_w, free_run_w, xp=xp
     )
     kbt = rotor.kbt_pn_nm(p.temperature)
     theta, share, zeta = p.cycle_step_angle, p.cycle_load_share, p.cycle_voltage_share
@@ -3290,24 +3676,41 @@ class RotorValues(NamedTuple):
 
 def _rotor_values(e, control, p, *, xp):
     """The rotor axis's RotorValues at the evaluation e (the module docstring's rotor axis): a
-    turned rotor's ω is Θ times its population's solved rate, a free rotor's τ_x/γ, a locked
-    rotor's 0."""
+    turned rotor's ω is γ Θ times its population's solved rate, a free rotor's τ_x/γ_drag, a
+    locked rotor's 0."""
     torque, locked = control.rotor_torque_pN_nm, control.rotor_lock > 0.5
-    gamma, count, turned = p.rotor_gamma, p.rotor_count, p.rotor_turned
+    gamma = (
+        control.rotor_drag_gamma
+        if "rotor_drag_gamma" in type(control)._fields
+        else p.rotor_gamma
+    )
+    count, turned = p.rotor_count, p.rotor_turned
     locked = locked | ~_rotor_active(p, xp=xp)  # An absent rotor, or one on a closed patch, is held.
     free = torque / xp.where(gamma > 0, gamma, 1.0)
     if p.cycle_turns.shape[0]:  # Static: an empty population axis turns nothing.
         pop = p.rotor_population
         t = e.turning
         turned_omega = p.cycle_step_angle[pop] * t.solved[pop]
+        if "rotor_direction" in type(control)._fields:  # Static (FR-85).
+            turned_omega = control.rotor_direction * turned_omega
         work = 1e-3 * R * p.temperature * t.j[pop] * t.w[pop]
     else:
         turned_omega = work = xp.zeros(gamma.shape)
-    if _coupled_rotors(p):  # Static (FR-78): coupled SPD resistance and Cholesky drag heat.
+    if _coupled_rotors(p):  # Static (FR-78, FR-85): coupled SPD resistance and Cholesky drag heat.
+        r_phys = (
+            control.rotor_resistance_matrix_ctrl
+            if "rotor_resistance_matrix_ctrl" in type(control)._fields
+            else p.rotor_resistance_matrix
+        )
+        chol_phys = (
+            control.rotor_resistance_chol_ctrl
+            if "rotor_resistance_chol_ctrl" in type(control)._fields
+            else p.rotor_resistance_chol
+        )
         omega = xp.where(locked, 0.0, xp.where(turned, turned_omega, e.turning.free_omega))
-        drag_torque = p.rotor_resistance_matrix @ omega
+        drag_torque = r_phys @ omega
         torque_u = xp.where(turned & ~locked, drag_torque - torque, 0.0)
-        z = p.rotor_resistance_chol @ omega
+        z = chol_phys @ omega
         drag = rotor.PJ_PER_PN_NM * count * z * z
     else:
         omega = xp.where(locked, 0.0, xp.where(turned, turned_omega, free))
@@ -3370,6 +3773,8 @@ def _population_rates(state, potentials, control, p, *, xp):
             rotor_energy_scale_pJ=zero,  # The two scales are booked at each step's end (book).
             rotor_angle_scale_rad=zero,
         )
+        if "rotor_geared_turn_rad" in type(state)._fields:  # Static (FR-85): booked at step end.
+            derivatives["rotor_geared_turn_rad"] = zero
         heat_rate = xp.concatenate((heat, values.drag_heat))
         work_rate = xp.concatenate((work, values.external_work))
     return KindRates(
@@ -3672,8 +4077,15 @@ def _population_ledger_terms(state, p, *, xp):
         terms["rotor_energy"] = (
             p.rotor_group_matrix.T @ raw_energy if _coupled_rotors(p) else raw_energy
         )
-        angle, cycles = _turned_cycles(state, p, xp=xp)
-        terms["rotor_turns"] = xp.where(p.rotor_turned, state.rotor_angle_rad - angle * cycles, 0.0)
+        if "rotor_geared_turn_rad" in type(state)._fields:  # Static (FR-85): geared turn ledger.
+            terms["rotor_turns"] = xp.where(
+                p.rotor_turned, state.rotor_angle_rad - state.rotor_geared_turn_rad, 0.0
+            )
+        else:
+            angle, cycles = _turned_cycles(state, p, xp=xp)
+            terms["rotor_turns"] = xp.where(
+                p.rotor_turned, state.rotor_angle_rad - angle * cycles, 0.0
+            )
     return terms
 
 
@@ -3730,8 +4142,8 @@ def ledger_bounds(row, p, tol, steps, *, xp):
 def book(applied, start, end, control, p, dt, *, xp):
     """The two ledgers' running scales at each step's end (the kind contract's book hook): each adds
     its terms' absolute increments over the step, so a signed work that cancels cannot shrink the
-    bound."""
-    del applied, control, dt
+    bound. When shaft direction is scheduled (FR-85), also accumulates the exact geared cycle turn
+    integral over the step at the step-start held direction."""
     increment = (
         xp.abs(end.rotor_population_energy_pJ - start.rotor_population_energy_pJ)
         + xp.abs(end.rotor_external_work_pJ - start.rotor_external_work_pJ)
@@ -3740,6 +4152,20 @@ def book(applied, start, end, control, p, dt, *, xp):
     if _coupled_rotors(p):  # Static (FR-78): aggregate group energy scale on representative.
         increment = p.rotor_group_matrix.T @ increment
     angle, cycles_end = _turned_cycles(end, p, xp=xp)
+    if "rotor_geared_turn_rad" in type(start)._fields:  # Static (FR-85).
+        if p.cycle_turns.shape[0]:
+            step_cycles = (
+                dt * _take(applied("cycle_count"), p.cycle_turning_mode, xp=xp)[p.rotor_population]
+            )
+            geared_inc = xp.where(p.rotor_turned, control.rotor_direction * angle * step_cycles, 0.0)
+        else:
+            geared_inc = xp.zeros(p.rotor_count.shape)
+        turned = xp.abs(end.rotor_angle_rad - start.rotor_angle_rad) + xp.abs(geared_inc)
+        return dict(
+            rotor_energy_scale_pJ=start.rotor_energy_scale_pJ + increment,
+            rotor_angle_scale_rad=start.rotor_angle_scale_rad + turned,
+            rotor_geared_turn_rad=start.rotor_geared_turn_rad + geared_inc,
+        ), True
     _, cycles_start = _turned_cycles(start, p, xp=xp)
     turned = xp.abs(end.rotor_angle_rad - start.rotor_angle_rad) + angle * xp.abs(cycles_end - cycles_start)
     return dict(
@@ -3750,15 +4176,46 @@ def book(applied, start, end, control, p, dt, *, xp):
 
 def control_domain(control, p, *, xp):
     """The kind's controls' domain where rotors are declared (the kind contract's control_domain, in
-    place of the [0, 1] rule for all of them): each availability in [0, 1], each torque finite and
-    each lock 0 or 1."""
+    place of the [0, 1] rule for all of them): each availability in [0, 1], each torque finite,
+    each lock 0 or 1, and any opt-in FR-85 direction/drag/SPD-resistance controls valid."""
     a = control.cycle_availability
     lock = control.rotor_lock
-    return (
+    valid = (
         xp.all(xp.isfinite(a) & (a >= 0) & (a <= 1))
         & xp.all(xp.isfinite(control.rotor_torque_pN_nm))
         & xp.all((lock == 0) | (lock == 1))
     )
+    if "rotor_direction" in type(control)._fields:  # Static (FR-85).
+        direction = control.rotor_direction
+        valid = (
+            valid
+            & xp.all((direction == 1.0) | (direction == -1.0))
+            & xp.all(xp.where(p.rotor_turned, True, direction == 1.0))
+        )
+    if "rotor_drag_gamma" in type(control)._fields:  # Static (FR-85).
+        gamma = control.rotor_drag_gamma
+        valid = valid & xp.all(
+            xp.isfinite(gamma) & xp.where(p.rotor_turned, gamma >= 0.0, gamma > 0.0)
+        )
+    if "rotor_resistance_matrix_ctrl" in type(control)._fields:  # Static (FR-85).
+        r_mat = control.rotor_resistance_matrix_ctrl
+        chol_t = control.rotor_resistance_chol_ctrl
+        diag_r = xp.diag(r_mat)
+        diag_c = xp.diag(chol_t)
+        same_group = (p.rotor_group_matrix @ p.rotor_group_matrix.T) > 0.5
+        valid = (
+            valid
+            & xp.all(xp.isfinite(r_mat))
+            & xp.all(xp.isfinite(chol_t))
+            & xp.all(xp.where(same_group, True, r_mat == 0.0))
+            & xp.all(xp.abs(r_mat - r_mat.T) <= 1e-12 * xp.maximum(1.0, xp.abs(r_mat)))
+            & xp.all(xp.tril(chol_t, k=-1) == 0.0)
+            & xp.all(
+                xp.abs(chol_t.T @ chol_t - r_mat) <= 1e-10 * xp.maximum(1.0, xp.abs(r_mat))
+            )
+            & xp.all(xp.where(p.rotor_turned & (diag_r == 0.0), diag_c == 0.0, diag_c > 0.0))
+        )
+    return valid
 
 
 def _population_domain(state, p, *, xp):
@@ -3777,6 +4234,12 @@ def _population_domain(state, p, *, xp):
     if ROTOR_LAYOUT_FIELDS[0] in type(p)._fields:  # Static (FR-61, FR-62): the rotor axis's own.
         for name, _ in ROTOR_STATE_AXES:
             valid = valid & xp.all(xp.isfinite(getattr(state, name)))
+        if "rotor_geared_turn_rad" in type(state)._fields:  # Static (FR-85).
+            valid = (
+                valid
+                & xp.all(xp.isfinite(state.rotor_geared_turn_rad))
+                & xp.all(xp.where(p.rotor_turned, True, state.rotor_geared_turn_rad == 0.0))
+            )
     return valid
 
 
@@ -3882,6 +4345,21 @@ def _check_population_axis(spec, declaration):
             raise ConfigError("coupled rotors (rotor_couplings) are qualified on the cpu backend only")
         if has_projective:
             raise ConfigError("coupled rotors (rotor_couplings) are refused beside execution.projective")
+    if isinstance(declaration, RotorDeclaration) and (
+        declaration.scheduled_direction
+        or declaration.scheduled_drag
+        or declaration.scheduled_resistance
+    ):
+        if backend != "cpu":
+            raise ConfigError(
+                "scheduled rotor direction, drag, and coupled resistance controls are qualified "
+                "on the cpu backend only"
+            )
+        if has_projective:
+            raise ConfigError(
+                "scheduled rotor direction, drag, and coupled resistance controls are refused "
+                "beside execution.projective"
+            )
     if picked == TRAPEZOID_BOOKING and isinstance(declaration, RotorDeclaration):
         solver = getattr(getattr(spec, "execution", None), "solver", None)
         if solver not in ROTOR_TRAPEZOID_SOLVERS:
@@ -4580,8 +5058,9 @@ VIEW = KindView(
             "cycle_forward_fmol": "fmol",
             "cycle_backward_fmol": "fmol",
             "cycle_one_way_gap_relative": "1",
-            # The rotor axis's (FR-61, FR-62; each only where rotors are declared).
+            # The rotor axis's (FR-61, FR-62, FR-85; each only where declared).
             "rotor_angle_rad": "rad",
+            "rotor_geared_turn_rad": "rad",
             "rotor_dissipated_energy_pJ": "pJ",
             "rotor_external_work_pJ": "pJ",
             "rotor_population_energy_pJ": "pJ",
@@ -4624,6 +5103,7 @@ VIEW = KindView(
             "cycle_backward_fmol": "cumulative",
             "cycle_one_way_gap_relative": "level",
             "rotor_angle_rad": "cumulative",
+            "rotor_geared_turn_rad": "cumulative",
             "rotor_dissipated_energy_pJ": "cumulative",
             "rotor_external_work_pJ": "cumulative",
             "rotor_population_energy_pJ": "cumulative",
@@ -4669,6 +5149,7 @@ VIEW = KindView(
                 *PROTON_READOUT_COLUMNS,
                 *CURRENT_READOUT_COLUMNS,
                 *(f for f, _ in ROTOR_STATE_AXES),
+                *(f for f, _ in ROTOR_DIRECTION_STATE_AXES),
                 *ROTOR_READOUT_COLUMNS,
             ),
             "pumps",
@@ -4754,12 +5235,13 @@ _PER_ENTITY = (
     *SERIAL_LOADED_FIELDS, *PROTON_READOUT_FIELDS, *END_CHEMISTRY_FIELDS, *CURRENT_READOUT_FIELDS,
     *GENERAL_CONTROL_FIELDS, *V1_ONE_WAY_FIELDS, *GENERAL_ONE_WAY_FIELDS, *MATERIAL_FIELDS,
     *ROTOR_LAYOUT_FIELDS, *ROTOR_COUPLED_LAYOUT_FIELDS, *ROTOR_CONTROL_FIELDS,
+    *ROTOR_DIRECTION_CONTROL_FIELDS, *ROTOR_DRAG_CONTROL_FIELDS, *ROTOR_COUPLED_CONTROL_FIELDS,
 )  # fmt: skip
 # Each one-way record takes its net record's role (history), as the design note's §2.3 says; version
 # 1 refuses records beside a slot changer all the same (pump_composite's structure errors).
 _HISTORY = (
     *STATE_AXES, *GENERAL_STATE_AXES, *V1_ONE_WAY_STATE_AXES, *GENERAL_ONE_WAY_STATE_AXES,
-    *ROTOR_STATE_AXES,
+    *ROTOR_STATE_AXES, *ROTOR_DIRECTION_STATE_AXES,
 )  # fmt: skip
 PARTITION_ROLES = MappingProxyType(
     {
@@ -4825,11 +5307,13 @@ _SHAPES = {
     "cycle_current_present": "P", "cycle_one_way": "P", "cycle_material": "P",
     "rotor_host": "W", "rotor_present": "W", "rotor_count": "W", "rotor_gamma": "W", "rotor_turned": "W",
     "rotor_population": "W", "rotor_torque_pN_nm": "W", "rotor_lock": "W",
+    "rotor_direction": "W", "rotor_drag_gamma": "W",
     "cycle_turns": "P", "cycle_rotor_index": "P", "cycle_turning_mode": "P", "cycle_step_angle": "P",
     "cycle_load_share": "P", "cycle_voltage_share": "P", "cycle_rotor_scale": "P",
     "cycle_serial_present": "P", "cycle_serial_energy_kT": "P", "cycle_serial_drive_split": "P",
     "cycle_serial_inh_row": "P", "cycle_serial_inh_present": "P", "cycle_serial_inh_k_mM": "P",
     "rotor_resistance_matrix": "VW", "rotor_resistance_chol": "VW", "rotor_group_matrix": "VW",
+    "rotor_resistance_matrix_ctrl": "VW", "rotor_resistance_chol_ctrl": "VW",
 }  # fmt: skip
 FIELD_AXES = MappingProxyType(
     {
@@ -4931,7 +5415,7 @@ TRANSPORTER = BUILTIN.register(
         structure_entry=structure_entry,
         initial=initial,
         control_values=control_values,
-        experiment_keys=(SCHEDULE_KEY, ROTOR_SCHEDULE_KEY),
+        experiment_keys=(SCHEDULE_KEY, ROTOR_SCHEDULE_KEY, ROTOR_COUPLING_SCHEDULE_KEY),
         parse_schedule=parse_schedule,
         schedule_to_dict=schedule_to_dict,
         rates=rates,

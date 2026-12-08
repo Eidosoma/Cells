@@ -344,6 +344,21 @@ class CoupledRoot(NamedTuple):
     r_tilde: object
 
 
+def motor_frame_load(resistance, torque, direction, *, xp=jnp):
+    """Transform physical SPD viscous resistance R_phys and external torque tau_ext into motor
+    coordinates under shaft gear/sense Gamma = diag(direction), direction in {+1, -1} (FR-85).
+
+    Because Gamma is an orthogonal involution (Gamma^2 = I):
+        R_motor = Gamma @ R_phys @ Gamma  (strictly SPD whenever R_phys is SPD),
+        tau_motor = Gamma @ tau_phys_ext,
+    leaving motor-frame balance tau_motor_u + tau_motor_ext = R_motor @ omega_motor identically
+    equivalent to physical balance tau_phys_u + tau_phys_ext = R_phys @ omega_phys with
+    omega_phys = Gamma @ omega_motor and viscous power omega_phys^T R_phys omega_phys =
+    omega_motor^T R_motor omega_motor >= 0.
+    """
+    return direction[:, None] * resistance * direction[None, :], direction * torque
+
+
 def schur_free_elimination(resistance, torque, turned_mask, free_mask, *, xp=jnp):
     """Eliminate free unlocked rotors from an SPD resistance matrix via static-masked Schur
     complement (FR-78).
