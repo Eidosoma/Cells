@@ -29,6 +29,7 @@
 
 import * as T from "../three.js";
 import { pathEntities, placeSource, readPlaces, rowAt } from "../spatial/places.js";
+import { colourRead } from "./spatial_colour.js";
 import { BLANK } from "./spatial_finish.js";
 
 /** How a path is drawn: `sofar`, up to the playhead; `whole`, all of it, the part still to come fainter. */
@@ -332,29 +333,34 @@ export class PathChoice {
       const trail = held.trail;
       if (!trail) continue;
       const track = colouring ? run.tracks.get(colouring.trackId) : null;
-      const records = track && track.kind === "quantity" && !track.onPoints && track.entities.includes(held.entity) && track.layout?.value === 1 && Object.keys(track.layout).length === 1;
+      // One number of the path's own entity at each saved place: a quantity of one number, or the member chosen of one
+      // that lists members, by the rule every coloured thing keeps (spatial_colour.js, colourRead).
+      const asked = colourRead(track, colouring?.member), each = track?.members ? track.members.length : 1;
+      const records = track && track.kind === "quantity" && !track.onPoints && (track.axis ?? "entity") === "entity" && asked.at >= 0 && track.entities.includes(held.entity) && track.layout?.value === each && Object.keys(track.layout).length === 1;
       if (!records) {
         held.unpainted = null;
         trail.paint(null, null);
         continue;
       }
-      if (trail.valued?.trackId === track.id) {
+      // What its values are kept under: the quantity, and the member where there are members.
+      const key = track.members ? `${track.id}\n${colouring.member.member_id}` : track.id, current = () => this.view.colouring?.trackId === track.id && (!track.members || this.view.colouring.member?.member_id === colouring.member.member_id);
+      if (trail.valued?.key === key) {
         trail.paint(trail.valued, colouring.scale); // the same values, on the scale as it now is (another theme)
         continue;
       }
-      if (held.valuing === track.id) continue; // its values are on their way
-      held.valuing = track.id;
+      if (held.valuing === key) continue; // its values are on their way
+      held.valuing = key;
       trail.paint(null, null); // its own ink until the values are there: never another quantity's colours
       this.reading += 1;
-      this.valuesOf(run, track, trail.places, held.entity, () => this.trails.get(run) === held && this.view.colouring?.trackId === track.id)
+      this.valuesOf(run, track, trail.places, held.entity, () => this.trails.get(run) === held && current(), asked.ask(held.entity), key)
         .then((valued) => {
-          if (!valued || this.trails.get(run) !== held || this.view.colouring?.trackId !== track.id) return;
+          if (!valued || this.trails.get(run) !== held || !current()) return;
           // A value that could not be read is not drawn as no value: the path keeps its own ink, and the card says why.
-          held.unpainted = valued.unread ? `The path is not coloured by ${track.label}: its value at ${valued.unread.toLocaleString("en-US")} of the path's ${trail.places.n.toLocaleString("en-US")} saved places could not be read.` : null;
+          held.unpainted = valued.unread ? `The path is not coloured by ${track.members ? `${track.label}: ${colouring.member.label}` : track.label}: its value at ${valued.unread.toLocaleString("en-US")} of the path's ${trail.places.n.toLocaleString("en-US")} saved places could not be read.` : null;
           if (!valued.unread) trail.paint(valued, this.view.colouring.scale);
         })
         .finally(() => {
-          if (held.valuing === track.id) held.valuing = null;
+          if (held.valuing === key) held.valuing = null;
           this.reading -= 1;
           this.view.pathPainted?.();
         });
@@ -362,12 +368,13 @@ export class PathChoice {
   }
 
   /**
-   * A quantity's value at each of an entity's saved places: { trackId, values, has, unread }, or null where the
+   * A quantity's value at each of an entity's saved places (`ask`: what the reader is asked, the member chosen with
+   * the entity where the quantity lists members; `key`: what the values are kept under): { trackId, key, values, has, unread }, or null where the
    * reading was overtaken. `unread` counts the places whose value could not be read (its resource did not come):
    * that is not "no value there", and a path with any is left in its own ink, with words that say so.
    */
-  async valuesOf(run, track, places, entity, wanted) {
-    const { n, t, segs, limits } = places, values = new Float64Array(n), has = new Uint8Array(n), ask = { entity }, needs = new Set(), keep = new Set();
+  async valuesOf(run, track, places, entity, wanted, ask = { entity }, key = track.id) {
+    const { n, t, segs, limits } = places, values = new Float64Array(n), has = new Uint8Array(n), needs = new Set(), keep = new Set();
     let g = 0, unread = 0;
     for (let row = 0; row < n; row += 1) {
       while (row >= segs[g + 1]) g += 1;
@@ -388,7 +395,7 @@ export class PathChoice {
         if (!wanted()) return null;
       }
     }
-    return { trackId: track.id, values, has, unread };
+    return { trackId: track.id, key, values, has, unread };
   }
 
   drop(run) {
@@ -430,7 +437,8 @@ export function pathLegend(view) {
   const track = colouring ? run.tracks.get(colouring.trackId) : null, coloured = Boolean(track && [...paths.trails.values()].some((held) => held.trail?.valued?.trackId === track.id));
   return {
     items: [{ label: `The path of ${label}: its saved places, joined`, swatch: "sp-path", passive: true }],
-    stays: [`The path is the run's saved places of ${label}, joined straight from each to the next.`, ...(coloured ? [`Its colour is the recorded ${track.label} where the body then was.`] : [])],
+    // The quantity's name, with the member's where one member of it colours the path.
+    stays: [`The path is the run's saved places of ${label}, joined straight from each to the next.`, ...(coloured ? [`Its colour is the recorded ${track.members && colouring.member ? `${track.label}: ${colouring.member.label}` : track.label} where the body then was.`] : [])],
     coloured: coloured ? "Each stretch of the path takes the colour of the value at the saved place it ends at, read at that place's time by the quantity's own rule, and is grey where no value stands there." : null,
     notes: [
       "Nothing is drawn between two saved places but the straight line that joins them, and the line breaks where the run has no place between two: a missing place, a part not alive, or a boundary where its state may jump.",

@@ -891,3 +891,132 @@ The lead closed with what comes next:
   `SURFACES.md`, answer 6 (the exception for a grid's mask, answer 1) and answer 11 (settled by answer 10); section
   8.3 of the specification (answer 1); rule 18 (answer 9); and the contract's sentence for `value.finite`, which
   speaks of arrays (answers 3 and 14).
+
+## Revision 1.7 and recorder 0.3.0, drafted for the lead, 7 December 2026
+
+On 7 December 2026 the lead answered the lane's 23 questions on the next revision and gave its numbering. The
+answers are recorded in full above, under "The lead on the next revision, 7 December 2026".
+What this section rests on:
+
+> - **Step 1** (already built on `spatial-surfaces`, minus `camera_presets`): promote now as **revision 1.7**
+>   (strictly additive over 1.6, zero rework of existing fixtures) with **recorder 0.3.0** on main.
+
+Answer 20 moved camera presets into a document of hints, in a later revision, and retired `camera_presets@1` and
+`camera.preset`, keeping the checks of a preset's geometry and `see_through` on shapes. Answer 23 said that step 1
+is promoted first.
+
+This is step 1, prepared as recorder 0.2.0 was: a clean branch off main that holds engine files only, for the lead
+to review with one `git diff` and land, and the lane's own branch beside it. Neither is pushed, and no branch was
+rebased.
+
+| Branch | What it is |
+| --- | --- |
+| `spatial-replay-recorder-030` | Two commits on main at `eaec9b316`, head `9c613d7e2`. Four files: the three modules under `src/cells/records/` and `tests/unit/test_spatial_replay_recorder.py`. No file under `visualizer/` |
+| `spatial-surfaces-17` | The lane's branch `spatial-surfaces` at `2574dc521` with main merged (`52d72446a`, no conflict), camera presets taken out (`fc8b46b2d`), the contract's text at revision 1.7 (`186657347`) and this section. Its four engine files are the first branch's, byte for byte |
+
+`git diff origin/main spatial-replay-recorder-030` shows all of the first: 4 files, 1,540 lines added and 346
+removed.
+
+| Commit | What it does |
+| --- | --- |
+| `238f8b970` | The name table and the validator at revision 1.7: five capabilities defined and none reserved; a surface as a kind of domain, each kind a class; the six forms, `see_through`, a `segment`; a quantity's members; junctions and `directed`. The recorder stays 0.2.0 here, ported to the validator's classes and no further, and its test passes as it stands on main: 21 tests |
+| `9c613d7e2` | Recorder 0.3.0 writes what revision 1.7 added, with its test: 26 tests |
+
+Two commits and not one for each promoted row. The validator and the name table come first because the recorder
+reads their tables for its refusals and its capabilities. A split by row would have needed validators that never
+existed, each with a test file of its own.
+
+**What changes for a caller of version 0.2.0.**
+
+- Nothing in what 0.2.0 wrote. A run on entities or on a curve is written byte for byte as 0.2.0 wrote it, but for
+  the version's word.
+- What 0.2.0 refused by name is written: a domain of the kind `surface` (with each epoch's static arrays in
+  `Domain.arrays`), a track of the kind `surface`, a quantity on faces or vertices, a quantity's `members` and
+  `directed`, relationships of the kinds `junction_from` and `junction_to`, a shape's `see_through`, the six forms
+  and a `segment`.
+- Still refused by name, before anything is written: a domain of another kind, a quantity on anything else, a
+  curve said to be flat, and a view section the contract has not. `camera_presets` is such a section, as it was
+  for 0.2.0.
+
+**Checked,** on the four files laid over a clean checkout of main at `eaec9b316`:
+
+- The recorder's test: 26 passed in 2.6 s by pytest's own count, on a loaded machine. Milestone 0's test, which
+  runs the rotor's world once, passes too (3 tests, 30 s): the driver records with 0.3.0 unchanged.
+- The linter as the gate runs it passes on all four. At the repository's own settings the recorder and its test
+  pass the linter and the formatter and have no line over 100 characters. The name table and the validator have
+  such lines, 63 and 742, as they have on main (44 and 533): they were not reformatted.
+- The gate's guard set, all seven files: 66 passed.
+- No other file of the engine names anything that changed: the rotor's driver and its test call `Track`, `Stream`,
+  `Run`, `write`, `engine_source` and `check`, and none pins the version.
+- **The same but for the version's word.** Main's own recorder 0.2.0 and 0.3.0 each wrote seven packages of the
+  test's toy and filament (cut once and twice, two runs in one package, a producer's source, a snapshot's): 44
+  files, 29 the same bytes and 15, each manifest and each run's evidence, the same but for that word in one place.
+  The guide's two examples on entities and its curve, run as printed with each recorder: 22 files, 15 the same and
+  7 the same but for the word. The guide's fourth example, the joined cells, is refused by 0.2.0 by name and
+  recorded by 0.3.0.
+
+**For the tier record,** all in `tests/unit/test_spatial_replay_recorder.py`, and no new test file. None of the
+new tests compiles or runs a world.
+
+- Ten ids are new. Four tests, 0.02 to 0.04 s each: `test_a_declared_form_passes_through_with_its_capability`,
+  `test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays`,
+  `test_each_capability_is_worked_out_from_what_a_run_holds` and
+  `test_members_and_junctions_are_written_and_their_capabilities_worked_out`. Six rows of
+  `test_a_malformed_declaration_is_refused_with_nothing_written`, under 0.005 s each: `plant7` (a domain of the
+  kind `volume`), `plant8` (a quantity on `edge`), `plant10` (a curve said to be flat), `plant11` (a quantity on
+  faces in a domain the run has not), `plant12` (a surface's vertices fewer than its count) and `plant13` (a
+  member count that does not fit).
+- Five ids of main are gone, and the gate has to be told of them: rows `plant7`, `plant8`, `plant10`, `plant11` and
+  `plant12` of the same test as main has them. They held 0.2.0's refusals of `surface`, `face`, `members`,
+  `see_through` and `junction_from`, which revision 1.7 promotes. A row's id carries its words, so the two that
+  only changed their plant are new ids too.
+- Rows `plant0` to `plant6` and `plant9` keep their ids; `plant9` is main's row on `camera_presets`.
+- The file's row in `tests/test_tiers.json` is left for the lead.
+
+**Additive, and how that was shown.** Main's tools at `eaec9b316` and this branch's, each run from its own tree:
+
+- Main's nine fixtures, 63 files, are written to the same bytes by both fixture tools; their nine play packages, 84
+  files, are the same bytes from both packagers.
+- On those 18 packages both Python validators give the same report, and so do both readers' validators on the nine
+  play packages: every one sound, with nothing said.
+- Milestone 0's committed package is the same 11 files, with the same reports and the same play package.
+- Every 29th of the 115,680 ways of making one value of their documents wrong, 3,989 packages at both levels: one
+  verdict and one set of codes from main's validators and this branch's, with no difference. In 301 of them the
+  words of a sentence differ and its code does not.
+- Main's validators refuse each of the five new fixtures, and this branch's read each.
+
+**Questions for the lead,** each with what the lane recommends.
+
+1. **Five things revision 1.7 holds that revision 1.6 passed over.** "Strictly additive" holds for every fixture
+   and package there is. It does not hold to the letter for a package nobody has written: one that carries a name
+   revision 1.6 passed over and revision 1.7 gives a meaning to. Planted in main's sound fixtures, each of these
+   is read by main's validators and refused by this branch's:
+
+   | Planted | Refused at revision 1.7 as |
+   | --- | --- |
+   | `see_through` on a shape, whatever it holds | `capability.undeclared`; and `representation.field` on a marker, or for a word |
+   | `members` on a quantity | `capability.undeclared`, with `track.array` or `quantity.field` |
+   | `directed` on a quantity | `capability.undeclared` and `quantity.field` |
+   | A relationship of the kind `junction_from` or `junction_to` | `capability.undeclared`; and `junction.ends` for one alone |
+   | A curve's material coordinates in two chunks, at either level | `track.array` |
+
+   The first four are answer 10 on `SURFACES.md` and "As built" on `SHAPES.md`: the capability wherever the key
+   stands, so that no reader passes over a sign, a member, a seam or a see-through shape. The fifth is answer 6: a
+   static array is one chunk. Recorder 0.2.0 refuses each of the four names and writes every array in one chunk,
+   so no package it wrote is touched. The contract's text names the five ("What revision 1.7 holds that revision
+   1.6 passed over"). The lane recommends keeping all five as built and as answered. Nothing was changed for
+   them. If the fifth is to give way, the rule can be kept for a surface's arrays and lifted from a curve's
+   material coordinates in both validators.
+2. **The status line** at the head of `visualizer/schema/SPATIAL_REPLAY.md` is the lead's and still says revision
+   1.6. The text under it says 1.7. A line is proposed in the hand-over.
+3. **`schema_version` stays `2.0.0`.** A package of revision 1.7 writes the value revision 1.6 wrote, and the
+   validators read any `2.x.y`. The numbering gives revision 2.0 the same value, `2.0.0`, which packages already
+   carry: the breaking revision will need another value if a reader is to tell it from this one.
+4. **Camera presets.** The checks and their tolerances are kept in `SHAPES.md` with the two tests written out,
+   and the code with its tests stands at `2574dc521`. The lane recommends that the document of hints takes them
+   from there.
+
+**After the landing, on the lane's side.** The viewer's side of `spatial-surfaces-17` goes to main through the
+branch `visualizer`: the name table's copy, the reader and its validator, the packager, the fixtures, the schema
+files, the view and the documents. `visualizer` has moved since the surfaces branch last took it in, and two
+builders are at work on the view from it, so that merge is a piece of work of its own.

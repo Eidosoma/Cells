@@ -93,7 +93,8 @@ export function bindByConvention(run) {
  * "turning" where it records it for a turning part, else null. `track` is the reader's track of a quantity.
  */
 export function placeOf(binding, track) {
-  if (!binding || binding.refused || track?.kind !== "quantity" || track.onPoints) return null;
+  // A quantity of entities only: one on a curve's points or on a surface's faces or vertices has no place on a model.
+  if (!binding || binding.refused || track?.kind !== "quantity" || track.onPoints || (track.axis ?? "entity") !== "entity") return null;
   if (track.entities.includes(binding.body.entity)) return "body";
   return binding.turning.some((part) => track.entities.includes(part.entity)) ? "turning" : null;
 }

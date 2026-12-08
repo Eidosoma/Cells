@@ -36,17 +36,19 @@ export function domOf(tree) {
  * order: their colours are the card's), with the events and the stretches of events known only within an interval.
  * `player` gives the playhead's start, end and time; `seek(time)` is called with the time pressed; `at(k, time)` puts a
  * time of the k-th run on the playhead's (src/spatial/lineup.js: runs lined up at an event), the same by default;
- * `dark` is the page's theme, for a category's tones. Its element is `element`; `move(time)` moves its cursor.
+ * `dark` is the page's theme, for a category's tones. Its element is `element`; `move(time)` moves its cursor. A
+ * quantity that lists members is charted for one, `member` ({ member_id, label }), which its caption names.
  */
 export class SpatialChart {
-  constructor({ track, runs, series, player, seek, at = (k, time) => time, dark = false }) {
+  constructor({ track, member = null, runs, series, player, seek, at = (k, time) => time, dark = false }) {
     const W = 220, H = 64, PAD = 4;
     const start = player.start, end = player.end;
     const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
     this.x = x;
     this.states = []; // a category's stretches as drawn: { element, tone }, painted again when the theme changes
-    const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${track.label} over the run` });
-    const caption = h("figcaption", {}, track.label);
+    const name = member ? `${track.label}: ${member.label}` : track.label, memberId = member?.member_id ?? null;
+    const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name} over the run` });
+    const caption = h("figcaption", {}, name);
     // What the chart did that cannot be seen in it: said under it, where it did.
     const said = h("p", { class: "sp-chart-said", hidden: true });
     const cursor = (this.cursor = svg("line", { class: "sp-cursor", x1: x(player.time), x2: x(player.time), y1: 2, y2: H - 2 }));
@@ -56,7 +58,7 @@ export class SpatialChart {
       const mine = run.tracks.get(track.id);
       return mine ? (run.streams.get(mine.stream)?.segments ?? []).reduce((sum, segment) => sum + (mine.entries.get(segment.id) ? segment.rows : 0), 0) : 0;
     }));
-    const draw = () => Promise.all(runs.map((run) => series.read(run, track.id))).then((all) => {
+    const draw = () => Promise.all(runs.map((run) => series.read(run, track.id, 0, memberId))).then((all) => {
       const extents = all.map(extentOf).filter((extent) => extent.count > 0);
       if (!extents.length) return caption.append(` · ${all.find((found) => found.note)?.note || "nothing saved"}`);
       const low = Math.min(...extents.map((extent) => extent.low)), high = Math.max(...extents.map((extent) => extent.high));
@@ -80,7 +82,7 @@ export class SpatialChart {
           [...made.children].forEach((element, n) => (this.states[this.states.length - items.length + n].element = element));
           pic.insertBefore(made, cursor);
         });
-        caption.textContent = `${track.label} · ${keys.map((key) => track.categories[key]).join(", ")}`;
+        caption.textContent = `${name} · ${keys.map((key) => track.categories[key]).join(", ")}`;
         if (mixed) notes.push("A pixel column that holds more than one state is drawn in grey.");
       } else {
         const yPer = -(H - 2 * PAD) / (high - low || 1), yAt = H - PAD - yPer * low;
@@ -89,7 +91,7 @@ export class SpatialChart {
           put(path(drawn.lines, "currentColor", { cls: `sp-line sp-arm-${k}` }), ...(drawn.dots.length ? [dots(drawn.dots, "currentColor", { cls: `sp-dots sp-arm-${k}` })] : []));
           if (drawn.dense && !notes.length) notes.push(`More saved samples than pixel columns: each column draws the least and the greatest saved value in it.`);
         });
-        caption.textContent = `${track.label} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
+        caption.textContent = `${name} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
       }
       const lacking = all.find((found) => found.note && found.n === 0 && runs.length > 1)?.note;
       if (lacking) notes.push(`One run: ${lacking}`);
@@ -99,7 +101,7 @@ export class SpatialChart {
     // A short series is charted as the card is built, as before. A long one is charted when it is asked for: the card
     // is built whenever the view changes, and reading millions of samples is not what a card's building should cost.
     let ask = null;
-    if (saved <= EAGER || series.has(runs, track.id)) draw();
+    if (saved <= EAGER || series.has(runs, track.id, memberId)) draw();
     else ask = h("button", { type: "button", class: "sp-chart-ask", onclick: () => (ask.remove(), draw()) }, `Chart it: ${saved.toLocaleString("en-US")} saved samples to read`);
     for (const event of player.run?.events ?? []) pic.append(svg("line", { class: "sp-event", x1: x(event.time), x2: x(event.time), y1: H - 9, y2: H - 2 }));
     // An event known only within an interval is drawn as the stretch it lies in, never as a point.

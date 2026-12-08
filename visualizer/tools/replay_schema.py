@@ -2,7 +2,8 @@
 """Write the name registry and the JSON Schemas of the spatial replay contract, v2, from its name table.
 
     python3 -I tools/replay_schema.py --write      write the files under schema/spatial_replay/, and the tables of
-                                                   track kinds and of shapes in schema/SPATIAL_REPLAY.md
+                                                   track kinds, shapes, capabilities and codes in
+                                                   schema/SPATIAL_REPLAY.md
     python3 -I tools/replay_schema.py --check      exit 1, naming each committed file (or table) that is not what
                                                    --write writes
 
@@ -11,7 +12,8 @@ The files (schema/SPATIAL_REPLAY.md is the readable contract; tests/spatial_repl
   * One JSON Schema (draft 2020-12) for each document of a package: experiment_package, run_view, source_arrays,
     replay, events and refused (.schema.json each).
   * In schema/SPATIAL_REPLAY.md, between its marks, the table of the kinds of track (their arrays, axes, dtypes and
-    interpolations) and the table of the kinds of shape (their dimensions), from the validator's TRACKS and SHAPES.
+    interpolations) and the table of the kinds of shape (their dimensions), from the validator's TRACKS and SHAPES; the
+    table of capabilities, from the name table; and the table of codes, from the validator's CODES.
 
 Every name, pattern and limit comes from the name table (tools/lib/replay_contract.py) or from the tables the tools'
 validator keeps beside it (tools/check_replay_package.py: the kinds of track with their arrays and policies, the kinds
@@ -213,12 +215,18 @@ def interpolation_of(roles, policies):
 
 
 def entries_of(roles, policies, epoch=False):
-    """The entries of a track of one kind: the arrays it names (and an optional mask, `validity`) and their policies."""
+    """The entries of a track of one kind: the arrays it names (and an optional mask, `validity`) and their policies, and
+    where `epoch` is true, the topology epoch each entry lies in."""
     arrays = obj(list(roles), {**{role: {"type": "string"} for role in roles}, "validity": {"type": "string"}})
     entry = obj(["arrays", "interpolation"] + (["topology_epoch"] if epoch else []), {"arrays": arrays, "interpolation": interpolation_of(roles, policies)})
     if epoch:
         entry["properties"]["topology_epoch"] = {"type": "string"}
     return {"properties": {"segments": {"items": entry}}}
+
+
+def lies_on_domain(place):
+    """What a track on a domain's elements gives: its one entity, where it lies (`by`), and its topology epoch in each entry."""
+    return {"required": [place["by"]], "properties": {"entity_ids": {"maxItems": 1}, place["by"]: ref("id"), "segments": {"items": {"required": ["topology_epoch"], "properties": {"topology_epoch": {"type": "string"}}}}}}
 
 
 def track_schema():
@@ -257,20 +265,32 @@ def track_schema():
         },
         "allOf": [entries_of(*roles({"kind": "phase"}))],
     })
-    # A quantity: a number, a vector of x, y and z, or a category; on entities or on a curve's points.
-    categorical, point = "categorical", "material_point"
-    assert categorical in C.QUANTITY_ROLES and point in C.QUANTITY_ASSOCIATIONS
+    # A quantity: a number, a vector of x, y and z, or a category; on entities, or on a domain's elements (a curve's
+    # points, a surface's faces or vertices: the validator's PLACES).
+    categorical = "categorical"
+    assert categorical in C.QUANTITY_ROLES and set(checker.PLACES) == set(C.QUANTITY_ASSOCIATIONS)
     number_roles = roles({"kind": "quantity", "quantity": {"role": "state"}})
     category_roles = roles({"kind": "quantity", "quantity": {"role": categorical}})
     vector_roles = roles({"kind": "quantity", "quantity": {"role": "state", "components": list(C.COMPONENT_AXES["xyz"])}})
     assert number_roles[1] == vector_roles[1], "a vector quantity has the policies of a number"
     # A category's names are held only where the role is categorical, and a basis frame only where there are components.
+    # Members, where a quantity of numbers lists them: a list of at least one, each a member_id and a label (that each id
+    # stands once is the validators'); never on a category or a vector. How a quantity is signed, on numbers only (a quantity
+    # of members' too): never on a category or a vector.
+    member = obj(["member_id", "label"], {"member_id": ref("id"), "label": ref("words")})
     quantity = obj(
         ["meaning", "unit", "role"],
-        {"meaning": ref("words"), "unit": ref("words"), "role": {"enum": list(C.QUANTITY_ROLES)}, "components": {"const": list(C.COMPONENT_AXES["xyz"])}},
+        {
+            "meaning": ref("words"),
+            "unit": ref("words"),
+            "role": {"enum": list(C.QUANTITY_ROLES)},
+            "components": {"const": list(C.COMPONENT_AXES["xyz"])},
+            "members": {"description": f"The quantity's members, one more axis of its values, last ({checker.MEMBER_AXIS}): each an id once and a label (needs {C.QUANTITY_FIELD_CAPABILITY['members']}).", **array_of(member, minItems=1)},
+            "directed": {"description": f"How a quantity of junctions is signed (needs {C.QUANTITY_FIELD_CAPABILITY['directed']}); that every entity of its track is a junction is the validators'.", "enum": list(C.DIRECTIONS)},
+        },
         allOf=[
-            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False}}),
-            when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id")}}),
+            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False, "directed": False}}),
+            when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id"), "members": False, "directed": False}}),
         ],
     )
     kind("quantity", {
@@ -278,7 +298,7 @@ def track_schema():
         "properties": {"quantity": quantity, "association": {"enum": list(C.QUANTITY_ASSOCIATIONS)}},
         "allOf": [
             when({"required": ["quantity"], "properties": {"quantity": has("role", {"const": categorical})}}, entries_of(*category_roles), entries_of(*number_roles)),
-            when(has("association", {"const": point}), {"required": ["curve_track_id"], "properties": {"entity_ids": {"maxItems": 1}, "curve_track_id": ref("id"), "segments": {"items": {"required": ["topology_epoch"], "properties": {"topology_epoch": {"type": "string"}}}}}}),
+            *[when(has("association", {"const": name}), lies_on_domain(place)) for name, place in checker.PLACES.items() if "by" in place],
         ],
     })
     # A full pose: the frame each of its entities drives, under one parent.
@@ -308,17 +328,35 @@ def track_schema():
         "properties": {"entity_ids": {"maxItems": 1}, "curve_track_id": ref("id")},
         "allOf": [entries_of(*roles({"kind": "material_frames"}), epoch=True)],
     })
+    # A surface's vertices where it moves: its one entity, its domain; each entry names its epoch.
+    kind("surface", {**lies_on_domain(checker.TRACKS["surface"]["place"]), "allOf": [entries_of(*roles({"kind": "surface"}), epoch=True)]})
     assert {item["if"]["properties"]["kind"]["const"] for item in kinds} == set(C.TRACK_KINDS) == set(checker.TRACKS), "every kind of track has its rules here"
     base["allOf"] = kinds
     return base
 
 
+# What each rule of a shape's dimensions (the validator's RULES) is as a schema. A unit vector's norm, and a rule across
+# a form's dimensions (ACROSS), are the validators'.
+RULE_SCHEMA = {
+    "positive": {"type": "number", "exclusiveMinimum": 0},
+    "positives": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 3, "maxItems": 3},
+    "unit": ref("triple"),
+    "hand": {"enum": list(checker.HANDS)},
+    "places": {"type": "array", "items": ref("triple"), "minItems": 2, "maxItems": 2},
+}
+
+
 def shape_schema():
-    """A shape of a representation: its kind's dimensions (the validator's SHAPES), and what it stands at or follows."""
-    dimension = {"type": "number", "exclusiveMinimum": 0}
+    """A shape of a representation: its kind's dimensions (the validator's SHAPES, each by its rule), see_through where
+    its kind has an inside, and what it stands at or follows."""
+    assert set(RULE_SCHEMA) == set(checker.RULES), "every rule of a dimension has its schema"
     rules = []
-    for kind, dimensions in checker.SHAPES.items():
-        then = {"required": list(dimensions), "properties": {name: (ref("triple") if name == "axis" else dimension) for name in dimensions}}
+    for kind, spec in checker.SHAPES.items():
+        dimensions = spec["fields"]
+        then = {"required": list(dimensions), "properties": {name: RULE_SCHEMA[checker.DIMENSIONS[name]] for name in dimensions}}
+        then["properties"]["see_through"] = {"type": "boolean"} if spec["inside"] else False
+        if not spec["placed"]:
+            then["properties"]["position"] = False  # its dimensions say where it is
         if kind in ("marker", "heading_glyph"):
             then["oneOf"] = [{"required": ["position"]}, {"required": ["position_track_id"]}]
             then["properties"].update(position=ref("triple"), position_track_id=ref("id"))
@@ -328,6 +366,9 @@ def shape_schema():
         if kind in ("polyline", "tube"):
             then["required"].append("curve_track_id")
             then["properties"]["curve_track_id"] = ref("id")
+        if kind in checker.SHAPE_DOMAINS:
+            then["required"].append("domain_id")
+            then["properties"]["domain_id"] = ref("id")
         rules.append(when(has("kind", {"const": kind}), then))
     return obj(
         ["representation_id", "entity_id", "frame_id", "kind", "origin"],
@@ -378,6 +419,44 @@ def detail_schema():
     return obj(list(C.DETAIL), lists, additionalProperties=False)
 
 
+# What an epoch of a kind of domain gives beyond its counts, its ids and its arrays (which the kind's class states): a
+# surface whose faces are entities names one entity for each face (held to the view's entities by the validators).
+EPOCH_EXTRAS = {"surface": {"face_entity_ids": {"description": "One declared entity for each face, each once, each alive throughout the epoch (the validators hold the entities and their lives).", "type": "array", "items": {"type": "string"}, "uniqueItems": True}}}
+
+
+def domain_schema():
+    """A domain: what every kind gives, then each kind's epochs (their counts, the ids they list and the arrays they name),
+    from the validator's classes of the kinds of domain (DOMAINS)."""
+    kinds = []
+    for name, kind in checker.DOMAINS.items():
+        required, properties = [], {}
+        for spec in kind.ELEMENTS.values():
+            required.append(spec["count"])
+            properties[spec["count"]] = {"allOf": [ref("count"), {"minimum": spec["least"]}]}
+            if spec["ids"] is not None:
+                properties[spec["ids"]] = {"description": "The ids of the epoch's elements, one for each, each once, in their order.", "type": "array", "items": ref("words"), "uniqueItems": True}
+        if kind.STATICS:
+            required.append("arrays")
+            properties["arrays"] = obj([role for role, spec in kind.STATICS.items() if spec["required"]], {role: {"description": f"The id of the epoch's {spec['words']}: a static {spec['dtype']} array over {list(spec['axes'])}.", "type": "string"} for role, spec in kind.STATICS.items()})
+        properties.update(EPOCH_EXTRAS.get(name, {}))
+        # What a declaration of the kind may say, true or false (a surface: whether it is flat, its vertices' heights held by
+        # the validators).
+        flags = {key: {"description": f"Optional: true or false ({key}).", "type": "boolean"} for key in kind.FLAGS}
+        kinds.append(when(has("kind", {"const": name}), {"properties": {**flags, "epochs": {"items": {"required": required, "properties": properties}}}}))
+    assert set(checker.DOMAINS) == set(C.DOMAIN_KINDS) and set(EPOCH_EXTRAS) <= set(C.DOMAIN_KINDS), "every kind of domain has its rules here"
+    return obj(
+        ["domain_id", "kind", "entity_id", "frame_id", "epochs"],
+        {
+            "domain_id": ref("id"),
+            "kind": {"enum": list(C.DOMAIN_KINDS)},
+            "entity_id": ref("words"),
+            "frame_id": ref("id"),
+            "epochs": array_of(obj(["epoch_id", "start_s", "end_s"], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null")}), minItems=1),
+        },
+        allOf=kinds,
+    )
+
+
 def view_schema():
     defs = common_defs()
     defs.update(track=track_schema(), shape=shape_schema(), event=event_schema())
@@ -408,16 +487,7 @@ def view_schema():
         ["kind", "from", "to", "intervals"],
         {"kind": ref("words"), "from": ref("words"), "to": ref("words"), "intervals": array_of(obj(["start_s"], {"start_s": ref("number"), "end_s": ref("number_or_null")}))},
     )
-    domain = obj(
-        ["domain_id", "kind", "entity_id", "frame_id", "epochs"],
-        {
-            "domain_id": ref("id"),
-            "kind": {"enum": list(C.DOMAIN_KINDS)},
-            "entity_id": ref("words"),
-            "frame_id": ref("id"),
-            "epochs": array_of(obj(["epoch_id", "start_s", "end_s", "point_count"], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null"), "point_count": {"allOf": [ref("count"), {"minimum": 2}]}}), minItems=1),
-        },
-    )
+    domain = domain_schema()
     segment = obj(
         ["segment_id", "support", "time"],
         {
@@ -561,6 +631,7 @@ def files():
 VARIANTS = [
     ("`phase`", {"kind": "phase"}),
     ("`quantity`, a number", {"kind": "quantity", "quantity": {"role": "state"}}),
+    ("`quantity`, a number over its members", {"kind": "quantity", "quantity": {"role": "state", "members": [{"member_id": "m0", "label": "First"}]}}),
     ("`quantity`, a vector", {"kind": "quantity", "quantity": {"role": "state", "components": list(C.COMPONENT_AXES["xyz"])}}),
     ("`quantity`, a category", {"kind": "quantity", "quantity": {"role": "categorical"}}),
     ("`rigid_pose`", {"kind": "rigid_pose"}),
@@ -568,6 +639,7 @@ VARIANTS = [
     ("`direction`", {"kind": "direction"}),
     ("`curve`", {"kind": "curve"}),
     ("`material_frames`", {"kind": "material_frames"}),
+    ("`surface`", {"kind": "surface"}),
 ]
 
 
@@ -583,14 +655,16 @@ def track_table():
     for label, track in VARIANTS:
         kinds.add(track["kind"])
         arrays, policies = checker.TRACKS[track["kind"]]["arrays"](track)
-        capability = f"`{checker.capability_of(track)}`"
-        on_points = None
-        if track["kind"] == "quantity":
-            on_points, _ = checker.TRACKS["quantity"]["arrays"]({**track, "association": "material_point"})
-            capability += f"; on a curve's points, `{checker.capability_of({**track, 'association': 'material_point'})}`"
+        # Its kind's capability first, then what its fields need (the validator's track_needs: a quantity's members).
+        needs = lambda track: " and ".join(f"`{name}`" for name in [checker.capability_of(track), *sorted(checker.track_needs(track) - {checker.capability_of(track)})])  # noqa: E731
+        capability = needs(track)
+        # A quantity on a domain's elements, by its association (the validator's PLACES): its capability and its axes.
+        placed = [(checker.elements_words(place["axis"]), {**track, "association": name}) for name, place in checker.PLACES.items() if "by" in place] if track["kind"] == "quantity" else []
+        capability += "".join(f"; on {words}, {needs(other)}" for words, other in placed)
         parts = []
         for role, (axes, dtypes) in arrays.items():
-            shape = f"`[{', '.join(axes)}]`" + (f" (on a curve's points `[{', '.join(on_points[role][0])}]`)" if on_points else "")
+            elsewhere = [f"on {words} `[{', '.join(checker.TRACKS['quantity']['arrays'](other)[0][role][0])}]`" for words, other in placed]
+            shape = f"`[{', '.join(axes)}]`" + (f" ({'; '.join(elsewhere)})" if elsewhere else "")
             parts.append(f"`{role}`: {shape}, {code(dtypes, ' or ')}")
         if track["kind"] == "curve":
             parts.append("and `material`, a static array (below)")
@@ -601,17 +675,38 @@ def track_table():
 
 
 def shape_table():
-    """The table of the kinds of shape: each one's dimensions (the validator's SHAPES) and what it stands at or follows."""
-    lines = ["| Kind | Its fields, each required | What follows |", "| --- | --- | --- |"]
-    for kind, dimensions in checker.SHAPES.items():
-        fields = ["`axis` (three numbers, a unit vector, rule 7)" if name == "axis" else f"`{name}`" for name in dimensions]
+    """The table of the kinds of shape: each one's capability (the name table's shape_capability), its dimensions by their
+    rules (the validator's SHAPES, DIMENSIONS and RULE_WORDS), what it stands at or follows, its rule across its
+    dimensions (ACROSS), and whether it may say see_through."""
+    lines = ["| Kind | Capability | Its fields, each required | What follows | `see_through` |", "| --- | --- | --- | --- | --- |"]
+    for kind, spec in checker.SHAPES.items():
+        fields = [f"`{name}` ({checker.RULE_WORDS[checker.DIMENSIONS[name]]})" for name in spec["fields"]]
         fields += {"heading_glyph": ["`direction_track_id`"], "polyline": ["`curve_track_id`"], "tube": ["`curve_track_id`"]}.get(kind, [])
-        follows = "exactly one of `position` (three numbers) and `position_track_id`" if kind in ("marker", "heading_glyph") else ""
-        lines.append(f"| `{kind}` | {', '.join(fields) or 'none'} | {follows} |")
+        fields += ["`domain_id`"] if kind in checker.SHAPE_DOMAINS else []
+        follows = ["exactly one of `position` (three numbers) and `position_track_id`"] if kind in ("marker", "heading_glyph") else []
+        follows += [checker.ACROSS[spec["across"]][1]] if spec["across"] else []
+        follows += ["no `position`"] if not spec["placed"] else []
+        capability = f"`{C.SHAPE_CAPABILITY[kind]}`" if kind in C.SHAPE_CAPABILITY else "none"
+        see = f"`true` or `false`, optional (`{C.SEE_THROUGH_CAPABILITY}`)" if spec["inside"] else "never"
+        lines.append(f"| `{kind}` | {capability} | {', '.join(fields) or 'none'} | {'; '.join(follows)} | {see} |")
     return "\n".join(lines)
 
 
-TABLES = {"track kinds": track_table, "shape kinds": shape_table}
+def code_table():
+    """The table of the codes: the tools' validator's CODES, in its order and with its words."""
+    lines = ["| Code | Kind | What it means |", "| --- | --- | --- |"]
+    lines += [f"| `{name}` | {kind} | {means} |" for name, (kind, means) in checker.CODES.items()]
+    return "\n".join(lines)
+
+
+def capability_table():
+    """The table of the capabilities: the name table's, in its order and with its words."""
+    lines = ["| Capability | A package that requires it holds |", "| --- | --- |"]
+    lines += [f"| `{name}` | {says} |" for name, says in C.CAPABILITIES.items()]
+    return "\n".join(lines)
+
+
+TABLES = {"track kinds": track_table, "shape kinds": shape_table, "capabilities": capability_table, "codes": code_table}
 
 
 def contract(text):
@@ -652,7 +747,7 @@ def main(argv=None):
     for name in stray:
         print(f"schema/spatial_replay/{name} is not a file this tool writes", file=sys.stderr)
     if written != text:
-        print("schema/SPATIAL_REPLAY.md: its tables of track kinds and shape kinds are not what `python3 -I tools/replay_schema.py --write` writes", file=sys.stderr)
+        print(f"schema/SPATIAL_REPLAY.md: its tables of {', '.join(TABLES)} are not what `python3 -I tools/replay_schema.py --write` writes", file=sys.stderr)
     return 1 if differ or stray or written != text else 0
 
 

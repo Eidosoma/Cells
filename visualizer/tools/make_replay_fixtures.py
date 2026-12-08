@@ -7,7 +7,7 @@ Each fixture is one source package (cells.experiment_package@2, level "source") 
 bytes every time. No engine runs: every number is invented, every package says so (`example`), and nothing in one is
 a result. The fixtures are what the packager (tools/pack_replay.py), the two validators and the reader's tests read.
 
-The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.6 of docs/spatial_replay_v2/SPECIFICATION.md.
+The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md.
 Standard library only.
 """
 
@@ -1118,7 +1118,612 @@ def schematic_mounts(out):
     return moving_rod(out, schematic=True)
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts}
+def joined(faces, order=()):
+    """Faces given by their corners as points: the vertices, each once, in the order the faces first name them (after the
+    vertices `order` lists, where a later epoch keeps an earlier one's), and what joins what as the contract writes it
+    (face_offsets, face_vertices: each face's vertices by their places)."""
+    vertices, place, offsets, named = list(order), {point: k for k, point in enumerate(order)}, [0], []
+    for face in faces:
+        for point in face:
+            if point not in place:
+                place[point] = len(vertices)
+                vertices.append(point)
+            named.append(place[point])
+        offsets.append(len(named))
+    return vertices, offsets, named
+
+
+def add_faces(arrays, name, faces, order=()):
+    """An epoch's arrays of what joins what (static uint32 arrays, with no time bounds), from faces given by their corners
+    (its vertices in the order `joined` gives). Returns the vertices and the epoch's `arrays`."""
+    vertices, offsets, named = joined(faces, order)
+    return vertices, {
+        "face_offsets": arrays.add(f"{name}-face-offsets", "uint32", ["face_bound"], [len(offsets)], offsets),
+        "face_vertices": arrays.add(f"{name}-face-vertices", "uint32", ["face_vertex"], [len(named)], named),
+    }
+
+
+# A six-sided cell of the invented sheet about (x, y), in nm: its corners counter-clockwise from its right.
+CORNERS = ((2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2))
+CELL_CENTRES = ((0, 0), (3, 2), (0, 4), (-3, 2), (-3, -2), (0, -4), (3, -2))
+SURFACE_SHAPE = {"kind": "prescribed", "provider_ref": "fixture", "says": "Invented polygons, given as a fixed layout would be."}
+
+
+def sheet(out):
+    """A sheet of seven six-sided cells lying flat, one in the middle and six round it, sharing their corners, each face a
+    cell; at 0.5 s one of them divides.
+
+    In nm, at z = 0, from 0 to 1 s. Cell k is centred at c_k: (0, 0), (3, 2), (0, 4), (-3, 2), (-3, -2), (0, -4), (3, -2), for
+    k = 0 to 6, and its corners, counter-clockwise from its right, are c_k + (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2) and
+    (1, -2). The epoch e0, from 0 to 0.5 s, lists the vertices once each, in the order the cells name them first (the six
+    of cell 0, then four, three, three, three, three and two new ones: 24), with the ids v0 to v23; its faces are the cells
+    in order, each of six vertices; face k is the entity cell-k, and its id is fk, the number of its cell. The sheet as a whole is the entity sheet-0, and
+    the surface is its. Its vertices do not move: a static array of each epoch.
+
+    At 0.5 s cell-3, centred at (-3, 2), divides along the line through its middle from its corner (-1, 2) to its corner
+    (-5, 2): cell-7 is its upper half, (-1, 2), (-2, 4), (-4, 4), (-5, 2), and cell-8 its lower half, (-5, 2), (-4, 0),
+    (-2, 0), (-1, 2), each a face of four vertices. So e0 ends at 0.5 s and e1 starts there, as the same number. e1 has
+    the same 24 vertices, in the same order with the same ids, and eight faces: the cells 0, 1, 2, 4, 5, 6, 7 and 8, in that
+    order, each face's id the number of its cell, f0, f1, f2, f4, f5, f6, f7 and f8. A face that is the same cell in both
+    epochs keeps its id, and the two halves have ids no earlier epoch used: an id keeps its meaning. cell-3 is retired at 0.5 s and cell-7 and cell-8 are born then, by an exact event that cuts the
+    cells' stream, its first segment ending in a left-limit sample. A value of each cell, k + t at t (in s), recorded every
+    1/4 s, is an ordinary quantity of the cells, masked where a cell is not alive (one table of all nine).
+    """
+    run_id, dt, cut = "sheet-a", 0.25, 0.5
+    arrays = Arrays(run_id)
+    corners = {f"cell-{k}": tuple((cx + x, cy + y) for x, y in CORNERS) for k, (cx, cy) in enumerate(CELL_CENTRES)}
+    halves = corners["cell-3"]
+    corners["cell-7"], corners["cell-8"] = halves[:4], halves[3:] + halves[:1]
+    layouts = (("e0", 0.0, cut, [f"cell-{k}" for k in range(7)]), ("e1", cut, None, ["cell-0", "cell-1", "cell-2", "cell-4", "cell-5", "cell-6", "cell-7", "cell-8"]))
+    order, epochs = (), []
+    for name, start, end, cells in layouts:
+        vertices, joins = add_faces(arrays, name, [corners[cell] for cell in cells], order)
+        order = vertices
+        joins["vertices"] = arrays.add(f"{name}-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+        epochs.append({"epoch_id": name, "start_s": start, "end_s": end, "vertex_count": len(vertices), "face_count": len(cells), "vertex_ids": [f"v{n}" for n in range(len(vertices))], "face_ids": [f"f{cell.removeprefix('cell-')}" for cell in cells], "face_entity_ids": cells, "arrays": joins})
+    ids = [f"cell-{k}" for k in range(9)]
+    born, retired = {"cell-7": cut, "cell-8": cut}, {"cell-3": cut}
+
+    def alive(cell, time, before):
+        """[birth, death): on a left-limit sample, the state just before its time."""
+        birth, death = born.get(cell), retired.get(cell)
+        if before:
+            return (birth is None or birth < time) and (death is None or time <= death)
+        return (birth is None or birth <= time) and (death is None or time < death)
+
+    segments, times_of = cut_stream(arrays, "cells", (range(0, 3), range(2, 5)), dt)
+    entries = []
+    for g, times in enumerate(times_of):
+        flags = [[1 if alive(cell, t, g == 0 and n == len(times) - 1) else 0 for cell in ids] for n, t in enumerate(times)]
+        values = [k + t if flag else 0.0 for t, row in zip(times, flags) for k, flag in enumerate(row)]
+        value = arrays.add(f"cell-values-s{g}", "float64", ["sample", "entity"], [len(times), len(ids)], values, index_maps={"entity": ids}, times=times)
+        valid = arrays.add(f"cell-valid-s{g}", "uint8", ["sample", "entity"], [len(times), len(ids)], [flag for row in flags for flag in row], index_maps={"entity": ids}, times=times)
+        entries.append({"segment_id": f"s{g}", "arrays": {"value": value, "validity": valid}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}})
+    capabilities = ["raw_binary@1", "entity_quantity@1", "sheet_geometry@1", "events@1", C.LIFETIME_CAPABILITY]
+    drawn = {"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each face is drawn as a flat polygon of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"}
+    life = lambda cell: {"birth_s": born.get(cell), "death_s": retired.get(cell)}  # noqa: E731
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=invented("Seven six-sided cells lie flat and still, and one divides in two along its middle; the value of cell k is k + t.", rendering=[drawn]),
+        entities=[{"id": "sheet-0", "label": "A sheet of cells", "type": "example.sheet", "instance_kind": "individual", "lifetime": ALWAYS}] + [{"id": cell, "label": f"Cell {cell[5:]}", "type": "example.cell", "instance_kind": "individual", "lifetime": life(cell)} for cell in ids],
+        relationships=[{"kind": "part_of", "from": cell, "to": "sheet-0", "intervals": [{"start_s": born.get(cell, 0.0), "end_s": retired.get(cell)}]} for cell in ids] + [{"kind": "descends_from", "from": cell, "to": "cell-3", "intervals": [{"start_s": cut, "end_s": None}]} for cell in ("cell-7", "cell-8")],
+        domains=[{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", "epochs": epochs}],
+        shapes=[{"representation_id": "sheet-0-faces", "entity_id": "sheet-0", "frame_id": "world", "kind": "surface", "domain_id": "sheet-0-surface", "origin": SURFACE_SHAPE}],
+        streams=[{"stream_id": "cells", "label": "The cells, every 1/4 s", "segments": segments}],
+        tracks=[{"track_id": "cell-value", "kind": "quantity", "label": "A value of each cell", "entity_ids": ids, "stream_id": "cells", "quantity": {"meaning": "An invented value of each cell, k + t", "unit": "1", "role": "state"}, "segments": entries, "origin": INVENTED}],
+        events=[{"event_id": "cell-3-divided", "kind": "example.cell_divided", "label": "Cell 3 divides in two", "timing": {"kind": "exact", "time_s": cut, "sequence": 0}, "entity_ids": ["cell-3", "cell-7", "cell-8"], "origin": INVENTED, "state_change": {"retired": ["cell-3"], "born": ["cell-7", "cell-8"]}, "continuity": [{"track_id": "cell-value", "continuous": False}], "source_resolution_s": dt}],
+    )
+    folder = out / "sheet"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-sheet", "title": "A sheet of cells (conformance fixture)", "question": "Are a sheet's cells its faces, sharing their corners, each with its own values, and is a division a new epoch?", "description": "Seven invented six-sided cells lie flat, one in the middle and six round it, and one divides in two. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented sheet of cells"}],
+            [run_entry(run_id, "a", "Seven cells, one dividing", {"sample_interval_s": dt, "division_s": cut})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+def fan(points):
+    """The faces of a flat fan: a middle vertex and a ring round it, one triangle (the middle, a ring vertex, the next) for
+    each vertex of the ring, as corner points."""
+    middle = (0, 0)
+    return [(middle, points[k], points[(k + 1) % len(points)]) for k in range(len(points))]
+
+
+def surface(out):
+    """One body whose surface is a flat fan of six triangles round a middle vertex: at rest in one run; in another growing,
+    and at 0.5 s described anew as twelve triangles.
+
+    In nm, at z = 0, from 0 to 1 s, samples every 1/4 s. The middle vertex v0 is at (0, 0); the ring v1 to v6 at (2, 0),
+    (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2), counter-clockwise; face f (0 to 5) is (v0, v(f + 1), v(f + 2)), the last
+    (v0, v6, v1). The epoch lists no ids: each vertex and face is known by its place. The value on face f is f + 4t,
+    linear between samples.
+
+    In the run surface-a the body is at rest: its vertices are a static array. Face 2's sample at 0.5 s is masked, and
+    there is a value on each vertex j too, j + 8t, held from each sample to the next. A vector lies on each face f as
+    well, (f, 2f, 4t) in the world, linear between samples; and a category on each vertex, held: the middle vertex v0 is
+    "middle" (1) throughout, v1 is "rim" (0) until 0.5 s and "pinned" (2) from it on, and every other vertex is "rim".
+
+    In the run surface-b the body grows: the middle vertex stays where it is, and each other vertex moves outward from it
+    at a constant rate, from its place p at 0 s to p (1 + t) at t (so v1 is at (2 + 2t, 0, 0)). Its vertices are a track of
+    kind surface, linear between samples, and v3 is masked in its sample at 1 s. At 0.5 s its surface is described anew (a new mesh, not a division): the epoch e0
+    ends and e1 starts there, as the same number, with the same seven vertices first and then the middle of each outer
+    edge, v7 to v12: ((2, 0) + (1, 2)) / 2 = (1.5, 1), then (0, 2), (-1.5, 1), (-1.5, -1), (0, -2), (1.5, -1). Each fan
+    triangle is cut in two at its outer edge's middle: the faces of e1 are (v0, v(k + 1), v(k + 7)) and (v0, v(k + 7),
+    v(k + 2)) for k = 0 to 5 (the last (v0, v12, v1)), twelve in all, and face f carries f + 4t. An exact event there says
+    the surface was described anew; the stream is cut there, its first segment ending in a left-limit sample, and nothing is
+    interpolated across it.
+    """
+    dt, folder, runs, cut = 0.25, out / "surface", [], 0.5
+    middles = [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(CORNERS, CORNERS[1:] + CORNERS[:1])]
+    twelve = [face for k in range(len(CORNERS)) for face in (((0, 0), CORNERS[k], middles[k]), ((0, 0), middles[k], CORNERS[(k + 1) % len(CORNERS)]))]
+    on = {"entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "surface", "origin": INVENTED}
+    linear = {"max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+    for run_id, label, grows in (("surface-a", "At rest", False), ("surface-b", "Growing, described anew", True)):
+        arrays, epochs, tracks, entries = Arrays(run_id), [], [], {"vertices": [], "faces": []}
+        if grows:
+            segments, times_of = cut_stream(arrays, "surface", (range(0, 3), range(2, 5)), dt)
+            layouts = (("e0", 0.0, cut, fan(CORNERS)), ("e1", cut, None, twelve))
+        else:
+            times_of = [[n * dt for n in range(5)]]
+            segments = [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": arrays.add("surface-time", "float64", ["sample"], [5], times_of[0], times=times_of[0])}]
+            layouts = (("e0", 0.0, None, fan(CORNERS)),)
+        order = ()
+        for g, ((name, start, end, faces), times) in enumerate(zip(layouts, times_of)):
+            vertices, joins = add_faces(arrays, name, faces, order)
+            order = vertices
+            suffix = f"-s{g}" if grows else ""
+            masked = set() if grows else {(0.5, 2)}
+            face_arrays = {"value": arrays.add(f"face-values{suffix}", "float64", ["sample", "face"], [len(times), len(faces)], [f + 4.0 * t for t in times for f in range(len(faces))], times=times)}
+            if masked:
+                face_arrays["validity"] = arrays.add("face-valid", "uint8", ["sample", "face"], [len(times), len(faces)], [0 if (t, f) in masked else 1 for t in times for f in range(len(faces))], times=times)
+            entries["faces"].append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": face_arrays, "interpolation": {"value": "linear", **linear}})
+            if grows:
+                moving = arrays.add(f"body-vertices{suffix}", "float64", ["sample", "vertex", "xyz"], [len(times), len(vertices), 3], [(1.0 + t) * value for t in times for x, y in vertices for value in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+                moving_arrays = {"vertices": moving}
+                if g == 1:  # v3 has no saved place at 1 s: masked, its stored place kept (a masked value is never read)
+                    moving_arrays["validity"] = arrays.add(f"body-vertices-valid{suffix}", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [0 if (t, j) == (1.0, 3) else 1 for t in times for j in range(len(vertices))], times=times)
+                entries["vertices"].append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": moving_arrays, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity"}})
+            else:
+                joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+                vertex_value = arrays.add("vertex-values", "float64", ["sample", "vertex"], [len(times), len(vertices)], [j + 8.0 * t for t in times for j in range(len(vertices))], times=times)
+                tracks.append({"track_id": "vertex-value", "kind": "quantity", "label": "A value at each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented value at each vertex, j + 8t, set at each sample", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "topology_epoch": name, "arrays": {"value": vertex_value}, "interpolation": {"value": "hold"}}]})
+                push = arrays.add("face-push", "float64", ["sample", "face", "xyz"], [len(times), len(faces), 3], [v for t in times for f in range(len(faces)) for v in (float(f), 2.0 * f, 4.0 * t)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+                tracks.append({"track_id": "face-push", "kind": "quantity", "label": "A push on each face", **on, "association": "face", "quantity": {"meaning": "An invented vector on each face, (f, 2f, 4t)", "unit": "pN", "role": "state", "components": list(C.COMPONENT_AXES["xyz"]), "basis_frame_id": "world"}, "segments": [{"segment_id": "s0", "topology_epoch": name, "arrays": {"value": push}, "interpolation": {"value": "linear", **linear}}]})
+                state = arrays.add("vertex-state", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [1 if j == 0 else 2 if (j == 1 and t >= 0.5) else 0 for t in times for j in range(len(vertices))], times=times)
+                tracks.append({"track_id": "vertex-state", "kind": "quantity", "label": "A state of each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented state of each vertex, set from outside", "unit": "1", "role": "categorical", "categories": {"0": "rim", "1": "middle", "2": "pinned"}}, "segments": [{"segment_id": "s0", "topology_epoch": name, "arrays": {"value": state}, "interpolation": {"value": "hold"}}]})
+            epochs.append({"epoch_id": name, "start_s": start, "end_s": end, "vertex_count": len(vertices), "face_count": len(faces), "arrays": joins})
+        tracks.insert(0, {"track_id": "face-value", "kind": "quantity", "label": "A value on each face", **on, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": entries["faces"]})
+        events = []
+        if grows:
+            tracks.insert(0, {"track_id": "body-0-vertices", "kind": "surface", "label": "The body's surface", **on, "segments": entries["vertices"]})
+            events.append({"event_id": "surface-described-anew", "kind": "example.surface_remeshed", "label": "The surface is described anew, as twelve triangles", "timing": {"kind": "exact", "time_s": cut, "sequence": 0}, "entity_ids": ["body-0"], "origin": INVENTED, "continuity": [{"track_id": "body-0-vertices", "continuous": False}, {"track_id": "face-value", "continuous": False}], "source_resolution_s": dt})
+        capabilities = ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1"] + (["events@1"] if events else [])
+        drawn = {"id": "surface-drawn", "applies_to": {"representations": ["body-0-faces"]}, "says": "Each face is drawn as a flat triangle, both of its sides.", "primitive": "Flat polygons", "tessellation": "None: each face is a triangle"}
+        follows = "Each vertex but the middle one moves outward at a constant rate, from p to p (1 + t), and the fan is described anew as twelve triangles at 0.5 s; the value on face f is f + 4t." if grows else "A flat fan of six triangles lies still; the value on face f is f + 4t and on vertex j is j + 8t."
+        view = view_of(
+            run_id,
+            0.0,
+            1.0,
+            capabilities=capabilities,
+            detail=invented(follows, rendering=[drawn]),
+            entities=[{"id": "body-0", "label": "A body", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS}],
+            domains=[{"domain_id": "body-0-surface", "kind": "surface", "entity_id": "body-0", "frame_id": "world", "epochs": epochs}],
+            shapes=[{"representation_id": "body-0-faces", "entity_id": "body-0", "frame_id": "world", "kind": "surface", "domain_id": "body-0-surface", "origin": INVENTED if grows else SURFACE_SHAPE}],
+            streams=[{"stream_id": "surface", "label": "The surface, every 1/4 s", "segments": segments}],
+            tracks=tracks,
+            events=events,
+        )
+        write_run(folder, run_id, view, arrays)
+        runs.append(run_entry(run_id, "growing" if grows else "at-rest", label, {"sample_interval_s": dt}))
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-surface", "title": "A body's surface (conformance fixture)", "question": "Do values on a surface's faces and vertices keep to their faces and vertices as the surface moves and is described anew, and is a missing one missing?", "description": "An invented body's surface is a flat fan of six triangles, at rest, and growing and described anew as twelve, with a value on its faces and one on its vertices. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented body"}],
+            runs,
+            # What every run requires, and nothing more (section 5.6): the run at rest has no event.
+            ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1"],
+        ),
+    )
+    return folder
+
+
+def forms(out):
+    """A body drawn in the six forms of shape_forms@1, with a wheel and a filament turned on it by a recorded angle, and a
+    core seen inside it.
+
+    In nm, from 0 to 1 s, nine samples n/8 s apart. Only the wheel's angle is recorded (invented): an eighth of a turn
+    each sample, n pi/4, so a whole turn by 1 s. It turns the frame wheel-frame about the +z of a mount at (0, 0, 4) in
+    the body's frame (body-frame, the world's): at 0.5 s, half a turn, a point at (1, 0, 0) of the wheel's frame is at
+    (-1, 0, 4). Every shape is drawn for context, an illustration: the body an ellipsoid of radii (6, 4, 3) that is seen
+    through, the core inside it a box of sizes (2, 2, 2) at (-2, 0, 0), a collar under the mount a cylinder along +z of
+    length 1 and radius 0.75 at (0, 0, 3.5), a tip a cone of length 3 and radius 1 at (-7.5, 0, 0) pointing along -x
+    (its base at x = -6, on the body, and its tip at x = -9); on the wheel's frame, the wheel a ring about +z of radius 2
+    and tube 0.25, and a filament a right-handed helix along +z of radius 0.5, pitch 1, length 4 and tube 0.125 at
+    (2, 0, 2), starting from its axis towards +x at its low end.
+    """
+    run_id, dt, samples = "forms-a", 1.0 / 8.0, 9
+    times = [n * dt for n in range(samples)]
+    arrays = Arrays(run_id)
+    arrays.add("wheel-time", "float64", ["sample"], [samples], times, times=times)
+    arrays.add("wheel-phase-values", "float64", ["sample", "entity"], [samples, 1], [n * math.pi / 4.0 for n in range(samples)], index_maps={"entity": ["wheel-0"]}, times=times)
+    up = [0.0, 0.0, 1.0]
+    frames = [
+        {"frame_id": "body-frame", "parent_frame_id": "world", "static": IDENTITY, "origin": DRAWN},
+        {
+            "frame_id": "wheel-frame",
+            "parent_frame_id": "body-frame",
+            "phase_attachment": {"track_id": "wheel-phase", "axis_in_mount": up, "mount": {"position": [0.0, 0.0, 4.0], "orientation": [0.0, 0.0, 0.0, 1.0]}, "rest": IDENTITY},
+            "origin": {**DRAWN, "says": "The mount and its axis are drawn for context: the wheel's turn is recorded, its place is not."},
+        },
+    ]
+    entity = lambda name, label, frame: {"id": name, "label": label, "type": f"example.{name.split('-')[0]}", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": frame}  # noqa: E731
+    entities = [entity("body-0", "A body", "body-frame"), entity("core-0", "A core inside the body", "body-frame"), entity("wheel-0", "A wheel on the body", "wheel-frame"), entity("filament-0", "A filament on the wheel", "wheel-frame")]
+    shape = lambda name, of, frame, kind, **dimensions: {"representation_id": name, "entity_id": of, "frame_id": frame, "kind": kind, **dimensions, "origin": DRAWN}  # noqa: E731
+    shapes = [
+        shape("body-shape", "body-0", "body-frame", "ellipsoid", radii=[6.0, 4.0, 3.0], see_through=True),
+        shape("core-shape", "core-0", "body-frame", "box", size=[2.0, 2.0, 2.0], position=[-2.0, 0.0, 0.0]),
+        shape("collar-shape", "body-0", "body-frame", "cylinder", axis=up, length=1.0, radius=0.75, position=[0.0, 0.0, 3.5]),
+        shape("tip-shape", "body-0", "body-frame", "cone", axis=[-1.0, 0.0, 0.0], length=3.0, radius=1.0, position=[-7.5, 0.0, 0.0]),
+        shape("wheel-shape", "wheel-0", "wheel-frame", "ring", axis=up, radius=2.0, tube_radius=0.25),
+        shape("filament-shape", "filament-0", "wheel-frame", "helix", axis=up, radius=0.5, pitch=1.0, length=4.0, tube_radius=0.125, hand="right", start=[1.0, 0.0, 0.0], position=[2.0, 0.0, 2.0]),
+    ]
+    rendering = [
+        {"id": "filament-drawn", "applies_to": {"representations": ["filament-shape"]}, "says": "The helix is a picture of a filament on the turning wheel: no curve of it is recorded, only the wheel's angle.", "primitive": "A tube along a helix", "context_only": True},
+        {"id": "body-seen-through", "applies_to": {"representations": ["body-shape"]}, "says": "The body is drawn so that the core inside it can be seen; what lies inside what is the relationships'."},
+    ]
+    capabilities = ["raw_binary@1", "phase_attachment@1", "shape_forms@1"]
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=invented("The wheel turns an eighth of a turn each sample; every shape is drawn for context.", rendering=rendering),
+        frames=frames,
+        entities=entities,
+        shapes=shapes,
+        relationships=[{"kind": kind, "from": part, "to": whole, "intervals": [{"start_s": 0.0, "end_s": None}]} for kind, part, whole in (("located_in", "core-0", "body-0"), ("attached_to", "wheel-0", "body-0"), ("attached_to", "filament-0", "wheel-0"))],
+        streams=[{"stream_id": "wheel", "label": "The wheel, every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "wheel-time"}]}],
+        tracks=[{"track_id": "wheel-phase", "kind": "phase", "label": "The wheel's angle", "entity_ids": ["wheel-0"], "unit": "rad", "unwrapped": True, "stream_id": "wheel", "direction_words": WORDS, "zero_definition": "The wheel's angle at the first sample", "segments": [{"segment_id": "s0", "arrays": {"value": "wheel-phase-values"}, "interpolation": {"value": "phase_linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": INVENTED}],
+    )
+    folder = out / "forms"
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-forms", "title": "Forms of shapes (conformance fixture)", "question": "Can a package say what its picture is of, in six forms, and see inside one?", "description": "An invented body drawn as an ellipsoid with a core inside it, a collar, a tip, and a wheel and a filament that a recorded angle turns. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented body with a turning wheel"}],
+            [run_entry(run_id, "a", "An eighth of a turn each sample", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+# The members of the junctions fixture's quantities (quantity_members@1): ids and labels, plainly.
+MEMBERS = [{"member_id": f"m{k}", "label": label} for k, label in enumerate(("First", "Second", "Third"))]
+# A square cell of the junctions fixture's sheet, its lower left corner at (x, y), in nm: its corners counter-clockwise.
+SQUARE = ((0, 0), (2, 0), (2, 2), (0, 2))
+
+
+def junctions(out):
+    """A flat sheet of four square cells joined by junctions, with a bath held at its value and a node that fills and
+    empties; and a flat body's surface that moves in its plane, with a value of two members on each face.
+
+    The run junctions-a, in nm, from 0 to 1 s, samples every 1/4 s (t). The sheet lies flat at z = 0.5 in the world and
+    says so (flat: true): four cells, each a square of side 2, cell-0 at (0, 0), cell-1 at (2, 0), cell-2 at (0, 2) and
+    cell-3 at (2, 2) (their lower left corners), each a face of the surface, its corners counter-clockwise from its lower
+    left. Its vertices are listed once each in the order the cells name them first: (0, 0), (2, 0), (2, 2), (0, 2), then
+    (4, 0), (4, 2), then (2, 4), (0, 4), then (4, 4): nine; the faces are (v0, v1, v2, v3), (v1, v4, v5, v2), (v3, v2, v6,
+    v7) and (v2, v5, v8, v6). They do not move: a static array. The sheet as a whole is the entity sheet-0, of the
+    instance kind context.
+
+    Each cell holds an invented amount of three members, m0, m1 and m2 ("First", "Second", "Third"), in amol, linear
+    between samples. m1 is k + t in cell-k and m2 is 10 + k. m0 moves through the junctions: cell-0 holds 4 - t/4,
+    cell-1 and cell-2 hold 2, and cell-3 holds 1 - 3t/4 until 0.5 s and 0.625 + 13 (t - 0.5)/4 from it (1, 0.8125, 0.625,
+    1.4375 and 2.25 at the five samples).
+
+    Seven junctions, each an entity of the type example.junction with its two relationships, junction_from to its first
+    end and junction_to to its second, from 0 s on: j-0-1 from cell-0 to cell-1, j-0-2 from cell-0 to cell-2, j-1-3 from
+    cell-1 to cell-3 and j-2-3 from cell-2 to cell-3, each across the edge the two share; j-0-3 from cell-0 to cell-3,
+    which share a corner and no edge, so its seam is a shape of kind segment from the middle of cell-0, (1, 1, 0.5), to
+    the middle of cell-3, (3, 3, 0.5); j-bath from bath-0 to cell-0; and j-node from cell-3 to node-0. The flow of m0
+    through each (junction-flow, directed from_to: positive from its first end to its second, amol/s, held from each
+    sample to the next) is 0.5 through each of the four across an edge, 0.25 through j-0-3, 1 through j-bath, and through
+    j-node 2 until 0.5 s and -2 from it. How open each junction is (junction-open, no direction) is (n + 1)/8 for the
+    n-th of them in that order, held.
+
+    bath-0 is held at the value 4 (bath-level, its origin prescribed). node-0 fills and empties (node-content, its
+    origin simulated): 1 + 2t until 0.5 s, then 2 - 2 (t - 0.5), linear (1, 1.5, 2, 1.5, 1). So the cells' and the node's
+    m0 add up to 10 + t, and the bath has given t: the total on sheet-0 (sheet-total), the cells' and the node's m0 less
+    what the bath has given, stays 10 at every sample, and the closure residual (sheet-residual), that sum less the
+    total, is 0.
+
+    Across each junction, m0 at its ends (a cell's m0, the bath's level, the node's content): junction-difference,
+    directed to_minus_from, is m0 at its second end less m0 at its first, and junction-drop, directed from_minus_to, m0 at
+    its first end less m0 at its second, linear (at 1/4 s, 2 - 3.9375 = -1.9375 across j-0-1, and 1.5 - 0.8125 = 0.6875
+    across j-node). junction-member-flow, directed from_to, is the flow of each member through each junction, held: m0's
+    as junction-flow's, and 0 for m1 and m2, which do not move (m1 is made in each cell, and m2 stays). junction-heading,
+    a vector of each junction, (n, 0, 1) for the n-th in the world, and junction-state, a category ("open", 1, for every
+    junction), are held and say no direction: a vector's components and a category's names have no sign along a
+    junction.
+
+    The run members-b: one body's surface, the flat fan of six triangles about a middle vertex (as in the fixture
+    surface), at z = -1 in the world, flat: true, from 0 to 1 s, samples every 1/4 s. The middle vertex v0 stays at
+    (0, 0, -1); each ring vertex moves outward in the surface's plane, from its place p at 0 s to p (1 + t) at t, z
+    staying -1, linear between samples (its track of kind surface). v3 is masked in its sample at 1 s, and its stored
+    place there is (0, 0, 0), off the height: a masked vertex holds nothing. On each face f a value of two members, m0
+    ("First") f + 4t and m1 ("Second") 10 + f - 4t, linear; face 2 is masked at 0.5 s, both its members together.
+    """
+    folder, runs, dt = out / "junctions", [], 0.25
+    times = [n * dt for n in range(5)]
+    whole = {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}
+    linear = {"max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+    held = {"basis": "Invented: set at each sample and held to the next"}
+
+    # ---- junctions-a: the sheet of four cells
+    run_id, arrays, height = "junctions-a", Arrays("junctions-a"), 0.5
+    cells = [f"cell-{k}" for k in range(4)]
+    lower_left = {"cell-0": (0, 0), "cell-1": (2, 0), "cell-2": (0, 2), "cell-3": (2, 2)}
+    corners = {cell: tuple((x0 + x, y0 + y) for x, y in SQUARE) for cell, (x0, y0) in lower_left.items()}
+    vertices, joins = add_faces(arrays, "e0", [corners[cell] for cell in cells])
+    joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, height)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+    epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": len(cells), "face_ids": [f"f{k}" for k in range(4)], "face_entity_ids": cells, "arrays": joins}]
+    arrays.add("sheet-time", "float64", ["sample"], [len(times)], times, times=times)
+
+    def m0(k, t):
+        """The amount of m0 in cell-k at t, by the rule above."""
+        return (4.0 - t / 4.0, 2.0, 2.0, 1.0 - 0.75 * t if t <= 0.5 else 0.625 + 3.25 * (t - 0.5))[k]
+
+    amounts = [value for t in times for k in range(4) for value in (m0(k, t), k + t, 10.0 + k)]
+    arrays.add("cell-amount-values", "float64", ["sample", "entity", "member"], [len(times), 4, len(MEMBERS)], amounts, index_maps={"entity": cells}, times=times)
+
+    def entity_track(track_id, label, entity_ids, values, quantity, policy, origin=INVENTED):
+        """A quantity on entities over the sheet's stream, its values one row for each sample."""
+        key = arrays.add(f"{track_id}-values", "float64", ["sample", "entity"], [len(times), len(entity_ids)], values, index_maps={"entity": entity_ids}, times=times)
+        return {"track_id": track_id, "kind": "quantity", "label": label, "entity_ids": entity_ids, "stream_id": "sheet", "quantity": quantity, "segments": [{"segment_id": "s0", "arrays": {"value": key}, "interpolation": policy}], "origin": origin}
+
+    node = [1.0 + 2.0 * t if t <= 0.5 else 2.0 - 2.0 * (t - 0.5) for t in times]
+    # The junctions, each (its id, its first end, its second end, the flow of m0 from the first to the second at t).
+    joins_of = [
+        ("j-0-1", "cell-0", "cell-1", lambda t: 0.5),
+        ("j-0-2", "cell-0", "cell-2", lambda t: 0.5),
+        ("j-1-3", "cell-1", "cell-3", lambda t: 0.5),
+        ("j-2-3", "cell-2", "cell-3", lambda t: 0.5),
+        ("j-0-3", "cell-0", "cell-3", lambda t: 0.25),
+        ("j-bath", "bath-0", "cell-0", lambda t: 1.0),
+        ("j-node", "cell-3", "node-0", lambda t: 2.0 if t < 0.5 else -2.0),
+    ]
+    junction_ids = [name for name, *_ in joins_of]
+    flows = [flow(t) for t in times for _, _, _, flow in joins_of]
+    tracks = [
+        {"track_id": "cell-amount", "kind": "quantity", "label": "Amounts in each cell", "entity_ids": cells, "stream_id": "sheet", "quantity": {"meaning": "An invented amount of each of three members in each cell", "unit": "amol", "role": "state", "members": MEMBERS}, "segments": [{"segment_id": "s0", "arrays": {"value": "cell-amount-values"}, "interpolation": {"value": "linear", **linear}}], "origin": INVENTED},
+        entity_track("junction-flow", "The flow through each junction", junction_ids, flows, {"meaning": "The flow of m0 through each junction, from its first end to its second", "unit": "amol/s", "role": "rate", "directed": "from_to"}, {"value": "hold", **held}),
+        entity_track("junction-open", "How open each junction is", junction_ids, [(n + 1) / 8.0 for _ in times for n in range(len(junction_ids))], {"meaning": "How open each junction is, from 0 to 1", "unit": "1", "role": "state"}, {"value": "hold", **held}),
+        entity_track("bath-level", "The bath's level", ["bath-0"], [4.0] * len(times), {"meaning": "The level of m0 the bath is held at", "unit": "amol", "role": "state"}, {"value": "hold", **held}, origin=SET),
+        entity_track("node-content", "The node's content", ["node-0"], node, {"meaning": "The amount of m0 in the node, which fills and empties", "unit": "amol", "role": "state"}, {"value": "linear", **linear}),
+        entity_track("sheet-total", "The total of m0", ["sheet-0"], [10.0] * len(times), {"meaning": "The cells' and the node's amount of m0, less what the bath has given since 0 s: conserved", "unit": "amol", "role": "state"}, {"value": "linear", **linear}),
+        entity_track("sheet-residual", "What does not close", ["sheet-0"], [0.0] * len(times), {"meaning": "The cells' and the node's amount of m0, less what the bath has given, less the total", "unit": "amol", "role": "diagnostic"}, {"value": "linear", **linear}),
+    ]
+    # Added after the tracks above, so that their arrays come after theirs and nothing of those changes: the two signed
+    # differences across each junction, the flow of each member through it, and a vector and a category of it that say
+    # no direction (docstring, last paragraph but one).
+
+    def at_end(end, t):
+        """m0 at a junction's end at t: a cell's member m0, the bath's level, the node's content."""
+        return m0(int(end[5:]), t) if end.startswith("cell-") else 4.0 if end == "bath-0" else 1.0 + 2.0 * t if t <= 0.5 else 2.0 - 2.0 * (t - 0.5)
+
+    def across(name, label, meaning, directed, sign):
+        """A quantity of the junctions: m0 at one end less m0 at the other, by `sign` (second less first, or first less second)."""
+        values = [sign(at_end(first, t), at_end(second, t)) for t in times for _, first, second, _ in joins_of]
+        return entity_track(name, label, junction_ids, values, {"meaning": meaning, "unit": "amol", "role": "state", "directed": directed}, {"value": "linear", **linear})
+
+    member_flow = arrays.add("junction-member-flow-values", "float64", ["sample", "entity", "member"], [len(times), len(junction_ids), len(MEMBERS)], [value for t in times for _, _, _, flow in joins_of for value in (flow(t), 0.0, 0.0)], index_maps={"entity": junction_ids}, times=times)
+    heading = arrays.add("junction-heading-values", "float64", ["sample", "entity", "xyz"], [len(times), len(junction_ids), 3], [value for _ in times for n in range(len(junction_ids)) for value in (float(n), 0.0, 1.0)], index_maps={"entity": junction_ids, "xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+    state = arrays.add("junction-state-values", "uint8", ["sample", "entity"], [len(times), len(junction_ids)], [1] * (len(times) * len(junction_ids)), index_maps={"entity": junction_ids}, times=times)
+    on_junctions = {"entity_ids": junction_ids, "stream_id": "sheet", "origin": INVENTED}
+    tracks += [
+        across("junction-difference", "The difference across each junction", "m0 at each junction's second end less m0 at its first", "to_minus_from", lambda first, second: second - first),
+        across("junction-drop", "The drop across each junction", "m0 at each junction's first end less m0 at its second", "from_minus_to", lambda first, second: first - second),
+        {"track_id": "junction-member-flow", "kind": "quantity", "label": "The flow of each member through each junction", **on_junctions, "quantity": {"meaning": "The flow of each member through each junction, from its first end to its second", "unit": "amol/s", "role": "rate", "members": MEMBERS, "directed": "from_to"}, "segments": [{"segment_id": "s0", "arrays": {"value": member_flow}, "interpolation": {"value": "hold", **held}}]},
+        {"track_id": "junction-heading", "kind": "quantity", "label": "A vector of each junction", **on_junctions, "quantity": {"meaning": "An invented vector of each junction, (n, 0, 1) for the n-th, in the world", "unit": "1", "role": "state", "components": list(C.COMPONENT_AXES["xyz"]), "basis_frame_id": "world"}, "segments": [{"segment_id": "s0", "arrays": {"value": heading}, "interpolation": {"value": "hold", **held}}]},
+        {"track_id": "junction-state", "kind": "quantity", "label": "Whether each junction is open", **on_junctions, "quantity": {"meaning": "Whether each junction is open or shut, set from outside", "unit": "1", "role": "categorical", "categories": {"0": "shut", "1": "open"}}, "segments": [{"segment_id": "s0", "arrays": {"value": state}, "interpolation": {"value": "hold"}}]},
+    ]
+    entity = lambda name, label, kind, instance="individual": {"id": name, "label": label, "type": f"example.{kind}", "instance_kind": instance, "lifetime": ALWAYS}  # noqa: E731
+    entities = [entity("sheet-0", "A sheet of cells", "sheet", "context")] + [entity(cell, f"Cell {cell[5:]}", "cell") for cell in cells]
+    entities += [entity("bath-0", "A bath", "bath"), entity("node-0", "A node", "node")]
+    entities += [entity(name, f"Junction from {first} to {second}", "junction") for name, first, second, _ in joins_of]
+    always = [{"start_s": 0.0, "end_s": None}]
+    relationships = [{"kind": "part_of", "from": cell, "to": "sheet-0", "intervals": always} for cell in cells]
+    first_kind, second_kind = C.JUNCTION_KINDS
+    relationships += [{"kind": kind, "from": name, "to": end, "intervals": always} for name, first, second, _ in joins_of for kind, end in ((first_kind, first), (second_kind, second))]
+    shapes = [
+        {"representation_id": "sheet-0-faces", "entity_id": "sheet-0", "frame_id": "world", "kind": "surface", "domain_id": "sheet-0-surface", "origin": SURFACE_SHAPE},
+        # cell-0 and cell-3 share a corner and no edge: the seam of the junction between them is stated, from the middle of
+        # the one to the middle of the other.
+        {"representation_id": "j-0-3-seam", "entity_id": "j-0-3", "frame_id": "world", "kind": "segment", "ends": [[1.0, 1.0, height], [3.0, 3.0, height]], "origin": DRAWN},
+    ]
+    capabilities = ["raw_binary@1", "entity_quantity@1", "sheet_geometry@1", "quantity_members@1", "junctions@1"]
+    drawn = [
+        {"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each cell is drawn as a flat square of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"},
+        {"id": "seam-drawn", "applies_to": {"representations": ["j-0-3-seam"]}, "says": "The junction between two cells that share no edge is drawn as a straight line between their middles, a choice of the picture.", "primitive": "A straight line", "context_only": True},
+    ]
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=invented("Four square cells lie flat and still; an invented amount of m0 flows between them, from a bath held at its value and into a node that fills and empties, and its total stays 10.", rendering=drawn),
+        entities=entities,
+        relationships=relationships,
+        domains=[{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", "flat": True, "epochs": epochs}],
+        shapes=shapes,
+        streams=[{"stream_id": "sheet", "label": "The sheet, every 1/4 s", "segments": [{"segment_id": "s0", "support": whole, "time": "sheet-time"}]}],
+        tracks=tracks,
+    )
+    write_run(folder, run_id, view, arrays)
+    runs.append(run_entry(run_id, "sheet", "Four cells joined", {"sample_interval_s": dt}))
+
+    # ---- members-b: a flat body's surface moving in its plane, with two members on each face
+    run_id, arrays, height = "members-b", Arrays("members-b"), -1.0
+    faces = fan(CORNERS)
+    vertices, joins = add_faces(arrays, "e0", faces)
+    arrays.add("surface-time", "float64", ["sample"], [len(times)], times, times=times)
+    masked_vertex, masked_face = (1.0, 3), (0.5, 2)
+    places = [value for t in times for j, (x, y) in enumerate(vertices) for value in ((0.0, 0.0, 0.0) if (t, j) == masked_vertex else ((1.0 + t) * x, (1.0 + t) * y, height))]
+    moving = {"vertices": arrays.add("body-vertices", "float64", ["sample", "vertex", "xyz"], [len(times), len(vertices), 3], places, index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)}
+    moving["validity"] = arrays.add("body-vertices-valid", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [0 if (t, j) == masked_vertex else 1 for t in times for j in range(len(vertices))], times=times)
+    two = MEMBERS[:2]
+    values = [value for t in times for f in range(len(faces)) for value in ((0.0, 0.0) if (t, f) == masked_face else (f + 4.0 * t, 10.0 + f - 4.0 * t))]
+    face_arrays = {"value": arrays.add("face-amount-values", "float64", ["sample", "face", "member"], [len(times), len(faces), len(two)], values, times=times)}
+    face_arrays["validity"] = arrays.add("face-amount-valid", "uint8", ["sample", "face"], [len(times), len(faces)], [0 if (t, f) == masked_face else 1 for t in times for f in range(len(faces))], times=times)
+    on = {"entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "surface", "origin": INVENTED}
+    tracks = [
+        {"track_id": "body-0-vertices", "kind": "surface", "label": "The body's surface", **on, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": moving, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity in the surface's plane"}}]},
+        {"track_id": "face-amount", "kind": "quantity", "label": "Two amounts on each face", **on, "association": "face", "quantity": {"meaning": "An invented amount of each of two members on each face", "unit": "amol", "role": "state", "members": two}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": face_arrays, "interpolation": {"value": "linear", **linear}}]},
+    ]
+    epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": len(faces), "arrays": joins}]
+    capabilities = ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1", "quantity_members@1"]
+    drawn = {"id": "surface-drawn", "applies_to": {"representations": ["body-0-faces"]}, "says": "Each face is drawn as a flat triangle, both of its sides.", "primitive": "Flat polygons", "tessellation": "None: each face is a triangle"}
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=invented("A flat fan of six triangles grows in its own plane, each ring vertex from p to p (1 + t); on face f, m0 is f + 4t and m1 is 10 + f - 4t.", rendering=[drawn]),
+        entities=[{"id": "body-0", "label": "A body", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS}],
+        domains=[{"domain_id": "body-0-surface", "kind": "surface", "entity_id": "body-0", "frame_id": "world", "flat": True, "epochs": epochs}],
+        shapes=[{"representation_id": "body-0-faces", "entity_id": "body-0", "frame_id": "world", "kind": "surface", "domain_id": "body-0-surface", "origin": INVENTED}],
+        streams=[{"stream_id": "surface", "label": "The surface, every 1/4 s", "segments": [{"segment_id": "s0", "support": whole, "time": "surface-time"}]}],
+        tracks=tracks,
+    )
+    write_run(folder, run_id, view, arrays)
+    runs.append(run_entry(run_id, "body", "A flat body growing in its plane", {"sample_interval_s": dt}))
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-junctions", "title": "Junctions and members (conformance fixture)", "question": "Does a junction keep which end is which, does a quantity keep its members apart, and does a flat sheet stay at one height?", "description": "Four invented square cells lie flat, joined by junctions, with a bath and a node; and an invented flat body grows in its plane. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented sheet of cells"}, {"id": "subject-1", "label": "An invented body"}],
+            runs,
+            # What every run requires, and nothing more (section 5.6).
+            ["raw_binary@1", "sheet_geometry@1", "quantity_members@1"],
+        ),
+    )
+    return folder
+
+
+def flat_epochs(out):
+    """A flat body's surface over three epochs, two at rest and one that moves; a plate that is not flat; and members on a
+    surface's vertices and on a curve's points.
+
+    The run flat-a, in nm, from 0 to 1.5 s, samples every 1/4 s (t), in the world.
+
+    body-0's surface says it is flat (flat: true): a square of side 2 at z = 0.25, its vertices v0 to v3 at (0, 0), (2, 0),
+    (2, 2) and (0, 2). In the epoch e0, from 0 to 0.5 s, its faces are (v0, v1, v2) and (v0, v2, v3), at rest (a static
+    array); in e1, from 0.5 to 1 s, the square is described anew across its other diagonal, (v0, v1, v3) and (v1, v2, v3),
+    still at rest; in e2, from 1 s on, with the faces of e1, it grows in its own plane, each vertex from its place p at
+    1 s to p t at t (z staying 0.25), linear between samples (its track of kind surface). Its stream, body, is cut at
+    0.5 s and 1 s, each earlier segment ending in a left-limit sample. On each vertex j, in every epoch, a value of two
+    members, m0 ("First") j + t and m1 ("Second") 2j - t, linear.
+
+    plate-0's surface says it is not flat (flat: false): a square tilted across x, its vertices at (4, 0, 0), (6, 0, 0),
+    (6, 2, 1) and (4, 2, 1), at two heights, faces (v0, v1, v2) and (v0, v2, v3), at rest throughout (one epoch).
+
+    filament-0 is a curve of three points, p0 to p2 at (i, 4, 0), still, its points counted by their index, on a stream
+    of its own (filament, uncut); on each point i a value of two members, m0 i + t and m1 10 + i - t, linear.
+    """
+    folder, run_id, dt, height = out / "flat-epochs", "flat-a", 0.25, 0.25
+    arrays = Arrays(run_id)
+    times = [n * dt for n in range(7)]
+    linear = {"max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+    two = MEMBERS[:2]
+    square = ((0, 0), (2, 0), (2, 2), (0, 2))
+    meshes = (("e0", 0.0, 0.5, ((0, 1, 2), (0, 2, 3))), ("e1", 0.5, 1.0, ((0, 1, 3), (1, 2, 3))), ("e2", 1.0, None, ((0, 1, 3), (1, 2, 3))))
+    epochs, segments, vertex_entries, moving_entries = [], [], [], []
+    for g, (name, start, end, faces) in enumerate(meshes):
+        rows = [t for t in times if start <= t and (end is None or t <= end)]
+        joins = {
+            "face_offsets": arrays.add(f"body-{name}-face-offsets", "uint32", ["face_bound"], [len(faces) + 1], [3 * k for k in range(len(faces) + 1)]),
+            "face_vertices": arrays.add(f"body-{name}-face-vertices", "uint32", ["face_vertex"], [3 * len(faces)], [vertex for face in faces for vertex in face]),
+        }
+        segment = {"segment_id": f"s{g}", "support": {"start_s": rows[0], "end_s": rows[-1], "end_inclusive": end is None}, "time": arrays.add(f"body-time-s{g}", "float64", ["sample"], [len(rows)], rows, times=rows)}
+        if end is not None:
+            segment["terminal_sample_role"] = "left_limit"
+        segments.append(segment)
+        if end is not None:  # at rest: a static array
+            joins["vertices"] = arrays.add(f"body-{name}-vertices", "float64", ["vertex", "xyz"], [4, 3], [float(v) for x, y in square for v in (x, y, height)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+        else:  # moving in its plane, from p at 1 s to p t at t
+            moving = arrays.add(f"body-vertices-s{g}", "float64", ["sample", "vertex", "xyz"], [len(rows), 4, 3], [v for t in rows for x, y in square for v in (t * x, t * y, height)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=rows)
+            moving_entries.append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": {"vertices": moving}, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity in the surface's plane"}})
+        values = arrays.add(f"vertex-amount-s{g}", "float64", ["sample", "vertex", "member"], [len(rows), 4, len(two)], [v for t in rows for j in range(4) for v in (j + t, 2.0 * j - t)], times=rows)
+        vertex_entries.append({"segment_id": f"s{g}", "topology_epoch": name, "arrays": {"value": values}, "interpolation": {"value": "linear", **linear}})
+        epochs.append({"epoch_id": name, "start_s": start, "end_s": end, "vertex_count": 4, "face_count": len(faces), "arrays": joins})
+    plate = {
+        "face_offsets": arrays.add("plate-e0-face-offsets", "uint32", ["face_bound"], [3], [0, 3, 6]),
+        "face_vertices": arrays.add("plate-e0-face-vertices", "uint32", ["face_vertex"], [6], [0, 1, 2, 0, 2, 3]),
+        "vertices": arrays.add("plate-e0-vertices", "float64", ["vertex", "xyz"], [4, 3], [4.0, 0.0, 0.0, 6.0, 0.0, 0.0, 6.0, 2.0, 1.0, 4.0, 2.0, 1.0], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}),
+    }
+    points = ["p0", "p1", "p2"]
+    arrays.add("filament-time", "float64", ["sample"], [len(times)], times, times=times)
+    arrays.add("filament-points", "float64", ["sample", "point", "xyz"], [len(times), 3, 3], [v for _ in times for i in range(3) for v in (float(i), 4.0, 0.0)], index_maps={"point": points, "xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+    arrays.add("filament-amount", "float64", ["sample", "point", "member"], [len(times), 3, len(two)], [v for t in times for i in range(3) for v in (i + t, 10.0 + i - t)], index_maps={"point": points}, times=times)
+    body = {"entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "body", "origin": INVENTED}
+    on_filament = {"entity_ids": ["filament-0"], "stream_id": "filament", "origin": INVENTED}
+    tracks = [
+        {"track_id": "body-0-vertices", "kind": "surface", "label": "The body's surface where it moves", **body, "segments": moving_entries},
+        {"track_id": "vertex-amount", "kind": "quantity", "label": "Two amounts at each vertex", **body, "association": "vertex", "quantity": {"meaning": "An invented amount of each of two members at each vertex", "unit": "amol", "role": "state", "members": two}, "segments": vertex_entries},
+        {"track_id": "filament-0-line", "kind": "curve", "label": "The filament", **on_filament, "domain_id": "filament-0-domain", "material": {"coordinate": "index"}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"points": "filament-points"}, "interpolation": {"points": "hold", "basis": "Invented: the filament does not move"}}]},
+        {"track_id": "filament-amount", "kind": "quantity", "label": "Two amounts at each point", **on_filament, "association": "material_point", "curve_track_id": "filament-0-line", "quantity": {"meaning": "An invented amount of each of two members at each point of the filament", "unit": "amol", "role": "state", "members": two}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"value": "filament-amount"}, "interpolation": {"value": "linear", **linear}}]},
+    ]
+    entity = lambda name, label, kind: {"id": name, "label": label, "type": f"example.{kind}", "instance_kind": "individual", "lifetime": ALWAYS}  # noqa: E731
+    shapes = [
+        {"representation_id": "body-0-faces", "entity_id": "body-0", "frame_id": "world", "kind": "surface", "domain_id": "body-0-surface", "origin": INVENTED},
+        {"representation_id": "plate-0-faces", "entity_id": "plate-0", "frame_id": "world", "kind": "surface", "domain_id": "plate-0-surface", "origin": SURFACE_SHAPE},
+        {"representation_id": "filament-0-drawn", "entity_id": "filament-0", "frame_id": "world", "kind": "polyline", "curve_track_id": "filament-0-line", "origin": INVENTED},
+    ]
+    capabilities = ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1", "curve_geometry@1", "curve_quantity@1", "quantity_members@1"]
+    drawn = {"id": "faces-drawn", "applies_to": {"representations": ["body-0-faces", "plate-0-faces"]}, "says": "Each face is drawn as a flat triangle, both of its sides.", "primitive": "Flat polygons", "tessellation": "None: each face is a triangle"}
+    view = view_of(
+        run_id,
+        0.0,
+        1.5,
+        capabilities=capabilities,
+        detail=invented("A flat square at rest is described anew, then grows in its own plane; a tilted square is not flat; a filament lies still; two members on the square's vertices and on the filament's points.", rendering=[drawn]),
+        entities=[entity("body-0", "A body", "body"), entity("plate-0", "A plate", "plate"), entity("filament-0", "A filament", "filament")],
+        domains=[
+            {"domain_id": "body-0-surface", "kind": "surface", "entity_id": "body-0", "frame_id": "world", "flat": True, "epochs": epochs},
+            {"domain_id": "plate-0-surface", "kind": "surface", "entity_id": "plate-0", "frame_id": "world", "flat": False, "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": 4, "face_count": 2, "arrays": plate}]},
+            {"domain_id": "filament-0-domain", "kind": "material_curve", "entity_id": "filament-0", "frame_id": "world", "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "point_count": 3}]},
+        ],
+        shapes=shapes,
+        streams=[
+            {"stream_id": "body", "label": "The body, every 1/4 s, cut where its surface is described anew", "segments": segments},
+            {"stream_id": "filament", "label": "The filament, every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.5, "end_inclusive": True}, "time": "filament-time"}]},
+        ],
+        tracks=tracks,
+    )
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-flat-epochs", "title": "Flat over epochs, and members elsewhere (conformance fixture)", "question": "Does a flat surface keep one height as it is described anew and as it moves, is a surface that is not flat left so, and do members keep to a surface's vertices and a curve's points?", "description": "An invented square at rest, described anew and then growing in its plane; an invented tilted square; an invented filament. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented body, plate and filament"}],
+            [run_entry(run_id, "a", "Three epochs, a plate, a filament", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts}
 
 
 def main(argv=None):

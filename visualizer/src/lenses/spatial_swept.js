@@ -15,7 +15,7 @@
 
 import * as T from "../three.js";
 import { apply } from "../spatial/math.js";
-import { axialOutline, revolvedForm, sweptOutline } from "./spatial_forms.js";
+import { axialOutline, hullOutline, revolvedForm, sweptOutline } from "./spatial_forms.js";
 
 const SHARP = 0.999; // above this, a frame's parts are drawn as they are, and no swept form is shown
 const SOLID = 0.001; // below this, a shape is not drawn, and its swept form stands in its place, solid
@@ -87,31 +87,23 @@ export class SweptMark extends SweptForm {
   }
 }
 
-/** The round pieces a shape is made of, in its frame: each { a, b, radius }, a segment and its radius. Null for a shape with none. */
-function piecesOf(shape, arrow) {
-  const c = shape.position ?? [0, 0, 0], plus = (p, d, k) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
-  if (shape.kind === "sphere") return [{ a: c, b: c, radius: shape.radius }];
-  if (shape.kind === "capsule") return [{ a: plus(c, shape.axis, -shape.length / 2), b: plus(c, shape.axis, shape.length / 2), radius: shape.radius }];
-  if (shape.kind === "axes") {
-    // Each arrow: its rod, as thick as it is drawn, and its head, as wide as its back, out to its tip.
-    const { thick, head, back } = arrow(shape.length);
-    return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].flatMap((e) => [{ a: c, b: plus(c, e, shape.length - back), radius: thick }, { a: plus(c, e, shape.length - back), b: plus(c, e, shape.length - head), radius: head }]);
-  }
-  return null; // a heading's form in its frame is recorded at each time; a mark's swept form is its ring
-}
-
 /**
- * A shape's swept form: the body of revolution its round pieces fill as the frame turns about the axis, at the
- * picture's scale. Its material is the shape's finish with its colour in its vertices: `solid`, the scene's own, drawn
- * and shadowed as the shape is; and `clear`, its own, see-through, for while the shape is still drawn inside it.
+ * A shape's swept form: the body of revolution its pieces fill as the frame turns about the axis, at the picture's
+ * scale. The pieces are its kind's (spatial_kinds.js, `pieces`): each a round one, { a, b, radius } in its frame, a
+ * segment and its radius, or a convex one, { triangles }, the triangles of its surface. Its material is the shape's
+ * finish with its colour in its vertices: `solid`, the scene's own, drawn and shadowed as the shape is (glass, casting
+ * no shadow, for a see-through shape); and `clear`, its own, see-through, for while the shape is still drawn inside it.
  */
 export class SweptBody extends SweptForm {
-  /** The body of a shape, or null where it has no round pieces or each of them already lies on the axis. */
-  static of(shape, index, attachment, scale, { solid, clear, spacing, arrow }) {
-    const pieces = piecesOf(shape, arrow);
+  /**
+   * The body of a shape, or null where it has no pieces or each of them is a round piece that already lies on the axis.
+   * A piece is round ({ a, b, radius }) or a convex solid given by its surface's triangles in the shape's frame
+   * ({ triangles }: spatial_forms.js, hullOutline).
+   */
+  static of(shape, index, attachment, scale, { pieces, solid, clear, spacing }) {
     if (!pieces) return null;
-    const axis = attachment.axis_in_mount;
-    const outlines = pieces.map((piece) => sweptOutline(apply(attachment.rest, piece.a), apply(attachment.rest, piece.b), piece.radius, axis));
+    const axis = attachment.axis_in_mount, rest = attachment.rest;
+    const outlines = pieces.map((piece) => (piece.triangles ? hullOutline(restOf(piece.triangles, rest), axis) : sweptOutline(apply(rest, piece.a), apply(rest, piece.b), piece.radius, axis, piece.rows)));
     if (outlines.every((outline) => outline === null)) return null;
     // A piece on the axis is its own swept form: its outline is the piece's, turned.
     const loops = outlines.map((outline, k) => outline ?? onAxis(pieces[k], attachment, axis)).map((loop) => Object.assign(loop.map(([r, h]) => [r * scale, h * scale]), { open: Boolean(loop.open) }));
@@ -119,7 +111,7 @@ export class SweptBody extends SweptForm {
     const mesh = new T.Mesh(new T.BufferGeometry(), solid);
     mesh.visible = false;
     mesh.frustumCulled = false;
-    mesh.castShadow = mesh.receiveShadow = solid.userData.finish !== "faded";
+    mesh.castShadow = mesh.receiveShadow = !solid.transparent; // glass, faint or see-through, casts no shadow
     return new SweptBody(shape, index, attachment, mesh, new T.Vector3(0, 1, 0), 0, { solid, clear, loops, spacing });
   }
 
@@ -130,7 +122,7 @@ export class SweptBody extends SweptForm {
     this.loops = loops;
     this.spacing = spacing;
     this.made = false;
-    this.casts = solid.userData.finish !== "faded";
+    this.casts = !solid.transparent;
     this.glass = clear.opacity; // a faded finish is glass already: it stays as faint
     this.wanted = new T.Color(1, 1, 1); // the colour it is to have (linear), or none for the look of no value
     this.wantBlank = 0;
@@ -191,6 +183,13 @@ export class SweptBody extends SweptForm {
     super.dispose();
     this.clear.dispose();
   }
+}
+
+/** A convex piece's triangles in the mount's coordinates at phase zero: each corner taken through the rest transform. */
+function restOf(triangles, rest) {
+  const out = new Float64Array(triangles.length);
+  for (let k = 0; k < triangles.length; k += 3) out.set(apply(rest, [triangles[k], triangles[k + 1], triangles[k + 2]]), k);
+  return out;
 }
 
 /** The outline of a piece that lies on the axis: the piece itself, which turning leaves where it is. */

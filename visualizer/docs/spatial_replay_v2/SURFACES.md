@@ -1,14 +1,18 @@
-# Spatial replay v2: surfaces, a proposal
+# Spatial replay v2: surfaces
 
-From the visualizer lane, 1 December 2026. **A proposal, not part of the frozen contract.** The first
-release draws bodies, shafts, headings and curves. This is the capability that comes after it (specification
+From the visualizer lane, 1 December 2026. **Promoted: part of the contract since revision 1.7** (7 December
+2026): surfaces, quantities on their faces and vertices, a quantity's members, junctions and a flat sheet. The
+first release draws bodies, shafts, headings and curves. This is the capability that came after it (specification
 §4.2, first row; `DECISIONS.md`, decision 1).
+
+The contract's own text is `visualizer/schema/SPATIAL_REPLAY.md`. This file is the record of the proposal, of what
+the build settled and of the lead's answers. Where the two differ, the contract is right.
 
 **Where it stands.** The owner read this draft and approved it on 1 December 2026 (`DECISIONS.md`, decision 10).
 The engine's lead answered its first five questions on 1 December 2026 and questions 6 to 11 on 2 December ("The
-lead's answers", below). The visualizer lane builds its own side on a branch meanwhile ("As built on the lane's
-branch", below).
-It enters the contract's text and main after Milestone 1, as the lead decided.
+lead's answers", below). The visualizer lane built its own side on a branch meanwhile ("As built on the lane's
+branch", below). On 7 December 2026 the lead ruled that it is promoted as revision 1.7, with recorder 0.3.0
+(`FOR_THE_LEAD.md`, "The lead on the next revision"; "Promoted at revision 1.7", at the end of this file).
 
 ## Why one capability
 
@@ -85,12 +89,15 @@ A domain of kind `surface`, which specification §8.3 reserves, declared as a ma
 | Totals over the whole sheet: conserved amounts, energies, work, heat, a closure residual | Entity quantities on the sheet's own entity, of instance kind `context` (the lead's answer 5) |
 | The row at an event's time holds the state before it | The saved row is the earlier segment's last sample, and the later segment's first is masked (§17.4) |
 
-## Names proposed
+## Names
 
-- `sheet_geometry@1`, the name already reserved: a surface of polygons with epochs, its vertices static or
+All are the contract's since revision 1.7.
+
+- `sheet_geometry@1`, the name revision 1.6 reserved: a surface of polygons with epochs, its vertices static or
   sampled.
 - `surface_quantity@1`: quantities on a surface's faces or vertices.
 - The domain kind `surface`, the track kind `surface`, and the associations `face` and `vertex`.
+- `quantity_members@1` and `junctions@1`, which the lead's answers added ("What the answers add", below).
 
 ## Questions for the lead
 
@@ -157,6 +164,10 @@ compact tables of answer 11 are a new part of this proposal. They are not design
 are designed when surfaces are promoted into the contract, or sooner if a producer has a sheet near 10,000
 cells.
 
+> 7 December 2026. Surfaces are promoted at revision 1.7 without the compact tables: a sheet's cells and junctions
+> are declared one by one in the view, under its cap of 8 MiB. The compact form is designed in the lane's proposal
+> for populations, which the lead agreed for a later revision.
+
 ## What the answers add
 
 Proposed by the lane on 1 December 2026, and each point is put to the lead with the next reading (questions 7
@@ -194,8 +205,9 @@ to 11). It is built on the lane's branch: both validators, the reader, the recor
 
 - **Presence decides.** A view needs the capability wherever the field's key stands, whatever its value, as
   `see_through` does.
-- **A junction's ends** are held under one new code, `junction.ends`, 92 in all: exactly one relationship of each
-  kind, their intervals the same list, two different ends, neither the junction itself.
+- **A junction's ends** are held under one new code, `junction.ends`: exactly one relationship of each kind, their
+  intervals the same list, two different ends, neither the junction itself. (It was the 92nd code on the branch,
+  which then had one for camera presets; revision 1.7 has 91.)
 - **`directed`** is held to its three words, and to quantities all of whose entities are junctions.
 - **A `segment`** gives two places that are not one place, and no `position`. Its entity need not be a junction.
 - **A flat sheet** has one height across all its epochs and samples, as the same 64-bit number, a masked vertex
@@ -235,12 +247,12 @@ to 11). It is built on the lane's branch: both validators, the reader, the recor
 
 ## As built on the lane's branch
 
-1 December 2026. The contract's side is built on a local branch that sits on the engine draft (which landed on
+1 December 2026. The contract's side was built on a local branch that sat on the engine draft (which landed on
 main on 2 December 2026): the names, both
 validators, the reader, the packager, two fixtures (a sheet of cells in which one divides, and one body's surface
-with values on it, at rest and moving) and their tests. Since then the view draws a surface and the recorder
-writes one ("The view and the recorder", below). The contract's prose is not changed. What the build settled
-beyond the text above:
+with values on it, at rest and moving) and their tests. Then the view drew a surface and the recorder
+wrote one ("The view and the recorder", below). The contract's prose was not changed then: revision 1.7 has it.
+What the build settled beyond the text above:
 
 - **An epoch of a surface gives** `vertex_count` (at least 3), `face_count` (at least 1), and `arrays` with
   `face_offsets` and `face_vertices` (unsigned 32-bit: face *f*'s vertices are `face_vertices` from
@@ -268,10 +280,12 @@ beyond the text above:
   points.
 
 **Neither validator holds:** which way round a face's vertices go (a viewer draws both sides); that a face is
-flat, convex, or does not cross itself; that faces share edges consistently; that a sheet's faces do not overlap,
-or that a flat sheet has every vertex at one height; that equal ids in two epochs mean the same vertex, or the same face where an epoch lists no face ids or no
+flat, convex, or does not cross itself; that faces share edges consistently; that a sheet's faces do not overlap;
+that equal ids in two epochs mean the same vertex, or the same face where an epoch lists no face ids or no
 entities for its faces;
-that a change of epoch has an event; that a face's entity is related to the surface's owner.
+that a change of epoch has an event; that a face's entity is related to the surface's owner. (When this was first
+built nothing held a sheet to one height either. A surface that says `flat` is held to it since 2 December: "What
+that build settled", above.)
 
 **How it reads.** The reader gives a surface at a time as typed arrays (`run.surface`), and a quantity's values on
 its faces or vertices the same way (`run.onSurface`). Measured once, on a loaded machine: on a saved sample a call
@@ -307,3 +321,33 @@ and no test had tried them.
 
 Values inside a volume, a field on a grid, a network of tubes with its junctions, and a tube whose radius follows
 a recorded value. Each is a later capability of its own (specification §4.2).
+
+## Promoted at revision 1.7
+
+7 December 2026. The lead ruled that what the lane built is promoted as revision 1.7 of the contract, with
+recorder 0.3.0. From this file that is:
+
+| What | Its capability | New in the contract's text |
+| --- | --- | --- |
+| A surface of polygons in topology epochs, its vertices static or sampled; its faces entities where it says so; flat where it says so | `sheet_geometry@1`, which revision 1.6 reserved | A domain, a track and a shape of the kind `surface`; the codes `surface.faces`, `surface.vertices` and `surface.entities` |
+| Quantities on a surface's faces or vertices | `surface_quantity@1` | The associations `face` and `vertex` |
+| A quantity's members | `quantity_members@1` | `members` on a quantity, and one more axis of its values, `member` |
+| Junctions | `junctions@1` | Two kinds of relationship that are held, `junction_from` and `junction_to`; `directed` on a quantity; a shape of the kind `segment`; the code `junction.ends` |
+
+Four codes are new, 91 in all. The view's JSON keeps its cap of 8 MiB, and a large sheet waits for the compact
+form (answer 11).
+
+**What revision 1.7 holds that revision 1.6 passed over.** Revision 1.7 adds to revision 1.6, and a package that
+revision 1.6 read is read as it was, with these exceptions, each as the lead agreed it:
+
+- **The capability wherever the key stands** (answer 10). Revision 1.6 passed over a field it did not know and held
+  a relationship's kind to no list. A view that gives `members` or `directed` on a quantity, or a relationship of
+  the kind `junction_from` or `junction_to`, now requires its capability and is refused where it does not
+  (`capability.undeclared`); with the capability it is held to this file's rules. A shape's `see_through` is the
+  same (`SHAPES.md`).
+- **A static array is one chunk** (answer 6). This binds a curve's material coordinates, which revision 1.6 has: a
+  source package that gave them in two chunks passed revision 1.6 and is refused now (`track.array`).
+
+The recorder never wrote such a package unasked. Version 0.2.0 refuses each of those names and writes every array
+in one chunk. Version 0.1.0 wrote no curve and passed a declared field through; the package it wrote of Milestone
+0's run has none of the names.

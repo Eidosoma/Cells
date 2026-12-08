@@ -24,6 +24,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
 import { apply } from "../src/spatial/math.js";
+import { DIMENSIONS, HANDS, SHAPES } from "../src/spatial/check.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
@@ -44,7 +45,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "moving-rod", "schematic-mounts"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -59,10 +60,14 @@ const open = async (name, run, options) => (await openPackage(folderResolver(pat
 
 const QUARTER = Math.PI / 2, DT = 1 / 1024; // many turns: a quarter turn each sample, 1/1024 s apart
 
-test("the tools and the reader hold one table of names", () => {
+test("the tools and the reader hold one table of names, and one table of the shapes' dimensions", () => {
   const said = python(["-c", `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nfrom lib import replay_contract as C\nprint(json.dumps(C.names()))`]);
   assert.equal(said.status, 0, said.stderr);
   assert.deepEqual(JSON.parse(JSON.stringify(NAMES)), JSON.parse(said.stdout));
+  // The kinds of shape, their dimensions, each dimension's rule and a helix's hands, as each validator holds them.
+  const shapes = python(["-c", `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nimport check_replay_package as V\nprint(json.dumps([V.SHAPES, V.DIMENSIONS, V.HANDS]))`]);
+  assert.equal(shapes.status, 0, shapes.stderr);
+  assert.deepEqual(JSON.parse(JSON.stringify([SHAPES, DIMENSIONS, HANDS])), JSON.parse(shapes.stdout));
 });
 
 test("a fixture and its play package are the same bytes each time they are written, and a 64-bit array passes through as its own bytes", () => {
@@ -209,6 +214,29 @@ edit(path.join(indexed, "runs", "curve-a", "view.json"), (v) => {
   for (const entry of centerline.segments) delete entry.arrays.material;
 });
 restamp(indexed);
+// The sheet once more, the counts of its first epoch written with a fraction part, 24.0 vertices and 7.0 faces: the same
+// numbers, since a whole number is judged by its value (the JSON text is changed, not the data). A sound package.
+const wholeCounts = path.join(play, "sheet-whole-counts");
+cpSync(path.join(play, "sheet"), wholeCounts, { recursive: true });
+{
+  const file = path.join(wholeCounts, "runs", "sheet-a", "view.json"), text = readFileSync(file, "utf8");
+  assert.ok(text.includes('"vertex_count": 24,') && text.includes('"face_count": 7,'));
+  writeFileSync(file, text.replace('"vertex_count": 24,', '"vertex_count": 24.0,').replace('"face_count": 7,', '"face_count": 7.0,'));
+}
+restamp(wholeCounts);
+// The forms once more, with what else a package may say: the body seen through says false, the helix is left-handed,
+// and the view carries `camera_presets`, a section the contract does not name (camera presets left the run's view on
+// 7 December 2026: docs/spatial_replay_v2/SHAPES.md). It is passed over as any field the contract does not name is,
+// whatever it holds: here a frame that is not declared, a position that is its target and an up of no length. A sound
+// package.
+const otherForms = path.join(play, "forms-other");
+cpSync(path.join(play, "forms"), otherForms, { recursive: true });
+edit(path.join(otherForms, "runs", "forms-a", "view.json"), (v) => {
+  v.representations.find((shape) => shape.representation_id === "body-shape").see_through = false;
+  v.representations.find((shape) => shape.representation_id === "filament-shape").hand = "left";
+  v.camera_presets = [{ preset_id: "above", label: "From above", frame_id: "another", position: [0, 0, 9], target: [0, 0, 9], up: [0, 0, 0] }];
+});
+restamp(otherForms);
 // The body with a part once more, its pose held (both of its arrays) and broken by an exact event at its sample 1: a
 // sample at an event's time breaks a track whose every array is held there, a sound package.
 const held = path.join(play, "body-with-part-held");
@@ -244,12 +272,52 @@ const TURNS = { of: "many-turns", run: "turns-a" }, SHAFT = { of: "driven-shaft"
 const BODY = { of: "body-with-part", run: "body-a" }, HEADING = { of: "heading", run: "heading-a" }, LIVES = { of: "lives", run: "lives-a" };
 const CURVE = { of: "curve", run: "curve-a" }, CLOCKS = { of: "two-clocks", run: "clocks-a" }, ENGINE = { of: "driven-shaft-engine", run: "drag-1" };
 const REFUSED = { of: "gaps", run: "refused" }; // the refused pick of gaps: its file is runs/refused/REFUSED.json
+const SHEET = { of: "sheet", run: "sheet-a" }, BODY_SURFACE = { of: "surface", run: "surface-a" }, GROWING = { of: "surface", run: "surface-b" };
+const epochOf = (view, k = 0) => view.domains[0].epochs[k];
+/** The growing body's view with no track of its vertices: the track, and the event's word on it, taken away. */
+const withoutVertices = (view) => {
+  view.tracks = view.tracks.filter((track) => track.kind !== "surface");
+  for (const event of view.events) event.continuity = event.continuity.filter((item) => item.track_id !== "body-0-vertices");
+};
 const trackOf = (view, id) => view.tracks.find((track) => track.track_id === id);
+// The forms (shape_forms@1, promoted at revision 1.7: docs/spatial_replay_v2/SHAPES.md). The body is an ellipsoid seen
+// through, its core a box, its collar a cylinder, its tip a cone; the wheel a ring and the filament a helix on the frame
+// the wheel's angle turns.
+const FORMS = { of: "forms", run: "forms-a" };
+const shapeOf = (view, id) => view.representations.find((shape) => shape.representation_id === id);
+/** A capability taken from what the manifest and the view require (from both, so that capability.scope is not said). */
+const dropped = (name) => (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((item) => item !== name))));
+// Members and junctions (quantity_members@1 and junctions@1, promoted at revision 1.7: docs/spatial_replay_v2/SURFACES.md). The flat
+// sheet of four cells at z = 0.5 (junctions-a): cell-amount lists three members on the cells; seven junctions, j-0-1 from
+// cell-0 (junction_from) to cell-1 (junction_to) among them, each over [0, the run's end); junction-flow is directed
+// from_to; the seam of j-0-3 is the segment j-0-3-seam. The flat body (members-b) grows in its plane at z = -1, and
+// face-amount lists two members on its faces.
+const JOINED = { of: "junctions", run: "junctions-a" }, FLAT_BODY = { of: "junctions", run: "members-b" };
+const FLAT_EPOCHS = { of: "flat-epochs", run: "flat-a" };
+const membersOf = (view, id) => trackOf(view, id).quantity.members;
+/** A junction's relationship of a kind (junction_from or junction_to). */
+const endOf = (view, junction, kind) => view.relationships.find((relation) => relation.from === junction && relation.kind === kind);
+/** A view that lists one member on its track `id`, and requires quantity_members@1 for it. */
+const withMembers = (id) => (b) => b.view((v) => (v.required_capabilities.push("quantity_members@1"), (trackOf(v, id).quantity.members = [{ member_id: "m0", label: "First" }])));
+/** The junctions' view with one only of what needs junctions@1 (`keep`: "relationships", "directed" or "segment"), and
+ *  junctions@1 taken from what it requires. */
+const onlyJunctions = (keep) => (b) => {
+  dropped("junctions@1")(b);
+  b.view((v) => {
+    if (keep !== "relationships") v.relationships = v.relationships.filter((relation) => !NAMES.junction_kinds.includes(relation.kind));
+    if (keep !== "directed") for (const track of v.tracks) delete track.quantity?.directed;
+    if (keep !== "segment") {
+      v.representations = v.representations.filter((shape) => shape.kind !== "segment");
+      v.detail.rendering_representation = v.detail.rendering_representation.filter((entry) => entry.id !== "seam-drawn");
+    }
+  });
+};
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "3.0.0")) },
   { ...TURNS, name: "a required capability the contract does not define", code: "capability.unknown", make: (b) => (b.manifest((m) => m.required_capabilities.push("made_up@1")), b.view((v) => v.required_capabilities.push("made_up@1"))) },
-  { ...TURNS, name: "a required capability that is reserved", code: "capability.unknown", make: (b) => (b.manifest((m) => m.required_capabilities.push("sheet_geometry@1")), b.view((v) => v.required_capabilities.push("sheet_geometry@1"))) },
+  // No capability is reserved since sheet_geometry@1 is defined: a defined name at a major the contract does not define is unknown.
+  { ...TURNS, name: "a required capability at a major the contract does not define", code: "capability.unknown", make: (b) => (b.manifest((m) => m.required_capabilities.push("sheet_geometry@2")), b.view((v) => v.required_capabilities.push("sheet_geometry@2"))) },
   // A capability is written <name>@<major>: its form is held before whether it is known, and is the one thing said.
   { ...TURNS, name: "a required capability with no major version", code: "capability.form", make: (b) => (b.manifest((m) => m.required_capabilities.push("raw_binary")), b.view((v) => v.required_capabilities.push("raw_binary"))) },
   { ...TURNS, name: "a required capability whose major version is 0", code: "capability.form", make: (b) => (b.manifest((m) => m.required_capabilities.push("raw_binary@0")), b.view((v) => v.required_capabilities.push("raw_binary@0"))) },
@@ -401,6 +469,8 @@ const BREACHES = [
   // The fixture's coordinates are reference arc lengths up to 12.57 nm: read as normalized they leave the range.
   { ...CURVE, name: "normalized material coordinates outside 0 to 1", code: "curve.material", make: (b) => b.view((v) => (trackOf(v, "curve-0-centerline").material = { coordinate: "normalized" })) },
   { ...CURVE, name: "an index coordinate that names material coordinates", code: "curve.material", make: (b) => b.view((v) => (trackOf(v, "curve-0-centerline").material = { coordinate: "index" })) },
+  // The curve's first material coordinates, 5 rows of 8 bytes, cut into chunks of 2 and 3 rows over the same bytes.
+  { ...CURVE, name: "material coordinates in two chunks", code: "track.array", make: (b) => b.index((i) => { const [chunk] = i.arrays["material-s0"].chunks; i.arrays["material-s0"].chunks = [{ ...chunk, row_count: 2, byte_length: 16 }, { ...chunk, row_start: 2, row_count: 3, byte_offset: chunk.byte_offset + 16, byte_length: 24 }]; }) },
   { ...CURVE, name: "a static array with time bounds", code: "chunk.time", make: (b) => b.index((i) => Object.assign(i.arrays["material-s0"].chunks[0], { time_min_s: 0, time_max_s: 0.5 })) },
   // Row 0, point p0: the identity, its w made 1.001.
   { ...CURVE, name: "a material frame that is not a unit quaternion", code: "unit.norm", make: (b) => b.array("frames-s0", (q) => (q[3] *= 1.001)) },
@@ -408,6 +478,70 @@ const BREACHES = [
   { ...CURVE, name: "a reference arc length with no unit", code: "track.field", make: (b) => b.view((v) => delete trackOf(v, "curve-0-centerline").material.unit) },
   { ...CURVE, name: "a quantity on points and no curve_quantity@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "curve_quantity@1")))) },
   { ...CURVE, name: "a tube whose curve track is another entity's", code: "representation.field", make: (b) => b.view((v) => (v.entities.push({ id: "curve-1", label: "Another curve", type: "example.curve", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (v.representations.find((shape) => shape.kind === "tube").entity_id = "curve-1"))) },
+  // Surfaces (the sheet: seven six-sided cells, one epoch e0 of 24 vertices and 7 faces, offsets 0, 6, ..., 42). The rows
+  // about what joins what change the arrays' bytes, and give the data file its new digest.
+  { ...SHEET, name: "face offsets that do not start at 0", code: "surface.faces", make: (b) => b.array("e0-face-offsets", (o) => (o[0] = 1)) },
+  { ...SHEET, name: "a face of two vertices", code: "surface.faces", make: (b) => b.array("e0-face-offsets", (o) => (o[1] = 2)) },
+  { ...SHEET, name: "face offsets that end before the last face vertex", code: "surface.faces", make: (b) => b.array("e0-face-offsets", (o) => (o[7] = 41)) },
+  { ...SHEET, name: "a face that names a vertex the epoch does not have", code: "surface.faces", make: (b) => b.array("e0-face-vertices", (f) => (f[0] = 24)) },
+  { ...SHEET, name: "a face that names one vertex twice", code: "surface.faces", make: (b) => b.array("e0-face-vertices", (f) => (f[1] = f[0])) },
+  // Cell 6's corner 5, (3, -2) + (1, -2) = (4, -4), is the last vertex named, v23, and no other cell has it: face 6's sixth
+  // vertex (place 41 of face_vertices) made v1, which face 6 does not have, leaves v23 on no face.
+  { ...SHEET, name: "a vertex that no face names", code: "surface.faces", make: (b) => b.array("e0-face-vertices", (f) => (f[41] = 1)) },
+  // 10**12 vertices for 42 places of face_vertices: refused by a comparison, before anything is made of the number. Its
+  // static vertices then have another number of rows than it, which the one fault cannot help breaking.
+  { ...SHEET, name: "an epoch of a surface that declares 10**12 vertices and lists no ids", code: "surface.faces", also: ["surface.vertices"], make: (b) => b.view((v) => (Object.assign(epochOf(v), { vertex_count: 1e12 }), delete epochOf(v).vertex_ids)) },
+  // The packager never cuts a static array (it writes each in one chunk, at any --target): a static array in two chunks
+  // is refused. The face offsets' 8 rows of 4 bytes cut into two chunks of 4 rows each, over the same bytes.
+  { ...SHEET, name: "a static array of a surface in two chunks", code: "surface.faces", make: (b) => b.index((i) => { const [chunk] = i.arrays["e0-face-offsets"].chunks; i.arrays["e0-face-offsets"].chunks = [{ ...chunk, row_count: 4, byte_length: 16 }, { ...chunk, row_start: 4, row_count: 4, byte_offset: chunk.byte_offset + 16, byte_length: 16 }]; }) },
+  { ...SHEET, name: "face offsets that are not uint32", code: "surface.faces", make: (b) => b.index((i) => (i.arrays["e0-face-offsets"].dtype = "int32")) },
+  { ...SHEET, name: "face vertices that are not declared", code: "surface.faces", make: (b) => b.view((v) => (epochOf(v).arrays.face_vertices = "another")) },
+  { ...SHEET, name: "an epoch of a surface that gives no vertices", code: "surface.vertices", make: (b) => b.view((v) => delete epochOf(v).arrays.vertices) },
+  { ...SHEET, name: "static vertices over another axis than the vertices", code: "surface.vertices", make: (b) => b.index((i) => (i.arrays["e0-vertices"].axes = ["point", "xyz"])) },
+  { ...SHEET, name: "static vertices that are not numbers", code: "value.finite", make: (b) => b.array("e0-vertices", (x) => (x[4] = Number.NaN)) },
+  { ...SHEET, name: "a face whose entity is not declared", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v).face_entity_ids[3] = "cell-9")) },
+  // The sheet's second epoch lists its faces as f0, f1, f2, f4, f5, f6, f7 and f8, each the number of its cell: f4 (cell 4)
+  // given cell 3's id, f3, which the first epoch gave cell 3.
+  { ...SHEET, name: "a later epoch that gives an earlier face's id to another entity", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v, 1).face_ids[3] = "f3")) },
+  { ...SHEET, name: "one entity for two faces", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v).face_entity_ids[1] = "cell-0")) },
+  { ...SHEET, name: "a surface's vertex ids with one twice", code: "domain.field", make: (b) => b.view((v) => (epochOf(v).vertex_ids[1] = "v0")) },
+  { ...SHEET, name: "an epoch of a surface with no arrays", code: "domain.field", make: (b) => b.view((v) => delete epochOf(v).arrays) },
+  { ...SHEET, name: "an epoch of a surface with no face", code: "domain.field", make: (b) => b.view((v) => Object.assign(epochOf(v), { face_count: 0, face_ids: [], face_entity_ids: [] })) },
+  { ...SHEET, name: "an array named twice by one epoch", code: "array.shared", make: (b) => b.view((v) => (epochOf(v).arrays.face_vertices = "e0-face-offsets")) },
+  { ...SHEET, name: "a static array of a surface with time bounds", code: "chunk.time", make: (b) => b.index((i) => Object.assign(i.arrays["e0-face-offsets"].chunks[0], { time_min_s: 0, time_max_s: 1 })) },
+  { ...SHEET, name: "a surface and no sheet_geometry@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "sheet_geometry@1")))) },
+  { ...SHEET, name: "a surface's shape of another entity than its domain's", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].entity_id = "cell-0")) },
+  { ...SHEET, name: "a surface's shape whose domain is not declared", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].domain_id = "another")) },
+  // Values on a surface (the body's fan: one epoch e0 of 7 vertices and 6 faces; face-value on its faces, vertex-value on its vertices).
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces and no surface_quantity@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "surface_quantity@1")))) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces in no epoch of its domain", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "face-value").segments[0].topology_epoch = "e9")) },
+  // The vertices' values read as a value on the faces: seven of them, where the epoch has six faces.
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces with another number of faces than its epoch", code: "track.epoch", make: (b) => (b.view((v) => (trackOf(v, "vertex-value").association = "face")), b.index((i) => (i.arrays["vertex-values"].axes = ["sample", "face"]))) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces whose face axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["face-values"].index_maps = { face: ["a", "b", "c", "d", "e", "f"] })) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces over its vertices", code: "track.array", make: (b) => b.view((v) => (trackOf(v, "face-value").association = "vertex")) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces in a domain that is not declared", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "face-value").domain_id = "another")) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces of another entity than its domain's", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ id: "body-1", label: "Another body", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (trackOf(v, "face-value").entity_ids = ["body-1"]))) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces that names no domain", code: "track.field", make: (b) => b.view((v) => delete trackOf(v, "face-value").domain_id) },
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces with no unit", code: "quantity.field", make: (b) => b.view((v) => delete trackOf(v, "face-value").quantity.unit) },
+  // At 1/4 s (row 1) v2 is "rim", stored 0: stored 7 instead, which the categories do not name. Place 1 * 7 + 2.
+  { ...BODY_SURFACE, name: "a stored category on a surface's vertices with no name", code: "quantity.category", make: (b) => b.array("vertex-state", (c) => (c[9] = 7)) },
+  { ...BODY_SURFACE, name: "a mask of a quantity on a surface's faces that holds a 2", code: "mask.values", make: (b) => b.array("face-valid", (m) => (m[0] = 2)) },
+  // A surface that moves (the growing body: its vertices on the track body-0-vertices, [sample, vertex, xyz], linear).
+  // Both ways at once: the epoch's own static array as well, declared over the first sample's 7 vertices of the track's bytes.
+  { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
+  { ...GROWING, name: "an epoch of a moving surface with no track of its vertices", code: "surface.vertices", make: (b) => b.view(withoutVertices) },
+  // A second track of kind surface whose entry names e0 too, its vertices declared again over the first one's bytes (an
+  // array of its own, so that nothing else is wrong): two ways of one epoch's vertices.
+  { ...GROWING, name: "two tracks of kind surface whose entries name one epoch", code: "surface.vertices", make: (b) => (b.index((i) => (i.arrays["body-vertices-again"] = { ...structuredClone(i.arrays["body-vertices-s0"]), array_id: "body-vertices-again" })), b.view((v) => v.tracks.push({ ...structuredClone(trackOf(v, "body-0-vertices")), track_id: "body-0-vertices-again", segments: [{ ...structuredClone(trackOf(v, "body-0-vertices").segments[0]), arrays: { vertices: "body-vertices-again" } }] }))) },
+  { ...GROWING, name: "a surface's vertices interpolated as quaternions", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "body-0-vertices").segments[0].interpolation.vertices = "slerp")) },
+  { ...GROWING, name: "a surface's moving vertices whose vertex axis is mapped", code: "track.array", make: (b) => b.index((i) => (i.arrays["body-vertices-s0"].index_maps.vertex = ["v0", "v1", "v2", "v3", "v4", "v5", "v6"])) },
+  // A new epoch. The sheet's epochs are e0 to 0.5 s and e1 from it; the growing body's too, its stream cut there.
+  { ...SHEET, name: "an epoch that starts one step of a 64-bit number after the one before it ends", code: "domain.field", make: (b) => b.view((v) => (epochOf(v, 1).start_s = 0.5 + 2 ** -53)) },
+  { ...SHEET, name: "a face whose entity is not alive throughout its epoch", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v, 1).face_entity_ids[6] = "cell-3")) },
+  // The growing body's first epoch made to end at 0.25 s: its first segment, 0 to 0.5 s, runs past it.
+  { ...GROWING, name: "a surface's segment that crosses the end of its epoch", code: "track.epoch", make: (b) => b.view((v) => (Object.assign(epochOf(v, 0), { end_s: 0.25 }), Object.assign(epochOf(v, 1), { start_s: 0.25 }))) },
+  { ...GROWING, name: "a quantity on a surface's faces whose later segment names the earlier epoch", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "face-value").segments[1].topology_epoch = "e0")) },
+  { ...GROWING, name: "a surface's moving vertices of another entity than its domain's", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ id: "body-1", label: "Another body", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } }), (trackOf(v, "body-0-vertices").entity_ids = ["body-1"]))) },
   // Vectors and categories.
   { ...CLOCKS, name: "a vector quantity with two components", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.components = ["x", "y"])) },
   { ...CLOCKS, name: "a vector quantity in a frame that is not declared", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "slow-vector").quantity.basis_frame_id = "another")) },
@@ -431,6 +565,93 @@ const BREACHES = [
   { ...TURNS, name: "a path of a machine in a key", code: "machine.path", make: (b) => b.manifest((m) => (m.provenance["/srv/runs/abc"] = "written there")) },
   { ...TURNS, name: "a document that begins with a byte order mark", code: "json.invalid", make: (b) => writeFileSync(b.evidenceFile(), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), readFileSync(b.evidenceFile())])) },
   { ...TURNS, name: "a shape whose kind is a key of every JavaScript object", code: "representation.field", make: (b) => b.view((v) => (v.representations[0].kind = "constructor")) },
+  // Forms: for each, a dimension missing, one of 0 or below, and one of the wrong type.
+  { ...FORMS, name: "an ellipsoid with no radii", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "body-shape").radii) },
+  { ...FORMS, name: "an ellipsoid with a radius of 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "body-shape").radii[1] = 0)) },
+  { ...FORMS, name: "an ellipsoid whose radii are one number", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "body-shape").radii = 6)) },
+  { ...FORMS, name: "a box with no size", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "core-shape").size) },
+  { ...FORMS, name: "a box with a size below 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "core-shape").size[1] = -2)) },
+  { ...FORMS, name: "a box whose size is an object", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "core-shape").size = { x: 2, y: 2, z: 2 })) },
+  { ...FORMS, name: "a cylinder with no radius", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "collar-shape").radius) },
+  { ...FORMS, name: "a cylinder of length 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "collar-shape").length = 0)) },
+  { ...FORMS, name: "a cylinder whose axis is a word", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "collar-shape").axis = "z")) },
+  { ...FORMS, name: "a cone with no axis", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "tip-shape").axis) },
+  { ...FORMS, name: "a cone of a length below 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "tip-shape").length = -3)) },
+  { ...FORMS, name: "a cone whose radius is a string", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "tip-shape").radius = "1")) },
+  { ...FORMS, name: "a ring with no tube radius", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "wheel-shape").tube_radius) },
+  { ...FORMS, name: "a ring of a radius below 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "wheel-shape").radius = -2)) },
+  { ...FORMS, name: "a ring whose tube radius is true", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "wheel-shape").tube_radius = true)) },
+  { ...FORMS, name: "a helix with no start", code: "representation.field", make: (b) => b.view((v) => delete shapeOf(v, "filament-shape").start) },
+  { ...FORMS, name: "a helix of pitch 0", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").pitch = 0)) },
+  { ...FORMS, name: "a helix whose length is a string", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").length = "4")) },
+  // The rules across a form's dimensions, and its words. The wheel's radius is 2; the filament's 0.5, along +z.
+  { ...FORMS, name: "a ring whose tube is as thick as its radius", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "wheel-shape").tube_radius = 2)) },
+  { ...FORMS, name: "a helix whose tube is thicker than its radius", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").tube_radius = 0.75)) },
+  // A unit vector each time: the start along the axis, and the start 1e-8 off a right angle (its norm within 1e-9 of 1).
+  { ...FORMS, name: "a helix whose start lies along its axis", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").start = [0, 0, 1])) },
+  { ...FORMS, name: "a helix whose start is 1e-8 off a right angle to its axis", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").start = [1, 0, 1e-8])) },
+  { ...FORMS, name: "a helix of another hand", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").hand = "clockwise")) },
+  // A unit vector's norm is rule 7's; a helix whose start is not a unit is not held to a right angle.
+  { ...FORMS, name: "a cylinder whose axis is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (shapeOf(v, "collar-shape").axis = [0, 0, 1.001])) },
+  { ...FORMS, name: "a helix whose start is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (shapeOf(v, "filament-shape").start = [2, 0, 0])) },
+  // see_through: true or false, on a shape with an inside. Many turns' shaft-mark is a marker.
+  { ...TURNS, name: "see_through on a marker", code: "representation.field", make: (b) => (b.manifest((m) => m.required_capabilities.push("shape_forms@1")), b.view((v) => (v.required_capabilities.push("shape_forms@1"), (v.representations[2].see_through = true)))) },
+  { ...FORMS, name: "see_through as a number", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "body-shape").see_through = 1)) },
+  // The capabilities: a form alone (many turns' shaft drawn as a cylinder), and see_through alone (on its body's sphere).
+  { ...TURNS, name: "a cylinder and no shape_forms@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.representations[1].kind = "cylinder")) },
+  { ...TURNS, name: "see_through on a sphere and no shape_forms@1", code: "capability.undeclared", make: (b) => b.view((v) => (v.representations[0].see_through = true)) },
+  // The capability of camera presets is not the contract's (they left the run's view on 7 December 2026): a package and
+  // a run that require it are refused by its name.
+  { ...FORMS, name: "camera_presets@1 required", code: "capability.unknown", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => d.required_capabilities.push("camera_presets@1"))) },
+  // Members (quantity_members@1). Two-clocks' slow-vector is a vector and its slow-state a category.
+  { ...JOINED, name: "a quantity whose list of members is empty", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "cell-amount").quantity.members = [])) },
+  { ...JOINED, name: "a quantity whose members give one id twice", code: "quantity.field", make: (b) => b.view((v) => (membersOf(v, "cell-amount")[2].member_id = "m0")) },
+  { ...JOINED, name: "a member whose label is no words", code: "quantity.field", make: (b) => b.view((v) => (membersOf(v, "cell-amount")[1].label = " ")) },
+  { ...CLOCKS, name: "members on a vector", code: "quantity.field", make: withMembers("slow-vector") },
+  { ...CLOCKS, name: "members on a category", code: "quantity.field", make: withMembers("slow-state") },
+  // The cells' amounts are [sample, entity, member] over three members, the body's [sample, face, member] over two: one
+  // member less listed is another length.
+  { ...JOINED, name: "a quantity's member axis of another length than its members", code: "track.array", make: (b) => b.view((v) => membersOf(v, "cell-amount").pop()) },
+  { ...FLAT_BODY, name: "a quantity on a surface's faces whose member axis is of another length than its members", code: "track.array", make: (b) => b.view((v) => membersOf(v, "face-amount").pop()) },
+  { ...JOINED, name: "a quantity's member axis mapped to ids", code: "track.array", make: (b) => b.index((i) => (i.arrays["cell-amount-values"].index_maps.member = ["m0", "m1", "m2"])) },
+  { ...JOINED, name: "members and no quantity_members@1", code: "capability.undeclared", make: dropped("quantity_members@1") },
+  { ...FLAT_BODY, name: "members on a surface's faces and no quantity_members@1", code: "capability.undeclared", make: dropped("quantity_members@1") },
+  // Junctions (junctions@1).
+  { ...JOINED, name: "a junction with one end only", code: "junction.ends", make: (b) => b.view((v) => (v.relationships = v.relationships.filter((relation) => relation !== endOf(v, "j-0-1", "junction_to")))) },
+  { ...JOINED, name: "a junction with two relationships of the kind junction_from", code: "junction.ends", make: (b) => b.view((v) => (endOf(v, "j-0-1", "junction_to").kind = "junction_from")) },
+  { ...JOINED, name: "a junction whose two relationships hold over other intervals", code: "junction.ends", make: (b) => b.view((v) => (endOf(v, "j-0-1", "junction_to").intervals = [{ start_s: 0.25, end_s: null }])) },
+  { ...JOINED, name: "a junction whose two ends are one entity", code: "junction.ends", make: (b) => b.view((v) => (endOf(v, "j-0-1", "junction_to").to = "cell-0")) },
+  { ...JOINED, name: "a junction one of whose ends is itself", code: "junction.ends", make: (b) => b.view((v) => (endOf(v, "j-0-1", "junction_to").to = "j-0-1")) },
+  // An end that is not declared is said as any relationship's, and the junction is not held on.
+  { ...JOINED, name: "a junction whose end is not declared", code: "relationship.field", make: (b) => b.view((v) => (endOf(v, "j-0-1", "junction_to").to = "cell-9")) },
+  { ...JOINED, name: "a quantity signed in another way", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "junction-flow").quantity.directed = "both_ways")) },
+  { ...JOINED, name: "a quantity signed on a track whose entity is no junction", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "node-content").quantity.directed = "from_to")) },
+  { ...JOINED, name: "a segment whose two ends are one place", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "j-0-3-seam").ends[1] = [...shapeOf(v, "j-0-3-seam").ends[0]])) },
+  { ...JOINED, name: "a segment with a position", code: "representation.field", make: (b) => b.view((v) => (shapeOf(v, "j-0-3-seam").position = [2, 2, 0.5])) },
+  // What a reader of revision 1.6 would pass over requires its capability wherever it is there: each alone (members
+  // above). A quantity signed with no junction left is no junction's: said so too.
+  { ...JOINED, name: "relationships of a junction's kinds and no junctions@1", code: "capability.undeclared", make: onlyJunctions("relationships") },
+  { ...JOINED, name: "a quantity signed and no junctions@1", code: "capability.undeclared", also: ["quantity.field"], make: onlyJunctions("directed") },
+  { ...JOINED, name: "a segment and no junctions@1", code: "capability.undeclared", make: onlyJunctions("segment") },
+  // A flat surface: the cells' vertices lie at z = 0.5, static, and the body's at z = -1, sampled (its v3 at 1 s, masked,
+  // is stored at z = 0 and holds nothing). One vertex one step of a 64-bit number off its height in each: the sheet's
+  // v4 (row 4), the body's v2 at 1/4 s (row 1 of 7 vertices).
+  { ...JOINED, name: "a flat sheet with one static vertex one step of a 64-bit number off its height", code: "surface.vertices", make: (b) => b.array("e0-vertices", (v) => (v[3 * 4 + 2] = 0.5 + 2 ** -53)) },
+  { ...FLAT_BODY, name: "a flat body with one sampled vertex one step of a 64-bit number off its height", code: "surface.vertices", make: (b) => b.array("body-vertices", (v) => (v[(1 * 7 + 2) * 3 + 2] = -1 - 2 ** -52)) },
+  { ...JOINED, name: "a surface that says whether it is flat in another word", code: "domain.field", make: (b) => b.view((v) => (v.domains[0].flat = "yes")) },
+  // A sign has a meaning on numbers (a quantity of members' too: junction-member-flow is sound), none on a category or a
+  // vector of junctions (junctions-a's junction-state and junction-heading).
+  { ...JOINED, name: "a quantity signed on a vector of junctions", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "junction-heading").quantity.directed = "to_minus_from")) },
+  { ...JOINED, name: "a quantity signed on a category of junctions", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "junction-state").quantity.directed = "from_to")) },
+  // Flat over epochs (flat-epochs, flat-a): the body's square at z = 0.25 at rest in e0 and e1, moving in e2. The second
+  // epoch at another height than the first, and the moving one at another than those at rest; and the plate, at two
+  // heights, sound only because it says it is not flat.
+  { ...FLAT_EPOCHS, name: "a flat surface whose second epoch lies at another height than its first", code: "surface.vertices", make: (b) => b.array("body-e1-vertices", (v) => [2, 5, 8, 11].forEach((k) => (v[k] = 0.75))) },
+  { ...FLAT_EPOCHS, name: "a flat surface whose moving epoch lies at another height than its epochs at rest", code: "surface.vertices", make: (b) => b.array("body-vertices-s2", (v) => v.forEach((_, k) => k % 3 === 2 && (v[k] = 0.5))) },
+  { ...FLAT_EPOCHS, name: "a surface at two heights that says it is flat", code: "surface.vertices", make: (b) => b.view((v) => (v.domains[1].flat = true)) },
+  // Members on a surface's vertices and on a curve's points, two each: one less listed is another length.
+  { ...FLAT_EPOCHS, name: "a quantity on a surface's vertices whose member axis is of another length than its members", code: "track.array", make: (b) => b.view((v) => membersOf(v, "vertex-amount").pop()) },
+  { ...FLAT_EPOCHS, name: "a quantity on a curve's points whose member axis is of another length than its members", code: "track.array", make: (b) => b.view((v) => membersOf(v, "filament-amount").pop()) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -445,10 +666,13 @@ const SOURCE_BREACHES = [
   { of: "many-turns", name: "a path of a machine in a source view", code: "machine.path", make: (folder) => edit(path.join(folder, "runs", "turns-a", "view.json"), (v) => v.unavailable.push({ quantity: "heat", reason: "kept at /mnt/somewhere/run" })) },
   { of: "many-turns", name: "a path of a machine in the document a source view's provenance names", code: "machine.path", make: (folder) => edit(path.join(folder, "runs", "turns-a", "evidence.json"), (d) => d.references.push("/srv/runs/abc")) },
   { of: "many-turns", name: "a document a source view's provenance names that is not JSON", code: "json.invalid", make: (folder) => writeFileSync(path.join(folder, "runs", "turns-a", "evidence.json"), "{ not JSON\n") },
+  // A surface at the source level, held as at the play level.
+  { of: "sheet", name: "a face whose entity is not declared, in a source package", code: "surface.entities", make: (folder) => edit(path.join(folder, "runs", "sheet-a", "view.json"), (v) => (v.domains[0].epochs[0].face_entity_ids[3] = "cell-9")) },
+  { of: "surface", name: "a moving surface's epoch with no track of its vertices, in a source package", code: "surface.vertices", make: (folder) => edit(path.join(folder, "runs", "surface-b", "view.json"), withoutVertices) },
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -476,10 +700,12 @@ test("the two validators pass the sound packages and give the same code for each
   // Every row is held before the test says what is wrong, so that one run names every row that fails.
   const wrong = [];
   for (const [k, breach] of BREACHES.entries()) {
+    // A row's one code, and what else its one fault cannot help breaking where it says so (`also`).
+    const wanted = [breach.code, ...(breach.also ?? [])].sort();
     const theirs = codesOf(reports[clean + k]), ours = codesOf(await checkPackage(folderResolver(folders[k])));
-    if (JSON.stringify(theirs) !== JSON.stringify([breach.code])) wrong.push(`the tools' validator on ${breach.name}: ${JSON.stringify(theirs)}, ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
-    if (JSON.stringify(ours) !== JSON.stringify([breach.code])) wrong.push(`the reader's validator on ${breach.name}: ${JSON.stringify(ours)}`);
-    assert.ok(known.has(breach.code));
+    if (JSON.stringify(theirs) !== JSON.stringify(wanted)) wrong.push(`the tools' validator on ${breach.name}: ${JSON.stringify(theirs)}, ${JSON.stringify(reports[clean + k].problems.map((item) => item.says))}`);
+    if (JSON.stringify(ours) !== JSON.stringify(wanted)) wrong.push(`the reader's validator on ${breach.name}: ${JSON.stringify(ours)}`);
+    for (const code of wanted) assert.ok(known.has(code));
   }
   for (const [k, breach] of SOURCE_BREACHES.entries()) {
     const theirs = codesOf(reports[clean + BREACHES.length + k]);
@@ -788,6 +1014,35 @@ test("an entity is alive from its birth to its retirement, a division gives new 
   assert.deepEqual(ids, ["entity-0", "entity-1", "entity-2", "entity-3", "entity-4", "entity-5"]);
   assert.deepEqual(run.view.relationships.map((link) => [link.kind, link.from, link.to, link.intervals[0].start_s]), [["descends_from", "entity-4", "entity-3", 0.5], ["descends_from", "entity-5", "entity-3", 0.5]]);
   assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.entity_ids]), [["entity-1-born", 0.25, ["entity-1"]], ["entity-3-divided", 0.5, ["entity-3", "entity-4", "entity-5"]], ["entity-2-retired", 0.75, ["entity-2"]]]);
+  // Every entity of the track at once, typed (RunView.entitiesAt): three numbers for each of the six, in the track's order,
+  // and given only where its sample is unmasked and it is alive then. On sample 1, 1/8 s: entity-0 at (1, 0, 0), entity-2
+  // at (1, 20, 0) and entity-3 at (1, 30, 0); entity-1 is not born yet, and entity-4 and entity-5 are not either.
+  const every = async (time, side = "at") => {
+    await run.prepare(time, { side });
+    const found = run.entitiesAt("positions", time, side);
+    return { status: found.status, sampleTime: found.sampleTime, valid: found.valid && Array.from(found.valid), given: found.values && Array.from(found.valid, (ok, k) => (ok ? Array.from(found.values.subarray(3 * k, 3 * k + 3)) : null)) };
+  };
+  const early = await every(1 / 8);
+  assert.deepEqual(early, { status: "saved", sampleTime: 0.125, valid: [1, 0, 1, 1, 0, 0], given: [[1, 0, 0], null, [1, 20, 0], [1, 30, 0], null, null] });
+  // At the division, both sides of it: just before, the first segment's left-limit sample, entity-3 at (4, 30, 0) and its
+  // two not yet there; at it, entity-3 gone and its two at (4, 30, 0), where it ended.
+  assert.deepEqual((await every(0.5, "before")).given, [[4, 0, 0], [4, 10, 0], [4, 20, 0], [4, 30, 0], null, null]);
+  assert.deepEqual((await every(0.5)).given, [[4, 0, 0], [4, 10, 0], [4, 20, 0], null, [4, 30, 0], [4, 30, 0]]);
+  // Half way to 5/8 s, linear: entity-0 at (4.5, 0, 0), ..., entity-4 at (4, 30.5, 0) and entity-5 at (4, 29.5, 0).
+  await run.prepare(0.5625);
+  const between = run.entitiesAt("positions", 0.5625);
+  assert.deepEqual([between.status, between.sampleTime, between.nextTime, between.policy, between.count, between.width, between.ids], ["interpolated", 0.5, 0.625, "linear", 6, 3, ["entity-0", "entity-1", "entity-2", "entity-3", "entity-4", "entity-5"]]);
+  assert.deepEqual(Array.from(between.values.subarray(12, 18)), [4, 30.5, 0, 4, 29.5, 0]);
+  assert.ok(between.values instanceof Float64Array && between.valid instanceof Uint8Array);
+  // Half way to 3/4 s entity-2's next sample is masked (it is retired then): it is given no place beside it. The values are
+  // the track's own buffers, the same as half way to 5/8 s, written anew: nothing that grows with the entities is made.
+  await run.prepare(0.6875);
+  const later = run.entitiesAt("positions", 0.6875);
+  assert.ok(later.values === between.values && later.valid === between.valid);
+  assert.deepEqual([Array.from(later.valid), Array.from(later.values.subarray(0, 3)), Array.from(later.values.subarray(12, 15))], [[1, 1, 0, 0, 1, 1], [5.5, 0, 0], [4, 31.5, 0]]);
+  // Outside what was recorded, and a track that does not lie on entities: unavailable, with the reason.
+  assert.deepEqual([run.entitiesAt("positions", 1.25).status, run.entitiesAt("positions", 1.25).reason], ["unavailable", "Nothing was recorded at this time."]);
+  assert.equal(run.entitiesAt("no-such-track", 0.5).status, "unavailable");
 });
 
 test("a curve's points keep their ids within an epoch, nothing is blended across a change of epoch, and a masked point is no point", async () => {
@@ -874,6 +1129,382 @@ test("a material frame turns its point's own axes, and a quantity on a curve's p
   assert.deepEqual([switched.epoch, switched.values], ["e1", [0, 1, 2, 3, 4, 5, 6, 7, 8]]);
   assert.deepEqual((await along(0.75)).values, [2, 3, 4, 5, 6, 7, 8, 9, 10]);
   assert.equal(run.sample("curve-0-value", 1 / 8).status, "unavailable", "a value on a curve's points is read along the curve");
+});
+
+// The sheet once more, read by no validator: its first face names the vertex 0 twice (its face_vertices start 0, 0, 2 in
+// place of 0, 1, 2). Its data file has its new digest, so only what joins what is wrong.
+const sheetUnchecked = path.join(play, "sheet-twice-unchecked");
+cpSync(path.join(play, "sheet"), sheetUnchecked, { recursive: true });
+breaker(sheetUnchecked, "sheet-a").array("e0-face-vertices", (f) => (f[1] = f[0]));
+restamp(sheetUnchecked);
+
+test("a sheet's faces are its cells: seven six-sided cells sharing their corners, read whole once, each cell with its own value", async () => {
+  // By hand (make_replay_fixtures.py, sheet): cell k is centred at c_k, (0, 0), (3, 2), (0, 4), (-3, 2), (-3, -2), (0, -4),
+  // (3, -2), with its corners c_k + (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2), counter-clockwise, at z = 0. The
+  // vertices are listed in the order the cells first name them: the middle cell's six (v0 to v5), then the corners no
+  // cell before named, 4, 3, 3, 3, 3 and 2 of them: 24. Each face has six vertices, so the offsets are 0, 6, ..., 42.
+  const CENTRES = [[0, 0], [3, 2], [0, 4], [-3, 2], [-3, -2], [0, -4], [3, -2]], CORNERS = [[2, 0], [1, 2], [-1, 2], [-2, 0], [-1, -2], [1, -2]];
+  const CELLS = CENTRES.map((_, k) => `cell-${k}`);
+  const run = await open("sheet", "sheet-a");
+  assert.equal(run.blocked, null);
+  // Nothing is read until a time is asked for.
+  assert.deepEqual(run.surface("sheet-0-surface", 0.25), { status: "loading" });
+  await run.prepare(0.25);
+  const surface = run.surface("sheet-0-surface", 0.25);
+  assert.deepEqual([surface.status, surface.epoch, surface.vertexCount, surface.faceCount, surface.valid], ["static", "e0", 24, 7, null]);
+  assert.deepEqual(Array.from(surface.faceOffsets), [0, 6, 12, 18, 24, 30, 36, 42]);
+  assert.ok(surface.faceOffsets instanceof Uint32Array && surface.faceVertices instanceof Uint32Array && surface.vertices instanceof Float64Array);
+  // Each face's k-th vertex is its cell's k-th corner.
+  for (const [face, [cx, cy]] of CENTRES.entries()) {
+    for (const [k, [x, y]] of CORNERS.entries()) {
+      const vertex = surface.faceVertices[surface.faceOffsets[face] + k];
+      assert.deepEqual(Array.from(surface.vertices.subarray(3 * vertex, 3 * vertex + 3)), [cx + x, cy + y, 0], `face ${face}, corner ${k}`);
+    }
+  }
+  // The cells share their corners: (2, 0) is the middle cell's corner 0, cell 1's corner 4, (3, 2) + (-1, -2), and cell 6's
+  // corner 2, (3, -2) + (-1, 2): one vertex, v0, the first named.
+  assert.deepEqual([surface.faceVertices[0], surface.faceVertices[6 + 4], surface.faceVertices[36 + 2]], [0, 0, 0]);
+  assert.deepEqual([surface.vertexIds.length, surface.vertexIds[0], surface.vertexIds[23], surface.faceIds, surface.faceEntityIds], [24, "v0", "v23", CELLS.map((_, k) => `f${k}`), CELLS]);
+  // A surface that does not move is the same object at every call within its epoch, and nothing more is read for it.
+  const fetched = run.store.held().fetched;
+  assert.equal(run.surface("sheet-0-surface", 0.375), surface);
+  assert.equal(run.store.held().fetched, fetched);
+  // The epoch in force: e0 from the run's start to 0.5 s, e1 from it to the run's end; on the side `before` of 0.5 s, e0;
+  // none before the start or after the end.
+  assert.deepEqual(["at", "before"].map((side) => run.epoch("sheet-0-surface", 0.5, side)?.epoch_id), ["e1", "e0"]);
+  assert.deepEqual([run.epoch("sheet-0-surface", 0)?.epoch_id, run.epoch("sheet-0-surface", 1)?.epoch_id, run.epoch("sheet-0-surface", 0, "before"), run.epoch("sheet-0-surface", 1.25)], ["e0", "e1", null, null]);
+  assert.equal(run.surface("sheet-0-surface", 1.25).status, "unavailable");
+  // At 0.5 s cell 3, centred at (-3, 2), divides along its middle: cell-7 its upper half, (-1, 2), (-2, 4), (-4, 4),
+  // (-5, 2), cell-8 its lower half, (-5, 2), (-4, 0), (-2, 0), (-1, 2). e1 has the same 24 vertices with the same ids and
+  // eight faces: the cells 0, 1, 2, 4, 5, 6, 7 and 8; six faces of six, then two of four: offsets 0, 6, ..., 36, 40, 44.
+  await run.prepare(0.5);
+  const divided = run.surface("sheet-0-surface", 0.5), before = run.surface("sheet-0-surface", 0.5, "before");
+  assert.deepEqual([before.epoch, before.faceCount, before.faceEntityIds[3]], ["e0", 7, "cell-3"]);
+  // Each face's id is the number of its cell, so a cell that is in both epochs keeps its face's id (f4 is cell 4 in both),
+  // and the two halves have ids no earlier epoch used, f7 and f8; f3, cell 3's, is not used again.
+  assert.deepEqual([divided.epoch, divided.vertexCount, divided.faceCount, Array.from(divided.faceOffsets), divided.faceEntityIds, divided.faceIds], ["e1", 24, 8, [0, 6, 12, 18, 24, 30, 36, 40, 44], ["cell-0", "cell-1", "cell-2", "cell-4", "cell-5", "cell-6", "cell-7", "cell-8"], ["f0", "f1", "f2", "f4", "f5", "f6", "f7", "f8"]]);
+  assert.deepEqual([before.faceIds[3], before.faceIds[4], before.faceEntityIds[4], divided.faceIds[3], divided.faceEntityIds[3]], ["f3", "f4", "cell-4", "f4", "cell-4"]);
+  const cornersOf = (found, face) => Array.from(found.faceVertices.subarray(found.faceOffsets[face], found.faceOffsets[face + 1]), (vertex) => Array.from(found.vertices.subarray(3 * vertex, 3 * vertex + 2)));
+  assert.deepEqual([cornersOf(divided, 6), cornersOf(divided, 7)], [[[-1, 2], [-2, 4], [-4, 4], [-5, 2]], [[-5, 2], [-4, 0], [-2, 0], [-1, 2]]]);
+  // A corner keeps its id across the division: (-1, 2), the middle cell's corner 2, is v2 in both epochs.
+  assert.deepEqual([before.faceVertices[2], divided.faceVertices[36], before.vertexIds[2], divided.vertexIds[2]], [2, 2, "v2", "v2"]);
+  // The parent is alive just before the division and not at it; its halves from it on, with their own values: k + t.
+  assert.deepEqual([run.alive("cell-3", 0.5, "before"), run.alive("cell-3", 0.5), run.alive("cell-7", 0.5, "before"), run.alive("cell-7", 0.5)], [true, false, false, true]);
+  assert.deepEqual([run.sample("cell-value", 0.5, "before", { entity: "cell-3" }).value, run.sample("cell-value", 0.5, "at", { entity: "cell-3" }).status, run.sample("cell-value", 0.5, "at", { entity: "cell-8" }).value], [3.5, "unavailable", 8.5]);
+  assert.deepEqual(run.events.map((event) => [event.event_id, event.time, event.entity_ids]), [["cell-3-divided", 0.5, ["cell-3", "cell-7", "cell-8"]]]);
+  // A cell's value is an ordinary quantity of the cell, k + t: cell 3 half way from 1/4 s to 1/2 s is 3.375.
+  await run.prepare(0.375);
+  near([run.sample("cell-value", 0.375, "at", { entity: "cell-3" }).value], [3.375]);
+  // The shape draws the sheet's domain, in its frame.
+  assert.deepEqual([run.shapes.get("sheet-0-faces").kind, run.shapes.get("sheet-0-faces").domain_id, run.domains.get("sheet-0-surface").frame], ["surface", "sheet-0-surface", "world"]);
+  assert.equal(run.surface("no-such-surface", 0.5).status, "unavailable");
+  // A package no validator read, whose first face names the vertex 0 twice: the reader holds what joins what when it reads
+  // it, gives no surface, and says why.
+  const unchecked = await open("sheet-twice-unchecked", "sheet-a");
+  await unchecked.prepare(0.25);
+  const refused = unchecked.surface("sheet-0-surface", 0.25);
+  assert.equal(refused.status, "unavailable");
+  assert.match(refused.reason, /its face 0 names the vertex 0 twice/);
+  assert.deepEqual(unchecked.problems.map((problem) => problem.code), ["surface.faces"]);
+  assert.equal(unchecked.surface("sheet-0-surface", 0.375).status, "unavailable", "and it stays so");
+});
+
+test("a value on a surface's faces and one on its vertices keep to their faces and vertices, typed, and a missing one stays missing", async () => {
+  // By hand (make_replay_fixtures.py, surface): one body whose surface is a flat fan, the middle vertex v0 at (0, 0, 0) and
+  // the ring v1 to v6 at (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2); face f is (v0, v(f + 1), v(f + 2)), the last
+  // (v0, v6, v1). Samples every 1/4 s. The value on face f is f + 4t, linear between samples, with face 2 masked at 0.5 s;
+  // the value on vertex j is j + 8t, held from each sample to the next.
+  const run = await open("surface", "surface-a");
+  assert.equal(run.blocked, null);
+  await run.prepare(0.25);
+  const surface = run.surface("body-0-surface", 0.25);
+  assert.deepEqual([surface.status, surface.vertexCount, surface.faceCount, Array.from(surface.faceOffsets), Array.from(surface.faceVertices), surface.vertexIds, surface.faceIds, surface.faceEntityIds], ["static", 7, 6, [0, 3, 6, 9, 12, 15, 18], [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 1], null, null, null]);
+  assert.deepEqual(Array.from(surface.vertices), [0, 0, 0, 2, 0, 0, 1, 2, 0, -1, 2, 0, -2, 0, 0, -1, -2, 0, 1, -2, 0]);
+  // On a sample, 1/4 s: face f has f + 1, vertex j has j + 2. Typed views, every face or vertex at once; no ids (each is
+  // known by its place).
+  const faces = run.onSurface("face-value", 0.25), vertices = run.onSurface("vertex-value", 0.25);
+  assert.deepEqual([faces.status, faces.association, faces.epoch, faces.count, faces.ids, faces.sampleTime], ["saved", "face", "e0", 6, null, 0.25]);
+  assert.ok(faces.values instanceof Float64Array && faces.valid instanceof Uint8Array);
+  assert.deepEqual([Array.from(faces.values.subarray(0, 6)), Array.from(faces.valid.subarray(0, 6))], [[1, 2, 3, 4, 5, 6], [1, 1, 1, 1, 1, 1]]);
+  assert.deepEqual([vertices.status, vertices.association, vertices.count, Array.from(vertices.values)], ["saved", "vertex", 7, [2, 3, 4, 5, 6, 7, 8]]);
+  // Half way to 1/2 s, 3/8 s: face f has f + 1.5 by its linear policy, but face 2, masked at 1/2 s, has none; vertex j keeps
+  // j + 2, held from 1/4 s.
+  await run.prepare(0.375);
+  const between = run.onSurface("face-value", 0.375);
+  assert.deepEqual([between.status, between.sampleTime, between.nextTime, between.policy], ["interpolated", 0.25, 0.5, "linear"]);
+  assert.deepEqual(Array.from(between.valid), [1, 1, 0, 1, 1, 1]);
+  assert.deepEqual([0, 1, 3, 4, 5].map((f) => between.values[f]), [1.5, 2.5, 4.5, 5.5, 6.5]);
+  const held = run.onSurface("vertex-value", 0.375);
+  assert.deepEqual([held.status, held.sampleTime, Array.from(held.values)], ["held", 0.25, [2, 3, 4, 5, 6, 7, 8]]);
+  // At 1/2 s face 2 is missing and the others are f + 2.
+  await run.prepare(0.5);
+  const masked = run.onSurface("face-value", 0.5);
+  assert.deepEqual([masked.status, Array.from(masked.valid), [0, 1, 3].map((f) => masked.values[f])], ["saved", [1, 1, 0, 1, 1, 1], [2, 3, 5]]);
+  // Between two samples the values are the track's own buffers, written anew at each call: nothing that grows with the
+  // faces is made for a call. On a sample they are views over the store's chunks.
+  await run.prepare(0.625);
+  const once = run.onSurface("face-value", 0.625), again = run.onSurface("face-value", 0.625);
+  assert.equal(once.values, again.values);
+  assert.deepEqual([once.values[0], once.values[5]], [2.5, 7.5]);
+  // A value on a surface is read by onSurface(); the reader of entities gives none of it, nor along() of a curve.
+  assert.equal(run.sample("face-value", 0.25).status, "unavailable");
+  assert.equal(run.along("face-value", 0.25).status, "unavailable");
+  assert.equal(run.onSurface("no-such-track", 0.25).status, "unavailable");
+  assert.equal(run.tracks.get("face-value").frame, "world");
+});
+
+// The body at rest once more, read by no validator: v2 stores 7 at 1/4 s on its category track, a number its categories
+// do not name. Its data file has its new digest, so only that is wrong.
+const surfaceStray = path.join(play, "surface-stray-unchecked");
+cpSync(path.join(play, "surface"), surfaceStray, { recursive: true });
+breaker(surfaceStray, "surface-a").array("vertex-state", (c) => (c[9] = 7));
+restamp(surfaceStray);
+
+test("a vector on a surface's faces, a category on its vertices and a mask on its moving vertices are read as declared", async () => {
+  // By hand (make_replay_fixtures.py, surface). At rest: the vector on face f is (f, 2f, 4t) in the world, linear between
+  // samples 1/4 s apart; the category of vertex j is held: v0 "middle" (1) throughout, v1 "rim" (0) until 0.5 s and
+  // "pinned" (2) from it on, the others "rim".
+  const rest = await open("surface", "surface-a");
+  await rest.prepare(0.25);
+  const push = rest.onSurface("face-push", 0.25); // (f, 2f, 1) on its sample at 1/4 s
+  assert.deepEqual([push.status, push.association, push.width, push.count, Array.from(push.values)], ["saved", "face", 3, 6, [0, 0, 1, 1, 2, 1, 2, 4, 1, 3, 6, 1, 4, 8, 1, 5, 10, 1]]);
+  await rest.prepare(0.375);
+  const between = rest.onSurface("face-push", 0.375); // half way to 1/2 s: (f, 2f, 1.5)
+  assert.deepEqual([between.status, Array.from(between.values)], ["interpolated", [0, 0, 1.5, 1, 2, 1.5, 2, 4, 1.5, 3, 6, 1.5, 4, 8, 1.5, 5, 10, 1.5]]);
+  const state = (time, side = "at") => rest.onSurface("vertex-state", time, side);
+  const held = state(0.375);
+  assert.deepEqual([held.status, held.sampleTime, Array.from(held.values), held.categories], ["held", 0.25, [1, 0, 0, 0, 0, 0, 0], { 0: "rim", 1: "middle", 2: "pinned" }]);
+  await rest.prepare(0.5);
+  const pinned = state(0.5);
+  assert.deepEqual([pinned.status, Array.from(pinned.values), pinned.categories[String(pinned.values[1])]], ["saved", [1, 2, 0, 0, 0, 0, 0], "pinned"]);
+  // Just before 0.5 s, a held category's limit from the left is the sample before: v1 still "rim".
+  await rest.prepare(0.5, { side: "before" });
+  assert.deepEqual([state(0.5, "before").status, Array.from(state(0.5, "before").values)], ["held", [1, 0, 0, 0, 0, 0, 0]]);
+  // A category is held to its names when it is read: a package no validator read, whose v2 stores 7 at 1/4 s, gives no
+  // values there, and says why.
+  const stray = await open("surface-stray-unchecked", "surface-a");
+  await stray.prepare(0.25);
+  const refused = stray.onSurface("vertex-state", 0.25);
+  assert.equal(refused.status, "unavailable");
+  assert.match(refused.reason, /stores 7, which its categories \(0, 1, 2\) do not name/);
+  assert.deepEqual(stray.problems.map((problem) => problem.code), ["quantity.category"]);
+  // Growing: from 0.5 s each vertex of e1 is at 1 + t times its place, the ring and then the middles of the outer edges;
+  // v3, the ring's (-1, 2), is masked in the sample at 1 s.
+  const PLACES = [[0, 0], [2, 0], [1, 2], [-1, 2], [-2, 0], [-1, -2], [1, -2], [1.5, 1], [0, 2], [-1.5, 1], [-1.5, -1], [0, -2], [1.5, -1]];
+  const growing = await open("surface", "surface-b");
+  const given = (found, t) => PLACES.forEach(([x, y], j) => j !== 3 && assert.deepEqual(Array.from(found.vertices.subarray(3 * j, 3 * j + 3)), [x * (1 + t), y * (1 + t), 0], `v${j} at ${t}`));
+  await growing.prepare(1);
+  const last = growing.surface("body-0-surface", 1);
+  assert.deepEqual([last.status, last.epoch, Array.from(last.valid)], ["saved", "e1", [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1]]);
+  given(last, 1);
+  // Half way from 0.75 s, v3 has no place (missing beside this time); the others are at 1.875 times theirs.
+  await growing.prepare(0.875);
+  const late = growing.surface("body-0-surface", 0.875);
+  assert.deepEqual([late.status, Array.from(late.valid)], ["interpolated", [1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1]]);
+  given(late, 0.875);
+});
+
+test("a surface that moves gives its vertices by its track's policy, with what joins them its epoch's", async () => {
+  // By hand (make_replay_fixtures.py, surface, the run surface-b): the middle vertex stays at (0, 0, 0) and each ring vertex
+  // moves outward from it at a constant rate, from its place p at 0 s, (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2),
+  // to p (1 + t) at t; samples every 1/4 s, linear between them. The faces are the fan's, as at rest.
+  const RING = [[2, 0], [1, 2], [-1, 2], [-2, 0], [-1, -2], [1, -2]];
+  const at = (t) => [0, 0, 0, ...RING.flatMap(([x, y]) => [x * (1 + t), y * (1 + t), 0])];
+  const run = await open("surface", "surface-b");
+  assert.equal(run.blocked, null);
+  await run.prepare(0.25);
+  const saved = run.surface("body-0-surface", 0.25);
+  assert.deepEqual([saved.status, saved.epoch, saved.track, saved.sampleTime, saved.vertexCount, saved.faceCount, Array.from(saved.faceOffsets), Array.from(saved.valid)], ["saved", "e0", "body-0-vertices", 0.25, 7, 6, [0, 3, 6, 9, 12, 15, 18], [1, 1, 1, 1, 1, 1, 1]]);
+  assert.deepEqual(Array.from(saved.vertices), at(0.25)); // v1 at (2.5, 0, 0), v2 at (1.25, 2.5, 0), ...
+  assert.ok(saved.vertices instanceof Float64Array);
+  // Half way from 1/4 s to 1/2 s, 3/8 s: each ring vertex at p (1 + 3/8), by the track's linear policy (exact in 64 bits).
+  await run.prepare(0.375);
+  const between = run.surface("body-0-surface", 0.375);
+  assert.deepEqual([between.status, between.sampleTime, between.nextTime, between.policy], ["interpolated", 0.25, 0.5, "linear"]);
+  assert.deepEqual(Array.from(between.vertices), at(0.375));
+  // Between two samples the vertices are the track's own buffer, written anew at each call: nothing that grows with the
+  // vertices is made for a call.
+  assert.equal(run.surface("body-0-surface", 0.375).vertices, between.vertices);
+  // The face value lies on the moving faces as on the still ones: f + 4t, f + 1.5 at 3/8 s.
+  assert.deepEqual(Array.from(run.onSurface("face-value", 0.375).values), [1.5, 2.5, 3.5, 4.5, 5.5, 6.5]);
+  // A track of kind surface is read by surface(), not as a quantity on its vertices.
+  assert.equal(run.onSurface("body-0-vertices", 0.375).status, "unavailable");
+  assert.equal(run.sample("body-0-vertices", 0.375).status, "unavailable");
+  assert.equal(run.surface("body-0-surface", 1.25).status, "unavailable", "nothing past the run's end");
+  // At 0.5 s the surface is described anew. On the side `before`, the first epoch's left limit: seven vertices at 1.5 p.
+  // At it, e1: the same seven, then the middles of the outer edges, (1.5, 1), (0, 2), (-1.5, 1), (-1.5, -1), (0, -2),
+  // (1.5, -1), all at 1.5 times their place; twelve faces, (v0, v1, v7), (v0, v7, v2), ... (v0, v12, v1).
+  const MIDDLES = [[1.5, 1], [0, 2], [-1.5, 1], [-1.5, -1], [0, -2], [1.5, -1]];
+  const anew = (t) => [...at(t), ...MIDDLES.flatMap(([x, y]) => [x * (1 + t), y * (1 + t), 0])];
+  await run.prepare(0.5, { side: "before" });
+  const limit = run.surface("body-0-surface", 0.5, "before");
+  assert.deepEqual([limit.status, limit.epoch, limit.vertexCount, Array.from(limit.vertices)], ["saved", "e0", 7, at(0.5)]);
+  await run.prepare(0.5);
+  const described = run.surface("body-0-surface", 0.5);
+  assert.deepEqual([described.status, described.epoch, described.vertexCount, described.faceCount, Array.from(described.faceOffsets).at(-1), Array.from(described.faceVertices.subarray(0, 6)), Array.from(described.faceVertices.subarray(33, 36))], ["saved", "e1", 13, 12, 36, [0, 1, 7, 0, 7, 2], [0, 12, 1]]);
+  assert.deepEqual(Array.from(described.vertices), anew(0.5));
+  // Nothing is blended across the change: half way to 0.75 s, the new mesh by its own samples, 1.625 times each place.
+  await run.prepare(0.625);
+  const later = run.surface("body-0-surface", 0.625);
+  assert.deepEqual([later.status, later.epoch, later.sampleTime], ["interpolated", "e1", 0.5]);
+  assert.deepEqual(Array.from(later.vertices), anew(0.625));
+  // The value on the faces follows the mesh: six faces at f + 2 just before 0.5 s, twelve at f + 2 from it.
+  assert.deepEqual(Array.from(run.onSurface("face-value", 0.5, "before").values), [2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(Array.from(run.onSurface("face-value", 0.5).values), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(run.events.map((event) => [event.event_id, event.time]), [["surface-described-anew", 0.5]]);
+});
+
+test("a body in the six forms is read as declared: its shapes in their frames, and the filament turned with its wheel", async () => {
+  // By hand (make_replay_fixtures.py, forms): the wheel turns an eighth of a turn each sample, n pi/4 at n/8 s, about the
+  // +z of its mount at (0, 0, 4) in the body's frame, which is the world's.
+  const pkg = await openPackage(folderResolver(path.join(play, "forms")));
+  assert.equal(pkg.blocked, null, "the reader reads shape_forms@1");
+  const run = await pkg.openRun("forms-a");
+  assert.equal(run.blocked, null);
+  assert.deepEqual([...run.shapes.values()].map((shape) => [shape.representation_id, shape.kind, shape.frame_id, shape.see_through ?? null]), [
+    ["body-shape", "ellipsoid", "body-frame", true],
+    ["core-shape", "box", "body-frame", null],
+    ["collar-shape", "cylinder", "body-frame", null],
+    ["tip-shape", "cone", "body-frame", null],
+    ["wheel-shape", "ring", "wheel-frame", null],
+    ["filament-shape", "helix", "wheel-frame", null],
+  ]);
+  assert.deepEqual([run.shapes.get("body-shape").radii, run.shapes.get("core-shape").size], [[6, 4, 3], [2, 2, 2]]);
+  const helix = run.shapes.get("filament-shape");
+  assert.deepEqual([helix.radius, helix.pitch, helix.length, helix.tube_radius, helix.hand, helix.start, helix.position], [0.5, 1, 4, 0.125, "right", [1, 0, 0], [2, 0, 2]]);
+  // The filament's low end, from its axis towards its start: (2, 0, 2) - (0, 0, 4) / 2 + 0.5 (1, 0, 0) = (2.5, 0, 0) in the
+  // wheel's frame. A quarter turn at 0.25 s takes it to (0, 2.5, 4); half a turn at 0.5 s to (-2.5, 0, 4); a whole turn
+  // at 1 s back to (2.5, 0, 4).
+  for (const [time, wanted] of [[0, [2.5, 0, 4]], [0.25, [0, 2.5, 4]], [0.5, [-2.5, 0, 4]], [1, [2.5, 0, 4]]]) {
+    await run.prepare(time);
+    near(apply(run.frame("wheel-frame", time), [2.5, 0, 0]), wanted, 1e-12);
+  }
+  // Between samples the angle follows its policy, a constant rate: at 3/16 s, three sixteenths of a turn.
+  await run.prepare(3 / 16);
+  near(apply(run.frame("wheel-frame", 3 / 16), [1, 0, 0]), [Math.cos((3 * Math.PI) / 8), Math.sin((3 * Math.PI) / 8), 4]);
+  // The body's frame does not move: the core stays where it is drawn, inside the body seen through.
+  near(apply(run.frame("body-frame", 0.5), [-2, 0, 0]), [-2, 0, 0]);
+  assert.deepEqual(run.view.relationships.find((item) => item.from === "core-0"), { kind: "located_in", from: "core-0", to: "body-0", intervals: [{ start_s: 0, end_s: null }] });
+});
+
+test("a flat sheet of cells joined by junctions: each cell's members, each junction's two ends and its sign, and one height", async () => {
+  // By hand (make_replay_fixtures.py, junctions), samples every 1/4 s. Member m0 of a cell: 4 - t/4 in cell-0, 2 in cell-1
+  // and cell-2, and in cell-3 1, 0.8125, 0.625, 1.4375, 2.25 at the five samples; m1 is k + t in cell-k and m2 is 10 + k;
+  // linear between samples. The junctions run from their first end to their second; the flow of m0 is held from each
+  // sample to the next, through j-node 2 until 0.5 s and -2 from it.
+  const run = await open("junctions", "junctions-a");
+  assert.equal(run.blocked, null);
+  const ids = (found) => found.members.map((member) => member.member_id);
+  // A member of a cell on a sample, 1/4 s: cell-3's three, and one of them by its id or its place; one it does not list
+  // is none.
+  await run.prepare(0.25);
+  const saved = run.sample("cell-amount", 0.25, "at", { entity: "cell-3" });
+  assert.deepEqual([saved.status, saved.values, ids(saved), saved.members[1].label], ["saved", [0.8125, 3.25, 13], ["m0", "m1", "m2"], "Second"]);
+  assert.deepEqual(["m1", 2].map((member) => { const one = run.sample("cell-amount", 0.25, "at", { entity: "cell-3", member }); return [one.member, one.value]; }), [["m1", 3.25], ["m2", 13]]);
+  assert.equal(run.sample("cell-amount", 0.25, "at", { entity: "cell-3", member: "m9" }).status, "unavailable");
+  // Between two samples, 3/8 s, each member by the track's linear policy: cell-3's m0 half way from 0.8125 to 0.625.
+  await run.prepare(0.375);
+  const between = run.sample("cell-amount", 0.375, "at", { entity: "cell-3", member: "m0" });
+  assert.deepEqual([between.status, between.value, between.values, between.sampleTime, between.nextTime], ["interpolated", 0.71875, [0.71875, 3.375, 13], 0.25, 0.5]);
+  // Every cell's members at once, typed: three numbers for each cell, its members in the list's order.
+  const all = run.entitiesAt("cell-amount", 0.375);
+  assert.deepEqual([all.status, all.count, all.width, all.ids, ids(all), Array.from(all.valid)], ["interpolated", 4, 3, ["cell-0", "cell-1", "cell-2", "cell-3"], ["m0", "m1", "m2"], [1, 1, 1, 1]]);
+  assert.ok(all.values instanceof Float64Array);
+  assert.deepEqual(Array.from(all.values), [3.90625, 0.375, 10, 2, 1.375, 11, 2, 2.375, 12, 0.71875, 3.375, 13]);
+  // A quantity of members is read by sample() and entitiesAt(), never as a vector; one of one number has no member.
+  assert.equal(run.vector("cell-amount", 0.375).status, "unavailable");
+  assert.equal(run.sample("node-content", 0.375, "at", { member: "m0" }).status, "unavailable");
+  // The junctions: seven, each its two ends and when it holds. j-0-3 joins cell-0 and cell-3, which share no edge: its
+  // seam is the segment from the middle of the one to the middle of the other. A cell is no junction.
+  assert.deepEqual([...run.junctions.keys()], ["j-0-1", "j-0-2", "j-1-3", "j-2-3", "j-0-3", "j-bath", "j-node"]);
+  assert.deepEqual(run.junction("j-0-3"), { id: "j-0-3", from: "cell-0", to: "cell-3", intervals: [{ start_s: 0, end_s: null }] });
+  assert.deepEqual(["j-bath", "j-node"].map((id) => [run.junction(id).from, run.junction(id).to]), [["bath-0", "cell-0"], ["cell-3", "node-0"]]);
+  assert.equal(run.junction("cell-0"), null);
+  assert.deepEqual(run.shapes.get("j-0-3-seam").ends, [[1, 1, 0.5], [3, 3, 0.5]]);
+  // The flow is signed from each junction's first end to its second; how open a junction is has no direction.
+  assert.deepEqual([run.tracks.get("junction-flow").directed, run.tracks.get("junction-open").directed], ["from_to", null]);
+  const flow = (id, time) => run.sample("junction-flow", time, "at", { entity: id }).value;
+  assert.deepEqual([flow("j-0-1", 0.375), flow("j-0-3", 0.375), flow("j-bath", 0.375), flow("j-node", 0.375), run.sample("junction-open", 0.375, "at", { entity: "j-0-3" }).value], [0.5, 0.25, 1, 2, 0.625]);
+  await run.prepare(0.5);
+  assert.equal(flow("j-node", 0.5), -2);
+  // The bath is held at 4 (prescribed); the node fills to 2 at 1/2 s and empties (simulated). The cells' and the node's
+  // m0 add up to 10 + t and the bath has given t: the total on the sheet stays 10, and the residual is 0.
+  const origins = ["bath-level", "node-content"].map((id) => run.tracks.get(id).declared.origin.kind);
+  assert.deepEqual([origins, run.sample("bath-level", 0.5).value, run.sample("node-content", 0.5).value], [["prescribed", "simulated"], 4, 2]);
+  await run.prepare(0.375);
+  assert.deepEqual([run.sample("node-content", 0.375).value, run.sample("sheet-total", 0.375).value, run.sample("sheet-residual", 0.375).value, run.entities.get("sheet-0").instance_kind], [1.75, 10, 0, "context"]);
+  // The sheet says it is flat, and every vertex lies at z = 0.5.
+  const sheet = run.surface("sheet-0-surface", 0.375);
+  assert.deepEqual([sheet.status, sheet.flat, sheet.vertexCount, Array.from(sheet.vertices).filter((_, k) => k % 3 === 2)], ["static", true, 9, Array(9).fill(0.5)]);
+  // The flat body: on face f, m0 is f + 4t and m1 10 + f - 4t, linear; face 2 is masked at 1/2 s, both members at once.
+  const body = await open("junctions", "members-b");
+  assert.equal(body.blocked, null);
+  await body.prepare(0.5);
+  const faces = body.onSurface("face-amount", 0.5);
+  assert.deepEqual([faces.status, faces.association, faces.count, faces.width, ids(faces), Array.from(faces.valid)], ["saved", "face", 6, 2, ["m0", "m1"], [1, 1, 0, 1, 1, 1]]);
+  assert.deepEqual([0, 1, 3, 4, 5].map((f) => [faces.values[2 * f], faces.values[2 * f + 1]]), [[2, 8], [3, 9], [5, 11], [6, 12], [7, 13]]);
+  await body.prepare(0.375);
+  const late = body.onSurface("face-amount", 0.375);
+  assert.deepEqual([late.status, Array.from(late.valid), late.values[0], late.values[1], late.values[2], late.values[3]], ["interpolated", [1, 1, 0, 1, 1, 1], 1.5, 8.5, 2.5, 9.5]);
+  // It moves in its own plane, z = -1, and says it is flat: at 1 s each ring vertex at twice its place, v3 masked.
+  await body.prepare(1);
+  const grown = body.surface("body-0-surface", 1);
+  assert.deepEqual([grown.status, grown.flat, Array.from(grown.valid), Array.from(grown.vertices.subarray(3, 9))], ["saved", true, [1, 1, 1, 0, 1, 1, 1], [4, 0, -1, 2, 4, -1]]);
+});
+
+test("a sign is what its word says against the two ends' own values; members on a curve's points and a surface's vertices; flat over three epochs, and a plate that is not", async () => {
+  // By hand (make_replay_fixtures.py, junctions, its paragraph of what lies across each junction): m0 at the ends at 1/4
+  // s is 3.9375 in cell-0, 2 in cell-1 and cell-2, 0.8125 in cell-3, 4 in the bath and 1.5 in the node.
+  const run = await open("junctions", "junctions-a");
+  await run.prepare(0.25);
+  const atEnd = (end, time) => (end.startsWith("cell-") ? run.sample("cell-amount", time, "at", { entity: end, member: "m0" }).value : run.sample(end === "bath-0" ? "bath-level" : "node-content", time).value);
+  const across = (id, time) => Array.from(run.entitiesAt(id, time).values);
+  assert.deepEqual([run.tracks.get("junction-difference").directed, run.tracks.get("junction-drop").directed], ["to_minus_from", "from_minus_to"]);
+  assert.deepEqual(across("junction-difference", 0.25), [-1.9375, -1.9375, -1.1875, -1.1875, -3.125, -0.0625, 0.6875]);
+  // The word against the ends' own values: to_minus_from is the second end's less the first's, from_minus_to the first's
+  // less the second's, for each junction by its own two ends, on a sample and half way to the next.
+  for (const time of [0.25, 0.375]) {
+    await run.prepare(time);
+    const ends = [...run.junctions.values()].map(({ from, to }) => [atEnd(from, time), atEnd(to, time)]);
+    assert.deepEqual(across("junction-difference", time), ends.map(([first, second]) => second - first), `at ${time}`);
+    assert.deepEqual(across("junction-drop", time), ends.map(([first, second]) => first - second), `at ${time}`);
+  }
+  // Across j-node half way to 1/2 s: the node's 1.75 less cell-3's 0.71875.
+  assert.equal(run.sample("junction-difference", 0.375, "at", { entity: "j-node" }).value, 1.03125);
+  // A sign on a quantity of members: each member's flow from the first end to the second, only m0 moving; a vector and a
+  // category of the junctions say none.
+  await run.prepare(0.5);
+  const flows = run.sample("junction-member-flow", 0.5, "at", { entity: "j-node" });
+  assert.deepEqual([run.tracks.get("junction-member-flow").directed, flows.values, flows.members.length], ["from_to", [-2, 0, 0], 3]);
+  assert.deepEqual([run.tracks.get("junction-heading").directed, run.vector("junction-heading", 0.5, "at", { entity: "j-0-3" }).value, run.tracks.get("junction-state").directed, run.sample("junction-state", 0.5).label], [null, [4, 0, 1], null, "open"]);
+
+  // By hand (make_replay_fixtures.py, flat-epochs): samples every 1/4 s from 0 to 1.5 s. On filament-0's point i, m0 is
+  // i + t and m1 10 + i - t; on body-0's vertex j, m0 is j + t and m1 2j - t, in each of its three epochs; linear.
+  const flat = await open("flat-epochs", "flat-a");
+  assert.equal(flat.blocked, null);
+  const read = async (time, side = "at") => {
+    await flat.prepare(time, { side });
+    return { along: flat.along("filament-amount", time, side), on: flat.onSurface("vertex-amount", time, side), surface: flat.surface("body-0-surface", time, side) };
+  };
+  // Members on a curve's points: each point's members as a list, on a sample and between two.
+  const early = await read(0.25);
+  assert.deepEqual([early.along.status, early.along.ids, early.along.members.map((member) => member.member_id), early.along.values], ["saved", ["p0", "p1", "p2"], ["m0", "m1"], [[0.25, 9.75], [1.25, 10.75], [2.25, 11.75]]]);
+  // Members on a surface's vertices, typed: two numbers for each vertex.
+  assert.deepEqual([early.on.status, early.on.association, early.on.epoch, early.on.width, Array.from(early.on.values)], ["saved", "vertex", "e0", 2, [0.25, -0.25, 1.25, 1.75, 2.25, 3.75, 3.25, 5.75]]);
+  const between = await read(0.375);
+  assert.deepEqual([between.along.status, between.along.values, between.on.status, Array.from(between.on.values)], ["interpolated", [[0.375, 9.625], [1.375, 10.625], [2.375, 11.625]], "interpolated", [0.375, -0.375, 1.375, 1.625, 2.375, 3.625, 3.375, 5.625]]);
+  // Flat over three epochs: at rest in e0 and e1 (the square described across its other diagonal), then moving in its own
+  // plane in e2 (each vertex at p t), at z = 0.25 throughout. At 1/2 s, e0's row on the side before and e1's at it.
+  const heights = (surface) => Array.from(surface.vertices).filter((_, k) => k % 3 === 2);
+  assert.deepEqual([early.surface.status, early.surface.epoch, early.surface.flat, Array.from(early.surface.faceVertices), heights(early.surface)], ["static", "e0", true, [0, 1, 2, 0, 2, 3], [0.25, 0.25, 0.25, 0.25]]);
+  const before = await read(0.5, "before"), at = await read(0.5);
+  assert.deepEqual([before.on.epoch, at.on.epoch, Array.from(at.on.values), at.surface.epoch, Array.from(at.surface.faceVertices)], ["e0", "e1", [0.5, -0.5, 1.5, 1.5, 2.5, 3.5, 3.5, 5.5], "e1", [0, 1, 3, 1, 2, 3]]);
+  const moving = await read(1.125);
+  assert.deepEqual([moving.surface.status, moving.surface.epoch, moving.surface.flat, Array.from(moving.surface.vertices)], ["interpolated", "e2", true, [0, 0, 0.25, 2.25, 0, 0.25, 2.25, 2.25, 0.25, 0, 2.25, 0.25]]);
+  assert.deepEqual([moving.on.epoch, Array.from(moving.on.values)], ["e2", [1.125, -1.125, 2.125, 0.875, 3.125, 2.875, 4.125, 4.875]]);
+  // A plate that says it is not flat, at two heights: sound, and said so.
+  const plate = flat.surface("plate-0-surface", 1.125);
+  assert.deepEqual([plate.status, plate.flat, heights(plate)], ["static", false, [0, 0, 1, 1]]);
 });
 
 test("two streams at one playhead: each track on its own samples, a vector, and a category's word", async () => {
@@ -1058,9 +1689,10 @@ const SCHEMA_BREACHES = {
   "a manifest of the first replay path": "manifest",
   "a schema version of another major": "manifest",
   "a required capability the contract does not define": "manifest",
-  "a required capability that is reserved": "manifest",
+  "a required capability at a major the contract does not define": "manifest",
   "a required capability with no major version": "manifest",
   "a required capability whose major version is 0": "manifest",
+  "camera_presets@1 required": "manifest",
   "an optional capability of a view in capital letters": "view",
   "a judgement with an answer and no judging": "manifest",
   "no licence": "manifest",
@@ -1110,6 +1742,42 @@ const SCHEMA_BREACHES = {
   "a marker with both a static position and a position track": "view",
   "a reference arc length with no unit": "view",
   "a vector quantity with two components": "view",
+  "a surface's vertex ids with one twice": "view",
+  "an epoch of a surface with no arrays": "view",
+  "an epoch of a surface with no face": "view",
+  "a quantity on a surface's faces that names no domain": "view",
+  "a quantity on a surface's faces with no unit": "view",
+  "a surface's vertices interpolated as quaternions": "view",
+  "an ellipsoid with no radii": "view",
+  "an ellipsoid with a radius of 0": "view",
+  "an ellipsoid whose radii are one number": "view",
+  "a box with no size": "view",
+  "a box with a size below 0": "view",
+  "a box whose size is an object": "view",
+  "a cylinder with no radius": "view",
+  "a cylinder of length 0": "view",
+  "a cylinder whose axis is a word": "view",
+  "a cone with no axis": "view",
+  "a cone of a length below 0": "view",
+  "a cone whose radius is a string": "view",
+  "a ring with no tube radius": "view",
+  "a ring of a radius below 0": "view",
+  "a ring whose tube radius is true": "view",
+  "a helix with no start": "view",
+  "a helix of pitch 0": "view",
+  "a helix whose length is a string": "view",
+  "a helix of another hand": "view",
+  "see_through on a marker": "view",
+  "see_through as a number": "view",
+  "a quantity whose list of members is empty": "view",
+  "a member whose label is no words": "view",
+  "members on a vector": "view",
+  "members on a category": "view",
+  "a quantity signed in another way": "view",
+  "a segment with a position": "view",
+  "a surface that says whether it is flat in another word": "view",
+  "a quantity signed on a vector of junctions": "view",
+  "a quantity signed on a category of junctions": "view",
 };
 const SOURCE_SCHEMA_BREACHES = {
   "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
@@ -1120,7 +1788,7 @@ const SOURCE_SCHEMA_BREACHES = {
 test("every document of every sound package fits its schema at both levels, and a structural breach does not", () => {
   // The sound packages: the fixtures at the source level, their play packages, and the sound variants made above.
   const sources = [...FIXTURES.map((name) => path.join(fixtures, name)), engineSource];
-  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine"].map((name) => path.join(play, name));
+  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine", "sheet-whole-counts", "forms-other"].map((name) => path.join(play, name));
   const used = new Map(), schemas = Object.fromEntries(SCHEMA_NAMES.map((name) => [name, schemaOf(name)]));
   let runs = 0, views = 0;
   for (const folder of [...sources, ...plays]) {
@@ -1195,14 +1863,22 @@ test("the readable contract's table of codes is the validator's, and its table o
 // notes). The tools' validator reads every mutated package, both levels, in one process; the reader's validator reads
 // the play packages.
 //
-// The documents are those of four sound packages, at both levels, but for the ones that repeat another's form: the
+// The documents are those of nine sound packages, at both levels, but for the ones that repeat another's form: the
 // second arm of the driven shaft (its view, index, events and evidence are the first arm's in form), the gaps' runs
-// stopped and failed (the run masked's, but for their completion), and at the source level the views, events and
-// evidence (the play level's, byte for byte). Sampled deterministically: the (node, wrong value) pairs are listed in
-// document order and every STRIDE-th is made; the stride is prime, so the wrong value turns over from node to node.
-// That is 1,114 play and 559 source packages (of 32,300 and 16,214 pairs), and 23 to 46 seconds on four cores, by the machine's
-// load (2 December 2026). Every pair, all 48,514 packages, was run once outside the suite (2 December 2026), with no difference.
+// stopped and failed (the run masked's, but for their completion), the junctions' second run's evidence, and at the
+// source level the views, events and evidence (the play level's, byte for byte). Sampled deterministically: the (node,
+// wrong value) pairs are listed in document order and every STRIDE-th is made (for the sheet's, the surface's, the
+// forms', the junctions' and the flat epochs' documents, every THIN-th); each stride is prime, so the wrong value turns
+// over from node to node. With the flat epochs, that is 1,634 play and 755 source packages (of 82,730 and 35,277
+// pairs), 66 to 68 seconds on eight CPUs at a load of about 45 on 32 (2 December 2026); with the junctions as they were,
+// 1,494 and 693 took 66 seconds. Every pair of the first four packages, 48,514 packages, was run once outside the suite
+// (2 December 2026), every pair of the sheet's and of the surface's documents, 11,684 and 15,193 packages, and every
+// pair of the forms' documents, 4,426 play and 859 source packages (both 1 December 2026), and every pair of the
+// junctions' documents as they are now, 16,630 play and 5,899 source packages, and of the flat epochs', 10,158 and
+// 4,644, in 880 seconds (2 December 2026), each with no difference: so the sheet, the surface, the forms, the
+// junctions and the flat epochs are sampled more thinly here.
 const STRIDE = 29;
+const THIN = Object.freeze({ stride: 97, packages: ["sheet", "surface", "forms", "junctions", "flat-epochs"] });
 const BIG = "1" + "0".repeat(400); // an integer too large for a 64-bit number
 const BIG_MARK = "\u0000big\u0000"; // stands for BIG in a document until it is written as text
 const WRONG = [["x"], { x: 1 }, 7, "x", null, true, 1.5, BIG_MARK];
@@ -1213,12 +1889,22 @@ const MUTATED = {
     curve: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/curve-a/${name}.json`)],
     gaps: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].flatMap((name) => [`runs/masked/${name}.json`, `runs/no-state/${name}.json`]), "runs/refused/REFUSED.json"],
     lives: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/lives-a/${name}.json`)],
+    sheet: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/sheet-a/${name}.json`)],
+    surface: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/surface-a/${name}.json`), ...["view", "replay"].map((name) => `runs/surface-b/${name}.json`)],
+    forms: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/forms-a/${name}.json`)],
+    junctions: [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/junctions-a/${name}.json`), ...["view", "replay"].map((name) => `runs/members-b/${name}.json`)],
+    "flat-epochs": [NAMES.manifest_file, NAMES.report_file, ...["view", "replay", "evidence"].map((name) => `runs/flat-a/${name}.json`)],
   },
   source: {
     "driven-shaft": [NAMES.manifest_file, "runs/drag-1/source_arrays.json", "runs/drag-2/source_arrays.json"],
     curve: [NAMES.manifest_file, "runs/curve-a/source_arrays.json"],
     gaps: [NAMES.manifest_file, "runs/masked/source_arrays.json", "runs/no-state/source_arrays.json", "runs/refused/REFUSED.json"],
     lives: [NAMES.manifest_file, "runs/lives-a/source_arrays.json"],
+    sheet: [NAMES.manifest_file, "runs/sheet-a/source_arrays.json"],
+    surface: [NAMES.manifest_file, "runs/surface-a/source_arrays.json", "runs/surface-b/source_arrays.json"],
+    forms: [NAMES.manifest_file, "runs/forms-a/source_arrays.json"],
+    junctions: [NAMES.manifest_file, "runs/junctions-a/source_arrays.json", "runs/members-b/source_arrays.json"],
+    "flat-epochs": [NAMES.manifest_file, "runs/flat-a/source_arrays.json"],
   },
 };
 // Where the two validators cannot give the same codes after honest work: each with its reason. None today.
@@ -1226,6 +1912,26 @@ const MUTATION_EXCEPTIONS = [];
 // At least this share of the packages made wrong cannot be read, at each level (a wrong value in a field no validator
 // reads, such as a report's, leaves its package readable).
 const MUTATION_FLOOR = 0.5;
+
+/**
+ * A copy of a sound package in `folder`, its files hard links to the sound one's, with `document` written anew as `raw`;
+ * at the play level the manifest gives that document its new length and digest, so that one thing is wrong. A hard link
+ * shares its bytes with the sound package: the link is removed before its new bytes are written.
+ */
+function variant(base, folder, every, document, raw, level) {
+  for (const file of every) {
+    mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
+    linkSync(path.join(base, file), path.join(folder, file));
+  }
+  unlinkSync(path.join(folder, document));
+  writeFileSync(path.join(folder, document), raw);
+  if (level === "play" && document !== NAMES.manifest_file) {
+    const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
+    for (const entry of [...manifest.runs, ...(manifest.refused ?? [])]) if (entry.documents?.[document]) entry.documents[document] = { byte_length: Buffer.byteLength(raw), sha256: digest(raw) };
+    unlinkSync(file);
+    writeJson(file, manifest);
+  }
+}
 
 /** Every node of a JSON value as its path (a list of keys), the value itself first, in document order. */
 const nodesOf = (value, at = []) => [at, ...(Array.isArray(value) ? value.flatMap((item, k) => nodesOf(item, [...at, k])) : isPlain(value) ? Object.entries(value).flatMap(([key, item]) => nodesOf(item, [...at, key])) : [])];
@@ -1237,7 +1943,7 @@ function replaced(value, at, wrong) {
   return copy;
 }
 
-test("every value of every document of four packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
+test("every value of every document of nine packages, made wrong in turn, gives one verdict and one set of codes from both validators", async (t) => {
   const out = path.join(scratch, "mutations"), made = { play: [], source: [] };
   let pair = 0;
   for (const [level, root] of [["play", play], ["source", fixtures]]) {
@@ -1248,23 +1954,11 @@ test("every value of every document of four packages, made wrong in turn, gives 
         for (const at of nodesOf(data)) {
           const here = valueAt(data, at);
           for (const wrong of typeof here === "string" ? [...WRONG, ...PROTO] : WRONG) {
-            if (sameJson(here, wrong) || pair++ % STRIDE !== 0) continue;
+            if (sameJson(here, wrong) || pair++ % (THIN.packages.includes(name) ? THIN.stride : STRIDE) !== 0) continue;
             const relative = path.join(level, String(made[level].length).padStart(5, "0")), folder = path.join(out, relative);
-            for (const file of every) {
-              mkdirSync(path.dirname(path.join(folder, file)), { recursive: true });
-              linkSync(path.join(base, file), path.join(folder, file));
-            }
-            // A hard link shares its bytes with the sound package: the link is removed before its new bytes are written.
             const raw = `${JSON.stringify(replaced(data, at, wrong), null, 1).replaceAll(JSON.stringify(BIG_MARK), BIG)}\n`;
-            unlinkSync(path.join(folder, document));
-            writeFileSync(path.join(folder, document), raw);
+            variant(base, folder, every, document, raw, level);
             assert.ok(!readFileSync(path.join(folder, document)).equals(readFileSync(path.join(base, document))), `${relative}: ${document} is not made wrong`);
-            if (level === "play" && document !== NAMES.manifest_file) {
-              const file = path.join(folder, NAMES.manifest_file), manifest = readJson(file);
-              for (const entry of [...manifest.runs, ...(manifest.refused ?? [])]) if (entry.documents?.[document]) entry.documents[document] = { byte_length: Buffer.byteLength(raw), sha256: digest(raw) };
-              unlinkSync(file);
-              writeJson(file, manifest);
-            }
             made[level].push({ relative, folder, what: `${name} (${level}) ${document} ${JSON.stringify(at)} made ${wrong === BIG_MARK ? "a 400-digit integer" : JSON.stringify(wrong)}` });
           }
         }
@@ -1300,6 +1994,64 @@ test("every value of every document of four packages, made wrong in turn, gives 
   assert.deepEqual(wrong, []);
 });
 
+// Every NUMBER_STRIDE-th whole number of the same documents (document order), in two forms. Written as n.0 in the JSON
+// text it is the same number (a whole number is judged by its value), and both validators must give the sound
+// package's verdict: readable, with nothing said. Made 10**12, a whole number larger than any count a package holds,
+// both must give one verdict and one set of codes, and neither may stop or throw: nothing is made the size of a
+// number a package only declares. The first form reaches only the tools' validator's reading (JavaScript's JSON reader
+// reads n.0 as n); the second reaches both. With the flat epochs, 876 packages, 572 of them play packages, in 25 seconds
+// (2 December 2026); with the junctions as they were, 802 in 23. Every whole number of the forms' documents, 268
+// packages, was run once outside the suite (1 December 2026), and every whole number of the junctions' documents as they
+// are now and of the flat epochs', 992 and 754 packages (2 December 2026), each with no difference: so the junctions'
+// and the flat epochs' are sampled more thinly here (NUMBER_THIN).
+const NUMBER_STRIDE = 5;
+const NUMBER_THIN = Object.freeze({ stride: 13, packages: ["junctions", "flat-epochs"] });
+const WHOLE_MARK = "\u0000whole\u0000"; // stands for the whole number written n.0 until it is written as text
+
+test("a whole number written with a fraction part changes no verdict, and one made 10**12 gives one verdict and one set of codes from both validators", async (t) => {
+  const out = path.join(scratch, "numbers"), made = [];
+  let node = 0;
+  for (const [level, root] of [["play", play], ["source", fixtures]]) {
+    for (const [name, documents] of Object.entries(MUTATED[level])) {
+      const base = path.join(root, name), every = files(base);
+      for (const document of documents) {
+        const data = readJson(path.join(base, document));
+        for (const at of nodesOf(data)) {
+          const here = valueAt(data, at);
+          if (!Number.isInteger(here) || node++ % (NUMBER_THIN.packages.includes(name) ? NUMBER_THIN.stride : NUMBER_STRIDE) !== 0) continue;
+          for (const form of ["fraction", "huge"]) {
+            const relative = path.join(level, String(made.length).padStart(5, "0")), folder = path.join(out, relative);
+            const raw = form === "fraction" ? `${JSON.stringify(replaced(data, at, WHOLE_MARK), null, 1).replace(JSON.stringify(WHOLE_MARK), `${here}.0`)}\n` : `${JSON.stringify(replaced(data, at, 1e12), null, 1)}\n`;
+            variant(base, folder, every, document, raw, level);
+            made.push({ level, form, relative, folder, what: `${name} (${level}) ${document} ${JSON.stringify(at)}: ${here} ${form === "fraction" ? `written ${here}.0` : "made 10**12"}` });
+          }
+        }
+      }
+    }
+  }
+  const said = python([path.join(TOOLS, "check_replay_package.py"), "--json", ...made.map((item) => item.relative)], { cwd: out });
+  assert.ok(said.status === 0 || said.status === 1, `the tools' validator stopped: ${said.stderr.split("\n").slice(-4).join(" ")}`);
+  const reports = JSON.parse(said.stdout), codes = (report, kind) => [...new Set(report[kind].map((item) => item.code))].sort();
+  assert.equal(reports.length, made.length);
+  t.diagnostic(`${made.length} packages, ${made.filter((item) => item.level === "play").length} of them play packages`);
+  const wrong = [];
+  for (const [k, item] of made.entries()) {
+    const theirs = reports[k];
+    if (item.form === "fraction" && !(theirs.readable && theirs.problems.length === 0 && theirs.notes.length === 0)) wrong.push(`${item.what}: the tools' validator gives ${JSON.stringify(codes(theirs, "problems"))}`);
+    if (item.level !== "play") continue;
+    let ours;
+    try {
+      ours = await checkPackage(folderResolver(item.folder));
+    } catch (error) {
+      wrong.push(`${item.what}: the reader's validator throws ${error?.name}: ${error?.message}`);
+      continue;
+    }
+    if (item.form === "fraction" && !(ours.readable && ours.problems.length === 0 && ours.notes.length === 0)) wrong.push(`${item.what}: the reader's validator gives ${JSON.stringify(codes(ours, "problems"))}`);
+    if (theirs.readable !== ours.readable || JSON.stringify([codes(theirs, "problems"), codes(theirs, "notes")]) !== JSON.stringify([codes(ours, "problems"), codes(ours, "notes")])) wrong.push(`${item.what}: ${JSON.stringify(codes(theirs, "problems"))} from the tools' validator, ${JSON.stringify(codes(ours, "problems"))} from the reader's`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
 // ---------------------------------------------------------------- the engine's recorder, held from outside it
 
 // A toy source package written by the engine's recorder alone (src/cells/records/spatial_replay.py: NumPy only, no
@@ -1311,6 +2063,16 @@ const engineSkip = ENGINE_PYTHON && existsSync(ENGINE_PYTHON) ? false : "set CEL
 // The toy, by hand: 17 samples 1/8 s apart from 0 to 2 s, cut at 1 s (sample 8). The angle is 4 t up to 1 s and
 // 4 - 2 (t - 1) after it, continuous there (`same`). The speed is 4 before 1 s and -2 from 1 s on, and the row saved
 // at 1 s holds the speed after the cut (`after`), so the earlier segment's last row, its left limit, is masked.
+// A second run, `shapes`, lies on two domains, each with the epoch e0 until 0.5 s and e1 from it: five samples 1/4 s
+// apart from 0 to 1 s, cut at 0.5 s. A rod (a curve) has two points p0, p1 at (i, t, 0) in e0, 1 nm apart, and three
+// q0 to q2 at (j, 0, t) in e1; both its rows at 0.5 s are kept (`same`). A cap (a surface) moves, each vertex at its
+// place times 1 + t: in e0 three vertices at (0, 0), (1, 0), (0, 1) and one face (v0, v1, v2); in e1 four at (0, 0),
+// (1, 0), (1, 1), (0, 1) and two faces (v0, v1, v2), (v0, v2, v3); both its rows at 0.5 s are kept (`same`). The value
+// on face f is f + 10 t, linear, its row saved at 0.5 s e1's (`after`), and e0's is not handed in at all: the recorder
+// writes it masked. The value on vertex j, j + 10 t, held, is recorded in e1 only, its row at 0.5 s e1's (`after`).
+// A third run, `joined`, on the same five samples: two cells c0 and c1, and the junction j0 from c0 to c1 (its two
+// relationships). Member m (m0, m1) of cell k holds 10 k + m + t, and the flow through j0, directed from_to, is 2 - 2 t,
+// both linear.
 const RECORD_TOY = `
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -1335,12 +2097,48 @@ angle_track = rec.Track({"track_id": "toy-angle", "kind": "phase", "entity_ids":
 speed_track = rec.Track({"track_id": "toy-speed", "kind": "quantity", "entity_ids": ["toy"], "stream_id": "mech", "quantity": {"meaning": "The toy's speed", "unit": "rad/s", "role": "rate"}, "origin": made}, {"value": speed}, {"value": "hold", "basis": "Invented: constant between the cut and the ends"}, "after")
 event = {"event_id": "cut", "kind": "example.speed_set", "label": "The speed is set", "timing": {"kind": "exact", "time_s": times[8], "sequence": 0}, "entity_ids": ["toy"], "origin": {"kind": "prescribed"}, "continuity": [{"track_id": "toy-angle", "continuous": True}, {"track_id": "toy-speed", "continuous": False}]}
 run = rec.Run("toy", "toy", "A toy", view, (rec.Stream("mech", "The toy, every sample", times, (times[8],)),), (angle_track, speed_track), (event,))
+quarter = np.arange(5) / 4.0
+early, late = quarter[:3], quarter[2:]
+def line(rows, count, along):
+    points = np.zeros((len(rows), count, 3))
+    points[:, :, 0], points[:, :, along] = np.arange(count), rows[:, None]
+    return points
+def u32(*values):
+    return np.array(values, dtype=np.uint32)
+corners = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0]])
+rod = rec.Domain({"domain_id": "rod-domain", "kind": "material_curve", "entity_id": "rod", "frame_id": "world", "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "point_count": 2}, {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "point_count": 3}]}, ids={"e0": {"point": ["p0", "p1"]}, "e1": {"point": ["q0", "q1", "q2"]}})
+cap = rec.Domain({"domain_id": "cap-surface", "kind": "surface", "entity_id": "cap", "frame_id": "world", "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "vertex_count": 3, "face_count": 1}, {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "vertex_count": 4, "face_count": 2}]}, {"e0": {"face_offsets": u32(0, 3), "face_vertices": u32(0, 1, 2)}, "e1": {"face_offsets": u32(0, 3, 6), "face_vertices": u32(0, 1, 2, 0, 2, 3)}})
+linear = {"max_gap_s": 0.25, "basis": "Invented: a constant rate between samples"}
+on_rod = {"entity_ids": ["rod"], "domain_id": "rod-domain", "stream_id": "shape", "origin": made}
+on_cap = {"entity_ids": ["cap"], "domain_id": "cap-surface", "stream_id": "shape", "origin": made}
+def meaning(where):
+    return {"meaning": "An invented value on each " + where, "unit": "1", "role": "state"}
+shape_tracks = (
+    rec.Track({"track_id": "rod-line", "kind": "curve", **on_rod, "material": {"coordinate": "reference_arc_length", "unit": "nm"}}, {"points": {"e0": line(early, 2, 1), "e1": line(late, 3, 2)}, "material": {"e0": np.arange(2.0), "e1": np.arange(3.0)}}, {"points": "linear", **linear}, "same"),
+    rec.Track({"track_id": "cap-mesh", "kind": "surface", **on_cap}, {"vertices": {"e0": (1 + early[:, None, None]) * corners[[0, 1, 3]], "e1": (1 + late[:, None, None]) * corners}}, {"vertices": "linear", **linear}, "same"),
+    rec.Track({"track_id": "cap-face", "kind": "quantity", "association": "face", "quantity": meaning("face"), **on_cap}, {"value": {"e0": 10 * early[:2, None], "e1": np.arange(2.0) + 10 * late[:, None]}}, {"value": "linear", **linear}, "after"),
+    rec.Track({"track_id": "cap-vertex", "kind": "quantity", "association": "vertex", "quantity": meaning("vertex"), **on_cap}, {"value": {"e1": np.arange(4.0) + 10 * late[:, None]}}, {"value": "hold", "basis": "Invented: set at each sample"}, "after"),
+)
+lasting = {"instance_kind": "individual", "lifetime": {"birth_s": None, "death_s": None}}
+shape_view = {**view, "time": {"origin": "The first sample", "start_s": 0.0, "end_s": 1.0}, "completion": {"status": "complete", "valid_intervals": [{"start_s": 0.0, "end_s": 1.0}]}, "frames": [], "entities": [{"id": "rod", "label": "A rod", "type": "example.rod", **lasting}, {"id": "cap", "label": "A cap", "type": "example.cap", **lasting}]}
+shapes = rec.Run("shapes", "shapes", "A rod and a cap", shape_view, (rec.Stream("shape", "Every quarter second", quarter, (0.5,)),), shape_tracks, domains=(rod, cap))
+members = [{"member_id": "m0", "label": "First"}, {"member_id": "m1", "label": "Second"}]
+cells = [{"id": name, "label": "An invented " + name, "type": "example." + kind, **lasting} for name, kind in (("c0", "cell"), ("c1", "cell"), ("j0", "junction"))]
+always = [{"start_s": 0.0, "end_s": None}]
+ends = [{"kind": "junction_from", "from": "j0", "to": "c0", "intervals": always}, {"kind": "junction_to", "from": "j0", "to": "c1", "intervals": always}]
+joined_view = {**shape_view, "entities": cells, "relationships": ends}
+amount = 10.0 * np.arange(2.0)[None, :, None] + np.arange(2.0)[None, None, :] + quarter[:, None, None]
+joined_tracks = (
+    rec.Track({"track_id": "amount", "kind": "quantity", "entity_ids": ["c0", "c1"], "stream_id": "joined", "quantity": {**meaning("cell's member"), "members": members}, "origin": made}, {"value": amount}, {"value": "linear", **linear}),
+    rec.Track({"track_id": "flow", "kind": "quantity", "entity_ids": ["j0"], "stream_id": "joined", "quantity": {"meaning": "An invented flow through the junction", "unit": "amol/s", "role": "rate", "directed": "from_to"}, "origin": made}, {"value": (2.0 - 2.0 * quarter)[:, None]}, {"value": "linear", **linear}),
+)
+joined = rec.Run("joined", "joined", "Two cells joined", joined_view, (rec.Stream("joined", "Every quarter second", quarter),), joined_tracks)
 words = {"id": "recorder-toy", "title": "A toy", "question": "Is a cut recorded right?", "description": "Invented numbers.", "status": "A test's toy with invented numbers", "judgement": {"judged": False}}
-rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
+rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run, shapes, joined], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
 print("jax" in sys.modules)
 `;
 
-test("a package the engine's recorder writes packs, passes the reader's validator, and reads by hand at its cut on both sides", { skip: engineSkip }, async () => {
+test("a package the engine's recorder writes packs, passes the reader's validator, and reads by hand at its cuts on both sides, on entities, a curve and a surface", { skip: engineSkip }, async () => {
   const source = path.join(scratch, "recorder", "toy"), packed = path.join(scratch, "recorder", "toy-play");
   const wrote = spawnSync(ENGINE_PYTHON, ["-I", "-B", "-c", RECORD_TOY, path.join(ROOT, "..", "src"), source], { encoding: "utf8" });
   assert.equal(wrote.status, 0, wrote.stderr);
@@ -1370,6 +2168,56 @@ test("a package the engine's recorder writes packs, passes the reader's validato
   // The frame the angle turns, right-handed about +z: at 0.5 s, 2 rad from +x.
   await run.prepare(0.5);
   near(apply(run.frame("toy-frame", 0.5), [1, 0, 0]), [Math.cos(2), Math.sin(2), 0]);
+  // The run on domains. The rod: at 1/4 s p0 and p1 at (i, 1/4, 0); half way to 1/2 s at (i, 3/8, 0); at 1/2 s on the
+  // side `before` e0's own row, (i, 1/2, 0), and at 1/2 s e1's, q0 to q2 at (j, 0, 1/2); at 7/8 s at (j, 0, 7/8).
+  const shapes = await (await openPackage(folderResolver(packed))).openRun("shapes");
+  assert.equal(shapes.blocked, null);
+  const rod = async (time, side = "at") => (await shapes.prepare(time, { side }), shapes.curve("rod-line", time, side));
+  const early = await rod(0.25);
+  assert.deepEqual([early.status, early.epoch, early.ids, early.s, early.points], ["saved", "e0", ["p0", "p1"], [0, 1], [[0, 0.25, 0], [1, 0.25, 0]]]);
+  const between = await rod(0.375);
+  assert.deepEqual([between.status, between.epoch, between.points], ["interpolated", "e0", [[0, 0.375, 0], [1, 0.375, 0]]]);
+  const limit = await rod(0.5, "before");
+  assert.deepEqual([limit.status, limit.epoch, limit.ids, limit.points], ["saved", "e0", ["p0", "p1"], [[0, 0.5, 0], [1, 0.5, 0]]]);
+  const changed = await rod(0.5);
+  assert.deepEqual([changed.status, changed.epoch, changed.ids, changed.s, changed.points], ["saved", "e1", ["q0", "q1", "q2"], [0, 1, 2], [[0, 0, 0.5], [1, 0, 0.5], [2, 0, 0.5]]]);
+  const late = await rod(0.875);
+  assert.deepEqual([late.status, late.epoch, late.points], ["interpolated", "e1", [[0, 0, 0.875], [1, 0, 0.875], [2, 0, 0.875]]]);
+  // The cap: at 1/4 s its one face, its three vertices at 5/4 of their places; at 1/2 s on the side `before` e0's
+  // own, at 3/2; at 1/2 s e1's two faces and four vertices at 3/2; at 7/8 s at 15/8.
+  const cap = async (time, side = "at") => (await shapes.prepare(time, { side }), shapes.surface("cap-surface", time, side));
+  const one = await cap(0.25);
+  assert.deepEqual([one.status, one.epoch, one.vertexCount, one.faceCount, Array.from(one.faceOffsets), Array.from(one.faceVertices), Array.from(one.vertices)], ["saved", "e0", 3, 1, [0, 3], [0, 1, 2], [0, 0, 0, 1.25, 0, 0, 0, 1.25, 0]]);
+  const last = await cap(0.5, "before");
+  assert.deepEqual([last.status, last.epoch, Array.from(last.vertices)], ["saved", "e0", [0, 0, 0, 1.5, 0, 0, 0, 1.5, 0]]);
+  const two = await cap(0.5);
+  assert.deepEqual([two.status, two.epoch, two.vertexCount, two.faceCount, Array.from(two.faceOffsets), Array.from(two.faceVertices), Array.from(two.vertices)], ["saved", "e1", 4, 2, [0, 3, 6], [0, 1, 2, 0, 2, 3], [0, 0, 0, 1.5, 0, 0, 1.5, 1.5, 0, 0, 1.5, 0]]);
+  const grown = await cap(0.875);
+  assert.deepEqual([grown.status, grown.epoch, Array.from(grown.vertices)], ["interpolated", "e1", [0, 0, 0, 1.875, 0, 0, 1.875, 1.875, 0, 0, 1.875, 0]]);
+  // The values on it: on its face at 1/4 s, 2.5; at 1/2 s on the side `before` none (e0's row there, never handed in,
+  // is the recorder's masked one); half way from 1/2 s to 3/4 s, f + 6.25 on each of e1's faces. On its vertices nothing
+  // in e0, and from 1/2 s j + 5, held to 5/8 s.
+  await shapes.prepare(0.25);
+  const face = shapes.onSurface("cap-face", 0.25);
+  assert.deepEqual([face.status, face.association, face.epoch, face.count, Array.from(face.values), Array.from(face.valid)], ["saved", "face", "e0", 1, [2.5], [1]]);
+  assert.equal(shapes.onSurface("cap-vertex", 0.25).status, "unavailable");
+  await shapes.prepare(0.5, { side: "before" });
+  assert.equal(shapes.onSurface("cap-face", 0.5, "before").status, "unavailable");
+  await shapes.prepare(0.625);
+  const faces = shapes.onSurface("cap-face", 0.625), vertices = shapes.onSurface("cap-vertex", 0.625);
+  assert.deepEqual([faces.status, faces.epoch, faces.count, Array.from(faces.values)], ["interpolated", "e1", 2, [6.25, 7.25]]);
+  assert.deepEqual([vertices.status, vertices.association, vertices.epoch, vertices.count, Array.from(vertices.values)], ["held", "vertex", "e1", 4, [5, 6, 7, 8]]);
+  // The run joined: the capabilities its members and its junction need, worked out by the recorder. Half way from 1/4 s to
+  // 1/2 s, c1's members are 10.375 and 11.375, every cell's at once 0.375, 1.375, 10.375, 11.375, and the flow from c0 to
+  // c1 is 1.25; on a sample, 1/2 s, 1.
+  const joined = await (await openPackage(folderResolver(packed))).openRun("joined");
+  assert.deepEqual([joined.blocked, joined.view.required_capabilities], [null, ["entity_quantity@1", "junctions@1", "quantity_members@1", "raw_binary@1"]]);
+  await joined.prepare(0.375);
+  const cell = joined.sample("amount", 0.375, "at", { entity: "c1" }), cells = joined.entitiesAt("amount", 0.375);
+  assert.deepEqual([cell.status, cell.values, cell.members.map((member) => member.member_id), cells.width, Array.from(cells.values)], ["interpolated", [10.375, 11.375], ["m0", "m1"], 2, [0.375, 1.375, 10.375, 11.375]]);
+  assert.deepEqual([joined.junction("j0"), joined.tracks.get("flow").directed, joined.sample("flow", 0.375).value], [{ id: "j0", from: "c0", to: "c1", intervals: [{ start_s: 0, end_s: null }] }, "from_to", 1.25]);
+  await joined.prepare(0.5);
+  assert.deepEqual([joined.sample("flow", 0.5).status, joined.sample("flow", 0.5).value, joined.sample("amount", 0.5, "at", { entity: "c0", member: "m1" }).value], ["saved", 1, 1.5]);
 });
 
 // ---------------------------------------------------------------- the engine's real run: Milestone 0's package
@@ -1486,12 +2334,11 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 // The producer's guide (docs/spatial_replay_v2/PRODUCER_GUIDE.md) prints one shared part and an example for each kind
 // of run. Each example is run here as the guide prints it: the guide's first Python block, then the example's own, as
 // one file, with the engine's recorder. The package it writes is packed, passes the reader's own validator and opens.
-// Each example needs one of three things of the recorder, read from its own text: nothing beyond tracks on entities;
-// curves (it gives a domain); or the proposals for after Milestone 1 (it gives a surface). What this tree's recorder
-// has is read from its source: curves where it has the class `Domain`, the proposals where the contract's module lists
-// `surface` among its kinds of domain. An example that needs what the recorder has not is not run, and is named. Which
-// ran is held, by name: the two on entities with the recorder of Milestone 0, the curve's too once it writes curves,
-// all four where it writes the proposals. Two things the guide tells a producer to look at are read by hand:
+// Each example needs one of three things of the recorder, read from its own text: nothing beyond tracks on entities
+// (version 0.1.0); curves (it gives a domain: version 0.2.0); or what revision 1.7 added (it gives a surface: version
+// 0.3.0). What this tree's recorder has is read from its source: curves where it has the class `Domain`, surfaces where
+// the contract's module lists `surface` among its kinds of domain. Which ran is held, by name, and since revision 1.7
+// that is all four: none is left out. Two things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
 //     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;
@@ -1506,9 +2353,9 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   const has = {
     entities: true,
     curves: /^class Domain\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
-    proposals: /"surface"/.test(/^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? ""),
+    surfaces: /"surface"/.test(/^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? ""),
   };
-  const needs = (example) => (/"kind": "surface"/.test(example) ? "proposals" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -1535,10 +2382,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "proposals" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
-  assert.deepEqual([[...opened.keys()], left], [names.filter((name) => has[NEEDS[name]]), names.filter((name) => !has[NEEDS[name]])]);
+  assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
   // The turning part's cut, by hand.
   const told = async (run, id, time, side) => {
     await run.prepare(time, { side });

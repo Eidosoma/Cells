@@ -5,6 +5,10 @@
 
 import { h, emit, statusSwatch } from "./dom.js";
 
+/** A list of notes longer than NOTE_LINES shows its first NOTE_FIRST, and the rest behind one disclosure. */
+const NOTE_LINES = 5;
+const NOTE_FIRST = 4;
+
 class CellsLegend extends HTMLElement {
   /**
    * title    the block's name, shown on the toggle of a narrow screen
@@ -14,9 +18,11 @@ class CellsLegend extends HTMLElement {
    *          starts closed under its title, to leave room (it opens on a press, or while it filters)
    * findings { title, unit, items: [{ id, label, title, count, swatch }], active } or null: a further
    *          block that filters, each entry with the mark it is drawn with (what a species' atlas found)
-   * note     { swatch, text, more } or null; `more`, where a view gives it, is further words that need not stay in the
-   *          legend's view: they stand above the note and scroll with the keys, so that a note that stays in view
-   *          (`example`) keeps to its mark and leaves the keys their room
+   * note     { swatch, text, more } or null: `text` one paragraph of words, or a list of short notes, each on a line of its own
+   *          (more than NOTE_LINES: the first NOTE_FIRST, and the rest behind one disclosure that stays open once opened).
+   *          `more`, where a view gives it beside a paragraph, is further words that need not stay in the legend's
+   *          view: they stand above the note and scroll with the keys, so that a note that stays in view (`example`)
+   *          keeps to its mark and leaves the keys their room
    * scale    { label, unit, gradient, ticks: [{ at, text }], marks: [{ at, text }], steps: [{ colour, text }] } or null
    * keys     [{ key, text }]: other marks drawn in the scene, each with a small picture
    * layers   { title, rows: [{ channel, label, options: [{ id, label, on, off, busy, title }], problem }],
@@ -178,12 +184,15 @@ class CellsLegend extends HTMLElement {
       );
     }
     // A note that carries an example's words (`example`, the view's mark) stays in the legend's view, at its foot, however
-    // long the keys above it run (styles.js .legend-note.is-marked): the mark is never below the legend's fold.
-    const marked = Boolean(example && note?.text?.includes(example));
-    // A view's further words (`note.more`) stand above the note and scroll with the keys: only the note itself stays in view.
-    if (note?.more && !(folded && lines.length)) body.append(h("p", { class: "legend-note legend-note-plain legend-note-more" }, note.more));
-    if (note && !(folded && lines.length)) body.append(h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
-    else if (note) body.querySelector(".legend-keys")?.append(h("p", { class: "legend-key legend-key-note" }, note.more ? `${note.text} ${note.more}` : note.text));
+    // long the keys above it run (styles.js .legend-note.is-marked): the mark is never below the legend's fold. A list of
+    // notes (an array) is drawn as its own lines and is not marked.
+    const marked = Boolean(example && typeof note?.text === "string" && note.text.includes(example));
+    // A view's further words beside a paragraph (`note.more`) stand above the note and scroll with the keys: only the
+    // note itself stays in view. (Its class is `legend-note-rest`: `legend-note-more` is the disclosure of a list of notes.)
+    const rest = typeof note?.text === "string" && note.more ? note.more : null;
+    if (rest && !(folded && lines.length)) body.append(h("p", { class: "legend-note legend-note-plain legend-note-rest" }, rest));
+    if (note && !(folded && lines.length)) body.append(Array.isArray(note.text) ? this.notes(note) : h("p", { class: `${note.swatch ? "legend-note" : "legend-note legend-note-plain"}${marked ? " is-marked" : ""}` }, note.swatch ? statusSwatch(note.swatch) : null, note.text));
+    else if (note) body.querySelector(".legend-keys")?.append(...[].concat(note.text, rest ?? []).map((text) => h("p", { class: "legend-key legend-key-note" }, text)));
     this.append(
       h(
         "button",
@@ -197,6 +206,17 @@ class CellsLegend extends HTMLElement {
     if (hadColour) this.querySelector("#cells-own-colour")?.focus({ preventScroll: true });
   }
 }
+
+/**
+ * A list of short notes, each on a line of its own: where there are more than NOTE_LINES, the first NOTE_FIRST, and the
+ * rest behind one disclosure that says how many they are; once opened it stays open, also when the legend is drawn again.
+ */
+CellsLegend.prototype.notes = function ({ swatch, text }) {
+  const line = (words) => h("p", { class: "legend-note-line" }, words);
+  const shown = text.length > NOTE_LINES ? text.slice(0, NOTE_FIRST) : text, rest = text.slice(shown.length);
+  const more = rest.length ? h("details", { class: "legend-note-more", open: this.notesOpen === true, ontoggle: () => (this.notesOpen = more.open) }, h("summary", {}, `${rest.length} more notes`), h("div", { class: "legend-note-lines" }, rest.map(line))) : null;
+  return h("div", { class: swatch ? "legend-note" : "legend-note legend-note-plain" }, swatch ? statusSwatch(swatch) : null, h("div", { class: "legend-note-lines" }, shown.map(line), more));
+};
 
 /** The ramp of a magnitude: the colours, the limits in the shown unit, and any marked value. */
 CellsLegend.prototype.scale = function (scale) {

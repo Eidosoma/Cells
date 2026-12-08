@@ -11,7 +11,7 @@
 // `own`'s list.
 
 import { h } from "../ui/dom.js";
-import { charts, eventName, lineupWords, seconds, valueWords } from "./spatial_words.js";
+import { MEMBERS_LONG, charts, eventName, lineupWords, seconds, valueWords } from "./spatial_words.js";
 import { SpatialChart } from "./spatial_chart.js";
 
 /**
@@ -175,13 +175,15 @@ export class SpatialCard {
 
   /**
    * "Colour by": nothing (the picture's own tones), or a quantity the runs shown record on drawn parts or on a drawn
-   * curve's points. One that cannot colour the picture is listed, not offered, with the reason (rule 5).
+   * curve's points. One that cannot colour the picture is listed, not offered, with the reason (rule 5). A quantity that
+   * lists members colours the picture by one of them at a time: chosen, a second control offers its members by label.
    */
   colourControl() {
     const view = this.view, choices = view.colourChoices();
     if (!choices.length) return null;
     const words = (choice) => `${choice.label}${choice.unit ? ` (${choice.unit})` : ""}${choice.offered ? "" : `: ${choice.why}`}`;
     const refused = view.colourRefusal ? h("p", { class: "sp-refused", role: "status" }, view.colourRefusal) : null;
+    const members = view.colourChoice ? choices.find((choice) => choice.id === view.colourChoice)?.members : null;
     return [h(
       "label",
       { class: "sp-choice sp-colour" },
@@ -192,26 +194,67 @@ export class SpatialCard {
         h("option", { value: "", selected: !view.colourChoice }, "Nothing"),
         ...choices.map((choice) => h("option", { value: choice.id, selected: view.colourChoice === choice.id, disabled: !choice.offered, title: choice.why || choice.label }, words(choice)))
       )
-    ), refused];
+    ), members ? this.memberChoice(view.colourChoice, "Colour by the member", "sp-colour-member") : null, refused];
   }
 
-  /** The values at the playhead: one row for each track, one column for each arm. Its cells are kept, and filled by `readout`. */
+  /** A choice of one member of a quantity that lists members, by label: the lens's choice for that quantity (setMember). */
+  memberChoice(trackId, words, className) {
+    const view = this.view, members = view.membersOf(trackId), chosen = view.memberOf(trackId)?.member_id;
+    return h(
+      "label",
+      { class: `sp-choice ${className}` },
+      h("span", {}, words),
+      h("select", { class: "run-select", "aria-label": words, "aria-busy": view.reading ? "true" : null, onchange: (event) => view.setMember(trackId, event.target.value) }, ...members.map((member) => h("option", { value: member.member_id, selected: member.member_id === chosen }, member.label)))
+    );
+  }
+
+  /**
+   * The rows of the values at the playhead, in order: each track any arm records (the first arm's in its order, then any
+   * other's), the tracks of an entity of instance kind context (a sheet as a whole, its totals) gathered under a row of
+   * its own name where the first of them comes: [{ track } | { group, entity }].
+   */
+  rows() {
+    const arms = this.view.arms, tracks = [], seen = new Set();
+    for (const arm of arms) for (const track of arm.run.tracks.values()) if (!seen.has(track.id) && seen.add(track.id)) tracks.push(track);
+    const whole = (track) => (track.entities.length === 1 ? (arms.map((arm) => arm.run.entities.get(track.entities[0])).find((entity) => entity?.instance_kind === "context") ?? null) : null);
+    const out = [], placed = new Set();
+    for (const track of tracks) {
+      if (placed.has(track.id)) continue;
+      const entity = whole(track);
+      if (!entity) out.push({ track });
+      else {
+        out.push({ group: entity.label, entity: entity.id });
+        for (const item of tracks) if (!placed.has(item.id) && whole(item)?.id === entity.id && placed.add(item.id)) out.push({ track: item, inGroup: true });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The values at the playhead: one row for each track any arm records (`rows`), one column for each arm, a context
+   * entity's under its own name. Its cells are kept, and filled by `readout`. A quantity's members are named by their
+   * labels, the one chosen first; a list cut short there has every member under the row, shown when opened.
+   */
   table() {
     const view = this.view, arms = view.arms;
-    const tracks = [...(arms[0]?.run.tracks.values() ?? [])];
     this.cells = [];
     const head = arms.length > 1 ? h("div", { class: "sp-row sp-head" }, h("span", {}), ...arms.map((arm, k) => h("span", { class: `sp-arm-${k}` }, arm.label))) : null;
     return h(
       "div",
       { class: "sp-values", role: "table", "aria-label": "Values at the time shown", style: `--sp-arms:${arms.length}` },
       head,
-      ...tracks.map((track) => {
-        const cells = arms.map(() => h("strong", {}, ""));
-        this.cells.push({ track, cells });
+      ...this.rows().flatMap(({ track, group, inGroup }) => {
+        if (group) return [h("div", { class: "sp-group", role: "row" }, h("span", { role: "rowheader" }, group))];
+        // A quantity's members of one part are said in a line of their own under its name, each arm's in its own tone.
+        const listed = Boolean(track.members) && track.entities.length === 1;
+        const cells = arms.map((arm, k) => h("strong", { class: listed && arms.length > 1 ? `sp-arm-${k}` : null }, ""));
+        // Every member of a quantity of one part, where its list is long: under its row, filled while it is open.
+        const all = listed && track.members.length > MEMBERS_LONG ? h("details", { class: "sp-all-members", ontoggle: () => this.readout() }, h("summary", {}, `All ${track.members.length} members`), h("div", { class: "sp-member-lists" })) : null;
+        this.cells.push({ track, cells, all });
         // A track of one number for one entity can be charted: its name is the control that charts it.
         const charted = charts(track);
         const name = charted ? h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === view.plot), title: track.declared.quantity?.meaning || track.label, onclick: () => view.setPlot(track.id) }, track.label) : h("span", { class: "sp-name sp-plain" }, track.label);
-        return h("div", { class: "sp-row", role: "row" }, name, ...cells);
+        return [h("div", { class: `sp-row${listed ? " sp-members" : ""}${inGroup ? " sp-in-group" : ""}`, role: "row" }, name, ...cells), all];
       })
     );
   }
@@ -235,17 +278,21 @@ export class SpatialCard {
     );
   }
 
-  /** The chart of the track chosen in the table, over the runs shown, or null where it is not one number of one entity. */
+  /**
+   * The chart of the track chosen in the table, over the runs shown, or null where it is not one number of one entity.
+   * A quantity that lists members is charted one member at a time, the one chosen, with a choice of member above it.
+   */
   chartOf() {
-    const view = this.view, track = view.arms[0]?.run.tracks.get(view.plot);
+    const view = this.view, track = view.arms.map((arm) => arm.run.tracks.get(view.plot)).find(Boolean);
     this.charts = track && charts(track) ? [this.chartFor(track)] : [];
-    return this.charts[0]?.element ?? null;
+    if (!this.charts.length) return null;
+    return [track.members ? this.memberChoice(track.id, "Chart the member", "sp-chart-member") : null, this.charts[0].element];
   }
 
-  /** A chart of one track over the runs shown, on the playhead's time. */
+  /** A chart of one track over the runs shown, on the playhead's time; of one quantity's member, the one chosen. */
   chartFor(track) {
     const view = this.view;
-    return new SpatialChart({ track, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => view.lining.playheadOf(k, time), dark: Boolean(view.stage?.palette?.dark) });
+    return new SpatialChart({ track, member: track.members ? view.memberOf(track.id) : null, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => view.lining.playheadOf(k, time), dark: Boolean(view.stage?.palette?.dark) });
   }
 
   /**
@@ -332,15 +379,24 @@ export class SpatialCard {
 
   /** Fill the card's values and move its cursor: what follows the playhead without drawing the card again. */
   readout() {
-    const view = this.view, side = view.player.side;
-    for (const { track, cells } of this.cells) {
+    const view = this.view, side = view.player.side, now = performance.now();
+    for (const { track, cells, all } of this.cells) {
+      // Every member, under the row, only while that list is open: written again when the playhead is still, and at
+      // most four times a second while it plays, so that a long list opened costs no drawn frame its length.
+      const fill = Boolean(all?.open) && (!view.player.playing || now - (all.filled ?? -Infinity) > 250), lists = [];
+      const chosen = track.members ? view.memberOf(track.id)?.member_id : null;
       view.arms.forEach((arm, k) => {
         const mine = arm.run.tracks.get(track.id);
         // A track of many entities has no one value: each part's own is in its panel.
-        const said = !mine ? { text: "Not recorded", title: "" } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : valueWords(arm.run, mine, view.timeOf(arm), side);
+        const said = !mine ? { text: "Not recorded", title: "" } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : valueWords(arm.run, mine, view.timeOf(arm), side, 0, chosen);
         if (cells[k].textContent !== said.text) cells[k].textContent = said.text;
         cells[k].title = said.title;
+        if (fill && said.lines) lists.push(h("div", {}, view.arms.length > 1 ? h("p", { class: `sp-arm-${k}` }, arm.label) : null, h("ul", {}, ...said.lines().map((line) => h("li", {}, line)))));
       });
+      if (fill) {
+        all.lastChild.replaceChildren(...lists);
+        all.filled = now;
+      }
     }
     for (const chart of this.charts) chart.move(view.player.time);
     if (this.sideNote) this.sideNote.hidden = side !== "before";
@@ -447,4 +503,12 @@ export const CARD_STYLES = `
 .sp-measure-head{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
 .sp-measured{margin:0;font-size:12px;line-height:1.4;border-left:2px solid var(--accent);padding-left:7px;font-variant-numeric:tabular-nums}
 .sp-measure button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;cursor:pointer;justify-self:start}
+.sp-group{margin-top:3px;font-size:11px;font-weight:650;color:var(--fg);border-bottom:1px solid var(--line);padding-bottom:1px}
+.sp-in-group .sp-name{padding-left:8px}
+.sp-members strong{grid-column:1/-1;text-align:left;font-weight:550;line-height:1.35}
+.sp-members strong[class^="sp-arm-"]{border-left:2px solid currentColor;padding-left:6px}
+.sp-members .sp-arm-0{color:var(--sp-arm-0)}.sp-members .sp-arm-1{color:var(--sp-arm-1)}
+.sp-all-members{font-size:11px;color:var(--muted)}.sp-all-members summary{cursor:pointer}
+.sp-member-lists ul{margin:2px 0 4px;padding-left:16px;display:grid;gap:1px;font-variant-numeric:tabular-nums;color:var(--fg)}
+.sp-member-lists p{margin:2px 0 0;font-weight:650}
 `;

@@ -28,14 +28,28 @@
 //                                           middle. `timeOf(arm)` is the one place that says at what time of its own
 //                                           run an arm is read.
 //   ArmScene        spatial_scene.js        one run's shapes, placed at a time: instanced forms, tubes, swept forms
+//   ShapeKind       spatial_kinds.js        each kind of shape, one class behind ShapeKind, in KINDS by its kind: its
+//                                           reach, thickness, parts, placing, swept form and what colours it, with
+//                                           FormKind behind the six declared forms (shape_forms@1); and CurveSweep, a
+//                                           curve's tube at each time. A see-through shape's glass, its order and the
+//                                           rule of a press through it are the scene's (spatial_scene.js)
+//   SurfaceDrawing  spatial_surface.js      a surface's faces at each time: each epoch's mesh, cut into triangles once,
+//                                           coloured by face, by vertex or by a sheet's cells: a skin (EpochMesh), or for
+//                                           a flat sheet of cells a thin slab (SlabMesh), its depth the picture's own
+//   edges           spatial_edges.js        what joins what in an epoch, found once: each edge's twin across it, each face
+//                                           entity's face, the size of a sheet's cells
+//   EdgeJunctions   spatial_junctions.js    the junctions drawn on a sheet's edges, each epoch's (a band on the edge two
+//                                           cells share, an arrow where a directed quantity colours them); a junction
+//                                           whose cells share no edge is drawn by its segment (SegmentKind)
 //   SweptForm       spatial_swept.js        what a turning frame's parts are drawn as when they turn too fast to be
 //                                           followed: SweptMark (a ring) and SweptBody (a body of revolution)
 //   BodyChoice      spatial_body.js         what the runs' bodies are drawn as: their own recorded shapes, or a body
 //                                           model (src/bodies/) that fits them; and BodyScene, one arm's model, bound
 //                                           to its run and placed from the reader inside its ArmScene
-//   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels, a curve's swept tube, a
-//                                           body of revolution
-//   finishes        spatial_finish.js       how a recorded shape, an illustration and a mark are told apart
+//   unit forms      spatial_forms.js        the shared geometry: unit forms at three levels (a ring's and a helix's by
+//                                           their proportions), a curve's swept tube, a body of revolution
+//   finishes        spatial_finish.js       how a recorded shape, an illustration and a mark are told apart, and a
+//                                           see-through shape's glass in each
 //   colour by value spatial_colour.js       what can colour the picture, and its scale
 //   SpatialCard     spatial_card.js         the card: one method for each section, built again at each `onChrome`;
 //                                           `readout` fills what follows the playhead between two builds
@@ -43,9 +57,11 @@
 //   SpatialWorkbench spatial_workbench.js   the charts' workbench: as many charts as asked under one time axis, with
 //                                           the playhead as their one cursor; the charts chosen, which the address
 //                                           carries (`charts=`); and what the timeline's steps stop at (StepChoice)
-//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, or a curve's
-//                                           point by its own id), and the index's list of parts
-//   ids             spatial_ids.js          the page's ids of an entity and of a curve's point, and their reader
+//   SpatialInspector spatial_inspector.js   the panel's words for a part chosen (Picked: an entity, a curve's point
+//                                           by its own id, or a surface's face by its epoch and place), and the
+//                                           index's list of parts
+//   ids             spatial_ids.js          the page's ids of an entity, a curve's point and a surface's face, and
+//                                           their reader
 //   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
 //   words           spatial_words.js        how numbers, times and a track's value at a time are written
 //   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples
@@ -53,8 +69,8 @@
 //                                           lined up at an exact event of a kind both runs have
 //
 // Where the next thing goes: a new behaviour of the picture as a whole, here, as a method of the lens with its state
-// on the lens (the card reads it, and never holds a choice itself); a new kind of shape, in ArmScene (its parts in
-// its constructor, its placing in `placePart`) with any new geometry in spatial_forms.js and its key in the legend;
+// on the lens (the card reads it, and never holds a choice itself); a new kind of shape, one class in spatial_kinds.js
+// and one line in its KINDS, with any new geometry in spatial_forms.js and its key in the legend;
 // a new section of the card, one method of SpatialCard put in its place in `own`; a new kind of thing to choose and
 // describe, a subclass of Picked in spatial_inspector.js, with its id in spatial_ids.js; a new body model, a class and
 // an entry of the table in src/bodies/ (nothing here changes for it).
@@ -71,6 +87,7 @@ import { rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
 import { BodyChoice } from "./spatial_body.js";
 import { PathChoice, parsePath } from "./spatial_path.js";
+import { firstReads, undrawnShape } from "./spatial_kinds.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
 import { CARD_STYLES, SpatialCard } from "./spatial_card.js";
 import { Series } from "./spatial_chart.js";
@@ -94,11 +111,14 @@ const EASE_MS = 700; // how long the picture takes from the whole path to the bo
 const LOOK = { rich: true, filmic: true, exposure: 1.05, contact: true, reach: 0.4, shade: 0.5 };
 const SURVEY_LIMIT = 16 << 20; // bytes of a run's arrays under which the picture is fitted to the whole run, not to its start alone
 const TURN = 2 * Math.PI;
+/** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
+const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
+const WAY = { light: "#12283a", dark: "#e6edf3" };
 /**
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1"]);
 
 export class SpatialLens {
   /**
@@ -138,10 +158,17 @@ export class SpatialLens {
     this.selected = null;
     this.measureFrom = null; // the part measured from, or null
     this.colourChoice = null; // the quantity chosen to colour by (its track's id), or null
-    this.colouring = null; // once its range is read: { trackId, track, ranges, scale }
+    this.colouring = null; // once its range is read: { trackId, track, member, ranges, scale }
+    // The member chosen of each quantity that lists members (quantity_members@1), by its track's id: what colours the
+    // picture where that quantity does, the member the card and a panel name first, and the one its chart is of.
+    this.memberChoice = new Map();
     this.colourToken = 0;
     this.reading = false;
     this.colourRefusal = null; // why the quantity last chosen cannot colour the picture, where it cannot
+    // The anchor of the words that the numbers are invented, and where they stand on the screen in the opening view.
+    this.noteAt = null;
+    this.noteScreen = null;
+    this.noteDepth = new T.Vector3();
     this.shown = { time: null, side: null, at: 0 };
     this.onTime = () => this.active && this.show();
     this.player.addEventListener("time", this.onTime);
@@ -169,6 +196,9 @@ export class SpatialLens {
       this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
       const unread = this.runs.find((run) => run.blocked);
       if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
+      // A shape of a kind the picture has no class for (spatial_kinds.js) is named, and the package is not played.
+      const undrawn = undrawnShape(this.runs);
+      if (undrawn) return this.fail(`${undrawn.run.label}: this viewer does not draw a shape of the kind ${JSON.stringify(undrawn.shape.kind)} yet (${undrawn.shape.representation_id}).`);
       // The picks a check refused are no runs: each is read for its reason alone, and one that cannot be read says so.
       this.refusals = await Promise.all(this.pkg.refused.map((entry) => this.pkg.refusal(entry.run_id).catch((error) => ({ run_id: entry.run_id, case_id: entry.case_id, reason: null, unread: String(error?.says || error?.message || error) }))));
       this.setArms(this.runs.slice(0, 2).map((run) => run.id));
@@ -212,6 +242,7 @@ export class SpatialLens {
     const survey = async (run) => {
       const bytes = Object.values(run.store.index.resources).reduce((sum, entry) => sum + entry.byte_length, 0);
       const found = [];
+      for (const time of firstReads(run)) await run.prepare(time); // what a shape's form needs first (a slab's depth)
       for (const part of bytes <= SURVEY_LIMIT ? [1, 0.75, 0.5, 0.25, 0] : [0]) {
         const time = run.start + part * (run.end - run.start);
         await run.prepare(time);
@@ -319,9 +350,13 @@ export class SpatialLens {
     this.onChrome?.();
   }
 
+  /**
+   * The picture's own tones: a shape the run records, an illustration, a mark; a junction's band where nothing colours it,
+   * and the arrow that says which way a junction's quantity counts positive (spatial_junctions.js), the page's ink.
+   */
   colours() {
-    const palette = this.stage?.palette ?? {};
-    return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK) };
+    const palette = this.stage?.palette ?? {}, dark = Boolean(palette.dark);
+    return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK), junction: new T.Color(JUNCTION[dark ? "dark" : "light"]), way: new T.Color(WAY[dark ? "dark" : "light"]) };
   }
 
   /**
@@ -365,13 +400,42 @@ export class SpatialLens {
     return this.built ? colourChoices(this.arms.map((arm) => arm.run)) : [];
   }
 
+  /** A quantity's members as the arms shown list them (the first arm's that records it), or null for one of one number. */
+  membersOf(trackId) {
+    return this.arms.map((arm) => arm.run.tracks.get(trackId)).find(Boolean)?.members ?? null;
+  }
+
+  /** The member chosen of a quantity that lists members ({ member_id, label }): the one last chosen, else its first; null for one of one number. */
+  memberOf(trackId) {
+    const members = this.membersOf(trackId);
+    if (!members) return null;
+    const chosen = this.memberChoice.get(trackId);
+    return members.find((member) => member.member_id === chosen) ?? members[0];
+  }
+
   /**
-   * Colour the picture by a quantity (its track's id), or by none (null). Its range is read from every arm shown, so
-   * that the arms share one scale; until it is, the picture stays as it was, and the page waits for it (`pending`).
+   * Choose a member of a quantity (its id): where that quantity colours the picture, the picture is coloured by the member;
+   * a panel open names it first, and is asked for again (the page's `onPanel`), only where a part is chosen: with none,
+   * the page drawing its panel again folds the card the choice was made on, on a phone's window.
    */
-  setColour(id) {
+  setMember(trackId, memberId) {
+    this.memberChoice.set(trackId, memberId);
+    if (this.selected) this.onPanel?.();
+    if (this.colourChoice === trackId) return this.setColour(trackId, memberId);
+    this.onChrome?.();
+    return Promise.resolve();
+  }
+
+  /**
+   * Colour the picture by a quantity (its track's id), or by none (null), and for a quantity that lists members, by one
+   * of them (its id; the one chosen before, or the first, unless given). Its range is read from every arm shown, so that
+   * the arms share one scale, for that member alone; until it is, the picture stays as it was, and the page waits for it
+   * (`pending`).
+   */
+  setColour(id, memberId = null) {
     const token = ++this.colourToken;
     this.colourChoice = id || null;
+    if (this.colourChoice && memberId) this.memberChoice.set(id, memberId);
     if (!this.colourChoice) {
       this.reading = false;
       this.colourRefusal = null;
@@ -384,9 +448,12 @@ export class SpatialLens {
     }
     this.reading = true;
     this.onChrome?.();
-    const arms = this.arms;
+    const arms = this.arms, member = this.memberOf(id);
     this.colourRefusal = null;
-    return Promise.all(arms.map((arm) => (arm.run.tracks.has(id) ? rangeOf(arm.run, id) : { count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null }))).then((ranges) => {
+    // Each arm's range of the member chosen, at its place in that arm's own list; an arm whose quantity does not list it has none.
+    const place = (track) => (member ? (track.members?.findIndex((item) => item.member_id === member.member_id) ?? -1) : 0);
+    const none = { count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null };
+    return Promise.all(arms.map((arm) => { const track = arm.run.tracks.get(id), at = track ? place(track) : -1; return at >= 0 ? rangeOf(arm.run, id, { member: at }) : none; })).then((ranges) => {
       if (token !== this.colourToken || arms !== this.arms) return; // another choice, or other arms, came meanwhile
       this.reading = false;
       const track = arms.map((arm) => arm.run.tracks.get(id)).find(Boolean);
@@ -400,15 +467,15 @@ export class SpatialLens {
           this.recolour();
         }
       } else {
-        this.colouring = { trackId: id, track, ranges, scale: this.scaleFor(track, ranges) };
+        this.colouring = { trackId: id, track, member, ranges, scale: this.scaleFor(track, ranges, member) };
         this.recolour();
       }
       this.onChrome?.();
     });
   }
 
-  scaleFor(track, ranges) {
-    return scaleOf(track, ranges, { dark: Boolean(this.stage?.palette?.dark), palette: this.stage?.palette ?? null, arms: this.arms });
+  scaleFor(track, ranges, member = null) {
+    return scaleOf(track, ranges, { dark: Boolean(this.stage?.palette?.dark), palette: this.stage?.palette ?? null, arms: this.arms, member });
   }
 
   /** The scenes made again for the colouring as it now is, with the look that fits it, and the state shown again. */
@@ -506,7 +573,7 @@ export class SpatialLens {
   applyPalette() {
     const colours = this.colours(), dark = Boolean(this.stage?.palette?.dark);
     // A scale's colours are the theme's own: made again for it, and the state painted again.
-    if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges);
+    if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges, this.colouring.member);
     this.bodies.setPalette(this.stage?.palette);
     this.paths.setTheme(dark); // then painted again on the scale as it now is, with the scenes
     this.paths.recolour();
@@ -576,6 +643,12 @@ export class SpatialLens {
     const distance = Math.min(stage.rig.limits?.maxDistance ?? 80, Math.max(RADIUS / (FILL * half), reach / (FILL * half * aspect)));
     stage.rig.setView({ target: new T.Vector3(), distance, azimuth: 0, polar: 1.12 });
     this.fitted = { room: this.room(), distance };
+    // Where the words that the numbers are invented stand on the screen in this view (the page's view offset for its
+    // cards taken in), to be kept there under any camera.
+    stage.camera.updateMatrixWorld();
+    const screen = this.noteDepth.set(0, this.noteRise(), 0).project(stage.camera);
+    this.noteScreen = [screen.x, screen.y];
+    this.placeNote();
   }
 
   /** What the opening view is fitted to: the page's size and what its cards cover. */
@@ -596,9 +669,29 @@ export class SpatialLens {
     const p = camera.position, seen = this.seen;
     if (seen && seen[0] === p.x && seen[1] === p.y && seen[2] === p.z && seen[3] === camera.fov && seen[4] === stage.height) return;
     this.seen = [p.x, p.y, p.z, camera.fov, stage.height];
-    if (this.pinned) this.bodies.pin(this.pinned, stage);
     for (const arm of this.arms) arm.scene?.setView({ camera, height: stage.height });
+    this.placeNote();
+    // While a body model is drawn the camera may come very near: the picture's words then keep one place of the screen (spatial_body.js, pin).
+    if (this.pinned) this.bodies.pin(this.pinned, stage);
     stage.invalidate?.();
+  }
+
+  /** How high above the picture's middle the words that the numbers are invented stand in the opening view, in its units. */
+  noteRise() {
+    return RADIUS * (this.arms.length > 1 ? 1.42 : 1.15);
+  }
+
+  /**
+   * The words that the numbers are invented at the picture's top under any camera (the opening view's, or one the
+   * visitor turned): where they stand on the screen in the opening view (`noteScreen`, found where it is fitted), at the
+   * depth of what the camera looks at. In the opening view that is the place they were given.
+   */
+  placeNote() {
+    const camera = this.stage?.camera, rig = this.stage?.rig, screen = this.noteScreen;
+    if (!this.noteAt || !screen || !camera || !rig) return;
+    camera.updateMatrixWorld();
+    const depth = this.noteDepth.copy(rig.target).project(camera).z;
+    this.noteAt.set(screen[0], screen[1], depth).unproject(camera);
   }
 
   names() {
@@ -606,10 +699,12 @@ export class SpatialLens {
     this.tags = [];
     // What the picture says of itself for as long as it shows: that the numbers are invented (rule 6).
     if (this.pkg?.example) {
-      const note = this.labels.add({ text: this.pkg.example.says, anchor: new T.Vector3(0, RADIUS * (this.arms.length > 1 ? 1.42 : 1.15), 0), priority: 980, kind: "note label-region label-example", lift: 10 }); // above the picture, clear of the bar: the timeline stands below it
+      this.noteAt = new T.Vector3(0, this.noteRise(), 0); // above the picture, clear of the bar: the timeline stands below it
+      const note = this.labels.add({ text: this.pkg.example.says, anchor: this.noteAt, priority: 980, kind: "note label-region label-example", lift: 10 });
       note.boost = 1000;
       this.tags.push(note);
-    }
+      this.placeNote();
+    } else this.noteAt = null;
     // And, where a body model is drawn, that it is an illustration (rule 11): over the picture too, above those words.
     // Both then keep their place on the screen however near the camera comes (spatial_body.js, pin).
     const model = this.bodies.names(this.labels, new T.Vector3(0, RADIUS * (this.arms.length > 1 ? 1.42 : 1.15), 0));
@@ -651,6 +746,8 @@ export class SpatialLens {
     const ready = this.arms.map((arm) => {
       const needs = new Set(), keep = new Set(), at = this.timeOf(arm);
       for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
+      // And the static arrays of each domain's epoch then (a surface's: what joins what, its vertices where they stand still).
+      for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
       return { arm, at, waits: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
@@ -705,8 +802,9 @@ export class SpatialLens {
 
   /** Ask for what the run needs a little ahead of the playhead, so that playing does not wait at a resource's edge. */
   prefetch(run, time) {
-    const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set();
-    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, new Set());
+    const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set(), keep = new Set();
+    for (const id of run.tracks.keys()) run.touch(id, ahead, "at", needs, keep);
+    for (const domain of run.domains.values()) domain.touch(ahead, "at", needs, keep);
     for (const name of needs) run.store.read(name).catch(() => {});
   }
 

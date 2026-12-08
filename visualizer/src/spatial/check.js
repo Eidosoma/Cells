@@ -24,13 +24,82 @@ const listOf = (data, key) => (own(data, key) && Array.isArray(data[key]) ? data
 const associationOf = (track) => (own(track, "association") && typeof track.association === "string" ? track.association : "entity");
 
 /**
+ * Where a quantity's values lie (section 8.4), by its association: the axis after `sample` that its values and its mask
+ * run along, and, on the elements of a domain, how the track says where they lie: `by`, the field that names the domain
+ * itself (domain_id) or the track whose elements it shares (curve_track_id, a track of the kind `follows`). The
+ * capability each needs is the name table's (quantity_associations). A kind of track that lies on a domain's elements
+ * says the same in what TRACKS gives for it, under `place`. The tools' validator holds the same table (PLACES).
+ */
+const ON_ENTITIES = Object.freeze({ axis: "entity" });
+export const PLACES = Object.freeze({
+  entity: ON_ENTITIES,
+  material_point: Object.freeze({ axis: "point", by: "curve_track_id", follows: "curve" }),
+  face: Object.freeze({ axis: "face", by: "domain_id" }),
+  vertex: Object.freeze({ axis: "vertex", by: "domain_id" }),
+});
+const CURVE_PLACE = Object.freeze({ axis: "point", by: "domain_id" }); // a curve's own place: its points, in the domain it names
+const SURFACE_PLACE = Object.freeze({ axis: "vertex", by: "domain_id" }); // a moving surface's: its vertices, in the domain it names
+
+/** Where a track's values lie: its quantity's association, or its kind's place; its entities where neither says another. */
+export const liesOn = (track) => (track?.kind === "quantity" ? ownValue(PLACES, associationOf(track)) ?? ON_ENTITIES : own(TRACKS, track?.kind) ? TRACKS[track.kind](track).place ?? ON_ENTITIES : ON_ENTITIES);
+
+/**
  * The axis after `sample` that a track's values and its mask run along: the points of a curve for a curve, its material
  * frames and a quantity on its points; the track's entities for every other track.
  */
-export const elementAxis = (track) => (track?.kind === "curve" || track?.kind === "material_frames" || (track?.kind === "quantity" && associationOf(track) === "material_point") ? "point" : "entity");
+export const elementAxis = (track) => liesOn(track).axis;
 
 /** The capability a track needs of its reader: by its kind, and for a quantity by where it lies. */
 export const capabilityOf = (track) => (track.kind === "quantity" ? (ownValue(NAMES.quantity_associations, associationOf(track)) ?? NAMES.track_capability.quantity) : ownValue(NAMES.track_capability, track.kind));
+
+/** A quantity track's `quantity` where it is an object; else an empty one (what is wrong is said by its check). */
+const quantityOf = (track) => (track?.kind === "quantity" && isObject(track.quantity) ? track.quantity : {});
+
+/**
+ * Every capability a track needs of its reader, decided by its declaration alone: its kind's (capabilityOf), and for a
+ * quantity each that a field of it needs wherever it gives the field, whatever it gives (the name table's
+ * quantity_field_capability: a reader of revision 1.6 would pass the field over). Sorted, each once.
+ */
+export function trackNeeds(track) {
+  const quantity = quantityOf(track), needs = new Set([capabilityOf(track)]);
+  for (const [key, need] of Object.entries(NAMES.quantity_field_capability)) if (own(quantity, key)) needs.add(need);
+  return [...needs].sort();
+}
+
+/** The axis of a quantity's members (quantity_members@1): last, after its entities or a domain's elements. The quantity
+ *  lists its members once, so no array maps the axis, as an epoch lists a surface's faces and vertices. */
+export const MEMBER_AXIS = "member";
+
+/**
+ * The ids of a quantity's members where it lists them as the contract does: a list of at least one object, each of a
+ * member_id of the id form, once in the list, and a label in words. Null where it lists none, or lists them otherwise
+ * (said by the quantity's check). Their number is the length of the list read, never a number a package declares.
+ */
+export function membersOf(track) {
+  const members = ownValue(quantityOf(track), "members");
+  if (!(Array.isArray(members) && members.length > 0 && members.every((member) => isObject(member) && isId(member.member_id) && isText(member.label)))) return null;
+  const ids = members.map((member) => member.member_id);
+  return new Set(ids).size === ids.length ? ids : null;
+}
+
+/** Whether a quantity gives members it cannot have: a list that is not the contract's, or members of a vector or of a
+ *  category (only a quantity of numbers has them). Its rows are not read: neither validator reads them on. */
+export function membersWrong(track) {
+  const quantity = quantityOf(track);
+  return own(quantity, "members") && (membersOf(track) === null || quantity.role === "categorical" || own(quantity, "components"));
+}
+
+/**
+ * The number of places a track's arrays have along an axis after `sample`, where the track says it: its entities (`ids`,
+ * as the track names them), a component axis's components, its quantity's members (where it lists them as the contract
+ * does). Null where another holds it (a domain's elements, held with their epoch) or nothing says it.
+ */
+export function axisLength(axis, track, ids) {
+  if (axis === "entity") return (ids || []).length;
+  if (own(NAMES.component_axes, axis)) return NAMES.component_axes[axis].length;
+  if (axis === MEMBER_AXIS) return membersOf(track)?.length ?? null;
+  return null;
+}
 
 /**
  * The kinds of track this reader reads so far. Each gives, for a track, its arrays (the axes after `sample`, the dtypes
@@ -43,10 +112,12 @@ export const capabilityOf = (track) => (track.kind === "quantity" ? (ownValue(NA
  */
 export const TRACKS = {
   phase: () => ({ arrays: { value: { axes: ["entity"], dtypes: ["float64"] } }, policies: { value: ["phase_linear", "hold", "sample_only"] } }),
+  // A quantity of numbers that lists members has one more axis, last, of its members.
   quantity: (track) => {
     const base = elementAxis(track);
     if (track.quantity?.role === "categorical") return { arrays: { value: { axes: [base], dtypes: ["uint8", "int32", "uint32"] } }, policies: { value: ["hold", "sample_only"] } };
     if (own(track.quantity, "components")) return { arrays: { value: { axes: [base, "xyz"], dtypes: ["float64"] } }, policies: { value: ["linear", "hold", "sample_only"] } };
+    if (own(track.quantity, "members")) return { arrays: { value: { axes: [base, MEMBER_AXIS], dtypes: ["float64", "float32"] } }, policies: { value: ["linear", "hold", "sample_only"] } };
     return { arrays: { value: { axes: [base], dtypes: ["float64", "float32"] } }, policies: { value: ["linear", "hold", "sample_only"] } };
   },
   rigid_pose: () => ({
@@ -57,8 +128,11 @@ export const TRACKS = {
   }),
   position: () => ({ arrays: { value: { axes: ["entity", "xyz"], dtypes: ["float64"] } }, policies: { value: ["linear", "hold", "sample_only"] } }),
   direction: () => ({ arrays: { value: { axes: ["entity", "xyz"], dtypes: ["float64"] } }, policies: { value: ["slerp", "hold", "sample_only"] }, unit: "value", maskedExempt: true }),
-  curve: () => ({ arrays: { points: { axes: ["point", "xyz"], dtypes: ["float64"] } }, policies: { points: ["linear", "hold", "sample_only"] } }),
-  material_frames: () => ({ arrays: { orientation: { axes: ["point", "xyzw"], dtypes: ["float64"] } }, policies: { orientation: ["slerp", "hold", "sample_only"] }, unit: "orientation", maskedExempt: false }),
+  curve: () => ({ arrays: { points: { axes: ["point", "xyz"], dtypes: ["float64"] } }, policies: { points: ["linear", "hold", "sample_only"] }, place: CURVE_PLACE }),
+  material_frames: () => ({ arrays: { orientation: { axes: ["point", "xyzw"], dtypes: ["float64"] } }, policies: { orientation: ["slerp", "hold", "sample_only"] }, unit: "orientation", maskedExempt: false, place: PLACES.material_point }),
+  // A surface's vertices where it moves: three numbers for each of its epoch's vertices, in the frame of its domain, in
+  // the epoch each entry names (what joins them is the epoch's own).
+  surface: () => ({ arrays: { vertices: { axes: ["vertex", "xyz"], dtypes: ["float64"] } }, policies: { vertices: ["linear", "hold", "sample_only"] }, place: SURFACE_PLACE }),
 };
 const CATEGORY = new RegExp(NAMES.patterns.category); // a category's number, written as a JSON object's key: whole, with no leading zero
 
@@ -68,10 +142,80 @@ export function categoriesOf(track) {
   if (quantity?.role !== "categorical" || !(isObject(names) && Object.keys(names).length > 0 && Object.keys(names).every((key) => CATEGORY.test(key)))) return null;
   return names;
 }
-// The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
-// track, and a heading glyph follows a direction track: it is drawn along the heading with its roll unknown (7.3). A
-// polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2).
-const SHAPES = { sphere: ["radius"], capsule: ["axis", "length", "radius"], marker: [], axes: ["length"], heading_glyph: ["length", "radius"], polyline: [], tube: ["radius"] };
+/**
+ * The dimensions of shapes, in three tables that the tools' validator holds the same (a test compares them), so that a
+ * later form is one entry of SHAPES here and there, and one of the name table's shape_capability.
+ *   RULES: what each rule asks of a value: a number above 0, three numbers each above 0, three numbers that are a unit
+ *     vector (their norm is held after, by rule 7, as unit.norm), one of two words, or two places of three numbers.
+ *   DIMENSIONS: the one rule of each dimension, by its name.
+ *   SHAPES: each kind's dimensions (each required, in its shape's frame), whether it has an inside (and so may say
+ *     `see_through`), its one rule across its dimensions (ACROSS), or null, and whether it may say where it stands
+ *     (`position`). A rule across dimensions is held once its unit vectors are units.
+ * A marker and a heading glyph also stand at a static position or follow a position track, and a heading glyph follows a
+ * direction track: it is drawn along the heading with its roll unknown (7.3). A polyline and a tube follow a curve track:
+ * the recorded centerline, the tube of a radius about it (section 8.2). A surface draws a domain of the kind surface: its
+ * faces, as its epoch in force gives them (SHAPE_DOMAINS). A segment is a straight line between its two ends, which say
+ * where it is: it has no position of its own (junctions@1: the seam of a junction whose two ends share no edge). Every
+ * other kind is centred on its shape's position (the frame's origin where it gives none), as a capsule is: a cone's base
+ * half its length behind it and its tip half ahead along its axis, a helix from half its length behind to half ahead.
+ */
+export const HANDS = Object.freeze(["right", "left"]); // a helix's hand: as a right-handed or a left-handed screw going along its axis
+const RULES = Object.freeze({
+  positive: (value) => isNumber(value) && value > 0,
+  positives: (value) => Array.isArray(value) && value.length === 3 && value.every((item) => isNumber(item) && item > 0),
+  unit: (value) => Array.isArray(value) && value.length === 3 && value.every(isNumber),
+  hand: (value) => typeof value === "string" && HANDS.includes(value),
+  places: (value) => Array.isArray(value) && value.length === 2 && value.every((end) => Array.isArray(end) && end.length === 3 && end.every(isNumber)),
+});
+/** What each rule says of a dimension, in words (for the sentences). */
+const RULE_WORDS = Object.freeze({ positive: "a number above 0", positives: "three numbers, each above 0", unit: "three numbers, a unit vector, rule 7", hand: "right or left", places: "two places, each three numbers" });
+export const DIMENSIONS = Object.freeze({ radius: "positive", length: "positive", pitch: "positive", tube_radius: "positive", radii: "positives", size: "positives", axis: "unit", start: "unit", hand: "hand", ends: "places" });
+/** A ring's or a helix's tube is thinner than its radius: tube_radius less than radius. */
+const thinner = (shape) => shape.tube_radius < shape.radius;
+/** A helix's tube is thinner than its radius, and its start lies at a right angle to its axis: the two unit vectors' dot
+ *  product within rule 7's bound of 0 (written out, term by term, as the tools' validator writes it). */
+const coiled = (shape) => {
+  const a = shape.axis, s = shape.start;
+  return thinner(shape) && Math.abs(a[0] * s[0] + a[1] * s[1] + a[2] * s[2]) <= NAMES.unit_norm_bound.json;
+};
+/** A segment's two ends are not one place: they differ in some part, as 64-bit numbers (+0 and -0 are one number). */
+const apart = (shape) => [0, 1, 2].some((k) => shape.ends[0][k] !== shape.ends[1][k]);
+/** Each rule across a form's dimensions: what holds, and its words. */
+const ACROSS = Object.freeze({
+  thinner: { holds: thinner, words: "its tube_radius less than its radius" },
+  coiled: { holds: coiled, words: "its tube_radius less than its radius, and its start at a right angle to its axis within rule 7's bound" },
+  apart: { holds: apart, words: "its two ends not one place" },
+});
+const form = (fields, inside, across = null, placed = true) => Object.freeze({ fields: Object.freeze(fields), inside, across, placed });
+export const SHAPES = Object.freeze({
+  sphere: form(["radius"], true),
+  capsule: form(["axis", "length", "radius"], true),
+  marker: form([], false),
+  axes: form(["length"], false),
+  heading_glyph: form(["length", "radius"], false),
+  polyline: form([], false),
+  tube: form(["radius"], true),
+  surface: form([], true),
+  ellipsoid: form(["radii"], true), // its three radii along its frame's x, y and z
+  cylinder: form(["axis", "length", "radius"], true), // flat ends; a disc is a short one
+  ring: form(["axis", "radius", "tube_radius"], true, "thinner"), // in the plane across its axis; radius to its tube's middle
+  cone: form(["axis", "length", "radius"], true), // its axis from its base to its tip; radius of its base
+  box: form(["size"], true), // its three sizes along its frame's x, y and z
+  helix: form(["axis", "radius", "pitch", "length", "tube_radius", "hand", "start"], true, "coiled"), // start: from its axis to it at its low end
+  segment: form(["ends"], false, "apart", false), // a straight line from its first end to its second, in its frame
+});
+/** The capabilities a shape needs of its reader, decided by its declaration alone, sound or not: its kind's (the name
+ *  table's shape_capability), and see_through's wherever it is given, whatever it gives. */
+function shapeNeeds(shape) {
+  if (!isObject(shape)) return [];
+  const needs = new Set();
+  if (typeof shape.kind === "string" && own(NAMES.shape_capability, shape.kind)) needs.add(NAMES.shape_capability[shape.kind]);
+  if (own(shape, "see_through")) needs.add(NAMES.see_through_capability);
+  return [...needs].sort();
+}
+
+/** The shapes that draw a domain (named by their domain_id), and the kind of domain each draws. */
+const SHAPE_DOMAINS = Object.freeze({ surface: "surface" });
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
 /** Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key). */
@@ -364,6 +508,338 @@ function checkDetail(add, view, file) {
   if (physical.length && detail.physical_approximation.length === 0) add("detail.physical", `${file}: the track ${JSON.stringify(physical[0].track_id)} is ${NAMES.detail_physical_origins.join(" or ")}, and the view declares no physical approximation.`, file, "detail.physical_approximation");
 }
 
+// ---------------------------------------------------------------- domains (sections 8.2, 8.3 and 8.5)
+
+/**
+ * A static array a domain names (an epoch's own, or a curve entry's material coordinates), held to its form: declared,
+ * named once, `dtype` over `axes` with `rows` rows (null: any), each axis of `mapped` mapped to a list of ids, a component
+ * axis to its components and no other axis mapped, in one chunk (large static tiling is reserved, section 11.2), and no
+ * time bounds on it (no time indexes it). Its id, or null
+ * where it cannot be read on, said as `code` (a descriptor that cannot be read is said with the index, and an array named
+ * twice as array.shared). Its values are held when they are read (package.js).
+ */
+function staticArray({ add, index, used, file }, key, where, { dtype, axes, rows = null, mapped = [], code = "track.array", what }) {
+  if (index.broken.has(key)) return null;
+  const d = typeof key === "string" ? index.arrays[key] : null;
+  if (!d) return add(code, `${file}: ${what} names the array ${JSON.stringify(key)}, which is not declared.`, file, where), null;
+  if (used.has(key)) return add("array.shared", `${file}: the array ${JSON.stringify(key)} is named by ${used.get(key)} and by ${where}.`, file, where), null;
+  used.set(key, where);
+  const components = NAMES.component_axes;
+  let fits = d.dtype === dtype && JSON.stringify(d.axes) === JSON.stringify(axes) && (rows === null || d.shape[0] === rows) && d.chunks.length === 1;
+  fits = fits && axes.every((axis) => (mapped.includes(axis) ? Array.isArray(ownValue(d.index_maps, axis)) : own(components, axis) ? JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]) : !own(d.index_maps, axis)));
+  if (!fits) {
+    const named = axes.map((axis) => (mapped.includes(axis) ? `, its ${axis} axis mapped to the ids of its places` : own(components, axis) ? `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}` : `, its ${axis} axis not mapped`)).join("");
+    return add(code, `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)} in ${d.chunks.length} chunks; ${what} is a static ${dtype} array over ${JSON.stringify(axes)}${rows === null ? "" : ` of ${rows} rows`}${named}, in one chunk.`, file, where), null;
+  }
+  const bounded = d.chunks.findIndex((chunk) => own(chunk, "time_min_s") || own(chunk, "time_max_s"));
+  if (bounded >= 0) return add("chunk.time", `${index.file}: chunk ${bounded} of the static array ${JSON.stringify(key)} gives time bounds; no time indexes it.`, index.file, `arrays.${key}.chunks[${bounded}]`), null;
+  return key;
+}
+
+/** Whether a stream segment's support lies inside an epoch [start_s, end_s): one that excludes its end (it ends in a
+ *  left-limit sample, the state just before that time) may end where the epoch ends; a null end is the run's end. */
+const insideEpoch = (support, epoch) => epoch.start_s <= support.start_s && (epoch.end_s === null || support.end_s < epoch.end_s || (!support.end_inclusive && support.end_s === epoch.end_s));
+
+/**
+ * One domain of a view, of a kind this reader reads (section 8.3): where the elements a track's values lie on are, and its
+ * topology epochs (section 8.5), over which the number and the meaning of its elements stay fixed: each [start_s, end_s),
+ * in time order, starting where the one before ends as the same number, inside the run, a null end the run's end and the
+ * last's only. The tools' validator holds the same classes (Domain, CurveDomain, ...), method for method.
+ *
+ * This class holds what every kind shares: the declaration and its epochs (sound), an epoch's static arrays
+ * (checkStatics), and a track's entry against the epoch it names (checkEntry, sameIds). A kind adds what differs: its
+ * element axes (ELEMENTS) and an epoch's static arrays (STATICS), what else an epoch gives (epochFields), its own rules of
+ * an epoch (checkEpoch), where an entry's ids come from (entryIds, ready), and its rules over the tracks on it
+ * (checkTracks). DOMAINS names the class of each kind. `scope` is { add, index, file, used } of the run's check.
+ */
+export class Domain {
+  static KIND = null; // its `kind` in a view
+  static CAPABILITY = null; // what a run with a domain of the kind requires of its reader, beside its tracks' own
+  // Each element axis: the epoch's field that counts its elements, their least number, the epoch's field that lists their
+  // ids (null: the arrays over them list their ids, as a curve's do), and their words.
+  static ELEMENTS = {};
+  // An epoch's static arrays, by their role in its `arrays`: dtype, axes, the number of rows (a function of the epoch, or
+  // null), whether the epoch must give it, the code of one that is not so, its words, and its own check of its values.
+  static STATICS = {};
+  static IDS_CODE = null; // the code of an array whose ids are not its elements', where the arrays list the ids
+  static FLAGS = []; // the fields of a declaration of the kind that are true or false where it gives them
+
+  constructor(data, at, scope) {
+    this.data = data;
+    this.at = at;
+    this.id = data.domain_id;
+    this.entity = data.entity_id;
+    this.frame = data.frame_id;
+    this.epochs = new Map(data.epochs.map((epoch) => [epoch.epoch_id, epoch]));
+    this.scope = scope;
+    /** Each epoch's static arrays whose form is sound, by role: what the reader reads (package.js). */
+    this.statics = new Map();
+  }
+
+  /**
+   * Whether a declaration of the kind is sound: its entity and frame declared, and its epochs in time order inside the
+   * run with no gap and no overlap, each with an id of its own, its start and end, its counts and what else the kind
+   * asks. `time` is the run's { start_s, end_s }, null where it cannot be read.
+   */
+  static sound(data, entities, frames, time) {
+    const epochs = data.epochs, names = new Set();
+    let good = entities.has(data.entity_id) && (data.frame_id === "world" || frames.has(data.frame_id)) && Array.isArray(epochs) && epochs.length > 0;
+    good = good && this.FLAGS.every((key) => !own(data, key) || typeof data[key] === "boolean");
+    for (const [k, epoch] of (good ? epochs : []).entries()) {
+      good = isObject(epoch) && isId(epoch.epoch_id) && !names.has(epoch.epoch_id) && isNumber(epoch.start_s) && own(epoch, "end_s");
+      good = good && (epoch.end_s === null || (isNumber(epoch.end_s) && epoch.start_s < epoch.end_s));
+      good = good && Object.values(this.ELEMENTS).every((spec) => isWhole(ownValue(epoch, spec.count)) && epoch[spec.count] >= spec.least) && this.epochFields(epoch);
+      // In order with no gap and no overlap: each starts where the one before ends, as the same number.
+      good = good && (k === 0 || sameTime(epoch.start_s, epochs[k - 1].end_s)) && (epoch.end_s !== null || k === epochs.length - 1);
+      good = good && (!time || (time.start_s <= epoch.start_s && (epoch.end_s === null || epoch.end_s <= time.end_s)));
+      if (!good) break;
+      names.add(epoch.epoch_id);
+    }
+    return good;
+  }
+
+  /** Whether an epoch gives what the kind asks beyond its id, its times and its counts. */
+  static epochFields() {
+    return true;
+  }
+
+  /** What an epoch of the kind gives, in words. */
+  static wants() {
+    return Object.values(this.ELEMENTS).map((spec) => `a ${spec.count} of at least ${spec.least}`).join(" and ");
+  }
+
+  /** The epochs of a sound declaration: each one's static arrays, and the kind's own rules of it. */
+  checkEpochs(entities, lives, end) {
+    for (const [k, epoch] of this.data.epochs.entries()) {
+      const arrays = this.checkStatics(epoch, k);
+      this.statics.set(epoch.epoch_id, arrays);
+      this.checkEpoch(epoch, k, arrays, entities, lives, end);
+    }
+  }
+
+  /** An epoch's static arrays (STATICS), each held to its form and named once. Returns { role: its id, or null where it
+   *  cannot be read (said; or its chunks cannot be located, which is said with the index) } for each it gives. */
+  checkStatics(epoch, k) {
+    const named = isObject(epoch.arrays) ? epoch.arrays : {}, out = {};
+    for (const [role, spec] of Object.entries(this.constructor.STATICS)) {
+      if (!own(named, role)) continue;
+      const id = staticArray(this.scope, named[role], `${this.at}.epochs[${k}].arrays.${role}`, { dtype: spec.dtype, axes: spec.axes, rows: spec.rows ? spec.rows(epoch) : null, code: spec.code, what: `the ${spec.words} of the epoch ${JSON.stringify(epoch.epoch_id)} of the domain ${JSON.stringify(this.id)}` });
+      out[role] = id !== null && this.scope.index.sound.has(id) ? id : null;
+    }
+    return out;
+  }
+
+  /** The kind's own rules of one epoch, its static arrays held (`arrays`, as checkStatics gives them). */
+  checkEpoch() {}
+
+  /** Whether a track's entries can be held against the epochs (a kind may need more of the track first: said by the track's own check). */
+  ready() {
+    return true;
+  }
+
+  /** The ids of the elements of a track's entry in an epoch, by axis (null: known by their places), and the static arrays of
+   *  the entry the reader reads: { ids, statics }; null where they cannot be had (said). */
+  entryIds(track, item, epoch) {
+    return { ids: Object.fromEntries(Object.entries(this.constructor.ELEMENTS).map(([axis, spec]) => [axis, ownValue(epoch, spec.ids) ?? null])), statics: {} };
+  }
+
+  /**
+   * A track's entry against the epoch it names: one of the domain's, holding the entry's segment (`support`, undefined
+   * where it cannot be read), and the number (and, where the arrays list them, the ids) of each element axis of each of
+   * its arrays the epoch's. Returns { epoch, ids, statics } where the entry is sound; null, with the problem said.
+   */
+  checkEntry(track, item, support) {
+    const { add, index, file } = this.scope, Kind = this.constructor, field = "topology_epoch", named = ownValue(item.entry, field);
+    const epoch = typeof named === "string" ? this.epochs.get(named) : undefined;
+    if (!epoch) return add("track.epoch", `${file}: the ${track.kind} track ${JSON.stringify(item.track)} names the epoch ${JSON.stringify(named)} for ${JSON.stringify(item.segment)}, which its domain ${JSON.stringify(this.id)} does not have (${JSON.stringify([...this.epochs.keys()])}).`, file, `${item.at}.${field}`), null;
+    if (support && !insideEpoch(support, epoch)) return add("track.epoch", `${file}: the segment ${JSON.stringify(item.segment)} of the ${track.kind} track ${JSON.stringify(item.track)} runs from ${support.start_s} to ${support.end_s}${support.end_inclusive ? "" : " (its end excluded)"}, outside its epoch ${JSON.stringify(epoch.epoch_id)}, [${epoch.start_s}, ${epoch.end_s}).`, file, `${item.at}.${field}`), null;
+    const found = this.entryIds(track, item, epoch);
+    if (!found) return null;
+    for (const [axis, spec] of Object.entries(Kind.ELEMENTS)) {
+      const count = epoch[spec.count], arrays = Object.entries(item.arrays).filter(([, id]) => index.arrays[id].axes.includes(axis));
+      if (spec.ids === null) {
+        if (found.ids[axis].length !== count) return add("track.epoch", `${file}: the ${track.kind} track ${JSON.stringify(item.track)} holds ${found.ids[axis].length} of ${spec.words} in ${JSON.stringify(item.segment)}, and its epoch ${JSON.stringify(epoch.epoch_id)} has ${count}.`, file, `${item.at}.arrays`), null;
+        if (!this.sameIds(track, item, { [axis]: found.ids[axis] }, "its own")) return null;
+        continue;
+      }
+      const wrong = arrays.find(([, id]) => index.arrays[id].shape[index.arrays[id].axes.indexOf(axis)] !== count);
+      if (wrong) return add("track.epoch", `${file}: the array ${JSON.stringify(wrong[1])} of the ${track.kind} track ${JSON.stringify(item.track)} holds ${JSON.stringify(index.arrays[wrong[1]].shape)} in ${JSON.stringify(item.segment)}, and its epoch ${JSON.stringify(epoch.epoch_id)} has ${count} of ${spec.words}.`, file, `${item.at}.arrays.${wrong[0]}`), null;
+    }
+    return { epoch: epoch.epoch_id, ids: found.ids, statics: found.statics };
+  }
+
+  /** Whether each array of an entry lists, along each axis whose ids the arrays list, the ids `ids` gives, in the same order
+   *  (said as the kind's IDS_CODE where one does not). */
+  sameIds(track, item, ids, whose) {
+    const { add, index, file } = this.scope, Kind = this.constructor;
+    for (const [axis, reference] of Object.entries(ids)) {
+      if (Kind.ELEMENTS[axis].ids !== null) continue;
+      const wrong = Object.entries(item.arrays).find(([, id]) => index.arrays[id].axes.includes(axis) && JSON.stringify(ownValue(index.arrays[id].index_maps, axis)) !== JSON.stringify(reference));
+      if (wrong) return add(Kind.IDS_CODE, `${file}: the array ${JSON.stringify(wrong[1])} of the ${track.kind} track ${JSON.stringify(item.track)} lists its ${axis}s as ${JSON.stringify(ownValue(index.arrays[wrong[1]].index_maps, axis))}, and ${whose} ${Kind.ELEMENTS[axis].words} are ${JSON.stringify(reference)} in ${JSON.stringify(item.segment)}: the same ids in the same order.`, file, `${item.at}.arrays.${wrong[0]}`), false;
+    }
+    return true;
+  }
+
+  /** The kind's own rules over the tracks that lie on it, once every entry is held. */
+  checkTracks() {}
+}
+
+/**
+ * A material curve (section 8.2): in each epoch a number of points, whose ids its curve track's arrays list, read from its
+ * material coordinates (a static array of the curve's entry, strictly increasing, held when it is read: package.js; none
+ * where the coordinate is the point's index). A material frame and a quantity on its points share them in each segment.
+ */
+export class CurveDomain extends Domain {
+  static KIND = "material_curve";
+  static ELEMENTS = { point: { count: "point_count", least: 2, ids: null, words: "a curve's points" } };
+  static IDS_CODE = "curve.material";
+
+  ready(track) {
+    return isObject(track.material) && NAMES.material_coordinates.includes(track.material.coordinate);
+  }
+
+  entryIds(track, item) {
+    const { add, index, file } = this.scope, coordinate = track.material.coordinate, named = isObject(item.entry.arrays) ? item.entry.arrays : {}, key = ownValue(named, "material") ?? null, where = `${item.at}.arrays.material`;
+    if (coordinate === "index") {
+      if (key !== null) return add("curve.material", `${file}: the curve track ${JSON.stringify(item.track)} counts its points by their index, and names material coordinates ${JSON.stringify(key)} in ${JSON.stringify(item.segment)}: an index has no array.`, file, where), null;
+      return { ids: { point: ownValue(index.arrays[item.arrays.points].index_maps, "point") }, statics: {} };
+    }
+    if (key === null) return add("curve.material", `${file}: the curve track ${JSON.stringify(item.track)} gives no material coordinates (arrays.material) in ${JSON.stringify(item.segment)}, which its coordinate ${JSON.stringify(coordinate)} needs.`, file, where), null;
+    if (!staticArray(this.scope, key, where, { dtype: "float64", axes: ["point"], mapped: ["point"], what: `the material coordinates of the curve track ${JSON.stringify(item.track)} in ${JSON.stringify(item.segment)}` })) return null;
+    // Values whose chunks cannot be located are not read (said with the index), as the tools' validator does not.
+    return { ids: { point: index.arrays[key].index_maps.point }, statics: index.sound.has(key) ? { material: key } : {} };
+  }
+}
+
+/**
+ * What is wrong with what joins what in an epoch of a surface, in words, or null, held in this order: the face_offsets
+ * start at 0, go up by at least three for each face (a face has at least three vertices) and end at the length of
+ * face_vertices; the epoch has no more vertices than face_vertices has places (a comparison, before anything is made);
+ * each face's vertices are places of the epoch's vertices, none twice in one face; and every vertex is on a face. The
+ * faces are counted by the offsets read, never by a number the package declares, so the one stamp for each vertex is
+ * never longer than the data read. One pass over the typed arrays; the tools' validator holds the same (faces_wrong).
+ * Which way round a face's vertices go is not held.
+ */
+export function facesWrong(offsets, vertices, vertexCount) {
+  const faces = offsets.length - 1; // the epoch's face_count, which the offsets' form was held to
+  if (offsets[0] !== 0) return `its face_offsets start at ${offsets[0]}, not 0`;
+  for (let face = 0; face < faces; face += 1) if (!(offsets[face + 1] - offsets[face] >= 3)) return `its face ${face} runs from ${offsets[face]} to ${offsets[face + 1]} in face_vertices: a face has at least three vertices`;
+  if (offsets[faces] !== vertices.length) return `its face_offsets end at ${offsets[faces]}, and it has ${vertices.length} face_vertices`;
+  if (vertexCount > vertices.length) return `it has ${vertexCount} vertices and ${vertices.length} places in face_vertices: some vertex is on no face`;
+  const stamp = new Uint32Array(vertexCount); // the last face (from 1) that named each vertex
+  for (let face = 0; face < faces; face += 1) {
+    for (let n = offsets[face]; n < offsets[face + 1]; n += 1) {
+      const vertex = vertices[n];
+      if (vertex >= vertexCount) return `its face ${face} names the vertex ${vertex}, and the epoch has ${vertexCount}`;
+      if (stamp[vertex] === face + 1) return `its face ${face} names the vertex ${vertex} twice`;
+      stamp[vertex] = face + 1;
+    }
+  }
+  const alone = stamp.indexOf(0);
+  return alone >= 0 ? `its vertex ${alone} is on no face` : null;
+}
+
+/** Whether a value is a list of ids for `count` elements: words, each once. */
+const idsOf = (value, count) => Array.isArray(value) && value.length === count && value.every(isText) && new Set(value).size === value.length;
+
+/**
+ * A surface of polygons (sheet_geometry@1): in each epoch a number of vertices and of faces; what joins what, each face's
+ * vertices by their places among the epoch's (face_offsets and face_vertices, static uint32 arrays, whose values are held
+ * when they are read: package.js); the ids of its vertices and of its faces where it lists them (else each is known by
+ * its place); the one entity each face is, where its faces are entities, as the cells of a sheet are (face_entity_ids),
+ * each alive throughout the epoch; and its vertices, given one way only: a static array of the epoch where the surface
+ * does not move, or the entries of one track of kind surface that name the epoch where it moves. Which way round a
+ * face's vertices go is not held: a reader draws both sides. A surface may say it is flat (`flat`, true or false): where
+ * it is true, every vertex of every epoch, static or sampled and not masked, has one height (one z, the same 64-bit
+ * number) in the surface's frame, held when the vertices are read (package.js, SurfaceReader).
+ */
+export class SurfaceDomain extends Domain {
+  static KIND = "surface";
+  static CAPABILITY = NAMES.domain_capability.surface;
+  static FLAGS = ["flat"];
+  static ELEMENTS = {
+    vertex: { count: "vertex_count", least: 3, ids: "vertex_ids", words: "a surface's vertices" },
+    face: { count: "face_count", least: 1, ids: "face_ids", words: "a surface's faces" },
+  };
+  static STATICS = {
+    face_offsets: { dtype: "uint32", axes: ["face_bound"], rows: (epoch) => epoch.face_count + 1, required: true, code: "surface.faces", words: "face offsets" },
+    face_vertices: { dtype: "uint32", axes: ["face_vertex"], rows: null, required: true, code: "surface.faces", words: "face vertices" },
+    vertices: { dtype: "float64", axes: ["vertex", "xyz"], rows: (epoch) => epoch.vertex_count, required: false, code: "surface.vertices", words: "vertices" },
+  };
+  static MOVING = "surface"; // the kind of track that gives its vertices where it moves
+
+  /** An epoch of a surface names its arrays (`arrays`, an object with the two of what joins what), and lists the ids of its
+   *  vertices and of its faces, where it lists them, as words, each once, one for each. */
+  static epochFields(epoch) {
+    const arrays = epoch.arrays;
+    const good = isObject(arrays) && Object.entries(this.STATICS).every(([role, spec]) => !spec.required || own(arrays, role));
+    return good && Object.values(this.ELEMENTS).every((spec) => !own(epoch, spec.ids) || idsOf(epoch[spec.ids], epoch[spec.count]));
+  }
+
+  static wants() {
+    return `${super.wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once; and flat, where the domain says it, true or false`;
+  }
+
+  /** The entity of each face. What joins what is held when its arrays are read. */
+  checkEpoch(epoch, k, arrays, entities, lives, end) {
+    if (own(epoch, "face_entity_ids")) this.checkEntities(epoch, `${this.at}.epochs[${k}]`, entities, lives, end);
+  }
+
+  /** Each epoch gives its vertices one way: its static array, or the entries of one track of kind surface that name it.
+   *  Decided by the declarations alone (an array or a track that cannot be read is said by its own check). */
+  checkTracks(tracks) {
+    const { add, file } = this.scope, Kind = this.constructor;
+    for (const [k, epoch] of this.data.epochs.entries()) {
+      const moving = [...tracks].filter(([, { track }]) => track.kind === Kind.MOVING && track.domain_id === this.id && Array.isArray(track.segments) && track.segments.some((entry) => isObject(entry) && entry.topology_epoch === epoch.epoch_id)).map(([name]) => name).sort();
+      const fixed = own(epoch.arrays, "vertices");
+      if (Number(fixed) + moving.length === 1) continue;
+      const ways = [...(fixed ? ["a static array"] : []), ...moving.map((name) => `the track ${JSON.stringify(name)}`)];
+      add("surface.vertices", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} gives its vertices ${ways.length ? ways.join(" and ") : "no way"}: exactly one way, a static array (arrays.vertices) or one track of kind ${Kind.MOVING} whose entries name it.`, file, `${this.at}.epochs[${k}].arrays`);
+    }
+  }
+
+  /** The entity of each face (a sheet whose faces are entities): one declared entity for each face, each once, each alive
+   *  throughout the epoch, [start_s, end_s) (the last's: to the run's end), compared exactly as numbers. */
+  checkEntities(epoch, at, entities, lives, end) {
+    const { add, file } = this.scope, named = epoch.face_entity_ids;
+    if (!(Array.isArray(named) && named.length === epoch.face_count && named.every((id) => typeof id === "string" && entities.has(id)) && new Set(named).size === named.length)) return add("surface.entities", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} names in face_entity_ids one declared entity for each of its ${epoch.face_count} faces, each once.`, file, `${at}.face_entity_ids`);
+    const start = epoch.start_s, limit = epoch.end_s ?? end;
+    for (const id of named) {
+      const life = lives.get(id);
+      if (!life) continue; // its lifetime cannot be read, which is said of the entity
+      if (!((life.birth_s === null || life.birth_s <= start) && (life.death_s === null || limit === null || life.death_s >= limit))) return add("surface.entities", `${file}: the face of ${JSON.stringify(id)} in the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} is not alive throughout the epoch, [${start}, ${limit}): its lifetime is [${life.birth_s}, ${life.death_s}).`, file, `${at}.face_entity_ids`);
+    }
+  }
+
+  /** Each epoch as every kind's is held, then the ids of its faces across the epochs (checkFaceIds). */
+  checkEpochs(entities, lives, end) {
+    super.checkEpochs(entities, lives, end);
+    this.checkFaceIds();
+  }
+
+  /** A face's id keeps its meaning from one epoch to the next: where two epochs both list face ids and face entities, an id
+   *  that stands in both names the same entity in both (said once for each later epoch, as surface.entities). Nothing is
+   *  held where an epoch lists either not, nor of vertex ids. */
+  checkFaceIds() {
+    const { add, file } = this.scope, seen = new Map(); // a face id -> { entity, epoch }: the entity it names, the epoch that first gave it
+    for (const [k, epoch] of this.data.epochs.entries()) {
+      const ids = ownValue(epoch, "face_ids"), named = ownValue(epoch, "face_entity_ids");
+      if (!(Array.isArray(ids) && Array.isArray(named) && named.length === ids.length && named.every((item) => typeof item === "string"))) continue;
+      const wrong = ids.findIndex((face, n) => seen.has(face) && seen.get(face).entity !== named[n]);
+      if (wrong >= 0) add("surface.entities", `${file}: the face id ${JSON.stringify(ids[wrong])} names ${JSON.stringify(named[wrong])} in the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)}, and ${JSON.stringify(seen.get(ids[wrong]).entity)} in its earlier epoch ${JSON.stringify(seen.get(ids[wrong]).epoch)}: a face's id keeps its meaning, and what is new has an id of its own.`, file, `${this.at}.epochs[${k}].face_ids`);
+      for (const [n, face] of ids.entries()) if (!seen.has(face)) seen.set(face, { entity: named[n], epoch: epoch.epoch_id });
+    }
+  }
+}
+
+/** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */
+export const DOMAINS = Object.freeze({ [CurveDomain.KIND]: CurveDomain, [SurfaceDomain.KIND]: SurfaceDomain });
+if (JSON.stringify(Object.keys(DOMAINS).sort()) !== JSON.stringify([...NAMES.domain_kinds].sort())) throw new Error(`the kinds of domain with a class (${Object.keys(DOMAINS).join(", ")}) are not the name table's (${NAMES.domain_kinds.join(", ")})`);
+/** Each element axis of every kind: { kind, spec }, its kind's class and its entry of the kind's ELEMENTS. */
+const ELEMENT_AXES = Object.freeze(Object.fromEntries(Object.values(DOMAINS).flatMap((Kind) => Object.entries(Kind.ELEMENTS).map(([axis, spec]) => [axis, { kind: Kind, spec }]))));
+/** The elements of an axis in words: a curve's points; a track's entities. */
+const elementsWords = (axis) => (own(ELEMENT_AXES, axis) ? ELEMENT_AXES[axis].spec.words : "its entities");
+
 /**
  * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities, lives,
  * shapes }, each a Map, or null where the view cannot be read at all. `example` says whether the package's manifest
@@ -471,9 +947,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       add("track.kind", `${file}: the track ${JSON.stringify(name)} is of the kind ${JSON.stringify(kind)}, which ${NAMES.track_kinds.includes(kind) ? "is a kind this reader does not read yet" : "is not a kind of this contract"}.`, file, `${at}.kind`);
       continue;
     }
-    if (!required.has(capabilityOf(track))) add("capability.undeclared", `${file}: the track ${JSON.stringify(name)} needs ${capabilityOf(track)}, which the run does not require.`, file, `${at}.kind`);
+    for (const need of trackNeeds(track)) if (!required.has(need)) add("capability.undeclared", `${file}: the track ${JSON.stringify(name)} needs ${need}, which the run does not require.`, file, `${at}.kind`);
     origin(add, track.origin, file, `${at}.origin`);
-    const base = elementAxis(track);
+    const base = elementAxis(track), listed = !membersWrong(track); // a track whose members cannot be had has no rows read
     let ids = track.entity_ids;
     if (!(Array.isArray(ids) && ids.length && ids.every((id) => declared.has(id)) && new Set(ids).size === ids.length)) {
       add("track.entity", `${file}: the track ${JSON.stringify(name)} does not name declared entities, each once.`, file, `${at}.entity_ids`);
@@ -491,19 +967,24 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       if (ok && quantity.role === "categorical") ok = isObject(quantity.categories) && Object.keys(quantity.categories).length > 0 && Object.entries(quantity.categories).every(([key, value]) => CATEGORY.test(key) && isText(value));
       // A vector names its components, x, y and z, and the frame they are in (whether it is declared is held with the frames).
       ok = ok && (!own(quantity, "components") || (JSON.stringify(quantity.components) === JSON.stringify(NAMES.component_axes.xyz) && isId(quantity.basis_frame_id) && quantity.role !== "categorical"));
+      // A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
+      ok = ok && listed;
+      // How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships):
+      // a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
+      // names, nor on a vector, whose components say its direction in its basis frame already.
+      ok = ok && (!own(quantity, "directed") || (NAMES.directions.includes(quantity.directed) && quantity.role !== "categorical" && !own(quantity, "components")));
       const said = own(track, "association") ? track.association : "entity";
       ok = ok && typeof said === "string" && Object.hasOwn(NAMES.quantity_associations, said);
-      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame.`, file, `${at}.quantity`);
+      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector).`, file, `${at}.quantity`);
     }
-    if (base === "point" && kind !== "curve") {
-      // A track on a curve's points other than the curve itself names the curve's one entity and its curve track.
-      if (!(Array.isArray(track.entity_ids) && track.entity_ids.length === 1 && isId(track.curve_track_id))) add("track.field", `${file}: the ${kind} track ${JSON.stringify(name)} on a curve's points names the curve's one entity and its curve track (curve_track_id); it gives ${JSON.stringify(track.entity_ids)} and ${JSON.stringify(track.curve_track_id)}.`, file, at);
-    }
+    // A track on a domain's elements names the domain's one entity and where it lies (its domain, or the track whose
+    // elements it shares).
+    const by = liesOn(track).by;
+    if (by !== undefined && !(Array.isArray(track.entity_ids) && track.entity_ids.length === 1 && isId(ownValue(track, by)))) add("track.field", `${file}: the ${kind} track ${JSON.stringify(name)} on ${elementsWords(base)} names their one entity and where they lie (${by}); it gives ${JSON.stringify(track.entity_ids)} and ${JSON.stringify(ownValue(track, by))}.`, file, at);
     if (kind === "curve") {
-      // A curve names its one entity, its domain, and what its material coordinate s is: a length along the curve as it
-      // was made (with a unit of length), a number from 0 to 1, or the point's place in its epoch.
+      // A curve says what its material coordinate s is: a length along the curve as it was made (with a unit of
+      // length), a number from 0 to 1, or the point's place in its epoch.
       const material = track.material;
-      if (!(Array.isArray(track.entity_ids) && track.entity_ids.length === 1 && isId(track.domain_id))) add("track.field", `${file}: the curve track ${JSON.stringify(name)} names its one entity and its domain (domain_id); it gives ${JSON.stringify(track.entity_ids)} and ${JSON.stringify(track.domain_id)}.`, file, at);
       if (!(isObject(material) && NAMES.material_coordinates.includes(material.coordinate) && (material.coordinate !== "reference_arc_length" || NAMES.length_units.includes(material.unit)))) add("track.field", `${file}: the curve track ${JSON.stringify(name)} says what its material coordinate is (${NAMES.material_coordinates.join(", ")}), with a unit of ${NAMES.length_units.join(", ")} for a reference arc length.`, file, `${at}.material`);
     }
     if (kind === "rigid_pose") {
@@ -553,15 +1034,17 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         used.set(key, where);
         const components = NAMES.component_axes;
         // The number of a curve's points is its epoch's, held with the epochs (below): null here.
-        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => (axis === "entity" ? (ids || []).length : own(components, axis) ? components[axis].length : null))];
+        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => axisLength(axis, track, ids))];
         let shaped = want.dtypes.includes(d.dtype) && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && counts.every((count, k) => count === null || count === d.shape[k]);
-        // A component axis lists its components by name, in the contract's order: x, y, z (and w); a point axis lists the
-        // ids of the curve's points.
+        // A component axis lists its components by name, in the contract's order: x, y, z (and w); an element axis lists
+        // the ids of its elements where the arrays list them (a curve's points), and is not mapped where its epoch lists
+        // them; a member axis is not mapped, as its quantity lists its members.
         shaped = shaped && want.axes.every((axis) => !own(components, axis) || JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]));
-        shaped = shaped && want.axes.every((axis) => axis !== "point" || Array.isArray(ownValue(d.index_maps, "point")));
+        shaped = shaped && want.axes.every((axis) => !own(ELEMENT_AXES, axis) || (ELEMENT_AXES[axis].spec.ids === null ? Array.isArray(ownValue(d.index_maps, axis)) : !own(d.index_maps, axis)));
+        shaped = shaped && want.axes.every((axis) => axis !== MEMBER_AXIS || !own(d.index_maps, axis));
         if (!shaped) {
           const wide = d.dtype === "float32" && !want.dtypes.includes("float32") ? " 32-bit coordinates are not read yet: they need a stated error budget." : "";
-          const named = want.axes.filter((axis) => own(components, axis)).map((axis) => `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}`).join("") + (want.axes.includes("point") ? ", its point axis mapped to the ids of the points" : "");
+          const named = want.axes.filter((axis) => own(components, axis)).map((axis) => `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}`).join("") + want.axes.filter((axis) => own(ELEMENT_AXES, axis)).map((axis) => (ELEMENT_AXES[axis].spec.ids === null ? `, its ${axis} axis mapped to the ids of ${elementsWords(axis)}` : `, its ${axis} axis not mapped (its epoch lists their ids)`)).join("") + (want.axes.includes(MEMBER_AXIS) ? `, its ${MEMBER_AXIS} axis not mapped (its quantity lists its members)` : "");
           add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtypes.join(" or ")} over sample, ${want.axes.join(", ")} with ${counts[0]} samples${named}.${wide}`, file, where);
           fits = false;
           continue;
@@ -580,8 +1063,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         add("track.interpolation", `${file}: the track ${JSON.stringify(name)} interpolates in ${JSON.stringify(segment)} and gives no largest gap (max_gap_s) with its basis.`, file, `${here}.interpolation`);
         fits = false;
       }
-      if (base === "point") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
-      if (fits && timed) read.entries.set(segment, { arrays, policy, at: here });
+      if (base !== "entity") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
+      if (fits && listed && timed) read.entries.set(segment, { arrays, policy, at: here });
     }
   }
 
@@ -682,41 +1165,33 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if ((life.birth_s !== null || life.death_s !== null) && !required.has(NAMES.lifetime_capability)) add("capability.undeclared", `${file}: the entity ${JSON.stringify(entity.id)} has the lifetime [${life.birth_s}, ${life.death_s}), which needs ${NAMES.lifetime_capability}, and the run does not require it.`, file, `${at}.lifetime`);
   }
 
-  // ---- domains: where a curve's points lie, and the topology epochs over which their number and meaning stay fixed
-  // (sections 8.3 and 8.5). Epochs are [start_s, end_s), in time order, each starting where the one before ends, inside
-  // the run; a null end is the run's end, and only the last has one.
-  const domains = new Map(), seenDomains = new Set(); // `domains` is a required section, said with the others above
-  for (const [d, domain] of (Array.isArray(view.domains) ? view.domains : []).entries()) {
+  // ---- domains (sections 8.2, 8.3 and 8.5): each one's declaration and epochs (Domain.sound), and the capability its kind
+  // needs, decided by its kind alone; then the static arrays and the kind's own rules of each sound one's epochs.
+  const domains = new Map(), seenDomains = new Set(), scope = { add, index, file, used }; // `domains` is a required section, said with the others above
+  for (const [d, data] of (Array.isArray(view.domains) ? view.domains : []).entries()) {
     const at = `domains[${d}]`;
-    if (!(isObject(domain) && isId(domain.domain_id) && !seenDomains.has(domain.domain_id))) {
+    if (!(isObject(data) && isId(data.domain_id) && !seenDomains.has(data.domain_id))) {
       add("domain.field", `${file}: the domain at ${at} has no id of its own.`, file, at);
       continue;
     }
-    seenDomains.add(domain.domain_id);
-    const epochs = domain.epochs, names = new Set();
-    let ok = NAMES.domain_kinds.includes(domain.kind) && entities.has(domain.entity_id) && (domain.frame_id === "world" || frames.has(domain.frame_id)) && Array.isArray(epochs) && epochs.length > 0;
-    for (const [k, epoch] of (ok ? epochs : []).entries()) {
-      ok = isObject(epoch) && isId(epoch.epoch_id) && !names.has(epoch.epoch_id) && isNumber(epoch.start_s) && own(epoch, "end_s");
-      ok = ok && (epoch.end_s === null || (isNumber(epoch.end_s) && epoch.start_s < epoch.end_s)) && isWhole(epoch.point_count) && epoch.point_count >= 2;
-      // In order with no gap and no overlap: each starts where the one before ends, as the same number.
-      ok = ok && (k === 0 || sameTime(epoch.start_s, epochs[k - 1].end_s)) && (epoch.end_s !== null || k === epochs.length - 1);
-      ok = ok && (!timed || (time.start_s <= epoch.start_s && (epoch.end_s === null || epoch.end_s <= time.end_s)));
-      if (!ok) break;
-      names.add(epoch.epoch_id);
-    }
-    if (!ok) {
-      add("domain.field", `${file}: the domain ${JSON.stringify(domain.domain_id)} needs a kind of ${NAMES.domain_kinds.join(", ")}, a declared entity and frame, and its topology epochs in time order inside the run with no gap and no overlap, each with an id of its own, start_s, end_s (null: the run's end, the last only) and a point_count of at least 2.`, file, at);
+    seenDomains.add(data.domain_id);
+    const Kind = typeof data.kind === "string" ? ownValue(DOMAINS, data.kind) ?? null : null;
+    if (Kind && Kind.CAPABILITY !== null && !required.has(Kind.CAPABILITY)) add("capability.undeclared", `${file}: the domain ${JSON.stringify(data.domain_id)} is a ${Kind.KIND}, which needs ${Kind.CAPABILITY}, and the run does not require it.`, file, `${at}.kind`);
+    if (!Kind || !Kind.sound(data, entities, frames, timed ? time : null)) {
+      add("domain.field", `${file}: the domain ${JSON.stringify(data.domain_id)} needs a kind of ${Object.keys(DOMAINS).join(", ")}, a declared entity and frame, and its topology epochs in time order inside the run with no gap and no overlap, each with an id of its own, start_s, end_s (null: the run's end, the last only) and ${Kind ? Kind.wants() : "what its kind asks"}.`, file, at);
       continue;
     }
-    domains.set(domain.domain_id, domain);
+    const domain = new Kind(data, at, scope);
+    domains.set(domain.id, domain);
+    domain.checkEpochs(entities, lives, timed ? time.end_s : null);
   }
 
-  // ---- the tracks on a curve's points, against the curve's domain (sections 8.2 and 8.5). Each entry of a curve names
-  // an epoch of its domain, lies inside that epoch's time, and holds its number of points; the material coordinates of a
-  // curve (unless they are the points' index) are a static array of their own for the same points as its centerline
-  // (whether they increase is held when they are read: package.js). A material frame or a quantity on the points names
-  // its curve, on the same stream, and in each segment the curve's epoch and the curve's point ids in the same order. A
-  // domain that is not sound is said once, of the domain; an entry of a curve that is not sound, once, of the curve.
+  // ---- the entries of the tracks that lie on a domain's elements (sections 8.2 to 8.5). A track that names its domain is
+  // of the domain's one entity and kind, and each of its entries is held against the epoch it names (Domain.checkEntry). A
+  // track that shares another track's elements (a curve's material frames, a quantity on its points) is of the same
+  // entity, on the same stream, and in each segment names that track's epoch and lists its ids. Then each kind's own
+  // rules over the tracks on it. A domain that is not sound is said once, of the domain; an entry that is not sound, once,
+  // of its own track.
   const supports = new Map();
   for (const stream of Array.isArray(view.streams) ? view.streams : []) {
     for (const segment of isObject(stream) && Array.isArray(stream.segments) ? stream.segments : []) {
@@ -724,112 +1199,76 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       if (isId(stream.stream_id) && isObject(segment) && isId(segment.segment_id) && isObject(support) && isNumber(support.start_s) && isNumber(support.end_s) && typeof support.end_inclusive === "boolean") supports.set(`${stream.stream_id}\n${segment.segment_id}`, support);
     }
   }
-  // A support lies inside an epoch [start_s, end_s): one that excludes its end (it ends in a left-limit sample, the state
-  // just before that time) may end where the epoch ends; a null end is the run's end.
-  const insideEpoch = (support, epoch) => epoch.start_s <= support.start_s && (epoch.end_s === null || support.end_s < epoch.end_s || (!support.end_inclusive && support.end_s === epoch.end_s));
-  const pointIds = (id) => ownValue(index.arrays[id]?.index_maps, "point");
-  const sameIds = (id, reference) => JSON.stringify(pointIds(id)) === JSON.stringify(reference);
-  const domainOf = new Map(), held = new Map(), epochOf = new Map(), readable = new Map();
+  // The tracks that name their domain: each one's domain, of its entity and of the kind its elements are of.
+  const lies = new Map(), held = new Map(), readable = new Map();
   for (const [name, { track, at }] of tracks) {
-    if (track.kind !== "curve" || !Array.isArray(track.entity_ids) || track.entity_ids.length !== 1 || !isId(track.domain_id)) continue; // said by the curve's own check
+    const on = liesOn(track);
+    if (on.by !== "domain_id" || !Array.isArray(track.entity_ids) || track.entity_ids.length !== 1 || !isId(track.domain_id)) continue; // said by the track's own check
     const domain = domains.get(track.domain_id);
     if (!domain) {
-      if (!(Array.isArray(view.domains) && view.domains.some((item) => isObject(item) && item.domain_id === track.domain_id))) add("track.field", `${file}: the curve track ${JSON.stringify(name)} lies in the domain ${JSON.stringify(track.domain_id)}, which is not declared.`, file, `${at}.domain_id`);
+      if (!(Array.isArray(view.domains) && view.domains.some((item) => isObject(item) && item.domain_id === track.domain_id))) add("track.field", `${file}: the ${track.kind} track ${JSON.stringify(name)} lies in the domain ${JSON.stringify(track.domain_id)}, which is not declared.`, file, `${at}.domain_id`);
       continue;
     }
-    if (domain.entity_id !== track.entity_ids[0]) {
-      add("track.field", `${file}: the curve track ${JSON.stringify(name)} is of ${JSON.stringify(track.entity_ids[0])}, and its domain ${JSON.stringify(domain.domain_id)} of ${JSON.stringify(domain.entity_id)}.`, file, `${at}.domain_id`);
+    if (domain.entity !== track.entity_ids[0]) {
+      add("track.field", `${file}: the ${track.kind} track ${JSON.stringify(name)} is of ${JSON.stringify(track.entity_ids[0])}, and its domain ${JSON.stringify(domain.id)} of ${JSON.stringify(domain.entity)}.`, file, `${at}.domain_id`);
       continue;
     }
-    domainOf.set(name, domain);
+    if (ELEMENT_AXES[on.axis].kind !== domain.constructor) {
+      add("track.field", `${file}: the ${track.kind} track ${JSON.stringify(name)} lies on ${elementsWords(on.axis)}, and its domain ${JSON.stringify(domain.id)} is a ${domain.constructor.KIND}.`, file, `${at}.domain_id`);
+      continue;
+    }
+    lies.set(name, domain);
   }
-  /** The ids of a curve entry's points as its material coordinates give them (as its centerline gives them where the
-   *  coordinate is the point's index), with the static array of the coordinates held to the contract; null where they
-   *  cannot be had, with the problem said. */
-  const materialIds = (item, track) => {
-    const coordinate = track.material.coordinate, named = isObject(item.entry.arrays) ? item.entry.arrays : {}, key = ownValue(named, "material") ?? null, where = `${item.at}.arrays.material`;
-    if (coordinate === "index") {
-      if (key !== null) return add("curve.material", `${file}: the curve track ${JSON.stringify(item.track)} counts its points by their index, and names material coordinates ${JSON.stringify(key)} in ${JSON.stringify(item.segment)}: an index has no array.`, file, where), null;
-      return { ids: pointIds(item.arrays.points), material: null };
-    }
-    if (key === null) return add("curve.material", `${file}: the curve track ${JSON.stringify(item.track)} gives no material coordinates (arrays.material) in ${JSON.stringify(item.segment)}, which its coordinate ${JSON.stringify(coordinate)} needs.`, file, where), null;
-    if (index.broken.has(key)) return null;
-    const d = typeof key === "string" ? index.arrays[key] : null;
-    if (!d) return add("track.array", `${file}: the curve track ${JSON.stringify(item.track)} names the array ${JSON.stringify(key)} as its material coordinates in ${JSON.stringify(item.segment)}, which is not declared.`, file, where), null;
-    if (used.has(key)) return add("array.shared", `${file}: the array ${JSON.stringify(key)} is named by ${used.get(key)} and by ${where}.`, file, where), null;
-    used.set(key, where);
-    if (d.dtype !== "float64" || JSON.stringify(d.axes) !== JSON.stringify(["point"]) || !Array.isArray(ownValue(d.index_maps, "point"))) return add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the material coordinates of the curve track ${JSON.stringify(item.track)} in ${JSON.stringify(item.segment)} are a static float64 array over ["point"], its point axis mapped to the ids of the points.`, file, where), null;
-    const bounded = d.chunks.findIndex((chunk) => own(chunk, "time_min_s") || own(chunk, "time_max_s"));
-    if (bounded >= 0) return add("chunk.time", `${index.file}: chunk ${bounded} of the static array ${JSON.stringify(key)} gives time bounds; no time indexes it.`, index.file, `arrays.${key}.chunks[${bounded}]`), null;
-    // Values whose chunks cannot be located are not read (said with the index), as the tools' validator does not.
-    return { ids: d.index_maps.point, material: index.sound.has(key) ? key : null };
+  /** What the reader reads of an entry on a domain's elements: its epoch, the ids and the number of its elements, and its static arrays. */
+  const readOf = (domain, track, found) => {
+    const axis = elementAxis(track), spec = domain.constructor.ELEMENTS[axis];
+    return { epoch: found.epoch, ids: found.ids[axis], count: domain.epochs.get(found.epoch)[spec.count], statics: found.statics };
   };
   for (const item of points) {
     const track = tracks.get(item.track).track, key = `${item.track}\n${item.segment}`;
-    if (track.kind !== "curve") continue;
+    if (liesOn(track).by !== "domain_id") continue;
     held.set(key, null);
-    const domain = domainOf.get(item.track), material = track.material;
-    if (!domain || !item.complete || !(isObject(material) && NAMES.material_coordinates.includes(material.coordinate))) continue;
-    const epoch = typeof item.entry.topology_epoch === "string" ? domain.epochs.find((each) => each.epoch_id === item.entry.topology_epoch) : undefined;
-    if (!epoch) {
-      add("track.epoch", `${file}: the curve track ${JSON.stringify(item.track)} names the epoch ${JSON.stringify(item.entry.topology_epoch)} for ${JSON.stringify(item.segment)}, which its domain ${JSON.stringify(domain.domain_id)} does not have (${JSON.stringify(domain.epochs.map((each) => each.epoch_id))}).`, file, `${item.at}.topology_epoch`);
-      continue;
-    }
-    const support = supports.get(`${track.stream_id}\n${item.segment}`);
-    if (support && !insideEpoch(support, epoch)) {
-      add("track.epoch", `${file}: the segment ${JSON.stringify(item.segment)} of the curve track ${JSON.stringify(item.track)} runs from ${support.start_s} to ${support.end_s}${support.end_inclusive ? "" : " (its end excluded)"}, outside its epoch ${JSON.stringify(epoch.epoch_id)}, [${epoch.start_s}, ${epoch.end_s}).`, file, `${item.at}.topology_epoch`);
-      continue;
-    }
-    const found = materialIds(item, track);
+    const domain = lies.get(item.track);
+    if (!domain || !item.complete || !domain.ready(track)) continue;
+    const found = domain.checkEntry(track, item, supports.get(`${track.stream_id}\n${item.segment}`));
     if (!found) continue;
-    if (found.ids.length !== epoch.point_count) {
-      add("track.epoch", `${file}: the curve track ${JSON.stringify(item.track)} holds ${found.ids.length} points in ${JSON.stringify(item.segment)}, and its epoch ${JSON.stringify(epoch.epoch_id)} has ${epoch.point_count}.`, file, `${item.at}.arrays`);
-      continue;
-    }
-    const wrong = Object.entries(item.arrays).find(([, id]) => !sameIds(id, found.ids));
-    if (wrong) {
-      add("curve.material", `${file}: the array ${JSON.stringify(wrong[1])} of the curve track ${JSON.stringify(item.track)} lists its points as ${JSON.stringify(pointIds(wrong[1]))}, and its material coordinates as ${JSON.stringify(found.ids)}: the same ids in the same order.`, file, `${item.at}.arrays.${wrong[0]}`);
-      continue;
-    }
-    held.set(key, found.ids);
-    epochOf.set(key, epoch.epoch_id);
-    readable.set(key, { ids: found.ids, epoch: epoch.epoch_id, statics: found.material ? { material: found.material } : {} });
+    held.set(key, found);
+    readable.set(key, readOf(domain, track, found));
   }
-  // The tracks that lie on a curve's points: its material frames, and quantities on them.
-  const onCurve = new Set();
+  // The tracks that share another track's elements.
+  const following = new Map();
   for (const [name, { track, at }] of tracks) {
-    if (!(track.kind === "material_frames" || (track.kind === "quantity" && associationOf(track) === "material_point")) || !isId(track.curve_track_id)) continue;
-    const curve = tracks.get(track.curve_track_id)?.track;
-    if (!(curve && curve.kind === "curve" && JSON.stringify(curve.entity_ids) === JSON.stringify(track.entity_ids) && curve.stream_id === track.stream_id)) {
-      add("track.field", `${file}: the ${track.kind} track ${JSON.stringify(name)} lies on the curve track ${JSON.stringify(track.curve_track_id)}, which is not a declared curve track of the same entity on the same stream.`, file, `${at}.curve_track_id`);
+    const on = liesOn(track);
+    if (on.by === undefined || on.by === "domain_id" || !isId(ownValue(track, on.by))) continue;
+    const other = tracks.get(track[on.by])?.track;
+    if (!(other && other.kind === on.follows && JSON.stringify(other.entity_ids) === JSON.stringify(track.entity_ids) && other.stream_id === track.stream_id)) {
+      add("track.field", `${file}: the ${track.kind} track ${JSON.stringify(name)} lies on the ${on.follows} track ${JSON.stringify(track[on.by])}, which is not a declared ${on.follows} track of the same entity on the same stream.`, file, `${at}.${on.by}`);
       continue;
     }
-    onCurve.add(name);
+    following.set(name, track[on.by]);
   }
   for (const item of points) {
-    if (!onCurve.has(item.track) || !item.complete) continue;
-    const curve = tracks.get(item.track).track.curve_track_id, key = `${curve}\n${item.segment}`;
-    if (!domainOf.has(curve)) continue; // the curve's domain is said of the curve
+    const other = following.get(item.track);
+    if (other === undefined || !item.complete) continue;
+    const domain = lies.get(other), key = `${other}\n${item.segment}`, field = "topology_epoch";
+    if (!domain) continue; // the other track's domain is said of it
     if (!held.has(key)) {
-      add("track.epoch", `${file}: the track ${JSON.stringify(item.track)} gives values on the points of ${JSON.stringify(curve)} in ${JSON.stringify(item.segment)}, where that curve has no points.`, file, item.at);
+      add("track.epoch", `${file}: the track ${JSON.stringify(item.track)} gives values on the elements of ${JSON.stringify(other)} in ${JSON.stringify(item.segment)}, where that track has none.`, file, item.at);
       continue;
     }
     const reference = held.get(key);
-    if (!reference) continue; // the curve's entry is not sound, which is said of the curve
-    if (item.entry.topology_epoch !== epochOf.get(key)) {
-      add("track.epoch", `${file}: the track ${JSON.stringify(item.track)} names the epoch ${JSON.stringify(item.entry.topology_epoch)} for ${JSON.stringify(item.segment)}, and its curve ${JSON.stringify(curve)} names ${JSON.stringify(epochOf.get(key))} there.`, file, `${item.at}.topology_epoch`);
+    if (!reference) continue; // the other track's entry is not sound, which is said of it
+    if (ownValue(item.entry, field) !== reference.epoch) {
+      add("track.epoch", `${file}: the track ${JSON.stringify(item.track)} names the epoch ${JSON.stringify(ownValue(item.entry, field))} for ${JSON.stringify(item.segment)}, and the track ${JSON.stringify(other)} it lies on names ${JSON.stringify(reference.epoch)} there.`, file, `${item.at}.${field}`);
       continue;
     }
-    const wrong = Object.entries(item.arrays).find(([, id]) => !sameIds(id, reference));
-    if (wrong) {
-      add("curve.material", `${file}: the array ${JSON.stringify(wrong[1])} of the track ${JSON.stringify(item.track)} lists its points as ${JSON.stringify(pointIds(wrong[1]))}, and its curve ${JSON.stringify(curve)} as ${JSON.stringify(reference)} in ${JSON.stringify(item.segment)}: the same ids in the same order.`, file, `${item.at}.arrays.${wrong[0]}`);
-      continue;
-    }
-    readable.set(`${item.track}\n${item.segment}`, { ids: reference, epoch: epochOf.get(key), statics: {} });
+    const track = tracks.get(item.track).track;
+    if (domain.sameIds(track, item, reference.ids, `those of ${JSON.stringify(other)}`)) readable.set(`${item.track}\n${item.segment}`, readOf(domain, track, { ...reference, statics: {} }));
   }
-  // What the reader reads of a track on a curve's points: an entry is read only where its epoch and its points are sound.
+  for (const domain of domains.values()) domain.checkTracks(tracks);
+  // What the reader reads of a track on a domain's elements: an entry is read only where its epoch and its elements are sound.
   for (const [name, read] of tracks) {
-    if (!own(TRACKS, read.track.kind) || elementAxis(read.track) !== "point") continue;
+    if (!own(TRACKS, read.track.kind) || elementAxis(read.track) === "entity") continue;
     for (const [segment, entry] of read.entries) {
       const found = readable.get(`${name}\n${segment}`);
       read.entries.set(segment, entry && found ? Object.assign(entry, found) : null);
@@ -843,25 +1282,28 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (!(track && track.kind === kind && Array.isArray(track.entity_ids) && track.entity_ids.includes(shape.entity_id))) return false;
     return track.frame_id === shape.frame_id || !(track.frame_id === "world" || frames.has(track.frame_id));
   };
+  // The shapes, in this order, so that one fault gives one code: the capabilities each needs (capability.undeclared); its
+  // id, entity, frame and kind, each dimension by its rule, what it stands at or follows, and see_through
+  // (representation.field, and nothing more of it is read); the norm of each of its unit vectors (rule 7, unit.norm);
+  // where they are units, its kind's rule across its dimensions (representation.field); its origin.
   const shapes = new Map(), seenShapes = new Set();
   for (const [r, shape] of (Array.isArray(view.representations) ? view.representations : []).entries()) {
     const at = `representations[${r}]`;
+    for (const name of shapeNeeds(shape)) if (!required.has(name)) add("capability.undeclared", `${file}: the shape at ${at} needs ${name}, which the run does not require.`, file, at);
     let ok = isObject(shape) && isId(shape.representation_id) && !seenShapes.has(shape.representation_id);
     ok = ok && entities.has(shape.entity_id) && (frames.has(shape.frame_id) || shape.frame_id === "world") && typeof shape.kind === "string" && own(SHAPES, shape.kind);
     if (ok) {
       seenShapes.add(shape.representation_id); // its id is taken, whatever its dimensions
-      for (const key of SHAPES[shape.kind]) {
-        const value = shape[key];
-        ok = ok && (key === "axis" ? Array.isArray(value) && value.length === 3 && value.every(isNumber) : isNumber(value) && value > 0);
-      }
+      ok = SHAPES[shape.kind].fields.every((key) => RULES[DIMENSIONS[key]](ownValue(shape, key)));
     }
     // A marker or a heading glyph stands at a static position or follows a position track: one of the two.
     if (ok && (shape.kind === "marker" || shape.kind === "heading_glyph")) {
       ok = own(shape, "position") !== own(shape, "position_track_id");
       ok = ok && (own(shape, "position") ? Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber) : drawnBy(shape, "position_track_id", "position"));
     }
-    // Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers.
-    if (ok && shape.kind !== "marker" && shape.kind !== "heading_glyph" && own(shape, "position")) ok = Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber);
+    // Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers. A segment says
+    // where it is by its two ends, and has no position.
+    if (ok && shape.kind !== "marker" && shape.kind !== "heading_glyph" && own(shape, "position")) ok = SHAPES[shape.kind].placed && Array.isArray(shape.position) && shape.position.length === 3 && shape.position.every(isNumber);
     if (ok && shape.kind === "heading_glyph") ok = drawnBy(shape, "direction_track_id", "direction");
     // A polyline or a tube follows the curve track of its entity, whose domain is in the shape's frame. A domain that is
     // not sound or not declared is said once, of the domain or the curve.
@@ -869,23 +1311,103 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       const track = typeof shape.curve_track_id === "string" ? tracks.get(shape.curve_track_id)?.track : null;
       ok = Boolean(track) && track.kind === "curve" && JSON.stringify(track.entity_ids) === JSON.stringify([shape.entity_id]);
       const domain = ok && typeof track.domain_id === "string" ? domains.get(track.domain_id) : null;
-      ok = ok && (!domain || domain.frame_id === shape.frame_id);
+      ok = ok && (!domain || domain.frame === shape.frame_id);
     }
+    // A shape that draws a domain names a declared domain of its kind, of its entity, in its frame. A domain that is not
+    // sound is said once, of the domain.
+    if (ok && own(SHAPE_DOMAINS, shape.kind)) {
+      const key = shape.domain_id, domain = typeof key === "string" ? domains.get(key) : null;
+      if (typeof key !== "string") ok = false;
+      else if (!domain) ok = Array.isArray(view.domains) && view.domains.some((item) => isObject(item) && item.domain_id === key);
+      else ok = domain.constructor.KIND === SHAPE_DOMAINS[shape.kind] && domain.entity === shape.entity_id && domain.frame === shape.frame_id;
+    }
+    // Whether what lies inside a shape is shown: true or false, on a shape that has an inside. The drawing only.
+    if (ok && own(shape, "see_through")) ok = SHAPES[shape.kind].inside && typeof shape.see_through === "boolean";
     if (!ok) {
-      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; and each track it follows must record its entity in its frame.`, file, at);
+      const dimensions = Object.entries(DIMENSIONS).map(([key, rule]) => `${key}: ${RULE_WORDS[rule]}`).join("; "), inside = Object.keys(SHAPES).filter((kind) => SHAPES[kind].inside).join(", "), unplaced = Object.keys(SHAPES).filter((kind) => !SHAPES[kind].placed).join(", ");
+      add("representation.field", `${file}: the shape at ${at} needs an id of its own, a declared entity and frame, a kind of ${Object.keys(SHAPES).join(", ")} and that kind's dimensions (${dimensions}); a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; see_through, where it is given, true or false on a shape with an inside (${inside}); a position, where it is given, three numbers on a shape that may have one (not ${unplaced}); and each track it follows must record its entity in its frame.`, file, at);
       continue;
     }
     shapes.set(shape.representation_id, shape);
-    if (shape.kind === "capsule") unit(add, shape.axis, 3, file, `${at}.axis`, `the axis of the shape ${JSON.stringify(shape.representation_id)}`);
+    const spec = SHAPES[shape.kind], name = shape.representation_id;
+    // Every unit vector of the shape is held (each said), and its rule across its dimensions only where all are units.
+    const units = spec.fields.filter((key) => DIMENSIONS[key] === "unit").map((key) => unit(add, shape[key], 3, file, `${at}.${key}`, `the ${key} of the shape ${JSON.stringify(name)}`));
+    if (units.every(Boolean) && spec.across !== null && !ACROSS[spec.across].holds(shape)) add("representation.field", `${file}: the ${shape.kind} ${JSON.stringify(name)} at ${at} needs ${ACROSS[spec.across].words}.`, file, at);
     origin(add, shape.origin, file, `${at}.origin`);
   }
-  for (const [r, relation] of (Array.isArray(view.relationships) ? view.relationships : []).entries()) {
+
+  // ---- relationships (section 6): each one's kind in words, its two declared entities and its intervals
+  // (relationship.field); the capability their kinds need (capability.undeclared, once); and each junction's two
+  // relationships (junction.ends).
+  const relations = Array.isArray(view.relationships) ? view.relationships : [], sound = [];
+  for (const [r, relation] of relations.entries()) {
     const spans = isObject(relation) ? relation.intervals : null;
     let ok = isObject(relation) && isText(relation.kind) && entities.has(relation.from) && entities.has(relation.to);
     ok = ok && Array.isArray(spans) && spans.every((span) => isObject(span) && isNumber(span.start_s) && (span.end_s == null || (isNumber(span.end_s) && span.start_s < span.end_s)));
+    sound.push(ok);
     if (!ok) add("relationship.field", `${file}: the relationship at relationships[${r}] needs a kind, two declared entities and its intervals of start_s and end_s.`, file, `relationships[${r}]`);
   }
-  return { streams, tracks, frames, entities, lives, shapes, domains, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
+  for (const need of relationshipNeeds(relations)) if (!required.has(need)) add("capability.undeclared", `${file}: the view has a relationship of a kind that needs ${need} (${Object.keys(NAMES.relationship_capability).filter((kind) => NAMES.relationship_capability[kind] === need).join(" or ")}), which the run does not require.`, file, "relationships");
+  const junctions = checkJunctions(add, relations, sound, file), named = new Set(relations.filter((relation) => isObject(relation) && NAMES.junction_kinds.includes(relation.kind) && typeof relation.from === "string").map((relation) => relation.from));
+  // A quantity that says how it is signed (directed) is of junctions: each declared entity of its track is one by its
+  // declaration (`named`). A word other than the contract's is said with the quantity, an undeclared entity with the track.
+  for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
+    if (!(isObject(track) && tracks.get(track.track_id)?.track === track && own(quantityOf(track), "directed") && Array.isArray(track.entity_ids))) continue;
+    const stray = track.entity_ids.find((id) => typeof id === "string" && entities.has(id) && !named.has(id));
+    if (stray !== undefined) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(track.track_id)} says how it is signed (directed), and its entity ${JSON.stringify(stray)} is no junction (an entity with a relationship of the kind ${NAMES.junction_kinds[0]} and one of the kind ${NAMES.junction_kinds[1]}).`, file, `tracks[${t}].quantity.directed`);
+  }
+  return { streams, tracks, frames, entities, lives, shapes, domains, junctions, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
+}
+
+/** The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given (the
+ *  name table's relationship_capability: a reader of revision 1.6 holds a relationship's kind to no list). Sorted. */
+function relationshipNeeds(relations) {
+  const needs = new Set();
+  for (const relation of relations) if (isObject(relation) && typeof relation.kind === "string" && own(NAMES.relationship_capability, relation.kind)) needs.add(NAMES.relationship_capability[relation.kind]);
+  return [...needs].sort();
+}
+
+/** Whether two relationships hold over the same intervals: as many, in the same order, each with the same start_s and the
+ *  same end_s as 64-bit numbers, a null or absent end (the run's end) the same as another. */
+function sameIntervals(first, second) {
+  if (first.length !== second.length) return false;
+  return first.every((a, k) => {
+    const b = second[k], x = ownValue(a, "end_s") ?? null, y = ownValue(b, "end_s") ?? null;
+    return sameTime(a.start_s, b.start_s) && (x === null) === (y === null) && (x === null || sameTime(x, y));
+  });
+}
+
+/**
+ * Each junction's two relationships (junctions@1): an entity that is the `from` of a relationship of a junction's kinds
+ * has exactly one of each, over the same intervals, to two different entities, neither of them itself (junction.ends,
+ * once for each junction). A junction one of whose relationships is not sound (`sound`, by its place) is said as
+ * relationship.field, and not held on. Returns the junctions whose ends are as stated: Map(id -> { id, from, to,
+ * intervals }), its first end, its second, and when it holds, frozen; the tools' validator holds the same
+ * (check_relationships).
+ */
+function checkJunctions(add, relations, sound, file) {
+  const ends = new Map(), junctions = new Map(), [firstKind, secondKind] = NAMES.junction_kinds;
+  for (const [r, relation] of relations.entries()) {
+    if (!(isObject(relation) && NAMES.junction_kinds.includes(relation.kind) && typeof relation.from === "string")) continue;
+    if (!ends.has(relation.from)) ends.set(relation.from, []);
+    ends.get(relation.from).push({ r, relation, sound: sound[r] });
+  }
+  for (const [junction, held] of ends) {
+    if (!held.every((item) => item.sound)) continue; // a relationship of it that is not sound is said as relationship.field
+    const first = held.filter((item) => item.relation.kind === firstKind).map((item) => item.relation), second = held.filter((item) => item.relation.kind === secondKind).map((item) => item.relation);
+    let wrong;
+    if (first.length !== 1 || second.length !== 1) wrong = `has ${first.length} relationships of the kind ${firstKind} and ${second.length} of the kind ${secondKind}: exactly one of each`;
+    else if (first[0].to === second[0].to) wrong = `has both its ends at ${JSON.stringify(first[0].to)}: a junction joins two different entities`;
+    else if (first[0].to === junction || second[0].to === junction) wrong = "has itself as one of its ends: a junction joins two other entities";
+    else if (!sameIntervals(first[0].intervals, second[0].intervals)) wrong = `holds its first end over ${JSON.stringify(first[0].intervals)} and its second over ${JSON.stringify(second[0].intervals)}: its two relationships hold over the same intervals`;
+    else {
+      const intervals = Object.freeze(first[0].intervals.map((span) => Object.freeze({ start_s: span.start_s, end_s: ownValue(span, "end_s") ?? null })));
+      junctions.set(junction, Object.freeze({ id: junction, from: first[0].to, to: second[0].to, intervals }));
+      continue;
+    }
+    add("junction.ends", `${file}: the junction ${JSON.stringify(junction)} ${wrong}.`, file, `relationships[${held[0].r}]`);
+  }
+  return junctions;
 }
 
 /**

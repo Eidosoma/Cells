@@ -75,7 +75,6 @@ export class BodyScene {
     this.stateTrack = run.tracks.get(binding.turning.find((part) => part.state)?.state) ?? null;
     this.stateScale = null;
     // What the reader is asked of each bound entity, and the scratch a frame writes into: made here, once.
-    this.askBody = { entity: binding.body.entity };
     this.ask = binding.turning.map((part) => ({ entity: part.entity }));
     this.rgb = [0, 0, 0];
     this.colour = new T.Color();
@@ -213,13 +212,15 @@ export class BodyScene {
    */
   paint(time, side, scene) {
     const { run, model, binding, places } = this, colouring = scene.colouring;
-    const port = colouring ? (placeOf(binding, colouring.track) ?? "other") : null;
+    // The scene's own rule (spatial_colour.js, colourRead): a quantity that lists members colours by the member chosen,
+    // and one whose member this run does not list colours nothing here, the model no more than a shape.
+    const port = colouring ? ((colouring.memberAt >= 0 ? placeOf(binding, colouring.track) : null) ?? "other") : null;
     model.carry(port);
-    if (port === "body" && places.body) model.paint(places.body, 0, this.toneOf(colouring.scale, run.sample(colouring.trackId, time, side, this.askBody)));
+    if (port === "body" && places.body) model.paint(places.body, 0, this.toneOf(colouring.scale, run.sample(colouring.trackId, time, side, colouring.ask(binding.body.entity))));
     for (let k = 0; k < model.count; k += 1) {
       const part = binding.turning[k];
       let tone; // undefined: the part's own dress
-      if (port === "turning") tone = colouring.track.entities.includes(part.entity) ? this.toneOf(colouring.scale, run.sample(colouring.trackId, time, side, this.ask[k])) : undefined;
+      if (port === "turning") tone = colouring.track.entities.includes(part.entity) ? this.toneOf(colouring.scale, run.sample(colouring.trackId, time, side, colouring.ask(part.entity))) : undefined;
       else if (!port && part.state && this.stateScale) tone = this.toneOf(this.stateScale, run.sample(part.state, time, side, this.ask[k])) ?? undefined;
       if (places.turning) model.paint(places.turning, k, tone);
       this.swept[k]?.tint(tone === undefined ? this.ghost : tone);

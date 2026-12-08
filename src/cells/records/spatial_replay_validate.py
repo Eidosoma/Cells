@@ -18,13 +18,18 @@ What it keeps to:
   * Times are compared as 64-bit numbers with no tolerance (section 9.1), and where two differ both places are named.
   * It judges no science: it says whether a package can be read, never whether a run is right.
 
-Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.6, agreed
-1 December 2026); canonical validator under ``src/cells/records/``. This reader holds the documents and the tracks
-built so far: the manifest, a run's view (time, frames, entities and their lifetimes, shapes, streams, phase tracks,
-quantities on entities with their masks (numbers, vectors and categories), poses, positions, directions, curves in
-their domains and topology epochs with their material frames and the quantities on their points, and events), its
-array index and its data. A track of a kind it does not read yet is a problem, never passed in silence. Standard
-library only.
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision 1.6, agreed
+1 December 2026, with the rows promoted on 7 December 2026); canonical validator under ``src/cells/records/``. This
+reader holds the documents and the tracks built so far: the manifest, a run's view (time, frames, entities and their
+lifetimes, relationships and the junctions they make, shapes of fifteen kinds, streams, phase tracks, quantities on
+entities with their masks (numbers, numbers over named members, vectors and categories, and how a quantity of
+junctions is signed), poses, positions, directions, curves in their domains and topology epochs with their material
+frames and the quantities on their points, surfaces of polygons in their epochs with the quantities on their faces and
+vertices, and events), its array index and its data. A track of a kind it does not read yet is a problem, never passed
+in silence. Each kind of domain is a class (Domain, and one class for each kind, named in DOMAINS); each kind of shape
+is an entry of a table (SHAPES, its dimensions by their rules). Standard library only. Revision 1.7 added to revision
+1.6: surfaces (sheet_geometry@1, surface_quantity@1), the six forms and see_through of shape_forms@1, a quantity's
+members (quantity_members@1) and junctions (junctions@1).
 """
 
 from __future__ import annotations
@@ -51,10 +56,86 @@ SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's
 # validator matches the same strings).
 MACHINE = re.compile(C.MACHINE_PATTERN, re.ASCII)
-# The dimensions of each kind of shape. A marker and a heading glyph also stand at a static position or follow a position
-# track, and a heading glyph follows a direction track: it is drawn along the heading, its roll unknown (section 7.3). A
-# polyline and a tube follow a curve track: the recorded centerline, the tube of a radius about it (section 8.2).
-SHAPES = {"sphere": ("radius",), "capsule": ("axis", "length", "radius"), "marker": (), "axes": ("length",), "heading_glyph": ("length", "radius"), "polyline": (), "tube": ("radius",)}
+# The dimensions of shapes, in three tables that the reader's validator holds the same, so that a later form is one
+# entry of SHAPES here and there, and one of the name table's shape_capability.
+#   RULES: what each rule asks of a value: a number above 0, three numbers each above 0, three numbers that are a unit
+#     vector (their norm is held after, by rule 7, as unit.norm), one of two words, or two places of three numbers.
+#   DIMENSIONS: the one rule of each dimension, by its name.
+#   SHAPES: each kind's dimensions (each required, in its shape's frame), whether it has an inside (and so may say
+#     `see_through`), its one rule across its dimensions (ACROSS), or None, and whether it may say where it stands
+#     (`position`). A rule across dimensions is held once its unit vectors are units.
+# A marker and a heading glyph also stand at a static position or follow a position track, and a heading glyph follows a
+# direction track: it is drawn along the heading, its roll unknown (section 7.3). A polyline and a tube follow a curve
+# track: the recorded centerline, the tube of a radius about it (section 8.2). A surface draws a domain of the kind
+# surface: its faces, as its epoch in force gives them (SHAPE_DOMAINS). A segment is a straight line between its two
+# ends, which say where it is: it has no position of its own (junctions@1: the seam of a junction whose two ends share
+# no edge). Every other kind is centred on its shape's position (the frame's origin where it gives none), as a capsule
+# is: a cone's base half its length behind it and its tip half ahead along its axis, a helix from half its length
+# behind to half ahead.
+HANDS = ("right", "left")  # a helix's hand: as a right-handed or a left-handed screw going along its axis
+RULES = {
+    "positive": lambda value: C.number(value) and value > 0,
+    "positives": lambda value: isinstance(value, list) and len(value) == 3 and all(C.number(item) and item > 0 for item in value),
+    "unit": lambda value: isinstance(value, list) and len(value) == 3 and all(C.number(item) for item in value),
+    "hand": lambda value: isinstance(value, str) and value in HANDS,
+    "places": lambda value: isinstance(value, list) and len(value) == 2 and all(isinstance(end, list) and len(end) == 3 and all(C.number(item) for item in end) for end in value),
+}
+# What each rule says of a dimension, in words (for the sentences and the readable contract's table).
+RULE_WORDS = {"positive": "a number above 0", "positives": "three numbers, each above 0", "unit": "three numbers, a unit vector, rule 7", "hand": "right or left", "places": "two places, each three numbers"}
+DIMENSIONS = {"radius": "positive", "length": "positive", "pitch": "positive", "tube_radius": "positive", "radii": "positives", "size": "positives", "axis": "unit", "start": "unit", "hand": "hand", "ends": "places"}
+
+
+def thinner(shape):
+    """A ring's or a helix's tube is thinner than its radius: tube_radius less than radius, as 64-bit numbers."""
+    return float(shape["tube_radius"]) < float(shape["radius"])
+
+
+def coiled(shape):
+    """A helix's tube is thinner than its radius, and its start lies at a right angle to its axis: the two unit vectors'
+    dot product within rule 7's bound of 0 (written out, term by term, as the reader's validator writes it)."""
+    a, s = [float(v) for v in shape["axis"]], [float(v) for v in shape["start"]]
+    return thinner(shape) and abs(a[0] * s[0] + a[1] * s[1] + a[2] * s[2]) <= C.UNIT_NORM_BOUND["json"]
+
+
+def apart(shape):
+    """A segment's two ends are not one place: they differ in some part, as 64-bit numbers (+0 and -0 are one number)."""
+    first, second = shape["ends"]
+    return any(float(first[k]) != float(second[k]) for k in range(3))
+
+
+# Each rule across a form's dimensions: what holds, and its words.
+ACROSS = {
+    "thinner": (thinner, "its tube_radius less than its radius"),
+    "coiled": (coiled, "its tube_radius less than its radius, and its start at a right angle to its axis within rule 7's bound"),
+    "apart": (apart, "its two ends not one place"),
+}
+
+
+def form(fields, inside, across=None, placed=True):
+    return {"fields": fields, "inside": inside, "across": across, "placed": placed}
+
+
+SHAPES = {
+    "sphere": form(("radius",), True),
+    "capsule": form(("axis", "length", "radius"), True),
+    "marker": form((), False),
+    "axes": form(("length",), False),
+    "heading_glyph": form(("length", "radius"), False),
+    "polyline": form((), False),
+    "tube": form(("radius",), True),
+    "surface": form((), True),
+    "ellipsoid": form(("radii",), True),  # its three radii along its frame's x, y and z
+    "cylinder": form(("axis", "length", "radius"), True),  # flat ends; a disc is a short one
+    "ring": form(("axis", "radius", "tube_radius"), True, "thinner"),  # in the plane across its axis; radius to its tube's middle
+    "cone": form(("axis", "length", "radius"), True),  # its axis from its base to its tip; radius of its base
+    "box": form(("size",), True),  # its three sizes along its frame's x, y and z
+    "helix": form(("axis", "radius", "pitch", "length", "tube_radius", "hand", "start"), True, "coiled"),  # start: from its axis to it at its low end
+    "segment": form(("ends",), False, "apart", placed=False),  # a straight line from its first end to its second, in its frame
+}
+assert all(set(spec["fields"]) <= set(DIMENSIONS) and spec["across"] in (None, *ACROSS) for spec in SHAPES.values()), "every dimension has its rule"
+assert set(DIMENSIONS.values()) == set(RULES) == set(RULE_WORDS) and set(C.SHAPE_CAPABILITY) <= set(SHAPES), "every rule is held, and every kind the name table names has its dimensions"
+# The shapes that draw a domain (named by their domain_id), and the kind of domain each draws.
+SHAPE_DOMAINS = {"surface": "surface"}
 
 CODES = {
     # files
@@ -77,7 +158,7 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track whose capability it does not require, an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
@@ -102,7 +183,8 @@ CODES = {
     "name.reserved": ("problem", "An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine."),
     "lifetime.sample": ("problem", "A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life."),
     "relationship.field": ("problem", "A relationship names an entity that is not declared, or its intervals are not valid."),
-    "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid, or a track it follows is not one of the right kind that records its entity in its frame."),
+    "junction.ends": ("problem", "An entity that has a relationship of the kind junction_from or junction_to (a junction) does not have exactly one of each, over the same intervals, to two different entities, neither of them itself."),
+    "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis, a segment's two ends one place), or it says see_through other than as true or false or where it has no inside, or a position where its kind has none (a segment), or a track it follows is not one of the right kind that records its entity in its frame."),
     "origin.kind": ("problem", "An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
     # a view's three declarations of detail (section 10.3)
     "detail.field": ("problem", "A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging."),
@@ -122,17 +204,20 @@ CODES = {
     "track.stream": ("problem", "A track's stream is not declared."),
     "track.segment": ("problem", "A track gives an entry for a segment its stream does not have, or two entries for one segment."),
     "track.entity": ("problem", "A track names an entity that is not declared, or its array's entity axis does not list the same ids in the same order."),
-    "track.array": ("problem", "A track's array is not declared, or its dtype, shape or component axis does not fit the track and its segment."),
+    "track.array": ("problem", "A track's array is not declared, or its dtype, shape, component axis or member axis (as long as its quantity's members, and not mapped) does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk."),
     "track.interpolation": ("problem", "A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates."),
     "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
     "array.shared": ("problem", "An array is named by two entries: an array belongs to one segment through the one entry that names it."),
     "mask.values": ("problem", "A validity mask holds a value other than 0 and 1."),
-    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity or material_point); or a vector does not give its components as x, y, z and a declared frame (or world) they are in."),
+    "quantity.field": ("problem", "A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a category or a vector, or on a track with an entity that is no junction."),
     "quantity.category": ("problem", "A categorical quantity stores a number that has no name in its categories (a masked one is exempt)."),
-    # curves (sections 8.2, 8.3 and 8.5)
-    "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and its number of points."),
-    "track.epoch": ("problem", "A segment of a track on a curve's points names no epoch of its domain, lies outside its epoch's time, holds another number of points than its epoch, or names another epoch than its curve does in that segment (or its curve has no points there)."),
+    # domains: curves and surfaces (sections 8.2, 8.3 and 8.5)
+    "domain.field": ("problem", "A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what); or a surface says whether it is flat other than as true or false."),
+    "track.epoch": ("problem", "A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there)."),
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
+    "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
+    "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch; or a surface that says it is flat has a vertex, static or sampled and not masked, at another height (z in its frame, as a 64-bit number) than the others."),
+    "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch; or a face id that two of its epochs both list names another entity in the later one."),
     # events
     "event.field": ("problem", "An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared."),
     "event.timing": ("problem", "An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run."),
@@ -761,11 +846,76 @@ def association(track):
     return said if isinstance(said, str) else "entity"
 
 
+# Where a quantity's values lie (section 8.4), by its association: the axis after `sample` that its values and its mask
+# run along, and, on the elements of a domain, how the track says where they lie: `by`, the field that names the domain
+# itself (domain_id) or the track whose elements it shares (curve_track_id, a track of the kind `follows`). The
+# capability each needs of its reader is the name table's (C.QUANTITY_ASSOCIATIONS). A kind of track that lies on a
+# domain's elements says the same in its own entry of TRACKS, under `place`.
+ON_ENTITIES = {"axis": "entity"}
+PLACES = {
+    "entity": ON_ENTITIES,
+    "material_point": {"axis": "point", "by": "curve_track_id", "follows": "curve"},
+    "face": {"axis": "face", "by": "domain_id"},
+    "vertex": {"axis": "vertex", "by": "domain_id"},
+}
+
+
+def lies_on(track):
+    """Where a track's values lie: its quantity's association, or its kind's place; its entities where neither says
+    another (an association or a kind that is not known is said by its own check)."""
+    kind = track.get("kind")
+    if kind == "quantity":
+        return PLACES.get(association(track), ON_ENTITIES)
+    return TRACKS[kind].get("place", ON_ENTITIES) if isinstance(kind, str) and kind in TRACKS else ON_ENTITIES
+
+
 def element_axis(track):
     """The axis after `sample` that a track's values and its mask run along: the points of a curve for a curve, its
     material frames and a quantity on its points; the track's entities for every other track."""
-    on_points = track.get("kind") in ("curve", "material_frames") or (track.get("kind") == "quantity" and association(track) == "material_point")
-    return "point" if on_points else "entity"
+    return lies_on(track)["axis"]
+
+
+# The axis of a quantity's members (quantity_members@1): last, after its entities or a domain's elements. The quantity
+# lists its members once, so no array maps the axis, as an epoch lists a surface's faces and vertices.
+MEMBER_AXIS = "member"
+
+
+def quantity_of(track):
+    """A quantity track's `quantity` where it is an object; else an empty one (what is wrong is said by its check)."""
+    quantity = track.get("quantity") if track.get("kind") == "quantity" else None
+    return quantity if isinstance(quantity, dict) else {}
+
+
+def members_of(track):
+    """The ids of a quantity's members where it lists them as the contract does: a list of at least one object, each of a
+    member_id of the id form, once in the list, and a label in words. None where it lists none, or lists them otherwise
+    (said by the quantity's check). Their number is the length of the list read, never a number a package declares."""
+    members = quantity_of(track).get("members")
+    if not (isinstance(members, list) and members and all(isinstance(member, dict) and is_id(member.get("member_id")) and is_text(member.get("label")) for member in members)):
+        return None
+    ids = [member["member_id"] for member in members]
+    return ids if len(set(ids)) == len(ids) else None
+
+
+def members_wrong(track):
+    """Whether a quantity gives members it cannot have: a list that is not the contract's, or members of a vector or of a
+    category (only a quantity of numbers has them). Its rows are not read: neither validator reads them on."""
+    quantity = quantity_of(track)
+    return "members" in quantity and (members_of(track) is None or quantity.get("role") == "categorical" or "components" in quantity)
+
+
+def axis_length(axis, track, ids):
+    """The number of places a track's arrays have along an axis after `sample`, where the track says it: its entities
+    (`ids`, as the track names them), a component axis's components, its quantity's members (where it lists them as the
+    contract does). None where another holds it (a domain's elements, held with their epoch) or nothing says it."""
+    if axis == "entity":
+        return len(ids or [])
+    if axis in C.COMPONENT_AXES:
+        return len(C.COMPONENT_AXES[axis])
+    if axis == MEMBER_AXIS:
+        members = members_of(track)
+        return None if members is None else len(members)
+    return None
 
 
 def check_quantity(report, track, at, file):
@@ -776,40 +926,49 @@ def check_quantity(report, track, at, file):
         good = isinstance(names, dict) and names and all(re.fullmatch(CATEGORY, key) and is_text(value) for key, value in names.items())
     # A vector names its components, x, y and z, and the frame they are in (whether it is declared is held with the frames).
     good = good and ("components" not in quantity or (quantity["components"] == list(C.COMPONENT_AXES["xyz"]) and is_id(quantity.get("basis_frame_id")) and quantity["role"] != "categorical"))
+    # A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
+    good = good and not members_wrong(track)
+    # How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships):
+    # a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
+    # names, nor on a vector, whose components say its direction in its basis frame already.
+    good = good and ("directed" not in quantity or (quantity["directed"] in C.DIRECTIONS and quantity["role"] != "categorical" and "components" not in quantity))
     said = track.get("association", "entity")
     good = good and isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS
     if not good:
-        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame.", file, f"{at}.quantity")
-    if association(track) == "material_point":
-        check_on_curve(report, track, at, file)
+        report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of {', '.join(C.DIRECTIONS)}, on a quantity of numbers (not a category or a vector).", file, f"{at}.quantity")
+    check_lies(report, track, at, file)
 
 
-def check_on_curve(report, track, at, file):
-    """A track on a curve's points other than the curve itself names the curve's one entity and its curve track."""
+def check_lies(report, track, at, file):
+    """A track on a domain's elements names the domain's one entity and where it lies (its domain, or the track whose
+    elements it shares). A track on entities has nothing more to say here."""
+    by = lies_on(track).get("by")
     ids = track.get("entity_ids")
-    if not (isinstance(ids, list) and len(ids) == 1 and is_id(track.get("curve_track_id"))):
-        report.add("track.field", f"{file}: the {track.get('kind')} track {track.get('track_id')!r} on a curve's points names the curve's one entity and its curve track (curve_track_id); it gives {ids!r} and {track.get('curve_track_id')!r}.", file, at)
+    if by is not None and not (isinstance(ids, list) and len(ids) == 1 and is_id(track.get(by))):
+        report.add("track.field", f"{file}: the {track.get('kind')} track {track.get('track_id')!r} on {elements_words(element_axis(track))} names their one entity and where they lie ({by}); it gives {ids!r} and {track.get(by)!r}.", file, at)
 
 
 def check_curve(report, track, at, file):
     """A curve names its one entity, its domain, and what its material coordinate s is: a length along the curve as it
     was made (with a unit of length), a number from 0 to 1, or the point's place in its epoch."""
-    ids, material = track.get("entity_ids"), track.get("material")
-    if not (isinstance(ids, list) and len(ids) == 1 and is_id(track.get("domain_id"))):
-        report.add("track.field", f"{file}: the curve track {track.get('track_id')!r} names its one entity and its domain (domain_id); it gives {ids!r} and {track.get('domain_id')!r}.", file, at)
+    material = track.get("material")
+    check_lies(report, track, at, file)
     if not (isinstance(material, dict) and material.get("coordinate") in C.MATERIAL_COORDINATES and (material["coordinate"] != "reference_arc_length" or material.get("unit") in C.LENGTH_UNITS)):
         report.add("track.field", f"{file}: the curve track {track.get('track_id')!r} says what its material coordinate is ({', '.join(C.MATERIAL_COORDINATES)}), with a unit of {', '.join(C.LENGTH_UNITS)} for a reference arc length.", file, f"{at}.material")
 
 
 def quantity_arrays(track):
     """What a quantity's value array is, and the policies it may use: a category is whole numbers and is never
-    interpolated; a vector is three 64-bit numbers. Its values run along its entities or a curve's points."""
+    interpolated; a vector is three 64-bit numbers; a quantity of numbers that lists members has one more axis, last, of
+    its members. Its values run along its entities or a domain's elements."""
     quantity = track.get("quantity") if isinstance(track.get("quantity"), dict) else {}
     base = element_axis(track)
     if quantity.get("role") == "categorical":
         return {"value": ((base,), ("uint8", "int32", "uint32"))}, {"value": ("hold", "sample_only")}
     if "components" in quantity:
         return {"value": ((base, "xyz"), ("float64",))}, {"value": ("linear", "hold", "sample_only")}
+    if "members" in quantity:
+        return {"value": ((base, MEMBER_AXIS), ("float64", "float32"))}, {"value": ("linear", "hold", "sample_only")}
     return {"value": ((base,), ("float64", "float32"))}, {"value": ("linear", "hold", "sample_only")}
 
 
@@ -827,6 +986,14 @@ def capability_of(track):
     if track.get("kind") == "quantity":
         return C.QUANTITY_ASSOCIATIONS.get(association(track), C.TRACK_CAPABILITY["quantity"])
     return C.TRACK_CAPABILITY[track["kind"]]
+
+
+def track_needs(track):
+    """Every capability a track needs of its reader, decided by its declaration alone: its kind's (capability_of), and for
+    a quantity each that a field of it needs wherever it gives the field, whatever it gives (the name table's
+    quantity_field_capability: a reader of revision 1.6 would pass the field over)."""
+    quantity = quantity_of(track)
+    return {capability_of(track)} | {need for key, need in C.QUANTITY_FIELD_CAPABILITY.items() if key in quantity}
 
 
 def pose_frames(track):
@@ -875,9 +1042,12 @@ TRACKS = {
     "position": {"arrays": lambda track: ({"value": (("entity", "xyz"), ("float64",))}, {"value": ("linear", "hold", "sample_only")}), "check": check_placed},
     "direction": {"arrays": lambda track: ({"value": (("entity", "xyz"), ("float64",))}, {"value": ("slerp", "hold", "sample_only")}), "check": check_placed, "unit": ("value", True)},
     # A curve's centerline, one place for each of its epoch's points. Its material coordinates are a static array of
-    # their own (arrays.material), held with the curve's epochs (check_points), not here.
-    "curve": {"arrays": lambda track: ({"points": (("point", "xyz"), ("float64",))}, {"points": ("linear", "hold", "sample_only")}), "check": check_curve},
-    "material_frames": {"arrays": lambda track: ({"orientation": (("point", "xyzw"), ("float64",))}, {"orientation": ("slerp", "hold", "sample_only")}), "check": check_on_curve, "unit": ("orientation", False)},
+    # their own (arrays.material), held with the curve's epochs (CurveDomain), not here.
+    "curve": {"arrays": lambda track: ({"points": (("point", "xyz"), ("float64",))}, {"points": ("linear", "hold", "sample_only")}), "check": check_curve, "place": {"axis": "point", "by": "domain_id"}},
+    "material_frames": {"arrays": lambda track: ({"orientation": (("point", "xyzw"), ("float64",))}, {"orientation": ("slerp", "hold", "sample_only")}), "check": check_lies, "unit": ("orientation", False), "place": {"axis": "point", "by": "curve_track_id", "follows": "curve"}},
+    # A surface's vertices where it moves: three numbers for each of its epoch's vertices, in the frame of its domain, in
+    # the epoch each entry names (what joins them is the epoch's own).
+    "surface": {"arrays": lambda track: ({"vertices": (("vertex", "xyz"), ("float64",))}, {"vertices": ("linear", "hold", "sample_only")}), "check": check_lies, "place": {"axis": "vertex", "by": "domain_id"}},
 }
 INTERPOLATED = ("linear", "slerp", "phase_linear")
 
@@ -901,7 +1071,7 @@ def check_unit_rows(report, values, mask, count, width, key, name, ids, file, wh
 def check_tracks(report, view, index, streams, entities, file, used, required, left_limits):
     """The tracks of a view. Returns (tracks, sampled, points): every track with an id of its own; each sound entry of a
     track whose rows can be read, for the check of lifetimes once the entities are read; and each entry of a track on a
-    curve's points, for the check of its epoch and its points once the domains are read (check_points)."""
+    domain's elements, for the check of its epoch and its elements once the domains are read (check_on_domains)."""
     tracks, sampled, points = {}, [], []
     for t, track in enumerate(section(view, "tracks")):
         at = f"tracks[{t}]"
@@ -914,9 +1084,10 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
             reason = "is not a kind of this contract" if kind not in C.TRACK_KINDS else "is a kind this reader does not read yet"
             report.add("track.kind", f"{file}: the track {name!r} is of the kind {kind!r}, which {reason}.", file, f"{at}.kind")
             continue
-        if capability_of(track) not in required:
-            report.add("capability.undeclared", f"{file}: the track {name!r} needs {capability_of(track)}, which the run does not require.", file, f"{at}.kind")
+        for need in sorted(track_needs(track) - required):
+            report.add("capability.undeclared", f"{file}: the track {name!r} needs {need}, which the run does not require.", file, f"{at}.kind")
         base = element_axis(track)
+        listed = not members_wrong(track)  # a track whose members cannot be had has no rows read
         origin(report, track.get("origin"), file, f"{at}.origin")
         ids = track.get("entity_ids")
         if not (isinstance(ids, list) and ids and all(isinstance(item, str) and item in entities for item in ids) and len(set(ids)) == len(ids)):
@@ -959,16 +1130,19 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                     report.add("array.shared", f"{file}: the array {key!r} is named by {used[key]} and by {where}.", file, where)
                     continue
                 used[key] = where
-                # The number of a curve's points is its epoch's, held with the epochs (check_points): None here.
-                want = [len(times) if times is not None else d["shape"][0]] + [len(ids or []) if axis == "entity" else len(C.COMPONENT_AXES[axis]) if axis in C.COMPONENT_AXES else None for axis in axes]
+                # The number of a domain's elements is its epoch's, held with the epochs (check_on_domains): None here.
+                want = [len(times) if times is not None else d["shape"][0]] + [axis_length(axis, track, ids) for axis in axes]
                 fits = d["dtype"] in dtypes and d["axes"] == ["sample", *axes] and all(w is None or w == n for w, n in zip(want, d["shape"], strict=True))
-                # A component axis lists its components by name, in the contract's order: x, y, z (and w); a point axis
-                # lists the ids of the curve's points.
+                # A component axis lists its components by name, in the contract's order: x, y, z (and w); an element axis
+                # lists the ids of its elements where the arrays list them (a curve's points), and is not mapped where its
+                # epoch lists them; a member axis is not mapped, as its quantity lists its members.
                 fits = fits and all(d.get("index_maps", {}).get(axis) == list(C.COMPONENT_AXES[axis]) for axis in axes if axis in C.COMPONENT_AXES)
-                fits = fits and all(isinstance(d.get("index_maps", {}).get(axis), list) for axis in axes if axis == "point")
+                fits = fits and all(isinstance(d.get("index_maps", {}).get(axis), list) if ELEMENT_AXES[axis][1]["ids"] is None else axis not in d.get("index_maps", {}) for axis in axes if axis in ELEMENT_AXES)
+                fits = fits and all(axis not in d.get("index_maps", {}) for axis in axes if axis == MEMBER_AXIS)
                 if not fits:
                     named = "".join(f", its {axis} axis mapped to {list(C.COMPONENT_AXES[axis])}" for axis in axes if axis in C.COMPONENT_AXES)
-                    named += ", its point axis mapped to the ids of the points" if "point" in axes else ""
+                    named += "".join(f", its {axis} axis mapped to the ids of {elements_words(axis)}" if ELEMENT_AXES[axis][1]["ids"] is None else f", its {axis} axis not mapped (its epoch lists their ids)" for axis in axes if axis in ELEMENT_AXES)
+                    named += f", its {MEMBER_AXIS} axis not mapped (its quantity lists its members)" if MEMBER_AXIS in axes else ""
                     wide = " 32-bit coordinates are not read yet: they need a stated error budget." if d["dtype"] == "float32" and "float32" not in dtypes else ""
                     report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the {role} of the {kind} track {name!r} in {segment!r} is {' or '.join(dtypes)} ['sample', {', '.join(map(repr, axes))}] with {want[0]} samples{named}.{wide}", file, where)
                     continue
@@ -988,17 +1162,20 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
             elif any(policy.get(role) in INTERPOLATED for role in policies) and not (C.number(policy.get("max_gap_s")) and policy["max_gap_s"] > 0 and is_text(policy.get("basis"))):
                 report.add("track.interpolation", f"{file}: the track {name!r} interpolates in {segment!r} and gives no largest gap (max_gap_s) with its basis.", file, f"{here}.interpolation")
                 ruled = False
-            if base == "point":
-                points.append({"track": name, "segment": segment, "entry": entry, "fitted": fitted, "complete": len(fitted) == len(roles), "at": here})
+            if base != "entity":
+                # Whether its rows can be read on once its epoch is held (a flat surface's heights): its policies are the
+                # contract's, its segment's times read, and its track's entities named as they are.
+                points.append({"track": name, "segment": segment, "entry": entry, "fitted": fitted, "complete": len(fitted) == len(roles), "at": here, "ruled": ruled and listed, "times": times, "sound": ids is not None})
             # The rows of a sound entry: its unit rows, its categories, and (once the entities are read) the lifetimes of
             # its entities.
-            if not (ruled and ids is not None and times is not None and len(fitted) == len(roles)):
+            if not (ruled and listed and ids is not None and times is not None and len(fitted) == len(roles)):
                 continue
             rows = {role: index.read(key) for role, key in fitted.items()}
             if any(values is None for values in rows.values()) or any(value > 1 for value in rows.get("validity", ())):
                 continue  # what cannot be read, or a mask that is not 0 and 1, is said once above
             first = index.arrays[fitted[next(iter(roles))]]
-            places, names = first["shape"][1], first.get("index_maps", {}).get(base, ids)  # the entities, or the points
+            places = first["shape"][1]
+            names = first.get("index_maps", {}).get(base, ids if base == "entity" else list(range(places)))  # the entities, or the elements
             mask = rows.get("validity")
             if TRACKS[kind].get("unit"):
                 role, exempt = TRACKS[kind]["unit"]
@@ -1010,8 +1187,8 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 stray = next((value for n, value in enumerate(rows["value"]) if (mask is None or mask[n]) and value not in known), None)
                 if stray is not None:
                     report.add("quantity.category", f"{file}: the categorical array {fitted['value']!r} of the track {name!r} stores {stray!r}, which its categories ({sorted(known)}) do not name.", file, f"{here}.arrays.value")
-            if base == "point" and mask is not None:
-                # The lifetime is the curve's: a row counts as a sample of it where any of its points is unmasked.
+            if base != "entity" and mask is not None:
+                # The lifetime is the domain's entity's: a row counts as a sample of it where any of its elements is unmasked.
                 mask = [1 if any(mask[row * places : (row + 1) * places]) else 0 for row in range(len(times))]
             sampled.append({"track": name, "at": here, "ids": ids, "times": times, "left_limit": (track.get("stream_id"), segment) in left_limits, "mask": mask, "role": "validity" if "validity" in rows else next(iter(roles))})
     return tracks, sampled, points
@@ -1224,37 +1401,7 @@ def check_entities(report, view, frames, file, required, example):
     return entities, lives
 
 
-def check_domains(report, view, entities, frames, file, start, end):
-    """The domains of a view (section 8.3): where a curve's points lie, and the topology epochs over which their number
-    and meaning stay fixed (section 8.5). Epochs are [start_s, end_s), in time order, each starting where the one before
-    ends, inside the run; a null end is the run's end, and only the last has one. Returns {id: domain} of the sound ones."""
-    domains, seen = {}, set()
-    if not isinstance(view.get("domains"), list):
-        return domains  # a required section, said with the others (check_run)
-    for d, domain in enumerate(view["domains"]):
-        at = f"domains[{d}]"
-        if not (isinstance(domain, dict) and is_id(domain.get("domain_id")) and domain["domain_id"] not in seen):
-            report.add("domain.field", f"{file}: the domain at {at} has no id of its own.", file, at)
-            continue
-        seen.add(domain["domain_id"])
-        epochs, names = domain.get("epochs"), set()
-        good = domain.get("kind") in C.DOMAIN_KINDS and isinstance(domain.get("entity_id"), str) and domain["entity_id"] in entities and isinstance(domain.get("frame_id"), str) and (domain["frame_id"] == "world" or domain["frame_id"] in frames)
-        good = good and isinstance(epochs, list) and len(epochs) > 0
-        for k, epoch in enumerate(epochs if good else []):
-            count = epoch.get("point_count") if isinstance(epoch, dict) else None
-            good = isinstance(epoch, dict) and is_id(epoch.get("epoch_id")) and epoch["epoch_id"] not in names and C.number(epoch.get("start_s")) and "end_s" in epoch
-            good = good and (epoch["end_s"] is None or (C.number(epoch["end_s"]) and epoch["start_s"] < epoch["end_s"])) and C.whole(count) and count >= 2
-            # In order with no gap and no overlap: each starts where the one before ends, as the same number.
-            good = good and (k == 0 or C.same_time(epoch["start_s"], epochs[k - 1]["end_s"])) and (epoch["end_s"] is not None or k == len(epochs) - 1)
-            good = good and (start is None or (start <= epoch["start_s"] and (epoch["end_s"] is None or epoch["end_s"] <= end)))
-            if not good:
-                break
-            names.add(epoch["epoch_id"])
-        if not good:
-            report.add("domain.field", f"{file}: the domain {domain['domain_id']!r} needs a kind of {', '.join(C.DOMAIN_KINDS)}, a declared entity and frame, and its topology epochs in time order inside the run with no gap and no overlap, each with an id of its own, start_s, end_s (null: the run's end, the last only) and a point_count of at least 2.", file, at)
-            continue
-        domains[domain["domain_id"]] = domain
-    return domains
+# ---------------------------------------------------------------- domains (sections 8.2, 8.3 and 8.5)
 
 
 def inside_epoch(support, epoch):
@@ -1267,137 +1414,508 @@ def inside_epoch(support, epoch):
     return support["end_s"] < epoch["end_s"] or (not support["end_inclusive"] and support["end_s"] == epoch["end_s"])
 
 
-def check_points(report, view, index, tracks, points, domains, file, used):
-    """The entries of tracks on a curve's points, against the curve's domain (sections 8.2 and 8.5). Each entry of a
-    curve names an epoch of its domain, lies inside that epoch's time, and holds its number of points; the material
-    coordinates of a curve (unless they are the points' index) are a static array of their own, strictly increasing, for
-    the same points as its centerline. A material frame or a quantity on the points names its curve, on the same stream,
-    and in each segment the curve's epoch and the curve's point ids in the same order. A domain that is not sound is
-    said once, of the domain; an entry of a curve that is not sound is said once, of the curve."""
+def static_array(report, index, key, used, where, file, *, dtype, axes, rows=None, mapped=(), code="track.array", what="a static array"):
+    """A static array a domain names (an epoch's own, or a curve entry's material coordinates), held to its form: declared,
+    named once, `dtype` over `axes` with `rows` rows (None: any), each axis of `mapped` mapped to a list of ids, a
+    component axis to its components and no other axis mapped, in one chunk (large static tiling is reserved, section
+    11.2), and no time bounds on it (no time indexes it). Its descriptor, or None where it cannot be read on, said as
+    `code` (a descriptor that cannot be read is said with the index, and an array named twice as array.shared)."""
+    if isinstance(key, str) and key in index.broken:
+        return None
+    d = index.arrays.get(key) if isinstance(key, str) else None
+    if d is None:
+        report.add(code, f"{file}: {what} names the array {key!r}, which is not declared.", file, where)
+        return None
+    if key in used:
+        report.add("array.shared", f"{file}: the array {key!r} is named by {used[key]} and by {where}.", file, where)
+        return None
+    used[key] = where
+    maps = d.get("index_maps", {})
+    fits = d["dtype"] == dtype and d["axes"] == list(axes) and (rows is None or d["shape"][0] == rows) and len(d["chunks"]) == 1
+    fits = fits and all(isinstance(maps.get(axis), list) if axis in mapped else maps.get(axis) == list(C.COMPONENT_AXES[axis]) if axis in C.COMPONENT_AXES else axis not in maps for axis in axes)
+    if not fits:
+        named = "".join(f", its {axis} axis mapped to the ids of its places" if axis in mapped else f", its {axis} axis mapped to {list(C.COMPONENT_AXES[axis])}" if axis in C.COMPONENT_AXES else f", its {axis} axis not mapped" for axis in axes)
+        report.add(code, f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']} in {len(d['chunks'])} chunks; {what} is a static {dtype} array over {list(axes)}{'' if rows is None else f' of {rows} rows'}{named}, in one chunk.", file, where)
+        return None
+    for k, chunk in enumerate(d["chunks"]):
+        if "time_min_s" in chunk or "time_max_s" in chunk:
+            report.add("chunk.time", f"{index.file}: chunk {k} of the static array {key!r} gives time bounds; no time indexes it.", index.file, f"arrays.{key}.chunks[{k}]")
+            return None
+    return d
+
+
+class Domain:
+    """One domain of a view, of a kind this reader reads (section 8.3): where the elements a track's values lie on are,
+    and its topology epochs (section 8.5), over which the number and the meaning of its elements stay fixed: each
+    [start_s, end_s), in time order, starting where the one before ends as the same number, inside the run, a null end
+    the run's end and the last's only.
+
+    This class holds what every kind shares: the declaration and its epochs (sound), an epoch's static arrays
+    (check_statics), and a track's entry against the epoch it names (check_entry, same_ids). A kind adds what differs:
+    its element axes (ELEMENTS) and an epoch's static arrays (STATICS), what else an epoch gives (epoch_fields), its own
+    rules of an epoch (check_epoch), where an entry's ids come from (entry_ids, ready), and its rules over the tracks on
+    it (check_tracks). DOMAINS names the class of each kind."""
+
+    KIND = None  # its `kind` in a view
+    CAPABILITY = None  # what a run with a domain of the kind requires of its reader, beside its tracks' own
+    # Each element axis: the epoch's field that counts its elements, their least number, the epoch's field that lists
+    # their ids (None: the arrays over them list their ids, as a curve's do), and their words.
+    ELEMENTS = {}
+    # An epoch's static arrays, by their role in its `arrays`: dtype, axes, the number of rows (a function of the epoch,
+    # or None), whether the epoch must give it, the code of one that is not so, and its words.
+    STATICS = {}
+    IDS_CODE = None  # the code of an array whose ids are not its elements', where the arrays list the ids
+    FLAGS = ()  # the fields of a declaration of the kind that are true or false where it gives them
+
+    def __init__(self, data, at, report, index, file, used):
+        self.data, self.at, self.id = data, at, data["domain_id"]
+        self.entity, self.frame = data["entity_id"], data["frame_id"]
+        # Its epochs in order, each with its counts read once as the integers they are by value (a count written 24.0
+        # is 24), the view's own data left as it is; and by id.
+        self.epoch_list = [{**epoch, **{spec["count"]: int(epoch[spec["count"]]) for spec in self.ELEMENTS.values()}} for epoch in data["epochs"]]
+        self.epochs = {epoch["epoch_id"]: epoch for epoch in self.epoch_list}
+        self.report, self.index, self.file, self.used = report, index, file, used
+        self.statics = {}  # each epoch's static arrays, by its id: {role: its values, None where they cannot be read}
+        self.entries = []  # each track's entry held against its epoch and found sound: (track, item)
+
+    @classmethod
+    def sound(cls, data, entities, frames, start, end):
+        """Whether a declaration of the kind is sound: its entity and frame declared, and its epochs in time order inside
+        the run with no gap and no overlap, each with an id of its own, its start and end, its counts and what else the
+        kind asks. `start` and `end` are the run's time, None where it cannot be read."""
+        epochs, names = data.get("epochs"), set()
+        good = isinstance(data.get("entity_id"), str) and data["entity_id"] in entities and isinstance(data.get("frame_id"), str) and (data["frame_id"] == "world" or data["frame_id"] in frames)
+        good = good and all(key not in data or isinstance(data[key], bool) for key in cls.FLAGS)
+        good = good and isinstance(epochs, list) and len(epochs) > 0
+        for k, epoch in enumerate(epochs if good else []):
+            good = isinstance(epoch, dict) and is_id(epoch.get("epoch_id")) and epoch["epoch_id"] not in names and C.number(epoch.get("start_s")) and "end_s" in epoch
+            good = good and (epoch["end_s"] is None or (C.number(epoch["end_s"]) and epoch["start_s"] < epoch["end_s"]))
+            good = good and all(C.whole(epoch.get(spec["count"])) and epoch[spec["count"]] >= spec["least"] for spec in cls.ELEMENTS.values()) and cls.epoch_fields(epoch)
+            # In order with no gap and no overlap: each starts where the one before ends, as the same number.
+            good = good and (k == 0 or C.same_time(epoch["start_s"], epochs[k - 1]["end_s"])) and (epoch["end_s"] is not None or k == len(epochs) - 1)
+            good = good and (start is None or (start <= epoch["start_s"] and (epoch["end_s"] is None or epoch["end_s"] <= end)))
+            if not good:
+                break
+            names.add(epoch["epoch_id"])
+        return good
+
+    @classmethod
+    def epoch_fields(cls, epoch):
+        """Whether an epoch gives what the kind asks beyond its id, its times and its counts."""
+        return True
+
+    @classmethod
+    def wants(cls):
+        """What an epoch of the kind gives, in words."""
+        return " and ".join(f"a {spec['count']} of at least {spec['least']}" for spec in cls.ELEMENTS.values())
+
+    def check_epochs(self, entities, lives, end):
+        """The epochs of a sound declaration: each one's static arrays (kept, by the epoch's id), and the kind's own rules
+        of it. `entities` are the view's, `lives` the lifetime of each sound one, `end` the run's end (None where it cannot
+        be read)."""
+        for k, epoch in enumerate(self.epoch_list):
+            self.statics[epoch["epoch_id"]] = self.check_statics(epoch, k)
+            self.check_epoch(epoch, k, self.statics[epoch["epoch_id"]], entities, lives, end)
+
+    def check_statics(self, epoch, k):
+        """An epoch's static arrays (STATICS), each held to its form and named once. Returns {role: its values} for each
+        given, the values None where they cannot be read (said)."""
+        named, out = epoch.get("arrays") if isinstance(epoch.get("arrays"), dict) else {}, {}
+        for role, spec in self.STATICS.items():
+            if role not in named:
+                continue
+            where, rows = f"{self.at}.epochs[{k}].arrays.{role}", spec["rows"](epoch) if spec["rows"] else None
+            d = static_array(self.report, self.index, named[role], self.used, where, self.file, dtype=spec["dtype"], axes=spec["axes"], rows=rows, code=spec["code"], what=f"the {spec['words']} of the epoch {epoch['epoch_id']!r} of the domain {self.id!r}")
+            out[role] = self.index.read(named[role]) if d is not None else None
+        return out
+
+    def check_epoch(self, epoch, k, arrays, entities, lives, end):
+        """The kind's own rules of one epoch, its static arrays read (`arrays`, as check_statics gives them)."""
+
+    def ready(self, track):
+        """Whether a track's entries can be held against the epochs (a kind may need more of the track first: said by the
+        track's own check)."""
+        return True
+
+    def entry_ids(self, track, item, epoch):
+        """The ids of the elements of a track's entry in an epoch, by axis (None: they are known by their places); None
+        where they cannot be had (said)."""
+        return {axis: epoch.get(spec["ids"]) for axis, spec in self.ELEMENTS.items()}
+
+    def check_entry(self, track, item, support):
+        """A track's entry against the epoch it names: one of the domain's, holding the entry's segment (`support`, None
+        where it cannot be read), and the number (and, where the arrays list them, the ids) of each element axis of each
+        of its arrays the epoch's. Returns {"epoch", "ids"} where the entry is sound; None, with the problem said."""
+        report, file = self.report, self.file
+        name, segment, entry, at = item["track"], item["segment"], item["entry"], item["at"]
+        named = entry.get("topology_epoch")
+        epoch = self.epochs.get(named) if isinstance(named, str) else None
+        if epoch is None:
+            report.add("track.epoch", f"{file}: the {track['kind']} track {name!r} names the epoch {named!r} for {segment!r}, which its domain {self.id!r} does not have ({sorted(self.epochs)}).", file, f"{at}.topology_epoch")
+            return None
+        if support is not None and not inside_epoch(support, epoch):
+            report.add("track.epoch", f"{file}: the segment {segment!r} of the {track['kind']} track {name!r} runs from {float(support['start_s'])!r} to {float(support['end_s'])!r}{'' if support['end_inclusive'] else ' (its end excluded)'}, outside its epoch {epoch['epoch_id']!r}, [{float(epoch['start_s'])!r}, {epoch['end_s']!r}).", file, f"{at}.topology_epoch")
+            return None
+        ids = self.entry_ids(track, item, epoch)
+        if ids is None:
+            return None
+        for axis, spec in self.ELEMENTS.items():
+            count, arrays = epoch[spec["count"]], [(role, key) for role, key in item["fitted"].items() if axis in self.index.arrays[key]["axes"]]
+            if spec["ids"] is None:
+                if len(ids[axis]) != count:
+                    report.add("track.epoch", f"{file}: the {track['kind']} track {name!r} holds {len(ids[axis])} of {spec['words']} in {segment!r}, and its epoch {epoch['epoch_id']!r} has {count}.", file, f"{at}.arrays")
+                    return None
+                if not self.same_ids(track, item, {axis: ids[axis]}, "its own"):
+                    return None
+                continue
+            wrong = next(((role, key) for role, key in arrays if self.index.arrays[key]["shape"][self.index.arrays[key]["axes"].index(axis)] != count), None)
+            if wrong:
+                report.add("track.epoch", f"{file}: the array {wrong[1]!r} of the {track['kind']} track {name!r} holds {self.index.arrays[wrong[1]]['shape']} in {segment!r}, and its epoch {epoch['epoch_id']!r} has {count} of {spec['words']}.", file, f"{at}.arrays.{wrong[0]}")
+                return None
+        self.entries.append((track, item))
+        return {"epoch": epoch["epoch_id"], "ids": ids}
+
+    def same_ids(self, track, item, ids, whose):
+        """Whether each array of an entry lists, along each axis whose ids the arrays list, the ids `ids` gives, in the same
+        order (said as the kind's IDS_CODE where one does not)."""
+        for axis, reference in ids.items():
+            if self.ELEMENTS[axis]["ids"] is not None:
+                continue
+            wrong = next(((role, key) for role, key in item["fitted"].items() if axis in self.index.arrays[key]["axes"] and self.index.arrays[key].get("index_maps", {}).get(axis) != reference), None)
+            if wrong:
+                listed = self.index.arrays[wrong[1]].get("index_maps", {}).get(axis)
+                self.report.add(self.IDS_CODE, f"{self.file}: the array {wrong[1]!r} of the {track['kind']} track {item['track']!r} lists its {axis}s as {listed!r}, and {whose} {self.ELEMENTS[axis]['words']} are {reference!r} in {item['segment']!r}: the same ids in the same order.", self.file, f"{item['at']}.arrays.{wrong[0]}")
+                return False
+        return True
+
+    def check_tracks(self, tracks):
+        """The kind's own rules over the tracks that lie on it, once every entry is held."""
+
+
+class CurveDomain(Domain):
+    """A material curve (section 8.2): in each epoch a number of points, whose ids its curve track's arrays list, read from
+    its material coordinates (a static array of the curve's entry, strictly increasing; none where the coordinate is the
+    point's index). A material frame and a quantity on its points share them in each segment."""
+
+    KIND = "material_curve"
+    ELEMENTS = {"point": {"count": "point_count", "least": 2, "ids": None, "words": "a curve's points"}}
+    IDS_CODE = "curve.material"
+
+    def ready(self, track):
+        material = track.get("material")
+        return isinstance(material, dict) and material.get("coordinate") in C.MATERIAL_COORDINATES
+
+    def entry_ids(self, track, item, epoch):
+        """The ids of a curve entry's points as its material coordinates give them (as its centerline gives them where the
+        coordinate is the point's index), with the static array of the coordinates held to the contract."""
+        report, index, file = self.report, self.index, self.file
+        name, segment, at, entry = item["track"], item["segment"], item["at"], item["entry"]
+        coordinate = track["material"]["coordinate"]
+        key = entry["arrays"].get("material") if isinstance(entry.get("arrays"), dict) else None
+        where = f"{at}.arrays.material"
+        if coordinate == "index":
+            if key is not None:
+                report.add("curve.material", f"{file}: the curve track {name!r} counts its points by their index, and names material coordinates {key!r} in {segment!r}: an index has no array.", file, where)
+                return None
+            return {"point": index.arrays[item["fitted"]["points"]].get("index_maps", {}).get("point")}
+        if key is None:
+            report.add("curve.material", f"{file}: the curve track {name!r} gives no material coordinates (arrays.material) in {segment!r}, which its coordinate {coordinate!r} needs.", file, where)
+            return None
+        d = static_array(report, index, key, self.used, where, file, dtype="float64", axes=("point",), mapped=("point",), what=f"the material coordinates of the curve track {name!r} in {segment!r}")
+        if d is None:
+            return None
+        values = index.read(key)
+        if values is not None:
+            increasing = all(b > a for a, b in zip(values, values[1:], strict=False))
+            if not increasing or (coordinate == "normalized" and not all(0.0 <= value <= 1.0 for value in values)):
+                report.add("curve.material", f"{file}: the material coordinates {key!r} of the curve track {name!r} in {segment!r} {'do not increase strictly' if not increasing else 'are normalized and leave the range from 0 to 1'}.", file, where)
+        return {"point": d["index_maps"]["point"]}
+
+
+def faces_wrong(offsets, vertices, vertex_count):
+    """What is wrong with what joins what in an epoch of a surface, in words, or None, held in this order: the face_offsets
+    start at 0, go up by at least three for each face (a face has at least three vertices) and end at the length of
+    face_vertices; the epoch has no more vertices than face_vertices has places (a comparison, before anything is made);
+    each face's vertices are places of the epoch's vertices, none twice in one face; and every vertex is on a face. The
+    faces are counted by the offsets read, never by a number the package declares, so nothing made here is longer than
+    the data read. One pass; the viewer's reader holds the same. Which way round a face's vertices go is not held."""
+    faces = len(offsets) - 1  # the epoch's face_count, which the offsets' form was held to
+    if offsets[0] != 0:
+        return f"its face_offsets start at {offsets[0]}, not 0"
+    for face in range(faces):
+        if not offsets[face + 1] - offsets[face] >= 3:
+            return f"its face {face} runs from {offsets[face]} to {offsets[face + 1]} in face_vertices: a face has at least three vertices"
+    if offsets[faces] != len(vertices):
+        return f"its face_offsets end at {offsets[faces]}, and it has {len(vertices)} face_vertices"
+    if vertex_count > len(vertices):
+        return f"it has {vertex_count} vertices and {len(vertices)} places in face_vertices: some vertex is on no face"
+    stamp = [0] * vertex_count  # the last face (from 1) that named each vertex
+    for face in range(faces):
+        for vertex in vertices[offsets[face] : offsets[face + 1]]:
+            if vertex >= vertex_count:
+                return f"its face {face} names the vertex {vertex}, and the epoch has {vertex_count}"
+            if stamp[vertex] == face + 1:
+                return f"its face {face} names the vertex {vertex} twice"
+            stamp[vertex] = face + 1
+    alone = next((vertex for vertex, last in enumerate(stamp) if last == 0), None)
+    if alone is not None:
+        return f"its vertex {alone} is on no face"
+    return None
+
+
+def ids_of(value, count):
+    """Whether a value is a list of ids for `count` elements: words, each once."""
+    return isinstance(value, list) and len(value) == count and all(is_text(item) for item in value) and len(set(value)) == len(value)
+
+
+class SurfaceDomain(Domain):
+    """A surface of polygons (sheet_geometry@1): in each epoch a number of vertices and of faces; what joins what, each
+    face's vertices by their places among the epoch's (face_offsets and face_vertices, static uint32 arrays); the ids of
+    its vertices and of its faces where it lists them (else each is known by its place); the one entity each face is,
+    where its faces are entities, as the cells of a sheet are (face_entity_ids), each alive throughout the epoch; and its
+    vertices, given one way only: a static array of the epoch where the surface does not move, or the entries of one track
+    of kind surface that name the epoch where it moves. Which way round a face's vertices go is not held: a reader draws
+    both sides. A surface may say it is flat (`flat`, true or false): where it is true, every vertex of every epoch, static
+    or sampled and not masked, has one height (one z, the same 64-bit number) in the surface's frame, held by reading the
+    vertices (check_flat)."""
+
+    KIND = "surface"
+    CAPABILITY = C.DOMAIN_CAPABILITY["surface"]
+    FLAGS = ("flat",)
+    ELEMENTS = {
+        "vertex": {"count": "vertex_count", "least": 3, "ids": "vertex_ids", "words": "a surface's vertices"},
+        "face": {"count": "face_count", "least": 1, "ids": "face_ids", "words": "a surface's faces"},
+    }
+    STATICS = {
+        "face_offsets": {"dtype": "uint32", "axes": ("face_bound",), "rows": lambda epoch: epoch["face_count"] + 1, "required": True, "code": "surface.faces", "words": "face offsets"},
+        "face_vertices": {"dtype": "uint32", "axes": ("face_vertex",), "rows": None, "required": True, "code": "surface.faces", "words": "face vertices"},
+        "vertices": {"dtype": "float64", "axes": ("vertex", "xyz"), "rows": lambda epoch: epoch["vertex_count"], "required": False, "code": "surface.vertices", "words": "vertices"},
+    }
+    MOVING = "surface"  # the kind of track that gives its vertices where it moves
+
+    @classmethod
+    def epoch_fields(cls, epoch):
+        """An epoch of a surface names its arrays (`arrays`, an object with the two of what joins what), and lists the ids
+        of its vertices and of its faces, where it lists them, as words, each once, one for each."""
+        arrays = epoch.get("arrays")
+        good = isinstance(arrays, dict) and all(role in arrays for role, spec in cls.STATICS.items() if spec["required"])
+        return good and all(spec["ids"] not in epoch or ids_of(epoch[spec["ids"]], epoch[spec["count"]]) for spec in cls.ELEMENTS.values())
+
+    @classmethod
+    def wants(cls):
+        return f"{super().wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once; and flat, where the domain says it, true or false"
+
+    def check_epoch(self, epoch, k, arrays, entities, lives, end):
+        """What joins what, held by reading its arrays, and the entity of each face."""
+        report, file, at = self.report, self.file, f"{self.at}.epochs[{k}]"
+        offsets, vertices = arrays.get("face_offsets"), arrays.get("face_vertices")
+        if offsets is not None and vertices is not None:
+            wrong = faces_wrong(offsets, vertices, epoch["vertex_count"])
+            if wrong:
+                report.add("surface.faces", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} does not say what joins what: {wrong}.", file, f"{at}.arrays")
+        if "face_entity_ids" in epoch:
+            self.check_entities(epoch, at, entities, lives, end)
+
+    def check_entities(self, epoch, at, entities, lives, end):
+        """The entity of each face (a sheet whose faces are entities): one declared entity for each face, each once, each
+        alive throughout the epoch, [start_s, end_s) (the last's: to the run's end), compared exactly as numbers."""
+        report, file, named = self.report, self.file, epoch["face_entity_ids"]
+        if not (isinstance(named, list) and len(named) == epoch["face_count"] and all(isinstance(item, str) and item in entities for item in named) and len(set(named)) == len(named)):
+            report.add("surface.entities", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} names in face_entity_ids one declared entity for each of its {epoch['face_count']} faces, each once.", file, f"{at}.face_entity_ids")
+            return
+        start, limit = epoch["start_s"], epoch["end_s"] if epoch["end_s"] is not None else end
+        for entity in named:
+            if entity not in lives:
+                continue  # its lifetime cannot be read, which is said of the entity
+            birth, death = lives[entity]
+            if not ((birth is None or birth <= start) and (death is None or limit is None or death >= limit)):
+                report.add("surface.entities", f"{file}: the face of {entity!r} in the epoch {epoch['epoch_id']!r} of the surface {self.id!r} is not alive throughout the epoch, [{float(start)!r}, {limit!r}): its lifetime is [{birth!r}, {death!r}).", file, f"{at}.face_entity_ids")
+                return
+
+    def check_epochs(self, entities, lives, end):
+        """Each epoch as every kind's is held, then the ids of its faces across the epochs (check_face_ids)."""
+        super().check_epochs(entities, lives, end)
+        self.check_face_ids()
+
+    def check_face_ids(self):
+        """A face's id keeps its meaning from one epoch to the next: where two epochs both list face ids and face entities,
+        an id that stands in both names the same entity in both (said once for each later epoch, as surface.entities).
+        Nothing is held where an epoch lists either not, nor of vertex ids."""
+        seen = {}  # a face id -> (the entity it names, the epoch that first gave it)
+        for k, epoch in enumerate(self.epoch_list):
+            ids, named = epoch.get("face_ids"), epoch.get("face_entity_ids")
+            if not (isinstance(ids, list) and isinstance(named, list) and len(named) == len(ids) and all(isinstance(item, str) for item in named)):
+                continue
+            pairs = list(zip(ids, named, strict=False))  # two lists of one length, held just above
+            wrong = next(((face, entity) for face, entity in pairs if face in seen and seen[face][0] != entity), None)
+            if wrong:
+                first, given = seen[wrong[0]]
+                self.report.add("surface.entities", f"{self.file}: the face id {wrong[0]!r} names {wrong[1]!r} in the epoch {epoch['epoch_id']!r} of the surface {self.id!r}, and {first!r} in its earlier epoch {given!r}: a face's id keeps its meaning, and what is new has an id of its own.", self.file, f"{self.at}.epochs[{k}].face_ids")
+            for face, entity in pairs:
+                seen.setdefault(face, (entity, epoch["epoch_id"]))
+
+
+    def check_tracks(self, tracks):
+        """Each epoch gives its vertices one way: its static array, or the entries of one track of kind surface that name
+        it. Decided by the declarations alone (an array or a track that cannot be read is said by its own check)."""
+        for k, epoch in enumerate(self.epoch_list):
+            moving = sorted(name for name, track in tracks.items() if track.get("kind") == self.MOVING and track.get("domain_id") == self.id and any(isinstance(entry, dict) and entry.get("topology_epoch") == epoch["epoch_id"] for entry in (track["segments"] if isinstance(track.get("segments"), list) else [])))
+            static = "vertices" in epoch["arrays"]
+            if static + len(moving) != 1:
+                ways = (["a static array"] if static else []) + [f"the track {name!r}" for name in moving]
+                report = self.report
+                report.add("surface.vertices", f"{self.file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} gives its vertices {' and '.join(ways) if ways else 'no way'}: exactly one way, a static array (arrays.vertices) or one track of kind {self.MOVING} whose entries name it.", self.file, f"{self.at}.epochs[{k}].arrays")
+        if self.data.get("flat") is True:
+            self.check_flat()
+
+    def check_flat(self):
+        """A flat surface's vertices have one height: the z of every vertex of every epoch's static array, and of every
+        unmasked vertex of every row of each entry of its track of kind surface, is one 64-bit number in its frame (+0 and
+        -0 are one), said once, as surface.vertices. Only what can be read is held: an epoch's array, or an entry, whose
+        values are not sound (said by its own check) holds nothing here, as the reader's validator reads no more. One pass
+        over the numbers; nothing is made the size of the data."""
+        height, width = None, len(C.COMPONENT_AXES["xyz"])
+        found = []  # each set of vertices held: (its values, its mask or None, where it is)
+        for k, epoch in enumerate(self.epoch_list):
+            values = self.statics.get(epoch["epoch_id"], {}).get("vertices")
+            if values is not None:
+                found.append((values, None, f"{self.at}.epochs[{k}].arrays.vertices"))
+        for track, item in self.entries:
+            if track.get("kind") != self.MOVING or not (item["ruled"] and item["times"] is not None and item["sound"]):
+                continue
+            values = self.index.read(item["fitted"]["vertices"])
+            mask = self.index.read(item["fitted"]["validity"]) if "validity" in item["fitted"] else None
+            if values is None or ("validity" in item["fitted"] and (mask is None or any(flag > 1 for flag in mask))):
+                continue  # what cannot be read, or a mask that is not 0 and 1, is said by its own check
+            found.append((values, mask, f"{item['at']}.arrays.vertices"))
+        for values, mask, where in found:
+            for place in range(len(values) // width):
+                if mask is not None and mask[place] == 0:
+                    continue
+                z = float(values[place * width + 2])
+                if height is None:
+                    height = z
+                elif z != height:
+                    self.report.add("surface.vertices", f"{self.file}: the surface {self.id!r} says it is flat, and its vertices lie at the heights {height!r} and {z!r} in its frame ({where}): a flat surface's vertices have one height, in every epoch and at every sample.", self.file, f"{self.at}.flat")
+                    return
+
+
+# The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here.
+DOMAINS = {kind.KIND: kind for kind in (CurveDomain, SurfaceDomain)}
+assert set(DOMAINS) == set(C.DOMAIN_KINDS), "every kind of domain of the name table has its class"
+# Each element axis of every kind: (its kind's class, its entry of the kind's ELEMENTS).
+ELEMENT_AXES = {axis: (kind, spec) for kind in DOMAINS.values() for axis, spec in kind.ELEMENTS.items()}
+
+
+def elements_words(axis):
+    """The elements of an axis in words: a curve's points; a track's entities."""
+    return ELEMENT_AXES[axis][1]["words"] if axis in ELEMENT_AXES else "its entities"
+
+
+def check_domains(report, view, index, entities, lives, frames, file, start, end, used, required):
+    """The domains of a view: each one's declaration and epochs (Domain.sound), and the capability its kind needs, decided
+    by its kind alone; then the static arrays and the kind's own rules of each sound one's epochs. Returns {id: Domain}
+    of the sound ones."""
+    domains, seen = {}, set()
+    if not isinstance(view.get("domains"), list):
+        return domains  # a required section, said with the others (check_run)
+    for d, data in enumerate(view["domains"]):
+        at = f"domains[{d}]"
+        if not (isinstance(data, dict) and is_id(data.get("domain_id")) and data["domain_id"] not in seen):
+            report.add("domain.field", f"{file}: the domain at {at} has no id of its own.", file, at)
+            continue
+        seen.add(data["domain_id"])
+        kind = DOMAINS.get(data["kind"]) if isinstance(data.get("kind"), str) else None
+        if kind is not None and kind.CAPABILITY is not None and kind.CAPABILITY not in required:
+            report.add("capability.undeclared", f"{file}: the domain {data['domain_id']!r} is a {kind.KIND}, which needs {kind.CAPABILITY}, and the run does not require it.", file, f"{at}.kind")
+        if kind is None or not kind.sound(data, entities, frames, start, end):
+            wants = kind.wants() if kind is not None else "what its kind asks"
+            report.add("domain.field", f"{file}: the domain {data['domain_id']!r} needs a kind of {', '.join(DOMAINS)}, a declared entity and frame, and its topology epochs in time order inside the run with no gap and no overlap, each with an id of its own, start_s, end_s (null: the run's end, the last only) and {wants}.", file, at)
+            continue
+        domain = kind(data, at, report, index, file, used)
+        domains[domain.id] = domain
+        domain.check_epochs(entities, lives, end)
+    return domains
+
+
+def check_on_domains(report, view, index, tracks, placed, domains, file, used):
+    """The entries of the tracks that lie on a domain's elements (sections 8.2 to 8.5). A track that names its domain is of
+    the domain's one entity and kind, and each of its entries is held against the epoch it names (Domain.check_entry). A
+    track that shares another track's elements (a curve's material frames, a quantity on its points) is of the same
+    entity, on the same stream, and in each segment names that track's epoch and lists its ids. Then each kind's own
+    rules over the tracks on it. A domain that is not sound is said once, of the domain; an entry that is not sound,
+    once, of its own track."""
     supports = {}
     for stream in section(view, "streams"):
         for segment in stream.get("segments", []) if isinstance(stream, dict) and isinstance(stream.get("segments"), list) else []:
             support = segment.get("support") if isinstance(segment, dict) else None
             if is_id(stream.get("stream_id")) and isinstance(segment, dict) and is_id(segment.get("segment_id")) and isinstance(support, dict) and C.number(support.get("start_s")) and C.number(support.get("end_s")) and isinstance(support.get("end_inclusive"), bool):
                 supports[(stream.get("stream_id"), segment.get("segment_id"))] = support
-    point_ids = lambda key: index.arrays[key].get("index_maps", {}).get("point")  # noqa: E731
     place = {}  # each track's place in the view's list, for the field a problem names
     for t, track in enumerate(section(view, "tracks")):
         if isinstance(track, dict) and is_id(track.get("track_id")):
             place.setdefault(track["track_id"], f"tracks[{t}]")
-    # The curves: each one's domain, and the point ids and the epoch of each of its sound entries.
-    domain_of, sound, epoch_of = {}, {}, {}
+    # The tracks that name their domain: each one's domain, of its entity and of the kind its elements are of.
+    lies = {}
     for name, track in tracks.items():
-        if track.get("kind") != "curve" or not isinstance(track.get("entity_ids"), list) or len(track["entity_ids"]) != 1 or not is_id(track.get("domain_id")):
-            continue  # said by the curve's own check
+        on = lies_on(track)
+        if on.get("by") != "domain_id" or not isinstance(track.get("entity_ids"), list) or len(track["entity_ids"]) != 1 or not is_id(track.get("domain_id")):
+            continue  # said by the track's own check
         domain = domains.get(track["domain_id"])
         if domain is None:
             if not any(isinstance(item, dict) and item.get("domain_id") == track["domain_id"] for item in section(view, "domains")):
-                report.add("track.field", f"{file}: the curve track {name!r} lies in the domain {track['domain_id']!r}, which is not declared.", file, f"{place[name]}.domain_id")
+                report.add("track.field", f"{file}: the {track['kind']} track {name!r} lies in the domain {track['domain_id']!r}, which is not declared.", file, f"{place[name]}.domain_id")
             continue
-        if domain["entity_id"] != track["entity_ids"][0]:
-            report.add("track.field", f"{file}: the curve track {name!r} is of {track['entity_ids'][0]!r}, and its domain {domain['domain_id']!r} of {domain['entity_id']!r}.", file, f"{place[name]}.domain_id")
+        if domain.entity != track["entity_ids"][0]:
+            report.add("track.field", f"{file}: the {track['kind']} track {name!r} is of {track['entity_ids'][0]!r}, and its domain {domain.id!r} of {domain.entity!r}.", file, f"{place[name]}.domain_id")
             continue
-        domain_of[name] = domain
-    for item in points:
-        name, segment, entry, at = item["track"], item["segment"], item["entry"], item["at"]
+        if ELEMENT_AXES[on["axis"]][0] is not type(domain):
+            report.add("track.field", f"{file}: the {track['kind']} track {name!r} lies on {elements_words(on['axis'])}, and its domain {domain.id!r} is a {domain.KIND}.", file, f"{place[name]}.domain_id")
+            continue
+        lies[name] = domain
+    held = {}  # (track, segment) -> what its entry holds ({"epoch", "ids"}), or None where it is not sound
+    for item in placed:
+        name, segment = item["track"], item["segment"]
         track = tracks[name]
-        if track.get("kind") != "curve":
+        if lies_on(track).get("by") != "domain_id":
             continue
-        sound[(name, segment)] = None
-        domain, material = domain_of.get(name), track.get("material")
-        if domain is None or not item["complete"] or not (isinstance(material, dict) and material.get("coordinate") in C.MATERIAL_COORDINATES):
+        held[(name, segment)] = None
+        domain = lies.get(name)
+        if domain is None or not item["complete"] or not domain.ready(track):
             continue
-        epochs = {epoch["epoch_id"]: epoch for epoch in domain["epochs"]}
-        epoch = epochs.get(entry.get("topology_epoch")) if isinstance(entry.get("topology_epoch"), str) else None
-        if epoch is None:
-            report.add("track.epoch", f"{file}: the curve track {name!r} names the epoch {entry.get('topology_epoch')!r} for {segment!r}, which its domain {domain['domain_id']!r} does not have ({sorted(epochs)}).", file, f"{at}.topology_epoch")
-            continue
-        support = supports.get((track.get("stream_id"), segment))
-        if support is not None and not inside_epoch(support, epoch):
-            report.add("track.epoch", f"{file}: the segment {segment!r} of the curve track {name!r} runs from {float(support['start_s'])!r} to {float(support['end_s'])!r}{'' if support['end_inclusive'] else ' (its end excluded)'}, outside its epoch {epoch['epoch_id']!r}, [{float(epoch['start_s'])!r}, {epoch['end_s']!r}).", file, f"{at}.topology_epoch")
-            continue
-        reference = material_ids(report, index, track, entry, item, file, used, point_ids)
-        if reference is None:
-            continue
-        if len(reference) != epoch["point_count"]:
-            report.add("track.epoch", f"{file}: the curve track {name!r} holds {len(reference)} points in {segment!r}, and its epoch {epoch['epoch_id']!r} has {epoch['point_count']}.", file, f"{at}.arrays")
-            continue
-        wrong = next(((role, key) for role, key in item["fitted"].items() if point_ids(key) != reference), None)
-        if wrong:
-            report.add("curve.material", f"{file}: the array {wrong[1]!r} of the curve track {name!r} lists its points as {point_ids(wrong[1])!r}, and its material coordinates as {reference!r}: the same ids in the same order.", file, f"{at}.arrays.{wrong[0]}")
-            continue
-        sound[(name, segment)], epoch_of[(name, segment)] = reference, epoch["epoch_id"]
-    # The tracks that lie on a curve's points: its material frames, and quantities on them.
-    on_curve = set()
+        held[(name, segment)] = domain.check_entry(track, item, supports.get((track.get("stream_id"), segment)))
+    # The tracks that share another track's elements.
+    following = {}
     for name, track in tracks.items():
-        if not (track.get("kind") == "material_frames" or (track.get("kind") == "quantity" and association(track) == "material_point")) or not is_id(track.get("curve_track_id")):
+        on = lies_on(track)
+        by = on.get("by")
+        if by is None or by == "domain_id" or not is_id(track.get(by)):
             continue
-        curve = tracks.get(track["curve_track_id"])
-        if not (isinstance(curve, dict) and curve.get("kind") == "curve" and curve.get("entity_ids") == track.get("entity_ids") and curve.get("stream_id") == track.get("stream_id")):
-            report.add("track.field", f"{file}: the {track.get('kind')} track {name!r} lies on the curve track {track['curve_track_id']!r}, which is not a declared curve track of the same entity on the same stream.", file, f"{place[name]}.curve_track_id")
+        other = tracks.get(track[by])
+        if not (isinstance(other, dict) and other.get("kind") == on["follows"] and other.get("entity_ids") == track.get("entity_ids") and other.get("stream_id") == track.get("stream_id")):
+            report.add("track.field", f"{file}: the {track.get('kind')} track {name!r} lies on the {on['follows']} track {track[by]!r}, which is not a declared {on['follows']} track of the same entity on the same stream.", file, f"{place[name]}.{by}")
             continue
-        on_curve.add(name)
-    for item in points:
+        following[name] = track[by]
+    for item in placed:
         name, segment, entry, at = item["track"], item["segment"], item["entry"], item["at"]
-        if name not in on_curve or not item["complete"]:
+        other = following.get(name)
+        if other is None or not item["complete"]:
             continue
-        curve = tracks[name]["curve_track_id"]
-        if curve not in domain_of:
-            continue  # the curve's domain is said of the curve
-        if (curve, segment) not in sound:
-            report.add("track.epoch", f"{file}: the track {name!r} gives values on the points of {curve!r} in {segment!r}, where that curve has no points.", file, at)
+        domain = lies.get(other)
+        if domain is None:
+            continue  # the other track's domain is said of it
+        if (other, segment) not in held:
+            report.add("track.epoch", f"{file}: the track {name!r} gives values on the elements of {other!r} in {segment!r}, where that track has none.", file, at)
             continue
-        reference = sound[(curve, segment)]
+        reference = held[(other, segment)]
         if reference is None:
-            continue  # the curve's entry is not sound, which is said of the curve
-        if entry.get("topology_epoch") != epoch_of[(curve, segment)]:
-            report.add("track.epoch", f"{file}: the track {name!r} names the epoch {entry.get('topology_epoch')!r} for {segment!r}, and its curve {curve!r} names {epoch_of[(curve, segment)]!r} there.", file, f"{at}.topology_epoch")
+            continue  # the other track's entry is not sound, which is said of it
+        if entry.get("topology_epoch") != reference["epoch"]:
+            report.add("track.epoch", f"{file}: the track {name!r} names the epoch {entry.get('topology_epoch')!r} for {segment!r}, and the track {other!r} it lies on names {reference['epoch']!r} there.", file, f"{at}.topology_epoch")
             continue
-        wrong = next(((role, key) for role, key in item["fitted"].items() if point_ids(key) != reference), None)
-        if wrong:
-            report.add("curve.material", f"{file}: the array {wrong[1]!r} of the track {name!r} lists its points as {point_ids(wrong[1])!r}, and its curve {curve!r} as {reference!r} in {segment!r}: the same ids in the same order.", file, f"{at}.arrays.{wrong[0]}")
-
-
-def material_ids(report, index, track, entry, item, file, used, point_ids):
-    """The ids of a curve entry's points as its material coordinates give them (as its centerline gives them where the
-    coordinate is the point's index), with the static array of the coordinates held to the contract; None where they
-    cannot be had, with the problem said."""
-    name, segment, at = item["track"], item["segment"], item["at"]
-    coordinate = track["material"]["coordinate"]
-    key = entry["arrays"].get("material") if isinstance(entry.get("arrays"), dict) else None
-    where = f"{at}.arrays.material"
-    if coordinate == "index":
-        if key is not None:
-            report.add("curve.material", f"{file}: the curve track {name!r} counts its points by their index, and names material coordinates {key!r} in {segment!r}: an index has no array.", file, where)
-            return None
-        return point_ids(item["fitted"]["points"])
-    if key is None:
-        report.add("curve.material", f"{file}: the curve track {name!r} gives no material coordinates (arrays.material) in {segment!r}, which its coordinate {coordinate!r} needs.", file, where)
-        return None
-    if isinstance(key, str) and key in index.broken:
-        return None
-    d = index.arrays.get(key) if isinstance(key, str) else None
-    if d is None:
-        report.add("track.array", f"{file}: the curve track {name!r} names the array {key!r} as its material coordinates in {segment!r}, which is not declared.", file, where)
-        return None
-    if key in used:
-        report.add("array.shared", f"{file}: the array {key!r} is named by {used[key]} and by {where}.", file, where)
-        return None
-    used[key] = where
-    if d["dtype"] != "float64" or d["axes"] != ["point"] or not isinstance(d.get("index_maps", {}).get("point"), list):
-        report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the material coordinates of the curve track {name!r} in {segment!r} are a static float64 array over ['point'], its point axis mapped to the ids of the points.", file, where)
-        return None
-    for k, chunk in enumerate(d["chunks"]):
-        if "time_min_s" in chunk or "time_max_s" in chunk:
-            report.add("chunk.time", f"{index.file}: chunk {k} of the static array {key!r} gives time bounds; no time indexes it.", index.file, f"arrays.{key}.chunks[{k}]")
-            return None
-    values = index.read(key)
-    if values is not None:
-        increasing = all(b > a for a, b in zip(values, values[1:], strict=False))
-        if not increasing or (coordinate == "normalized" and not all(0.0 <= value <= 1.0 for value in values)):
-            report.add("curve.material", f"{file}: the material coordinates {key!r} of the curve track {name!r} in {segment!r} {'do not increase strictly' if not increasing else 'are normalized and leave the range from 0 to 1'}.", file, where)
-    return d["index_maps"]["point"]
+        domain.same_ids(tracks[name], item, reference["ids"], f"those of {other!r}")
+    for domain in domains.values():
+        domain.check_tracks(tracks)
 
 
 def drawn_by(shape, key, kind, tracks, frames):
@@ -1417,24 +1935,49 @@ def follows_curve(shape, tracks, domains):
     if not (isinstance(track, dict) and track.get("kind") == "curve" and track.get("entity_ids") == [shape["entity_id"]]):
         return False
     domain = domains.get(track.get("domain_id")) if isinstance(track.get("domain_id"), str) else None
-    return domain is None or domain["frame_id"] == shape["frame_id"]
+    return domain is None or domain.frame == shape["frame_id"]
 
 
-def check_shapes(report, view, entities, frames, tracks, domains, file):
+def draws_domain(shape, view, domains):
+    """Whether a shape that draws a domain names a declared domain of its kind, of the shape's entity, in the shape's frame.
+    A domain that is not sound is said once, of the domain."""
+    key = shape.get("domain_id")
+    if not isinstance(key, str):
+        return False
+    domain = domains.get(key)
+    if domain is None:
+        return any(isinstance(item, dict) and item.get("domain_id") == key for item in section(view, "domains"))
+    return domain.KIND == SHAPE_DOMAINS[shape["kind"]] and domain.entity == shape["entity_id"] and domain.frame == shape["frame_id"]
+
+
+def shape_needs(shape):
+    """The capabilities a shape needs of its reader, decided by its declaration alone, sound or not: its kind's (the name
+    table's shape_capability), and see_through's wherever it is given, whatever it gives."""
+    if not isinstance(shape, dict):
+        return set()
+    kind = shape.get("kind")
+    needs = {C.SHAPE_CAPABILITY[kind]} if isinstance(kind, str) and kind in C.SHAPE_CAPABILITY else set()
+    if "see_through" in shape:
+        needs.add(C.SEE_THROUGH_CAPABILITY)
+    return needs
+
+
+def check_shapes(report, view, entities, frames, tracks, domains, file, required):
+    """The shapes of a view, in this order, so that one fault gives one code: the capabilities each needs
+    (capability.undeclared); its id, entity, frame and kind, each dimension by its rule, what it stands at or follows,
+    and see_through (representation.field, and nothing more of it is read); the norm of each of its unit vectors (rule 7,
+    unit.norm); where they are units, its kind's rule across its dimensions (representation.field); its origin."""
     seen = set()
     for r, shape in enumerate(section(view, "representations")):
         at = f"representations[{r}]"
+        for name in sorted(shape_needs(shape) - required):
+            report.add("capability.undeclared", f"{file}: the shape at {at} needs {name}, which the run does not require.", file, at)
         good = isinstance(shape, dict) and is_id(shape.get("representation_id")) and shape["representation_id"] not in seen
         good = good and all(isinstance(shape.get(key), str) for key in ("entity_id", "frame_id", "kind"))
         good = good and shape["entity_id"] in entities and (shape["frame_id"] in frames or shape["frame_id"] == "world") and shape["kind"] in SHAPES
         if good:
             seen.add(shape["representation_id"])
-            for key in SHAPES[shape["kind"]]:
-                value = shape.get(key)
-                if key == "axis":
-                    good = good and isinstance(value, list) and len(value) == 3 and all(C.number(v) for v in value)
-                else:
-                    good = good and C.number(value) and value > 0
+            good = all(RULES[DIMENSIONS[key]](shape.get(key)) for key in SHAPES[shape["kind"]]["fields"])
         if good and shape["kind"] in ("marker", "heading_glyph"):
             # A marker or a heading glyph stands at a static position or follows a position track: one of the two.
             good = ("position" in shape) != ("position_track_id" in shape)
@@ -1443,18 +1986,105 @@ def check_shapes(report, view, entities, frames, tracks, domains, file):
             elif good:
                 good = drawn_by(shape, "position_track_id", "position", tracks, frames)
         if good and shape["kind"] not in ("marker", "heading_glyph") and "position" in shape:
-            # Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers.
-            good = isinstance(shape["position"], list) and len(shape["position"]) == 3 and all(C.number(v) for v in shape["position"])
+            # Any other shape may say where it stands in its frame, in place of the frame's origin: three numbers. A segment
+            # says where it is by its two ends, and has no position.
+            good = SHAPES[shape["kind"]]["placed"] and isinstance(shape["position"], list) and len(shape["position"]) == 3 and all(C.number(v) for v in shape["position"])
         if good and shape["kind"] == "heading_glyph":
             good = drawn_by(shape, "direction_track_id", "direction", tracks, frames)
         if good and shape["kind"] in ("polyline", "tube"):
             good = follows_curve(shape, tracks, domains)
+        if good and shape["kind"] in SHAPE_DOMAINS:
+            good = draws_domain(shape, view, domains)
+        if good and "see_through" in shape:
+            # Whether what lies inside a shape is shown: true or false, on a shape that has an inside. The drawing only.
+            good = SHAPES[shape["kind"]]["inside"] and isinstance(shape["see_through"], bool)
         if not good:
-            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions; a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; and each track it follows must record its entity in its frame.", file, at)
+            report.add("representation.field", f"{file}: the shape at {at} needs an id of its own, a declared entity and frame, a kind of {', '.join(SHAPES)} and that kind's dimensions ({'; '.join(f'{key}: {RULE_WORDS[rule]}' for key, rule in DIMENSIONS.items())}); a marker or a heading glyph a static position or a position track, not both; a heading glyph its direction track; a polyline or a tube the curve track of its entity; a surface the domain of its entity, of the kind surface, in its frame; see_through, where it is given, true or false on a shape with an inside ({', '.join(kind for kind, spec in SHAPES.items() if spec['inside'])}); a position, where it is given, three numbers on a shape that may have one (not {', '.join(kind for kind, spec in SHAPES.items() if not spec['placed'])}); and each track it follows must record its entity in its frame.", file, at)
             continue
-        if shape["kind"] == "capsule":
-            unit(report, shape["axis"], 3, file, f"{at}.axis", f"the axis of the shape {shape['representation_id']!r}")
+        spec, name = SHAPES[shape["kind"]], shape["representation_id"]
+        # Every unit vector of the shape is held (each said), and its rule across its dimensions only where all are units.
+        units = [unit(report, shape[key], 3, file, f"{at}.{key}", f"the {key} of the shape {name!r}") for key in spec["fields"] if DIMENSIONS[key] == "unit"]
+        if all(units) and spec["across"] is not None:
+            holds, words = ACROSS[spec["across"]]
+            if not holds(shape):
+                report.add("representation.field", f"{file}: the {shape['kind']} {name!r} at {at} needs {words}.", file, at)
         origin(report, shape.get("origin"), file, f"{at}.origin")
+
+
+def relationship_needs(view):
+    """The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given
+    (the name table's relationship_capability: a reader of revision 1.6 holds a relationship's kind to no list)."""
+    kinds = {relation.get("kind") for relation in section(view, "relationships") if isinstance(relation, dict) and isinstance(relation.get("kind"), str)}
+    return {C.RELATIONSHIP_CAPABILITY[kind] for kind in kinds if kind in C.RELATIONSHIP_CAPABILITY}
+
+
+def same_intervals(first, second):
+    """Whether two relationships hold over the same intervals: as many, in the same order, each with the same start_s and
+    the same end_s as 64-bit numbers, a null or absent end (the run's end) the same as another."""
+    if len(first) != len(second):
+        return False
+    for a, b in zip(first, second, strict=False):  # as long as each other, held above
+        x, y = a.get("end_s"), b.get("end_s")
+        if not (C.same_time(a["start_s"], b["start_s"]) and (x is None) == (y is None) and (x is None or C.same_time(x, y))):
+            return False
+    return True
+
+
+def check_relationships(report, view, entities, file, required):
+    """A view's relationships (section 6): each one's kind in words, its two declared entities and its intervals
+    (relationship.field); the capability their kinds need (capability.undeclared, once); and each junction's two
+    relationships (junction.ends). Returns (junctions, named): each junction whose ends are as the contract states them,
+    {id: {"from", "to", "intervals"}}, its first end, its second and when it holds; and the id of every entity that is the
+    `from` of a relationship of a junction's kinds, a junction by its declaration, sound or not."""
+    relations = section(view, "relationships")
+    sound = []
+    for r, relation in enumerate(relations):
+        spans = relation.get("intervals") if isinstance(relation, dict) else None
+        good = isinstance(relation, dict) and is_text(relation.get("kind")) and all(isinstance(relation.get(key), str) and relation[key] in entities for key in ("from", "to"))
+        good = good and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and (span.get("end_s") is None or (C.number(span["end_s"]) and span["start_s"] < span["end_s"])) for span in spans)
+        sound.append(bool(good))
+        if not good:
+            report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
+    for need in sorted(relationship_needs(view) - required):
+        report.add("capability.undeclared", f"{file}: the view has a relationship of a kind that needs {need} ({' or '.join(kind for kind, said in C.RELATIONSHIP_CAPABILITY.items() if said == need)}), which the run does not require.", file, "relationships")
+    # A junction's relationships, by its id: each (its place, the relationship, whether it is sound).
+    ends = {}
+    for r, relation in enumerate(relations):
+        if isinstance(relation, dict) and isinstance(relation.get("kind"), str) and relation["kind"] in C.JUNCTION_KINDS and isinstance(relation.get("from"), str):
+            ends.setdefault(relation["from"], []).append((r, relation, sound[r]))
+    junctions = {}
+    first_kind, second_kind = C.JUNCTION_KINDS
+    for junction, held in ends.items():
+        if not all(good for _, _, good in held):
+            continue  # a relationship of it that is not sound is said as relationship.field, and the junction not on
+        first = [relation for _, relation, _ in held if relation["kind"] == first_kind]
+        second = [relation for _, relation, _ in held if relation["kind"] == second_kind]
+        if len(first) != 1 or len(second) != 1:
+            wrong = f"has {len(first)} relationships of the kind {first_kind} and {len(second)} of the kind {second_kind}: exactly one of each"
+        elif first[0]["to"] == second[0]["to"]:
+            wrong = f"has both its ends at {first[0]['to']!r}: a junction joins two different entities"
+        elif junction in (first[0]["to"], second[0]["to"]):
+            wrong = "has itself as one of its ends: a junction joins two other entities"
+        elif not same_intervals(first[0]["intervals"], second[0]["intervals"]):
+            wrong = f"holds its first end over {first[0]['intervals']!r} and its second over {second[0]['intervals']!r}: its two relationships hold over the same intervals"
+        else:
+            junctions[junction] = {"from": first[0]["to"], "to": second[0]["to"], "intervals": first[0]["intervals"]}
+            continue
+        report.add("junction.ends", f"{file}: the junction {junction!r} {wrong}.", file, f"relationships[{held[0][0]}]")
+    return junctions, set(ends)
+
+
+def check_directed(report, view, tracks, entities, named, file):
+    """A quantity that says how it is signed (directed) is of junctions: each declared entity of its track is one by its
+    declaration (`named`: the `from` of a relationship of a junction's kinds). A word other than the contract's is said
+    by the quantity's own check, and an entity that is not declared by the track's."""
+    for t, track in enumerate(section(view, "tracks")):
+        mine = isinstance(track, dict) and isinstance(track.get("track_id"), str) and tracks.get(track["track_id"]) is track
+        if not (mine and "directed" in quantity_of(track) and isinstance(track.get("entity_ids"), list)):
+            continue
+        stray = next((item for item in track["entity_ids"] if isinstance(item, str) and item in entities and item not in named), None)
+        if stray is not None:
+            report.add("quantity.field", f"{file}: the quantity of the track {track['track_id']!r} says how it is signed (directed), and its entity {stray!r} is no junction (an entity with a relationship of the kind {C.JUNCTION_KINDS[0]} and one of the kind {C.JUNCTION_KINDS[1]}).", file, f"tracks[{t}].quantity.directed")
 
 
 def detail_entry(entry, name, seen, level):
@@ -1597,16 +2227,12 @@ def check_run(package, manifest, k, run, ids):
     frames = check_frames(report, view, tracks, file)
     example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
     entities, lives = check_entities(report, view, frames, file, required, example)
-    domains = check_domains(report, view, entities, frames, file, start if timed else None, end if timed else None)
-    check_points(report, view, index, tracks, points, domains, file, used)
+    domains = check_domains(report, view, index, entities, lives, frames, file, start if timed else None, end if timed else None, used, required)
+    check_on_domains(report, view, index, tracks, points, domains, file, used)
     check_lives(report, sampled, lives, file)
-    check_shapes(report, view, entities, frames, tracks, domains, file)
-    for r, relation in enumerate(section(view, "relationships")):
-        spans = relation.get("intervals") if isinstance(relation, dict) else None
-        good = isinstance(relation, dict) and is_text(relation.get("kind")) and all(isinstance(relation.get(key), str) and relation[key] in entities for key in ("from", "to"))
-        good = good and isinstance(spans, list) and all(isinstance(span, dict) and C.number(span.get("start_s")) and (span.get("end_s") is None or (C.number(span["end_s"]) and span["start_s"] < span["end_s"])) for span in spans)
-        if not good:
-            report.add("relationship.field", f"{file}: the relationship at relationships[{r}] needs a kind, two declared entities and its intervals of start_s and end_s.", file, f"relationships[{r}]")
+    check_shapes(report, view, entities, frames, tracks, domains, file, required)
+    _, named = check_relationships(report, view, entities, file, required)
+    check_directed(report, view, tracks, entities, named, file)
     events, events_file = read_events(package, view, file, run_id)
     # A run with an event needs the reader of events (section 5.6).
     if events and C.EVENTS_CAPABILITY not in required:
