@@ -54,3 +54,77 @@ def test_a_flow_runs_compiled_against_the_chains_closed_form():
         axis=1,
     )
     assert np.all(np.diff(heats, axis=0) >= 0) and heats[-1].max() > 0
+
+
+def test_liquid_routing_composes_with_active_rotor_and_conserves_mass_and_energy():
+    """FR-81 World 2: cells.operator.liquid_routing@1 (advective flow + partial wash + neutral
+    diffusive face under cells.heat.exact_free_energy_heat@1) composes with an active K-driven
+    cells.cycle.ion_rotary_serial@1 rotor with cells.heat.trapezoid_nonnegative@1, preserving exact
+    mass/ion conservation, host and device energy closure, independent ODE reference agreement,
+    dt/2 convergence, and bitwise restart."""
+    import pytest
+
+    from tests.unit import test_rotary_load_runs as rlr
+
+    spec = parse_spec(rlr._world2_liquid_routing_and_rotor(dt=1e-3, end=0.012))
+    whole, rows, res = rlr.device_run(spec)
+    diag = rlr._host_checks_dt(spec, rows, 1e-3)
+    assert diag["max_rotor_energy_error_pJ"] <= 1e-18
+    assert diag["max_rotor_turns_error_rad"] <= 1e-10
+    assert diag["max_routing_material_error_fmol"] <= 1e-12
+    assert diag["max_routing_volume_error_pL"] <= 1e-12
+    assert diag["max_routing_ions_error_fmol"] <= 1e-12
+
+    _, p = rlr.get_model(spec.model).initial_values(spec)
+    ids = list(spec.model.species_ids)
+    is_, ik = ids.index("S"), ids.index("K")
+    outside_ids = [o.id for o in spec.model.extracellular]
+    i0, i1 = outside_ids.index("ecs_0"), outside_ids.index("ecs_1")
+    init_s = float(np.sum(p.amount_reference[is_]) + np.sum(p.extracellular_amount_reference[is_]))
+    init_ions = np.sum(p.amount_reference, axis=1) + np.sum(p.extracellular_amount_reference, axis=1)
+    for row in rows.values():
+        cells = np.asarray(p.amount_reference) + np.asarray(row.amount_increment)
+        out = np.asarray(p.extracellular_amount_reference) + np.asarray(
+            row.extracellular_amount_increment
+        )
+        col_s = float(np.sum(row.routing_collector_fmol[is_]))
+        sink_s = float(np.sum(row.routing_sink_fmol[is_]))
+        sup_s = float(np.sum(row.routing_inlet_supplied_fmol[is_]))
+        total_s = float(np.sum(cells[is_]) + np.sum(out[is_]) + col_s + sink_s)
+        assert abs(total_s - (init_s + sup_s)) <= 1e-13
+        for idx, z in enumerate(spec.model.valence):
+            if z != 0:
+                tot_z = float(np.sum(cells[idx]) + np.sum(out[idx]))
+                assert abs(tot_z - float(init_ions[idx])) <= 1e-13
+                assert float(np.sum(row.routing_collector_fmol[idx])) == 0.0
+
+    spec_half = parse_spec(rlr._world2_liquid_routing_and_rotor(dt=5e-4, end=0.012))
+    _, _, res_half = rlr.device_run(spec_half)
+    ref = rlr._world2_reference(end=0.012)
+    f1, f2 = res.final.state, res_half.final.state
+    s0_1 = float(p.extracellular_amount_reference[is_, i0] + f1.extracellular_amount_increment[is_, i0])
+    s0_2 = float(p.extracellular_amount_reference[is_, i0] + f2.extracellular_amount_increment[is_, i0])
+    s1_1 = float(p.extracellular_amount_reference[is_, i1] + f1.extracellular_amount_increment[is_, i1])
+    s1_2 = float(p.extracellular_amount_reference[is_, i1] + f2.extracellular_amount_increment[is_, i1])
+    for label, got1, got2, want in (
+        ("S0", s0_1, s0_2, ref["S0"]),
+        ("S1", s1_1, s1_2, ref["S1"]),
+        ("SC", float(f1.routing_collector_fmol[is_, 0]), float(f2.routing_collector_fmol[is_, 0]), ref["SC"]),
+        ("Q_mix", float(f1.routing_mixing_heat_pJ[i0]), float(f2.routing_mixing_heat_pJ[i0]), ref["Q_mix"]),
+        ("Q_face", float(f1.face_dissipated_energy_pJ[0]), float(f2.face_dissipated_energy_pJ[0]), ref["Q_face"]),
+        ("theta", float(f1.rotor_angle_rad[0]), float(f2.rotor_angle_rad[0]), ref["theta"]),
+        ("W_ext", float(f1.rotor_external_work_pJ[0]), float(f2.rotor_external_work_pJ[0]), ref["W_ext"]),
+        ("Q_drag", float(f1.rotor_dissipated_energy_pJ[0]), float(f2.rotor_dissipated_energy_pJ[0]), ref["Q_drag"]),
+        ("Q_cyc", float(f1.cycle_dissipated_energy_pJ[0]), float(f2.cycle_dissipated_energy_pJ[0]), ref["Q_cyc"]),
+    ):
+        assert want != 0.0, label
+        err1, err2 = abs(got1 - want), abs(got2 - want)
+        assert err1 <= 3e-3 * abs(want), (label, got1, want)
+        assert err2 < err1, (label, err1, err2)
+    assert float(f1.routing_collector_volume_pL[0]) == pytest.approx(ref["VC"], rel=1e-12)
+    k_moved = float(f1.amount_increment[ik, 0])
+    assert abs(k_moved) > 0.0 and abs(float(f1.rotor_angle_rad[0])) > 0.0
+
+    at_4ms = next(w.final for w in whole if w.final.time == 0.004)
+    _, _, restarted = rlr.device_run(spec, at_4ms)
+    assert rlr.same_state(f1, restarted.final.state)

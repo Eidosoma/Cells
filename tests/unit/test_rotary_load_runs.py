@@ -40,7 +40,6 @@ from cells.definitions import pump_composite_spec as cs
 from cells.definitions.energy_check_spec import CHECK_ID as X2_CHECK_ID
 from cells.definitions.specs import ConfigError, parse_spec
 from cells.execution.ledger_pairs import end_pairs
-from cells.execution.runner import run as run_spec
 from cells.execution.state import initialise
 from cells.kinds import passive_routes, proton_buffer, transporter
 from cells.laws.cycles import ion_rotary_serial, ion_rotary_step
@@ -711,57 +710,12 @@ def _world1b_reference(spec, end=0.012, sub_dt=2e-5):
     )
 
 
-def test_scheduled_bath_switch_composes_with_rotors_buffer_reactions_and_trapezoid_heat():
-    """FR-81 World 1 (Arm 1a & Arm 1b): cells.operator.scheduled_bath_composition@1 composes with
-    uncoupled and FR-78 coupled rotors, rapid proton buffers, passive closed reactions, and
-    trapezoid heat, matching independent fine-step ODE references, converging at dt/2, closing
-    every ledger on device and host (and X2), and restarting bit for bit across bath switches."""
-    # --- Arm 1a: neutral bath switch (5 -> 0.5 -> 2 mM) + buffer + passive rxns + serial rotor ---
-    spec_1a = parse_spec(_world1a_neutral_bath_buffer_rxn_rotor(dt=1e-3, end=0.012))
-    whole_1a, rows_1a, res_1a = device_run(spec_1a)
-    diag_1a = _host_checks_dt(spec_1a, rows_1a, 1e-3)
-    assert diag_1a["max_rotor_energy_error_pJ"] <= 1e-18
-    assert diag_1a["max_rotor_turns_error_rad"] <= 1e-10
-    assert diag_1a["max_bath_neutrality_error_C"] == 0.0
-
-    # dt/2 run + convergence against independent fine-step ODE reference.
-    spec_1a_half = parse_spec(_world1a_neutral_bath_buffer_rxn_rotor(dt=5e-4, end=0.012))
-    res_1a_half = run_spec(spec_1a_half)
-    ref_1a = _world1a_reference(end=0.012)
-    f1 = res_1a.final.state
-    f2 = res_1a_half.final.state
-    ids_1a = list(spec_1a.model.species_ids)
-    _, p1a = get_model(spec_1a.model).initial_values(spec_1a)
-    ib = [o.id for o in spec_1a.model.extracellular].index("bath")
-    is_ = ids_1a.index("S")
-    assert float(np.asarray(f1.bath_held_amount_fmol)[is_, ib]) == pytest.approx(2.0 * 1e6, rel=1e-15)
-    assert float(np.asarray(f1.bath_dose_free_energy_pJ)[ib]) == pytest.approx(
-        ref_1a["dose_fe"], rel=1e-12
-    )
-    for label, got1, got2, want in (
-        ("W_res", float(f1.reservoir_work_pJ[ib]), float(f2.reservoir_work_pJ[ib]), ref_1a["W_res"]),
-        ("W_ext", float(f1.rotor_external_work_pJ[0]), float(f2.rotor_external_work_pJ[0]), ref_1a["W_ext"]),
-        ("Q_drag", float(f1.rotor_dissipated_energy_pJ[0]), float(f2.rotor_dissipated_energy_pJ[0]), ref_1a["Q_drag"]),
-        ("Q_cyc", float(f1.cycle_dissipated_energy_pJ[0]), float(f2.cycle_dissipated_energy_pJ[0]), ref_1a["Q_cyc"]),
-        ("theta", float(f1.rotor_angle_rad[0]), float(f2.rotor_angle_rad[0]), ref_1a["theta"]),
-    ):
-        assert want != 0.0, label
-        err1, err2 = abs(got1 - want), abs(got2 - want)
-        assert err1 <= 5e-4 * abs(want), (label, got1, want)
-        assert err2 < err1, (label, err1, err2)
-
-    # Bitwise checkpoint restart at t = 0.004 s (exact first bath switch, spanning the second at 8 ms).
-    at_switch = next(w.final for w in whole_1a if w.final.time == 0.004)
-    restarted_1a = run_spec(spec_1a, at_switch)
-    assert same_state(f1, restarted_1a.final.state)
-
-    # Step-doubled X2 passes cleanly across both bath switches on Arm 1a.
-    raw_1a_x2 = _with_x2(_world1a_neutral_bath_buffer_rxn_rotor(dt=1e-3, end=0.012))
-    res_1a_x2 = run_spec(parse_spec(raw_1a_x2))
-    assert res_1a_x2.final.energy_check.counted_q.size > 0
-    assert same_state(f1, res_1a_x2.final.state)
-
-    # --- Arm 1b: KCl/NaCl bath switch directly driving FR-78 coupled rotors ---
+def test_scheduled_ion_bath_switch_composes_with_coupled_rotors():
+    """FR-81 World 1 Arm 1b: KCl/NaCl scheduled bath switch directly driving FR-78 2x2 SPD
+    coupled rotors (cells.cycle.ion_rotary_step@1 + cells.cycle.ion_rotary_serial@1) with
+    cells.heat.trapezoid_nonnegative@1, matching independent fine-step ODE reference, converging at
+    dt/2, checking bath reconciliation term K, closing every ledger on device and host, and
+    restarting bit for bit across the bath switch."""
     spec_1b = parse_spec(_world1b_ion_bath_coupled_rotors(dt=1e-3, end=0.012))
     whole_1b, rows_1b, res_1b = device_run(spec_1b)
     diag_1b = _host_checks_dt(spec_1b, rows_1b, 1e-3)
@@ -770,7 +724,7 @@ def test_scheduled_bath_switch_composes_with_rotors_buffer_reactions_and_trapezo
     assert diag_1b["max_bath_neutrality_error_C"] <= 1e-24
 
     spec_1b_half = parse_spec(_world1b_ion_bath_coupled_rotors(dt=5e-4, end=0.012))
-    res_1b_half = run_spec(spec_1b_half)
+    _, _, res_1b_half = device_run(spec_1b_half)
     ref_1b = _world1b_reference(spec_1b, end=0.012)
     g1, g2 = res_1b.final.state, res_1b_half.final.state
     ib_1b = [o.id for o in spec_1b.model.extracellular].index("bath")
@@ -809,7 +763,7 @@ def test_scheduled_bath_switch_composes_with_rotors_buffer_reactions_and_trapezo
 
     # Bitwise checkpoint restart across the t = 4 ms ion bath switch.
     at_4ms = next(w.final for w in whole_1b if w.final.time == 0.004)
-    restarted_1b = run_spec(spec_1b, at_4ms)
+    _, _, restarted_1b = device_run(spec_1b, at_4ms)
     assert same_state(g1, restarted_1b.final.state)
 
 
@@ -1085,77 +1039,9 @@ def _world2_reference(end=0.012, sub_dt=2e-5):
     )
 
 
-def test_liquid_routing_composes_with_active_rotor_and_conserves_mass_and_energy():
-    """FR-81 World 2: cells.operator.liquid_routing@1 (advective flow + partial wash + neutral
-    diffusive face under cells.heat.exact_free_energy_heat@1) composes with an active K-driven
-    cells.cycle.ion_rotary_serial@1 rotor with cells.heat.trapezoid_nonnegative@1, preserving exact
-    mass/ion conservation, host and device energy closure, independent ODE reference agreement,
-    dt/2 convergence, and bitwise restart."""
-    spec = parse_spec(_world2_liquid_routing_and_rotor(dt=1e-3, end=0.012))
-    whole, rows, res = device_run(spec)
-    diag = _host_checks_dt(spec, rows, 1e-3)
-    assert diag["max_rotor_energy_error_pJ"] <= 1e-18
-    assert diag["max_rotor_turns_error_rad"] <= 1e-10
-    assert diag["max_routing_material_error_fmol"] <= 1e-12
-    assert diag["max_routing_volume_error_pL"] <= 1e-12
-    assert diag["max_routing_ions_error_fmol"] <= 1e-12
-
-    # Exact mass conservation of neutral S and all ions across every accepted row.
-    _, p = get_model(spec.model).initial_values(spec)
-    ids = list(spec.model.species_ids)
-    is_, ik = ids.index("S"), ids.index("K")
-    outside_ids = [o.id for o in spec.model.extracellular]
-    i0, i1 = outside_ids.index("ecs_0"), outside_ids.index("ecs_1")
-    init_s = float(np.sum(p.amount_reference[is_]) + np.sum(p.extracellular_amount_reference[is_]))
-    init_ions = np.sum(p.amount_reference, axis=1) + np.sum(p.extracellular_amount_reference, axis=1)
-    for row in rows.values():
-        cells = np.asarray(p.amount_reference) + np.asarray(row.amount_increment)
-        out = np.asarray(p.extracellular_amount_reference) + np.asarray(
-            row.extracellular_amount_increment
-        )
-        col_s = float(np.sum(row.routing_collector_fmol[is_]))
-        sink_s = float(np.sum(row.routing_sink_fmol[is_]))
-        sup_s = float(np.sum(row.routing_inlet_supplied_fmol[is_]))
-        total_s = float(np.sum(cells[is_]) + np.sum(out[is_]) + col_s + sink_s)
-        assert abs(total_s - (init_s + sup_s)) <= 1e-13
-        for idx, z in enumerate(spec.model.valence):
-            if z != 0:
-                tot_z = float(np.sum(cells[idx]) + np.sum(out[idx]))
-                assert abs(tot_z - float(init_ions[idx])) <= 1e-13
-                assert float(np.sum(row.routing_collector_fmol[idx])) == 0.0
-
-    # dt/2 convergence against independent fine-step ODE reference.
-    spec_half = parse_spec(_world2_liquid_routing_and_rotor(dt=5e-4, end=0.012))
-    res_half = run_spec(spec_half)
-    ref = _world2_reference(end=0.012)
-    f1, f2 = res.final.state, res_half.final.state
-    s0_1 = float(p.extracellular_amount_reference[is_, i0] + f1.extracellular_amount_increment[is_, i0])
-    s0_2 = float(p.extracellular_amount_reference[is_, i0] + f2.extracellular_amount_increment[is_, i0])
-    s1_1 = float(p.extracellular_amount_reference[is_, i1] + f1.extracellular_amount_increment[is_, i1])
-    s1_2 = float(p.extracellular_amount_reference[is_, i1] + f2.extracellular_amount_increment[is_, i1])
-    for label, got1, got2, want in (
-        ("S0", s0_1, s0_2, ref["S0"]),
-        ("S1", s1_1, s1_2, ref["S1"]),
-        ("SC", float(f1.routing_collector_fmol[is_, 0]), float(f2.routing_collector_fmol[is_, 0]), ref["SC"]),
-        ("Q_mix", float(f1.routing_mixing_heat_pJ[i0]), float(f2.routing_mixing_heat_pJ[i0]), ref["Q_mix"]),
-        ("Q_face", float(f1.face_dissipated_energy_pJ[0]), float(f2.face_dissipated_energy_pJ[0]), ref["Q_face"]),
-        ("theta", float(f1.rotor_angle_rad[0]), float(f2.rotor_angle_rad[0]), ref["theta"]),
-        ("W_ext", float(f1.rotor_external_work_pJ[0]), float(f2.rotor_external_work_pJ[0]), ref["W_ext"]),
-        ("Q_drag", float(f1.rotor_dissipated_energy_pJ[0]), float(f2.rotor_dissipated_energy_pJ[0]), ref["Q_drag"]),
-        ("Q_cyc", float(f1.cycle_dissipated_energy_pJ[0]), float(f2.cycle_dissipated_energy_pJ[0]), ref["Q_cyc"]),
-    ):
-        assert want != 0.0, label
-        err1, err2 = abs(got1 - want), abs(got2 - want)
-        assert err1 <= 3e-3 * abs(want), (label, got1, want)
-        assert err2 < err1, (label, err1, err2)
-    assert float(f1.routing_collector_volume_pL[0]) == pytest.approx(ref["VC"], rel=1e-12)
-    k_moved = float(f1.amount_increment[ik, 0])
-    assert abs(k_moved) > 0.0 and abs(float(f1.rotor_angle_rad[0])) > 0.0
-
-    # Bitwise checkpoint restart across the t = 4 ms partial wash event.
-    at_4ms = next(w.final for w in whole if w.final.time == 0.004)
-    restarted = run_spec(spec, at_4ms)
-    assert same_state(f1, restarted.final.state)
+# World 2 (liquid routing + active rotor) runs in tests/unit/test_liquid_routing_runs.py and
+# World 1 Arm 1a runs in tests/unit/test_bath_schedule_runs.py (with its X2 arm in tier-3
+# tests/unit/test_rotary_load_restart.py) so every tier-2 file stays well below the 300 s cap.
 
 
 # ------------------------------------------------------------------ FR-81: fail-closed refusals
