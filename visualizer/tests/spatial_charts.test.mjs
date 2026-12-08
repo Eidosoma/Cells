@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { KINDS, ARM_WIDTHS, GUTTER, PAD, niceTicks } from "../src/charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../src/charts/request.js";
 import { DASHES, THEMES, svgOf, treeOf, wrap, writeSvg } from "../src/charts/scene.js";
-import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
+import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { CARD_STYLES } from "../src/lenses/spatial_card.js";
 import { EAGER } from "../src/lenses/spatial_chart.js";
@@ -797,8 +797,62 @@ test("one member of a quantity that lists members is charted: that member's own 
   assert.deepEqual(await refused("line(cell-amount@cell-0)"), ["Amounts in each cell has 3 members, and one is charted at a time: name one after the quantity, as cell-amount/m0. Its members: m0 (First), m1 (Second), m2 (Third)."]);
   assert.deepEqual(await refused("line(cell-amount@cell-0/m9)"), ['Amounts in each cell lists no member "m9". Its members: m0 (First), m1 (Second), m2 (Third).']);
   assert.deepEqual(await refused("line(bath-level/m0)"), [`${run.tracks.get("bath-level").label}: a member is asked for ("m0"), and the quantity lists no members.`]);
-  // The bench's own lists offer quantities of one number: no quantity with members, by any member.
+  // The list of the quantities of one number has no quantity with members, by any member.
   assert.deepEqual(offered([run]).filter((item) => run.tracks.get(item.track_id).members), []);
+  // Such a quantity is offered apart, once for each of its parts however many members it has, with the quantity's own
+  // list of them: here the cells' amounts, of four cells, and the flow of each member through each junction, held, of
+  // seven junctions. Eleven lines for the two quantities, where their members by part would be thirty-three.
+  const withMembers = offeredMembers([run]), three = [{ member_id: "m0", label: "First" }, { member_id: "m1", label: "Second" }, { member_id: "m2", label: "Third" }];
+  assert.deepEqual(withMembers.filter((item) => item.track_id === "cell-amount").map((item) => [item.entity_id, item.series, item.label, item.unit, item.category, item.held, item.worked, item.parts, item.members]), ["cell-0", "cell-1", "cell-2", "cell-3"].map((cell) => [cell, { track_id: "cell-amount", entity_id: cell, member_id: null, worked: null }, `Amounts in each cell · ${run.entities.get(cell).label}`, "amol", false, false, [], 4, three]));
+  assert.deepEqual(withMembers.filter((item) => item.track_id !== "cell-amount").map((item) => [item.track_id, item.entity_id, item.unit, item.held, item.parts, item.members]), ["j-0-1", "j-0-2", "j-1-3", "j-2-3", "j-0-3", "j-bath", "j-node"].map((junction) => ["junction-member-flow", junction, "amol/s", true, 7, three]));
+
+  // The workbench's own lists, on the stock's package (a stock of bolts, nuts and washers on each of two parts). "Add
+  // a chart" offers the stock once for each part, with the member the view has chosen of it, its first until another
+  // is chosen, and how many members there are; no other line of the list is of the stock, and none is of a member.
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "busy-stock")), document: null })), bench = lens.workbench;
+  const ofStock = (series) => series.track_id === "part-stock", spelled = (form) => formatCharts({ charts: readCharts([form]).charts });
+  const stockOffers = () => bench.addable().flatMap((group) => group.options.filter((offer) => offer.form.series.some(ofStock)).map((offer) => [group.label, offer.label, spelled(offer.form), offer.edit]));
+  assert.deepEqual(stockOffers(), [["One member of a quantity, chosen under Change", "Stock · Part 1: Bolts · one of 3 members", "line(part-stock@part-0/bolts)", true], ["One member of a quantity, chosen under Change", "Stock · Part 2: Bolts · one of 3 members", "line(part-stock@part-1/bolts)", true]]);
+  // Added, the chart stands last with its own controls open, where its member is chosen among all of the quantity's.
+  lens.setCharts("line(wheel-level)");
+  const offer = bench.addable().flatMap((group) => group.options).find((found) => found.label.startsWith("Stock · Part 2"));
+  bench.add(offer.form, { edit: offer.edit });
+  assert.deepEqual([lens.address().charts, bench.editing, bench.listed(1)], ["line(wheel-level);line(part-stock@part-1/bolts)", 1, [{ track_id: "part-stock", entity_id: "part-1", member_id: "bolts", worked: null }]]);
+  bench.setMember(1, 0, "washers");
+  assert.equal(lens.address().charts, "line(wheel-level);line(part-stock@part-1/washers)");
+  // The washers of the second part are (n + 4) // 24: none, then one from sample 20 and two from sample 44.
+  const washersOf = (await specOf(bench.charts[1], bench.context())).rows[0];
+  assert.deepEqual([washersOf.label, washersOf.parts[0].series.v[19], washersOf.parts[0].series.v[20], washersOf.parts[0].series.v[44]], ["Stock: Washers · Part 2", 0, 1, 2]);
+  // A member the quantity does not list changes nothing.
+  bench.setMember(1, 0, "rivets");
+  assert.equal(lens.address().charts, "line(wheel-level);line(part-stock@part-1/washers)");
+  // "Add a quantity…" offers the stock once for each part too, with the member the view has chosen where the chart
+  // has it not, else the first the chart has not; and no more of a part once the chart has every member of it.
+  const more = () => bench.addableTo(1).filter((found) => ofStock(found.series)).map((found) => [found.label, found.series.entity_id, found.series.member_id]);
+  const take = (label) => bench.change(1, { series: [...bench.listed(1), bench.addableTo(1).find((found) => found.label.startsWith(label)).series] });
+  assert.deepEqual(more(), [["Stock · Part 1: Bolts · one of 3 members", "part-0", "bolts"], ["Stock · Part 2: Bolts · one of 3 members", "part-1", "bolts"]]);
+  take("Stock · Part 2");
+  assert.deepEqual([lens.address().charts, more()[1]], ["line(wheel-level);line(part-stock@part-1/washers,part-stock@part-1/bolts)", ["Stock · Part 2: Nuts · one of 3 members", "part-1", "nuts"]]);
+  take("Stock · Part 2");
+  assert.deepEqual([lens.address().charts, more()], ["line(wheel-level);line(part-stock@part-1/washers,part-stock@part-1/bolts,part-stock@part-1/nuts)", [["Stock · Part 1: Bolts · one of 3 members", "part-0", "bolts"]]]);
+  // The member the view has chosen of the quantity (the card's choice) is the one a new chart of it starts with.
+  await lens.setMember("part-stock", "nuts");
+  assert.deepEqual(stockOffers().map((found) => found[2]), ["line(part-stock@part-0/nuts)", "line(part-stock@part-1/nuts)"]);
+  // A series that names no part is every part of its track, each listed apart with its member. So the bolts of the
+  // two parts, one series as an address may ask for them, can be drawn as a pair on the bench, which then writes the
+  // two parts as the two series a pair takes; the address's own pair of the one series stands refused (above).
+  lens.setCharts("rows(part-stock/bolts)");
+  const asPairThere = async () => bench.kindsFor(await specOf(bench.charts[0], bench.context()), 0).find((kind) => kind.id === "pair").why;
+  assert.deepEqual([bench.listed(0).map((one) => `${one.entity_id}/${one.member_id}`), await asPairThere()], [["part-0/bolts", "part-1/bolts"], null]);
+  bench.setKind(0, "pair");
+  assert.equal(lens.address().charts, "pair(part-stock@part-0/bolts,part-stock@part-1/bolts)");
+  // Of three listed, the bench offers no pair, in the kind's own words.
+  lens.setCharts("rows(part-stock/bolts,part-load)");
+  assert.equal(await asPairThere(), "One quantity against another takes exactly two series, the first across and the second up: this chart asks for 3.");
+  // A series of a track no run shown has is listed as it was asked, so that it can be taken out.
+  lens.setCharts("rows(no-such-track,part-load)");
+  assert.deepEqual(bench.listed(0).map((one) => one.track_id), ["no-such-track", "part-load"]);
+  lens.dispose();
 
   // A quantity on a surface's faces or vertices has an entity and one number in its layout, and is no number of that
   // entity: it is not offered, not read as the entity's column, and refused in words.

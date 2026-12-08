@@ -12,6 +12,9 @@
 //   - A press on a chart goes to that time; a drag across one shows that stretch of time alone on every chart, and the
 //     whole run comes back by a control. The run's events are marked on every chart and named under the axis.
 //   - What cannot be drawn is said where the chart would stand: never an empty box.
+//   - A quantity that lists members is charted one member at a time. Its lists offer it once for each part, however
+//     many members it has (`addable`, `addableTo`), and the member is chosen on the chart's own controls, among all
+//     of the quantity's, by label (`setMember`): so the lists stay as long as the quantities are many, not the members.
 //
 // Where each thing lives:
 //   SpatialWorkbench  (here)                      the charts chosen and the stretch of time shown (the view's state:
@@ -31,7 +34,7 @@ import { mountStyles } from "../ui/entry_views.js";
 import { KINDS } from "../charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../charts/request.js";
 import { THEMES, treeOf } from "../charts/scene.js";
-import { contextOf, csvOf, drawAxis, drawChart, drawSheet, envOf, offered, sheetSvg, specOf } from "../charts/sheet.js";
+import { contextOf, csvOf, drawAxis, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf } from "../charts/sheet.js";
 import { domOf } from "./spatial_chart.js";
 import { Saver } from "./spatial_workbench_save.js";
 import { StepChoice } from "./spatial_workbench_steps.js";
@@ -107,6 +110,55 @@ export class SpatialWorkbench {
     return this.view.built ? offered(this.view.arms.map((arm) => arm.run)) : [];
   }
 
+  /** The quantities of the runs shown that list members, by part (src/charts/sheet.js: offeredMembers): one member of each is charted at a time. */
+  offeredMembers() {
+    return this.view.built ? offeredMembers(this.view.arms.map((arm) => arm.run)) : [];
+  }
+
+  /**
+   * The member a new series of a quantity that lists members starts with (`item` is one of `offeredMembers()`): the
+   * member the view has chosen of that quantity (the card's choice, else its first), or, where a series of `series`
+   * charts that member of that part already, the first member none of them charts. Null where they chart every one.
+   */
+  memberFor(item, series = []) {
+    const taken = new Set(series.filter((one) => one.track_id === item.track_id && (one.entity_id ?? item.entity_id) === item.entity_id && !one.worked).map((one) => one.member_id));
+    const chosen = item.members.find((member) => member.member_id === this.view.memberOf?.(item.track_id)?.member_id) ?? item.members[0];
+    return taken.has(chosen.member_id) ? (item.members.find((member) => !taken.has(member.member_id)) ?? null) : chosen;
+  }
+
+  /**
+   * What "Add a chart" offers, in groups: [{ label, options: [{ label, form, edit }] }], each `form` a chart in the
+   * form ({ kind, series }). A quantity that lists members is offered once for each of its parts, however many
+   * members it has, with the member a new series starts with (`memberFor`); `edit` says that the chart's own controls
+   * open as it is added, where its member is chosen among all of the quantity's, by label.
+   */
+  addable() {
+    const view = this.view, items = this.offered(), ofMembers = this.offeredMembers(), numbers = items.filter((item) => !item.category), run = view.arms[0]?.run;
+    const unit = (item) => (item.unit && item.unit !== "1" ? ` (${item.unit})` : ""), workedWords = (kind) => (kind === "turns" ? "turns a second" : "rate of change");
+    // One member of a quantity: the quantity of a part once, named with the member it starts with and how many there are.
+    const members = ofMembers.map((item) => ({ item, member: this.memberFor(item) })).map(({ item, member }) => ({ item, member, series: { ...item.series, member_id: member.member_id }, label: `${item.label}: ${member.label}` }));
+    const groups = [
+      { label: "A quantity over time", options: items.map((item) => ({ label: `${item.label}${unit(item)}`, form: { kind: item.category ? "strip" : "line", series: [item.series] } })) },
+      { label: "One member of a quantity, chosen under Change", options: members.map(({ item, series, label }) => ({ label: `${label}${unit(item)} · one of ${item.members.length} members`, form: { kind: "line", series: [series] }, edit: true })) },
+      { label: "Worked out by the viewer from saved samples", options: [...items.flatMap((item) => item.worked.map((kind) => ({ label: `${item.label}: ${workedWords(kind)}`, form: { kind: "line", series: [{ ...item.series, worked: kind }] } }))), ...members.flatMap(({ item, series, label }) => item.worked.map((kind) => ({ label: `${label}: ${workedWords(kind)}`, form: { kind: "line", series: [{ ...series, worked: kind }] }, edit: true })))] },
+    ];
+    // Several under one another: every part of a track of many, everything saved of one part, and every category.
+    const rows = [];
+    for (const track of [...new Set(items.filter((item) => item.parts > 1).map((item) => item.track_id))]) {
+      const mine = items.filter((item) => item.track_id === track);
+      rows.push({ label: `${run?.tracks.get(track)?.label ?? track}: all ${mine.length} parts`, form: { kind: mine[0].category ? "strip" : "rows", series: [{ track_id: track }] } });
+    }
+    for (const entity of [...new Set(items.map((item) => item.entity_id))]) {
+      const mine = items.filter((item) => item.entity_id === entity);
+      if (mine.length > 1) rows.push({ label: `Everything saved of ${run?.entities.get(entity)?.label ?? entity}`, form: { kind: "rows", series: mine.map((item) => item.series) } });
+    }
+    const states = items.filter((item) => item.category);
+    if (states.length > 1) rows.push({ label: `Every category, one strip each (${states.length})`, form: { kind: "strip", series: states.map((item) => item.series) } });
+    groups.push({ label: "Several under one another", options: rows });
+    groups.push({ label: "One against another", options: numbers.length > 1 ? [{ label: "One quantity against another (choose the two under Change)", form: { kind: "pair", series: [numbers[0].series, numbers[1].series] } }] : [] });
+    return groups.filter((group) => group.options.length);
+  }
+
   /** Open the bench, or close it. Opened with no chart chosen, it starts with the one the card charts. */
   toggle(open = !this.open) {
     this.open = Boolean(open);
@@ -121,15 +173,15 @@ export class SpatialWorkbench {
     else this.root?.querySelector?.(".sp-bench-open")?.focus({ preventScroll: true });
   }
 
-  /** Add a chart, given in the form ({ kind, series }): it stands last, with an id the viewer gives it. */
-  add(form) {
+  /** Add a chart, given in the form ({ kind, series }): it stands last, with an id the viewer gives it. With `edit`, its own controls stand open. */
+  add(form, { edit = false } = {}) {
     const taken = new Set(this.charts.map((chart) => chart.chart_id));
     let n = this.charts.length + 1;
     while (taken.has(`chart-${n}`)) n += 1;
     const read = readCharts([{ ...form, chart_id: form.chart_id ?? `chart-${n}` }]);
     if (!read.charts.length || taken.has(read.charts[0].chart_id)) return;
     this.charts = renumbered([...this.charts, ...read.charts]);
-    this.editing = null;
+    this.editing = edit ? this.charts.length - 1 : null;
     this.changed({ chrome: true });
   }
 
@@ -290,28 +342,10 @@ export class SpatialWorkbench {
 
   /** The bench's head: what can be added, the stretch of time, saving all, its size, and the way out; then the runs. */
   head() {
-    const view = this.view, items = this.offered(), numbers = items.filter((item) => !item.category), run = view.arms[0]?.run;
-    // What can be added: each a chart in the form ({ kind, series }), offered by its place in this list.
-    const forms = [], option = (form, label) => h("option", { value: String(forms.push(form) - 1) }, label);
-    const named = (item) => `${item.label}${item.unit && item.unit !== "1" ? ` (${item.unit})` : ""}`;
-    const groups = [h("optgroup", { label: "A quantity over time" }, ...items.map((item) => option({ kind: item.category ? "strip" : "line", series: [item.series] }, named(item))))];
-    const worked = items.flatMap((item) => item.worked.map((kind) => option({ kind: "line", series: [{ ...item.series, worked: kind }] }, `${item.label}: ${kind === "turns" ? "turns a second" : "rate of change"}`)));
-    if (worked.length) groups.push(h("optgroup", { label: "Worked out by the viewer from saved samples" }, ...worked));
-    // Several under one another: every part of a track of many, everything saved of one part, and every category.
-    const rows = [];
-    for (const track of [...new Set(items.filter((item) => item.parts > 1).map((item) => item.track_id))]) {
-      const mine = items.filter((item) => item.track_id === track);
-      rows.push(option({ kind: mine[0].category ? "strip" : "rows", series: [{ track_id: track }] }, `${run?.tracks.get(track)?.label ?? track}: all ${mine.length} parts`));
-    }
-    for (const entity of [...new Set(items.map((item) => item.entity_id))]) {
-      const mine = items.filter((item) => item.entity_id === entity);
-      if (mine.length > 1) rows.push(option({ kind: "rows", series: mine.map((item) => item.series) }, `Everything saved of ${run?.entities.get(entity)?.label ?? entity}`));
-    }
-    const states = items.filter((item) => item.category);
-    if (states.length > 1) rows.push(option({ kind: "strip", series: states.map((item) => item.series) }, `Every category, one strip each (${states.length})`));
-    if (rows.length) groups.push(h("optgroup", { label: "Several under one another" }, ...rows));
-    if (numbers.length > 1) groups.push(h("optgroup", { label: "One against another" }, option({ kind: "pair", series: [numbers[0].series, numbers[1].series] }, "One quantity against another (choose the two under Change)")));
-    const add = h("select", { class: "run-select sp-bench-add", "aria-label": "Add a chart", onchange: (event) => { const form = forms[Number(event.target.value)]; event.target.value = ""; if (form) this.add(form); } }, h("option", { value: "", selected: true }, "Add a chart…"), ...groups);
+    const view = this.view;
+    // What can be added (`addable`): each a chart in the form ({ kind, series }), offered by its place in this list.
+    const offers = [], groups = this.addable().map((group) => h("optgroup", { label: group.label }, ...group.options.map((offer) => h("option", { value: String(offers.push(offer) - 1) }, offer.label))));
+    const add = h("select", { class: "run-select sp-bench-add", "aria-label": "Add a chart", onchange: (event) => { const offer = offers[Number(event.target.value)]; event.target.value = ""; if (offer) this.add(offer.form, { edit: Boolean(offer.edit) }); } }, h("option", { value: "", selected: true }, "Add a chart…"), ...groups);
     const button = (cls, label, says, press, more = {}) => h("button", { type: "button", class: cls, "aria-label": says, title: says, onclick: press, ...more }, label);
     // The keyboard stays on the control it was on: the head is made again whenever the card is.
     const focused = this.root?.activeElement, held = focused && this.bar.contains(focused) ? [...focused.classList].find((name) => name.startsWith("sp-bench-")) : null;
@@ -456,11 +490,43 @@ export class SpatialWorkbench {
 
   /**
    * What a chart charts as its controls list it, each a series of the form: a series that names no entity is every
-   * entity of its track, each listed by name; a member of a quantity stands as it was asked.
+   * entity of its track, each listed by name, with the member and what is worked out as the series has them. A series
+   * of a track the runs shown do not offer is listed as it was asked, so that it can be taken out.
    */
   listed(index) {
-    const items = this.offered();
-    return (this.charts[index]?.series ?? []).flatMap((one) => (one.entity_id || one.member_id ? [one] : items.filter((item) => item.track_id === one.track_id).map((item) => ({ ...item.series, member_id: one.member_id, worked: one.worked }))));
+    const items = [...this.offered(), ...this.offeredMembers()];
+    return (this.charts[index]?.series ?? []).flatMap((one) => {
+      const parts = one.entity_id ? [] : items.filter((item) => item.track_id === one.track_id);
+      return parts.length ? parts.map((item) => ({ ...item.series, member_id: one.member_id, worked: one.worked })) : [one];
+    });
+  }
+
+  /**
+   * What "Add a quantity…" offers a chart: [{ label, series }], each a series of the form that the chart, as its
+   * controls list it, does not have. A quantity that lists members is offered once for each part, with the member a
+   * new series starts with (`memberFor`: the first the chart has not), until the chart has every member of it.
+   */
+  addableTo(index) {
+    const items = this.offered(), listed = this.listed(index);
+    const unit = (item) => (item.unit && item.unit !== "1" ? ` (${item.unit})` : ""), workedWords = (kind) => (kind === "turns" ? "turns a second" : "rate of change");
+    const same = (one, item, worked = null) => one.track_id === item.track_id && !one.member_id && (one.entity_id ?? item.entity_id) === item.entity_id && (one.worked ?? null) === worked;
+    const members = this.offeredMembers().map((item) => ({ item, member: this.memberFor(item, listed) })).filter(({ member }) => member).map(({ item, member }) => ({ item, series: { ...item.series, member_id: member.member_id }, label: `${item.label}: ${member.label}` }));
+    return [
+      ...items.filter((item) => !listed.some((one) => same(one, item))).map((item) => ({ label: `${item.label}${unit(item)}`, series: item.series })),
+      ...members.map(({ item, series, label }) => ({ label: `${label}${unit(item)} · one of ${item.members.length} members`, series })),
+      ...items.flatMap((item) => item.worked.filter((worked) => !listed.some((one) => same(one, item, worked))).map((worked) => ({ label: `${item.label}: ${workedWords(worked)}`, series: { ...item.series, worked } }))),
+      ...members.flatMap(({ item, series, label }) => item.worked.map((worked) => ({ label: `${label}: ${workedWords(worked)}`, series: { ...series, worked } }))),
+    ];
+  }
+
+  /**
+   * Chart another member of a quantity that lists members: of the series at `place` among the chart's series as its
+   * controls list them. A member the quantity does not list changes nothing.
+   */
+  setMember(index, place, memberId) {
+    const listed = this.listed(index), one = listed[place];
+    if (!one || !this.view.membersOf?.(one.track_id)?.some((member) => member.member_id === memberId)) return;
+    this.change(index, { series: listed.map((series, k) => (k === place ? { ...series, member_id: memberId } : series)) });
   }
 
   /**
@@ -481,14 +547,21 @@ export class SpatialWorkbench {
 
   /** A chart's own controls: what it is drawn as, what it charts, its scale, saving it, and taking it away. */
   tools(spec, index, built) {
-    const chart = this.charts[index], items = this.offered(), listed = this.listed(index);
-    const labelOf = (one) => spec.rows.find((row) => row.track_id === one.track_id && (!one.entity_id || row.entity_id === one.entity_id) && (row.member_id ?? null) === (one.member_id ?? null) && (row.worked ?? null) === (one.worked ?? null))?.[one.member_id && !one.entity_id ? "name" : "label"] ?? one.track_id;
-    const same = (one, item, worked = null) => one.track_id === item.track_id && !one.member_id && (one.entity_id ?? item.entity_id) === item.entity_id && (one.worked ?? null) === worked;
+    const chart = this.charts[index], listed = this.listed(index), ofMembers = this.offeredMembers();
+    const labelOf = (one) => spec.rows.find((row) => row.track_id === one.track_id && (!one.entity_id || row.entity_id === one.entity_id) && (row.member_id ?? null) === (one.member_id ?? null) && (row.worked ?? null) === (one.worked ?? null))?.label ?? `${one.track_id}${one.member_id ? `/${one.member_id}` : ""}`;
+    // A series of a quantity that lists members has a choice of its member beside it: every member of the quantity,
+    // by label, the one charted chosen. Where the series names none, or one the quantity does not list, none is chosen.
+    const memberOf = (one, k) => {
+      const of = ofMembers.find((item) => item.track_id === one.track_id && (one.entity_id ?? item.entity_id) === item.entity_id);
+      if (!of) return null;
+      const known = of.members.some((member) => member.member_id === one.member_id);
+      return h("select", { class: "run-select sp-bench-member", "aria-label": `The member of ${of.label} charted`, onchange: (event) => this.setMember(index, k, event.target.value) }, ...(known ? [] : [h("option", { value: "", selected: true, disabled: true }, "Choose a member…")]), ...of.members.map((member) => h("option", { value: member.member_id, selected: member.member_id === one.member_id }, member.label)));
+    };
     // The kind it is drawn as: the one asked for, or the viewer's default where none, or none the table has, was asked for.
     const kinds = h("select", { class: "run-select sp-bench-kind", "aria-label": "Draw it as", onchange: (event) => this.setKind(index, event.target.value) }, ...this.kindsFor(spec, index).map(({ id, label, why }) => h("option", { value: id, selected: spec.kind === id, disabled: Boolean(why) && spec.kind !== id, title: why || label }, label)));
-    const charted = h("ul", { class: "sp-bench-series" }, ...listed.map((one, k) => h("li", {}, h("span", {}, labelOf(one)), listed.length > 1 ? h("button", { type: "button", class: "sp-bench-take", "aria-label": `Take ${labelOf(one)} out of this chart`, onclick: () => this.change(index, { series: listed.filter((_, n) => n !== k) }) }, "Take out") : null)));
-    const more = [...items.filter((item) => !listed.some((one) => same(one, item))).map((item) => ({ item, worked: null, label: `${item.label}${item.unit && item.unit !== "1" ? ` (${item.unit})` : ""}` })), ...items.flatMap((item) => item.worked.filter((worked) => !listed.some((one) => same(one, item, worked))).map((worked) => ({ item, worked, label: `${item.label}: ${worked === "turns" ? "turns a second" : "rate of change"}` })))];
-    const adding = h("select", { class: "run-select sp-bench-more", "aria-label": "Add a quantity to this chart", onchange: (event) => { const found = more[Number(event.target.value)]; if (found) this.change(index, { series: [...listed, { ...found.item.series, worked: found.worked }] }); } }, h("option", { value: "", selected: true }, "Add a quantity…"), ...more.map((found, k) => h("option", { value: String(k) }, found.label)));
+    const charted = h("ul", { class: "sp-bench-series" }, ...listed.map((one, k) => h("li", {}, h("span", {}, labelOf(one)), memberOf(one, k), listed.length > 1 ? h("button", { type: "button", class: "sp-bench-take", "aria-label": `Take ${labelOf(one)} out of this chart`, onclick: () => this.change(index, { series: listed.filter((_, n) => n !== k) }) }, "Take out") : null)));
+    const more = this.addableTo(index);
+    const adding = h("select", { class: "run-select sp-bench-more", "aria-label": "Add a quantity to this chart", onchange: (event) => { const found = more[Number(event.target.value)]; if (found) this.change(index, { series: [...listed, found.series] }); } }, h("option", { value: "", selected: true }, "Add a quantity…"), ...more.map((found, k) => h("option", { value: String(k) }, found.label)));
     // A scale of its own, where the chart has one axis up: the data's range, or two numbers set by hand.
     let scale = null;
     if ((spec.kind === "line" || spec.kind === "pair") && !built.refused) {

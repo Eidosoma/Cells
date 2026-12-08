@@ -3,6 +3,7 @@
 // the same thing.
 //
 //   offered(runs)                   what can be charted of the runs: each quantity of one number, by track and entity
+//   offeredMembers(runs)            and each quantity that lists members, of which one member is charted at a time
 //   await specOf(chart, context)    one chart of a request made ready: its rows, each read whole in every run shown
 //   envOf(context)                  what every chart on a sheet shares: its width, its theme, its stretch of time
 //   drawSheet(specs, context)       the charts under one another on one time axis, with what the sheet says of itself:
@@ -89,15 +90,31 @@ const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId))
  * A population's track is not among them: its members are never listed one by one.
  */
 export function offered(runs) {
+  return eachPart(runs, (track) => (oneNumber(track) ? {} : null));
+}
+
+/**
+ * The quantities of the runs shown that list members (quantity_members@1), by part, as `offered` gives the quantities
+ * of one number, each with `members`, the quantity's own list ({ member_id, label }). One member of such a quantity is
+ * charted at a time: `series` names none yet. They are no part of `offered`, so that a list of what can be charted
+ * has one line for a quantity of a part, however many members the quantity has: its member is chosen apart.
+ */
+export function offeredMembers(runs) {
+  return eachPart(runs, (track) => (membersOf(track) ? { members: membersOf(track) } : null));
+}
+
+/** Each part of each track of the runs that `pick` takes (it gives what more is said of the track, or null), once: what `offered` gives. */
+function eachPart(runs, pick) {
   const found = [], seen = new Set();
   for (const run of runs) {
     for (const track of run.tracks.values()) {
-      if (!oneNumber(track) || populationOf(track)) continue; // a population's members are not listed one by one
+      const more = populationOf(track) ? null : pick(track); // a population's members are not listed one by one
+      if (!more) continue;
       for (const entity of track.entities) {
         const key = `${track.id}\n${entity}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        found.push({ track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${track.label} · ${run.entities.get(entity)?.label ?? entity}` : track.label, unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length });
+        found.push({ track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${track.label} · ${run.entities.get(entity)?.label ?? entity}` : track.label, unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length, ...more });
       }
     }
   }

@@ -62,6 +62,8 @@ export const WORKBENCH_STYLES = `
 .sp-bench-fields .run-select{width:100%}
 .sp-bench-series{margin:3px 0 5px;padding:0;list-style:none;display:grid;gap:3px}
 .sp-bench-series li{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sp-bench-series li>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.sp-bench-series .sp-bench-member{flex:0 1 auto;width:auto;max-width:50%}
 .sp-bench-scale{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;align-items:end}
 .sp-bench-scale input{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);font:inherit;font-size:12px}
 .sp-bench-axis{flex:none;position:sticky;bottom:0;background:var(--bg-raised);border-top:1px solid var(--line);padding-top:2px}
