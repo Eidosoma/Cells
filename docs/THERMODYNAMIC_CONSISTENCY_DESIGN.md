@@ -57,7 +57,7 @@ A model may optionally declare a `thermodynamic_references` block parsed into `T
 
 ## 3. Thermodynamic consistency algorithm (`thermodynamic_consistency.py`)
 
-All energy conversions, registry sums, and loop residuals are evaluated in 50-digit `decimal.Decimal` (`FREE_ENERGY_DIGITS = 50`) using the engine's SI gas constant `R = cells.laws.electrochemistry.R`.
+All energy conversions, registry sums, and loop residuals are evaluated in 50-digit `decimal.Decimal` (`FREE_ENERGY_DIGITS = 50`) using the exact SI 2019 molar gas constant `R = 6.02214076e23 * 1.380649e-23` (bit-identical to `cells.laws.electrochemistry.R`, defined directly so host-side audits import zero JAX modules).
 
 ### 3.1 Common standard-state conversion
 
@@ -73,10 +73,10 @@ with conversions:
 ### 3.2 Condition and provenance verification
 
 1. **Strict provenance (`strict_sources=True`):** Every species/form with `standard_mu_RT` in `species_registry` and every species potential declared by an operator (`species_potentials`) must carry provenance (explicit `potential_provenance` or coverage by a declared `potential_set`). Missing provenance emits `missing_provenance`.
-2. **Named transform resolution:** Any `transform` ID named on a provenance or cited-reaction record must match a declared `ConditionTransform` (`unknown_transform` otherwise).
+2. **Named transform resolution and applicability:** Any `transform` ID named on a provenance or cited-reaction record must match a declared `ConditionTransform` (`unknown_transform` otherwise), and the entry's declared value for that transform's `quantity` must match either `from_value` or `to_value` within tolerance (`inapplicable_transform` otherwise).
 3. **Model temperature alignment:** Every declared `temperature_K` is compared against `spec.model.temperature_K`. A difference exceeding `temperature_tolerance_K` emits `temperature_mismatch` unless connected to `model.temperature_K` by the declared `"temperature_K"` transform graph.
 4. **Standard-state alignment:** A species/form provenance declaring `standard_concentration_mM` differing from `species_registry.standard_concentration_mM` beyond `1e-12` relative emits `standard_state_mismatch` unless bridged by a `"standard_concentration_mM"` transform.
-5. **Cross-entry condition alignment:** Across all provenance-bearing entries (species, forms, and cited reactions), for each condition quantity in `("pH", "ionic_strength_M", "free_mg_mM", "frame", "temperature_K")`, entries declaring a value are partitioned into connected components under equality plus the declared `ConditionTransform` graph for that quantity. More than one unbridged component emits `frame_mismatch` (for `frame`) or `condition_mismatch` (for numeric conditions), naming all conflicting values and scopes.
+5. **Cross-entry condition alignment:** Across all provenance-bearing entries (species, forms, and cited reactions), for each condition quantity in `("pH", "ionic_strength_M", "free_mg_mM", "frame", "temperature_K")`, entries declaring a value are partitioned into exact order-independent connected components (BFS over distinct values) under equality plus the declared `ConditionTransform` graph for that quantity. More than one unbridged component emits `frame_mismatch` (for `frame`) or `condition_mismatch` (for numeric conditions), naming all conflicting values and scopes.
 
 ### 3.3 Unified stoichiometric network and exact rational nullspace loop closure
 
@@ -84,7 +84,7 @@ The auditor assembles every equilibrium-bearing edge into one stoichiometric mat
 
 1. **Species-registry binding equilibria:**
    - Each non-base `Form` $f$ on species $B$: $B + \sum_L n_L L \rightleftharpoons f$, with $\Delta G^\circ/RT = \mu_f^\circ/RT - \mu_B^\circ/RT - \sum_L n_L \mu_L^\circ/RT = -\ln \beta_f$.
-   - Each two-form `protonated_standard_mu_RT` species $B$ (when a proton row $H$ with `standard_mu_RT` is present): $B + H \rightleftharpoons B[+H]$, with $\Delta G^\circ/RT = \mu_{HB}^\circ/RT - \mu_B^\circ/RT - \mu_H^\circ/RT$.
+   - Each two-form `protonated_standard_mu_RT` species $B$ (when a proton row $H$ with `standard_mu_RT` is present): $B + H \rightleftharpoons B[+H]$, with $\Delta G^\circ/RT = \mu_{HB}^\circ/RT - \mu_B^\circ/RT - \mu_H^\circ/RT$. The pseudo-form identifier `<species>[+H]` is admitted in `CitedReaction.stoichiometry` so two-form equilibria can be directly cited and coupled into closed loops.
 2. **Passive local reactions (`local_species_reactions@1`):**
    - Operator species potentials are cross-checked against `species_registry` (`operator_potential_mismatch`).
    - Each passive detailed-balance reaction (`cells.species_reaction.ideal_detailed_balance_mass_action@1`) contributes its net stoichiometry $\nu_s = \beta_s - \alpha_s$, verified for integer charge conservation (`charge_imbalance`), and its $\Delta_r G^\circ / RT$ at $c_0^{\text{common}}$.
@@ -96,7 +96,7 @@ The auditor assembles every equilibrium-bearing edge into one stoichiometric mat
    - Checked for charge balance (`charge_imbalance`) and, unless `independent=True` or a species lacks a registry potential, directly compared against $\sum_s \nu_s \mu_s^\circ / RT$ within `tolerance_RT` or rounding band (`cited_reaction_mismatch`).
    - Added to $\mathbf{S}$ (including `independent=True` reactions whose constants are declared outside the registry!).
 
-Exact Reduced Row Echelon Form (RREF) over `fractions.Fraction` computes a canonical basis $\{\mathbf{c}^{(1)}, \dots, \mathbf{c}^{(d)}\}$ of $\ker(\mathbf{S})$ with primitive integer entries (first nonzero entry positive), verifying $\mathbf{S}\mathbf{c}^{(j)} = \mathbf{0}$ identically in exact rational arithmetic. Columns are ordered tightest-band first so tight loops stay isolated in pivot columns.
+Exact Reduced Row Echelon Form (RREF) over `fractions.Fraction` computes a canonical basis $\{\mathbf{c}^{(1)}, \dots, \mathbf{c}^{(d)}\}$ of $\ker(\mathbf{S})$ with primitive integer entries (first nonzero entry positive), verifying $\mathbf{S}\mathbf{c}^{(j)} = \mathbf{0}$ identically in exact rational arithmetic (and refusing ragged matrices or non-finite values with `ValueError`). Duplicate edge IDs are refused with `ConfigError`, and zero-stoichiometry edges always contribute unit nullspace loops (`c = {edge.id: 1}`) checked for $|\Delta_r G^\circ / RT| \le B$. Columns are ordered tightest-band first so tight loops stay isolated in pivot columns.
 
 For each basis cycle $\mathbf{c}$:
 - Loop Gibbs residual (50-digit `Decimal`):
@@ -108,12 +108,12 @@ For each basis cycle $\mathbf{c}$:
 
 ## 4. Public API and CLI
 
-- `cells.registry.thermodynamic_consistency.audit_spec(spec, *, strict_sources=False, cited_reactions=(), transforms=(), temperature_tolerance_K=1e-9, loop_tolerance_RT=None) -> dict`
-  Returns a JSON-serializable report (`format = "cells.thermodynamic_audit@1"`) with keys `ok`, `model_temperature_K`, `standard_concentration_mM`, `strict_sources`, `summary`, `potentials`, `bindings`, `reactions`, `cycles`, `cited_reactions`, `loops`, and `findings`.
+- `cells.registry.thermodynamic_consistency.audit_spec(spec, *, strict_sources=None, cited_reactions=(), transforms=(), temperature_tolerance_K=None, loop_tolerance_RT=None) -> dict`
+  Returns a JSON-serializable report (`format = "cells.thermodynamic_audit@1"`) with keys `ok`, `model_temperature_K`, `standard_concentration_mM`, `strict_sources`, `summary`, `potentials`, `bindings`, `reactions`, `cycles`, `cited_reactions`, `loops`, and `findings`. Any `None` control parameter inherits from `model.thermodynamic_references` before falling back to global defaults (`strict_sources=False`, `temperature_tolerance_K=1e-9`, `loop_tolerance_RT=None`), and tolerances are validated finite and non-negative (`ConfigError`).
 - `cells.registry.thermodynamic_consistency.check_thermodynamic_consistency(...) -> dict`: alias of `audit_spec`.
 - `cells.registry.thermodynamic_consistency.require_thermodynamic_consistency(...) -> dict`: runs `audit_spec` and raises `ConfigError` summarizing all findings when `not report["ok"]`.
 - `cells.registry.thermodynamic_consistency.audit_reaction_network(edges, *, loop_tolerance_RT=None) -> dict`: standalone exact rational cycle-closure audit for explicit edge lists.
-- CLI: `python -m cells audit-thermodynamics CONFIG [--strict-sources] [--temperature-tolerance-K FLOAT] [--loop-tolerance-RT FLOAT]`: prints the JSON audit report and exits `0` when consistent or `2` when findings exist.
+- CLI: `python -m cells audit-thermodynamics CONFIG [--strict-sources | --no-strict-sources] [--temperature-tolerance-K FLOAT] [--loop-tolerance-RT FLOAT]`: prints the JSON audit report and exits `0` when consistent or `2` when findings or invalid arguments exist.
 
 ## 5. D148 static absence and acceptance checks
 

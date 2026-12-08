@@ -18,10 +18,12 @@ from decimal import Decimal, localcontext
 from fractions import Fraction
 
 from cells.definitions.specs import ConfigError
-from cells.laws.electrochemistry import R as GAS_CONSTANT_J_MOL_K
 from cells.registry import species_registry
 
 FORMAT = "cells.thermodynamic_audit@1"
+# Exact SI 2019 molar gas constant R = N_A * k_B (J / (mol K)), bit-identical to
+# cells.laws.electrochemistry.R without importing JAX at host-audit time (F1).
+GAS_CONSTANT_J_MOL_K = 6.02214076e23 * 1.380649e-23
 FREE_ENERGY_DIGITS = species_registry.FREE_ENERGY_DIGITS
 POTENTIAL_ULPS = species_registry.POTENTIAL_ULPS
 EPS = species_registry.EPS
@@ -58,9 +60,15 @@ def _to_fraction(value) -> Fraction:
     """Exact rational representation of an int, Fraction, Decimal, or finite float."""
     if isinstance(value, Fraction):
         return value
-    if isinstance(value, int) and not isinstance(value, bool):
+    if isinstance(value, bool):
+        raise ValueError("Boolean is not a valid rational stoichiometric entry")
+    if isinstance(value, int):
         return Fraction(value)
-    return Fraction(str(value))
+    if isinstance(value, (float, Decimal)):
+        if not math.isfinite(value):
+            raise ValueError(f"Non-finite value {value!r} is not a valid rational entry")
+        return Fraction(str(value))
+    raise ValueError(f"Unsupported value {value!r} for rational conversion")
 
 
 def _lcm(a: int, b: int) -> int:
@@ -72,16 +80,24 @@ def rational_nullspace(matrix: list[list[Fraction]]) -> tuple[tuple[int, ...], .
 
     Uses Gauss-Jordan RREF over ``fractions.Fraction`` so rank and nullspace vectors suffer zero
     floating-point conditioning error. Each basis vector is scaled to primitive integers with its
-    first nonzero entry positive and verified against ``M @ c == 0`` identically.
+    first nonzero entry positive and verified against ``M @ c == 0`` identically in exact
+    rational arithmetic. Raises ``ValueError`` on ragged row lengths or non-finite entries.
     """
     if not matrix:
         return ()
     m = len(matrix)
     n = len(matrix[0])
+    for r_idx, row in enumerate(matrix):
+        if len(row) != n:
+            raise ValueError(
+                f"Ragged matrix in rational_nullspace: row {r_idx} has length {len(row)}, "
+                f"expected {n}"
+            )
     if n == 0:
         return ()
 
-    rref = [[_to_fraction(x) for x in row] for row in matrix]
+    exact = [[_to_fraction(x) for x in row] for row in matrix]
+    rref = [row[:] for row in exact]
     pivots: list[int] = []
     row_idx = 0
     for col in range(n):
@@ -128,8 +144,8 @@ def rational_nullspace(matrix: list[list[Fraction]]) -> tuple[tuple[int, ...], .
                 if v < 0:
                     ints = [-u for u in ints]
                 break
-        # Verify exact kernel membership M @ c == 0 in rational arithmetic.
-        for row in matrix:
+        # Verify exact kernel membership M @ c == 0 in rational arithmetic against converted matrix.
+        for row in exact:
             if sum(row[j] * ints[j] for j in range(n)) != 0:
                 raise AssertionError("Nullspace vector failed exact rational S @ c == 0 check")
         basis.append(tuple(ints))
@@ -185,18 +201,43 @@ class _ConditionGraph:
                     queue.append(nxt)
         return False
 
-    def partition(self, quantity: str, items: list[tuple[str, object]]) -> list[list[tuple[str, object]]]:
-        """Partition (scope, value) items into connected components under equality + transforms."""
-        groups: list[list[tuple[str, object]]] = []
+    def partition(
+        self, quantity: str, items: list[tuple[str, object]]
+    ) -> list[list[tuple[str, object]]]:
+        """Partition (scope, value) items into exact order-independent connected components under
+        equality within tolerance plus declared transforms (F10)."""
+        if not items:
+            return []
+        # Deduplicate exact values first so BFS runs over distinct values only.
+        distinct_vals: list[object] = []
+        val_to_items: list[list[tuple[str, object]]] = []
+        exact_index: dict[object, int] = {}
         for scope, value in items:
-            placed = False
-            for group in groups:
-                if self.bridged(quantity, group[0][1], value):
-                    group.append((scope, value))
-                    placed = True
-                    break
-            if not placed:
-                groups.append([(scope, value)])
+            idx = exact_index.get(value)
+            if idx is None:
+                idx = len(distinct_vals)
+                exact_index[value] = idx
+                distinct_vals.append(value)
+                val_to_items.append([])
+            val_to_items[idx].append((scope, value))
+
+        n_vals = len(distinct_vals)
+        visited = [False] * n_vals
+        groups: list[list[tuple[str, object]]] = []
+        for start in range(n_vals):
+            if visited[start]:
+                continue
+            comp: list[tuple[str, object]] = []
+            queue = deque([start])
+            visited[start] = True
+            while queue:
+                u = queue.popleft()
+                comp.extend(val_to_items[u])
+                for v in range(n_vals):
+                    if not visited[v] and self.bridged(quantity, distinct_vals[u], distinct_vals[v]):
+                        visited[v] = True
+                        queue.append(v)
+            groups.append(comp)
         return groups
 
 
@@ -231,9 +272,152 @@ def _find_proton_row(m, reg) -> str | None:
     return None
 
 
+def _validate_cited_reaction(r: species_registry.CitedReaction) -> species_registry.CitedReaction:
+    """Fail-closed validation of a direct Python CitedReaction dataclass instance (F8)."""
+    where = "cited_reactions"
+    rid = species_registry._nonempty_str(r.id, f"{where}: id")
+    source = species_registry._nonempty_str(r.source, f"{where} {rid}: source")
+    if not isinstance(r.stoichiometry, (tuple, list)) or not r.stoichiometry:
+        raise ConfigError(f"{where} {rid}: stoichiometry must be a non-empty sequence of (name, nu)")
+    stoich = []
+    seen_sp: set[str] = set()
+    for pair in r.stoichiometry:
+        if not isinstance(pair, (tuple, list)) or len(pair) != 2:
+            raise ConfigError(f"{where} {rid}: stoichiometry entries must be (species, nu) pairs")
+        sp, nu = pair
+        sp = species_registry._nonempty_str(sp, f"{where} {rid}: stoichiometry species")
+        if sp in seen_sp:
+            raise ConfigError(f"{where} {rid}: duplicate species {sp!r} in stoichiometry")
+        seen_sp.add(sp)
+        if isinstance(nu, bool) or not isinstance(nu, (int, float)) or not math.isfinite(nu):
+            raise ConfigError(f"{where} {rid}: coefficient of {sp} must be a finite number")
+        if nu == 0:
+            raise ConfigError(f"{where} {rid}: coefficient of {sp} must be nonzero")
+        stoich.append((sp, int(nu) if isinstance(nu, int) else float(nu)))
+
+    given = [k for k in species_registry.CITED_VALUE_KEYS if getattr(r, k) is not None]
+    if len(given) != 1:
+        raise ConfigError(
+            f"{where} {rid}: must declare exactly one of "
+            f"{', '.join(species_registry.CITED_VALUE_KEYS)}"
+        )
+    dg_rt = (
+        None
+        if r.dG_RT is None
+        else species_registry._potential(r.dG_RT, f"{where} {rid}: dG_RT")
+    )
+    dg_kj = (
+        None
+        if r.dG_kJ_mol is None
+        else species_registry._potential(r.dG_kJ_mol, f"{where} {rid}: dG_kJ_mol")
+    )
+    offset = species_registry._potential(r.dG_RT_offset, f"{where} {rid}: dG_RT_offset")
+    if offset != 0.0 and dg_kj is None:
+        raise ConfigError(f"{where} {rid}: dG_RT_offset is only valid beside dG_kJ_mol")
+    k_eq = (
+        None if r.K_eq is None else species_registry._positive(r.K_eq, f"{where} {rid}: K_eq")
+    )
+    ln_k = (
+        None
+        if r.ln_K_eq is None
+        else species_registry._potential(r.ln_K_eq, f"{where} {rid}: ln_K_eq")
+    )
+    c0 = (
+        None
+        if r.standard_concentration_mM is None
+        else species_registry._positive(
+            r.standard_concentration_mM, f"{where} {rid}: standard_concentration_mM"
+        )
+    )
+    tol = (
+        None
+        if r.tolerance_RT is None
+        else species_registry._nonnegative(r.tolerance_RT, f"{where} {rid}: tolerance_RT")
+    )
+    temp = (
+        None
+        if r.temperature_K is None
+        else species_registry._positive(r.temperature_K, f"{where} {rid}: temperature_K")
+    )
+    ph = None if r.pH is None else species_registry._potential(r.pH, f"{where} {rid}: pH")
+    ionic = (
+        None
+        if r.ionic_strength_M is None
+        else species_registry._nonnegative(r.ionic_strength_M, f"{where} {rid}: ionic_strength_M")
+    )
+    mg = (
+        None
+        if r.free_mg_mM is None
+        else species_registry._nonnegative(r.free_mg_mM, f"{where} {rid}: free_mg_mM")
+    )
+    frame = (
+        None
+        if r.frame is None
+        else species_registry._nonempty_str(r.frame, f"{where} {rid}: frame")
+    )
+    transform = (
+        None
+        if r.transform is None
+        else species_registry._nonempty_str(r.transform, f"{where} {rid}: transform")
+    )
+    if type(r.independent) is not bool:
+        raise ConfigError(f"{where} {rid}: independent must be true or false")
+    notes = (
+        None
+        if r.notes is None
+        else species_registry._nonempty_str(r.notes, f"{where} {rid}: notes")
+    )
+    return species_registry.CitedReaction(
+        id=rid,
+        stoichiometry=tuple(stoich),
+        source=source,
+        dG_RT=dg_rt,
+        dG_kJ_mol=dg_kj,
+        dG_RT_offset=offset,
+        K_eq=k_eq,
+        ln_K_eq=ln_k,
+        standard_concentration_mM=c0,
+        tolerance_RT=tol,
+        temperature_K=temp,
+        pH=ph,
+        ionic_strength_M=ionic,
+        free_mg_mM=mg,
+        frame=frame,
+        transform=transform,
+        independent=r.independent,
+        notes=notes,
+    )
+
+
+def _validate_transform(t: species_registry.ConditionTransform) -> species_registry.ConditionTransform:
+    """Fail-closed validation of a direct Python ConditionTransform dataclass instance (F8)."""
+    where = "transforms"
+    tid = species_registry._nonempty_str(t.id, f"{where}: id")
+    if t.quantity not in species_registry.TRANSFORM_QUANTITIES:
+        raise ConfigError(
+            f"{where} {tid}: quantity must be one of "
+            f"{', '.join(species_registry.TRANSFORM_QUANTITIES)}, not {t.quantity!r}"
+        )
+    from_val = species_registry._parse_transform_value(
+        t.quantity, t.from_value, f"{where} {tid}: from_value"
+    )
+    to_val = species_registry._parse_transform_value(
+        t.quantity, t.to_value, f"{where} {tid}: to_value"
+    )
+    if from_val == to_val:
+        raise ConfigError(f"{where} {tid}: from_value and to_value must differ")
+    source = species_registry._nonempty_str(t.source, f"{where} {tid}: source")
+    notes = (
+        None
+        if t.notes is None
+        else species_registry._nonempty_str(t.notes, f"{where} {tid}: notes")
+    )
+    return species_registry.ConditionTransform(tid, t.quantity, from_val, to_val, source, notes)
+
+
 def _coerce_cited_reaction(item, valid_names):
     if isinstance(item, species_registry.CitedReaction):
-        return item
+        return _validate_cited_reaction(item)
     if isinstance(item, dict):
         return species_registry._parse_cited_reactions([item], valid_names)[0]
     raise ConfigError(
@@ -243,7 +427,7 @@ def _coerce_cited_reaction(item, valid_names):
 
 def _coerce_transform(item):
     if isinstance(item, species_registry.ConditionTransform):
-        return item
+        return _validate_transform(item)
     if isinstance(item, dict):
         return species_registry._parse_transforms([item])[0]
     raise ConfigError(
@@ -300,27 +484,44 @@ def audit_reaction_network(
     """Run exact rational nullspace Hess-law / Wegscheider loop-closure checks on a set of edges.
 
     Columns are ordered tightest-band first so tight loops remain isolated in pivot columns.
+    Refuses duplicate edge IDs and invalid ``loop_tolerance_RT`` with ``ConfigError``.
+    Zero-stoichiometry edges always form unit nullspace loops and are checked uniformly.
     Returns ``{"ok": bool, "loops": [...], "findings": [...]}``.
     """
+    if loop_tolerance_RT is not None:
+        loop_tolerance_RT = species_registry._nonnegative(loop_tolerance_RT, "loop_tolerance_RT")
+
+    seen_ids: set[str] = set()
+    for edge in edges:
+        if edge.id in seen_ids:
+            raise ConfigError(f"Duplicate network edge id {edge.id!r}")
+        seen_ids.add(edge.id)
+
     ordered = sorted(
         edges,
         key=lambda e: (e.band_RT, KIND_RANK.get(e.kind, 99), e.id),
     )
-    active_species = sorted({sp for edge in ordered for sp, nu in edge.stoichiometry if nu != 0})
-    if not active_species or not ordered:
+    if not ordered:
         return {"ok": True, "loops": [], "findings": []}
 
-    row_index = {sp: i for i, sp in enumerate(active_species)}
-    matrix: list[list[Fraction]] = [
-        [Fraction(0)] * len(ordered) for _ in range(len(active_species))
-    ]
-    for col, edge in enumerate(ordered):
-        for sp, nu in edge.stoichiometry:
-            q = _to_fraction(nu)
-            if q != 0:
-                matrix[row_index[sp]][col] += q
-
-    basis = rational_nullspace(matrix)
+    active_species = sorted({sp for edge in ordered for sp, nu in edge.stoichiometry if nu != 0})
+    if not active_species:
+        # Every zero-stoichiometry edge is a 1-edge closed loop (ker(S) = Q^n; F4).
+        basis = tuple(
+            tuple(1 if j == i else 0 for j in range(len(ordered)))
+            for i in range(len(ordered))
+        )
+    else:
+        row_index = {sp: i for i, sp in enumerate(active_species)}
+        matrix: list[list[Fraction]] = [
+            [Fraction(0)] * len(ordered) for _ in range(len(active_species))
+        ]
+        for col, edge in enumerate(ordered):
+            for sp, nu in edge.stoichiometry:
+                q = _to_fraction(nu)
+                if q != 0:
+                    matrix[row_index[sp]][col] += q
+        basis = rational_nullspace(matrix)
     loops_report: list[dict] = []
     findings: list[dict] = []
 
@@ -383,19 +584,40 @@ def audit_reaction_network(
 def audit_spec(
     spec,
     *,
-    strict_sources: bool = False,
+    strict_sources: bool | None = None,
     cited_reactions=(),
     transforms=(),
-    temperature_tolerance_K: float = 1e-9,
+    temperature_tolerance_K: float | None = None,
     loop_tolerance_RT: float | None = None,
 ) -> dict:
     """Audit standard-potential provenance, reference conditions, cited reactions, and loop closure.
 
     Accepts any parsed Cells spec (plain ``@3``, composite with operators, or minimal test spec).
-    Returns a JSON-serializable report dict with ``ok: bool`` and structured ``findings``.
+    When ``strict_sources``, ``temperature_tolerance_K``, or ``loop_tolerance_RT`` is ``None``,
+    inherits the model's declared ``thermodynamic_references`` setting before falling back to
+    global defaults (``False``, ``1e-9``, ``None``). Returns a JSON-serializable report dict with
+    ``ok: bool`` and structured ``findings``.
     """
     m = species_registry._inner_model(spec)
     reg = species_registry.declared(spec)
+    refs = None if reg is None else reg.thermodynamic_references
+
+    if strict_sources is None:
+        strict_sources = False if refs is None else refs.strict_sources
+    elif type(strict_sources) is not bool:
+        raise ConfigError("strict_sources must be true, false, or None")
+
+    if temperature_tolerance_K is None:
+        temperature_tolerance_K = 1e-9 if refs is None else refs.temperature_tolerance_K
+    temperature_tolerance_K = species_registry._nonnegative(
+        temperature_tolerance_K, "temperature_tolerance_K"
+    )
+
+    if loop_tolerance_RT is None and refs is not None:
+        loop_tolerance_RT = refs.loop_tolerance_RT
+    if loop_tolerance_RT is not None:
+        loop_tolerance_RT = species_registry._nonnegative(loop_tolerance_RT, "loop_tolerance_RT")
+
     model_temp = getattr(m, "temperature_K", None)
     if model_temp is not None:
         model_temp = float(model_temp)
@@ -416,7 +638,6 @@ def audit_spec(
         c0_common_mM = DEFAULT_C0_MM
 
     # Gather declared and caller-supplied transforms & cited reactions.
-    refs = None if reg is None else reg.thermodynamic_references
     all_transforms: list[species_registry.ConditionTransform] = []
     seen_transform_ids: set[str] = set()
     for t in (() if refs is None else refs.transforms):
@@ -433,6 +654,9 @@ def audit_spec(
     if reg is not None:
         valid_names |= {e.id for e in reg.entries}
         valid_names |= {f.id for e in reg.entries for f in e.forms}
+        valid_names |= {
+            f"{e.id}[+H]" for e in reg.entries if e.protonated_standard_mu_RT is not None
+        }
 
     all_cited: list[species_registry.CitedReaction] = []
     seen_cited_ids: set[str] = set()
@@ -864,17 +1088,32 @@ def audit_spec(
         ulps_dec = Decimal(POTENTIAL_ULPS)
         ln_c0_common = Decimal(c0_common_mM).ln()
 
-        for where, entries in species_registry.declared_free_energies(spec):
+        declared_fe = species_registry.declared_free_energies(spec)
+        # Pre-count (law_id, mode, index) across all sources to prevent Stage C edge_id collisions (F5).
+        fe_key_counts: dict[tuple, int] = {}
+        for where, entries in declared_fe:
+            for index, entry in enumerate(entries):
+                key = (entry.law_id, entry.mode, index) if entry.law_id is not None else (where, index)
+                fe_key_counts[key] = fe_key_counts.get(key, 0) + 1
+        used_cycle_ids: set[str] = set()
+
+        for source_idx, (where, entries) in enumerate(declared_fe):
             for index, entry in enumerate(entries):
                 at = f"{where}, entry {index}"
                 law_label = (
                     "" if entry.law_id is None else f" ({entry.law_id}'s cycle, mode {entry.mode})"
                 )
-                edge_id = (
-                    f"cycle:{entry.law_id}:{entry.mode}#{index}"
-                    if entry.law_id is not None
-                    else f"cycle:{where}#{index}"
-                )
+                key = (entry.law_id, entry.mode, index) if entry.law_id is not None else (where, index)
+                if entry.law_id is not None:
+                    base_id = (
+                        f"cycle:{entry.law_id}:{entry.mode}#{index}"
+                        if fe_key_counts[key] == 1
+                        else f"cycle:{where}:{entry.law_id}:{entry.mode}#{index}"
+                    )
+                else:
+                    base_id = f"cycle:{where}#{index}"
+                edge_id = base_id if base_id not in used_cycle_ids else f"{base_id}@{source_idx}"
+                used_cycle_ids.add(edge_id)
                 stray = [sp for sp, _ in entry.stoichiometry if species_ids and sp not in valid_names]
                 if stray:
                     findings.append(
@@ -901,12 +1140,22 @@ def audit_spec(
                             )
                         )
 
-                dg_raw, _ = species_registry._entry_dG_RT(
-                    entry,
-                    model_temp if model_temp is not None else 298.15,
-                    at,
-                    law_label,
-                )
+                if entry.dG_kJ_mol is None:
+                    dg_raw = Decimal(entry.dG_RT)
+                else:
+                    from cells.registry.kind_registry import TEMPERATURE_INDEPENDENT
+
+                    if entry.dG_basis != TEMPERATURE_INDEPENDENT:
+                        raise ConfigError(
+                            f"{at}{law_label}: unsupported dG_basis {entry.dG_basis!r}"
+                        )
+                    temp_conv = model_temp if model_temp is not None else 298.15
+                    dg_raw = (
+                        Decimal(entry.dG_kJ_mol)
+                        * Decimal(1000)
+                        / (Decimal(GAS_CONSTANT_J_MOL_K) * Decimal(temp_conv))
+                        + Decimal(entry.dG_RT_offset or 0.0)
+                    )
                 net = sum(Decimal(str(nu)) for _, nu in entry.stoichiometry)
                 shift = net * (ln_c0_common - Decimal(entry.c0).ln())
                 converted = dg_raw + shift
@@ -1135,15 +1384,48 @@ def audit_spec(
     # ------------------------------------------------------------------ Stage E: Conditions
     for scope, rec in condition_records:
         tid = rec["transform"]
-        if tid is not None and tid not in graph.transforms:
-            findings.append(
-                _finding(
-                    "unknown_transform",
-                    scope,
-                    f"{scope} references undeclared condition transform {tid!r}",
-                    {"transform": tid},
+        if tid is not None:
+            if tid not in graph.transforms:
+                findings.append(
+                    _finding(
+                        "unknown_transform",
+                        scope,
+                        f"{scope} references undeclared condition transform {tid!r}",
+                        {"transform": tid},
+                    )
                 )
-            )
+            else:
+                # F9: verify the named transform's quantity & endpoints apply to this entry.
+                t_obj = graph.transforms[tid]
+                entry_val = rec.get(t_obj.quantity)
+                if (
+                    entry_val is None
+                    and t_obj.quantity == "standard_concentration_mM"
+                    and reg is not None
+                ):
+                    entry_val = reg.standard_concentration_mM
+                if entry_val is None and t_obj.quantity == "temperature_K":
+                    entry_val = model_temp
+                if entry_val is None or not (
+                    _values_match(t_obj.quantity, entry_val, t_obj.from_value, temperature_tolerance_K)
+                    or _values_match(t_obj.quantity, entry_val, t_obj.to_value, temperature_tolerance_K)
+                ):
+                    findings.append(
+                        _finding(
+                            "inapplicable_transform",
+                            scope,
+                            f"{scope} cites transform {tid!r} ({t_obj.quantity}: "
+                            f"{t_obj.from_value!r} <-> {t_obj.to_value!r}), which does not match "
+                            f"the entry's {t_obj.quantity} = {entry_val!r}",
+                            {
+                                "transform": tid,
+                                "quantity": t_obj.quantity,
+                                "entry_value": entry_val,
+                                "from_value": t_obj.from_value,
+                                "to_value": t_obj.to_value,
+                            },
+                        )
+                    )
         t_ref = rec["temperature_K"]
         if t_ref is not None and model_temp is not None:
             if not graph.bridged("temperature_K", t_ref, model_temp):
@@ -1251,10 +1533,10 @@ def audit_spec(
 def check_thermodynamic_consistency(
     spec,
     *,
-    strict_sources: bool = False,
+    strict_sources: bool | None = None,
     cited_reactions=(),
     transforms=(),
-    temperature_tolerance_K: float = 1e-9,
+    temperature_tolerance_K: float | None = None,
     loop_tolerance_RT: float | None = None,
 ) -> dict:
     """Alias of ``audit_spec`` returning the structured thermodynamic consistency audit report."""
@@ -1271,10 +1553,10 @@ def check_thermodynamic_consistency(
 def require_thermodynamic_consistency(
     spec,
     *,
-    strict_sources: bool = False,
+    strict_sources: bool | None = None,
     cited_reactions=(),
     transforms=(),
-    temperature_tolerance_K: float = 1e-9,
+    temperature_tolerance_K: float | None = None,
     loop_tolerance_RT: float | None = None,
 ) -> dict:
     """Run ``audit_spec`` and raise ``ConfigError`` naming all findings if inconsistent."""

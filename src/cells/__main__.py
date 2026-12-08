@@ -51,20 +51,24 @@ def _parser() -> argparse.ArgumentParser:
     audit.add_argument("config", type=Path)
     audit.add_argument(
         "--strict-sources",
-        action="store_true",
-        help="require source and reference-condition provenance on every declared standard_mu_RT",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="require source and reference-condition provenance on every declared standard_mu_RT "
+        "(default: inherit from model thermodynamic_references, else false)",
     )
     audit.add_argument(
         "--temperature-tolerance-K",
         type=float,
-        default=1e-9,
-        help="maximum unbridged |T_ref - model.temperature_K| in kelvin (default: 1e-9)",
+        default=None,
+        help="maximum unbridged |T_ref - model.temperature_K| in kelvin "
+        "(default: inherit from model thermodynamic_references, else 1e-9)",
     )
     audit.add_argument(
         "--loop-tolerance-RT",
         type=float,
         default=None,
-        help="explicit override for closed-loop residual tolerance in RT units",
+        help="explicit override for closed-loop residual tolerance in RT units "
+        "(default: inherit from model thermodynamic_references, else rounding/law bands)",
     )
     fresh = commands.add_parser("run", help="run a fresh configured world")
     fresh.add_argument("config", type=Path)

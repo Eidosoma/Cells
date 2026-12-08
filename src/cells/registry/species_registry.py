@@ -977,7 +977,11 @@ def build(
     if buffers is not None:
         buffers = _parse_buffers(buffers, {e.id for e in entries}, potential_set)
     if thermodynamic_references is not None:
-        valid_names = {e.id for e in entries} | {f.id for e in entries for f in e.forms}
+        valid_names = (
+            {e.id for e in entries}
+            | {f.id for e in entries for f in e.forms}
+            | {f"{e.id}[+H]" for e in entries if e.protonated_standard_mu_RT is not None}
+        )
         thermodynamic_references = _parse_thermodynamic_references(
             thermodynamic_references, valid_names
         )

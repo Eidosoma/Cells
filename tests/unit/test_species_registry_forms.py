@@ -823,3 +823,199 @@ def test_fr68_cli_audit_thermodynamics(tmp_path, capsys):
     )
     assert net["ok"] is True and net["loops"][0]["coefficients"] == {"e1": 1, "e2": 1, "e3": 1}
 
+
+def test_fr68_review_regressions(tmp_path, capsys, monkeypatch):
+    """Regression coverage for FR-68 review findings F1-F10."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    # F1: importing thermodynamic_consistency must not import jax/jaxlib; R matches electrochemistry.
+    assert tc.GAS_CONSTANT_J_MOL_K == GAS_R
+    src_dir = Path(tc.__file__).resolve().parents[2]
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            f"import sys; sys.path.insert(0, {str(src_dir)!r}); "
+            "import cells.registry.thermodynamic_consistency; "
+            "assert 'jax' not in sys.modules and 'jaxlib' not in sys.modules",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+    # F2: audit_spec and CLI inherit model-declared thermodynamic_references settings when omitted.
+    raw = _fr68_isomer_network(with_provenance=False)
+    raw["model"]["thermodynamic_references"] = dict(
+        enforce=False, strict_sources=True, temperature_tolerance_K=15.0, loop_tolerance_RT=2e-3
+    )
+    spec = parse_spec(copy.deepcopy(raw))
+    inherited = tc.audit_spec(spec)
+    assert inherited["strict_sources"] is True
+    assert inherited["ok"] is False
+    assert any(f["code"] == "missing_provenance" for f in inherited["findings"])
+    # Explicit override strict_sources=False wins over model setting, while loop_tolerance_RT=2e-3 inherits.
+    planted_r3 = registry.CitedReaction(
+        id="r3_corrupt",
+        stoichiometry=(("I2", -1), ("S", 1)),
+        dG_RT=1.65 + 1e-3,
+        standard_concentration_mM=1000.0,
+        source="Planted",
+        independent=True,
+    )
+    assert tc.audit_spec(spec, strict_sources=False, cited_reactions=(planted_r3,))["ok"] is True
+    assert (
+        tc.audit_spec(
+            spec, strict_sources=False, cited_reactions=(planted_r3,), loop_tolerance_RT=1e-4
+        )["ok"]
+        is False
+    )
+    cfg = tmp_path / "strict_model.json"
+    cfg.write_text(json.dumps(raw))
+    assert cli.main(["audit-thermodynamics", str(cfg)]) == 2
+    assert json.loads(capsys.readouterr().out)["strict_sources"] is True
+    assert cli.main(["audit-thermodynamics", str(cfg), "--no-strict-sources"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+
+    # F3: invalid tolerances raise ConfigError (and CLI exits cleanly with code 2, never traceback).
+    honest_raw = _fr68_isomer_network(with_provenance=True)
+    honest_spec = parse_spec(copy.deepcopy(honest_raw))
+    for bad_val in (float("nan"), float("inf"), -1.0, True):
+        with pytest.raises(ConfigError):
+            tc.audit_spec(honest_spec, temperature_tolerance_K=bad_val)
+        with pytest.raises(ConfigError):
+            tc.audit_spec(honest_spec, loop_tolerance_RT=bad_val)
+        with pytest.raises(ConfigError):
+            tc.audit_reaction_network([], loop_tolerance_RT=bad_val)
+    honest_cfg = tmp_path / "honest_f3.json"
+    honest_cfg.write_text(json.dumps(honest_raw))
+    for arg in ("nan", "-1.0", "inf"):
+        rc = cli.main(["audit-thermodynamics", str(honest_cfg), "--loop-tolerance-RT", arg])
+        err = capsys.readouterr().err
+        assert rc == 2 and "loop_tolerance_RT" in err
+
+    # F4: standalone zero-stoichiometry edge is checked as a 1-edge unit loop.
+    zero_bad = tc.audit_reaction_network(
+        [tc.NetworkEdge("zero_edge", "cited_reaction", (), Decimal("5.0"), Decimal("1e-12"), "s")]
+    )
+    assert zero_bad["ok"] is False
+    assert zero_bad["loops"][0]["coefficients"] == {"zero_edge": 1}
+    assert math.isclose(zero_bad["loops"][0]["residual_RT"], 5.0, abs_tol=1e-12)
+    zero_ok = tc.audit_reaction_network(
+        [tc.NetworkEdge("zero_ok", "cited_reaction", (), Decimal("0.0"), Decimal("1e-12"), "s")]
+    )
+    assert zero_ok["ok"] is True and zero_ok["loops"][0]["coefficients"] == {"zero_ok": 1}
+
+    # F5: duplicate edge IDs refused in audit_reaction_network; colliding Stage C entries disambiguated.
+    dup_edges = [
+        tc.NetworkEdge("dup", "cited_reaction", (("A", Fraction(-1)), ("B", Fraction(1))), Decimal("1.0"), Decimal("1e-12"), "s"),
+        tc.NetworkEdge("dup", "cited_reaction", (("A", Fraction(-1)), ("B", Fraction(1))), Decimal("2.0"), Decimal("1e-12"), "s"),
+    ]
+    with pytest.raises(ConfigError, match="Duplicate network edge id"):
+        tc.audit_reaction_network(dup_edges)
+    from cells.registry import laws as law_registry
+    from cells.registry.kind_registry import FreeEnergyEntry
+    from tests.unit import test_cycle_kind as ck
+    from tests.unit import test_kinds_lifecycle_declarations as kl
+
+    fe = FreeEnergyEntry(
+        (("S", -1), ("I1", 1)), dG_RT=1.65, c0=1000.0, law_id=kl.PUMP.law_id, mode="pump"
+    )
+    monkeypatch.setattr(
+        registry,
+        "declared_free_energies",
+        lambda _spec: (("Kind A", (fe,)), ("Kind B", (fe,))),
+    )
+    with law_registry.scope(law_registry.BUILTIN.extended(*ck.TEST_LAWS, kl.PUMP)):
+        fe_rep = tc.audit_spec(honest_spec)
+    assert fe_rep["ok"] is True
+    assert len({c["id"] for c in fe_rep["cycles"]}) == 2
+    monkeypatch.undo()
+
+    # F6: rational_nullspace works on float rows (no AssertionError) and refuses ragged / non-finite.
+    assert tc.rational_nullspace([[0.3, -0.1, -0.2]]) == ((1, 3, 0), (2, 0, 3))
+    assert tc.rational_nullspace([[0.3, -0.1, -0.2], [-0.1, 0.2, -0.1]]) == ((1, 1, 1),)
+    with pytest.raises(ValueError, match="Ragged"):
+        tc.rational_nullspace([[1, 0], [1]])
+    with pytest.raises(ValueError, match="Non-finite"):
+        tc.rational_nullspace([[float("nan"), 1.0]])
+
+    # F7: two-form pseudo-form B[+H] is accepted in thermodynamic_references and cited_reactions.
+    mu_hb = planted(7.2, 1000.0, 0.0, 0.0)
+    built_tf = registry.build(
+        [
+            dict(id="H", standard_mu_RT=0.0),
+            dict(id="B", standard_mu_RT=0.0, protonated_standard_mu_RT=mu_hb),
+        ],
+        1000.0,
+        thermodynamic_references=dict(
+            reactions=[
+                dict(
+                    id="cited_hb",
+                    stoichiometry={"B": -1, "H": -1, "B[+H]": 1},
+                    dG_RT=mu_hb,
+                    standard_concentration_mM=1000.0,
+                    source="Buffer table",
+                )
+            ]
+        ),
+    )
+    tf_spec = SimpleNamespace(
+        model=SimpleNamespace(species_registry=built_tf, species_ids=("H", "B"), valence=(1, -1))
+    )
+    tf_ok = tc.audit_spec(tf_spec)
+    assert tf_ok["ok"] is True and tf_ok["summary"]["independent_loops"] == 1
+    assert abs(tf_ok["loops"][0]["residual_RT"]) < 1e-13
+    bad_hb = registry.CitedReaction(
+        id="cited_hb_slip",
+        stoichiometry=(("B", -1), ("H", -1), ("B[+H]", 1)),
+        dG_RT=mu_hb + 1e-3,
+        standard_concentration_mM=1000.0,
+        source="Slipped",
+    )
+    assert tc.audit_spec(tf_spec, cited_reactions=(bad_hb,))["ok"] is False
+
+    # F8: invalid direct Python CitedReaction / ConditionTransform instances raise ConfigError.
+    with pytest.raises(ConfigError):
+        tc.audit_spec(
+            honest_spec,
+            cited_reactions=(registry.CitedReaction("no_val", (("S", -1), ("I1", 1)), "S"),),
+        )
+    with pytest.raises(ConfigError):
+        tc.audit_spec(
+            honest_spec,
+            cited_reactions=(
+                registry.CitedReaction("nan_val", (("S", -1), ("I1", 1)), "S", dG_RT=float("nan")),
+            ),
+        )
+    with pytest.raises(ConfigError):
+        tc.audit_spec(
+            honest_spec,
+            transforms=(registry.ConditionTransform("same", "pH", 7.0, 7.0, "S"),),
+        )
+
+    # F9: entry citing a transform whose quantity/endpoints don't match emits inapplicable_transform.
+    f9_raw = _fr68_isomer_network(with_provenance=True)
+    for entry in f9_raw["model"]["species"]:
+        if entry["id"] == "S":
+            entry["potential_provenance"]["transform"] = "wrong_range"
+    f9_spec = parse_spec(f9_raw)
+    wrong_t = registry.ConditionTransform("wrong_range", "pH", 6.0, 8.0, "Table")
+    f9_rep = tc.audit_spec(f9_spec, transforms=(wrong_t,))
+    assert f9_rep["ok"] is False
+    assert any(f["code"] == "inapplicable_transform" for f in f9_rep["findings"])
+    right_t = registry.ConditionTransform("wrong_range", "pH", 7.0, 7.4, "Table")
+    assert tc.audit_spec(f9_spec, transforms=(right_t,))["ok"] is True
+
+    # F10: _ConditionGraph.partition is order-independent near floating-point tolerance.
+    g = tc._ConditionGraph((), 1e-9)
+    p1 = g.partition("pH", [("a", 0.0), ("b", 0.7e-9), ("c", 1.4e-9)])
+    p2 = g.partition("pH", [("a", 0.0), ("c", 1.4e-9), ("b", 0.7e-9)])
+    assert len(p1) == 1 and len(p2) == 1
+
+
