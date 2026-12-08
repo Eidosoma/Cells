@@ -130,8 +130,13 @@ Consequently, for all positive concentrations, all voltages $\psi$, and all decl
 3. **Non-negative entropy production:** $\dot{Q} = -RT \, J \, x \ge 0$ identically, with zero
    unexplained external work (no held rows are required, so metabolic work is zero unless a
    definition explicitly holds neutral boundary rows).
-4. **Zero-concentration regularity:** Every law's $S$ is constructed so that neither $J^+$ nor
-   $J^- = J^+ e^x$ develops a $1/0$ singularity as any substrate or product vanishes.
+4. **Zero-concentration regularity (non-proton rows):** Every law's $S$ is constructed so that
+   neither $J^+$ nor $J^- = J^+ e^x$ develops a $1/0$ singularity as any non-proton substrate or
+   product vanishes. Positive aqueous $[\text{H}^+] > 0$ is guarded by the monomial positivity and
+   $x \le 80$ domain checks (since $J^-$ scales as $[\text{H}^+]_P^{-n_H/2}$ on
+   `cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`, $[\text{H}^+]_N^{-1}$ on
+   `cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`, and $[\text{H}^+]_N^{-n_H/4}$ on
+   `cells.cycle.quinol_oxygen_proton_cycle@1` when $n_H > 0$).
 
 ---
 
@@ -158,7 +163,10 @@ Consequently, for all positive concentrations, all voltages $\psi$, and all decl
         \left(1 + \left(\frac{[\text{H}^+]_N}{[\text{H}^+]_P} e^\psi\right)^{n_H/2}\right)^{-1}.$$
   Here $S \in (0, 1)$ everywhere; the nucleotide/phosphate factors cancel the $1/([\text{ADP}][\text{Pi}])$
   pole and multiply $[\text{ATP}]$ in $J^- = J^+ e^x$ so both synthesis ($x < 0$) and hydrolysis
-  ($x > 0$) are saturable and nonsingular; the PMF factor uses `Affine("n_H", ±0.5, 0.0)` to form a
+  ($x > 0$) are saturable and nonsingular as any non-proton substrate or product ($[\text{ADP}]_N$,
+  $[\text{Pi}]_N$, or $[\text{ATP}]_N$) vanishes (while positive aqueous $[\text{H}^+] > 0$ is
+  guarded by the monomial positivity and $x \le 80$ domain checks, since
+  $J^- \propto [\text{H}^+]_P^{-n_H/2}$); the PMF factor uses `Affine("n_H", ±0.5, 0.0)` to form a
   dimensionless symmetric translocation barrier that approaches $1$ at physiological forward PMF.
 - **Step terms:** `stage_term="stage_term"`, `material_term="material_term"`.
 
@@ -182,8 +190,10 @@ Consequently, for all positive concentrations, all voltages $\psi$, and all decl
 - **Kinetics** (`standard_state_mM = 1.0`, positive parameters `K_NADH_mM`, `K_Q_mM` in mM):
   $$S = \left(1 + \frac{K_{\text{NADH}}}{[\text{NADH}]_N}\right)^{-1}
         \left(1 + \frac{K_{\text{Q}}}{[\text{Q}]_N}\right)^{-1} \in (0, 1).$$
-  Both $J^+$ and $J^- = J^+ e^x$ are nonsingular as any reactant or product vanishes, and
-  $\partial J / \partial \psi \equiv 0$.
+  Both $J^+$ and $J^- = J^+ e^x$ are nonsingular as any non-proton reactant or product
+  ($[\text{NADH}]_N$, $[\text{Q}]_N$, $[\text{NAD}]_N$, or $[\text{QH}_2]_N$) vanishes (while
+  positive aqueous $[\text{H}^+]_N > 0$ is guarded by the monomial positivity and $x \le 80$ domain
+  checks, since $J^- \propto [\text{H}^+]_N^{-1}$), and $\partial J / \partial \psi \equiv 0$.
 - **Step terms:** `material_term="material_term"`, `electroneutral=True`.
 
 ---
@@ -240,8 +250,8 @@ Consequently, for all positive concentrations, all voltages $\psi$, and all decl
 - **Kinetics** (`standard_state_mM = 1.0`, positive parameters `K_Sugar_mM`, `K_PEP_mM` in mM):
   $$S = \left(1 + \frac{K_{\text{Sugar}}}{[\text{Sugar}]_P}\right)^{-1}
         \left(1 + \frac{K_{\text{PEP}}}{[\text{PEP}]_N}\right)^{-1} \in (0, 1).$$
-  Both $J^+$ and $J^- = J^+ e^x$ are nonsingular as any reactant or product vanishes, and
-  $\partial J / \partial \psi \equiv 0$.
+  Both $J^+$ and $J^- = J^+ e^x$ are nonsingular as any reactant or product vanishes (all four
+  rows are non-proton species), and $\partial J / \partial \psi \equiv 0$.
 - **Step terms:** `material_term="material_term"`, `electroneutral=True`.
 
 ---

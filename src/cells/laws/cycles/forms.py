@@ -661,13 +661,17 @@ def resolve(form, values):
             return item.scale * exact_int(values[item.parameter], f"count {item!r}") + item.offset
         if _named(item):
             sign = -1 if item.startswith("-") else 1
-            return sign * exact_int(values[item.lstrip("-")], f"count {item!r}")
+            name = item[1:] if item.startswith("-") else item
+            if not _named(name) or name.startswith("-"):
+                raise ValueError(f"unsupported count {item!r}")
+            return sign * exact_int(values[name], f"count {item!r}")
         raise ValueError(f"unsupported count {item!r}")
 
     def number(item, cast):
         if _named(item):
             sign = -1 if item.startswith("-") else 1
-            return sign * cast(values[item.lstrip("-")])
+            name = item[1:] if item.startswith("-") else item
+            return sign * cast(values[name])
         return cast(item)
 
     counts = np.array(

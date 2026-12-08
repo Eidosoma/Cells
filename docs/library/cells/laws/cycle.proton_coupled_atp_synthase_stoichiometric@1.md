@@ -96,7 +96,9 @@ $$J^+ = k v S, \qquad J^- = J^+ e^x, \qquad J = J^+ - J^- = J^+(1 - e^x).$$
 
 - **Detailed balance and dissipation:** $J^+/J^- = e^{-x}$ identically, $J = 0$ if and only if
   $x = 0$, and the booked [heat](../../GLOSSARY.md#heat) $-RT\,J\,x$ is never negative. Both
-  $J^+$ and $J^-$ stay finite as any substrate or product vanishes.
+  $J^+$ and $J^-$ stay finite as any non-proton substrate or product ($[\text{ADP}]_N$,
+  $[\text{Pi}]_N$, or $[\text{ATP}]_N$) vanishes; positive aqueous $[\text{H}^+] > 0$ is guarded by
+  the monomial positivity and $x \le 80$ domain checks.
 - **Domain:** one-sided monomial domain $x \le 80$ with positive free concentrations; states
   outside it are refused, never clipped.
 - **Step rules and closures:** declares both the charge slope and the population's own material

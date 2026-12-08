@@ -336,21 +336,30 @@ def count_parameter(value):
     return None
 
 
+def _exact_int_value(raw, what):
+    """Verify `raw` is a finite non-bool integer value and return it as exact `int`."""
+    if not _number(raw) or float(raw) != round(float(raw)):
+        raise ValueError(f"{what} requires an integer value, got {raw!r}")
+    return int(round(float(raw)))
+
+
 def resolve_count(value, parameters):
     """Evaluate a declared count (integer, signed parameter name, or integer Affine) against
-    an entity's parameter mapping."""
+    an entity's parameter mapping, returning an exact int."""
     if _exact_int(value):
         return value
     if _affine_count(value):
         raw = parameters[value.parameter]
-        if not _number(raw) or float(raw) != round(float(raw)):
-            raise ValueError(
-                f"affine count {value!r} requires an integer value for {value.parameter!r}"
-            )
-        return value.scale * int(round(float(raw))) + value.offset
+        return (
+            value.scale * _exact_int_value(raw, f"affine count {value!r} ({value.parameter!r})")
+            + value.offset
+        )
     if _named(value):
         sign = -1 if value.startswith("-") else 1
-        return sign * parameters[value.lstrip("-")]
+        name = value[1:] if value.startswith("-") else value
+        if not _named(name) or name.startswith("-"):
+            raise ValueError(f"unsupported cycle count {value!r}")
+        return sign * _exact_int_value(parameters[name], f"named count {value!r}")
     raise ValueError(f"unsupported cycle count {value!r}")
 
 

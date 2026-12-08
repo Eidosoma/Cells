@@ -21,7 +21,8 @@ with psi = F (phi_N - phi_P) / RT. Its reversible saturable monomial prefactor (
 
 so J+ = k a S, J- = J+ exp(x), J = J+ - J-, and local detailed balance J+/J- = exp(-x) holds
 identically for every n_H, every positive concentration, and every membrane voltage. Both J+ and J-
-remain nonsingular as any substrate or product vanishes.
+remain nonsingular as any non-proton substrate or product ([ADP]_N, [Pi]_N, or [ATP]_N) vanishes;
+positive aqueous [H+] > 0 is guarded by the monomial positivity and x <= 80 domain checks.
 
 Not claimed: any specific organism's rotor gear or kinetic constants, Mg2+ speciation factors beyond
 what a declared cells.binding.rapid_binding@1 closure provides on base forms, or uncoupled proton slip.

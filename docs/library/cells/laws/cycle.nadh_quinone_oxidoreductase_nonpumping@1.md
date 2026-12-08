@@ -88,7 +88,9 @@ $$S = \left(1 + \frac{K_\text{NADH}}{[\text{NADH}]_N}\right)^{-1}
 
 - **Detailed balance and electroneutrality:** $J^+/J^- = e^{-x}$ identically, $J = 0 \iff x = 0$,
   $\partial J/\partial\psi \equiv 0$, and the booked [heat](../../GLOSSARY.md#heat) $-RT\,J\,x \ge 0$.
-  Both $J^+$ and $J^-$ stay finite as any substrate or product vanishes.
+  Both $J^+$ and $J^-$ stay finite as any non-proton substrate or product ($[\text{NADH}]_N$,
+  $[\text{Q}]_N$, $[\text{NAD}]_N$, or $[\text{QH}_2]_N$) vanishes; positive aqueous
+  $[\text{H}^+]_N > 0$ is guarded by the monomial positivity and $x \le 80$ domain checks.
 - **Domain:** one-sided monomial domain $x \le 80$ with positive free concentrations, admitting
   strongly exergonic redox states ($x \ll -80$) without refusal.
 - **Step rules and closures:** declares the population's own material rate and base forms reading

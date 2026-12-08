@@ -4884,6 +4884,27 @@ def test_affine_counts_resolve_and_refuse_planted_breaches():
     # Non-integer runtime value refused directly by forms.resolve().
     with pytest.raises(ValueError, match="requires an integer value"):
         forms.resolve(form, {"n_H": 3.5, "K_ADP_mM": 0.1, "K_Pi_mM": 1.0, "K_ATP_mM": 0.5})
+    # Direct contract checks on laws.resolve_count and forms.resolve single-dash & integer rules.
+    exact_val = law_registry.resolve_count("-n", {"n": 3.0})
+    assert exact_val == -3 and type(exact_val) is int
+    exact_aff = law_registry.resolve_count(forms.Affine("n", 1, -1), {"n": 3.0})
+    assert exact_aff == 2 and type(exact_aff) is int
+    for count_expr, params, err_pat in (
+        ("-n", {"n": 2.5}, "requires an integer value"),
+        ("-n", {"n": True}, "requires an integer value"),
+        ("-n", {"n": float("nan")}, "requires an integer value"),
+        ("-n", {"n": float("inf")}, "requires an integer value"),
+        ("--n", {"n": 3}, "unsupported cycle count"),
+        ("-", {"n": 3}, "unsupported cycle count"),
+        (forms.Affine("n", 1, -1), {"n": 2.5}, "requires an integer value"),
+        (forms.Affine("n", 1, -1), {"n": True}, "requires an integer value"),
+        (forms.Affine("n", 1, -1), {"n": float("nan")}, "requires an integer value"),
+    ):
+        with pytest.raises(ValueError, match=err_pat):
+            law_registry.resolve_count(count_expr, params)
+    double_dash_form = form._replace(modes=(("synthesis", (-1, -1, 1, 2, "--n_H")),))
+    with pytest.raises(ValueError, match="unsupported count"):
+        forms.resolve(double_dash_form, {"n_H": 3, "K_ADP_mM": 0.1, "K_Pi_mM": 1.0, "K_ATP_mM": 0.5})
 
     # 3. Planted charge-unbalanced Affine count refused at parse AND by species_registry closure.
     unbalanced_form = form._replace(
