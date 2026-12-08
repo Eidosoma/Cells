@@ -719,6 +719,40 @@ test("the timeline's steps stop exactly on each change of a state, just before i
   lens.seek(0);
   assert.deepEqual(await stepped(1, 1), [[1 / 512, "at"]]);
   lens.dispose();
+
+  // One member of a held quantity that lists members is a state too. The stock's package: each of the first two parts
+  // has a stock of bolts, nuts and washers, part p's member m being (n + 4 p) // (8 (m + 1)) at slow sample n, 1/16 s
+  // apart, the same in both runs. The steps offer the quantity once for each part, with the member the view has
+  // chosen of it, its first until another is chosen: never a choice for each member.
+  const stocked = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "busy-stock")), document: null })), ofStock = stocked.workbench.steps;
+  const stocks = () => ofStock.choices().filter((choice) => choice.id.startsWith("part-stock")).map((choice) => [choice.id, choice.label]);
+  assert.deepEqual(stocks(), [["part-stock@part-0", "Changes of Stock · Part 1: Bolts"], ["part-stock@part-1", "Changes of Stock · Part 2: Bolts"]]);
+  // The second part's bolts are (n + 4) // 8: one more at samples 4, 12, 20 and so on to 60, at 0.25 s, 0.75 s and so
+  // on, 8 changes. A step rests just before the first, where the reader gives 0 bolts, and then at it, where it gives 1.
+  ofStock.set("part-stock@part-1");
+  assert.equal(await ofStock.said(), "8 changes are saved. A step rests just before a change, then at it.");
+  const rest = async () => {
+    await stocked.player.step(1);
+    const run = stocked.arms[0].run, time = stocked.timeOf(stocked.arms[0]), side = stocked.player.side;
+    await run.prepare(time, { side, tracks: ["part-stock"] });
+    return [stocked.player.time, side, run.sample("part-stock", time, side, { entity: "part-1", member: stocked.memberOf("part-stock").member_id }).value];
+  };
+  stocked.seek(0);
+  assert.deepEqual([await rest(), await rest(), await rest(), await rest()], [[0.25, "before", 0], [0.25, "at", 1], [0.75, "before", 1], [0.75, "at", 2]]);
+  // Another member chosen of the quantity, the steps follow it: the second part's nuts are (n + 4) // 16, one more at
+  // samples 12, 28, 44 and 60, which is at 0.75 s, 1.75 s, 2.75 s and 3.75 s.
+  await stocked.setMember("part-stock", "nuts");
+  assert.deepEqual([stocks()[1], await ofStock.said()], [["part-stock@part-1", "Changes of Stock · Part 2: Nuts"], "4 changes are saved. A step rests just before a change, then at it."]);
+  stocked.seek(0);
+  assert.deepEqual([await rest(), await rest(), await rest()], [[0.75, "before", 0], [0.75, "at", 1], [1.75, "before", 1]]);
+  // The reader, asked directly at a change of the first part's washers (n // 24: sample 24, 1.5 s): none just before
+  // and one at it; and at 1 s, where no washer comes, the same on both sides.
+  const washers = await stocked.series.read(stocked.arms[0].run, "part-stock", "part-0", "washers"), came = await sidesAt(stocked.arms[0].run, washers, 1.5);
+  assert.deepEqual([washers.member, came.before.value, came.at.value, came.differ, (await sidesAt(stocked.arms[0].run, washers, 1)).differ], ["washers", 0, 1, true, false]);
+  // A state that lists no members is asked of the reader with no member named, as before: the first part's load there.
+  const loadThere = await stocked.series.read(stocked.arms[0].run, "part-load", "part-0"), loaded = await sidesAt(stocked.arms[0].run, loadThere, 0.375);
+  assert.deepEqual([loadThere.member ?? null, loaded.before.value, loaded.at.value, loaded.differ], [null, 0, 1, true]);
+  stocked.dispose();
 });
 
 test("a series is read whole through the reader: as many samples as were saved, missing ones missing, and nothing of an entity outside its life", async () => {
