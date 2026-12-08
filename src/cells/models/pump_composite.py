@@ -276,16 +276,22 @@ def one_way_record_errors(pairs, spec):
     ]
 
 
-# FR-61 and FR-62 beside the composite's operators (D327; the lead's ruling of 29 November 2026,
-# docs/ROTARY_LOAD_DESIGN.md §14.3): an allow-list. cells.operator.cell_owned_compartments@1 is
-# admitted beside a rotor, with tests/unit/test_rotary_load_runs.py's world B as its check; every
-# other operator is refused by name beside one until a world qualifies the pair.
-ROTOR_ADMITTED = ("cells.operator.cell_owned_compartments@1",)
+# FR-61, FR-62 and FR-81 beside the composite's operators (D327; docs/ROTARY_LOAD_DESIGN.md §14.3,
+# docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md): an allow-list. Each listed operator is qualified
+# beside declared rotors (uncoupled and FR-78 SPD coupled, free and ion-driven, with or without
+# FR-71 proton buffers / passive closed reactions / FR-72 trapezoid heat / FR-50 one-way records);
+# every other operator (outside FR-71's passive closed reactions) is refused by name beside a rotor
+# until a world qualifies the pair.
+ROTOR_ADMITTED = (
+    "cells.operator.cell_owned_compartments@1",
+    "cells.operator.scheduled_bath_composition@1",
+    "cells.operator.liquid_routing@1",
+)
 
 
 def rotor_errors(pairs, spec):
-    """FR-61, FR-62 and FR-71: one message per operator outside ROTOR_ADMITTED beside a declared
-    rotor (the transporter kind's rotor axis), except passive closed
+    """FR-61, FR-62, FR-71 and FR-81: one message per operator outside ROTOR_ADMITTED beside a
+    declared rotor (the transporter kind's rotor axis), except passive closed
     cells.operator.local_species_reactions@1 declarations admitted by
     buffered_proton_composition; [] without rotors."""
     from cells.registry import buffered_proton_composition as composition
@@ -310,7 +316,8 @@ def rotor_errors(pairs, spec):
             continue
         errors.append(
             f"{op.LAW_ID} is refused beside the rotor(s) {rotors} until a world qualifies the pair "
-            f"(FR-61, FR-62, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} is admitted)"
+            f"(FR-61, FR-62, FR-81, D327: beside a rotor only {', '.join(ROTOR_ADMITTED)} are "
+            "admitted)"
         )
     return errors
 

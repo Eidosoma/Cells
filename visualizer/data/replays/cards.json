@@ -3,7 +3,7 @@
  "note": "The Experiments landing's cards, built by tools/build_cards.py from data/replays/cards.source.json (what is typed), the Engine map's overlay, the catalogue's overlay and selection, the model-system entries, and data/replays/cards.readings.json (what was read from the record). Not edited by hand: schema/EXPERIMENT_CARDS.md.",
  "built_from": {
   "map": {
-   "revision": "850707327ed7050ce68f3d2e9e920027523b2c6e",
+   "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
    "as_of": "2026-11-22"
   },
   "record": {
@@ -618,7 +618,7 @@
    "title": "FR-10: a dose schedule",
    "asks": "Can a held bath's composition change on a schedule, for a wash-in, a wash-out or a dose?",
    "standing": {
-    "says": "A held bath whose composition changes on a schedule in the composite model, for a wash-in, a wash-out or a dose. Each dose, its work and its compensating charge are booked in the operator's own records. Its first two milestones landed on 14 and 15 November 2026, for feature request FR-10. A dose step is admitted only where a measured passing point covers it; every other step is refused. Its protocol, fr10-dose-schedule-v1, was judged on 17 November 2026 and passed all 31 judged criteria, against independent references for the bath's faces, its ions and its records. Numerically qualified, on CPU only, within its scope line: the operator as built at 407ba164, neutral formula units only, held baths only and steps only inside the measured region, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. Its step rule bounds the face's rate but not the membrane's.",
+    "says": "A held bath whose composition changes on a schedule in the composite model, for a wash-in, a wash-out or a dose. Each dose, its work and its compensating charge are booked in the operator's own records. Its first two milestones landed on 14 and 15 November 2026, for feature request FR-10. A dose step is admitted only where a measured passing point covers it; every other step is refused. Its protocol, fr10-dose-schedule-v1, was judged on 17 November 2026 and passed all 31 judged criteria, against independent references for the bath's faces, its ions and its records. Numerically qualified, on CPU only, within its scope line: the operator as built at 407ba164, neutral formula units only, held baths only and steps only inside the measured region, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. Its step rule bounds the face's rate; the membrane's rate it bounds only for the face-free steps that follow. On 7 December 2026 FR-77 widened the measured region (D479), for a neutral species that no face beside the bath conducts: three further measured points admit a step up by a ratio of at most 400 to at most 0.02 mM, a step up by at most 100 to at most 5 mM, and a step down by at most 100,000 from at most 5 mM, where each cell's membrane beside the bath passes the species at no more than 1 per second in all, its patches summed, under the same two solvers and steps. Beside a face, for ions and at faster membranes, the earlier refusals stand. D479's word for the wider range is qualified; its evidence is its measurements and an independent review, approved at its second round.",
     "status": "qualified",
     "level": {
      "label": "Qualified or judged",

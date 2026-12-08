@@ -3974,12 +3974,14 @@ def test_a_rotor_declaration_is_refused_with_its_reason(name):
 
 
 def test_labels_the_trapezoid_and_every_operator_but_one_are_refused_beside_a_rotor_by_name():
-    """FR-61, FR-62, FR-72 (§14.3, §14.4): refuses FR-42's labels on a row a turning population
-    moves (its label_refusals; the labels' operator is refused beside a rotor before them),
-    cells.heat.trapezoid_nonnegative@1 beside a rotor under IMEX Euler (admitted under ARS(2,2,2)
-    and implicit-conductance solvers), and a rotor schedule on a world without rotors, by name;
-    the composite's allow-list admits cells.operator.cell_owned_compartments@1 alone beside a rotor,
-    and refuses every other registered operator by name. Parses only: about 0.5 s."""
+    """FR-61, FR-62, FR-72, FR-81 (§14.3, §14.4; docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md):
+    refuses FR-42's labels on a row a turning population moves (its label_refusals; the labels'
+    operator is refused beside a rotor before them), cells.heat.trapezoid_nonnegative@1 beside a
+    rotor under IMEX Euler (admitted under ARS(2,2,2) and implicit-conductance solvers), and a
+    rotor schedule on a world without rotors, by name; the composite's allow-list admits
+    ROTOR_ADMITTED (compartments, scheduled bath composition, liquid routing) beside a rotor, and
+    refuses every other registered operator by name (outside FR-71's passive closed reactions).
+    Parses only: about 0.5 s."""
     from cells.models import pump_composite
     from cells.registry import operators
 
@@ -4002,7 +4004,7 @@ def test_labels_the_trapezoid_and_every_operator_but_one_are_refused_beside_a_ro
     assert reason.startswith("m0 turns a rotor and moves the labelled W")
     assert transporter.label_refusals(declaration, ("X",)) == []
     laws = sorted(op.LAW_ID for op in operators.active().operators())
-    assert pump_composite.ROTOR_ADMITTED[0] in laws and len(laws) > 10
+    assert set(pump_composite.ROTOR_ADMITTED) <= set(laws) and len(laws) > 10
     for law in laws:
         errors = pump_composite.rotor_errors([(SimpleNamespace(LAW_ID=law), None)], spec)
         assert (errors == []) == (law in pump_composite.ROTOR_ADMITTED), law

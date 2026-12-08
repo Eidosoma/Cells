@@ -17,9 +17,14 @@ import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { endSide } from "../src/lenses/spatial_card.js";
+import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
+import { kindOf } from "../src/lenses/spatial_kinds.js";
+import { Stage } from "../src/core/stage.js";
+import { OrbitRig } from "../src/core/controls.js";
 import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
-import { BLANK } from "../src/lenses/spatial_finish.js";
+import { EpochMesh, SLAB, SlabMesh, cutFaces, sheetDepth } from "../src/lenses/spatial_surface.js";
+import { BLANK, SEE_ORDER } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
@@ -29,7 +34,9 @@ import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resolver.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
+import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 import { createServer, listPackages } from "../tools/serve.mjs";
+import { barLength } from "../src/ui/dom.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
@@ -38,39 +45,23 @@ test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
-const PACKED = ["body-with-part", "curve", "driven-shaft", "gaps", "heading", "interval", "lives", "many-turns", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "sheet", "surface", "two-clocks"];
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
 assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "many-turns"), small, "--target", "4096").status, 0);
-// A package of this test's own (tools/check_spatial.mjs writes the same), written with the fixture tool's own functions,
-// outside the folder the server lists: the tool's two-run packages have their runs' events at one time, and lining
-// two runs up at an event needs two times. Two runs of one body whose value is nought until a switch and then rises
-// by 8 a second, sampled every 1/8 s from 0 to 1 s: the switch, an exact event, at 0.25 s in one and at 0.5 s in the other.
-const LINED_UP = `
-import sys
-sys.path.insert(0, sys.argv[1])
-from pathlib import Path
-import make_replay_fixtures as F
-folder, runs, dt = Path(sys.argv[2]) / "lined-up", [], 1.0 / 8.0
-for run_id, at in (("early", 0.25), ("late", 0.5)):
-    times = [n * dt for n in range(9)]
-    arrays = F.Arrays(run_id)
-    arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
-    arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
-    view = F.view_of(run_id, 0.0, 1.0, capabilities=["raw_binary@1", "entity_quantity@1", "events@1"], detail=F.invented("The value is nought until the switch, then rises by 8 a second."),
-        entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
-        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN}],
-        streams=[{"stream_id": "values", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
-        tracks=[F.quantity_track("body-value", "values", "A value", "An invented value that rises from the switch", "1", "state", [{"segment_id": "s0", "arrays": {"value": "value-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], entity="body-0")],
-        events=[{"event_id": "switched", "kind": "example.switched", "label": "The switch", "timing": {"kind": "exact", "time_s": at, "sequence": 0}, "entity_ids": ["body-0"], "origin": F.SET}])
-    F.write_run(folder, run_id, view, arrays)
-    runs.append(F.run_entry(run_id, run_id, f"Switched at {at:g} s", {"switch_s": at}))
-F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
-`;
+// The packages of this test's own (tools/check_spatial.mjs writes the same, through one helper), outside the folder the
+// server lists: "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second,
+// sampled every 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one and at 0.5 s in the other (the tool's
+// two-run packages have their runs' events at one time, and lining two runs up at an event needs two times); and
+// "flat-sheet", the tool's dividing sheet saying that it is flat (no fixture has a flat sheet that divides); and
+// "members-one", one body with a quantity of eight members (no fixture has members on one part, or a list to cut);
+// and "two-cells", one junction drawn on an edge whose flow changes sign (none of the fixture's drawn junctions does);
+// and "sheet-cases", two cells three ways: flat with a corner masked and a state of each vertex, turned up at their edge,
+// and see-through, one of them listed clockwise (no fixture has any of these).
 const own = path.join(scratch, "own");
-assert.equal(python("-c", LINED_UP, path.join(ROOT, "tools"), fixtures).status, 0);
-assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "lined-up"), path.join(own, "lined-up")).status, 0);
+writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet", "members-one", "two-cells", "sheet-cases"], fixtures, own);
+const cases = (run) => openPackage(folderResolver(path.join(own, "sheet-cases"))).then((pkg) => pkg.openRun(run));
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
 const near = (found, wanted, bound = 1e-6) => assert.ok(found.length === wanted.length && found.every((value, k) => Math.abs(value - wanted[k]) <= bound), `${JSON.stringify(found)} is not ${JSON.stringify(wanted)}`);
@@ -442,6 +433,678 @@ test("a press on a curve picks one of its points, and the inspector shows that p
   lens.dispose();
 });
 
+/** Each corner of face f of a surface's mesh as it is drawn: where it stands in the picture, its colour (linear) and whether it is in the look of no value; for a mesh laid out by its corners' regions, each of the region's four places. */
+function cornersOf(drawing, f) {
+  const mesh = drawing.current, per = mesh.layout === "regions" ? 4 : 1, out = [];
+  drawing.mesh.updateMatrixWorld(true);
+  for (let c = mesh.faceOffsets[f]; c < mesh.faceOffsets[f + 1]; c += 1) {
+    for (let g = c * per; g < (c + 1) * per; g += 1) out.push({ vertex: mesh.faceVertices[c], at: new T.Vector3().fromBufferAttribute(mesh.geometry.attributes.position, g).applyMatrix4(drawing.mesh.matrixWorld).toArray(), colour: Array.from(mesh.colour.subarray(g * 3, g * 3 + 3)), blank: mesh.look[g * 4 + 2] });
+  }
+  return out;
+}
+const linearOf = (r, g, b) => new T.Color().setRGB(r / 255, g / 255, b / 255, T.SRGBColorSpace).toArray();
+const tone = (found, wanted) => found.every((corner) => corner.blank === 0 && corner.colour.every((value, n) => Math.abs(value - wanted[n]) < 1e-6));
+
+test("a surface is drawn face by face between its recorded vertices, in the epoch the time lies in, and never blended across a change of epoch", async () => {
+  // The sheet fixture, by hand: seven six-sided cells at z = 0, cell k about c_k = (0, 0), (3, 2), (0, 4), (-3, 2),
+  // (-3, -2), (0, -4), (3, -2), its corners c_k + (2, 0), (1, 2), (-1, 2), (-2, 0), (-1, -2), (1, -2); face k is cell k
+  // until 0.5 s. One picture unit for each nanometre, about the world's origin.
+  const run = await open("sheet", "sheet-a"), scene = new ArmScene(run, { scale: 1, colours: COLOURS }), drawing = scene.surfaces[0];
+  const drawn = async (time, side = "at") => {
+    await run.prepare(time, { side });
+    scene.place(time, side);
+    return drawing.current;
+  };
+  const places = (f) => cornersOf(drawing, f).flatMap((corner) => corner.at);
+  const hexagon = (cx, cy) => [[2, 0], [1, 2], [-1, 2], [-2, 0], [-1, -2], [1, -2]].flatMap(([x, y]) => [cx + x, cy + y, 0]);
+  let mesh = await drawn(0.25);
+  assert.deepEqual([drawing.mesh.visible, mesh.epoch, mesh.faceCount], [true, "e0", 7]);
+  near(places(0), hexagon(0, 0));
+  near(places(3), hexagon(-3, 2));
+  // Each six-sided face is cut into four triangles for drawing only: 28 in all, each within its own face, and together as
+  // large as the face, 12 nm², so that none lies outside it or over another.
+  const areas = (current) => {
+    const index = current.geometry.index.array, p = current.geometry.attributes.position, a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), sum = new Array(current.faceCount).fill(0);
+    for (let k = 0; k < current.geometry.index.count; k += 3) {
+      assert.ok(current.faceOf[index[k]] === current.faceOf[index[k + 1]] && current.faceOf[index[k]] === current.faceOf[index[k + 2]], "a triangle within one face");
+      a.fromBufferAttribute(p, index[k]);
+      b.fromBufferAttribute(p, index[k + 1]).sub(a);
+      c.fromBufferAttribute(p, index[k + 2]).sub(a);
+      sum[current.faceOf[index[k]]] += b.cross(c).length() / 2;
+    }
+    return sum;
+  };
+  assert.equal(mesh.geometry.index.count, 28 * 3);
+  near(areas(mesh), new Array(7).fill(12));
+  // Both of its sides are drawn, each face flat in its own plane's light.
+  assert.deepEqual([drawing.mesh.material.side, drawing.mesh.material.flatShading], [T.DoubleSide, true]);
+  // Its faces are entities, the cells of a sheet: the seam between two is drawn, a line along each face's outline from
+  // each corner to the next, 42 corners and so 84 ends, and a press goes through them to the face.
+  const seams = drawing.seams.geometry.attributes.position;
+  assert.deepEqual([drawing.seams.visible, seams.count, drawing.seams.userData.unpickable], [true, 84, true]);
+  drawing.seams.updateMatrixWorld(true);
+  const end = (k) => new T.Vector3().fromBufferAttribute(seams, k).applyMatrix4(drawing.seams.matrixWorld).toArray();
+  near([...end(0), ...end(1), ...end(10), ...end(11)], [2, 0, 0, 1, 2, 0, 1, -2, 0, 2, 0, 0]); // cell 0's first edge, and its last, back to its first corner
+  // Just before 0.5 s, the first epoch still: cell 3 whole. At 0.5 s, the second: eight faces, cell 3 divided along its
+  // middle into cell 7 above and cell 8 below, each a face of four corners, cut into two triangles: 6 x 4 + 2 x 2 = 28.
+  mesh = await drawn(0.5, "before");
+  assert.deepEqual([mesh.epoch, mesh.faceCount], ["e0", 7]);
+  mesh = await drawn(0.5);
+  assert.deepEqual([mesh.epoch, mesh.faceCount, mesh.geometry.index.count], ["e1", 8, 28 * 3]);
+  near(places(6), [-1, 2, 0, -2, 4, 0, -4, 4, 0, -5, 2, 0]);
+  near(places(7), [-5, 2, 0, -4, 0, 0, -2, 0, 0, -1, 2, 0]);
+  near(areas(mesh).slice(6), [6, 6]);
+  // Each epoch's mesh is built the first time it is shown, and kept: at 0.25 s again, the first epoch's is drawn, its own buffers.
+  const first = drawing.meshes.get("e0").geometry;
+  mesh = await drawn(0.25);
+  assert.ok(mesh.geometry === first && drawing.mesh.geometry === first && drawing.meshes.size === 2);
+  // The picture is fitted to its vertices: their box runs from -5 to 5 along x and from -6 to 6 along y, so its middle
+  // is the origin, and the farthest of them, (1, 6) and its like, are sqrt(37) from it.
+  const bounds = boundsOf(run, 0.25);
+  near(bounds.centre, [0, 0, 0]);
+  near([bounds.radius], [Math.sqrt(37)]);
+  scene.dispose();
+
+  // The body's surface, growing: each vertex but the middle one moves from p at 0 s to p (1 + t) at t, linear between
+  // samples 1/4 s apart. At 1/8 s, between the first two, face 0, (v0, v1, v2), stands at (0, 0, 0), (2.25, 0, 0) and
+  // (1.125, 2.25, 0); at 0.375 s at (0, 0, 0), (2.75, 0, 0) and (1.375, 2.75, 0), written into the same buffers. At 0.75 s,
+  // a saved sample of the second epoch of twelve faces, face 0 is (v0, v1, v7), v7 the middle of the edge from v1 to v2,
+  // (1.5, 1): (0, 0, 0), (3.5, 0, 0) and (2.625, 1.75, 0).
+  const grow = await open("surface", "surface-b"), body = new ArmScene(grow, { scale: 1, colours: COLOURS }), surface = body.surfaces[0];
+  const at = async (time) => {
+    await grow.prepare(time);
+    body.place(time);
+    return cornersOf(surface, 0).flatMap((corner) => corner.at);
+  };
+  near(await at(1 / 8), [0, 0, 0, 2.25, 0, 0, 1.125, 2.25, 0]);
+  const buffer = surface.current.position;
+  near(await at(0.375), [0, 0, 0, 2.75, 0, 0, 1.375, 2.75, 0]);
+  assert.ok(surface.current.position === buffer, "a moving surface is written into its epoch's own buffers");
+  near(await at(0.75), [0, 0, 0, 3.5, 0, 0, 2.625, 1.75, 0]);
+  assert.equal(surface.current.faceCount, 12);
+  // At 1 s v3 has no saved place: the two faces it is a corner of, face 3 (v0, v8, v3) and face 4 (v0, v3, v9), are not
+  // drawn, each folded to one point; the ten others are, face 0 at (0, 0, 0), (4, 0, 0) and (3, 2, 0).
+  near(await at(1), [0, 0, 0, 4, 0, 0, 3, 2, 0]);
+  for (const f of [3, 4]) {
+    const folded = cornersOf(surface, f).map((corner) => corner.at);
+    assert.ok(folded.every((place) => place.every((value, n) => value === folded[0][n])), `face ${f} folded to one point`);
+  }
+  near([areas(surface.current)[2], areas(surface.current)[3]], [4, 0]); // face 2, (v0, v2, v8), at (0, 0), (2, 4) and (0, 4); face 3 folded
+  body.dispose();
+
+  // A face that is not convex is cut in its own plane, not fanned from a corner: a U of eight corners, (0, 0), (3, 0),
+  // (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3), a square of 9 with a notch 1 wide and 2 deep, 7 in all. Six triangles,
+  // as large together as the U, each in it (a fan from the first corner would also cover the notch: 11).
+  const u = [[0, 0], [3, 0], [3, 3], [2, 3], [2, 1], [1, 1], [1, 3], [0, 3]];
+  const cut = cutFaces(Uint32Array.of(0, 8), Uint32Array.from(u.keys()), Float64Array.from(u.flatMap(([x, y]) => [x, y, 0])));
+  const triangle = (k) => [0, 1, 2].map((n) => u[cut[k + n]]);
+  const size = (k) => {
+    const [a, b, c] = triangle(k);
+    return Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+  };
+  assert.equal(cut.length, 6 * 3);
+  near([[0, 3, 6, 9, 12, 15].reduce((sum, k) => sum + size(k), 0)], [7]);
+  for (const k of [0, 3, 6, 9, 12, 15]) {
+    const [x, y] = [0, 1].map((n) => triangle(k).reduce((sum, corner) => sum + corner[n], 0) / 3);
+    assert.ok(!(x > 1 && x < 2 && y > 1), `triangle ${k / 3} lies in the notch`);
+  }
+});
+
+/** Vertex g of one of a drawing's meshes (its top, a slab's `bottom` or its `walls`) as it is drawn: where it stands in the picture. */
+const drawnAt = (drawing, g, part = drawing.mesh) => {
+  let root = part;
+  while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
+  return new T.Vector3().fromBufferAttribute(part.geometry.attributes.position, g).applyMatrix4(part.matrixWorld).toArray();
+};
+/** How many walls a slab's epoch has: two triangles each. */
+const wallsOf = (mesh) => mesh.walls.index.count / 6;
+/** What a press along a ray picks among an object's meshes, as the stage picks: the first hit that names a part, through what is unpickable. */
+function pickAlong(object, origin, direction) {
+  object.updateMatrixWorld(true);
+  for (const hit of new T.Raycaster(new T.Vector3(...origin), new T.Vector3(...direction)).intersectObject(object, true)) {
+    let id = null, through = false, shown = true;
+    for (let node = hit.object; node; node = node.parent) {
+      if (!node.visible) shown = false;
+      if (node.userData.unpickable) through = true;
+      if (id === null && node.userData.pick) id = node.userData.pick(hit);
+    }
+    if (shown && !through && id) return { id, point: hit.point.toArray() };
+  }
+  return null;
+}
+
+test("a flat sheet of cells is drawn as a slab: each cell a prism under its recorded top, one thickness, walls at its rim", async () => {
+  // The junctions fixture's sheet, by hand: four squares of side 2 at z = 0.5, cell-0 (v0 v1 v2 v3) at (0, 0), (2, 0), (2, 2),
+  // (0, 2); it says it is flat, and its faces are cells. Its cells' size is the square root of their mean area, 4: 2 nm,
+  // and the slab is an eighth of that deep, 0.25 nm, below the top along the frame's -z: cell-0's bottom at z = 0.25. One
+  // picture unit for each nanometre, about the world's origin.
+  assert.equal(SLAB, 1 / 8);
+  const run = await open("junctions", "junctions-a");
+  await run.prepare(0);
+  assert.equal(sheetDepth(run, "sheet-0-surface"), 0.25);
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS }), drawing = scene.surfaces[0];
+  scene.place(0.25);
+  drawing.mesh.updateMatrixWorld(true);
+  const mesh = drawing.current, count = mesh.count;
+  assert.ok(drawing.slab && mesh instanceof SlabMesh && mesh.total === count && count === 16, "a slab's top: a vertex for each corner, as a skin's");
+  near(cornersOf(drawing, 0).flatMap((corner) => corner.at), [0, 0, 0.5, 2, 0, 0.5, 2, 2, 0.5, 0, 2, 0.5]);
+  // Its bottom is the top's own geometry drawn again, 0.25 below it: cell-0's bottom at z = 0.25.
+  assert.ok(drawing.bottom.geometry === mesh.geometry && drawing.bottom.parent === drawing.mesh, "the bottom draws the top's geometry");
+  near([0, 1, 2, 3].flatMap((c) => drawnAt(drawing, c, drawing.bottom)), [0, 0, 0.25, 2, 0, 0.25, 2, 2, 0.25, 0, 2, 0.25]);
+  // Walls at the rim: the eight outer edges, two of each cell (cell-0's from v0 to v1, along y = 0, first, and from v3 to
+  // v0, along x = 0); none inside, where two cells share an edge and their tops cover it.
+  assert.ok(drawing.walls.geometry === mesh.walls && wallsOf(mesh) === 8);
+  const index = mesh.walls.index.array;
+  near([index[0], index[1], index[2], index[5]].flatMap((g) => drawnAt(drawing, g, drawing.walls)), [0, 0, 0.5, 2, 0, 0.5, 2, 0, 0.25, 0, 0, 0.25]);
+  // The top's normals are +z whichever way round the faces' corners go; a wall's, at v0, outward from its face's middle.
+  near([...mesh.normal.subarray(0, 3), ...mesh.walls.attributes.normal.array.subarray(index[0] * 3, index[0] * 3 + 3)], [0, 0, 1, -Math.SQRT1_2, -Math.SQRT1_2, 0]);
+  // A press from above or from below picks the cell; one onto the rim's wall from the side, its cell too.
+  assert.deepEqual([pickAlong(drawing.mesh, [3, 1, 10], [0, 0, -1])?.id, pickAlong(drawing.mesh, [3, 1, -10], [0, 0, 1])?.id, pickAlong(drawing.mesh, [10, 1, 0.4], [-1, 0, 0])?.id], ["spatial:junctions-a:cell-1", "spatial:junctions-a:cell-1", "spatial:junctions-a:cell-1"]);
+  // The opening view is fitted to the slab: x and y from 0 to 4, z from 0.25 to 0.5, so its middle is (2, 2, 0.375), and its
+  // farthest corners, (0, 0, 0.5) and its like, are sqrt(4 + 4 + 1/64) from it.
+  const bounds = boundsOf(run, 0.25);
+  near(bounds.centre, [2, 2, 0.375]);
+  near([bounds.radius], [Math.sqrt(8 + 1 / 64)]);
+  scene.dispose();
+
+  // A sheet of cells that does not say it is flat (the fixture sheet) stays a skin: no bottom, no walls.
+  const unflat = await open("sheet", "sheet-a"), unflatScene = new ArmScene(unflat, { scale: 1, colours: COLOURS });
+  await unflat.prepare(0.25);
+  unflatScene.place(0.25);
+  assert.ok(!unflatScene.surfaces[0].slab && unflatScene.surfaces[0].bottom === null && unflatScene.surfaces[0].walls === null && !(unflatScene.surfaces[0].current instanceof SlabMesh) && !unflatScene.surfaces[0].current.walls);
+  unflatScene.dispose();
+  // The flat body of the same fixture says it is flat too, but its faces are no entities: one body's surface, a skin.
+  const body = await open("junctions", "members-b"), skin = new ArmScene(body, { scale: 1, colours: COLOURS });
+  await body.prepare(0.25);
+  skin.place(0.25);
+  assert.ok(!skin.surfaces[0].slab && !(skin.surfaces[0].current instanceof SlabMesh) && skin.surfaces[0].current instanceof EpochMesh && skin.surfaces[0].current.total === skin.surfaces[0].current.count);
+  skin.dispose();
+
+  // The fixture tool's dividing sheet saying it is flat (a test's own package): seven hexagons at z = 0 of area 12 each, so
+  // its slab is sqrt(12) / 8 deep, from its first epoch at 0 s; at 0.5 s cell-3 divides into cell-7 and cell-8, of area 6
+  // each, and the second epoch's slab is as deep. Its rim is the flower's 18 outer edges in both epochs; e0 is 28
+  // triangles on top (each hexagon 4), e1 6 x 4 + 2 x 2 = 28.
+  const sheetRun = await (await openPackage(folderResolver(path.join(own, "flat-sheet")))).openRun("sheet-a"), deep = Math.sqrt(12) / 8;
+  const flat = new ArmScene(sheetRun, { scale: 1, colours: COLOURS }), slab = flat.surfaces[0];
+  const shown = async (time, side = "at") => {
+    await sheetRun.prepare(time, { side });
+    flat.place(time, side);
+    slab.mesh.updateMatrixWorld(true);
+    return slab.current;
+  };
+  await sheetRun.prepare(0);
+  near([sheetDepth(sheetRun, "sheet-0-surface")], [deep]);
+  let epoch = await shown(0.25);
+  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch)], ["e0", 7, 18]);
+  epoch = await shown(0.75);
+  assert.deepEqual([epoch.epoch, epoch.faceCount, wallsOf(epoch), slab.bottom.geometry === epoch.geometry, slab.walls.geometry === epoch.walls], ["e1", 8, 18, true, true]);
+  // cell-7, face 6 of e1: its top at (-1, 2, 0), (-2, 4, 0), (-4, 4, 0) and (-5, 2, 0), its bottom sqrt(12) / 8 below.
+  const start = epoch.faceOffsets[6];
+  near([0, 1, 2, 3].flatMap((c) => drawnAt(slab, start + c, slab.bottom)), [-1, 2, -deep, -2, 4, -deep, -4, 4, -deep, -5, 2, -deep]);
+  // A press on a wall of the rim picks its cell: along y = 2.5 at z = -0.2 from +x, onto cell-1's edge from (5, 2) to (4, 4).
+  const side = pickAlong(slab.mesh, [20, 2.5, -0.2], [-1, 0, 0]);
+  assert.equal(side?.id, "spatial:sheet-a:cell-1");
+  near([side.point[0]], [4.75]);
+  flat.dispose();
+  // Coloured by the cells' value, k + t from 0 to 9: at 0.5 s cell-4, face 3 of e1, holds 4.5, the ramp's middle, on its
+  // top (which its bottom draws) and its walls alike; on a scale that has no value at all, every face is in the look of no
+  // value, its walls too.
+  const cells = await rangeOf(sheetRun, "cell-value"), stops = sequenceStops(null, false);
+  const coloured = new ArmScene(sheetRun, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheetRun.tracks.get("cell-value"), [cells], { arms: [{ run: sheetRun, label: "a" }] }) } });
+  await sheetRun.prepare(0.5);
+  coloured.place(0.5);
+  const painted = coloured.surfaces[0].current, middle = new T.Color(stops[2]).toArray();
+  const ofFour = (array, g, size) => Array.from(array.subarray(g * size, g * size + 3));
+  for (let c = painted.faceOffsets[3]; c < painted.faceOffsets[4]; c += 1) assert.ok(painted.look[c * 4 + 2] === 0 && ofFour(painted.colour, c, 3).every((value, n) => Math.abs(value - middle[n]) < 1e-6), `corner ${c}`);
+  const fours = [...painted.wallSource.keys()].filter((k) => painted.faceOf[painted.wallSource[k]] === 3);
+  assert.ok(fours.length > 0 && fours.every((k) => [2 * k, 2 * k + 1].every((v) => painted.wallLook[v * 4 + 2] === 0 && ofFour(painted.wallColour, v, 3).every((value, n) => Math.abs(value - middle[n]) < 1e-6))), "cell-4's walls");
+  coloured.dispose();
+  const none = new ArmScene(sheetRun, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheetRun.tracks.get("cell-value"), [{ count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null }], { arms: [] }) } });
+  none.place(0.5);
+  const blank = none.surfaces[0].current;
+  assert.ok(Array.from({ length: blank.total }, (_, g) => blank.look[g * 4 + 2]).every((flag) => flag === 1) && Array.from({ length: 2 * blank.wallSource.length }, (_, v) => blank.wallLook[v * 4 + 2]).every((flag) => flag === 1), "no value, top and walls");
+  none.dispose();
+
+  // A test's own package (sheet-cases): two cells of side 2 at z = 0, cell-a (v0 v1 v2 v3) counter-clockwise from (0, 0) and
+  // cell-b (v1 v2 v4 v5) clockwise from (2, 0), a slab 2/8 = 0.25 deep. In masked-a v4 and v5 move outward to (4 + t, y)
+  // and v4 has no saved place at 0.5 s: its vertices may be missing, so walls stand on every edge of every face, 4 + 4 = 8,
+  // not on the rim's 6 alone, cell-a's first (wall 0, v0 to v1), then its next round, then cell-b's (wall 4, v1 to v2).
+  // Shown first where v4 is missing (0.5 s): cell-b is folded to one point, and its walls with it (each wall's two top
+  // corners at one place, its two bottom ones at another); cell-a's wall on their edge (wall 1), from (2, 0) to (2, 2) and
+  // 0.25 down, stands in sight, its corner at v1 turned outward from cell-a's middle, along (1, -1). At 0.75 s cell-b is
+  // drawn again: its outer wall (wall 6) from v4 (4.75, 2) to v5 (4.75, 0), its corner at v5 turned outward from cell-b's
+  // middle when it was first drawn, (3.375, 1), along (1.375, -1). Shown first at 0.25 s instead, that corner is turned from
+  // its middle then, (3.125, 1), along (1.125, -1); and at 0.5 s cell-a's wall on their edge stands as before.
+  const masked = await cases("masked-a");
+  await masked.prepare(0);
+  const wallAt = (slab, w) => {
+    const index = slab.current.walls.index.array;
+    return [index[w * 6], index[w * 6 + 1], index[w * 6 + 2], index[w * 6 + 5]].map((g) => drawnAt(slab, g, slab.walls));
+  };
+  const turnedAt = (slab, w, k) => Array.from(slab.current.walls.attributes.normal.array.subarray(slab.current.walls.index.array[w * 6 + k] * 3, slab.current.walls.index.array[w * 6 + k] * 3 + 3));
+  const outward = (x, y) => [x / Math.hypot(x, y), y / Math.hypot(x, y), 0];
+  const caseAt = async (scene, time) => {
+    await scene.run.prepare(time);
+    scene.place(time);
+    scene.surfaces[0].mesh.updateMatrixWorld(true);
+    return scene.surfaces[0].current;
+  };
+  const late = new ArmScene(masked, { scale: 1, colours: COLOURS }), lateSlab = late.surfaces[0];
+  let shownNow = await caseAt(late, 0.5);
+  assert.deepEqual([lateSlab.slab, lateSlab.depth, wallsOf(shownNow)], [true, 0.25, 8]);
+  near(wallAt(lateSlab, 1).flat(), [2, 0, 0, 2, 2, 0, 2, 2, -0.25, 2, 0, -0.25]);
+  for (const w of [4, 5, 6, 7]) {
+    const [a, b, c, d] = wallAt(lateSlab, w);
+    near([...a, ...d], [...b, ...c]);
+  }
+  near(turnedAt(lateSlab, 1, 0), outward(1, -1));
+  shownNow = await caseAt(late, 0.75);
+  near(wallAt(lateSlab, 6).flat(), [4.75, 2, 0, 4.75, 0, 0, 4.75, 0, -0.25, 4.75, 2, -0.25]);
+  near(turnedAt(lateSlab, 6, 1), outward(1.375, -1));
+  late.dispose();
+  const early = new ArmScene(masked, { scale: 1, colours: COLOURS }), earlySlab = early.surfaces[0];
+  shownNow = await caseAt(early, 0.25);
+  near(turnedAt(earlySlab, 6, 1), outward(1.125, -1));
+  shownNow = await caseAt(early, 0.5);
+  near(wallAt(earlySlab, 1).flat(), [2, 0, 0, 2, 2, 0, 2, 2, -0.25, 2, 0, -0.25]);
+  early.dispose();
+  // Coloured by the state of each vertex, a category (rim at v0 and v3, shared at v1 and v2, outer at v4 and v5: the tones
+  // #0072b2, #e69f00 and #c3003c), each corner's part of a face is in its vertex's tone, and so is each wall, two on each
+  // edge, 16 in all: cell-a's first from v0 (0, 0) to its edge's middle (1, 0) in rim's tone, the next from (1, 0) to v1
+  // (2, 0) in shared's.
+  const states = new ArmScene(masked, { scale: 1, colours: COLOURS, colouring: { trackId: "vertex-state", scale: scaleOf(masked.tracks.get("vertex-state"), [await rangeOf(masked, "vertex-state")], { arms: [{ run: masked, label: "a" }] }) } });
+  shownNow = await caseAt(states, 0.25);
+  assert.deepEqual([shownNow.layout, wallsOf(shownNow)], ["regions", 16]);
+  near([...wallAt(states.surfaces[0], 0), ...wallAt(states.surfaces[0], 1)].flat(), [0, 0, 0, 1, 0, 0, 1, 0, -0.25, 0, 0, -0.25, 1, 0, 0, 2, 0, 0, 2, 0, -0.25, 1, 0, -0.25]);
+  const toneOf = (w, k) => Array.from(shownNow.wallColour.subarray(shownNow.walls.index.array[w * 6 + k] * 3, shownNow.walls.index.array[w * 6 + k] * 3 + 3));
+  near([0, 2].flatMap((k) => [...toneOf(0, k), ...toneOf(1, k)]), [...linearOf(0, 114, 178), ...linearOf(230, 159, 0), ...linearOf(0, 114, 178), ...linearOf(230, 159, 0)]);
+  states.dispose();
+  // see-a: the same two cells, still, flat and see-through: its top, its bottom and its walls (the rim's 6) are each glass
+  // from both sides, outermost in the glass's order, the far side first; none casts a shadow, and each takes the shadows
+  // of what is round it (spatial_finish.js); a press from above takes the cell under it through the glass.
+  const seen = await cases("see-a");
+  await seen.prepare(0.25);
+  const glassy = new ArmScene(seen, { scale: 1, colours: COLOURS }), glass = glassy.surfaces[0];
+  glassy.place(0.25);
+  assert.deepEqual([glass.see, glass.slab, wallsOf(glass.current)], [true, true, 6]);
+  for (const [name, part] of [["top", glass.mesh], ["bottom", glass.bottom], ["walls", glass.walls]]) {
+    const back = part.userData.back;
+    assert.deepEqual([part.material.userData.see, back?.material.userData.see, part.renderOrder, back?.renderOrder, part.castShadow, back?.castShadow, part.receiveShadow, back?.receiveShadow, back?.geometry === part.geometry], ["front", "back", SEE_ORDER.outerFront, SEE_ORDER.outerBack, false, false, true, true, true], name);
+  }
+  assert.equal(pickAlong(glassy.group, [1, 1, 10], [0, 0, -1])?.id, "spatial:see-a:cell-a");
+  glassy.dispose();
+
+  // On the view's lens: the picture is fitted to the slab from the start (x from -5 to 5, y from -6 to 6, z from -sqrt(12) / 8
+  // to 0), and the legend says in one sentence that its thickness is the picture's own.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "flat-sheet")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  near(lens.arms[0].centre, [0, 0, -deep / 2]);
+  assert.ok(lens.chrome().legend.note.text.includes("A flat sheet is drawn as a slab whose thickness is the picture's own."));
+  lens.dispose();
+});
+
+/** The vertices of a shape's instance as the scene draws it: its form's geometry at its level, through its instance's matrix, in the picture (a flat list of [x, y, z]). */
+function drawnOf(scene, representation) {
+  for (const form of scene.forms.values()) {
+    const k = form.parts.findIndex((item) => item.shape.representation_id === representation);
+    if (k < 0) continue;
+    const matrix = new T.Matrix4(), p = form.mesh.geometry.attributes.position, out = [];
+    form.mesh.getMatrixAt(k, matrix);
+    for (let v = 0; v < p.count; v += 1) out.push(new T.Vector3(p.getX(v), p.getY(v), p.getZ(v)).applyMatrix4(matrix).toArray());
+    return { form: form.key, vertices: out };
+  }
+  return null;
+}
+/** The least distance from a point to any of these vertices. */
+const nearest = (vertices, point) => Math.min(...vertices.map((v) => Math.hypot(v[0] - point[0], v[1] - point[1], v[2] - point[2])));
+/** The box of these vertices: [low x, y, z, high x, y, z]. */
+const boxOf = (vertices) => [0, 1, 2].map((n) => Math.min(...vertices.map((v) => v[n]))).concat([0, 1, 2].map((n) => Math.max(...vertices.map((v) => v[n]))));
+/** A swept form's reach in its own coordinates, its axis +y: [least across, most across, lowest, highest]. */
+function sweptReach(body) {
+  const p = body.ensure().attributes.position, across = [], along = [];
+  for (let k = 0; k < p.count; k += 1) {
+    across.push(Math.hypot(p.getX(k), p.getZ(k)));
+    along.push(p.getY(k));
+  }
+  return [Math.min(...across), Math.max(...across), Math.min(...along), Math.max(...along)];
+}
+
+test("the six forms are drawn from their declared dimensions where their frames put them, turned with the frame, and swept where they turn", async () => {
+  // By hand (make_replay_fixtures.py, forms), in nm, one picture unit for each and about the world's origin. The body's
+  // frame is the world's. The wheel's frame turns about the +z of a mount at (0, 0, 4) by 2 pi t (an eighth of a turn
+  // each 1/8 s, at a constant rate between): a point (x, y, z) of it is at (x cos a - y sin a, x sin a + y cos a, z + 4).
+  const run = await open("forms", "forms-a");
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  await run.prepare(0.25);
+  assert.equal(scene.place(0.25), 0);
+  const drawn = (id) => drawnOf(scene, id);
+  // The body, an ellipsoid of radii (6, 4, 3) about the origin: from -6 to 6 along x, -4 to 4 along y, -3 to 3 along z.
+  // (Its form is the unit sphere sized along its axes, its own +y along x, the longest: its poles are at (6, 0, 0) and
+  // (-6, 0, 0) exactly.)
+  const body = drawn("body-shape");
+  near(boxOf(body.vertices), [-6, -4, -3, 6, 4, 3], 1e-5);
+  near([nearest(body.vertices, [6, 0, 0]), nearest(body.vertices, [-6, 0, 0])], [0, 0], 1e-5);
+  // The core, a box of sides (2, 2, 2) at (-2, 0, 0): from (-3, -1, -1) to (-1, 1, 1), its corners exactly.
+  near(boxOf(drawn("core-shape").vertices), [-3, -1, -1, -1, 1, 1], 1e-6);
+  // The collar, a cylinder along +z of length 1 and radius 0.75 at (0, 0, 3.5): its flat ends at z = 3 and 4, their
+  // middles on its axis, its rim 0.75 from it.
+  const collar = drawn("collar-shape").vertices;
+  near([nearest(collar, [0, 0, 3]), nearest(collar, [0, 0, 4])], [0, 0], 1e-6);
+  near([Math.max(...collar.map(([x, y]) => Math.hypot(x, y))), Math.min(...collar.map((v) => v[2])), Math.max(...collar.map((v) => v[2]))], [0.75, 3, 4], 1e-6);
+  // The tip, a cone along -x of length 3 and base radius 1 at (-7.5, 0, 0): its base half its length behind its place,
+  // at x = -6, on the body; its tip half ahead, at (-9, 0, 0); its base's rim 1 from its axis.
+  const tip = drawn("tip-shape").vertices;
+  near([nearest(tip, [-9, 0, 0]), nearest(tip, [-6, 0, 0])], [0, 0], 1e-6);
+  near([Math.min(...tip.map((v) => v[0])), Math.max(...tip.map((v) => v[0])), Math.max(...tip.map(([, y, z]) => Math.hypot(y, z)))], [-9, -6, 1], 1e-6);
+  // The wheel, a ring about +z of radius 2 and tube 0.25 at its frame's origin, the mount's place (0, 0, 4): every point of
+  // its tube is 0.25 from its middle circle, 2 round the axis at z = 4, which turning leaves where it is; so at 1/4 s, a
+  // quarter turn on, as at the start, its middle circle's points (2, 0, 4), (0, 2, 4), (-2, 0, 4) are each 0.25 from it.
+  const wheel = drawn("wheel-shape").vertices;
+  near([2, 0, 4].map((_, k) => nearest(wheel, [[2, 0, 4], [0, 2, 4], [-2, 0, 4]][k])), [0.25, 0.25, 0.25], 1e-5);
+  near([Math.max(...wheel.map(([x, y]) => Math.hypot(x, y))), Math.min(...wheel.map(([x, y]) => Math.hypot(x, y))), Math.min(...wheel.map((v) => v[2])), Math.max(...wheel.map((v) => v[2]))], [2.25, 1.75, 3.75, 4.25], 1e-5);
+  // The filament, a right-handed helix along +z of radius 0.5, pitch 1, length 4 and tube 0.125 at (2, 0, 2) of the
+  // wheel's frame, starting towards +x. Its centreline runs from z = 0 to 4 of that frame, at a distance d along it at
+  // (2, 0, 0) + 0.5 (cos 2 pi d, sin 2 pi d, 0) + (0, 0, d): turning from +x towards +z x +x = +y, as a right-handed screw
+  // going along +z. In the wheel's frame: its low end at (2.5, 0, 0), a quarter turn on (d = 1/4) at (2, 0.5, 0.25), its
+  // middle (d = 2) at (2.5, 0, 2) and its high end at (2.5, 0, 4). The tube is drawn 0.125 round each of these places.
+  const helix = (t) => {
+    const a = 2 * Math.PI * t, c = Math.cos(a), s = Math.sin(a), at = ([x, y, z]) => [x * c - y * s, x * s + y * c, z + 4];
+    return [[2.5, 0, 0], [2, 0.5, 0.25], [2.5, 0, 2], [2.5, 0, 4]].map(at);
+  };
+  // At 1/4 s, a quarter turn on: (0, 2.5, 4), (-0.5, 2, 4.25), (0, 2.5, 6) and (0, 2.5, 8). A left-handed helix would turn
+  // the other way, a quarter turn on at (2, -0.5, 0.25) of its frame, (0.5, 2, 4.25) here: the right-handed one's
+  // centreline comes no nearer it than about 0.48 (half a turn on, d near 0.7), so it is more than 0.3 from its tube.
+  const filament = drawn("filament-shape");
+  near(helix(0.25).flat(), [0, 2.5, 4, -0.5, 2, 4.25, 0, 2.5, 6, 0, 2.5, 8], 1e-12);
+  near(helix(0.25).map((point) => nearest(filament.vertices, point)), [0.125, 0.125, 0.125, 0.125], 1e-5);
+  assert.ok(nearest(filament.vertices, [0.5, 2, 4.25]) > 0.3, "the hand is the declared one");
+  // The same helix made left-handed, in the world: from its start towards -(+z x +x) = -y, a quarter turn on at
+  // (2, -0.5, 0.25), where its tube is drawn 0.125 round; the right hand's quarter turn, (2, 0.5, 0.25), is not on it.
+  const leftHanded = new ArmScene({ id: "made", shapes: new Map([["coil", { ...run.shapes.get("filament-shape"), representation_id: "coil", frame_id: "world", hand: "left" }]]), frames: new Map(), tracks: new Map(), view: { domains: [] }, entities: new Map(), frame: () => ({ available: true, position: [0, 0, 0], orientation: [0, 0, 0, 1] }) }, { scale: 1, colours: COLOURS });
+  leftHanded.place(0);
+  const coil = drawnOf(leftHanded, "coil");
+  assert.equal(coil.form, "helix/left/2/8/0.25:illustrated");
+  near([nearest(coil.vertices, [2.5, 0, 0]), nearest(coil.vertices, [2, -0.5, 0.25]), nearest(coil.vertices, [2.5, 0, 2]), nearest(coil.vertices, [2.5, 0, 4])], [0.125, 0.125, 0.125, 0.125], 1e-5);
+  assert.ok(nearest(coil.vertices, [2, 0.5, 0.25]) > 0.3);
+  leftHanded.dispose();
+  // At 1/2 s, half a turn on, the frame has carried it round: its low end at (-2.5, 0, 4), its high end at (-2.5, 0, 8).
+  await run.prepare(0.5);
+  scene.place(0.5);
+  near(helix(0.5).map((point) => nearest(drawnOf(scene, "filament-shape").vertices, point)), [0.125, 0.125, 0.125, 0.125], 1e-5);
+  near([helix(0.5)[0], helix(0.5)[3]].flat(), [-2.5, 0, 4, -2.5, 0, 8], 1e-12);
+  // Each form in its shape's finish, an illustration's (every shape here is drawn for context), and each a form of its
+  // own; the helix is a declared form, not a curve: no swept tube is drawn for it.
+  assert.deepEqual(["core-shape", "collar-shape", "tip-shape", "wheel-shape", "filament-shape"].map((id) => drawn(id).form), ["box:illustrated", "drum:illustrated", "cone:illustrated", "ring/0.125:illustrated", "helix/right/2/8/0.25:illustrated"]);
+  assert.equal(scene.sweeps.length, 0);
+  // How thick each is drawn (a mark on its entity is drawn no wider, and an illustration's rings are spaced by it): the
+  // ellipsoid's least radius, half the box's least side, the cylinder's radius, half the cone's base, each tube's radius.
+  assert.deepEqual(["body-shape", "core-shape", "collar-shape", "tip-shape", "wheel-shape", "filament-shape"].map((id) => scene.kinds[scene.shapeIndex.get(id)].thickness(1)), [3, 1, 0.75, 0.5, 0.25, 0.125]);
+  // How far each reaches, for the opening view: at 1/4 s the box that holds every shape's reach runs along x from the
+  // tip's place less its reach, -7.5 - sqrt(1.5^2 + 1^2), to the body's 6, along y from -6 to 6 (the body's radius 6
+  // all round), and along z from -6 to the filament's place, z = 6, and its reach, sqrt(2^2 + 0.5^2) + 0.125. From that
+  // box's middle the body reaches furthest: its 6 beyond the middle's distance from the origin.
+  const bounds = boundsOf(run, 0.25), low = -7.5 - Math.sqrt(3.25), high = 6 + Math.sqrt(4.25) + 0.125, centre = [(low + 6) / 2, 0, (high - 6) / 2];
+  near(bounds.centre, centre, 1e-9);
+  near([bounds.radius], [Math.hypot(...centre) + 6], 1e-9);
+  // Two shapes of one form and one set of dimensions share one geometry and one instanced mesh: the scene's forms are one
+  // for each unit form and finish.
+  assert.deepEqual([...scene.units.keys()].filter((key) => key.startsWith("helix") || key.startsWith("ring")).sort(), ["helix/right/2/8/0.25:1", "ring/0.125:1"]);
+  // Each is drawn at the tessellation its size on the screen needs: a camera 400 units away (half a pixel to a unit over
+  // 400 pixels at 90 degrees), the coarsest; 6 units away, the finest.
+  const camera = new T.PerspectiveCamera(90, 1, 0.1, 1000);
+  for (const [distance, level] of [[400, 0], [6, 2]]) {
+    camera.position.set(0, 0, distance);
+    scene.setView({ camera, height: 400 });
+    assert.equal(scene.forms.get("helix/right/2/8/0.25:illustrated").level, level, `${distance} away`);
+  }
+  // Turned too fast to follow, what each sweeps out: the ring is the same all the way round the turn's axis, so it has
+  // none and is drawn as it is; the shapes on the body's frame, which does not turn, have none; the filament's helix,
+  // whose axis is 2 from the turn's and parallel to it, sweeps the ring from 2 - 0.5 - 0.125 = 1.375 to 2 + 0.5 + 0.125 =
+  // 2.625 across the axis, from its low end's cap, 0.125 below the mount, to its high end's, 4.125 above it (to within
+  // its round pieces, a 24th of a turn each, and the heights each is taken over).
+  assert.deepEqual(scene.bodies.map((item) => item.shape.representation_id), ["filament-shape"]);
+  near(sweptReach(scene.bodies[0]), [1.375, 2.625, -0.125, 4.125], 0.005);
+  scene.setSharpness("wheel-frame", 0);
+  scene.place(0.5);
+  assert.ok(Object.values(instances(scene)).filter((part) => gone(part)).length === 1 && gone(instances(scene)["filament-shape:form"]), "only the filament gives way to its swept form; the ring is drawn sharp");
+  scene.dispose();
+
+  // A hand-made frame spun about +z through its origin. A box of sides (2, 2, 2) at (3, 0, 0) sweeps the ring from its
+  // near face's 2 to its far corners' sqrt(4^2 + 1^2) across the axis, from -1 to 1 along it; a cylinder along +x of
+  // length 2 and radius 0.5 at (3, 0, 0) from 2 to sqrt(4^2 + 0.5^2), -0.5 to 0.5; an ellipsoid of radii (2, 1, 1) about
+  // the origin, filled to the axis, out to 2, -1 to 1. On the axis and the same all the way round it, nothing: a cylinder
+  // and a cone along +z, an ellipsoid of radii (1, 1, 2), a ring about +z.
+  const spun = { phase_attachment: { track_id: "spin", axis_in_mount: [0, 0, 1], mount: { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, rest: { position: [0, 0, 0], orientation: [0, 0, 0, 1] } } };
+  const shape = (id, kind, extra) => [id, { representation_id: id, entity_id: "e", frame_id: "spun", kind, origin: { kind: "illustrative" }, ...extra }];
+  const made = new ArmScene({ id: "made", shapes: new Map([shape("box", "box", { size: [2, 2, 2], position: [3, 0, 0] }), shape("drum", "cylinder", { axis: [1, 0, 0], length: 2, radius: 0.5, position: [3, 0, 0] }), shape("long", "ellipsoid", { radii: [2, 1, 1] }), shape("upright", "cylinder", { axis: [0, 0, 1], length: 2, radius: 0.5 }), shape("cone", "cone", { axis: [0, 0, -1], length: 2, radius: 0.5 }), shape("tall", "ellipsoid", { radii: [1, 1, 2] }), shape("flat", "ring", { axis: [0, 0, 1], radius: 2, tube_radius: 0.25 })]), frames: new Map([["spun", { sound: true, frame: spun }]]), tracks: new Map(), view: { domains: [] }, entities: new Map() }, { scale: 1, colours: COLOURS });
+  assert.deepEqual(made.bodies.map((item) => item.shape.representation_id), ["box", "drum", "long"]);
+  near(sweptReach(made.bodies[0]), [2, Math.hypot(4, 1), -1, 1], 1e-6);
+  near(sweptReach(made.bodies[1]), [2, Math.hypot(4, 0.5), -0.5, 0.5], 1e-6);
+  near(sweptReach(made.bodies[2]), [0, 2, -1, 1], 0.002);
+  made.dispose();
+});
+
+test("a see-through shape is glass in its finish, in order from every direction, casts no shadow, and a press through it takes what is inside it", async () => {
+  // The body of the forms fixture says it is see-through: an ellipsoid of radii (6, 4, 3) about the origin, with the
+  // core, a box of sides (2, 2, 2) at (-2, 0, 0), inside it. One picture unit for each nanometre.
+  const run = await open("forms", "forms-a");
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  await run.prepare(0);
+  scene.place(0);
+  // Its glass: two instanced meshes of its form in its own finish (an illustration's), its far side and its near side,
+  // each blended over what is behind it and writing no depth, the far side first; neither casts a shadow (which would
+  // darken the core it is drawn to show), both take the shadows of what is in it and round it; the core is opaque and
+  // casts its own. Its size, 6 at its furthest, is in the quarter octave floor(4 log2 6) = 10.
+  const back = scene.forms.get("sphere:illustrated:back:10"), front = scene.forms.get("sphere:illustrated:front:10"), core = scene.forms.get("box:illustrated");
+  assert.ok(back && front && !scene.forms.has("sphere:illustrated"), "the body is drawn only as its glass");
+  assert.deepEqual([back.mesh.material.side, front.mesh.material.side, back.mesh.material.transparent, front.mesh.material.depthWrite, back.mesh.material.userData.finish, front.mesh.material.userData.see], [T.BackSide, T.FrontSide, true, false, "illustrated", "front"]);
+  assert.ok(back.mesh.renderOrder < front.mesh.renderOrder && back.mesh.renderOrder > 0 && front.mesh.renderOrder < 10, "after everything opaque, far side first, before the marks seen through the parts");
+  assert.deepEqual([back.mesh.castShadow, front.mesh.castShadow, back.mesh.receiveShadow, front.mesh.receiveShadow, core.mesh.castShadow, core.mesh.material.transparent], [false, false, true, true, true, false]);
+  assert.ok(back.mesh.material.userData.noContact && front.mesh.material.userData.noContact, "glass takes no part in contact shade");
+  assert.equal(back.mesh.userData.unpickable, true);
+  scene.dispose();
+
+  // A press, with real rays of three.js through the page's own rule of picking (core/stage.js, pick), a camera 30 units
+  // off. Straight through the core's middle from in front, -y: the ray enters the body at y = -4 sqrt(1 - 2^2 / 6^2) and
+  // meets the core at y = -1, inside the body: the core is taken. From behind, +y, the same. Through the body where
+  // nothing is inside it, at x = 3: the body is taken, where the ray enters it, y = -4 sqrt(1 - 3^2 / 6^2) = -2 sqrt(3).
+  // From below, -z, through the body's middle: the body, where it enters at z = -3; the collar, which stands on the body's
+  // top at z = 3, is touched where the ray leaves the body and is not inside it.
+  const pressed = new ArmScene(run, { scale: 1, colours: COLOURS });
+  pressed.place(0);
+  const camera = new T.PerspectiveCamera(40, 1, 0.1, 1000), W = 400;
+  const stage = { canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: W }) }, pointer: new T.Vector2(), raycaster: new T.Raycaster(), camera };
+  const press = (from, at) => {
+    camera.position.set(...from);
+    camera.up.set(0, from[1] === at[1] ? 1 : 0, from[1] === at[1] ? 0 : 1); // never up along the line of sight
+    camera.lookAt(new T.Vector3(...at));
+    camera.updateMatrixWorld(true);
+    pressed.setView({ camera, height: W });
+    pressed.group.updateMatrixWorld(true);
+    const hit = Stage.prototype.pick.call(stage, W / 2, W / 2, [pressed.group]);
+    return [hit?.id ?? null, hit?.point.toArray() ?? null];
+  };
+  let [id, point] = press([-2, -30, 0], [-2, 0, 0]);
+  assert.equal(id, "spatial:forms-a:core-0");
+  near(point, [-2, -1, 0], 1e-3);
+  assert.equal(press([-2, 30, 0], [-2, 0, 0])[0], "spatial:forms-a:core-0");
+  [id, point] = press([3, -30, 0], [3, 0, 0]);
+  assert.equal(id, "spatial:forms-a:body-0");
+  near(point, [3, -2 * Math.sqrt(3), 0], 2e-2);
+  [id, point] = press([0, 0, -30], [0, 0, 0]);
+  assert.equal(id, "spatial:forms-a:body-0");
+  near(point, [0, 0, -3], 2e-2);
+  pressed.dispose();
+
+  // Two see-through bodies one inside the other, and a solid one inside the inner one; another body, solid, behind the
+  // outer one: spheres about the origin of radii 4 (outer, at the quarter octave floor(4 log2 4) = 8) and 2 (inner, 4),
+  // the solid one 0.5 round at the origin, and a solid one 1 round at (3, 0, -10). Every far side is drawn before every
+  // near side; the outer's far side before the inner's, the inner's near side before the outer's.
+  const ball = (id, radius, position, see) => [id, { representation_id: id, entity_id: id, frame_id: "world", kind: "sphere", radius, position, see_through: see, origin: { kind: "simulated" } }];
+  const stand = (shapes) => ({ id: "made", shapes: new Map(shapes), frames: new Map(), tracks: new Map(), view: { domains: [] }, entities: new Map(), frame: () => ({ available: true, position: [0, 0, 0], orientation: [0, 0, 0, 1] }) });
+  const nested = new ArmScene(stand([ball("outer", 4, [0, 0, 0], true), ball("inner", 2, [0, 0, 0], true), ball("kernel", 0.5, [0, 0, 0], false), ball("behind", 1, [3, 0, -10], false)]), { scale: 1, colours: COLOURS });
+  nested.place(0);
+  const order = (key) => nested.forms.get(key).mesh.renderOrder;
+  assert.ok(order("sphere:recorded:back:8") < order("sphere:recorded:back:4") && order("sphere:recorded:back:4") < order("sphere:recorded:front:4") && order("sphere:recorded:front:4") < order("sphere:recorded:front:8"), "outer far, inner far, inner near, outer near");
+  // A press straight down the axis from +z: through the outer and the inner onto the solid one at their middle: it is
+  // taken. Off it, through the inner only, at x = 1: the inner is taken. Through the outer only, at x = 3: the outer, not
+  // the solid body the ray meets behind it, at (3, 0, -9), which lies outside it.
+  const caster = { canvas: stage.canvas, pointer: new T.Vector2(), raycaster: new T.Raycaster(), camera };
+  const take = (x) => {
+    camera.position.set(x, 0, 30);
+    camera.lookAt(new T.Vector3(x, 0, 0));
+    camera.updateMatrixWorld(true);
+    nested.setView({ camera, height: W });
+    nested.group.updateMatrixWorld(true);
+    return Stage.prototype.pick.call(caster, W / 2, W / 2, [nested.group])?.id ?? null;
+  };
+  assert.deepEqual([take(0), take(1), take(3)], ["spatial:made:kernel", "spatial:made:inner", "spatial:made:outer"]);
+  nested.dispose();
+
+  // A see-through capsule along +z, 10 long and 2 round, about the origin, a solid ball 0.5 round at its middle and a
+  // see-through ellipsoid of radii (4, 1, 1) inside it. A press straight down its axis enters by one cap and leaves by
+  // the other: the ball is taken. Down at y = 1.5, through both caps and nothing inside: the capsule. Down at x = 1.5,
+  // through the ellipsoid, which holds nothing there: the ellipsoid. The capsule's glass is ordered by its whole reach,
+  // 10 / 2 + 2 = 7 (the quarter octave floor(4 log2 7) = 11), not its shaft's 2: its far sides before the ellipsoid's
+  // (reach 4, the quarter octave 8) and its near sides after.
+  const shell = new ArmScene(stand([["pod", { representation_id: "pod", entity_id: "pod", frame_id: "world", kind: "capsule", axis: [0, 0, 1], length: 10, radius: 2, see_through: true, origin: { kind: "simulated" } }], ball("seed", 0.5, [0, 0, 0], false), ["grain", { representation_id: "grain", entity_id: "grain", frame_id: "world", kind: "ellipsoid", radii: [4, 1, 1], see_through: true, origin: { kind: "simulated" } }]]), { scale: 1, colours: COLOURS });
+  shell.place(0);
+  const pressDown = (x, y) => {
+    camera.position.set(x, y, 30);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(new T.Vector3(x, y, 0));
+    camera.updateMatrixWorld(true);
+    shell.setView({ camera, height: W });
+    shell.group.updateMatrixWorld(true);
+    return Stage.prototype.pick.call(caster, W / 2, W / 2, [shell.group])?.id ?? null;
+  };
+  assert.deepEqual([pressDown(0, 0), pressDown(0, 1.5), pressDown(1.5, 0)], ["spatial:made:seed", "spatial:made:pod", "spatial:made:grain"]);
+  const orderOf = (prefix) => [...shell.forms.values()].filter((form) => form.key.startsWith(prefix)).map((form) => form.mesh.renderOrder);
+  const [podBack, podFront, grainBack, grainFront] = [orderOf("cylinder:recorded:back:11").concat(orderOf("hemisphere:recorded:back:11")), orderOf("cylinder:recorded:front:11").concat(orderOf("hemisphere:recorded:front:11")), orderOf("sphere:recorded:back:8"), orderOf("sphere:recorded:front:8")];
+  assert.ok(podBack.length === 2 && podFront.length === 2 && Math.max(...podBack) < Math.min(...grainBack) && Math.max(...grainFront) < Math.min(...podFront), JSON.stringify({ podBack, podFront, grainBack, grainFront }));
+  shell.dispose();
+
+  // Within one mesh, two see-through shapes of one form and quarter octave are drawn far to near from the camera: their
+  // far sides by the distance to their furthest point, their near sides by the distance to their nearest. Spheres of
+  // radii 4.4 and 4.2 (both floor(4 log2 r) = 8), one inside the other, seen from (0, 0, 20): the far sides 24.4 and
+  // 24.2 away, the larger first; the near sides 15.6 and 15.8, the smaller first. Seen from (0, 0, -20), the same. Two
+  // side by side, at z = 5 and z = -5, seen from (0, 0, 20): the far one first on both sides.
+  const sorted = (shapes, eye) => {
+    const scene = new ArmScene(stand(shapes), { scale: 1, colours: COLOURS });
+    camera.position.set(...eye);
+    scene.setView({ camera, height: W });
+    scene.place(0);
+    const ids = (key) => scene.forms.get(key).parts.map((item) => item.shape.representation_id);
+    const found = [ids("sphere:recorded:back:8"), ids("sphere:recorded:front:8")];
+    scene.dispose();
+    return found;
+  };
+  const pair = [ball("larger", 4.4, [0, 0, 0], true), ball("smaller", 4.2, [0, 0, 0], true)];
+  assert.deepEqual(sorted(pair, [0, 0, 20]), [["larger", "smaller"], ["smaller", "larger"]]);
+  assert.deepEqual(sorted([...pair].reverse(), [0, 0, -20]), [["larger", "smaller"], ["smaller", "larger"]]);
+  assert.deepEqual(sorted([ball("near", 4.3, [0, 0, 5], true), ball("far", 4.3, [0, 0, -5], true)], [0, 0, 20]), [["far", "near"], ["far", "near"]]);
+
+  // A tube and a surface said to be see-through are glass too, drawn outermost: the mesh its near side, a child of it its
+  // far side, neither casting a shadow, and a press on the near side let through to what is inside. Turned too fast, a
+  // see-through box's swept form is glass on both sides in one pass, casting no shadow.
+  const tubed = await open("curve", "curve-a"), surfaced = await open("surface", "surface-a");
+  tubed.shapes.get("curve-0-tube").see_through = true;
+  surfaced.shapes.get("body-0-faces").see_through = true;
+  for (const [made, key, id] of [[new ArmScene(tubed, { scale: 1, colours: COLOURS }), "sweeps", "curve-0-tube"], [new ArmScene(surfaced, { scale: 1, colours: COLOURS }), "surfaces", "body-0-faces"]]) {
+    const mesh = made[key].find((drawing) => drawing.shape.representation_id === id).mesh, back = mesh.userData.back;
+    assert.deepEqual([mesh.material.userData.see, back.material.userData.see, back.parent === mesh, back.geometry === mesh.geometry, mesh.castShadow, back.castShadow, back.userData.unpickable, typeof mesh.userData.pickFilter, back.renderOrder < 1 && mesh.renderOrder > 2], ["front", "back", true, true, false, false, true, "function", true], key);
+    made.dispose();
+  }
+  const spunBox = new ArmScene({ id: "made", shapes: new Map([["glass", { representation_id: "glass", entity_id: "e", frame_id: "spun", kind: "box", size: [2, 2, 2], position: [3, 0, 0], see_through: true, origin: { kind: "simulated" } }]]), frames: new Map([["spun", { sound: true, frame: { phase_attachment: { track_id: "spin", axis_in_mount: [0, 0, 1], mount: { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, rest: { position: [0, 0, 0], orientation: [0, 0, 0, 1] } } } }]]), tracks: new Map(), view: { domains: [] }, entities: new Map() }, { scale: 1, colours: COLOURS });
+  const sweptGlass = spunBox.bodies[0];
+  assert.deepEqual([sweptGlass.solid.userData.see, sweptGlass.solid.side, sweptGlass.mesh.castShadow, sweptGlass.casts], ["both", T.DoubleSide, false, false]);
+  spunBox.dispose();
+});
+
+/** A stand-in for the page's stage: its camera and its orbit rig (core/controls.js), on an element that takes no input. */
+function standInStage({ reducedMotion = true } = {}) {
+  const element = { style: {}, addEventListener() {}, removeEventListener() {} };
+  const camera = new T.PerspectiveCamera(40, 800 / 600, 0.1, 1000), rig = new OrbitRig(camera, element, () => {});
+  rig.limits = { minDistance: 1.5, maxDistance: 80, minPolar: 0.05, maxPolar: Math.PI - 0.05 };
+  return { camera, rig, reducedMotion, width: 800, height: 600, insets: {}, invalidate() {} };
+}
+
+test("the words that the numbers are invented stand at the picture's top in the opening view, and stay there under a camera the visitor turned", async () => {
+  // In the view, on a stand-in stage, the forms package opens: the view draws shape_forms@1.
+  const labels = { add: (spec) => ({ ...spec }), clear() {} }; // a stand-in for the page's labels: each keeps its anchor
+  const stage = standInStage(), lens = new SpatialLens(stage, labels, { resolver: folderResolver(path.join(packages, "forms")), document: null, autoplay: false });
+  await lens.ready;
+  for (let k = 0; k < 200 && !lens.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(lens.failed, null, "the forms package opens: the view draws shape_forms@1");
+  // The opening view, and the words that the numbers are invented on the picture: where they stand on the screen there
+  // (as a point of the screen, -1 to 1 each way), where their anchor above the picture's middle, (0, 1.15 x 3.2, 0) in
+  // the picture, stands: above its middle, in its top half.
+  lens.fit();
+  lens.names();
+  const onScreen = (point) => {
+    stage.camera.updateMatrixWorld();
+    return point.clone().project(stage.camera).toArray().slice(0, 2);
+  };
+  const given = new T.Vector3(0, 1.15 * 3.2, 0), noteOnScreen = () => onScreen(lens.noteAt), opening = noteOnScreen();
+  near(opening, onScreen(given), 1e-9);
+  assert.ok(Math.abs(opening[0]) < 1e-9 && opening[1] > 0.5, JSON.stringify(opening));
+  // The visitor turns the camera round and under the picture, comes closer and looks at another point (a drag and a
+  // wheel move the rig): the words still stand at the picture's top, where they stood in the opening view, and no
+  // longer over the point they were given, which is elsewhere on the screen now.
+  stage.rig.setView({ target: new T.Vector3(1, -0.5, 0.25), distance: stage.rig.distance * 0.6, azimuth: 2.6, polar: 2.3 });
+  lens.watch();
+  near(noteOnScreen(), opening, 1e-9);
+  const moved = onScreen(given);
+  assert.ok(Math.hypot(moved[0] - opening[0], moved[1] - opening[1]) > 0.05, JSON.stringify({ moved, opening }));
+  // The opening view again: over the point they were given.
+  lens.fit();
+  near(noteOnScreen(), onScreen(given), 1e-9);
+  lens.dispose();
+});
+
+test("the panel of an illustrated form says plainly that it is an illustration and what of it the run records, and the legend keys the see-through body", async () => {
+  // By hand (make_replay_fixtures.py, forms): every shape is drawn for context. The filament's helix is on the wheel's
+  // frame, which the wheel's recorded angle turns ("The wheel's angle"); that frame's mount and axis are drawn, and so is
+  // the body's frame it hangs from. The body's three forms are on the body's frame, which does not move and is drawn.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "forms")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const facts = (id) => Object.fromEntries(lens.describe(id).facts);
+  const filament = facts("spatial:forms-a:filament-0");
+  assert.equal(filament["Drawn as"], "helix (an illustration)");
+  assert.equal(filament["A helix: an illustration"], "A helix, drawn as an illustration, never a recorded curve: the run records nothing of its form. Of it the run records only the angle of the frame “wheel-frame”, the track “The wheel's angle”. Where the frame “wheel-frame” stands, and what it turns about, are drawn for context; the frame “body-frame” is drawn for context.");
+  assert.equal(facts("spatial:forms-a:wheel-0")["A ring: an illustration"], "A ring, drawn as an illustration: the run records nothing of its form. Of it the run records only the angle of the frame “wheel-frame”, the track “The wheel's angle”. Where the frame “wheel-frame” stands, and what it turns about, are drawn for context; the frame “body-frame” is drawn for context.");
+  assert.equal(facts("spatial:forms-a:body-0")["An ellipsoid, a cylinder and a cone: illustrations"], "An ellipsoid, a cylinder and a cone, drawn as illustrations: the run records nothing of their form. Nor does it record where they stand. The frame “body-frame” is drawn for context.");
+  // The legend: one key for see-through glass, and the note that the picture says nothing of what contains what.
+  const legend = lens.chrome().legend;
+  assert.ok(legend.items.some((item) => item.label === "See-through: glass, to show what lies inside" && item.swatch === "sp-see"));
+  assert.ok(legend.note.text.includes("A see-through shape is drawn as glass so that what lies inside it shows; the picture says nothing of what contains what: the run's relationships do.") && legend.note.text.includes("A helix is a declared form, never a recorded curve."), legend.note.text.join(" | "));
+  lens.dispose();
+});
+
+test("a form is coloured by its own entity's value, and a helix by no quantity on a curve's points", async () => {
+  // The wheel's angle, 2 pi t, on a scale from 0 to 2 pi (its saved samples, invented): at 1/2 s it stands half way, the
+  // middle of the page's ramp of a magnitude (light: #256abf, its third stop), and the ring of the wheel takes it. The
+  // filament and the body are of other entities, which it does not record: drawn as faint glass, the body too, though it
+  // is see-through (faint glass is see-through already).
+  const run = await open("forms", "forms-a"), track = run.tracks.get("wheel-phase");
+  const scale = scaleOf(track, [{ count: 9, low: 0, high: 2 * Math.PI, codes: new Set(), note: null }]);
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS, colouring: { trackId: "wheel-phase", scale } });
+  await run.prepare(0.5);
+  scene.place(0.5);
+  const form = scene.forms.get("ring/0.125:illustrated"), wanted = new T.Color(sequenceStops(null, false)[2]).toArray();
+  near([0, 1, 2].map((n) => form.mesh.instanceColor.array[n]), wanted, 1e-6);
+  assert.equal(form.look.getZ(0), 0);
+  assert.deepEqual(["filament-shape", "body-shape"].map((id) => drawnOf(scene, id).form), ["helix/right/2/8/0.25:faded", "sphere:faded"]);
+  scene.dispose();
+  // A quantity on a curve's points names a curve track; a helix is a shape with no track, which none covers. A quantity of
+  // its own entity does.
+  const helix = kindOf(run.shapes.get("filament-shape"));
+  assert.deepEqual([helix.covers({ axis: "point", onPoints: true, curve: "filament-centreline", entities: ["filament-0"] }, run), helix.covers({ axis: "entity", entities: ["filament-0"] }, run)], [false, true]);
+});
+
 test("many parts: 4,096 bodies, each with a heading, placed for a frame with no object made by the scene", () => {
   // A run built here, with no fixture: N entities, each a body (a sphere of radius 0.4) in a frame of its own and a
   // heading glyph 1.2 long and 0.12 round at the frame's origin. Entity n stands at (2 (n mod 64) - 63, 2 floor(n / 64)
@@ -510,6 +1173,80 @@ test("many parts: 4,096 bodies, each with a heading, placed for a frame with no 
   assert.ok([...scene.forms.values()].every((form, k) => form.mesh.instanceMatrix.array === buffers[k][0] && form.mesh.instanceColor.array === buffers[k][1] && form.mesh.geometry === buffers[k][2]));
   assert.ok([scene.matrix, scene.position, scene.turn, scene.size, scene.at[0], scene.frameSlots, scene.asked].every((item, k) => item === scratch[k]));
   console.log(`# ${N} bodies with headings (${4 * N} instances in ${scene.forms.size} meshes): made in ${made.toFixed(0)} ms, placed in ${each.toFixed(2)} ms a frame over ${FRAMES} frames, without a browser`);
+  scene.dispose();
+});
+
+test("many forms: 4,096 bodies of the six forms, a quarter of them see-through, placed and put in order for a frame with no object made", () => {
+  // A run built here, with no fixture: N entities, each one shape in a frame of its own, the six forms in turn four at a
+  // time (an ellipsoid, a cylinder, a ring, a cone, a box and a helix, each of one set of dimensions), the first of each
+  // four see-through: a quarter of each form.
+  // Entity n's frame stands at (2 (n mod 64) - 63, 2 floor(n / 64) - 63, sin(t + n)), turned by t + n about +z. The
+  // camera stands 150 units off, so that each frame the see-through glass is put in order from it. About a second
+  // without a browser.
+  const N = 4096, FORMS = [
+    ["ellipsoid", { radii: [0.6, 0.4, 0.3] }],
+    ["cylinder", { axis: [0, 0, 1], length: 0.8, radius: 0.3 }],
+    ["ring", { axis: [0, 0, 1], radius: 0.5, tube_radius: 0.1 }],
+    ["cone", { axis: [1, 0, 0], length: 0.8, radius: 0.35 }],
+    ["box", { size: [0.7, 0.5, 0.4] }],
+    ["helix", { axis: [0, 0, 1], radius: 0.25, pitch: 0.2, length: 0.8, tube_radius: 0.05, hand: "right", start: [1, 0, 0] }],
+  ];
+  const frames = new Map(), shapes = new Map(), entities = new Map(), index = new Map(), poses = [];
+  for (let n = 0; n < N; n += 1) {
+    const id = `body-${n}`, frame = `frame-${n}`, [kind, dimensions] = FORMS[Math.floor(n / 4) % FORMS.length];
+    index.set(frame, n);
+    entities.set(id, { id, frame_id: frame, lifetime: { birth_s: null, death_s: null } });
+    frames.set(frame, { sound: true, frame: { frame_id: frame, parent_frame_id: "world" } });
+    shapes.set(`${id}-shape`, { representation_id: `${id}-shape`, entity_id: id, frame_id: frame, kind, ...dimensions, see_through: n % 4 === 0, origin: { kind: "illustrative" } });
+    poses.push({ available: true, position: [0, 0, 0], orientation: [0, 0, 0, 1] });
+  }
+  const run = {
+    id: "many-forms",
+    shapes,
+    frames,
+    entities,
+    tracks: new Map(),
+    view: { domains: [] },
+    alive: () => true,
+    frame(id, time) {
+      const n = index.get(id), pose = poses[n], half = (time + n) / 2;
+      pose.position[0] = 2 * (n % 64) - 63;
+      pose.position[1] = 2 * Math.floor(n / 64) - 63;
+      pose.position[2] = Math.sin(time + n);
+      pose.orientation[2] = Math.sin(half);
+      pose.orientation[3] = Math.cos(half);
+      return pose;
+    },
+  };
+  let began = performance.now();
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  const made = performance.now() - began;
+  // One instanced mesh for each form and finish, and two for its see-through glass (its far sides and its near sides,
+  // each form of one size here): eighteen draw calls for all of them; every see-through shape drawn on both sides.
+  const instancesOf = (side) => [...scene.forms.values()].filter((form) => form.side === side).reduce((sum, form) => sum + form.parts.length, 0);
+  assert.deepEqual([scene.forms.size, instancesOf(null), instancesOf("back"), instancesOf("front")], [18, N - N / 4, N / 4, N / 4]);
+  const camera = new T.PerspectiveCamera(40, 1, 0.1, 1000);
+  camera.position.set(0, -100, 110);
+  camera.lookAt(new T.Vector3());
+  scene.setView({ camera, height: 900 });
+  const buffers = [...scene.forms.values()].map((form) => [form.mesh.instanceMatrix.array, form.mesh.instanceColor.array, form.mesh.geometry, form.look.array, form.keys]);
+  const scratch = [scene.matrix, scene.position, scene.turn, scene.size, scene.eye, scene.at[0], scene.frameSlots, scene.asked];
+  scene.place(0);
+  // Entity 0 at t = 0, an ellipsoid at (-63, -63, 0), see-through: its glass drawn far to near, every far side by its
+  // furthest point from the camera, every near side by its nearest.
+  near(scene.placeOf("body-0-shape").toArray(), [-63, -63, 0], 1e-9);
+  const glass = [...scene.forms.values()].filter((form) => form.side);
+  const inOrder = (form) => form.parts.every((item, k) => k === 0 || scene.at[form.parts[k - 1].si].distanceTo(camera.position) + (form.side === "back" ? 1 : -1) * form.parts[k - 1].reach >= scene.at[item.si].distanceTo(camera.position) + (form.side === "back" ? 1 : -1) * item.reach);
+  assert.ok(glass.every(inOrder), "far to near");
+  const FRAMES = 60;
+  began = performance.now();
+  for (let k = 1; k <= FRAMES; k += 1) assert.equal(scene.place(k / 60), 0);
+  const each = (performance.now() - began) / FRAMES;
+  assert.ok(glass.every(inOrder), "still far to near after the frames moved");
+  // The scene's buffers and scratch are the ones it was made with: placing and ordering make none anew.
+  assert.ok([...scene.forms.values()].every((form, k) => form.mesh.instanceMatrix.array === buffers[k][0] && form.mesh.instanceColor.array === buffers[k][1] && form.mesh.geometry === buffers[k][2] && form.look.array === buffers[k][3] && form.keys === buffers[k][4]));
+  assert.ok([scene.matrix, scene.position, scene.turn, scene.size, scene.eye, scene.at[0], scene.frameSlots, scene.asked].every((item, k) => item === scratch[k]));
+  console.log(`# ${N} bodies of six forms, ${N / 4} of them see-through (${[...scene.forms.values()].reduce((sum, form) => sum + form.parts.length, 0)} instances in ${scene.forms.size} meshes): made in ${made.toFixed(0)} ms, placed and put in order in ${each.toFixed(2)} ms a frame over ${FRAMES} frames, without a browser`);
   scene.dispose();
 });
 
@@ -630,10 +1367,477 @@ test("colour by value: the quantities offered, the range of each over both runs,
   await lens.setColour("shaft-speed");
   const legend = lens.chrome().legend;
   assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
-  assert.match(legend.note.text, /A coloured illustration: its colour is the recorded quantity, its form an illustration\./);
+  assert.ok(legend.note.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration."), legend.note.text.join(" | "));
   assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
   await lens.setColour(null);
   assert.equal(lens.chrome().legend.scale, undefined);
+  lens.dispose();
+});
+
+test("colour by value on a surface: a face by a value on faces, a vertex by a value on vertices, a cell of a sheet by its own value, and the look of no value", async () => {
+  const pkg = await openPackage(folderResolver(path.join(packages, "surface"))), rest = await pkg.openRun("surface-a"), grow = await pkg.openRun("surface-b");
+  const arms = [{ run: rest, label: "At rest" }, { run: grow, label: "Growing" }], stops = sequenceStops(null, false), stop = (k) => new T.Color(stops[k]).toArray();
+  // On the faces, f + 4t, on one scale both runs share: from 0 (face 0 at 0 s) to 15 (face 11 of the growing run's
+  // second epoch at 1 s), over every saved sample but face 2's at 0.5 s in the run at rest: 6 x 5 - 1 = 29 values, and
+  // 6 x 3 + 12 x 3 = 54.
+  const ranges = [await rangeOf(rest, "face-value"), await rangeOf(grow, "face-value")];
+  assert.deepEqual(ranges.map((range) => [range.low, range.high, range.count]), [[0, 9, 29], [0, 15, 54]]);
+  const onFaces = scaleOf(rest.tracks.get("face-value"), ranges, { arms });
+  assert.deepEqual([onFaces.kind, onFaces.low, onFaces.high], ["sequential", 0, 15]);
+  // At 0.625 s, half way between the samples at 0.5 s and 0.75 s, face 5 holds 5 + 2.5 = 7.5, half way up the scale, on
+  // the ramp's third stop; face 0 holds 2.5, a sixth of the way up: two thirds of the way from the first stop to the
+  // second (#6da7ec to #3987e5), 109 - 52 x 2/3, 167 - 32 x 2/3 and 236 - 7 x 2/3 in sRGB. Face 2 has no value: its sample
+  // at 0.5 s is masked, so none is given between 0.5 s and 0.75 s, and its corners are drawn in the look of no value.
+  let scene = new ArmScene(rest, { scale: 1, colours: COLOURS, colouring: { trackId: "face-value", scale: onFaces } });
+  await rest.prepare(0.625);
+  scene.place(0.625);
+  let drawing = scene.surfaces[0];
+  assert.ok(tone(cornersOf(drawing, 5), stop(2)), JSON.stringify(cornersOf(drawing, 5)));
+  assert.ok(tone(cornersOf(drawing, 0), linearOf(109 - (52 * 2) / 3, 167 - (32 * 2) / 3, 236 - (7 * 2) / 3)));
+  assert.ok(cornersOf(drawing, 2).every((corner) => corner.blank === 1), "no value on face 2");
+  scene.dispose();
+
+  // On the vertices, j + 8t, held from each sample to the next, from 0 to 14 (the growing run did not save it): at
+  // 0.25 s vertex 5 holds 7, the middle, at its corner of face 4 (v0, v5, v6); vertex 0 holds 2, a seventh of the way up,
+  // four sevenths of the way from the first stop to the second; vertex 6 holds 8, two sevenths of the way from the third
+  // stop to the fourth (#256abf to #184f95). The face blends between its corners.
+  const onVertices = scaleOf(rest.tracks.get("vertex-value"), [await rangeOf(rest, "vertex-value")], { arms: [arms[0]] });
+  assert.deepEqual([onVertices.low, onVertices.high], [0, 14]);
+  scene = new ArmScene(rest, { scale: 1, colours: COLOURS, colouring: { trackId: "vertex-value", scale: onVertices } });
+  await rest.prepare(0.25);
+  scene.place(0.25);
+  drawing = scene.surfaces[0];
+  const byVertex = Object.fromEntries(cornersOf(drawing, 4).map((corner) => [corner.vertex, [corner]]));
+  assert.ok(tone(byVertex[5], stop(2)) && tone(byVertex[0], linearOf(109 - (52 * 4) / 7, 167 - (32 * 4) / 7, 236 - (7 * 4) / 7)) && tone(byVertex[6], linearOf(37 - (13 * 2) / 7, 106 - (27 * 2) / 7, 191 - (42 * 2) / 7)), JSON.stringify(byVertex));
+  scene.dispose();
+
+  // A category on the vertices is no number to blend: each vertex's tone fills the part of each face nearest it, up to
+  // the middles of its edges and the face's middle. At 0.25 s vertex 0 is "middle", the category's second tone, and
+  // vertex 1 "rim", its first; at 0.75 s vertex 1 is "pinned", its third. In face 0, (v0, v1, v2), the part of v0 runs
+  // from (0, 0) to the middle of its edge to v1, (1, 0), the face's middle, (1, 2/3), and the middle of its edge to v2, (0.5, 1).
+  const states = scaleOf(rest.tracks.get("vertex-state"), [await rangeOf(rest, "vertex-state")], { arms: [arms[0]] });
+  scene = new ArmScene(rest, { scale: 1, colours: COLOURS, colouring: { trackId: "vertex-state", scale: states } });
+  scene.place(0.25);
+  drawing = scene.surfaces[0];
+  let parts = cornersOf(drawing, 0);
+  assert.equal(drawing.current.layout, "regions");
+  near(parts.slice(0, 4).flatMap((corner) => corner.at), [0, 0, 0, 1, 0, 0, 1, 2 / 3, 0, 0.5, 1, 0]);
+  assert.ok(tone(parts.slice(0, 4), new T.Color(CATEGORY.light[1]).toArray()) && tone(parts.slice(4, 8), new T.Color(CATEGORY.light[0]).toArray()));
+  await rest.prepare(0.75);
+  scene.place(0.75);
+  parts = cornersOf(drawing, 0);
+  assert.ok(tone(parts.slice(4, 8), new T.Color(CATEGORY.light[2]).toArray()), JSON.stringify(parts.slice(4, 8)));
+  scene.dispose();
+
+  // A value of each cell of a sheet, k + t, colours the cell's face: from 0 (cell 0 at 0 s) to 9 (cell 8 at 1 s), over
+  // each sample of each cell alive then: 7 x 3 before the division (its left limit at 0.5 s among them) and 8 x 3 from it.
+  // At 0.5 s cell 4, face 3 of the second epoch, holds 4.5, the scale's middle; cell 7, face 6, holds 7.5, a third of
+  // the way from the fourth stop to the fifth (#184f95 to #0d366b).
+  const sheet = await open("sheet", "sheet-a"), cells = await rangeOf(sheet, "cell-value");
+  assert.deepEqual([cells.low, cells.high, cells.count], [0, 9, 45]);
+  scene = new ArmScene(sheet, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheet.tracks.get("cell-value"), [cells], { arms: [{ run: sheet, label: "a" }] }) } });
+  await sheet.prepare(0.5);
+  scene.place(0.5);
+  drawing = scene.surfaces[0];
+  assert.ok(tone(cornersOf(drawing, 3), stop(2)) && tone(cornersOf(drawing, 6), linearOf(24 - 11 / 3, 79 - 25 / 3, 149 - 42 / 3)));
+  scene.dispose();
+
+  // Drawn for context (a test's own package, the fan at rest declared an illustration): in the illustration's finish,
+  // its rings running across each face as lines of one distance along the frame's x, on this flat fan the corner's own x
+  // about the epoch's middle, spaced by a share of the faces' size: each face is 2 nm², so the share is 0.3 x sqrt(2) / 2.
+  const drawnRun = await (await openPackage(folderResolver(path.join(own, "surface-drawn")))).openRun("drawn-a");
+  scene = new ArmScene(drawnRun, { scale: 1, colours: COLOURS });
+  await drawnRun.prepare(0.25);
+  scene.place(0.25);
+  drawing = scene.surfaces[0];
+  const { look, position, count } = drawing.current;
+  assert.equal(drawing.mesh.material.userData.finish, "illustrated");
+  for (let g = 0; g < count; g += 1) near([look[g * 4], look[g * 4 + 3]], [position[g * 3], (0.3 * Math.SQRT2) / 2]);
+  scene.dispose();
+});
+
+test("a press on a face picks it: a cell of a sheet as its entity, a face of a body by its epoch and its place, with the panel's words", async () => {
+  // A real three.js ray straight down onto the sheet at 0.25 s at (0.3, 0.2) falls on cell 0, and from below on the
+  // same; at 0.75 s, onto (-3, 3), above the old middle of cell 3, on cell 7, and onto (-3, 1) on cell 8.
+  const run = await open("sheet", "sheet-a"), scene = new ArmScene(run, { scale: 1, colours: COLOURS }), drawing = scene.surfaces[0];
+  const pressed = (onto, x, y, from = 10) => {
+    onto.mesh.updateMatrixWorld(true);
+    const [hit] = new T.Raycaster(new T.Vector3(x, y, from), new T.Vector3(0, 0, -Math.sign(from))).intersectObject(onto.mesh, false);
+    return hit ? onto.mesh.userData.pick(hit) : null;
+  };
+  await run.prepare(0.25);
+  scene.place(0.25);
+  assert.deepEqual([pressed(drawing, 0.3, 0.2), pressed(drawing, 0.3, 0.2, -10)], ["spatial:sheet-a:cell-0", "spatial:sheet-a:cell-0"]);
+  await run.prepare(0.75);
+  scene.place(0.75);
+  assert.deepEqual([pressed(drawing, -3, 3), pressed(drawing, -3, 1)], ["spatial:sheet-a:cell-7", "spatial:sheet-a:cell-8"]);
+  scene.dispose();
+  // The body at rest at 0.25 s: (1, 0.5) lies in face 0, the triangle (0, 0), (2, 0), (1, 2); (-1, -0.5) in face 3,
+  // (0, 0), (-2, 0), (-1, -2). A face of a body is no entity, and is picked by its epoch and its place.
+  const restRun = await open("surface", "surface-a"), body = new ArmScene(restRun, { scale: 1, colours: COLOURS });
+  await restRun.prepare(0.25);
+  body.place(0.25);
+  assert.deepEqual([pressed(body.surfaces[0], 1, 0.5), pressed(body.surfaces[0], -1, -0.5)], ["spatial-face:surface-a:body-0-surface:e0:0", "spatial-face:surface-a:body-0-surface:e0:3"]);
+  body.dispose();
+
+  // The panel, on the lens. At 0.25 s face 0 holds 0 + 4 x 0.25 = 1, and the push (0, 0, 4 x 0.25) pN; its corners, v0,
+  // v1 and v2, hold j + 8 x 0.25 = 2, 3 and 4, and are "middle", "rim" and "rim"; every value is a saved sample at 0.25 s.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "surface")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const at = async (time) => {
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(time)));
+    lens.player.seek(time);
+  };
+  await at(0.25);
+  const F0 = "spatial-face:surface-a:body-0-surface:e0:0";
+  // A face is known by its surface, its epoch and its place, at any time; a place the epoch has not, or an epoch the run's surface has not, is not.
+  assert.deepEqual([F0, "spatial-face:surface-a:body-0-surface:e0:6", "spatial-face:surface-a:body-0-surface:e1:0", "spatial-face:surface-b:body-0-surface:e1:11"].map((id) => lens.has(id)), [true, false, false, true]);
+  let panel = lens.describe(F0);
+  assert.equal(panel.label, "Face 1");
+  assert.deepEqual(panel.facts.slice(0, 10), [
+    ["Run", "At rest"],
+    ["Run time", "0.25 s"],
+    ["On the surface", "A body (body-0-surface)"],
+    ["Its epoch", "e0, face 1 of 6"],
+    ["Its vertices", "3"],
+    ["A value on each face", "1 · simulated"],
+    ["A push on each face", "(0, 0, 1) pN · simulated"],
+    ["A value at each vertex, at its corners", "vertex 1: 2 · vertex 2: 3 · vertex 3: 4 · simulated"],
+    ["A state of each vertex, at its corners", "vertex 1: middle · vertex 2: rim · vertex 3: rim · simulated"],
+    ["How its values were got", "a saved sample, saved at 0.25 s"],
+  ]);
+  assert.deepEqual(panel.facts.slice(10).map(([label]) => label), ["How it is modelled", "How it is drawn"]);
+  assert.deepEqual(panel.opens[0].items, [{ id: "spatial:surface-a:body-0", label: "A body" }]);
+  // At 0.375 s the values on the face lie between two samples, and those at its corners are held from the one before.
+  await at(0.375);
+  const facts = Object.fromEntries(lens.describe(F0).facts);
+  assert.deepEqual([facts["A value on each face"], facts["A value at each vertex, at its corners"], facts["How its values were got"]], ["1.5 · simulated", "vertex 1: 2 · vertex 2: 3 · vertex 3: 4 · simulated", "A value on each face: between two saved samples, saved at 0.25 s; A push on each face: between two saved samples, saved at 0.25 s; A value at each vertex: held from the sample before, saved at 0.25 s; A state of each vertex: held from the sample before, saved at 0.25 s"]);
+  // A face of the growing body's first epoch, at 0.75 s, when its faces are those of the second: it says so, and gives no value.
+  await at(0.75);
+  panel = lens.describe("spatial-face:surface-b:body-0-surface:e0:0");
+  assert.deepEqual(panel.facts.slice(2, 4), [["On the surface", "A body (body-0-surface)"], ["Its place", "Not a face of the surface at this time: its faces then are those of its epoch e1."]]);
+  assert.ok(!panel.facts.some(([label]) => label === "A value on each face"));
+  // A face has no one recorded place: nothing is measured from it.
+  assert.equal(lens.inspector.measure(lens.inspector.find(F0), lens.inspector.find("spatial:surface-a:body-0")).text, "Nothing can be measured between Face 1 of A body and A body, which needs a recorded place of each: Face 1 of A body: a face has no one recorded place: its corners have theirs; A body: the run records no place for A body: it has no position and no frame of its own.");
+  // The body's own panel lists its faces at the time, each to be chosen; the card gives on how many faces a value is.
+  await at(0.25);
+  assert.deepEqual(lens.describe("spatial:surface-a:body-0").opens[0].items.map((item) => item.id), [0, 1, 2, 3, 4, 5].map((f) => `spatial-face:surface-a:body-0-surface:e0:${f}`));
+  const words = (id, time) => valueWords(lens.arms[1].run, lens.arms[1].run.tracks.get(id), time, "at").text;
+  assert.deepEqual([words("face-value", 0.25), words("face-value", 0.75), words("body-0-vertices", 0.75)], ["On 6 faces", "On 12 faces", "12 faces"]);
+  // What can colour it: each quantity of one number on its faces or its vertices; the push, three numbers, is not offered.
+  assert.deepEqual(lens.colourChoices().map((choice) => [choice.id, choice.offered]), [["face-value", true], ["vertex-value", true], ["face-push", false], ["vertex-state", true]]);
+  // The legend's key and note for a surface; coloured by a value at the vertices, how it is blended.
+  let legend = lens.chrome().legend;
+  assert.ok(legend.items.some((item) => item.label === "A surface: flat faces between recorded vertices") && legend.note.text.includes("A surface's faces are flat between recorded vertices, cut into triangles for drawing only, and drawn on both sides."), JSON.stringify(legend));
+  await lens.setColour("vertex-value");
+  assert.ok(lens.chrome().legend.note.text.includes("A value at a surface's vertices blends across each face; a face with a corner that has none has no value."));
+  lens.dispose();
+
+  // A cell of a sheet is drawn as a face of the sheet's surface, and its panel says so, with how the run says it is drawn.
+  const cellsLens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "sheet")), document: null });
+  await cellsLens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const cell = Object.fromEntries(cellsLens.describe("spatial:sheet-a:cell-3").facts);
+  assert.deepEqual([cell["Drawn as"], cell["How it is drawn"]], ["a face of the surface of A sheet of cells", "Each face is drawn as a flat polygon of its own, both of its sides."]);
+  legend = cellsLens.chrome().legend;
+  assert.ok(legend.note.text.includes("The seams between a sheet's faces are the picture's own lines."));
+  cellsLens.dispose();
+});
+
+test("a quantity's members: offered with a choice of member, each member's own range and colour, its words by label, a long list cut", async () => {
+  // The junctions fixture's flat body (members-b), by hand: on face f, m0 ("First") is f + 4t and m1 ("Second") 10 + f - 4t,
+  // every 1/4 s from 0 to 1 s, linear; face 2 is masked at 0.5 s, both members at once. Over the 6 x 5 - 1 = 29 saved
+  // samples, m0 runs from 0 (face 0 at 0 s) to 9 (face 5 at 1 s), and m1 from 6 (face 0 at 1 s) to 15 (face 5 at 0 s).
+  const body = await open("junctions", "members-b");
+  const choice = colourChoices([body]).find((item) => item.id === "face-amount");
+  assert.deepEqual([choice.offered, choice.members.map((member) => [member.member_id, member.label])], [true, [["m0", "First"], ["m1", "Second"]]]);
+  const ranges = [await rangeOf(body, "face-amount", { member: 0 }), await rangeOf(body, "face-amount", { member: 1 })];
+  assert.deepEqual(ranges.map((range) => [range.low, range.high, range.count]), [[0, 9, 29], [6, 15, 29]]);
+  const [first, second] = body.tracks.get("face-amount").members, arms = [{ run: body, label: "Flat body" }];
+  const scales = [scaleOf(body.tracks.get("face-amount"), [ranges[0]], { arms, member: first }), scaleOf(body.tracks.get("face-amount"), [ranges[1]], { arms, member: second })];
+  assert.deepEqual(scales.map((scale) => [scale.kind, scale.low, scale.high, scale.legend.label]), [["sequential", 0, 9, "Two amounts on each face: First"], ["sequential", 6, 15, "Two amounts on each face: Second"]]);
+  // At 0.375 s, half way between two samples, face 3 holds m0 = 3 + 1.5 = 4.5, the middle of its scale, the ramp's third
+  // stop; and m1 = 13 - 1.5 = 11.5, (11.5 - 6) / 9 of the way up its own: 4/9 of the way from the third stop to the fourth
+  // (#256abf to #184f95). Face 2 has no value then (its sample at 0.5 s is masked), by either member.
+  const stops = sequenceStops(null, false);
+  await body.prepare(0.375);
+  const faceOf = async (member, scale) => {
+    const scene = new ArmScene(body, { scale: 1, colours: COLOURS, colouring: { trackId: "face-amount", scale, member } });
+    scene.place(0.375);
+    const out = { at: scene.colouring.memberAt, three: cornersOf(scene.surfaces[0], 3), two: cornersOf(scene.surfaces[0], 2) };
+    scene.dispose();
+    return out;
+  };
+  let painted = await faceOf(first, scales[0]);
+  assert.ok(painted.at === 0 && tone(painted.three, new T.Color(stops[2]).toArray()) && painted.two.every((corner) => corner.blank === 1), JSON.stringify(painted.three[0]));
+  painted = await faceOf(second, scales[1]);
+  assert.ok(painted.at === 1 && tone(painted.three, linearOf(37 - (13 * 4) / 9, 106 - (27 * 4) / 9, 191 - (42 * 4) / 9)) && painted.two.every((corner) => corner.blank === 1), JSON.stringify(painted.three[0]));
+
+  // A test's own package: one body with eight members of its own, member k (Member k + 1) k + 4t. At 0.25 s member k is
+  // k + 1. Its members are said by their labels, the one chosen first; eight are more than five, so four are said and
+  // the rest counted, and every one is given where all are asked for.
+  const one = await (await openPackage(folderResolver(path.join(own, "members-one")))).openRun("members-a"), amounts = one.tracks.get("body-amounts");
+  await one.prepare(0.25);
+  let words = valueWords(one, amounts, 0.25, "at");
+  assert.equal(words.text, "Member 1: 1 amol · Member 2: 2 amol · Member 3: 3 amol · Member 4: 4 amol · and 4 more");
+  words = valueWords(one, amounts, 0.25, "at", 0, "m5");
+  assert.equal(words.text, "Member 6: 6 amol · Member 1: 1 amol · Member 2: 2 amol · Member 3: 3 amol · and 4 more");
+  assert.deepEqual([words.cut, words.lines()], [true, ["Member 6: 6 amol", "Member 1: 1 amol", "Member 2: 2 amol", "Member 3: 3 amol", "Member 4: 4 amol", "Member 5: 5 amol", "Member 7: 7 amol", "Member 8: 8 amol"]]);
+  // Coloured by Member 6, 5 + 4t, on its own range from 5 to 9: at 0.25 s 6, a quarter of the way, the ramp's second stop.
+  const six = await rangeOf(one, "body-amounts", { member: 5 });
+  assert.deepEqual([six.low, six.high, six.count], [5, 9, 5]);
+  const member = amounts.members[5], sphere = new ArmScene(one, { scale: 1, colours: COLOURS, colouring: { trackId: "body-amounts", scale: scaleOf(amounts, [six], { arms: [{ run: one, label: "a" }], member }), member } });
+  sphere.place(0.25);
+  const ball = [...sphere.forms.values()].find((form) => form.parts.some((item) => item.shape.representation_id === "body-shape"));
+  assert.ok(ball.look.getZ(0) === 0 && [0, 1, 2].every((n) => Math.abs(ball.mesh.instanceColor.array[n] - new T.Color(stops[1]).toArray()[n]) < 1e-6));
+  sphere.dispose();
+  // On the view's lens: colour by a member, the card's chart of one member, and the panel's words with its whole list.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "members-one")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await Promise.all(lens.arms.map((arm) => arm.run.prepare(0.25)));
+  lens.player.seek(0.25);
+  assert.deepEqual([lens.memberOf("body-amounts").member_id, lens.colourChoices().find((item) => item.id === "body-amounts").members.length], ["m0", 8]);
+  await lens.setColour("body-amounts", "m5");
+  assert.deepEqual([lens.colouring.member.member_id, lens.colouring.scale.legend.label, lens.colouring.scale.low, lens.colouring.scale.high, lens.chrome().legend.scale.label], ["m5", "Eight amounts: Member 6", 5, 9, "Eight amounts: Member 6"]);
+  await lens.setMember("body-amounts", "m2");
+  assert.deepEqual([lens.colouring.member.member_id, lens.colouring.scale.low, lens.colouring.scale.high], ["m2", 2, 6]);
+  const series = await lens.series.read(lens.arms[0].run, "body-amounts", 0, "m2");
+  assert.deepEqual([series.member, series.note, Array.from(series.t, (time, row) => [time, series.v[row]])], ["m2", null, [[0, 2], [0.25, 3], [0.5, 4], [0.75, 5], [1, 6]]]);
+  const panel = lens.describe("spatial:members-a:body-0"), facts = Object.fromEntries(panel.facts);
+  assert.equal(facts["Eight amounts"], "Member 3: 3 amol · Member 1: 1 amol · Member 2: 2 amol · Member 4: 4 amol · and 4 more · simulated");
+  assert.deepEqual(panel.disclosures, [{ title: "Eight amounts: all 8 members", lines: ["Member 3: 3 amol", "Member 1: 1 amol", "Member 2: 2 amol", "Member 4: 4 amol", "Member 5: 5 amol", "Member 6: 6 amol", "Member 7: 7 amol", "Member 8: 8 amol"] }]);
+  lens.dispose();
+});
+
+/** An instance of an instanced mesh in the picture, its matrix's columns: its x, y and z, each with its size, and where it stands. */
+function columnsOf(mesh, k) {
+  const m = new T.Matrix4();
+  mesh.getMatrixAt(k, m);
+  let root = mesh;
+  while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
+  const e = m.premultiply(mesh.matrixWorld).elements, column = (n) => [e[n * 4], e[n * 4 + 1], e[n * 4 + 2]];
+  return { x: column(0), y: column(1), z: column(2), at: column(3) };
+}
+/** What a press straight down at (x, y) picks among a scene's meshes, as the stage picks (pickAlong). */
+const pickDown = (scene, x, y) => pickAlong(scene.group, [x, y, 10], [0, 0, -1])?.id ?? null;
+const TONES = { ...COLOURS, junction: new T.Color("#eef3f6"), way: new T.Color("#12283a") };
+
+test("junctions: on the edge two cells share, a segment's line where they share none, coloured by a flow with its way, and their panels", async () => {
+  // The junctions fixture's sheet, by hand: four squares of side 2 at z = 0.5, a slab 0.25 deep. j-0-1 (cell-0 to cell-1)
+  // is drawn on their edge from (2, 0) to (2, 2), j-0-2 on the edge from (2, 2) to (0, 2), j-1-3 on the edge from (4, 2)
+  // to (2, 2) and j-2-3 on the edge from (2, 2) to (2, 4), each the way the first end's cell names it; j-0-3, whose cells
+  // share a corner and no edge, by its segment from (1, 1, 0.5) to (3, 3, 0.5); j-bath and j-node, each with an end that has
+  // no shape, not at all. The cells' size is 2 nm: a band is 2/14 wide, stands 2/28 proud of the top and of the bottom,
+  // and stops 2/28 short of each end of its edge: 2 - 1/7 long, 0.25 + 1/7 high, its middle 0.125 below the top.
+  const run = await open("junctions", "junctions-a");
+  await run.prepare(0);
+  let scene = new ArmScene(run, { scale: 1, colours: TONES }), drawing = scene.surfaces[0];
+  scene.place(0.25);
+  let edges = drawing.edgesNow;
+  // Each band by its junction's id (the fixture may gain junctions; these keep theirs).
+  const bandOf = (edges, id) => [...edges.joinOf.keys()].find((j) => edges.joins[edges.joinOf[j]].id === id) ?? -1;
+  const drawn = drawing.joins.map((junction) => junction.id);
+  assert.ok(["j-0-1", "j-0-2", "j-1-3", "j-2-3"].every((id) => drawn.includes(id) && bandOf(edges, id) >= 0) && !["j-0-3", "j-bath", "j-node"].some((id) => drawn.includes(id)) && edges.arrows === null, JSON.stringify(drawn));
+  const long = 2 - 1 / 7, wide = 1 / 7, tall = 0.25 + 1 / 7;
+  const bands = { "j-0-1": [2, 1, [0, long, 0], [wide, 0, 0]], "j-0-2": [1, 2, [-long, 0, 0], [0, wide, 0]], "j-1-3": [3, 2, [-long, 0, 0], [0, wide, 0]], "j-2-3": [2, 3, [0, long, 0], [wide, 0, 0]] };
+  for (const [id, [x, y, along, across]] of Object.entries(bands)) {
+    const band = columnsOf(edges.bands, bandOf(edges, id));
+    near([...band.at, ...band.y, ...band.x, ...band.z], [x, y, 0.375, ...along, ...across, 0, 0, tall], 1e-6);
+  }
+  // Its tone where nothing colours it: the junctions' own, not the cells'.
+  near(Array.from(edges.bands.instanceColor.array.subarray(bandOf(edges, "j-0-1") * 3, bandOf(edges, "j-0-1") * 3 + 3)), TONES.junction.toArray());
+  // The segment's rod from end to end: about (2, 2, 0.5), 2 sqrt 2 long, along (1, 1, 0) / sqrt 2.
+  const rod = instances(scene)["j-0-3-seam:rod"];
+  near([...rod.at, rod.size[1], ...rod.up], [2, 2, 0.5, 2 * Math.SQRT2, Math.SQRT1_2, Math.SQRT1_2, 0]);
+  // A press on a band picks its junction, one beside it the cell, one on the segment's line its junction.
+  assert.deepEqual([pickDown(scene, 2, 0.6), pickDown(scene, 0.5, 1.5), pickDown(scene, 1.6, 1.6)], ["spatial:junctions-a:j-0-1", "spatial:junctions-a:cell-0", "spatial:junctions-a:j-0-3"]);
+  scene.dispose();
+
+  // Coloured by the flow, directed from_to: its saved samples run from -2 (j-node from 0.5 s) to 2 (j-node before), so the
+  // scale is centred on zero and reaches 2 each way. At 0.25 s j-0-1's 0.5 stands at 0.625 of the scale, three quarters of
+  // the way from the neutral middle #cdd2d8 to #8cb8ef: 205 - 0.75 x 65, 210 - 0.75 x 26, 216 + 0.75 x 23 in sRGB; j-0-3's
+  // 0.25 at 0.5625, three eighths of the way. The cells are no junctions: faint glass. Each band has an arrow across its
+  // edge towards its second end (j-0-1's towards cell-1, +x), and the segment one along it, towards (3, 3), in a tone of
+  // their own.
+  const flow = await rangeOf(run, "junction-flow");
+  assert.deepEqual([flow.low, flow.high], [-2, 2]);
+  const scale = scaleOf(run.tracks.get("junction-flow"), [flow], { arms: [{ run, label: "a" }] });
+  assert.deepEqual([scale.kind, scale.low, scale.high], ["diverging", -2, 2]);
+  scene = new ArmScene(run, { scale: 1, colours: TONES, colouring: { trackId: "junction-flow", scale } });
+  drawing = scene.surfaces[0];
+  scene.place(0.25);
+  edges = drawing.edgesNow;
+  assert.deepEqual([drawing.mesh.material.userData.finish, edges.bands.material.userData.finish, drawing.way], ["faded", "recorded", 1]);
+  const first = bandOf(edges, "j-0-1");
+  near(Array.from(edges.bands.instanceColor.array.subarray(first * 3, first * 3 + 3)), linearOf(205 - 0.75 * 65, 210 - 0.75 * 26, 216 + 0.75 * 23), 1e-5);
+  const arrow = columnsOf(edges.arrows, first), length = Math.hypot(...arrow.y);
+  near([...arrow.y.map((value) => value / length), Array.from(edges.arrows.instanceColor.array.subarray(first * 3, first * 3 + 3))].flat(), [1, 0, 0, ...TONES.way.toArray()]);
+  // The mark of its way is a flat dart (spatial_forms.js), a ninth of the cells' size long across the edge and as wide
+  // along it, 2/9: its tip along +x, its width along x x z = -y (its frame never mirrored), its two plates a 160th of the
+  // cells' size, 1/80, beyond the band's top and its bottom, so 0.25 + 1/7 + 1/40 apart about the band's middle.
+  near(Object.values(arrow).flat(), [0, -2 / 9, 0, 2 / 9, 0, 0, 0, 0, 0.25 + 1 / 7 + 1 / 40, 2, 1, 0.375]);
+  const parts = instances(scene), rodColour = [...scene.forms.values()].find((form) => form.key.startsWith("cylinder:"));
+  // The segment's dart, at its middle along it towards (3, 3), lying flat in the world's x and y, the rod's: 5 rods long,
+  // 3.5 wide, its plates 1.1 rods above the rod's axis and below it (a rod is 0.045 x 1.5 = 0.0675 round).
+  near([...parts["j-0-3-seam:way"].at, ...parts["j-0-3-seam:way"].up, ...parts["j-0-3-seam:way"].size], [2, 2, 0.5, Math.SQRT1_2, Math.SQRT1_2, 0, 0.0675 * 3.5, 0.0675 * 5, 0.0675 * 2.2]);
+  near(Array.from(rodColour.mesh.instanceColor.array.subarray(0, 3)), linearOf(205 - 0.375 * 65, 210 - 0.375 * 26, 216 + 0.375 * 23), 1e-5);
+  const wayForm = scene.forms.get("dart:ink");
+  near(Array.from(wayForm.mesh.instanceColor.array.subarray(0, 3)), TONES.way.toArray());
+  scene.dispose();
+  // A difference that is to_minus_from (junction-difference, m0 at the second end less m0 at the first) counts positive the
+  // way a flow does, towards the second end; one that is from_minus_to (junction-drop) the other way, towards the first:
+  // j-0-1's dart along +x, its width along -y, then along -x, its width along +y (turned end for end, not mirrored); the
+  // segment's dart towards (3, 3), then towards (1, 1).
+  for (const [id, way] of [["junction-difference", 1], ["junction-drop", -1]]) {
+    const signedScene = new ArmScene(run, { scale: 1, colours: TONES, colouring: { trackId: id, scale: scaleOf(run.tracks.get(id), [await rangeOf(run, id)], { arms: [{ run, label: "a" }] }) } });
+    signedScene.place(0.25);
+    const signedEdges = signedScene.surfaces[0].edgesNow, dart = columnsOf(signedEdges.arrows, bandOf(signedEdges, "j-0-1"));
+    near([signedScene.surfaces[0].way, ...dart.x, ...dart.y, ...instances(signedScene)["j-0-3-seam:way"].up], [way, 0, (-way * 2) / 9, 0, (way * 2) / 9, 0, 0, way * Math.SQRT1_2, way * Math.SQRT1_2, 0]);
+    signedScene.dispose();
+  }
+
+  // Coloured by a member of the cells' amounts: m1 ("Second", k + t in cell-k) runs from 0 to 4; at 0.25 s cell-1's 1.25
+  // is at 0.3125, a quarter of the way from the ramp's second stop to its third (#3987e5 to #256abf). Then m2 ("Third",
+  // 10 + k) from 10 to 13: cell-1's 11 a third of the way between the same two stops.
+  const stops = sequenceStops(null, false), amount = run.tracks.get("cell-amount");
+  const cellOf = async (member, place) => {
+    const range = await rangeOf(run, "cell-amount", { member: place });
+    const coloured = new ArmScene(run, { scale: 1, colours: TONES, colouring: { trackId: "cell-amount", member: amount.members[place], scale: scaleOf(amount, [range], { arms: [{ run, label: "a" }], member: amount.members[place] }) } });
+    coloured.place(0.25);
+    const corners = cornersOf(coloured.surfaces[0], 1), out = [range.low, range.high, coloured.colouring.memberAt, corners];
+    coloured.dispose();
+    return out;
+  };
+  let [low, high, at, corners] = await cellOf("m1", 1);
+  assert.ok(low === 0 && high === 4 && at === 1 && tone(corners, linearOf(57 - 5, 135 - 7.25, 229 - 9.5)), JSON.stringify(corners[0]));
+  [low, high, at, corners] = await cellOf("m2", 2);
+  assert.ok(low === 10 && high === 13 && at === 2 && tone(corners, linearOf(57 - 20 / 3, 135 - 29 / 3, 229 - 38 / 3)), JSON.stringify(corners[0]));
+  assert.ok(stops[1] === "#3987e5" && stops[2] === "#256abf");
+
+  // A test's own package: two cells, cell-a on the left and cell-b on the right, and one junction j-b-a from cell-b to
+  // cell-a, its flow -1 + 2t. On its scale, from -1 to 1, at 0.25 s its -0.5 is a quarter of the way up, half way from
+  // #e8853f to #f6c095: (232 + 246) / 2, (133 + 192) / 2, (63 + 149) / 2 in sRGB; at 0.75 s its 0.5 is half way from #8cb8ef
+  // to #4a8ee0. Its arrow points from cell-b to cell-a, -x, whatever the value; its band stands on their edge, about (2, 1),
+  // its middle half the slab's depth, 2/8 / 2, below the top at z = 0. Its dart is of one size at both times, whatever
+  // the value: 2/9 long along -x, 2/9 wide along -x x z = +y, its plates 0.25 + 1/7 + 1/40 apart about the band's middle.
+  const cells = await (await openPackage(folderResolver(path.join(own, "two-cells")))).openRun("cells-a");
+  await cells.prepare(0);
+  const turned = await rangeOf(cells, "flow"), signed = new ArmScene(cells, { scale: 1, colours: TONES, colouring: { trackId: "flow", scale: scaleOf(cells.tracks.get("flow"), [turned], { arms: [{ run: cells, label: "a" }] }) } });
+  for (const [time, colour] of [[0.25, linearOf(239, 162.5, 106)], [0.75, linearOf(107, 163, 231.5)]]) {
+    await cells.prepare(time);
+    signed.place(time);
+    const junction = signed.surfaces[0].edgesNow, way = columnsOf(junction.arrows, 0), size = Math.hypot(...way.y);
+    near([...Array.from(junction.bands.instanceColor.array.subarray(0, 3)), ...way.y.map((value) => value / size), ...columnsOf(junction.bands, 0).at], [...colour, -1, 0, 0, 2, 1, -0.125], 1e-5);
+    near(Object.values(way).flat(), [0, 2 / 9, 0, -2 / 9, 0, 0, 0, 0, 0.25 + 1 / 7 + 1 / 40, 2, 1, -0.125]);
+  }
+  signed.dispose();
+  // sheet-cases, by hand (tools/lib/spatial_test_packages.py): the junction j-b-a from cell-b, its corners listed
+  // clockwise, to cell-a, its flow 1. In masked-a, flat, at 0.25 s: across their edge towards cell-a, -x, 2/14 wide; along
+  // it, up x across = z x -x = -y, so that the band is never mirrored, 2 - 1/7 long; 0.25 + 1/7 tall about (2, 1, -0.125).
+  // Its dart 2/9 long towards cell-a, 2/9 wide along across x up = +y, its plates 0.25 + 1/7 + 1/40 apart.
+  const handed = ({ x, y, z }) => x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]);
+  const flowOf = (caseRun) => rangeOf(caseRun, "flow").then((range) => ({ trackId: "flow", scale: scaleOf(caseRun.tracks.get("flow"), [range], { arms: [{ run: caseRun, label: "a" }] }) }));
+  const flatCase = await cases("masked-a");
+  await flatCase.prepare(0);
+  await flatCase.prepare(0.25);
+  const clockwise = new ArmScene(flatCase, { scale: 1, colours: TONES, colouring: await flowOf(flatCase) });
+  clockwise.place(0.25);
+  const flatJoin = clockwise.surfaces[0].edgesNow, flatBand = columnsOf(flatJoin.bands, 0), flatDart = columnsOf(flatJoin.arrows, 0);
+  near([...Object.values(flatBand).flat(), ...Object.values(flatDart).flat()], [-1 / 7, 0, 0, 0, -(2 - 1 / 7), 0, 0, 0, 0.25 + 1 / 7, 2, 1, -0.125, 0, 2 / 9, 0, -2 / 9, 0, 0, 0, 0, 0.25 + 1 / 7 + 1 / 40, 2, 1, -0.125]);
+  assert.ok(handed(flatBand) > 0 && handed(flatDart) > 0, "neither the band nor its dart is mirrored");
+  clockwise.dispose();
+  // folded-a: a sheet that does not say it is flat is a skin, cell-a at z = 0 and cell-b turned up about their edge by 45
+  // degrees, listed clockwise: its own normal (1, 0, -1) / sqrt 2, cell-a's (0, 0, 1). The band of j-b-a is up along the
+  // mean of the two, cell-a's turned to cell-b's side, (sin pi/8, 0, -cos pi/8), and stands about the sheet's own height,
+  // 2/28 on each side, 1/7 tall in all (no slab's depth below it), about the edge's middle (2, 1, 0); across, towards
+  // cell-a, (-cos pi/8, 0, -sin pi/8), 2/14 wide; along their edge, up x across = +y, 2 - 1/7 long. Its dart 2/9 long
+  // towards cell-a, 2/9 wide along across x up = -y, its plates 1/7 + 1/40 apart, about the same middle.
+  const c8 = Math.cos(Math.PI / 8), s8 = Math.sin(Math.PI / 8), foldedCase = await cases("folded-a");
+  await foldedCase.prepare(0.25);
+  const turnedUp = new ArmScene(foldedCase, { scale: 1, colours: TONES, colouring: await flowOf(foldedCase) });
+  turnedUp.place(0.25);
+  const skinJoin = turnedUp.surfaces[0].edgesNow;
+  assert.deepEqual([turnedUp.surfaces[0].slab, skinJoin.count], [false, 1]);
+  near(Object.values(columnsOf(skinJoin.bands, 0)).flat(), [-c8 / 7, 0, -s8 / 7, 0, 2 - 1 / 7, 0, s8 / 7, 0, -c8 / 7, 2, 1, 0]);
+  near(Object.values(columnsOf(skinJoin.arrows, 0)).flat(), [0, -2 / 9, 0, (-c8 * 2) / 9, 0, (-s8 * 2) / 9, s8 * (1 / 7 + 1 / 40), 0, -c8 * (1 / 7 + 1 / 40), 2, 1, 0]);
+  turnedUp.dispose();
+
+  // The panels, on the view's lens, at 0.25 s: a junction's two ends, what a positive value means, and its values; one
+  // not drawn says why; a cell lists its junctions, each with the part at its other end.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "junctions")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  const at25 = async (time) => {
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(time)));
+    lens.player.seek(time);
+  };
+  await at25(0.25);
+  assert.equal(lens.failed, null);
+  const facts = (id) => Object.fromEntries(lens.describe(`spatial:junctions-a:${id}`).facts);
+  let words = facts("j-0-1");
+  assert.deepEqual(["Its first end", "Its second end", "Drawn as", "The flow through each junction, counted positive", "The flow through each junction", "How open each junction is"].map((key) => words[key]), ["Cell 0", "Cell 1", "a band on the edge between Cell 0 and Cell 1, a form of the picture's own", "From Cell 0 to Cell 1", "0.5 amol/s · simulated", "0.125 · simulated"]);
+  assert.ok(!("How open each junction is, counted positive" in words), "a quantity with no direction says nothing of a sign");
+  assert.equal(facts("j-0-3")["Drawn as"], "segment (an illustration)");
+  words = facts("j-bath");
+  assert.deepEqual([words["Drawn as"], words["The flow through each junction, counted positive"], words["The flow through each junction"]], ["Not drawn: its end A bath has no shape", "From A bath to Cell 0", "1 amol/s · simulated"]);
+  await at25(0.75);
+  words = facts("j-node");
+  assert.deepEqual([words["Drawn as"], words["The flow through each junction, counted positive"], words["The flow through each junction"]], ["Not drawn: its end A node has no shape", "From Cell 3 to A node", "-2 amol/s · simulated"]);
+  assert.deepEqual(lens.describe("spatial:junctions-a:j-0-1").opens[0].items.map((item) => item.label), ["Cell 0", "Cell 1"]);
+  const joined = lens.describe("spatial:junctions-a:cell-0").opens.find((group) => group.title === "Its junctions").items.map((item) => [item.id, item.label]);
+  const wanted = [["spatial:junctions-a:j-0-1", "Junction from cell-0 to cell-1, with Cell 1"], ["spatial:junctions-a:j-0-2", "Junction from cell-0 to cell-2, with Cell 2"], ["spatial:junctions-a:j-0-3", "Junction from cell-0 to cell-3, with Cell 3"], ["spatial:junctions-a:j-bath", "Junction from bath-0 to cell-0, with A bath"]];
+  assert.ok(wanted.every(([id, label]) => joined.some((item) => item[0] === id && item[1] === label)) && !joined.some(([id]) => id.endsWith(":j-1-3")), JSON.stringify(joined));
+  // What can colour the picture: the flow, a quantity of junctions drawn on the sheet's edges and of its segment; the
+  // cells' amounts with a choice of member; the bath's level, whose part is not drawn, is not offered.
+  const offered = Object.fromEntries(lens.colourChoices().map((choice) => [choice.id, [choice.offered, choice.members?.length ?? 0]]));
+  assert.deepEqual([offered["junction-flow"], offered["cell-amount"], offered["bath-level"]], [[true, 0], [true, 3], [false, 0]]);
+  await lens.setColour("cell-amount", "m1");
+  assert.deepEqual([lens.colouring.scale.low, lens.colouring.scale.high, lens.chrome().legend.scale.label], [0, 4, "Amounts in each cell: Second"]);
+  await lens.setColour("junction-flow");
+  const legend = lens.chrome().legend;
+  assert.ok(legend.items.some((item) => item.swatch === "sp-way") && legend.note.text.includes("Each junction's arrow points the way its quantity counts positive; it does not change with the value.") && legend.scale.said.startsWith("Centred on zero: positive is the way each junction's arrow points."), JSON.stringify(legend));
+  lens.dispose();
+  // A difference, directed to_minus_from: its second end's value less its first's.
+  const two = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "two-cells")), document: null });
+  await two.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(Object.fromEntries(two.describe("spatial:cells-a:j-b-a").facts)["A difference across the junction, counted positive"], "Cell A's value less Cell B's");
+  two.dispose();
+});
+
+test("a sheet's totals on the card under its own name, and a bath and a node no shape draws: listed, chosen, and where their values come from", async () => {
+  // By hand (make_replay_fixtures.py, junctions): sheet-0, the sheet as a whole (instance kind context), holds the total of
+  // m0, 10 at every sample, and what does not close, 0; the bath is held at 4 (its origin prescribed); the node fills and
+  // empties (simulated), 1 + 2t until 0.5 s: 1.75 at 0.375 s, linear between its samples.
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "junctions")), document: null });
+  await lens.ready;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await Promise.all(lens.arms.map((arm) => arm.run.prepare(0.375)));
+  lens.player.seek(0.375);
+  const run = lens.arms[0].run;
+  // On the card: the sheet's own quantities under its name, each charted as any quantity of one number of one part is.
+  const rows = lens.card.rows(), head = rows.findIndex((row) => row.group);
+  assert.deepEqual([rows[head].group, rows[head + 1].track.id, rows[head + 2].track.id], ["A sheet of cells", "sheet-total", "sheet-residual"]);
+  assert.ok(rows.slice(0, head).every((row) => !row.inGroup) && rows[head + 1].inGroup && rows[head + 2].inGroup);
+  const words = (id) => valueWords(run, run.tracks.get(id), 0.375, "at").text;
+  assert.deepEqual(["sheet-total", "sheet-residual", "bath-level", "node-content"].map(words), ["10 amol", "0 amol", "4 amol", "1.75 amol"]);
+  assert.ok(["sheet-total", "sheet-residual"].every((id) => charts(run.tracks.get(id))));
+  // In the list of parts, each to be chosen: the sheet as a whole, which a press on the picture never reaches (a press
+  // there picks a cell or a junction), the bath, the node and the junctions to them.
+  const parts = lens.sections()[0].entities.map((panel) => panel.id);
+  assert.ok(["sheet-0", "bath-0", "node-0", "j-bath", "j-node"].every((id) => parts.includes(`spatial:junctions-a:${id}`) && lens.has(`spatial:junctions-a:${id}`)), JSON.stringify(parts));
+  assert.equal(Object.fromEntries(lens.describe("spatial:junctions-a:sheet-0").facts)["The total of m0"], "10 amol · simulated");
+  // The bath's panel and the node's: what each is, in the run's own words, and where each of its quantities comes from.
+  const bath = lens.describe("spatial:junctions-a:bath-0"), node = lens.describe("spatial:junctions-a:node-0");
+  const of = (panel) => Object.fromEntries(panel.facts);
+  assert.deepEqual(["Kind", "Drawn as", "The bath's level", "Where its values come from"].map((key) => of(bath)[key]), ["example.bath", "Not drawn: the run gives it no shape", "4 amol · prescribed", "The level of m0 the bath is held at: prescribed, the run's setup holds it at this value."]);
+  assert.deepEqual(["Kind", "Drawn as", "The node's content", "Where its values come from"].map((key) => of(node)[key]), ["example.node", "Not drawn: the run gives it no shape", "1.75 amol · simulated", "The amount of m0 in the node, which fills and empties: simulated, the model worked it out."]);
+  assert.ok([[bath, "Junction from bath-0 to cell-0, with Cell 0"], [node, "Junction from cell-3 to node-0, with Cell 3"]].every(([panel, label]) => panel.opens.find((group) => group.title === "Its junctions").items.some((item) => item.label === label)));
+  // A part drawn says nothing more of where its values come from than its origin's word.
+  assert.ok(!("Where its values come from" in of(lens.describe("spatial:junctions-a:cell-0"))));
   lens.dispose();
 });
 
@@ -710,6 +1914,33 @@ test("the playhead has a side, steps along saved samples through an event's left
   player.neighbour = (time, direction, side) => neighbourSample(run, "mechanics", time, direction, side);
   await player.step(-1);
   assert.deepEqual([player.playing, player.time, player.side], [false, 2, "before"]);
+
+  // Played for real: the lens measures the stretch of each frame it draws. It is given its clock as the page's stage gives
+  // it, each drawn frame's length in milliseconds (`update`), and nothing here calls its rule (`sharpen`). By hand, at true
+  // speed from 0.5 s: a frame of 1/64 s, 15.625 ms, covers 0.5 to 0.515625 s of each run's own time, over which drag-1's
+  // shaft turns 64 x 1/64 = 1 rad, 1 / 2 pi of a turn (past an eighth: swept, sharpness 0), and drag-2's 0.5 rad, 0.0796 of
+  // a turn (between a sixteenth and an eighth: 1 - s^2 (3 - 2 s), s = 16 x 0.0796 - 1); then a frame of 1/128 s covers
+  // 0.515625 to 0.5234375 s, drag-1's 0.5 rad and drag-2's 0.25 rad (under a sixteenth: sharp).
+  const stage = { ...standInStage({ reducedMotion: false }), scene: new T.Scene() };
+  const played = new SpatialLens(stage, { add: (spec) => ({ ...spec }), clear() {} }, { resolver: folderResolver(path.join(packages, "driven-shaft")), document: null, autoplay: false });
+  await played.ready;
+  for (let k = 0; k < 200 && !played.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  await Promise.all(played.arms.map((arm) => arm.run.prepare(0.5)));
+  played.activate();
+  played.seek(0.5);
+  played.player.play();
+  const sharpAt = (turns) => {
+    const s = Math.min(1, Math.max(0, 16 * turns - 1));
+    return 1 - s * s * (3 - 2 * s);
+  };
+  for (const [ms, from, to] of [[15.625, 0.5, 0.515625], [7.8125, 0.515625, 0.5234375]]) {
+    await Promise.all(played.arms.map((arm) => arm.run.prepare(to)));
+    played.update(ms, 0, ms);
+    assert.deepEqual([played.waiting, played.player.playing, played.player.time, played.stretch.from, played.stretch.to], [false, true, to, from, to]);
+    near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), [64, 32].map((rate) => sharpAt((rate * (to - from)) / (2 * Math.PI))), 1e-9);
+  }
+  near(played.arms.map((arm) => arm.scene.sharp.get("shaft-frame")), [sharpAt(0.25 / Math.PI), 1], 1e-9);
+  played.dispose();
 });
 
 test("two runs lined up at an event: each read at its own time, the offset said, nothing stretched, no state where a run has none", async () => {
@@ -725,7 +1956,7 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   };
   // At equal time, the default, both are read at the playhead's own time: at 0.625 s, 8 x 0.375 = 3 and 8 x 0.125 = 1.
   assert.deepEqual(await at(0.625), [3, 1]);
-  assert.match(lens.chrome().legend.note.text, /The runs are side by side at equal time from each run's own start\./);
+  assert.ok(lens.chrome().legend.note.text.includes("The runs are side by side at equal time from each run's start."));
   // Offered: the one exact event of a kind both have.
   assert.deepEqual(lens.lineups().map((item) => [item.id, item.events.map((event) => event.time)]), [["example.switched#1", [0.25, 0.5]]]);
   lens.setLineup("example.switched#1");
@@ -752,9 +1983,10 @@ test("two runs lined up at an event: each read at its own time, the offset said,
   // The inspector gives each part its own run's time.
   await at(0.625);
   assert.deepEqual(lens.describe("spatial:late:body-0").facts.slice(0, 2), [["Run", "Switched at 0.5 s"], ["Run time", "0.875 s"]]);
-  // The card's words and the legend's: each run's offset in seconds and its basis.
-  const words = "Lined up at “The switch”: Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s), so that each run's “The switch” falls at one time of the playhead (Switched at 0.25 s's at 0.25 s, Switched at 0.5 s's at 0.5 s of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.";
-  assert.ok(lens.chrome().legend.note.text.includes(words), lens.chrome().legend.note.text);
+  // The card's words, each run's offset in seconds and its basis; and the legend's, short: the later run's offset.
+  assert.equal(lineupWords(lens.lining, lens.arms), "Lined up at “The switch”: Switched at 0.25 s is read at the playhead's own time (offset 0 s), Switched at 0.5 s 0.25 s later (offset +0.25 s), so that each run's “The switch” falls at one time of the playhead (Switched at 0.25 s's at 0.25 s, Switched at 0.5 s's at 0.5 s of its own run). Nothing is stretched: a second of the playhead is a second of each run, and a run with no state at its own time shows none.");
+  const words = "Lined up at “The switch”: Switched at 0.5 s is read 0.25 s later (offset +0.25 s). Nothing is stretched.";
+  assert.ok(lens.chrome().legend.note.text.includes(words), lens.chrome().legend.note.text.join(" | "));
   // Coloured by the value, the legend still says it.
   await lens.setColour("body-value");
   assert.ok(lens.chrome().legend.note.text.includes(words));
@@ -847,6 +2079,12 @@ test("measuring on recorded geometry: the distance between two recorded places a
   const shaft = await opened(path.join(packages, "driven-shaft"));
   assert.equal(measure(shaft, "spatial:drag-1:shaft-0", "spatial:drag-2:shaft-0").text, "Nothing can be measured between Shaft and Shaft: they are in two runs, each in a world of its own.");
   shaft.dispose();
+  // The page's scale bar (src/ui/dom.js, barLength), by one rule at every zoom: the longest of 1, 2 or 5 times a power of
+  // ten micrometres no longer than its room, written in the largest of cm, mm, µm and nm in which it is at least 1, and
+  // below a nanometre in nanometres with its decimals. Close on a sheet in nanometres its room is 0.3 nm: the bar is
+  // 0.2 nm (it read "0 nm"); with room for 0.7 nm it is 0.5 nm (it read "1 nm" beside a bar half that long). From a
+  // nanometre up it reads as it did.
+  for (const [most, microns, words] of [[3e-4, 2e-4, "0.2 nm"], [7e-4, 5e-4, "0.5 nm"], [1.2e-3, 1e-3, "1 nm"], [0.15, 0.1, "100 nm"], [7, 5, "5 µm"], [2500, 2000, "2 mm"], [6e4, 5e4, "5 cm"]]) assert.deepEqual(barLength(most), { microns, words }, String(most));
 });
 
 test("the local server gives a page its packages and their files, and nothing through a link or outside a package", async () => {
@@ -936,7 +2174,11 @@ test("a package marked private is played on its own server's page and refused on
   // Its card says what it plays in the package's own words, and that its numbers are invented.
   const chrome = open_.chrome();
   assert.deepEqual([chrome.card.heading, chrome.legend.example, chrome.timeline.slack], ["Many turns (conformance fixture)", "Invented numbers · no run of Cells' engine", 0]);
-  assert.match(chrome.legend.note.text, /^Invented numbers · no run of Cells' engine\./);
+  // The notes are a list of short sentences, each a line of the legend, each said only where what it speaks of is in the
+  // picture, that the numbers are invented first: of the many turns, a shaft drawn for context with a mark on a turning
+  // frame, one run, no lives, no curve, no heading. No threshold is said.
+  assert.deepEqual(chrome.legend.note.text, ["Invented numbers · no run of Cells' engine.", "An illustration is drawn for context: the run records its motion and quantities, not its form.", "A mark's size is the picture's own; it shows faintly through what stands in front.", "A part turned too fast to follow is drawn as the form its turn sweeps out, with no angle of its own.", "Light and shadow are the picture's own."]);
+  assert.ok(!/sixteenth|eighth|pixel/.test(chrome.legend.note.text.join(" ")));
   for (const lens of [refused, local, open_]) lens.dispose();
   // A run that stopped or failed says so on the card, with its own reason and the stretch it has state for; a complete
   // run says nothing. The first two of the three runs are shown: one complete, one that stopped at half its time.
@@ -945,7 +2187,7 @@ test("a package marked private is played on its own server's page and refused on
   // No run of the gaps fixture records a shape: nothing is drawn, the card traces their values (section 13.3, the
   // trace view), and the legend says so.
   assert.equal(gaps.traced, true);
-  assert.match(gaps.chrome().legend.note.text, /No shape is recorded, so nothing is drawn: each value of one number is traced on the card/);
+  assert.ok(gaps.chrome().legend.note.text.includes("No shape is recorded: the card traces each value, broken at a missing sample or a boundary."));
   assert.deepEqual(gaps.completionWords(), ["Stopped at half its time: the run is not complete (The run was stopped before its planned end). It has state from 0 s to 0.5 s, of 1 s."]);
   gaps.setArms(["failed"]);
   await new Promise((resolve) => setTimeout(resolve, 60));

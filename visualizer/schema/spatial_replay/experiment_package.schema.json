@@ -352,7 +352,12 @@
      "curve_geometry@1",
      "material_frames@1",
      "curve_quantity@1",
-     "lifetimes@1"
+     "sheet_geometry@1",
+     "surface_quantity@1",
+     "lifetimes@1",
+     "shape_forms@1",
+     "quantity_members@1",
+     "junctions@1"
     ]
    }
   },

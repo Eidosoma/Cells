@@ -1,9 +1,10 @@
 // The names, limits and small shared rules of the spatial replay contract, v2: the reader's copy.
 //
-// DRAFT. The contract is docs/spatial_replay_v2/SPECIFICATION.md; its source side (sections 5 to 11) and every name
-// below still await the engine lead's agreement. Every name the reader uses is written here once, so that a renamed
-// format, capability or field is changed in one place. tools/lib/replay_contract.py is the tools' copy, and
-// tests/spatial_replay.test.mjs holds the two equal.
+// The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md: the
+// engine's lead agreed its names, and a name changes in the engine's table first
+// (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
+// reader uses is written here once, so that a renamed format, capability or field is changed in one place, and
+// tests/spatial_replay.test.mjs holds this copy equal to the engine's table.
 
 /** Every name and number shared with the tools (replay_contract.names()). */
 export const NAMES = Object.freeze({
@@ -58,11 +59,14 @@ export const NAMES = Object.freeze({
     "curve_geometry@1": "A centerline of fixed point count within a topology epoch",
     "material_frames@1": "An orientation at each point of a curve",
     "curve_quantity@1": "Quantities at the points of a curve",
-    "lifetimes@1": "Entities that are born or retired within the run"
+    "sheet_geometry@1": "A surface of polygons with topology epochs, its vertices static or sampled",
+    "surface_quantity@1": "Quantities on the faces or the vertices of a surface",
+    "lifetimes@1": "Entities that are born or retired within the run",
+    "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
+    "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
+    "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge"
   },
-  "reserved_capabilities": [
-    "sheet_geometry@1"
-  ],
+  "reserved_capabilities": [],
   "dtypes": {
     "float64": 8,
     "float32": 4,
@@ -77,7 +81,8 @@ export const NAMES = Object.freeze({
     "direction",
     "quantity",
     "curve",
-    "material_frames"
+    "material_frames",
+    "surface"
   ],
   "interpolations": [
     "sample_only",
@@ -93,7 +98,8 @@ export const NAMES = Object.freeze({
     "direction": "direction@1",
     "quantity": "entity_quantity@1",
     "curve": "curve_geometry@1",
-    "material_frames": "material_frames@1"
+    "material_frames": "material_frames@1",
+    "surface": "sheet_geometry@1"
   },
   "quantity_roles": [
     "state",
@@ -104,11 +110,17 @@ export const NAMES = Object.freeze({
   ],
   "quantity_associations": {
     "entity": "entity_quantity@1",
-    "material_point": "curve_quantity@1"
+    "material_point": "curve_quantity@1",
+    "face": "surface_quantity@1",
+    "vertex": "surface_quantity@1"
   },
   "domain_kinds": [
-    "material_curve"
+    "material_curve",
+    "surface"
   ],
+  "domain_capability": {
+    "surface": "sheet_geometry@1"
+  },
   "material_coordinates": [
     "reference_arc_length",
     "normalized",
@@ -207,7 +219,34 @@ export const NAMES = Object.freeze({
   ],
   "cells_event_kinds": [
     "cells.control_set"
-  ]
+  ],
+  "shape_capability": {
+    "ellipsoid": "shape_forms@1",
+    "cylinder": "shape_forms@1",
+    "ring": "shape_forms@1",
+    "cone": "shape_forms@1",
+    "box": "shape_forms@1",
+    "helix": "shape_forms@1",
+    "segment": "junctions@1"
+  },
+  "see_through_capability": "shape_forms@1",
+  "quantity_field_capability": {
+    "members": "quantity_members@1",
+    "directed": "junctions@1"
+  },
+  "junction_kinds": [
+    "junction_from",
+    "junction_to"
+  ],
+  "directions": [
+    "from_to",
+    "to_minus_from",
+    "from_minus_to"
+  ],
+  "relationship_capability": {
+    "junction_from": "junctions@1",
+    "junction_to": "junctions@1"
+  }
 });
 
 export const FORMATS = NAMES.formats;

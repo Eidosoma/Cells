@@ -1,0 +1,394 @@
+"""The packages the spatial view's own checks write for themselves (tests/spatial_view.test.mjs and tools/check_spatial.mjs,
+through tools/lib/spatial_test_packages.mjs), beside the conformance fixtures, with the fixture tool's own functions
+(tools/make_replay_fixtures.py). Each is a source package; the checks pack it. The numbers are invented and say so.
+"flat-sheet" is the fixture tool's dividing sheet of cells saying that it is flat, which the view draws as a slab;
+"members-one" a body with a quantity of eight members, a list long enough to be cut; "two-cells" a junction drawn
+on an edge whose flow changes sign; "sheet-cases" two cells three ways: flat with a corner masked and a state of each
+vertex, turned up at their edge (a sheet that is not flat), and see-through; "rod-among-kinds" the fixture tool's
+moving rod with shapes of the newer kinds beside it and on it (a see-through form it starts inside, a form, a body's
+surface with a value on each face, one more shape of the rod's own) and two amounts of the rod as a quantity's members,
+for a body model, a part's path and the charts in a scene of every kind.
+"many-forms" and "many-forms-solid" are a bench's: 4,096 bodies of the six declared forms, with and without a quarter
+of them see-through, for what a drawn frame of them costs (packed with tools/pack_replay.py and served, as the checks
+serve theirs).
+
+    python3 -I tools/lib/spatial_test_packages.py OUT NAME...
+"""
+import json
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import make_replay_fixtures as F  # noqa: E402
+
+
+def lined_up(out):
+    """Two runs of one body whose value is nought until a switch and then rises by 8 a second, sampled every 1/8 s from 0
+    to 1 s; the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other. The fixture tool's two-run packages
+    have their events at one time in both runs, and lining two runs up at an event needs two."""
+    folder, runs, dt = out / "lined-up", [], 1.0 / 8.0
+    for run_id, at in (("early", 0.25), ("late", 0.5)):
+        times = [n * dt for n in range(9)]
+        arrays = F.Arrays(run_id)
+        arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
+        arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
+        view = F.view_of(
+            run_id,
+            0.0,
+            1.0,
+            capabilities=["raw_binary@1", "entity_quantity@1", "events@1"],
+            detail=F.invented("The value is nought until the switch, then rises by 8 a second."),
+            entities=[{"id": "body-0", "label": "Body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+            shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 2.0, "origin": F.DRAWN}],
+            streams=[{"stream_id": "values", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
+            tracks=[F.quantity_track("body-value", "values", "A value", "An invented value that rises from the switch", "1", "state", [{"segment_id": "s0", "arrays": {"value": "value-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], entity="body-0")],
+            events=[{"event_id": "switched", "kind": "example.switched", "label": "The switch", "timing": {"kind": "exact", "time_s": at, "sequence": 0}, "entity_ids": ["body-0"], "origin": F.SET}],
+        )
+        F.write_run(folder, run_id, view, arrays)
+        runs.append(F.run_entry(run_id, run_id, f"Switched at {at:g} s", {"switch_s": at}))
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-lined-up", "title": "Two switches (a test's own package)", "question": "Do two runs line up at their switch?", "description": "An invented value rises from a switch, at two times. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], runs, ["raw_binary@1", "entity_quantity@1", "events@1"]))
+    return folder
+
+
+def surface_drawn(out):
+    """A body's surface declared an illustration: the fixture's flat fan of six triangles round a middle vertex at the
+    origin, at rest (tools/make_replay_fixtures.py, `surface`, as in its run surface-a), drawn for context, with the same
+    value on each face f, f + 4t, recorded every 1/4 s from 0 to 1 s."""
+    folder, run_id, dt = out / "surface-drawn", "drawn-a", 0.25
+    arrays, times = F.Arrays(run_id), [n * dt for n in range(5)]
+    faces = F.fan(F.CORNERS)
+    vertices, joins = F.add_faces(arrays, "e0", faces)
+    joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])})
+    segments = [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": arrays.add("surface-time", "float64", ["sample"], [5], times, times=times)}]
+    values = arrays.add("face-values", "float64", ["sample", "face"], [len(times), len(faces)], [f + 4.0 * t for t in times for f in range(len(faces))], times=times)
+    on = {"entity_ids": ["body-0"], "domain_id": "body-0-surface", "stream_id": "surface", "origin": F.INVENTED}
+    tracks = [{"track_id": "face-value", "kind": "quantity", "label": "A value on each face", **on, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"value": values}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}]}]
+    epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": len(faces), "arrays": joins}]
+    capabilities = ["raw_binary@1", "sheet_geometry@1", "surface_quantity@1"]
+    drawn = {"id": "surface-drawn", "applies_to": {"representations": ["body-0-faces"]}, "says": "Each face is drawn as a flat triangle, both of its sides, for context.", "primitive": "Flat polygons", "tessellation": "None: each face is a triangle"}
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("A flat fan of six triangles drawn for context; the value on face f is f + 4t.", rendering=[drawn]),
+        entities=[{"id": "body-0", "label": "A body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+        domains=[{"domain_id": "body-0-surface", "kind": "surface", "entity_id": "body-0", "frame_id": "world", "epochs": epochs}],
+        shapes=[{"representation_id": "body-0-faces", "entity_id": "body-0", "frame_id": "world", "kind": "surface", "domain_id": "body-0-surface", "origin": F.DRAWN}],
+        streams=[{"stream_id": "surface", "label": "The surface, every 1/4 s", "segments": segments}],
+        tracks=tracks,
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-surface-drawn", "title": "A body's surface drawn for context (a test's own package)", "question": "Is a surface drawn for context told from a recorded one?", "description": "An invented body's surface, a flat fan of six triangles, drawn for context, with a value on each face. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], [F.run_entry(run_id, "drawn", "Drawn for context", {"sample_interval_s": dt})], capabilities))
+    return folder
+
+
+def flat_sheet(out):
+    """The fixture tool's sheet of seven six-sided cells, one of which divides at 0.5 s (tools/make_replay_fixtures.py,
+    `sheet`), written by that tool's own function, with its surface saying that it is flat: every vertex lies at z = 0 in
+    every epoch. Nothing else differs but the package's name and its experiment's id and title."""
+    made = F.sheet(out / "flat-sheet-source")
+    folder = out / "flat-sheet"
+    made.rename(folder)
+    (out / "flat-sheet-source").rmdir()
+    view_file = folder / "runs" / "sheet-a" / "view.json"
+    view = json.loads(view_file.read_text())
+    for domain in view["domains"]:
+        domain["flat"] = True
+    F.write_json(view_file, view)
+    manifest_file = folder / F.C.MANIFEST_FILE
+    manifest = json.loads(manifest_file.read_text())
+    manifest["experiment"].update({"id": "fixture-flat-sheet", "title": "A flat sheet of cells (a test's own package)"})
+    F.write_json(manifest_file, manifest)
+    return folder
+
+
+def members_one(out):
+    """One body, a sphere of radius 1 at the origin, with a quantity of eight members of its own, recorded every 1/4 s
+    from 0 to 1 s and linear between: member k (its id mk, its label "Member k + 1") is k + 4t. No fixture has a quantity
+    of members on one part, or a list of members long enough to be cut."""
+    folder, run_id, dt = out / "members-one", "members-a", 0.25
+    arrays, times = F.Arrays(run_id), [n * dt for n in range(5)]
+    members = [{"member_id": f"m{k}", "label": f"Member {k + 1}"} for k in range(8)]
+    arrays.add("value-time", "float64", ["sample"], [len(times)], times, times=times)
+    values = arrays.add("amount-values", "float64", ["sample", "entity", "member"], [len(times), 1, len(members)], [k + 4.0 * t for t in times for k in range(len(members))], index_maps={"entity": ["body-0"]}, times=times)
+    track = {"track_id": "body-amounts", "kind": "quantity", "label": "Eight amounts", "entity_ids": ["body-0"], "stream_id": "values", "quantity": {"meaning": "An invented amount of each of eight members, k + 4t", "unit": "amol", "role": "state", "members": members}, "segments": [{"segment_id": "s0", "arrays": {"value": values}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": F.INVENTED}
+    capabilities = ["raw_binary@1", "entity_quantity@1", "quantity_members@1"]
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("Member k of the body's amounts is k + 4t."),
+        entities=[{"id": "body-0", "label": "A body", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS}],
+        shapes=[{"representation_id": "body-shape", "entity_id": "body-0", "frame_id": "world", "kind": "sphere", "radius": 1.0, "origin": F.DRAWN}],
+        streams=[{"stream_id": "values", "label": "Every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "value-time"}]}],
+        tracks=[track],
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-members-one", "title": "Eight members of one part (a test's own package)", "question": "Is a long list of members said in part, with a way to see it all?", "description": "An invented body with an amount of each of eight members. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented body"}], [F.run_entry(run_id, "a", "Eight members", {"sample_interval_s": dt})], capabilities))
+    return folder
+
+
+def two_cells(out):
+    """A flat sheet of two square cells of side 2 at z = 0, cell-a from (0, 0) to (2, 2) and cell-b from (2, 0) to (4, 2),
+    sharing the edge from (2, 0) to (2, 2), and one junction between them, j-b-a, whose first end is cell-b (on the right)
+    and whose second is cell-a; from 0 to 1 s, samples every 1/4 s, linear between. Its flow (directed from_to) is -1 + 2t,
+    negative until 0.5 s and positive from then; a difference (directed to_minus_from, cell-a's less cell-b's) is 1 - 2t.
+    No fixture has a junction drawn on an edge whose quantity is ever negative."""
+    folder, run_id, dt = out / "two-cells", "cells-a", 0.25
+    arrays, times = F.Arrays(run_id), [n * dt for n in range(5)]
+    cells = {"cell-a": (0, 0), "cell-b": (2, 0)}
+    vertices, joins = F.add_faces(arrays, "e0", [tuple((x0 + x, y0 + y) for x, y in F.SQUARE) for x0, y0 in cells.values()])
+    joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, 0)], index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])})
+    epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": 2, "face_entity_ids": list(cells), "arrays": joins}]
+    arrays.add("sheet-time", "float64", ["sample"], [len(times)], times, times=times)
+    linear = {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+
+    def junction_track(track_id, label, values, quantity):
+        key = arrays.add(f"{track_id}-values", "float64", ["sample", "entity"], [len(times), 1], values, index_maps={"entity": ["j-b-a"]}, times=times)
+        return {"track_id": track_id, "kind": "quantity", "label": label, "entity_ids": ["j-b-a"], "stream_id": "sheet", "quantity": quantity, "segments": [{"segment_id": "s0", "arrays": {"value": key}, "interpolation": linear}], "origin": F.INVENTED}
+
+    tracks = [
+        junction_track("flow", "The flow through the junction", [-1.0 + 2.0 * t for t in times], {"meaning": "An invented flow from the junction's first end to its second, -1 + 2t", "unit": "amol/s", "role": "rate", "directed": "from_to"}),
+        junction_track("difference", "A difference across the junction", [1.0 - 2.0 * t for t in times], {"meaning": "An invented difference, its second end's less its first's, 1 - 2t", "unit": "amol", "role": "state", "directed": "to_minus_from"}),
+    ]
+    entity = lambda name, label, kind, instance="individual": {"id": name, "label": label, "type": f"example.{kind}", "instance_kind": instance, "lifetime": F.ALWAYS}  # noqa: E731
+    entities = [entity("sheet-0", "A sheet of two cells", "sheet", "context"), entity("cell-a", "Cell A", "cell"), entity("cell-b", "Cell B", "cell"), entity("j-b-a", "Junction from cell-b to cell-a", "junction")]
+    always = [{"start_s": 0.0, "end_s": None}]
+    first_kind, second_kind = F.C.JUNCTION_KINDS
+    relationships = [{"kind": "part_of", "from": cell, "to": "sheet-0", "intervals": always} for cell in cells] + [{"kind": first_kind, "from": "j-b-a", "to": "cell-b", "intervals": always}, {"kind": second_kind, "from": "j-b-a", "to": "cell-a", "intervals": always}]
+    capabilities = ["raw_binary@1", "entity_quantity@1", "sheet_geometry@1", "junctions@1"]
+    drawn = {"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each cell is drawn as a flat square of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"}
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("Two square cells lie flat and still; the flow through their junction is -1 + 2t, from cell-b to cell-a.", rendering=[drawn]),
+        entities=entities,
+        relationships=relationships,
+        domains=[{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", "flat": True, "epochs": epochs}],
+        shapes=[{"representation_id": "sheet-0-faces", "entity_id": "sheet-0", "frame_id": "world", "kind": "surface", "domain_id": "sheet-0-surface", "origin": F.SURFACE_SHAPE}],
+        streams=[{"stream_id": "sheet", "label": "The sheet, every 1/4 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "sheet-time"}]}],
+        tracks=tracks,
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-two-cells", "title": "Two cells and a junction (a test's own package)", "question": "Does a junction keep its sign, and which way it counts positive?", "description": "Two invented square cells and the junction between them, with a flow that changes sign. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented sheet of cells"}], [F.run_entry(run_id, "a", "Two cells joined", {"sample_interval_s": dt})], capabilities))
+    return folder
+
+
+def sheet_cases(out):
+    """Three runs of two square cells of side 2, cell-a from (0, 0) to (2, 2) and cell-b from (2, 0) to (4, 2), sharing
+    the edge from (2, 0) to (2, 2), from 0 to 1 s, samples every 1/4 s: cell-a's corners counter-clockwise from (0, 0),
+    cell-b's clockwise from (2, 0), which no validator bars (SURFACES.md). Their vertices are v0 (0, 0), v1 (2, 0),
+    v2 (2, 2) and v3 (0, 2), then cell-b's v4 (4, 2) and v5 (4, 0).
+
+    masked-a: the sheet at z = 0 says it is flat; v4 and v5 move outward in its plane, to (4 + t, y, 0) at t, linear (a
+    track of kind surface), and v4 has no saved place at 0.5 s (masked, its stored place (0, 0, 0)); a state of each
+    vertex, held: v0 and v3 "rim", v1 and v2 "shared", v4 and v5 "outer"; and a junction j-b-a from cell-b to cell-a, its
+    flow 1 (directed from_to), held.
+    folded-a: the same cells, still, cell-b turned up about their edge by 45 degrees, v4 at (2 + sqrt 2, 2, sqrt 2) and v5
+    at (2 + sqrt 2, 0, sqrt 2); the sheet does not say it is flat; the junction and its flow as in masked-a.
+    see-a: the two cells still at z = 0, flat, the sheet's shape see-through, with a value of each cell, k + t for the
+    k-th, linear.
+    No fixture has a flat sheet with a vertex masked, a category on a flat sheet's vertices, a cell listed clockwise, a
+    junction on a sheet that is not flat, or a see-through slab."""
+    folder, dt, runs, requires = out / "sheet-cases", 0.25, [], []
+    times = [n * dt for n in range(5)]
+    corners = [((0, 0), (2, 0), (2, 2), (0, 2)), ((2, 0), (2, 2), (4, 2), (4, 0))]
+    root2 = math.sqrt(2.0)
+    whole = {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}
+    held = {"value": "hold", "basis": "Invented: set at each sample and held to the next"}
+    always = [{"start_s": 0.0, "end_s": None}]
+    first_kind, second_kind = F.C.JUNCTION_KINDS
+    xyz = {"xyz": list(F.C.COMPONENT_AXES["xyz"])}
+
+    def one(run_id, label, says, *, flat, moving=False, folded=False, joined=False, states=False, see=False):
+        arrays = F.Arrays(run_id)
+        vertices, joins = F.add_faces(arrays, "e0", corners)
+        arrays.add("sheet-time", "float64", ["sample"], [len(times)], times, times=times)
+
+        def place(x, y, t):
+            """Where the vertex laid out at (x, y) stands at t."""
+            if folded and x > 2:
+                return (2.0 + (x - 2.0) / root2, float(y), (x - 2.0) / root2)
+            return (x + t if moving and x > 2 else float(x), float(y), 0.0)
+
+        on = {"entity_ids": ["sheet-0"], "domain_id": "sheet-0-surface", "stream_id": "sheet", "origin": F.INVENTED}
+        tracks, capabilities = [], ["raw_binary@1", "sheet_geometry@1"]
+        if moving:
+            masked = (0.5, 4)
+            places = [v for t in times for j, (x, y) in enumerate(vertices) for v in ((0.0, 0.0, 0.0) if (t, j) == masked else place(x, y, t))]
+            moved = {"vertices": arrays.add("sheet-vertices", "float64", ["sample", "vertex", "xyz"], [len(times), len(vertices), 3], places, index_maps=xyz, times=times)}
+            moved["validity"] = arrays.add("sheet-vertices-valid", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [0 if (t, j) == masked else 1 for t in times for j in range(len(vertices))], times=times)
+            tracks.append({"track_id": "sheet-vertices", "kind": "surface", "label": "The sheet's vertices", **on, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": moved, "interpolation": {"vertices": "linear", "max_gap_s": dt, "basis": "Invented: each vertex moves at a constant velocity in the sheet's plane"}}]})
+        else:
+            joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [v for x, y in vertices for v in place(x, y, 0.0)], index_maps=xyz)
+        if states:
+            state = arrays.add("vertex-state-values", "uint8", ["sample", "vertex"], [len(times), len(vertices)], [0 if x == 0 else 1 if x == 2 else 2 for _ in times for x, _y in vertices], times=times)
+            tracks.append({"track_id": "vertex-state", "kind": "quantity", "label": "A state of each vertex", **on, "association": "vertex", "quantity": {"meaning": "An invented state of each vertex, set from outside", "unit": "1", "role": "categorical", "categories": {"0": "rim", "1": "shared", "2": "outer"}}, "segments": [{"segment_id": "s0", "topology_epoch": "e0", "arrays": {"value": state}, "interpolation": {"value": "hold"}}]})
+            capabilities.append("surface_quantity@1")
+        entities = [{"id": "sheet-0", "label": "A sheet of two cells", "type": "example.sheet", "instance_kind": "context", "lifetime": F.ALWAYS}] + [{"id": cell, "label": f"Cell {cell[-1].upper()}", "type": "example.cell", "instance_kind": "individual", "lifetime": F.ALWAYS} for cell in ("cell-a", "cell-b")]
+        relationships = [{"kind": "part_of", "from": cell, "to": "sheet-0", "intervals": always} for cell in ("cell-a", "cell-b")]
+        if joined:
+            flow = arrays.add("flow-values", "float64", ["sample", "entity"], [len(times), 1], [1.0] * len(times), index_maps={"entity": ["j-b-a"]}, times=times)
+            tracks.append({"track_id": "flow", "kind": "quantity", "label": "The flow through the junction", "entity_ids": ["j-b-a"], "stream_id": "sheet", "quantity": {"meaning": "An invented flow from the junction's first end to its second, 1", "unit": "amol/s", "role": "rate", "directed": "from_to"}, "segments": [{"segment_id": "s0", "arrays": {"value": flow}, "interpolation": held}], "origin": F.INVENTED})
+            entities.append({"id": "j-b-a", "label": "Junction from cell-b to cell-a", "type": "example.junction", "instance_kind": "individual", "lifetime": F.ALWAYS})
+            relationships += [{"kind": first_kind, "from": "j-b-a", "to": "cell-b", "intervals": always}, {"kind": second_kind, "from": "j-b-a", "to": "cell-a", "intervals": always}]
+            capabilities += ["entity_quantity@1", "junctions@1"]
+        if see:
+            value = arrays.add("cell-value-values", "float64", ["sample", "entity"], [len(times), 2], [k + t for t in times for k in range(2)], index_maps={"entity": ["cell-a", "cell-b"]}, times=times)
+            tracks.append({"track_id": "cell-value", "kind": "quantity", "label": "A value of each cell", "entity_ids": ["cell-a", "cell-b"], "stream_id": "sheet", "quantity": {"meaning": "An invented value of each cell, k + t for the k-th", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "arrays": {"value": value}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": F.INVENTED})
+            capabilities += ["entity_quantity@1", "shape_forms@1"]
+        drawn = {"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each cell is drawn as a flat square of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"}
+        epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": 2, "face_entity_ids": ["cell-a", "cell-b"], "arrays": joins}]
+        shape = {"representation_id": "sheet-0-faces", "entity_id": "sheet-0", "frame_id": "world", "kind": "surface", "domain_id": "sheet-0-surface", "origin": F.SURFACE_SHAPE, **({"see_through": True} if see else {})}
+        view = F.view_of(
+            run_id,
+            0.0,
+            1.0,
+            capabilities=capabilities,
+            detail=F.invented(says, rendering=[drawn]),
+            entities=entities,
+            relationships=relationships,
+            domains=[{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", **({"flat": True} if flat else {}), "epochs": epochs}],
+            shapes=[shape],
+            streams=[{"stream_id": "sheet", "label": "The sheet, every 1/4 s", "segments": [{"segment_id": "s0", "support": whole, "time": "sheet-time"}]}],
+            tracks=tracks,
+        )
+        F.write_run(folder, run_id, view, arrays)
+        runs.append(F.run_entry(run_id, run_id, label, {"sample_interval_s": dt}))
+        requires.append(capabilities)
+
+    one("masked-a", "A corner masked", "Two square cells lie flat; cell-b's outer corners move outward, one of them unsaved at 0.5 s; a state of each vertex is held, and a flow of 1 through their junction.", flat=True, moving=True, joined=True, states=True)
+    one("folded-a", "Turned up at their edge", "Two square cells still, the second turned up by 45 degrees about their edge; a flow of 1 through their junction.", flat=False, folded=True, joined=True)
+    one("see-a", "See-through", "Two square cells lie flat and still, drawn see-through; the k-th has the value k + t.", flat=True, see=True)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-sheet-cases", "title": "Two cells three ways (a test's own package)", "question": "Is a sheet of two cells drawn right with a corner masked, turned up at their edge, and see-through?", "description": "Two invented square cells: flat with a corner unsaved at one sample, turned up at their edge, and see-through. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented sheet of cells"}], runs, [name for name in requires[0] if all(name in each for each in requires)]))
+    return folder
+
+
+def rod_among_kinds(out):
+    """The fixture tool's moving rod (tools/make_replay_fixtures.py, `moving_rod`: two runs, 2 s, in nanometres, the rod
+    starting at (40,000, -20,000, 5,000) and moving along the world's +x first), written by that tool's own function,
+    with this added to each run, all of it lying still in the world:
+
+      - shell-0, a see-through ellipsoid of radii (4,000, 3,000, 3,000) about the rod's first place: the rod starts
+        inside it and leaves it through its +x end (it is 3,800 along at step 19);
+      - block-0, a box of side 2,000 about (48,000, -16,000, 5,000), beside the path;
+      - plate-0, a flat fan of six triangles under the path's first stretch: the fixture tool's six corners, each
+        coordinate times 1,000, about (52,000, -20,000, 2,000), with a value on each face, f + 4t for face f;
+      - one more shape of the rod's own: a ring about its long axis at its middle (radius 650, its tube 60), in the
+        rod's frame, an illustration as the rod's mark is;
+      - two amounts of the rod as one quantity with two members, a ("Alpha") 1 + t and b ("Beta") 8 - 2t, in amol.
+
+    The plate's values and the amounts are saved every 1/2 s (0, 0.5, 1, 1.5 and 2 s) on a stream of their own and are
+    linear between samples. Every answer can be written down by hand."""
+    folder, dt, times = out / "rod-among-kinds", 0.5, [n * 0.5 for n in range(5)]
+    members = [{"member_id": "a", "label": "Alpha"}, {"member_id": "b", "label": "Beta"}]
+    linear = {"max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+    drawn = lambda name, of, frame, kind, **dimensions: {"representation_id": name, "entity_id": of, "frame_id": frame, "kind": kind, **dimensions, "origin": F.DRAWN}  # noqa: E731
+    thing = lambda name, label: {"id": name, "label": label, "type": f"example.{name.split('-')[0]}", "instance_kind": "context", "lifetime": F.ALWAYS}  # noqa: E731
+    write_run = F.write_run
+
+    def with_kinds(target, run_id, view, arrays, **more):
+        time = arrays.add("slow-time", "float64", ["sample"], [len(times)], times, times=times)
+        faces = F.fan(F.CORNERS)
+        vertices, joins = F.add_faces(arrays, "plate-e0", faces)
+        joins["vertices"] = arrays.add("plate-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [value for x, y in vertices for value in (52000.0 + 1000.0 * x, -20000.0 + 1000.0 * y, 2000.0)], index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])})
+        on_faces = arrays.add("plate-face-values", "float64", ["sample", "face"], [len(times), len(faces)], [f + 4.0 * t for t in times for f in range(len(faces))], times=times)
+        amounts = arrays.add("rod-amount-values", "float64", ["sample", "entity", "member"], [len(times), 1, len(members)], [value for t in times for value in (1.0 + t, 8.0 - 2.0 * t)], index_maps={"entity": ["rod-0"]}, times=times)
+        view["required_capabilities"] = [*view["required_capabilities"], *(name for name in CAPABILITIES if name not in view["required_capabilities"])]
+        view["entities"] += [thing("shell-0", "A shell the rod starts inside"), thing("block-0", "A block beside the path"), thing("plate-0", "A plate under the path")]
+        view["representations"] += [
+            drawn("shell-shape", "shell-0", "world", "ellipsoid", radii=[4000.0, 3000.0, 3000.0], position=[40000.0, -20000.0, 5000.0], see_through=True),
+            drawn("block-shape", "block-0", "world", "box", size=[2000.0, 2000.0, 2000.0], position=[48000.0, -16000.0, 5000.0]),
+            drawn("rod-band", "rod-0", "rod-frame", "ring", axis=[1.0, 0.0, 0.0], radius=650.0, tube_radius=60.0),
+            {"representation_id": "plate-faces", "entity_id": "plate-0", "frame_id": "world", "kind": "surface", "domain_id": "plate-0-surface", "origin": F.SURFACE_SHAPE},
+        ]
+        view["domains"] = [*view.get("domains", []), {"domain_id": "plate-0-surface", "kind": "surface", "entity_id": "plate-0", "frame_id": "world", "epochs": [{"epoch_id": "plate-e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": len(faces), "arrays": joins}]}]
+        view["streams"] += [{"stream_id": "slow", "label": "Every 1/2 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 2.0, "end_inclusive": True}, "time": time}]}]
+        view["tracks"] += [
+            {"track_id": "plate-face-value", "kind": "quantity", "label": "A value on each face of the plate", "entity_ids": ["plate-0"], "domain_id": "plate-0-surface", "stream_id": "slow", "origin": F.INVENTED, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "topology_epoch": "plate-e0", "arrays": {"value": on_faces}, "interpolation": {"value": "linear", **linear}}]},
+            {"track_id": "rod-amounts", "kind": "quantity", "label": "Two amounts of the rod", "entity_ids": ["rod-0"], "stream_id": "slow", "quantity": {"meaning": "An invented amount of each of two members in the rod: 1 + t and 8 - 2t", "unit": "amol", "role": "state", "members": members}, "segments": [{"segment_id": "s0", "arrays": {"value": amounts}, "interpolation": {"value": "linear", **linear}}], "origin": F.INVENTED},
+        ]
+        return write_run(target, run_id, view, arrays, **more)
+
+    F.write_run = with_kinds
+    try:
+        made = F.moving_rod(out / "rod-among-kinds-source")
+    finally:
+        F.write_run = write_run
+    made.rename(folder)
+    (out / "rod-among-kinds-source").rmdir()
+    manifest_file = folder / F.C.MANIFEST_FILE
+    manifest = json.loads(manifest_file.read_text())
+    manifest["required_capabilities"] = [*manifest["required_capabilities"], *(name for name in CAPABILITIES if name not in manifest["required_capabilities"])]
+    manifest["experiment"].update({"id": "fixture-rod-among-kinds", "title": "A moving rod among shapes of every kind (a test's own package)"})
+    F.write_json(manifest_file, manifest)
+    return folder
+
+
+# What the rod among the kinds asks of a reader beyond the moving rod's own.
+CAPABILITIES = ("shape_forms@1", "sheet_geometry@1", "surface_quantity@1", "quantity_members@1")
+
+
+FORMS = (
+    ("ellipsoid", {"radii": [0.6, 0.4, 0.3]}),
+    ("cylinder", {"axis": [0.0, 0.0, 1.0], "length": 0.8, "radius": 0.3}),
+    ("ring", {"axis": [0.0, 0.0, 1.0], "radius": 0.5, "tube_radius": 0.1}),
+    ("cone", {"axis": [1.0, 0.0, 0.0], "length": 0.8, "radius": 0.35}),
+    ("box", {"size": [0.7, 0.5, 0.4]}),
+    ("helix", {"axis": [0.0, 0.0, 1.0], "radius": 0.25, "pitch": 0.2, "length": 0.8, "tube_radius": 0.05, "hand": "right", "start": [1.0, 0.0, 0.0]}),
+)
+
+
+def many_forms(out, name="many-forms", see=True):
+    """4,096 bodies of the six declared forms in turn, four at a time, the first of each four see-through (none in
+    many-forms-solid), each drawn for context and placed by one position track: body n at (2 (n mod 64) - 63,
+    2 floor(n / 64) - 63, sin(4 t + n / 8)) nm, sampled every 1/8 s from 0 to 1 s, linear between. For the speed of the
+    view's drawing: a bench, not a check."""
+    count, dt = 4096, 1.0 / 8.0
+    folder, run_id, times = out / name, "forms-many", [k * dt for k in range(9)]
+    ids = [f"body-{n}" for n in range(count)]
+    arrays = F.Arrays(run_id)
+    arrays.add("places-time", "float64", ["sample"], [len(times)], times, times=times)
+    places = [v for t in times for n in range(count) for v in (2.0 * (n % 64) - 63.0, 2.0 * (n // 64) - 63.0, math.sin(4.0 * t + n / 8.0))]
+    arrays.add("places-values", "float64", ["sample", "entity", "xyz"], [len(times), count, 3], places, index_maps={"entity": ids, "xyz": list(F.C.COMPONENT_AXES["xyz"])}, times=times)
+    shapes = []
+    for n, entity in enumerate(ids):
+        kind, dimensions = FORMS[(n // 4) % len(FORMS)]
+        shape = {"representation_id": f"{entity}-shape", "entity_id": entity, "frame_id": "world", "kind": kind, **dimensions, "position_track_id": "places", "origin": F.DRAWN}
+        if see and n % 4 == 0:
+            shape["see_through"] = True
+        shapes.append(shape)
+    capabilities = ["raw_binary@1", "position@1", "shape_forms@1"]
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("4,096 bodies drawn for context in the six forms, moving up and down."),
+        entities=[{"id": entity, "label": f"Body {n}", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS} for n, entity in enumerate(ids)],
+        shapes=shapes,
+        streams=[{"stream_id": "places", "label": "Every 1/8 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "places-time"}]}],
+        tracks=[{"track_id": "places", "kind": "position", "label": "Places", "entity_ids": ids, "frame_id": "world", "stream_id": "places", "segments": [{"segment_id": "s0", "arrays": {"value": "places-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant velocity between samples"}}], "origin": F.INVENTED}],
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": f"fixture-{name}", "title": "Many forms (a bench's own package)", "question": "How fast is a picture of many declared forms drawn?", "description": "4,096 invented bodies in the six forms, a quarter of them see-through. Nothing here is a result."}, [{"id": "subject-0", "label": "Invented bodies"}], [F.run_entry(run_id, "many", "4,096 bodies", {"bodies": count})], capabilities))
+    return folder
+
+
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
+
+
+def main(argv):
+    out, names = Path(argv[0]), argv[1:]
+    for name in names:
+        PACKAGES[name](out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -4,11 +4,12 @@ A saved experiment, played back in three dimensions: bodies that move and turn, 
 bend, with the quantities the run recorded beside them. Everything that moves comes from what the run saved. This
 folder holds the specification and what has been decided about it.
 
-## Status, 2 December 2026
+## Status, 8 December 2026
 
-- **The contract is frozen at revision 1.6.** The engine's lead agreed revision 1.6 as written on 1 December
+- **The contract was frozen at revision 1.6.** The engine's lead agreed revision 1.6 as written on 1 December
   2026. The lead's status line stands at the head of the contract's text (`visualizer/schema/SPATIAL_REPLAY.md`).
-  A change to the frozen core needs a new dated decision and a new revision.
+  A change to the frozen core needs a new dated decision and a new revision. Revision 1.7 is that change: the next
+  point but two says what it is.
 - **Milestone 0's engine files are on main.** The recorder, the Python validator and the rotor's driver, with
   their tests, landed through the engine gate on 2 December 2026 (commit `7f0d36400`, tag
   `spatial-replay-m0-landed-2026-12-02`; D458 in `docs/DECISIONS.md` on main). The lead recorded a validated
@@ -17,9 +18,18 @@ folder holds the specification and what has been decided about it.
   the fixtures, the packager, the reader with its own validator, and the view, with the viewer's tests and its whole
   browser check passing at the merged head. It goes on being built on the branch `visualizer`, which the lead merges
   from, so the branch is where its newest state is. `MILESTONE_0.md` says where each part stands.
-- **Two proposals for after Milestone 1** are built on a local branch of the lane: more shapes (`SHAPES.md`) and
-  surfaces, with a quantity's members and junctions (`SURFACES.md`). The lead has answered every question put on
-  both. They stay outside the frozen contract until they are promoted.
+- **Revision 1.7 promotes two proposals** that the lane had built on a local branch: more shapes (`SHAPES.md`) and
+  surfaces, with a quantity's members and junctions (`SURFACES.md`). The lead had answered every question put on
+  both, and ruled on 7 December 2026 that they are promoted as revision 1.7, with recorder 0.3.0 and without camera
+  presets, which come in a later revision. It adds to revision 1.6: every fixture of revision 1.6, and Milestone
+  0's package, is read as it was. `FOR_THE_LEAD.md` has the hand-over, and `AMENDMENTS.md` what the revision put
+  into the text and the five things it holds that revision 1.6 passed over.
+- **Revision 1.7 and recorder 0.3.0 are on main since 8 December 2026.** The lead landed the engine's side as the
+  lane drafted it, through the engine gate, with one commit of his own that hardens the validator against three
+  malformed arrays an independent review found (merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`;
+  D484 in `docs/DECISIONS.md` on main). The contract is frozen at revision 1.7, and the status line at the head
+  of its text says so. The reader's validator agrees with the hardened one on the three, and rows of the table of
+  breaches hold both there (`FOR_THE_LEAD.md`).
 - **A producer's guide is written** (`PRODUCER_GUIDE.md`): how a finished run is recorded, checked, packed and
   played, with examples that a test runs.
 - **The recorder's follow-up is on main, as version 0.2.0:** curves, a `visibility` that must be stated, and a
@@ -38,20 +48,20 @@ Read them in this order.
 
 | Document | What it is |
 | --- | --- |
-| `SPECIFICATION.md` | The implementation specification, revision 1.6: the contract, the viewer's behaviour, the milestones and the acceptance tests |
+| `SPECIFICATION.md` | The implementation specification, revision 1.7: the contract, the viewer's behaviour, the milestones and the acceptance tests |
 | `DECISIONS.md` | The owner's decisions of 30 November to 7 December 2026, and the earlier decisions they change |
-| `AMENDMENTS.md` | The record of what revisions 1.1 to 1.6 changed: thirteen fixes, each with its gap and where it now stands, what building settled, and what the lead's answers changed |
-| `FOR_THE_LEAD.md` | What the engine's lead was asked, and the answers: ten questions, five gaps in the engine with a proposed fix each, the seven points that stayed open after the first answers, and the 23 questions on the next revision with the lead's answers of 7 December 2026 |
+| `AMENDMENTS.md` | The record of what revisions 1.1 to 1.7 changed: thirteen fixes, each with its gap and where it now stands, what building settled, what the lead's answers changed, and what revision 1.7 promoted |
+| `FOR_THE_LEAD.md` | What the engine's lead was asked, and the answers: ten questions, five gaps in the engine with a proposed fix each, the seven points that stayed open after the first answers, the 23 questions on the next revision with the lead's answers of 7 December 2026, the lead's second set of that day (on body models, on the chart of a hint, and the ruling on how a package states its version), and revision 1.7 with recorder 0.3.0 as drafted for the lead, with the lead's four answers under its questions |
 | `PRODUCER_GUIDE.md` | How a producer records a finished run with the recorder, checks it, packs it and plays it: the choices that are the producer's, and four examples that a test runs |
 | `MILESTONE_0.md` | The first milestone: the engine model it runs, its fixtures, its tests, what it does not claim, and where the build stands |
-| `SURFACES.md` | A proposal for the capability after the first release: a surface of polygons with values on its faces, which a sheet of cells is. Not part of the frozen contract; put to the engine's lead |
-| `SHAPES.md` | A proposal for more shapes: six more forms, a body of any shape as a surface, and seeing inside a shape. Not part of the frozen contract; put to the owner and the engine's lead |
-| `BODY_MODELS.md` | A proposal for what a package would declare so that it names a body model of the viewer's and binds its tracks to that model's ports itself, with the further displays of a quantity on a model. Not part of the frozen contract |
-| `NEXT_REVISION.md` | The scope of the next two revisions on one page (7 December 2026): what is built, designed and only proposed, the order in which they land, and the 23 questions for the lead gathered. Answered by the engine's lead on 7 December 2026, who gave the numbering (what is built as revision 1.7, the rest as revision 2.0) and approved the order; two questions on how a package states its version are put back. A list of proposals, not part of the frozen contract |
+| `SURFACES.md` | The record of the capability after the first release: a surface of polygons with values on its faces, which a sheet of cells is, a quantity's members, and junctions. Proposed on 1 December 2026, answered by the engine's lead, and part of the contract since revision 1.7 |
+| `SHAPES.md` | The record of more shapes: six more forms, a body of any shape as a surface, and seeing inside a shape. Proposed on 1 December 2026 and part of the contract since revision 1.7. It also says where camera presets went, with the checks kept for them |
+| `BODY_MODELS.md` | A proposal for what a package would declare so that it names a body model of the viewer's and binds its tracks to that model's ports itself, with the further displays of a quantity on a model. Its six questions were answered by the engine's lead on 7 December 2026, each agreed, with the answers and what they tighten written into it; for revision 2.0, after populations. Not part of the frozen contract until it is promoted |
+| `NEXT_REVISION.md` | The scope of the next two revisions on one page (7 December 2026): what is built, designed and only proposed, the order in which they land, and the 23 questions for the lead gathered. Answered by the engine's lead on 7 December 2026, who gave the numbering (what is built as revision 1.7, the rest as revision 2.0) and approved the order. The two questions it put back on how a package states its version are answered too, by a ruling: revision 1.7 keeps the `@2` formats and `schema_version` 2.0.0, revision 2.0 writes `@3` and 3.0.0, and no revision number stands in a package. A list of proposals, not part of the frozen contract |
 | `FIELDS.md` | A proposal: a quantity in space, given by a rule or sampled on a grid, and what bodies exchange with it. Answered by the engine's lead on 7 December 2026, with the answers written into it; for revision 2.0. Not part of the frozen contract until it is promoted |
 | `POPULATIONS.md` | A proposal: many like bodies in compact tables, and a large sheet's cells and junctions the same way. Answered by the engine's lead on 7 December 2026, with the answers written into it; for revision 2.0. Not part of the frozen contract until it is promoted |
 | `COMPARISONS.md` | A proposal: what a package says about how its runs relate (a control, a sweep, two models of one thing). Answered by the engine's lead on 7 December 2026, with the answers written into it; for revision 2.0. Not part of the frozen contract until it is promoted |
-| `PRESENTATION.md` | A proposal: hints on how a package is first shown (opening runs, charts, camera), which a reader may ignore. Answered by the engine's lead on 7 December 2026, with the answers written into it; for revision 2.0. Not part of the frozen contract until it is promoted |
+| `PRESENTATION.md` | A proposal: hints on how a package is first shown (opening runs, charts, camera), which a reader may ignore. Answered by the engine's lead on 7 December 2026, with the answers written into it: the four of the first set, and the chart's form as the lead finalized it in eight items. Its format is `cells.presentation@3`; for revision 2.0. Not part of the frozen contract until it is promoted |
 | `VIEWER_AND_PACKAGER.md` | How the reader, the packager and the view are to be built beside the first replay path: the options, and what was chosen; and what was built after it: in section 8 the charts, in section 9 the body models a replay's body may be drawn with, and in section 10 the path a body has taken |
 
 ## Which text holds
@@ -61,8 +71,10 @@ Read them in this order.
    in.
 
 - **What is agreed.** The engine's lead agreed sections 5 to 11 of the specification, and its names, on 1 December
-  2026, at revision 1.5, and revision 1.6 as written the same day. The contract is frozen at revision 1.6. A later
-  change is agreed with the lead again, by a new dated decision, and the specification's revision number is raised.
+  2026, at revision 1.5, and revision 1.6 as written the same day. The contract was frozen at revision 1.6. A later
+  change is agreed with the lead again, by a new dated decision, and the specification's revision number is raised:
+  revision 1.7, ruled on 7 December 2026 and landed on 8 December (D484 on main), is the first such, and the contract
+  is frozen at it.
 - **`AMENDMENTS.md` is a record,** not a second text. Where it and the specification differ, the specification is
   right.
 - **`FOR_THE_LEAD.md`, `MILESTONE_0.md`, `VIEWER_AND_PACKAGER.md` and `PRODUCER_GUIDE.md`** are questions, plans and

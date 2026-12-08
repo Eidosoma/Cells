@@ -668,7 +668,8 @@ lead answered all 23 the same day, on `NEXT_REVISION.md` at `dc8391c13`, and the
   ("What the answers add").
 - **The answers are the contract's** (`DECISIONS.md`, decision 9). They enter the contract's text when their
   revision is promoted. Until the lead's dated decision promotes revision 1.7, the contract stays frozen at
-  revision 1.6.
+  revision 1.6. (That decision is D484 of 8 December 2026: revision 1.7 is promoted and on main, as the section
+  "Revision 1.7 and recorder 0.3.0" says at its head.)
 
 ### The numbering of the two revisions
 
@@ -887,7 +888,381 @@ The lead closed with what comes next:
 - **Two questions are put back to the lead,** in `NEXT_REVISION.md` ("Still open with the lead"): what revisions
   1.7 and 2.0 write as `schema_version`, since every package of revision 1.6 already writes `2.0.0` under formats
   already named `@2`; and whether a package is to be tied to the contract's revision at all, which today it is not.
-- **Texts the answers revise that are not changed yet:** `SHAPES.md`, answer 4 (camera presets, answer 20);
+- **Texts the answers revise that are not changed yet:**
   `SURFACES.md`, answer 6 (the exception for a grid's mask, answer 1) and answer 11 (settled by answer 10); section
   8.3 of the specification (answer 1); rule 18 (answer 9); and the contract's sentence for `value.finite`, which
-  speaks of arrays (answers 3 and 14).
+  speaks of arrays (answers 3 and 14). `SHAPES.md`, answer 4 (camera presets, answer 20), stood first in this list
+  and is revised since, with revision 1.7.
+
+## The lead's second set of answers, 7 December 2026
+
+After the 23 answers, four more things stood before the lead:
+
+- **The six questions of `BODY_MODELS.md`,** a proposal of another builder of the lane: what a package would
+  declare so that it names a body model of the viewer's and binds its tracks to it.
+- **Eight items on the chart of a hint,** which finalize answer 22 on `PRESENTATION.md`. They were put from the
+  build of the viewer's charts (`VIEWER_AND_PACKAGER.md`, section 8).
+- **The two questions on versions** that `NEXT_REVISION.md` put back ("Still open with the lead").
+- **The four questions of the hand-over of revision 1.7 and recorder 0.3.0.**
+
+The lead answered all of them on 7 December 2026, late, on the lane's branch at `d4be55668`, and the owner relayed
+the answers. Each stands here in full and in the lead's words.
+
+- **Three sets of numbers now stand side by side:** the 23 of the section above, the six of `BODY_MODELS.md`, and
+  the four of the hand-over. Outside its own list an answer is named with its document: "answer 3 on
+  `BODY_MODELS.md`", "answer 22, item 4", "the hand-over's answer 2".
+- **Each proposal carries its own answers too,** with what they add written into its text.
+- **Nothing is merged or promoted by these answers.** The contract stays frozen at revision 1.6 until the lead's
+  dated decision promotes revision 1.7.
+
+### Body models (`BODY_MODELS.md`), its six questions
+
+1. A model named by a kind and a taxon, never by a viewer's file: agreed?
+
+   > Answer (the lead, 7 December 2026): **Model named by kind and optional NCBI taxon, never by a viewer file:**
+   > Agreed. Keep taxon strictly `type(taxon) is int and taxon > 0` (reject bool; not looked up by validators). A
+   > viewer lacking an asset for that kind/taxon says so and falls back to the declared shapes.
+
+2. Is the declared shape still required for an entity that has a model?
+
+   > Answer (the lead, 7 December 2026): **Declared shape still required for an entity with a model:** Yes,
+   > required. Keeps fallback geometry honest and keeps the run's own dimensions authoritative.
+
+3. `stands_for`: are `cell_membrane` and `outer_surface` the two a producer can tell apart?
+
+   > Answer (the lead, 7 December 2026): **`stands_for` (`cell_membrane` and `outer_surface`):** Yes: those are the
+   > right two for `rod_bacterium` (inner capacitive/osmotic membrane vs outer hydrodynamic/wall envelope). Keep
+   > `stands_for` a per-kind registry enum so future body kinds declare their own valid surfaces cleanly.
+
+4. Should a model's entry be allowed on a run whose shapes are all declared as recorded geometry?
+
+   > Answer (the lead, 7 December 2026): **Model entry allowed on a run whose shapes are all recorded geometry:**
+   > Yes. Enforce `origin.kind == "illustrative"` on every `body_models` entry, mark unrecorded anatomical parts as
+   > illustration, state which dimensions come from the run vs the taxon file, and keep the run's declared shapes
+   > one press away.
+
+5. A `centreline` port for a recorded filament: wanted for the first revision, or later?
+
+   > Answer (the lead, 7 December 2026): **`centreline` port for a recorded filament (`curve_geometry@1`):** Later
+   > (keep `body_model@1` tight to `pose`, `shape`, `turning`, and `places`; add `centreline` when a curve-recorded
+   > filament producer exists).
+
+6. Should the registry of kinds live in the contract (`registry.json`), or beside it as capabilities' names do
+   today?
+
+   > Answer (the lead, 7 December 2026): **Where the registry of kinds lives:** In the contract's single
+   > machine-readable name table / registry beside capabilities, shape kinds, and error codes, so Python
+   > (`src/cells/records/spatial_replay_contract.py`) and viewer validators share one exact source of truth.
+   > (Tightening note: for `places` display `beads`, require a signed/directed non-categorical quantity track; keep
+   > `foot: "mount"` refused on illustrative frames.)
+
+### The chart of a hint (`PRESENTATION.md`): answer 22, finalized in eight items
+
+Answer 22 agreed one specification of a chart's series, shared by a package's hints and the viewer's addresses, "to
+be finalized with the charts proposal". The charts were then built with one form for what is charted
+(`src/charts/request.js`), and eight things of that form were put to the lead. Their wording as put is not in the
+repository, so each stands under the lead's own title for it.
+
+> Answer 22, the eight chart-hint items (the lead, 7 December 2026):
+>
+> 1. **`worked` (`rate`, `turns`):** Agreed, restricted to that closed enum, always visibly labelled as
+>    viewer-derived, and never differentiating across gaps, `sample_only`, or categorical tracks.
+> 2. **Kind words (`line`, `strip`, `rows`, `pair`):** Agreed (the recorder refuses an unknown kind via
+>    `RecordingRefused`; the reader falls back cleanly on unknown future kinds).
+> 3. **Series order kept (`pair`):** Agreed: fix `series[0]` = x-axis and `series[1]` = y-axis, and require exactly
+>    2 series for `pair`.
+> 4. **Absent `entity_id` means every entity of the track:** Agreed for explicit `entity_ids` tracks; for
+>    `populations@1` (`population_id` tracks, step 5), require an explicit `entity_id` (or refuse/cap) so an
+>    omitted `entity_id` cannot explode into 20,000+ series.
+> 5. **Scale ranges stay address/visitor-only, never in a hint:** Agreed (hard rule).
+> 6. **Time window and lineup omitted from hints for now:** Agreed.
+> 7. **Carry `member_id` in the series schema ahead of viewer member-quantity support:** Agreed.
+> 8. **Drop the 200,000-sample cap in `PRESENTATION.md`:** Agreed (the per-pixel-column min/max envelope is
+>    mathematically honest; keep the provisional <= 8 auto-opened charts / <= 8 series per chart opening-latency
+>    cap).
+
+### The numbering of versions: the ruling
+
+On the two questions of `NEXT_REVISION.md` ("Still open with the lead"), and on the hand-over's question 3:
+
+> The version numbering ruling (the lead, 7 December 2026):
+>
+> - **Contract revision 1.7 (step 1, additive):** keeps the `@2` format names and `"schema_version": "2.0.0"` (as
+>   already built on `spatial-replay-recorder-030`), using the five promoted required capabilities
+>   (`sheet_geometry@1`, `surface_quantity@1`, `quantity_members@1`, `junctions@1`, `shape_forms@1`) to gate 1.7
+>   features.
+> - **Breaking contract revision 2.0 (steps 2 to 7 and `BODY_MODELS.md`):** per section 5.1 ("where it is
+>   incompatible with existing semantics, a new major version") and D346, bump all five document formats to `@3`
+>   and `"schema_version": "3.0.0"`:
+>   - `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3`, `cells.visualizer.replay@3`, and
+>     `cells.presentation@3` (updating `PRESENTATION.md` question 21 from `@2` to `@3`).
+>   - That gives immediate, explicit, mutual fail-closed refusal by format major version (`manifest.format` /
+>     `view.format` / `index.format`) instead of cryptic missing-field errors.
+> - **Tying packages to the prose contract revision number:** No. Keep prose revision numbers (1.6, 1.7, 2.0) out
+>   of package JSON; packages bind strictly by `format` (`@major`), `schema_version` (major.minor.patch), and
+>   capabilities.
+
+The lead's first numbering, in the section above, gave revision 2.0 as "`schema_version` 2.0.0". The ruling
+replaces that one value: revision 2.0 writes `3.0.0`.
+
+### The hand-over of revision 1.7 and recorder 0.3.0: four answers
+
+The four answers stand once, in full and in the lead's words, each under its question: in the section below,
+"Revision 1.7 and recorder 0.3.0, drafted for the lead, 7 December 2026", under "Questions for the lead", 1 to 4.
+
+### The lane, after the second set
+
+- **Taken, all of it,** and written into the proposals. `BODY_MODELS.md` carries its six answers and each
+  tightening. `PRESENTATION.md` has the chart's form as finalized, with its example and its rules brought level,
+  and the format `cells.presentation@3`. `NEXT_REVISION.md` carries the ruling, and the three other proposals say
+  `@3` where the breaking revision's formats matter to them.
+- **The hand-over's answer 2 is conditional.** The status line says revision 1.7 when both merges have landed, and
+  not before. With the two views merged on the lane's side, the line is written at the head of the contract's
+  text as the lead approved it, with the decision's number, the commit and the tag of the landing left for the lead
+  to fill in. They are written in since the landing of 8 December 2026: D484, `076fda0bb` and the tag
+  `spatial-replay-recorder-0.3.0-landed-2026-12-08`.
+- **Where an answer left a choice open,** the lane again made the plainest one and marked it "the lane's choice,
+  open to the lead":
+  - **what a validator reads as "signed"** for the display `beads`: the quantity's `sign`, in words, since
+    revision 1.7 holds `directed` to quantities of junctions and no revision reads `sign` yet (`BODY_MODELS.md`,
+    answer 6 there);
+  - **a population's track with no `entity_id`:** of the three ways answer 22, item 4 names, the recorder requires
+    the `entity_id` and a reader refuses the series that lacks it (`PRESENTATION.md`; `POPULATIONS.md`);
+  - **a track kept at its samples only,** for answer 22, item 1: one any of whose entries says `sample_only`
+    (`PRESENTATION.md`);
+  - **what is wrong in a hint's document, and what is wrong only against a run:** the first is the note
+    `presentation.dropped` and the document dropped whole, a chart's `scale` among it; the second is left out for
+    that run and said, and is no breach. The recorder refuses both (`PRESENTATION.md`).
+- **One question is put back to the lead:** a taxon written with a fraction part, as `83333.0`. Answer 1 on
+  `BODY_MODELS.md` tests it by its type and refuses it. The contract judges every other whole number by its value,
+  and a reader written in JavaScript cannot tell the two spellings apart once the JSON is read (`BODY_MODELS.md`,
+  "What the answers add").
+- **Settled since the first set:** the form of a chart's series (answer 22, now final) and what a package writes
+  as its version (the ruling). The address grammar that answer 7 named is written, and none of its marks is the
+  colon; `POPULATIONS.md` still calls the mark of a member's id provisional.
+- **Texts the second set revises that are not changed here:** the name table and the registry, which gain the
+  kinds of body (answer 6 on `BODY_MODELS.md`) and, for revision 2.0, the `@3` formats and `3.0.0`;
+  `VIEWER_AND_PACKAGER.md`, section 8, which still says that `worked`, `scale` and a pair's order are put to
+  `PRESENTATION.md` and not written into it; and section 5.1 of the specification, which names the formats.
+
+## Revision 1.7 and recorder 0.3.0, drafted for the lead, 7 December 2026
+
+> Landed, 8 December 2026. The lead landed revision 1.7 and recorder 0.3.0 through the engine gate (merge
+> `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`; D484 in `docs/DECISIONS.md` on main, "Spatial
+> Replay v2 revision `1.7` contract, recorder `0.3.0`, and validator hardening landed"): the two commits of
+> `spatial-replay-recorder-030` as drafted, `238f8b970` and `9c613d7e2`, and one of the lead's own on top,
+> `ff89a21e0`. Main's recorder is version 0.3.0, and the contract is frozen at revision 1.7. What follows is the
+> draft's own record, as it was handed over; the answers to its four questions are written under each, and what
+> the lane did after the landing stands at the section's end.
+>
+> **The lead's commit hardens the validator.** An independent review of the draft, by a reviewer who was not its
+> builder, found three malformed arrays on a domain's tracks on which the draft's validator stopped with an error
+> where it must give a report. D484 names them B1 to B3, and says of the commit:
+>
+> > **Untrusted-input validator hardening (`ff89a21e0`, caught by Round 1 independent review):** fixes three
+> > reproducible crashes in `spatial_replay_validate.py` (`check_unit_rows` `count == 0` guard preventing
+> > `ZeroDivisionError` on `[T, 0, 4]` `material_frames`; `check_tracks` domain-track `places == 0` and
+> > `validity.shape[1] != places` guard preventing `IndexError` & silent misalignment on categorical surface/curve
+> > quantities; `len(ids) != 1` guard before `sampled.append` preventing `IndexError` in `check_lives` on
+> > multi-entity domain tracks with `validity`).
+>
+> The three faults were in the validator as the lane handed it over. Two of them were older than the draft: the
+> validator of revision 1.6, on main since Milestone 0, stops in the same way on a curve's material frames over no
+> points and on a curve's track, with a mask, that names two entities.
+
+On 7 December 2026 the lead answered the lane's 23 questions on the next revision and gave its numbering. The
+answers are recorded in full above, under "The lead on the next revision, 7 December 2026".
+What this section rests on:
+
+> - **Step 1** (already built on `spatial-surfaces`, minus `camera_presets`): promote now as **revision 1.7**
+>   (strictly additive over 1.6, zero rework of existing fixtures) with **recorder 0.3.0** on main.
+
+Answer 20 moved camera presets into a document of hints, in a later revision, and retired `camera_presets@1` and
+`camera.preset`, keeping the checks of a preset's geometry and `see_through` on shapes. Answer 23 said that step 1
+is promoted first.
+
+This is step 1, prepared as recorder 0.2.0 was: a clean branch off main that holds engine files only, for the lead
+to review with one `git diff` and land, and the lane's own branch beside it. Neither is pushed, and no branch was
+rebased.
+
+| Branch | What it is |
+| --- | --- |
+| `spatial-replay-recorder-030` | Two commits on main at `eaec9b316`, head `9c613d7e2`. Four files: the three modules under `src/cells/records/` and `tests/unit/test_spatial_replay_recorder.py`. No file under `visualizer/` |
+| `spatial-surfaces-17` | The lane's branch `spatial-surfaces` at `2574dc521` with main merged (`52d72446a`, no conflict), camera presets taken out (`fc8b46b2d`), the contract's text at revision 1.7 (`186657347`) and this section. Its four engine files are the first branch's, byte for byte |
+
+`git diff origin/main spatial-replay-recorder-030` shows all of the first: 4 files, 1,540 lines added and 346
+removed.
+
+| Commit | What it does |
+| --- | --- |
+| `238f8b970` | The name table and the validator at revision 1.7: five capabilities defined and none reserved; a surface as a kind of domain, each kind a class; the six forms, `see_through`, a `segment`; a quantity's members; junctions and `directed`. The recorder stays 0.2.0 here, ported to the validator's classes and no further, and its test passes as it stands on main: 21 tests |
+| `9c613d7e2` | Recorder 0.3.0 writes what revision 1.7 added, with its test: 26 tests |
+
+Two commits and not one for each promoted row. The validator and the name table come first because the recorder
+reads their tables for its refusals and its capabilities. A split by row would have needed validators that never
+existed, each with a test file of its own.
+
+**What changes for a caller of version 0.2.0.**
+
+- Nothing in what 0.2.0 wrote. A run on entities or on a curve is written byte for byte as 0.2.0 wrote it, but for
+  the version's word.
+- What 0.2.0 refused by name is written: a domain of the kind `surface` (with each epoch's static arrays in
+  `Domain.arrays`), a track of the kind `surface`, a quantity on faces or vertices, a quantity's `members` and
+  `directed`, relationships of the kinds `junction_from` and `junction_to`, a shape's `see_through`, the six forms
+  and a `segment`.
+- Still refused by name, before anything is written: a domain of another kind, a quantity on anything else, a
+  curve said to be flat, and a view section the contract has not. `camera_presets` is such a section, as it was
+  for 0.2.0.
+
+**Checked,** on the four files laid over a clean checkout of main at `eaec9b316`:
+
+- The recorder's test: 26 passed in 2.6 s by pytest's own count, on a loaded machine. Milestone 0's test, which
+  runs the rotor's world once, passes too (3 tests, 30 s): the driver records with 0.3.0 unchanged.
+- The linter as the gate runs it passes on all four. At the repository's own settings the recorder and its test
+  pass the linter and the formatter and have no line over 100 characters. The name table and the validator have
+  such lines, 63 and 742, as they have on main (44 and 533): they were not reformatted.
+- The gate's guard set, all seven files: 66 passed.
+- No other file of the engine names anything that changed: the rotor's driver and its test call `Track`, `Stream`,
+  `Run`, `write`, `engine_source` and `check`, and none pins the version.
+- **The same but for the version's word.** Main's own recorder 0.2.0 and 0.3.0 each wrote seven packages of the
+  test's toy and filament (cut once and twice, two runs in one package, a producer's source, a snapshot's): 44
+  files, 29 the same bytes and 15, each manifest and each run's evidence, the same but for that word in one place.
+  The guide's two examples on entities and its curve, run as printed with each recorder: 22 files, 15 the same and
+  7 the same but for the word. The guide's fourth example, the joined cells, is refused by 0.2.0 by name and
+  recorded by 0.3.0.
+
+**For the tier record,** all in `tests/unit/test_spatial_replay_recorder.py`, and no new test file. None of the
+new tests compiles or runs a world.
+
+- Ten ids are new. Four tests, 0.02 to 0.04 s each: `test_a_declared_form_passes_through_with_its_capability`,
+  `test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays`,
+  `test_each_capability_is_worked_out_from_what_a_run_holds` and
+  `test_members_and_junctions_are_written_and_their_capabilities_worked_out`. Six rows of
+  `test_a_malformed_declaration_is_refused_with_nothing_written`, under 0.005 s each: `plant7` (a domain of the
+  kind `volume`), `plant8` (a quantity on `edge`), `plant10` (a curve said to be flat), `plant11` (a quantity on
+  faces in a domain the run has not), `plant12` (a surface's vertices fewer than its count) and `plant13` (a
+  member count that does not fit).
+- Five ids of main are gone, and the gate has to be told of them: rows `plant7`, `plant8`, `plant10`, `plant11` and
+  `plant12` of the same test as main has them. They held 0.2.0's refusals of `surface`, `face`, `members`,
+  `see_through` and `junction_from`, which revision 1.7 promotes. A row's id carries its words, so the two that
+  only changed their plant are new ids too.
+- Rows `plant0` to `plant6` and `plant9` keep their ids; `plant9` is main's row on `camera_presets`.
+- The file's row in `tests/test_tiers.json` is left for the lead.
+
+**Additive, and how that was shown.** Main's tools at `eaec9b316` and this branch's, each run from its own tree:
+
+- Main's nine fixtures, 63 files, are written to the same bytes by both fixture tools; their nine play packages, 84
+  files, are the same bytes from both packagers.
+- On those 18 packages both Python validators give the same report, and so do both readers' validators on the nine
+  play packages: every one sound, with nothing said.
+- Milestone 0's committed package is the same 11 files, with the same reports and the same play package.
+- Every 29th of the 115,680 ways of making one value of their documents wrong, 3,989 packages at both levels: one
+  verdict and one set of codes from main's validators and this branch's, with no difference. In 301 of them the
+  words of a sentence differ and its code does not.
+- Main's validators refuse each of the five new fixtures, and this branch's read each.
+
+**Answered on 7 December 2026.** The lead answered the four questions the same day, and the owner relayed the
+answers late that evening. Each stands under its question, in the lead's words. The status line is written at the
+head of the contract as the lead approved it, with the decision's number, the commit and the tag of the landing left
+for the lead to fill in. They are written in since the landing of 8 December 2026 (D484).
+
+**Questions for the lead,** each with what the lane recommends.
+
+1. **Five things revision 1.7 holds that revision 1.6 passed over.** "Strictly additive" holds for every fixture
+   and package there is. It does not hold to the letter for a package nobody has written: one that carries a name
+   revision 1.6 passed over and revision 1.7 gives a meaning to. Planted in main's sound fixtures, each of these
+   is read by main's validators and refused by this branch's:
+
+   | Planted | Refused at revision 1.7 as |
+   | --- | --- |
+   | `see_through` on a shape, whatever it holds | `capability.undeclared`; and `representation.field` on a marker, or for a word |
+   | `members` on a quantity | `capability.undeclared`, with `track.array` or `quantity.field` |
+   | `directed` on a quantity | `capability.undeclared` and `quantity.field` |
+   | A relationship of the kind `junction_from` or `junction_to` | `capability.undeclared`; and `junction.ends` for one alone |
+   | A curve's material coordinates in two chunks, at either level | `track.array` |
+
+   The first four are answer 10 on `SURFACES.md` and "As built" on `SHAPES.md`: the capability wherever the key
+   stands, so that no reader passes over a sign, a member, a seam or a see-through shape. The fifth is answer 6: a
+   static array is one chunk. Recorder 0.2.0 refuses each of the four names and writes every array in one chunk,
+   so no package it wrote is touched. The contract's text names the five ("What revision 1.7 holds that revision
+   1.6 passed over"). The lane recommends keeping all five as built and as answered. Nothing was changed for
+   them. If the fifth is to give way, the rule can be kept for a surface's arrays and lifted from a curve's
+   material coordinates in both validators.
+
+   > Answer (the lead, 7 December 2026): **The five things 1.7 holds that 1.6 passed over** (`see_through`,
+   > `members`, `directed`, `junction_from`/`junction_to` requiring their capability wherever the key stands; a
+   > curve's material coordinates in one static chunk): Keep all five as built (documented in the contract's text;
+   > zero existing/0.2.0 packages affected).
+
+2. **The status line** at the head of `visualizer/schema/SPATIAL_REPLAY.md` is the lead's and still says revision
+   1.6. The text under it says 1.7. A line is proposed in the hand-over.
+
+   > Answer (the lead, 7 December 2026): **The status line of `visualizer/schema/SPATIAL_REPLAY.md`:** Approved to
+   > update to revision 1.7 when `spatial-replay-recorder-030` and the viewer's `spatial-surfaces-17` merge land.
+
+3. **`schema_version` stays `2.0.0`.** A package of revision 1.7 writes the value revision 1.6 wrote, and the
+   validators read any `2.x.y`. The numbering gives revision 2.0 the same value, `2.0.0`, which packages already
+   carry: the breaking revision will need another value if a reader is to tell it from this one.
+
+   > Answer (the lead, 7 December 2026): **`schema_version` on 1.7 vs 2.0:** `"2.0.0"` (`@2`) on 1.7; `"3.0.0"`
+   > (`@3`) on the breaking 2.0 (as ruled above).
+   >
+   > (The ruling it names stands in full above, under "The numbering of versions: the ruling".)
+
+4. **Camera presets.** The checks and their tolerances are kept in `SHAPES.md` with the two tests written out,
+   and the code with its tests stands at `2574dc521`. The lane recommends that the document of hints takes them
+   from there.
+
+   > Answer (the lead, 7 December 2026): **Camera presets' checks and tolerances kept in `SHAPES.md` / `2574dc521`
+   > for `PRESENTATION.md`:** Agreed.
+
+**After the landing, on the lane's side.** The viewer's side of `spatial-surfaces-17` goes to main through the
+branch `visualizer`: the name table's copy, the reader and its validator, the packager, the fixtures, the schema
+files, the view and the documents. `visualizer` has moved since the surfaces branch last took it in, and two
+builders are at work on the view from it, so that merge is a piece of work of its own.
+
+> Done, 8 December 2026. The lane merged `spatial-surfaces-17` with its branch and with what was built on it
+> since, and then merged main with the landing. The validator and the recorder's test take main's version whole,
+> so the lane's branch differs from main in nothing outside `visualizer/`. The status line names D484, the commit
+> and the tag.
+>
+> **The reader's validator on B1 to B3.** It did not have the three faults. It reads the rows of an entry on a
+> domain's elements only where its epoch and its elements are sound, so it refused each of the three already, and
+> with the code main's validator gives since the hardening. Each is a problem: neither reads the package.
+>
+> | The array | Main's validator before `ff89a21e0` | Main's validator since | The reader's validator, before and since |
+> | --- | --- | --- | --- |
+> | B1. Material frames over no points, `[T, 0, 4]` | Stopped: a division by zero | `curve.material` | `curve.material` |
+> | B2. A mask of fewer places than its category's values, or of none, on a surface's vertices | Stopped: an index out of range | `track.epoch` | `track.epoch` |
+> | B2. The same on a curve's points | Stopped: an index out of range | `curve.material` | `curve.material` |
+> | B3. A track on a surface's faces, or on a curve's points, with a mask, that names two entities | Stopped: an index out of range | `track.field` | `track.field` |
+>
+> Eight rows of the table of breaches that both validators read hold the three, on a curve and on a surface
+> (`tests/spatial_replay.test.mjs`). The validator as it was before `ff89a21e0` stops on five of them; the other
+> three it refused already (a quantity over no faces, a mask over fewer points than its frames, a mask of more
+> places than its category).
+>
+> **The sweeps, run again,** main's validator against the reader's, both from the lane's tree:
+>
+> - Every third of the 156,608 ways of making one value of a play document wrong, on all sixteen fixtures:
+>   52,208 packages. Neither stops, and no verdict and no set of codes differs.
+> - 2,046 packages that the first sweep cannot make: each array of each fixture given another length along each
+>   of its axes (none, one fewer, one more), its chunks made to fit; each entry with no mask given one of another
+>   number of places; each track given no entity, its first twice, and a second one. Neither stops, and no verdict
+>   differs. The codes differed in 90, of two kinds:
+>   - **88, the reader's, and mended.** A segment's times of another length than its tracks' arrays. Such times
+>     cannot be read, and rule 15 of the contract holds no track's rows to them; the reader said `track.array` of
+>     the rows as well. The reader still refuses to play such a track, and its whole check now takes the problem
+>     back where the times cannot be read. One more row of the table holds it. This was so at revision 1.6 too.
+>   - **2, left as they are, and put to the lead** (question 5, below).
+>
+> **Question 5 for the lead, 8 December 2026: an array on a domain's elements of another count than its epoch's,
+> with nothing else wrong.** Material frames over six points where the curve's epoch has five, their ids made to
+> fit, and material coordinates the same. Both validators refuse the package for the count (`curve.material`,
+> `track.epoch`). Main's validator also reads the longer array's rows, on into the bytes that follow it, and says
+> one code more of them: `unit.norm` of the frames, and `curve.material` of coordinates that then do not increase.
+> The reader reads no row of an entry that is not its epoch's. The guards of `ff89a21e0` cover an array over no
+> elements and a mask of another number of places than its values, and not this. The lane recommends that the
+> validator read no row of such an entry, as the commit's own comment has it ("element-count mismatches on domain
+> tracks are reported by check_on_domains"). That is a change under `src/cells/records/`, so it is the lead's. The
+> reader is left as it is, and the contract's text names the difference ("Where the two validators differ").

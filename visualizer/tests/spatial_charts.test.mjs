@@ -17,10 +17,10 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { KINDS, ARM_WIDTHS, GUTTER, PAD, niceTicks } from "../src/charts/kinds.js";
+import { KINDS, ARM_WIDTHS, GUTTER, MARK_RADII, PAD, defaultKind, markRadius, niceTicks } from "../src/charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../src/charts/request.js";
 import { DASHES, THEMES, svgOf, treeOf, wrap, writeSvg } from "../src/charts/scene.js";
-import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, sheetSvg, specOf } from "../src/charts/sheet.js";
+import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { CARD_STYLES } from "../src/lenses/spatial_card.js";
 import { EAGER } from "../src/lenses/spatial_chart.js";
@@ -40,15 +40,21 @@ const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-charts-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
-// The packages: two conformance fixtures, and the charts' own (2,049 fast samples). Written and packed once, about 1 s.
-assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks").status, 0);
+// The packages: four conformance fixtures (two for a quantity's members and a surface's faces), the charts' own
+// (2,049 fast samples), and the charts' own with a stock (65 fast samples; tools/make_chart_fixture.py, --stock): two
+// parts with a held quantity of three members, and a second run that keeps its total at its saved samples only. No
+// other package here has a held quantity with members, a cumulative quantity kept at its samples only, or a number
+// of exactly two parts, which the rules of a member's steps, of what is worked out and of a pair are each held on.
+// Written and packed once: about 1 s as measured with the stock's package, which is about 0.2 s of it.
+assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks", "junctions", "surface").status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status, 0);
-for (const name of ["driven-shaft", "two-clocks", "busy-parts"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures, "--stock", "--samples", "65").status, 0);
+for (const name of ["driven-shaft", "two-clocks", "junctions", "surface", "busy-parts", "busy-stock"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const BUSY = path.join(packages, "busy-parts");
 
-/** A series written by hand: times, values, and where given which samples are there (1) or missing (0), where segments start, whether held. */
-function series(t, v, { ok = null, segs = [0], held = false, limits = null } = {}) {
-  return { runId: "run", trackId: "track", entity: "entity", place: 0, n: t.length, t: Float64Array.from(t), v: Float64Array.from(v), ok: ok ? Uint8Array.from(ok) : null, segs: Int32Array.from([...segs, t.length]), limits: Uint8Array.from(limits ?? segs.map(() => 0)), policies: segs.map(() => (held ? "hold" : "linear")), held, sampleOnly: false, note: null };
+/** A series written by hand: times, values, and where given which samples are there (1) or missing (0), where segments start, whether held, and which segments (by place) are kept at their samples only. */
+function series(t, v, { ok = null, segs = [0], held = false, limits = null, sampled = [] } = {}) {
+  return { runId: "run", trackId: "track", entity: "entity", place: 0, n: t.length, t: Float64Array.from(t), v: Float64Array.from(v), ok: ok ? Uint8Array.from(ok) : null, segs: Int32Array.from([...segs, t.length]), limits: Uint8Array.from(limits ?? segs.map(() => 0)), policies: segs.map((_, g) => (sampled.includes(g) ? "sample_only" : held ? "hold" : "linear")), held, sampleOnly: sampled.length > 0, note: null };
 }
 const lines = (found) => found.lines.map((line) => [...line]);
 /** The runs of a package opened, with what the charts of them share: the context of src/charts/sheet.js. */
@@ -58,6 +64,29 @@ async function contextFor(name, ids = null, { lineup = null, width = GUTTER + PA
   return { ...contextOf({ pkg, runs, lining: new Lineup(lineup, runs.length), series: new Series() }), window, width, plotHeight, theme: THEMES[theme] };
 }
 const chartOf = (text) => parseCharts(text).charts[0];
+/**
+ * The worked example of docs/spatial_replay_v2/PRESENTATION.md, read from the document itself: the first block of JSON
+ * under its heading "A worked example", the document a package would hold. No copy of it stands in this file.
+ */
+function workedExample() {
+  const text = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRESENTATION.md"), "utf8");
+  const under = /^### A worked example$([\s\S]*?)^#{2,3} /m.exec(text), block = under && /^```json\n([\s\S]*?)^```$/m.exec(under[1]);
+  assert.ok(block, 'PRESENTATION.md has a block of JSON under "A worked example"');
+  return JSON.parse(block[1]);
+}
+/**
+ * The examples of the charts' own section of docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md (section 8), read from the
+ * document itself: { form, fixture, address, commands }, its chart given in the form, the fixture its address names
+ * with the value of that address's `charts`, and what its commands ask for with `--charts`.
+ */
+function sectionExamples() {
+  const text = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "VIEWER_AND_PACKAGER.md"), "utf8");
+  const section = /^## 8\. The charts$([\s\S]*?)^## /m.exec(text)?.[1] ?? "";
+  const form = /^```json\n([\s\S]*?)^```$/m.exec(section), address = /^\?lens=experiments&package=([a-z0-9-]+)&charts=(\S+)$/m.exec(section);
+  const commands = [...section.matchAll(/--charts '([^']+)'/g)].map((found) => found[1]);
+  assert.ok(form && address && commands.length, "section 8 has a chart in the form, an address and a command's request");
+  return { form: JSON.parse(form[1]), fixture: address[1], address: address[2], commands };
+}
 /** Every mark of a chart as built, the marks inside its plots among them, each with the plot it lies in. */
 function marksOf(items, inside = null) {
   return items.flatMap((item) => (item.kind === "view" || item.kind === "group" ? marksOf(item.items, item.kind === "view" ? item : inside) : [{ ...item, inside }]));
@@ -92,6 +121,36 @@ test("a number over time: saved samples joined, a held value as steps, and a lin
   // A run's own times moved onto the chart's (two runs lined up at an event): half a second later, 5 pixels on.
   assert.deepEqual(lines(trace(series([0, 1, 2, 3], [0, 2, 1, 3]), { ...scale, shift: 0.5 }))[0].slice(0, 4), [5, 10, 15, 8]);
   assert.deepEqual(extentOf(series([0, 1, 2, 3], [0, 2, 1, 3], { ok: [1, 0, 1, 0] })), { low: 0, high: 1, count: 2 });
+
+  // Kept at its saved samples only (sample_only), a series has no value between two samples: a line between them
+  // would be made up. Each saved sample is a mark at its time, and nothing joins two of them. The same four samples:
+  // marks at (0, 10), (10, 8), (20, 9) and (30, 7), and no line.
+  let only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { sampled: [0] }), scale);
+  assert.deepEqual([lines(only), [...only.dots], only.sampled, only.partly, only.dense, only.samples], [[], [0, 10, 10, 8, 20, 9, 30, 7], true, false, false, 4]);
+  // A series that joins or holds its samples says that it is not drawn so.
+  assert.deepEqual([trace(series([0, 1, 2, 3], [0, 2, 1, 3]), scale).sampled, trace(series([0, 1, 2, 3], [0, 2, 1, 3], { held: true }), scale).sampled], [false, false]);
+  // A missing sample is no mark, and takes no other mark with it.
+  only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { ok: [1, 1, 0, 1], sampled: [0] }), scale);
+  assert.deepEqual([lines(only), [...only.dots]], [[], [0, 10, 10, 8, 30, 7]]);
+  // One segment kept so is enough (a track is kept at its samples only where any of its entries says so): the samples
+  // of the segment that joins its own are marks too. That draws less than the track declares, and nothing it does
+  // not; and the trace says that the series is kept so in part.
+  only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { segs: [0, 2], sampled: [1] }), scale);
+  assert.deepEqual([lines(only), [...only.dots], only.sampled, only.partly], [[], [0, 10, 10, 8, 20, 9, 30, 7], true, true]);
+  // A stretch of time from 1 s to 2 s shows the two samples in it, each at its place, and is joined to none beyond it.
+  only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { sampled: [0] }), { from: 1, to: 2, width: 10, yAt: 10, yPer: -1 });
+  assert.deepEqual([lines(only), [...only.dots]], [[], [0, 8, 10, 9]]);
+  // A stretch with no sample in it shows nothing: no value is held or joined across it.
+  only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { sampled: [0] }), { from: 1.25, to: 1.75, width: 10, yAt: 10, yPer: -1 });
+  assert.deepEqual([lines(only), [...only.dots], only.samples], [[], [], 0]);
+  // Where the samples outnumber the pixel columns, a column that holds samples is one upright mark from the least to
+  // the greatest saved value in it, a dot where they are one value, and no column is joined to the next. Eight
+  // samples half a second apart on two columns of a pixel each: 1, 3, 2 and 2 in the first, a mark at its middle
+  // (0.5) from y = 10 - 3 = 7 to y = 10 - 1 = 9; four fives in the second, a dot at (1.5, 5).
+  only = trace(series([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], [1, 3, 2, 2, 5, 5, 5, 5], { sampled: [0] }), { from: 0, to: 4, width: 2, yAt: 10, yPer: -1 });
+  assert.deepEqual([lines(only), [...only.dots], only.sampled, only.dense, only.samples, only.columns], [[[0.5, 7, 0.5, 9]], [1.5, 5], true, true, 8, 2]);
+  // The same samples joined by their policy are one line through both columns, the second entered from the first.
+  assert.equal(lines(trace(series([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], [1, 3, 2, 2, 5, 5, 5, 5]), { from: 0, to: 4, width: 2, yAt: 10, yPer: -1 })).length, 1);
 });
 
 test("where samples outnumber the pixels, each column draws its least and its greatest saved value: a spike of one sample is drawn, and the chart says so", () => {
@@ -235,6 +294,67 @@ test("several quantities of one unit share an axis, told apart by tone in one ru
   assert.match(drawChart(missing, envOf(one)).says, /No run shown has a track "no-such-track"\./);
   assert.deepEqual(niceTicks(-64, 64, 3), [-50, 0, 50]);
   assert.deepEqual(niceTicks(0, 3.5, 7), [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]);
+  // The charts' own section of the document is held to its own table of kinds. Its examples (a chart in the form, an
+  // address and the commands' requests, each of the fixture it names) are read from the document itself and drawn
+  // of that fixture: none is refused by its kind, and none names a kind the table has not. (Its chart in the form
+  // once put two units on one line, which the table beside it refuses.)
+  const examples = sectionExamples(), shaft = await openRuns(path.join(packages, examples.fixture)), formed = readCharts([examples.form]);
+  assert.deepEqual([examples.fixture, formed.problems], ["driven-shaft", []]);
+  for (const charts of [formatCharts(formed), examples.address, ...examples.commands]) {
+    const drawn = await chartSheet({ ...shaft, charts }).catch((error) => ({ refused: error.lines ?? String(error) }));
+    assert.deepEqual([drawn.refused ?? null, drawn.notes], [null, []], charts);
+  }
+  // That chart in the form gives a scale, as an address may: asked by a hint it is a breach, and with no scale none.
+  const { scale: itsScale, ...unscaled } = examples.form;
+  assert.deepEqual([Array.isArray(itsScale), readCharts([examples.form], { asks: "hint" }).breaches.length, readCharts([unscaled], { asks: "hint" }).breaches], [true, 1, []]);
+
+  // A quantity kept at its saved samples only is drawn as its samples, and the chart says so under itself. The
+  // stock's package: its second run keeps the total so, 65 samples a sixteenth of a second apart, sample n being
+  // n / 2 pN nm. With that run alone, on 640 pixels (10 a sample) and a scale from 0 to 32 over 90 of the plot's 100
+  // pixels: 65 marks and no line, sample 16 at (160, 95 - 8 * 90 / 32) and the last at (640, 5).
+  const kept = await contextFor("busy-stock", ["fast-wheel"]), ofKept = async (context, text = "line(wheel-total)") => { const made = drawChart(await specOf(chartOf(text), context), envOf(context)); return { made, marks: marksOf(made.items) }; };
+  const joinedOf = (marks, arm) => marks.filter((item) => item.kind === "path" && item.cls === `ch-line ch-arm-${arm}`).flatMap((item) => item.lines), marksIn = (marks, kind, arm) => marks.filter((item) => item.kind === kind && item.cls === `${kind === "dots" ? "ch-dots" : "ch-marks"} ch-sampled ch-arm-${arm}`);
+  const alone = await ofKept(kept), spots = marksIn(alone.marks, "dots", 0);
+  assert.deepEqual([joinedOf(alone.marks, 0), marksIn(alone.marks, "path", 0), spots.length, spots[0].points.length / 2, [...spots[0].points.slice(32, 34)], [...spots[0].points.slice(-2)], spots[0].r, alone.made.refused], [[], [], 1, 65, [160, 72.5], [640, 5], 2.2, null]);
+  const KEPT = "kept at its saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them.";
+  assert.ok(alone.made.notes.includes(`A total is ${KEPT}`), alone.made.notes.join(" | "));
+  // With both runs shown, the first run's total, which its policy joins, is a line, and the second run's is marks,
+  // the smaller of the two sizes; the chart says which run's.
+  const both = await ofKept(await contextFor("busy-stock"));
+  assert.deepEqual([joinedOf(both.marks, 0).length, joinedOf(both.marks, 1), marksIn(both.marks, "dots", 0), marksIn(both.marks, "dots", 1).map((item) => [item.points.length / 2, item.r])], [1, [], [], [[65, 1.4]]]);
+  assert.ok(both.made.notes.includes(`A total (Five turns a second) is ${KEPT}`), both.made.notes.join(" | "));
+  // On 32 pixels the 65 samples outnumber the columns: column c holds samples 2 c and 2 c + 1 (the last also the
+  // 65th), and is one upright mark from its least to its greatest, c to c + 1/2 pN nm; no column is joined to the next.
+  const narrow = await ofKept(await contextFor("busy-stock", ["fast-wheel"], { width: GUTTER + PAD + 32 })), upright = marksIn(narrow.marks, "path", 0);
+  assert.deepEqual([joinedOf(narrow.marks, 0), marksIn(narrow.marks, "dots", 0), upright.length, upright[0].lines.length, [...upright[0].lines[0]], [...upright[0].lines[31]]], [[], [], 1, 32, [0.5, 95 - 0.5 * (90 / 32), 0.5, 95], [31.5, 5, 31.5, 95 - 31 * (90 / 32)]]);
+  assert.ok(narrow.made.notes.includes(`A total is ${KEPT} More saved samples than pixel columns (up to 65 in 32): each column that holds samples draws one upright mark from the least to the greatest saved value in it, so no extreme is lost, and no column is joined to the next.`), narrow.made.notes.join(" | "));
+  // As a row among rows it is marks too, and says so.
+  const asRow = await ofKept(kept, "rows(wheel-total,wheel-level)");
+  assert.deepEqual([joinedOf(asRow.marks, 0).length, marksIn(asRow.marks, "dots", 0).map((item) => item.points.length / 2), asRow.made.notes.includes(`A total is ${KEPT}`)], [1, [65], true]);
+  // A mark's size: the first run's the larger, under the second's, so that where two runs' samples are at one place
+  // both are seen; and smaller where the samples stand close, a pixel left between two (six across 30 pixels are 5
+  // apart: a radius of 2), and never finer than the run's own line, 2.6 and 1.4 pixels wide.
+  assert.deepEqual([markRadius(0, 640, 65), markRadius(1, 640, 65), markRadius(0, 30, 6), markRadius(0, 30, 10), markRadius(0, 30, 30), markRadius(1, 30, 30), MARK_RADII[0] > MARK_RADII[1]], [2.2, 1.4, 2, 1.3, 1.3, 0.7, true]);
+  // Where the marks then stand less than a pixel apart, they run together to the eye, and the chart says so: ten
+  // samples a second apart across 30 pixels, 3 apart, each 2.6 across.
+  const ten = series([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 2, 1, 3, 0, 2, 1, 3, 0, 2], { sampled: [0] });
+  const crowded = new KINDS.line({ kind: "line", label: null, asked: 1, scale: null, rows: [{ of: 0, name: "A value", label: "A value", unit: "1", categories: null, said: null, lacking: [], parts: [{ arm: 0, series: ten, shift: 0, extent: extentOf(ten) }] }] }).build(envOf({ arms: [{ label: "One" }], start: 0, end: 9, width: GUTTER + PAD + 30, theme: THEMES.light }));
+  assert.deepEqual([marksOf(crowded.items).filter((item) => item.kind === "dots").map((item) => [item.r, item.points.length / 2]), crowded.notes], [[[1.3, 10]], ["A value is kept at its saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them. The marks stand less than a pixel apart here (up to 10 across 30 pixels) and run together to the eye: a shorter stretch of time shows each of them."]]);
+  // By hand, two runs with the same four samples kept so: the first run's marks are drawn first and larger, the
+  // second's over them and smaller, at the same places.
+  const same4 = series([0, 1, 2, 3], [0, 2, 1, 3], { sampled: [0] }), twoRuns = { ...envOf({ arms: [{ label: "One" }, { label: "Two" }], start: 0, end: 3, width: GUTTER + PAD + 30, theme: THEMES.light }) };
+  const twice = new KINDS.line({ kind: "line", label: null, asked: 1, scale: null, rows: [{ of: 0, name: "A value", label: "A value", unit: "1", categories: null, said: null, lacking: [], parts: [0, 1].map((arm) => ({ arm, series: same4, shift: 0, extent: extentOf(same4) })) }] }).build(twoRuns);
+  const twiceDots = marksOf(twice.items).filter((item) => item.kind === "dots");
+  assert.deepEqual(twiceDots.map((item) => [item.cls, item.r, [...item.points].filter((_, k) => k % 2 === 0)]), [["ch-dots ch-sampled ch-arm-0", 2.2, [0, 10, 20, 30]], ["ch-dots ch-sampled ch-arm-1", 1.4, [0, 10, 20, 30]]]);
+  assert.ok(twice.notes.includes(`A value (One); A value (Two) are kept at their saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them.`), twice.notes.join(" | "));
+  // A track kept so in part is said to be: its joined segment's samples are marks too.
+  const partly = series([0, 1, 2, 3], [0, 2, 1, 3], { segs: [0, 2], sampled: [1] });
+  const inPart = new KINDS.line({ kind: "line", label: null, asked: 1, scale: null, rows: [{ of: 0, name: "A value", label: "A value", unit: "1", categories: null, said: null, lacking: [], parts: [{ arm: 0, series: partly, shift: 0, extent: extentOf(partly) }] }] }).build({ ...twoRuns, arms: [{ label: "One" }] });
+  assert.ok(inPart.notes.includes("A value, in part of the run and drawn so throughout, is kept at its saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them."), inPart.notes.join(" | "));
+  // A mark carries no dash. With two runs, where the tone is the run's, one quantity drawn as marks among lines is
+  // told by that; two are not, and are drawn as rows. In one run each has its own tone.
+  const markedRow = { unit: "pN", categories: null, parts: [{ series: same4 }] }, joinedRow = { unit: "pN", categories: null, parts: [{ series: series([0, 1], [0, 1]) }] };
+  assert.deepEqual([KINDS.line.refuses([markedRow, markedRow], 2), KINDS.line.refuses([markedRow, joinedRow], 2), KINDS.line.refuses([markedRow, markedRow], 1), defaultKind([markedRow, markedRow], 2)], ["2 quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. They are drawn as rows.", null, null, "rows"]);
 });
 
 test("one quantity against another is drawn at the times both were saved, compared exactly, and says how many those are", async () => {
@@ -268,7 +388,40 @@ test("one quantity against another is drawn at the times both were saved, compar
   // A stretch of time shown keeps only the pairs in it, and says how many: 1 s to 2 s holds samples 16 to 32, 17 pairs.
   const zoomed = await contextFor("busy-parts", ["slow-wheel"], { window: [1, 2] });
   assert.match(drawChart(await specOf(chartOf("pair(part-load,wheel-total)"), zoomed), envOf(zoomed)).notes.join(" "), /65 times are saved in both .*; 17 of them lie in the stretch of time shown\./);
-  assert.equal(KINDS.pair.refuses([{}]), "One quantity against another needs two quantities: the first across, the second up.");
+  // A pair takes exactly two series, the first across and the second up (docs/spatial_replay_v2/PRESENTATION.md, "A
+  // chart"). The stock is one quantity of two parts: one series of it is two rows, and is one series still. It is
+  // refused in words where the chart would stand, and nothing is drawn of it.
+  const stocked = await contextFor("busy-stock", ["slow-wheel"]);
+  const asPair = async (text) => {
+    const asked = await specOf(chartOf(text), stocked), drawn = drawChart(asked, envOf(stocked));
+    return [asked.asked, asked.rows.map((row) => row.of), drawn.refused, drawn.plot ? drawn.title : null];
+  };
+  const TWO = "One quantity against another takes exactly two series, the first across and the second up";
+  assert.deepEqual(await asPair("pair(part-stock/bolts)"), [1, [0, 0], `${TWO}: this chart asks for 1. A series that names no part is every part of its track, and is still one series.`, null]);
+  assert.deepEqual(await asPair("pair(part-load)"), [1, [0], `${TWO}: this chart asks for 1.`, null]);
+  assert.deepEqual(await asPair("pair(part-load,wheel-total,wheel-level)"), [3, [0, 1, 2], `${TWO}: this chart asks for 3.`, null]);
+  // Three asked for, of which one cannot be charted: two rows, and no pair for that.
+  assert.deepEqual(await asPair("pair(part-load,no-such-track,wheel-total)"), [3, [0, 2], `${TWO}: this chart asks for 3.`, null]);
+  // Two asked for: one of them of two parts, and one that cannot be charted. No pair either.
+  assert.deepEqual(await asPair("pair(part-stock/bolts,part-load)"), [2, [0, 0, 1], "One quantity against another takes one part of each of its two series: a series that names no part is every part of its track. Name the part (track@part).", null]);
+  assert.deepEqual(await asPair("pair(part-load,no-such-track)"), [2, [0], "One quantity against another needs both of its two series, and one of them cannot be charted here.", null]);
+  // Each of the two parts named: a pair, the first across and the second up.
+  assert.deepEqual(await asPair("pair(part-stock@part-1/bolts,part-stock@part-0/bolts)"), [2, [0, 1], null, "Stock: Bolts · Part 1 against Stock: Bolts · Part 2"]);
+  // Asked with no word of how many series the chart names, the rule refuses: two rows alone are no pair.
+  assert.equal(KINDS.pair.refuses([{ of: 0 }, { of: 1 }]), `${TWO}.`);
+  assert.equal(KINDS.pair.refuses([{ of: 0 }, { of: 1 }], 1, 2), null);
+  // The table of a pair refused is no table of pairs: every saved sample of each row, the load's 65 and the total's 2,049.
+  const loose = csvOf([await specOf(chartOf("pair(part-load,no-such-track,wheel-total)"), one)], one).join("").split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.equal(loose.length - 1, 65 + 2049);
+  // Where either of the two is kept at its saved samples only, it has no value between two samples, so no pair is
+  // joined to the next: each is a mark of its own, and the chart says so. The stock's package: the load against the
+  // total, 65 pairs in each run. The first run joins its total, and its pairs are one line; the second keeps it at
+  // its samples only, and its pairs are 65 marks with no line.
+  const pairsOf = async (id) => {
+    const context = await contextFor("busy-stock", [id]), drawn = drawChart(await specOf(chartOf("pair(part-load,wheel-total)"), context), envOf(context)), marks = marksOf(drawn.items);
+    return [marks.filter((item) => item.kind === "path" && item.cls?.startsWith("ch-line")).flatMap((item) => item.lines).map((line) => line.length / 2), marks.filter((item) => item.kind === "dots").map((item) => item.points.length / 2), drawn.notes[0].endsWith(" A total is kept at its saved samples only: each pair is a mark of its own, and none is joined to the next.")];
+  };
+  assert.deepEqual([await pairsOf("slow-wheel"), await pairsOf("fast-wheel")], [[[65], [], false], [[], [65], true]]);
 });
 
 test("a rate is the difference between saved samples that follow one another, by hand, and is said to be the viewer's", async () => {
@@ -286,6 +439,34 @@ test("a rate is the difference between saved samples that follow one another, by
   assert.deepEqual([...rateOf(series([0, 1], [0, 2 * Math.PI]), { per: 2 * Math.PI }).v], [1, 1]);
   // Drawn as what it is: held from the earlier sample to the later, and the last step closed.
   assert.deepEqual(lines(trace(rateOf(series([0, 0.5, 1, 2], [0, 1, 4, 4])), { from: 0, to: 2, width: 20, yAt: 10, yPer: -1 })), [[0, 8, 5, 8, 5, 4, 10, 4, 10, 10, 20, 10]]);
+  // Nothing is worked out of a series kept at its saved samples only (sample_only): it has no value between two of
+  // them, so a difference over the time between them is of nothing. One segment kept so is enough: no sample, and why.
+  rate = rateOf(series([0, 0.5, 1, 2], [0, 1, 4, 4], { segs: [0, 2], sampled: [1] }));
+  assert.deepEqual([rate.n, rate.t.length, rate.v.length, extentOf(rate).count, rate.note], [0, 0, 0, 0, "It is kept at its saved samples only: nothing is worked out between them."]);
+  // So of a track: what can be worked out of it is nothing where any of its entries says so.
+  const entries = (...policies) => new Map(policies.map((value, g) => [`s${g}`, { policy: { value } }]));
+  const tally = (...policies) => ({ kind: "quantity", declared: { quantity: { role: "cumulative" } }, entries: entries(...policies) });
+  assert.deepEqual([workedOf({ kind: "phase", entries: entries("phase_linear", "hold") }), workedOf({ kind: "phase", entries: entries("phase_linear", "sample_only") }), workedOf(tally("linear")), workedOf(tally("sample_only")), workedOf(tally("linear", "sample_only", "hold"))], [["rate", "turns"], [], ["rate"], [], []]);
+  // The stock's package: its second run keeps the total at its saved samples only, and its first joins them. With the
+  // second run alone no rate is charted, it is said why where the chart would stand, and the lists offer none.
+  const kept = await contextFor("busy-stock", ["fast-wheel"]), mixed = await contextFor("busy-stock");
+  const none = await specOf(chartOf("line(wheel-total~rate)"), kept);
+  assert.deepEqual([none.rows.length, none.problems], [0, ["A rate is never worked out of a quantity kept at its saved samples only: A total has no value between two of them."]]);
+  assert.equal(drawChart(none, envOf(kept)).refused, none.problems[0]);
+  assert.deepEqual([offered(kept.runs).find((item) => item.track_id === "wheel-total").worked, offered(kept.runs).find((item) => item.track_id === "wheel-angle").worked], [[], ["rate", "turns"]]);
+  // The total itself is still charted there, its 65 saved samples as saved.
+  const plain = await specOf(chartOf("line(wheel-total)"), kept);
+  assert.deepEqual([plain.problems, plain.rows[0].parts[0].series.n, plain.rows[0].parts[0].series.sampleOnly, drawChart(plain, envOf(kept)).refused], [[], 65, true, null]);
+  // With both runs shown the rate is the first run's, 4 pN nm a second; the second run is left out of it, and named under the chart with why.
+  const half = await specOf(chartOf("line(wheel-total~rate)"), mixed), halfDrawn = drawChart(half, envOf(mixed));
+  assert.deepEqual([half.problems, half.rows[0].parts.map((part) => [part.run, part.extent.low, part.extent.high]), half.rows[0].lacking], [[], [["slow-wheel", 4, 4]], ["Five turns a second: this run keeps A total at its saved samples only, and nothing is worked out of it."]]);
+  assert.ok(halfDrawn.refused === null && halfDrawn.notes.includes(half.rows[0].lacking[0]), halfDrawn.notes.join(" | "));
+  // The same with the runs the other way about, the run that keeps its samples only first: the rate is the second
+  // run's, drawn as the second run, and the first is named under the chart. The lists offer the rate in either order,
+  // since one of the runs shown can have it worked out.
+  const turned = await contextFor("busy-stock", ["fast-wheel", "slow-wheel"]), other = await specOf(chartOf("line(wheel-total~rate)"), turned);
+  assert.deepEqual([other.problems, other.rows[0].parts.map((part) => [part.arm, part.run, part.extent.low, part.extent.high]), other.rows[0].lacking, drawChart(other, envOf(turned)).refused], [[], [[1, "slow-wheel", 4, 4]], ["Five turns a second: this run keeps A total at its saved samples only, and nothing is worked out of it."], null]);
+  assert.deepEqual([mixed, turned].map((shown) => offered(shown.runs).find((item) => item.track_id === "wheel-total").worked), [["rate"], ["rate"]]);
   // The package's wheel makes 3 turns a second until 2 s and 6 from then on, and its total rises by 4 pN nm a second.
   const one = await contextFor("busy-parts", ["slow-wheel"]);
   const turns = await specOf(chartOf("line(wheel-angle~turns)"), one), total = await specOf(chartOf("line(wheel-total~rate)"), one);
@@ -329,17 +510,21 @@ test("the address's grammar: charts, entities, what is worked out, a scale and a
   const url = new URL("http://localhost/");
   url.searchParams.set("charts", text);
   assert.deepEqual(parseCharts(new URL(url.href).searchParams.get("charts")), read);
-  // A hint and an address are two spellings of one thing. The charts of the proposal's own worked example
-  // (docs/spatial_replay_v2/PRESENTATION.md, "A worked example"), given as a package would give them, and the same
-  // charts spelled as an address, are read by the one reader into the same charts.
-  const hinted = [
-    { chart_id: "speed-and-setting", label: "Speed, and the setting that drives it", kind: "lines", series: [{ track_id: "speed" }, { track_id: "setting" }] },
-    { chart_id: "angle", series: [{ track_id: "angle" }] },
-  ];
-  const fromHint = readCharts(hinted), spelled = "lines(speed,setting)!id(speed-and-setting)!label(Speed%2C%20and%20the%20setting%20that%20drives%20it);(angle)!id(angle)";
-  assert.deepEqual(fromHint, { charts: [{ chart_id: "speed-and-setting", label: "Speed, and the setting that drives it", kind: "lines", series: [one("speed"), one("setting")], scale: null }, { chart_id: "angle", label: null, kind: null, series: [one("angle")], scale: null }], problems: [] });
-  assert.equal(formatCharts(fromHint), spelled);
-  assert.deepEqual(parseCharts(spelled).charts, fromHint.charts);
+  // A hint and an address are two spellings of one thing. The charts of the worked example of
+  // docs/spatial_replay_v2/PRESENTATION.md are read here from the document itself (`workedExample`, above), so that
+  // the document and this test cannot part: given as a package would give them, a hint, they are read by the one
+  // reader with no breach, into what the document says and nothing more; and the same charts spelled as an address
+  // are read into the same charts.
+  const hinted = workedExample().charts, fromHint = readCharts(hinted, { asks: "hint" });
+  assert.ok(Array.isArray(hinted) && hinted.length > 0, "the worked example has charts");
+  assert.deepEqual(fromHint, { charts: hinted.map((chart) => ({ chart_id: chart.chart_id, label: chart.label ?? null, kind: chart.kind ?? null, series: chart.series.map((series) => one(series.track_id, { entity_id: series.entity_id ?? null, member_id: series.member_id ?? null, worked: series.worked ?? null })), scale: null })), problems: [], breaches: [] });
+  // The reader forgives a word that is no kind, and draws its default; a recorder would refuse the word, and the
+  // document's own example is held as a recorder would hold it: every kind it names is one of the table's.
+  for (const chart of hinted) assert.ok(chart.kind === undefined || Object.hasOwn(KINDS, chart.kind), `${chart.chart_id}: ${JSON.stringify(chart.kind)} is a kind of the table (${Object.keys(KINDS).join(", ")})`);
+  const spelled = formatCharts(fromHint);
+  assert.deepEqual(parseCharts(spelled), { charts: fromHint.charts, window: null, problems: [] });
+  url.searchParams.set("charts", spelled);
+  assert.deepEqual(parseCharts(new URL(url.href).searchParams.get("charts")).charts, fromHint.charts);
   // The form also names one entity of a track of several, and one member of a quantity with members; an entity may be
   // a member of a population, whose id holds a colon (docs/spatial_replay_v2/POPULATIONS.md): the grammar keeps no
   // colon for itself, and none of the three marks an id holds.
@@ -378,6 +563,39 @@ test("the address's grammar: charts, entities, what is worked out, a scale and a
     '"line(b)!id(chart-1)" has the id "chart-1", which a chart before it has: it is left out.',
   ]);
   assert.deepEqual(readCharts([null, { series: [] }, { chart_id: "a b", series: [{ track_id: "a" }] }, { series: [{ track_id: "a" }], scale: [2, 1] }]).problems, ["Chart 1 is not a chart: an object with what it charts.", "Chart 2 charts nothing: it names at least one track.", 'Chart 3 has an id that is not one ("a b"): letters and digits joined by ".", "_" or "-".', "Chart 4 has a scale that is not one: two numbers, the lesser first."]);
+
+  // Who asks. The one reader is told whether an address or a package's hint asks. A scale's range is the address's
+  // and the visitor's alone (docs/spatial_replay_v2/PRESENTATION.md, "A chart"): an address's is read; a hint's is a
+  // breach of its document's meaning, for which the document is dropped whole, so the reader gives no chart of it.
+  const speed = { chart_id: "speed", series: [{ track_id: "speed" }] }, hint = (...forms) => readCharts(forms, { asks: "hint" });
+  assert.deepEqual(readCharts([{ ...speed, scale: [0, 64] }], { asks: "address" }), { charts: [{ chart_id: "speed", label: null, kind: null, series: [one("speed")], scale: [0, 64] }], problems: [], breaches: [] });
+  assert.deepEqual(hint(speed, { ...speed, chart_id: "scaled", scale: [0, 64] }), { charts: [], problems: [], breaches: ["Chart 2 gives a scale: a scale's range is the address's and the visitor's, never a package's."] });
+  // Whatever the scale holds: the field is not a hint's to give.
+  assert.deepEqual(hint({ ...speed, scale: null }).breaches, ["Chart 1 gives a scale: a scale's range is the address's and the visitor's, never a package's."]);
+  // With no breach a hint's charts are read as an address's are, and have no scale.
+  assert.deepEqual(hint(speed, { chart_id: "both", kind: "pair", series: [{ track_id: "a" }, { track_id: "b", entity_id: "cells:17", worked: "rate" }] }), { charts: [{ chart_id: "speed", label: null, kind: null, series: [one("speed")], scale: null }, { chart_id: "both", label: null, kind: "pair", series: [one("a"), one("b", { entity_id: "cells:17", worked: "rate" })], scale: null }], problems: [], breaches: [] });
+  // What else is wrong in the document itself is a breach too: a chart with no id of its own, an id used twice, a
+  // pair of other than two series, a word of `worked` that is not one of the two, no series, a field of another type.
+  const three = [{ track_id: "a" }, { track_id: "b" }, { track_id: "c" }];
+  for (const [forms, says] of [
+    [[{ series: [{ track_id: "speed" }] }], "Chart 1 has no id: a chart of a hint names its own (chart_id)."],
+    [[speed, speed], 'Chart 2 has the id "speed", which a chart before it has.'],
+    [[{ chart_id: "one", kind: "pair", series: three.slice(0, 1) }], "Chart 1 is a pair of 1 series: one quantity against another takes exactly two, the first across and the second up."],
+    [[{ chart_id: "one", kind: "pair", series: three }], "Chart 1 is a pair of 3 series: one quantity against another takes exactly two, the first across and the second up."],
+    [[{ chart_id: "one", series: [{ track_id: "a", worked: "speed" }] }], 'Chart 1 names a series that is not a track, a track of one entity (@), a member of a quantity (/), or one of them worked out (~rate or ~turns): {"track_id":"a","worked":"speed"}.'],
+    [[{ chart_id: "one", series: [] }], "Chart 1 charts nothing: it names at least one track."],
+    [[{ chart_id: "one", label: 5, series: three }], "Chart 1 has a label that is not words."],
+    [[{ chart_id: "one", kind: ["line"], series: three }], "Chart 1 has a kind that is not a word."],
+    [["line(speed)"], "Chart 1 is not a chart: an object with what it charts."],
+  ]) assert.deepEqual(readCharts(forms, { asks: "hint" }), { charts: [], problems: [], breaches: [says] }, says);
+  assert.deepEqual(readCharts({ charts: [speed] }, { asks: "hint" }), { charts: [], problems: [], breaches: ["The charts are not a list."] });
+  // A word that is no kind of the table is no breach (it is drawn as the viewer's default, and the chart says so).
+  assert.deepEqual([hint({ ...speed, kind: "bars" }).charts[0].kind, hint({ ...speed, kind: "bars" }).breaches], ["bars", []]);
+  // An address is held to none of the three: a chart with no id has its place's, and a pair of one series is read,
+  // to stand refused in words where it would be drawn (the test of a pair, above).
+  assert.deepEqual([readCharts([{ kind: "pair", series: three.slice(0, 1) }]).charts.map((chart) => [chart.chart_id, chart.kind, chart.series.length]), parseCharts("pair(a)").problems], [[["chart-1", "pair", 1]], []]);
+  // Who asks is one of the two, and nobody else.
+  assert.throws(() => readCharts([speed], { asks: "package" }), /who asks is one of address, hint, not "package"/);
 });
 
 test("a chart with no kind, or one the viewer has not, is drawn as the default for what it charts; a heading stands over the quantities' own names", async () => {
@@ -399,8 +617,25 @@ test("a chart with no kind, or one the viewer has not, is drawn as the default f
   // The heading is the chart's; what is charted keeps its own name and range under it.
   const marks = marksOf(made.items);
   assert.deepEqual([marks.find((item) => item.cls === "ch-chart-label").text, marks.find((item) => item.cls === "ch-chart-title").text, made.title], ["The level, with its one leap", "A level · -1 to 50 pN", "The level, with its one leap"]);
-  // A member of a quantity is asked for in the form, and this reader reads no quantity with members yet: said, not drawn.
-  assert.deepEqual((await specOf(chartOf("line(wheel-level/atp)"), one)).problems, ['A level: a member of a quantity is asked for ("atp"), and this viewer reads no quantity with members yet.']);
+  // A member is asked for of a quantity that lists none: said, not drawn. (A quantity that lists members is charted
+  // one member at a time: the test of a member below.)
+  assert.deepEqual((await specOf(chartOf("line(wheel-level/atp)"), one)).problems, ['A level: a member is asked for ("atp"), and the quantity lists no members.']);
+  // A population's track names its population in place of its entities (docs/spatial_replay_v2/POPULATIONS.md), and
+  // a population may have twenty thousand members and more. No reader reads one yet (the reader's check refuses such
+  // a package today), so the track here is made by hand, as its declaration would give it. A series of it that names
+  // no member is never spread over the population: it is said, and is no row. One that names a member is said not
+  // to be read yet. And the lists do not offer a population's members one by one.
+  const crowd = { id: "crowd", label: "A crowd", entities: new Map(), tracks: new Map([["body-speed", { id: "body-speed", kind: "quantity", label: "Speed of each body", unit: "um/s", stream: "steps", declared: { population_id: "bodies", quantity: { role: "state" } }, layout: { value: 1 }, axis: "entity", onPoints: false, members: null, categories: null, entries: new Map() }]]) };
+  const ofCrowd = async (text) => {
+    const asked = await specOf(chartOf(text), { runs: [crowd], arms: [{ label: "A crowd" }], shifts: [0], series: new Series() });
+    return [asked.rows.length, asked.problems];
+  };
+  assert.deepEqual(await ofCrowd("line(body-speed)"), [0, ['Speed of each body is a track of the population "bodies": a series of it names one member of the population, by the member\'s id after the track\'s (body-speed@…). It is never spread over a population\'s members.']]);
+  assert.deepEqual(await ofCrowd("line(body-speed@bodies:17)"), [0, ['Speed of each body is a track of the population "bodies", and this viewer reads no population\'s members yet: "bodies:17" is not charted.']]);
+  assert.deepEqual(offered([crowd]), []);
+  // The same track with its entities listed is spread over them, as any track is: the rule is of a population alone.
+  const listed = { ...crowd, tracks: new Map([["body-speed", { ...crowd.tracks.get("body-speed"), declared: { quantity: { role: "state" } }, entities: ["body-0", "body-1"] }]]) };
+  assert.deepEqual(offered([listed]).map((item) => item.entity_id), ["body-0", "body-1"]);
 });
 
 test("the command line writes what the page draws: the same SVG and the same CSV for the same request, in both themes and lined up", async () => {
@@ -456,6 +691,16 @@ test("the command line writes what the page draws: the same SVG and the same CSV
   assert.equal(table.length - 7, 66);
   assert.equal(table[6], '"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",0,0,"shut"');
   assert.deepEqual([table[30], table[31]], ['"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",1.5,0,"shut"', '"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",1.5,1,"open"']);
+  // A package's hint hands the bench its charts in the form itself, and says that it is a hint that asks. One of them
+  // with a scale is a breach: the bench opens none of them, and gives the breach back for the document's reader.
+  const level = { chart_id: "level", series: [{ track_id: "wheel-level" }] }, turning = { chart_id: "turns", series: [{ track_id: "wheel-angle", worked: "turns" }] };
+  const dropped = lens.setCharts([level, { ...turning, scale: [0, 8] }], "hint");
+  assert.deepEqual([dropped.breaches, lens.workbench.charts, lens.workbench.open, lens.address().charts], [["Chart 2 gives a scale: a scale's range is the address's and the visitor's, never a package's."], [], false, null]);
+  // With no breach the bench opens with the hint's charts, as it does with an address's; the scale is then the
+  // visitor's to set, and the address carries what the visitor set.
+  assert.deepEqual([lens.setCharts([level, turning], "hint").breaches, lens.workbench.open, lens.address().charts], [[], true, "(wheel-level)!id(level);(wheel-angle~turns)!id(turns)"]);
+  lens.workbench.change(1, { scale: [0, 8] });
+  assert.equal(lens.address().charts, "(wheel-level)!id(level);(wheel-angle~turns)!id(turns)!y(0,8)");
   lens.dispose();
 });
 
@@ -478,6 +723,9 @@ test("the command line refuses what the reader refuses, and says what it cannot 
   assert.deepEqual([ran.status, ran.stderr], [2, 'The package has no run "no-such-run": its runs are slow-wheel, fast-wheel.\n']);
   ran = run(BUSY, "--charts", "line(wheel-level)", "--lineup", "example.no_such#1", "--out", out);
   assert.deepEqual([ran.status, ran.stderr], [2, 'The runs cannot be lined up at "example.no_such#1": they can at example.gate_opened#1, example.wheel_quickened#1.\n']);
+  // A rate of a total that the one run shown keeps at its saved samples only (the stock's package, its second run).
+  ran = run(path.join(packages, "busy-stock"), "--charts", "line(wheel-total~rate)", "--runs", "fast-wheel", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, "A rate is never worked out of a quantity kept at its saved samples only: A total has no value between two of them.\n"]);
   assert.throws(() => readFileSync(out));
   // A folder that holds no package, and a package whose data is not the bytes its index gives: the reader's own
   // refusals, in the reader's own words, and the command ended with 1.
@@ -496,6 +744,12 @@ test("the command line refuses what the reader refuses, and says what it cannot 
   const { runs } = await openRuns(BUSY);
   assert.deepEqual(listOffered(runs).slice(0, 4), ["Runs: slow-wheel (Three turns a second), fast-wheel (Five turns a second)", "line(wheel-angle)  Shaft angle (rad); worked out by the viewer: line(wheel-angle~rate), line(wheel-angle~turns)", "line(wheel-level)  A level (pN)", "line(wheel-total)  A total (pN nm); worked out by the viewer: line(wheel-total~rate)"]);
   assert.deepEqual(listOffered(runs).filter((line) => line.startsWith("strip(part-state@part-4)") || line.startsWith("--lineup")), ["strip(part-state@part-4)  State · Part 5, a category", "--lineup example.gate_opened#1  at 1.5 s and 2 s", "--lineup example.wheel_quickened#1  at 2 s and 2 s"]);
+  // A quantity that lists members is listed once for each of its parts, with its first member to write and its
+  // members' names; and with its second run alone, the stock's package is offered no rate of the total that run
+  // keeps at its saved samples only.
+  const stock = path.join(packages, "busy-stock"), listed = async (ids) => listOffered((await openRuns(stock, ids)).runs);
+  assert.deepEqual((await listed(null)).filter((line) => line.includes("part-stock")), ["line(part-stock@part-0/bolts)  Stock · Part 1, held; one member at a time, of 3: bolts (Bolts), nuts (Nuts), washers (Washers)", "line(part-stock@part-1/bolts)  Stock · Part 2, held; one member at a time, of 3: bolts (Bolts), nuts (Nuts), washers (Washers)"]);
+  assert.deepEqual([(await listed(null)).find((line) => line.startsWith("line(wheel-total)")), (await listed(["fast-wheel"])).find((line) => line.startsWith("line(wheel-total)"))], ["line(wheel-total)  A total (pN nm); worked out by the viewer: line(wheel-total~rate)", "line(wheel-total)  A total (pN nm)"]);
 });
 
 test("the timeline's steps stop exactly on each change of a state, just before it and at it, and the reader gives another state on each side", async () => {
@@ -590,6 +844,40 @@ test("the timeline's steps stop exactly on each change of a state, just before i
   lens.seek(0);
   assert.deepEqual(await stepped(1, 1), [[1 / 512, "at"]]);
   lens.dispose();
+
+  // One member of a held quantity that lists members is a state too. The stock's package: each of the first two parts
+  // has a stock of bolts, nuts and washers, part p's member m being (n + 4 p) // (8 (m + 1)) at slow sample n, 1/16 s
+  // apart, the same in both runs. The steps offer the quantity once for each part, with the member the view has
+  // chosen of it, its first until another is chosen: never a choice for each member.
+  const stocked = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "busy-stock")), document: null })), ofStock = stocked.workbench.steps;
+  const stocks = () => ofStock.choices().filter((choice) => choice.id.startsWith("part-stock")).map((choice) => [choice.id, choice.label]);
+  assert.deepEqual(stocks(), [["part-stock@part-0", "Changes of Stock · Part 1: Bolts"], ["part-stock@part-1", "Changes of Stock · Part 2: Bolts"]]);
+  // The second part's bolts are (n + 4) // 8: one more at samples 4, 12, 20 and so on to 60, at 0.25 s, 0.75 s and so
+  // on, 8 changes. A step rests just before the first, where the reader gives 0 bolts, and then at it, where it gives 1.
+  ofStock.set("part-stock@part-1");
+  assert.equal(await ofStock.said(), "8 changes are saved. A step rests just before a change, then at it.");
+  const rest = async () => {
+    await stocked.player.step(1);
+    const run = stocked.arms[0].run, time = stocked.timeOf(stocked.arms[0]), side = stocked.player.side;
+    await run.prepare(time, { side, tracks: ["part-stock"] });
+    return [stocked.player.time, side, run.sample("part-stock", time, side, { entity: "part-1", member: stocked.memberOf("part-stock").member_id }).value];
+  };
+  stocked.seek(0);
+  assert.deepEqual([await rest(), await rest(), await rest(), await rest()], [[0.25, "before", 0], [0.25, "at", 1], [0.75, "before", 1], [0.75, "at", 2]]);
+  // Another member chosen of the quantity, the steps follow it: the second part's nuts are (n + 4) // 16, one more at
+  // samples 12, 28, 44 and 60, which is at 0.75 s, 1.75 s, 2.75 s and 3.75 s.
+  await stocked.setMember("part-stock", "nuts");
+  assert.deepEqual([stocks()[1], await ofStock.said()], [["part-stock@part-1", "Changes of Stock · Part 2: Nuts"], "4 changes are saved. A step rests just before a change, then at it."]);
+  stocked.seek(0);
+  assert.deepEqual([await rest(), await rest(), await rest()], [[0.75, "before", 0], [0.75, "at", 1], [1.75, "before", 1]]);
+  // The reader, asked directly at a change of the first part's washers (n // 24: sample 24, 1.5 s): none just before
+  // and one at it; and at 1 s, where no washer comes, the same on both sides.
+  const washers = await stocked.series.read(stocked.arms[0].run, "part-stock", "part-0", "washers"), came = await sidesAt(stocked.arms[0].run, washers, 1.5);
+  assert.deepEqual([washers.member, came.before.value, came.at.value, came.differ, (await sidesAt(stocked.arms[0].run, washers, 1)).differ], ["washers", 0, 1, true, false]);
+  // A state that lists no members is asked of the reader with no member named, as before: the first part's load there.
+  const loadThere = await stocked.series.read(stocked.arms[0].run, "part-load", "part-0"), loaded = await sidesAt(stocked.arms[0].run, loadThere, 0.375);
+  assert.deepEqual([loadThere.member ?? null, loaded.before.value, loaded.at.value, loaded.differ], [null, 0, 1, true]);
+  stocked.dispose();
 });
 
 test("a series is read whole through the reader: as many samples as were saved, missing ones missing, and nothing of an entity outside its life", async () => {
@@ -616,6 +904,122 @@ test("a series is read whole through the reader: as many samples as were saved, 
   const clocks = await (await openPackage(folderResolver(path.join(packages, "two-clocks")))).openRun("clocks-a");
   assert.deepEqual([...(await kept.read(clocks, "slow-state")).v], [0, 0, 0, 0, 0, 1, 1, 1, 1]);
   assert.deepEqual((await kept.read(clocks, "slow-vector")).note, "Not one number for each part: it is not charted.");
+});
+
+test("one member of a quantity that lists members is charted: that member's own samples of each part, named with its label; what lies on a surface's faces is not charted", async () => {
+  // The fixture's own rule (tools/make_replay_fixtures.py, junctions): four cells, each with an amount of three members
+  // (m0 "First", m1 "Second", m2 "Third"), saved at 0, 0.25, 0.5, 0.75 and 1 s. In cell-k, m1 is k + t and m2 is 10 + k;
+  // m0 of cell-3 is 1, 0.8125, 0.625, 1.4375 and 2.25. Four parts and three members: a member read at another part's
+  // place, or a part at another member's, gives other numbers than these. About 0.2 s; no world is run.
+  const pkg = await openPackage(folderResolver(path.join(packages, "junctions"))), run = await pkg.openRun("junctions-a"), kept = new Series();
+  const read = async (entity, member) => { const found = await kept.read(run, "cell-amount", entity, member); return [found.note, found.member, [...found.t], [...found.v]]; };
+  const T5 = [0, 0.25, 0.5, 0.75, 1];
+  assert.deepEqual(await read("cell-2", "m1"), [null, "m1", T5, [2, 2.25, 2.5, 2.75, 3]]);
+  assert.deepEqual(await read("cell-3", "m0"), [null, "m0", T5, [1, 0.8125, 0.625, 1.4375, 2.25]]);
+  assert.deepEqual(await read("cell-1", "m2"), [null, "m2", T5, [11, 11, 11, 11, 11]]);
+  assert.deepEqual(await read(3, "m1"), [null, "m1", T5, [3, 3.25, 3.5, 3.75, 4]]);
+  // And it is what the reader's own `sample` gives of that member, for every part and member at every saved time.
+  for (const time of T5) await run.prepare(time);
+  for (const entity of run.tracks.get("cell-amount").entities) {
+    for (const member of ["m0", "m1", "m2"]) {
+      const found = await kept.read(run, "cell-amount", entity, member);
+      assert.deepEqual([...found.v], T5.map((time) => run.sample("cell-amount", time, "at", { entity, member }).value), `${entity}/${member}`);
+    }
+  }
+  // Read once for each member: another member is another reading, and what was read is known by its member.
+  assert.equal(await kept.read(run, "cell-amount", "cell-2", "m1"), await kept.read(run, "cell-amount", 2, "m1"));
+  assert.notEqual(await kept.read(run, "cell-amount", "cell-2", "m1"), await kept.read(run, "cell-amount", "cell-2", "m2"));
+  assert.deepEqual([kept.has([run], "cell-amount", "m0"), kept.has([run], "cell-amount", "m9"), kept.has([run], "cell-amount")], [true, false, false]);
+  // What is not one member's series is said in words, and is no numbers.
+  const said = async (...asked) => { const found = await kept.read(run, ...asked); return [found.n, found.note]; };
+  assert.deepEqual(await said("cell-amount", "cell-0"), [0, "It has 3 members (First, Second, Third): one of them is charted, named by its id."]);
+  assert.deepEqual(await said("cell-amount", "cell-0", "m9"), [0, 'This run\'s quantity lists no member "m9".']);
+  assert.deepEqual(await said("bath-level", 0, "m0"), [0, "It lists no members: it is charted whole."]);
+
+  // The sheet, as the page and the command line write it: each row named with its member's label, the request read
+  // back as written, and the table's lines ending with the member's id and label.
+  const sheet = await chartSheet({ pkg, runs: [run], charts: "line(cell-amount@cell-3/m0,cell-amount@cell-2/m1)", size: { width: 720, plotHeight: 110 } });
+  assert.deepEqual(sheet.specs[0].rows.map((row) => [row.label, row.member_id, row.member, row.unit, [...row.parts[0].series.v]]), [
+    [`Amounts in each cell: First · ${run.entities.get("cell-3").label}`, "m0", "First", "amol", [1, 0.8125, 0.625, 1.4375, 2.25]],
+    [`Amounts in each cell: Second · ${run.entities.get("cell-2").label}`, "m1", "Second", "amol", [2, 2.25, 2.5, 2.75, 3]],
+  ]);
+  assert.equal(sheet.charts, "line(cell-amount@cell-3/m0,cell-amount@cell-2/m1)");
+  assert.match(sheet.svg, /Amounts in each cell: First/);
+  const table = sheet.csv().join("").split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.equal(table[0], "run_id,run,track_id,quantity,part_id,part,unit,worked_out,time_s,value,state,member_id,member");
+  assert.deepEqual([table.length - 1, table[2], table[8]], [10, `"junctions-a",${JSON.stringify(run.label)},"cell-amount","Amounts in each cell","cell-3",${JSON.stringify(run.entities.get("cell-3").label)},"amol","",0.25,0.8125,,"m0","First"`, `"junctions-a",${JSON.stringify(run.label)},"cell-amount","Amounts in each cell","cell-2",${JSON.stringify(run.entities.get("cell-2").label)},"amol","",0.5,2.5,,"m1","Second"`]);
+  // A member beside a quantity of one number: the same columns, the member's two empty where there is none.
+  const mixed = (await chartSheet({ pkg, runs: [run], charts: "rows(bath-level,cell-amount@cell-0/m2)", size: { width: 720, plotHeight: 110 } })).csv().join("").split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.deepEqual([mixed[1].split(",").slice(-3), mixed.at(-1).split(",").slice(-3)], [["", "", ""], ["", '"m2"', '"Third"']]);
+  // With no member named, with one the quantity does not list, and with one named of a quantity that lists none: said, and not drawn.
+  const refused = async (charts) => chartSheet({ pkg, runs: [run], charts, size: { width: 720, plotHeight: 110 } }).then(() => null, (error) => error.lines ?? error.says ?? String(error.message));
+  assert.deepEqual(await refused("line(cell-amount@cell-0)"), ["Amounts in each cell has 3 members, and one is charted at a time: name one after the quantity, as cell-amount/m0. Its members: m0 (First), m1 (Second), m2 (Third)."]);
+  assert.deepEqual(await refused("line(cell-amount@cell-0/m9)"), ['Amounts in each cell lists no member "m9". Its members: m0 (First), m1 (Second), m2 (Third).']);
+  assert.deepEqual(await refused("line(bath-level/m0)"), [`${run.tracks.get("bath-level").label}: a member is asked for ("m0"), and the quantity lists no members.`]);
+  // The list of the quantities of one number has no quantity with members, by any member.
+  assert.deepEqual(offered([run]).filter((item) => run.tracks.get(item.track_id).members), []);
+  // Such a quantity is offered apart, once for each of its parts however many members it has, with the quantity's own
+  // list of them: here the cells' amounts, of four cells, and the flow of each member through each junction, held, of
+  // seven junctions. Eleven lines for the two quantities, where their members by part would be thirty-three.
+  const withMembers = offeredMembers([run]), three = [{ member_id: "m0", label: "First" }, { member_id: "m1", label: "Second" }, { member_id: "m2", label: "Third" }];
+  assert.deepEqual(withMembers.filter((item) => item.track_id === "cell-amount").map((item) => [item.entity_id, item.series, item.label, item.unit, item.category, item.held, item.worked, item.parts, item.members]), ["cell-0", "cell-1", "cell-2", "cell-3"].map((cell) => [cell, { track_id: "cell-amount", entity_id: cell, member_id: null, worked: null }, `Amounts in each cell · ${run.entities.get(cell).label}`, "amol", false, false, [], 4, three]));
+  assert.deepEqual(withMembers.filter((item) => item.track_id !== "cell-amount").map((item) => [item.track_id, item.entity_id, item.unit, item.held, item.parts, item.members]), ["j-0-1", "j-0-2", "j-1-3", "j-2-3", "j-0-3", "j-bath", "j-node"].map((junction) => ["junction-member-flow", junction, "amol/s", true, 7, three]));
+
+  // The workbench's own lists, on the stock's package (a stock of bolts, nuts and washers on each of two parts). "Add
+  // a chart" offers the stock once for each part, with the member the view has chosen of it, its first until another
+  // is chosen, and how many members there are; no other line of the list is of the stock, and none is of a member.
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "busy-stock")), document: null })), bench = lens.workbench;
+  const ofStock = (series) => series.track_id === "part-stock", spelled = (form) => formatCharts({ charts: readCharts([form]).charts });
+  const stockOffers = () => bench.addable().flatMap((group) => group.options.filter((offer) => offer.form.series.some(ofStock)).map((offer) => [group.label, offer.label, spelled(offer.form), offer.edit]));
+  assert.deepEqual(stockOffers(), [["One member of a quantity, chosen under Change", "Stock · Part 1: Bolts · one of 3 members", "line(part-stock@part-0/bolts)", true], ["One member of a quantity, chosen under Change", "Stock · Part 2: Bolts · one of 3 members", "line(part-stock@part-1/bolts)", true]]);
+  // Added, the chart stands last with its own controls open, where its member is chosen among all of the quantity's.
+  lens.setCharts("line(wheel-level)");
+  const offer = bench.addable().flatMap((group) => group.options).find((found) => found.label.startsWith("Stock · Part 2"));
+  bench.add(offer.form, { edit: offer.edit });
+  assert.deepEqual([lens.address().charts, bench.editing, bench.listed(1)], ["line(wheel-level);line(part-stock@part-1/bolts)", 1, [{ track_id: "part-stock", entity_id: "part-1", member_id: "bolts", worked: null }]]);
+  bench.setMember(1, 0, "washers");
+  assert.equal(lens.address().charts, "line(wheel-level);line(part-stock@part-1/washers)");
+  // The washers of the second part are (n + 4) // 24: none, then one from sample 20 and two from sample 44.
+  const washersOf = (await specOf(bench.charts[1], bench.context())).rows[0];
+  assert.deepEqual([washersOf.label, washersOf.parts[0].series.v[19], washersOf.parts[0].series.v[20], washersOf.parts[0].series.v[44]], ["Stock: Washers · Part 2", 0, 1, 2]);
+  // A member the quantity does not list changes nothing.
+  bench.setMember(1, 0, "rivets");
+  assert.equal(lens.address().charts, "line(wheel-level);line(part-stock@part-1/washers)");
+  // "Add a quantity…" offers the stock once for each part too, with the member the view has chosen where the chart
+  // has it not, else the first the chart has not; and no more of a part once the chart has every member of it.
+  const more = () => bench.addableTo(1).filter((found) => ofStock(found.series)).map((found) => [found.label, found.series.entity_id, found.series.member_id]);
+  const take = (label) => bench.change(1, { series: [...bench.listed(1), bench.addableTo(1).find((found) => found.label.startsWith(label)).series] });
+  assert.deepEqual(more(), [["Stock · Part 1: Bolts · one of 3 members", "part-0", "bolts"], ["Stock · Part 2: Bolts · one of 3 members", "part-1", "bolts"]]);
+  take("Stock · Part 2");
+  assert.deepEqual([lens.address().charts, more()[1]], ["line(wheel-level);line(part-stock@part-1/washers,part-stock@part-1/bolts)", ["Stock · Part 2: Nuts · one of 3 members", "part-1", "nuts"]]);
+  take("Stock · Part 2");
+  assert.deepEqual([lens.address().charts, more()], ["line(wheel-level);line(part-stock@part-1/washers,part-stock@part-1/bolts,part-stock@part-1/nuts)", [["Stock · Part 1: Bolts · one of 3 members", "part-0", "bolts"]]]);
+  // The member the view has chosen of the quantity (the card's choice) is the one a new chart of it starts with.
+  await lens.setMember("part-stock", "nuts");
+  assert.deepEqual(stockOffers().map((found) => found[2]), ["line(part-stock@part-0/nuts)", "line(part-stock@part-1/nuts)"]);
+  // A series that names no part is every part of its track, each listed apart with its member. So the bolts of the
+  // two parts, one series as an address may ask for them, can be drawn as a pair on the bench, which then writes the
+  // two parts as the two series a pair takes; the address's own pair of the one series stands refused (above).
+  lens.setCharts("rows(part-stock/bolts)");
+  const asPairThere = async () => bench.kindsFor(await specOf(bench.charts[0], bench.context()), 0).find((kind) => kind.id === "pair").why;
+  assert.deepEqual([bench.listed(0).map((one) => `${one.entity_id}/${one.member_id}`), await asPairThere()], [["part-0/bolts", "part-1/bolts"], null]);
+  bench.setKind(0, "pair");
+  assert.equal(lens.address().charts, "pair(part-stock@part-0/bolts,part-stock@part-1/bolts)");
+  // Of three listed, the bench offers no pair, in the kind's own words.
+  lens.setCharts("rows(part-stock/bolts,part-load)");
+  assert.equal(await asPairThere(), "One quantity against another takes exactly two series, the first across and the second up: this chart asks for 3.");
+  // A series of a track no run shown has is listed as it was asked, so that it can be taken out.
+  lens.setCharts("rows(no-such-track,part-load)");
+  assert.deepEqual(bench.listed(0).map((one) => one.track_id), ["no-such-track", "part-load"]);
+  lens.dispose();
+
+  // A quantity on a surface's faces or vertices has an entity and one number in its layout, and is no number of that
+  // entity: it is not offered, not read as the entity's column, and refused in words.
+  const faces = await openPackage(folderResolver(path.join(packages, "surface"))), body = await faces.openRun("surface-a");
+  assert.deepEqual([body.tracks.get("face-value").axis, body.tracks.get("face-value").entities.length, body.tracks.get("face-value").layout.value], ["face", 1, 1]);
+  assert.deepEqual(offered([body]).filter((item) => ["face", "vertex"].includes(body.tracks.get(item.track_id).axis)), []);
+  assert.deepEqual(await new Series().read(body, "face-value").then((found) => [found.n, found.note]), [0, "Not one number for each part: it is not charted."]);
+  assert.deepEqual(await chartSheet({ pkg: faces, runs: [body], charts: "line(face-value)", size: { width: 720, plotHeight: 110 } }).then(() => null, (error) => error.lines ?? error.says ?? String(error.message)), [`${body.tracks.get("face-value").label} is not one number for each part: it is not charted.`]);
 });
 
 test("a chart's colours are the page's own, written out, and told apart for every kind of sight; its words are escaped", () => {
@@ -683,4 +1087,10 @@ test("the producer's guide's chart example runs as printed, and prints what the 
   // By hand, from the example: the speed is the setting over the drag, 8 / 0.25 = 32 rad/s until the change at 0.5 s and
   // -4 / 0.25 = -16 from it; with twice the drag, 16 and -8. The setting itself is 8 and then -4 pN nm.
   assert.deepEqual([sheet.sheet.placed[0].built.title, sheet.sheet.placed[2].built.title], ["Angular speed · -16 to 32 rad/s", "The drive's setting · -4 to 8 pN nm"]);
+  // The worked example of docs/spatial_replay_v2/PRESENTATION.md is of this run ("the turning part of the producer's
+  // guide"). Its charts, read from the document itself as a hint, are drawn of the guide's own package: each track it
+  // names is recorded, no kind refuses what it is given (the command's sheet throws where one does), what is worked
+  // out can be, and no word is one the viewer did not know.
+  const hinted = readCharts(workedExample().charts, { asks: "hint" }), example = await chartSheet({ pkg, runs, charts: formatCharts(hinted) });
+  assert.deepEqual([hinted.breaches, example.notes, example.specs.flatMap((spec) => spec.problems), example.specs.length, example.sheet.placed.map((item) => item.built.refused)], [[], [], [], workedExample().charts.length, workedExample().charts.map(() => null)]);
 });

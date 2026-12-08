@@ -1957,6 +1957,11 @@ def check_closure_rows(spec):
 # buffers' totals) they count every bound ligand twice.
 WATER_LAWS = ("cells.operator.ideal_osmosis_linear_compliance_water@1",)
 LUMEN_LAWS = ("cells.operator.restricted_cleft_lumen@1", "cells.operator.restricted_cleft_lumen@2")
+# FR-81: liquid routing moves every neutral (valence 0) row at its routed finite nodes with ideal
+# mixing free energy, so a neutral row held by a stage read at a routed node (for example a
+# neutral weak-base buffer or a neutral ligand under a closure) cannot be routed as an ideal free
+# species while its partner rows stay untouched.
+ROUTING_LAWS = ("cells.operator.liquid_routing@1",)
 
 
 def check_stage_read_rows(spec):
@@ -1974,7 +1979,11 @@ def check_stage_read_rows(spec):
       the stored rows, so bound ligands count twice (a plant took up 17% more water);
     - the lumen's fill (LUMEN_LAWS) is refused where a read holds rows at an outside node: its
       dilution term sums the lumen's stored rows, and the closure reads the node at its declared
-      volume, not the lumen's.
+      volume, not the lumen's;
+    - liquid routing (ROUTING_LAWS) is refused where a read holds a neutral (valence 0) row at a
+      routed outside node: routing moves every neutral row with ideal mixing free energy, ignoring
+      the closure's free/total split and speciation energy (charged rows at the node are left
+      untouched by routing).
     A world without a stage read, or without operators, is not checked, and neither is a read
     whose stage_rows name no row: an identity read stores no totals, so nothing counts twice.
     Reading through the closure (option (b)) waits until an experiment needs it."""
@@ -2002,6 +2011,7 @@ def check_stage_read_rows(spec):
     if not reads:
         return
     outside = {o.id for o in m.extracellular}
+    neutral = {s for s, z in zip(m.species_ids, m.valence, strict=True) if z == 0}
     held_baths = {o.id for o in m.extracellular if o.reservoir}
     bath_schedule_law = "cells.operator.scheduled_bath_composition@1"
     trafficking_law = "cells.operator.scheduled_membrane_trafficking@1"
@@ -2024,6 +2034,16 @@ def check_stage_read_rows(spec):
                     f"stage read of {kind_id} holds rows at outside node {outside_nodes[0]}, read "
                     "at its declared volume: refused"
                 )
+            if op.LAW_ID in ROUTING_LAWS:
+                routed = set(getattr(declaration, "nodes", ()))
+                for species, node in sorted(rows):
+                    if node in routed and species in neutral:
+                        raise ConfigError(
+                            f"species {species} is held by the stage read of {kind_id} at "
+                            f"{node}: {op.LAW_ID} routes every neutral row at {node} with ideal "
+                            "mixing free energy, ignoring the closure's free/total split and "
+                            "speciation energy: refused"
+                        )
             if op.LAW_ID == bath_schedule_law and buffered_held:
                 hit = sorted(set(getattr(declaration, "baths", ())) & buffered_held)
                 if hit and kind_id != "cells.kind.rapid_proton_buffer@1":

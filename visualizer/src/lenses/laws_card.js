@@ -68,18 +68,20 @@ const FORMS_WORDS = {
 export const FORM_TITLE = "Its general form";
 
 /**
- * Each kinetic form in the engine's own words (the cycle forms' module, laws/cycles/forms.py, "What a cycle form is"), and the key of
- * the form that holds that kinetics' own data. A kinetics not named here is shown under its own name, its data counted.
+ * Each kinetic form in the engine's own words (the cycle forms' module, laws/cycles/forms.py, "What a cycle form is"; the fifth,
+ * serial_loaded, from that module's SerialLoadedForm, FR-78), and the key of the form that holds that kinetics' own data. A kinetics
+ * not named here is shown under its own name, its data counted.
  */
 export const KINETICS = {
   factored: { words: "factored: per mode, a product of Hill saturations", data: "saturation" },
   diagram: { words: "diagram: a mass-action kinetic diagram, whose modes are its Hill cycles", data: "diagram" },
   net_flow: { words: "net flow: per mode, a weighted sum of terms, each dissipative alone, exposing no one-way flux", data: "flux_terms" },
   monomial: { words: "monomial: per mode, a rate written in log space from monomials of the activities", data: "monomial" },
+  serial_loaded: { words: "serial loaded: a reversible loaded motor of two steps in series, whose one-way rates keep detailed balance at every drive and load", data: "serial_loaded" },
 };
 
 /** The form's keys the card words (forms.py's CycleForm and its docstring); any other key is shown under its own name. */
-const FORM_KEYS = new Set(["kinetics", "roles", "rows", "modes", "parameters", "saturation", "diagram", "flux_terms", "monomial", "ph_bands", "temperature_K"]);
+const FORM_KEYS = new Set(["kinetics", "roles", "rows", "modes", "parameters", "saturation", "diagram", "flux_terms", "monomial", "serial_loaded", "ph_bands", "temperature_K"]);
 /** Of those, the ones said whatever the kinetics: the rest are a kinetics' own data. */
 const WORDED = new Set(["kinetics", "roles", "rows", "modes", "parameters", "ph_bands", "temperature_K"]);
 
@@ -111,6 +113,17 @@ function dataWords(kinetics, data) {
   if (kinetics === "net_flow" && Array.isArray(data)) return `${plural(data.flat().length, "term")} over ${plural(data.length, "mode")}`;
   if (kinetics === "monomial" && data && typeof data === "object" && Array.isArray(data.rates)) {
     return `${plural(data.rates.length, "rate")}, one per mode, and ${plural((data.read_roles || []).length, "read role")}: roles its kinetics read and never move`;
+  }
+  // SerialLoadedForm's fields (forms.py; the engine's design note for FR-78, "SerialLoadedForm"): which parameter holds the
+  // intermediate state's energy, how the drive is split across the chemical step, and the row that inhibits the attempt rate.
+  if (kinetics === "serial_loaded" && data && typeof data === "object" && !Array.isArray(data) && typeof data.intermediate_energy_kT === "string") {
+    const parts = [`the intermediate state's energy is the parameter ${data.intermediate_energy_kT}`];
+    if (typeof data.drive_split === "number") parts.push(`the drive is split ${data.drive_split} across the chemical step`);
+    else if (typeof data.drive_split === "string") parts.push(`the parameter ${data.drive_split} splits the drive across the chemical step`);
+    if (Array.isArray(data.inhibition_role)) {
+      parts.push(`${rowWords(data.inhibition_role)} inhibits the attempt rate${typeof data.inhibition_k_mM === "string" ? `, by the parameter ${data.inhibition_k_mM}` : ""}`);
+    }
+    return parts.join("; ");
   }
   return plainValue(data) ?? "";
 }

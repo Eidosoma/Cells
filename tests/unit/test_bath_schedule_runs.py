@@ -68,3 +68,48 @@ def test_b3_the_ledgers_close_across_an_event_and_fail_without_the_term():
     held = np.asarray(final.bath_held_amount_fmol)[:, j]
     s = list(spec.model.species_ids).index(fx.SPECIES)
     assert held[s] == np.asarray(p.extracellular_amount_reference)[s, j] + 5e-4 * 1.0
+
+
+def test_scheduled_neutral_bath_switch_composes_with_buffer_reactions_and_rotor():
+    """FR-81 World 1 Arm 1a: cells.operator.scheduled_bath_composition@1 (neutral 5 -> 0.5 -> 2 mM)
+    composes with cells.kind.rapid_proton_buffer@1, passive closed
+    cells.operator.local_species_reactions@1, cells.cycle.ion_rotary_serial@1, and
+    cells.heat.trapezoid_nonnegative@1, matching the fine-step ODE reference, converging at dt/2,
+    closing device/host ledgers, and restarting bit for bit."""
+    import pytest
+
+    from tests.unit import test_rotary_load_runs as rlr
+
+    spec_1a = parse_spec(rlr._world1a_neutral_bath_buffer_rxn_rotor(dt=1e-3, end=0.012))
+    whole_1a, rows_1a, res_1a = rlr.device_run(spec_1a)
+    diag_1a = rlr._host_checks_dt(spec_1a, rows_1a, 1e-3)
+    assert diag_1a["max_rotor_energy_error_pJ"] <= 1e-18
+    assert diag_1a["max_rotor_turns_error_rad"] <= 1e-10
+    assert diag_1a["max_bath_neutrality_error_C"] == 0.0
+
+    spec_1a_half = parse_spec(rlr._world1a_neutral_bath_buffer_rxn_rotor(dt=5e-4, end=0.012))
+    _, _, res_1a_half = rlr.device_run(spec_1a_half)
+    ref_1a = rlr._world1a_reference(end=0.012)
+    f1, f2 = res_1a.final.state, res_1a_half.final.state
+    ids_1a = list(spec_1a.model.species_ids)
+    ib = [o.id for o in spec_1a.model.extracellular].index("bath")
+    is_ = ids_1a.index("S")
+    assert float(np.asarray(f1.bath_held_amount_fmol)[is_, ib]) == pytest.approx(2.0 * 1e6, rel=1e-15)
+    assert float(np.asarray(f1.bath_dose_free_energy_pJ)[ib]) == pytest.approx(
+        ref_1a["dose_fe"], rel=1e-12
+    )
+    for label, got1, got2, want in (
+        ("W_res", float(f1.reservoir_work_pJ[ib]), float(f2.reservoir_work_pJ[ib]), ref_1a["W_res"]),
+        ("W_ext", float(f1.rotor_external_work_pJ[0]), float(f2.rotor_external_work_pJ[0]), ref_1a["W_ext"]),
+        ("Q_drag", float(f1.rotor_dissipated_energy_pJ[0]), float(f2.rotor_dissipated_energy_pJ[0]), ref_1a["Q_drag"]),
+        ("Q_cyc", float(f1.cycle_dissipated_energy_pJ[0]), float(f2.cycle_dissipated_energy_pJ[0]), ref_1a["Q_cyc"]),
+        ("theta", float(f1.rotor_angle_rad[0]), float(f2.rotor_angle_rad[0]), ref_1a["theta"]),
+    ):
+        assert want != 0.0, label
+        err1, err2 = abs(got1 - want), abs(got2 - want)
+        assert err1 <= 5e-4 * abs(want), (label, got1, want)
+        assert err2 < err1, (label, err1, err2)
+
+    at_switch = next(w.final for w in whole_1a if w.final.time == 0.004)
+    _, _, restarted_1a = rlr.device_run(spec_1a, at_switch)
+    assert rlr.same_state(f1, restarted_1a.final.state)

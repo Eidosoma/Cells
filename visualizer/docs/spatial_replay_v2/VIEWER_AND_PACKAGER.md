@@ -434,6 +434,12 @@ Built on 7 December 2026, after the owner asked for charts on demand: any record
 at once, charted when asked, in the viewer and outside it. Section 3's "The chart" was the plan before any of it;
 this section says what stands. It changes nothing in the contract: a chart reads what revision 1.6 already holds.
 
+Brought level on 8 December 2026 with the lead's answer 22, as `PRESENTATION.md` now holds it: a pair of exactly
+two series; nothing worked out of a track kept at its samples only; a scale that is never a hint's, with the one
+reader told who asks; a series never spread over a population; and a quantity's members in the workbench's own
+lists and in the steps. And, by the same honesty as the second of those, a track kept at its samples only is drawn
+as its samples and never joined. Each is said in its place below.
+
 ### One core, two callers
 
 | Part | Where | What it is |
@@ -456,21 +462,47 @@ file the page saved equal to the command line's.
 
 | Kind | What it draws | It refuses |
 | --- | --- | --- |
-| `line` | Numbers over time on one axis. A held value as steps, any other as its saved samples joined. Several quantities of one unit share the axis: told apart by tone in one run, by dash in two, where tone is the run's | A category; quantities of different units; more than five on one axis in one run, or three in two |
+| `line` | Numbers over time on one axis. A held value as steps, a value its policy joins as its saved samples joined, and a value kept at its saved samples only as a mark at each sample with nothing between. Several quantities of one unit share the axis: told apart by tone in one run, by dash in two, where tone is the run's | A category; quantities of different units; more than five on one axis in one run, or three in two; in two runs, two or more kept at their samples only, whose marks carry no dash |
 | `strip` | A category over time: a strip of its states, each in a tone with the package's own word for it. Several are strips one above another | A number |
 | `rows` | Several quantities as rows under one another, each on its own scale: a number as a small line, a category as a strip | Nothing |
-| `pair` | One quantity against another: the first across, the second up, at the times both were saved | Fewer or more than two; a category |
+| `pair` | One quantity against another: the first across, the second up, at the times both were saved | Other than exactly two series; a series that is every part of a track of several; a category |
 
 - **A scale** is the range of the saved samples of everything on the axis, over the whole of the runs shown, or two
   numbers the visitor sets. The chart's head gives the range, and says where the scale was set by hand.
 - **Two quantities share an axis only where their units are one.** Of different units they stand in charts of their
   own under the one time axis, or as rows. A chart never has two scales.
+- **A pair takes exactly two series,** the first across and the second up (`PRESENTATION.md`, answer 22, item 3).
+  The series asked for are counted, not the rows they give: a series that names no part is every part of its
+  track, several rows, and one series still. A pair of one series, of three, or of two where one is every part of a
+  track of several, stands refused in words where it would be drawn, and its table is then no table of pairs. On
+  the workbench, whose controls list each part as a series of its own, a pair is judged of the chart as listed and
+  written so when it is chosen.
 - **A chart with no kind,** or with a word the table does not have, is drawn as the default for what it charts: a
   strip for categories, a line for numbers that can share an axis, rows otherwise. The chart says which word it did
   not know.
 - **Nothing is drawn across a gap.** A missing sample and a boundary between two segments break a line. A held value
   holds up to the next sample of its segment, also where that sample is missing, and no further. A sample with a
   gap on both its sides is a dot.
+- **A track kept at its saved samples only is drawn as its samples.** The package says that its values stand at the
+  saved times and nowhere between (`sample_only`), so a line between two of them would be made up. Each saved
+  sample is a mark at its time, joined to none, in the stretch of time shown or beyond it. It is one rule of the
+  chart core (`trace`, `src/spatial/series.js`), so the card's chart, every chart of the workbench and the command
+  line's file draw it alike, as a line, as a row among rows, and in both themes.
+  - **The chart says so under itself,** naming the quantity, and the run where two are shown and only one keeps it
+    so.
+  - **A mark is small, and the first run's is the larger,** under the second's, so that where two runs' samples
+    are at one place both are seen. Marks are drawn smaller where the samples stand close, a pixel left between
+    two, and never finer than the run's own line. Where the room is less than that they touch, and the chart says
+    that they run together to the eye and that a shorter stretch of time shows each.
+  - **A track is kept so where any of its entries says so,** as for what is worked out. A track with one segment
+    that joins its samples and another that does not is drawn as marks throughout, which draws less than the first
+    segment declares and nothing it does not; the chart says that the track is kept so in part. *The lane's
+    choice, open to the lead,* as the same choice is for `worked`.
+  - **Of one quantity against another,** where either is kept so, no pair is joined to the next: each is a mark of
+    its own, and the chart says so.
+  - **A mark carries no dash.** With two runs, where the tone is the run's, one quantity drawn as marks among
+    lines is told by that; two are not, and a line refuses them, so that they are drawn as rows. A key of marks
+    stands for such a quantity where the chart has a key.
 - **What cannot be drawn is said where the chart would stand,** never an empty box: a track no run shown has, a run
   that did not save it, a reading the reader refused.
 
@@ -486,6 +518,11 @@ this, under itself, with how many samples went into how many columns.
 A strip does the same for states. A stretch narrower than a column is a tick in its column, in its own tone where it
 is the only short one there. A column that holds several states is drawn grey, and the chart says how many such
 columns there are, since no one state is the column's.
+
+A track kept at its saved samples only is not joined there either. Each column that holds samples draws one upright
+mark from the least to the greatest saved value in it, or a dot where they are one value, and no column is joined
+to the next. The chart says that this is what a column shows. At that many samples the marks of neighbouring columns
+touch, and the picture reads as a band: the words under it are what tells it from a line.
 
 One quantity against another has no columns of time. Up to four pairs a pixel of width, consecutive pairs are joined
 where the two samples follow one another in both series; past that, every pixel that holds a pair is marked once,
@@ -503,6 +540,20 @@ Each is held from the earlier sample to the later, with no value where either sa
 between them. Nothing is smoothed. The chart's head names it ("Shaft angle: turns a second"), a note under the chart
 says "worked out by the viewer from saved samples" and how, and the CSV marks its lines `rate` or `turns`.
 
+Neither is worked out of a category, nor of a track kept at its saved samples only (`PRESENTATION.md`, answer 22,
+item 1). A track is kept so where any of its entries says `sample_only`: it has no value between two samples, so a
+difference over the time between them is of nothing.
+
+- **The lists do not offer it,** on the workbench or from the command line, where every run shown keeps the track
+  so.
+- **Asked for, it is refused in words where the chart would stand,** where every run shown keeps the track so.
+- **Runs differ.** Where one of two runs keeps the track so and the other joins its samples, whichever stands
+  first, the lists offer it, the chart is of the other run, and the first is left out of it and named under it with
+  why.
+- **The kernel that takes the differences** (`rateOf`, `src/spatial/series.js`) gives no sample of such a series,
+  whoever calls it.
+- **Its own samples are drawn as marks, never joined,** by the same reason ("The kinds", above).
+
 ### Two runs
 
 Both runs shown are in every chart, in the two tones the card gives them. Each is drawn at its own time. Where the
@@ -513,25 +564,66 @@ playhead's, the runs lined up". A run that did not save a quantity is named unde
 ### One form for what is charted, and its spelling
 
 A chart asked for is one object, whoever asks: the page's address, the command line, the workbench's own state, or a
-package that would say which charts to show first (`PRESENTATION.md`, a proposal, whose names these are).
+package's hint of which charts to show first (`PRESENTATION.md`, "A chart", which is the form's text and whose
+names these are). As an address may ask for it, of the fixture `driven-shaft`:
 
 ```json
-{"chart_id": "speed-and-setting", "label": "Speed, and the setting that drives it", "kind": "line",
- "series": [{"track_id": "speed"}, {"track_id": "setting", "entity_id": "part"}], "scale": [0, 64]}
+{"chart_id": "work-and-heat", "label": "Work done, and heat given off", "kind": "line",
+ "series": [{"track_id": "shaft-work"}, {"track_id": "shaft-heat", "entity_id": "shaft-0"}], "scale": [0, 12288]}
 ```
 
 | Field | What it means |
 | --- | --- |
-| `chart_id` | An id, once among the charts. Without one, `chart-` and the chart's place, from one |
+| `chart_id` | An id, once among the charts. Without one, in an address, `chart-` and the chart's place, from one |
 | `label` | A heading for the chart, optional. Never a quantity's name: each series keeps its track's own, under it |
 | `kind` | A word of the table of kinds, optional |
-| `series` | What is charted together, in order. Each names a `track_id`; an `entity_id` for one entity of a track of several (without it, every entity); a `member_id` for one member of a quantity with members; and `worked`, `rate` or `turns` |
-| `scale` | The visitor's scale, `[least, greatest]`, optional |
+| `series` | What is charted together, in order. Each names a `track_id`; an `entity_id` for one entity of a track of several (without it, every entity of a track that lists its entities); a `member_id` for one member of a quantity with members; and `worked`, `rate` or `turns` |
+| `scale` | The visitor's scale, `[least, greatest]`, optional. Never a hint's |
 
-`PRESENTATION.md` has the first four fields and the first three of a series. `worked` and `scale` are this
-section's, and so are the order of a pair's two series and the stretch of time below: they are put to that
-proposal in the builder's report, not written into it. This reader reads no quantity with members yet, so a
-`member_id` is read, carried and answered with a sentence.
+`PRESENTATION.md` holds the form as a hint may use it: `chart_id`, `label`, `kind` and `series`, and a series' four
+fields. What this section put to it from the build is answered there (answer 22, in eight items) and written into
+it: `worked` and its two words, the four kind words, a pair's two series and their order, what an absent
+`entity_id` means, and that a scale's range, a stretch of time and a lineup are the address's and the visitor's
+and never a hint's.
+
+**One reader, told who asks.** `readCharts` (`src/charts/request.js`) reads the form for an address and for a hint,
+and is told which of the two asks, since they differ:
+
+- **A scale's range is the address's and the visitor's alone.** An address's `scale` is read. A hint's chart that
+  gives one, whatever it holds, is a breach.
+- **What is wrong in an address is left out and said, and the rest is read.** What is wrong in a hint's chart is a
+  breach of its document's meaning, for which the document is dropped whole (`PRESENTATION.md`, "Wrong in the
+  document, or wrong against a run"). The reader names each breach and then gives no chart of the hint.
+- **A hint's breaches, seen in the document itself:** a `scale`; a chart with no `chart_id` of its own, or an id
+  used twice; a `pair` of other than two series; a `worked` that is not one of the two words; no series; a field
+  of another type. A word that is no kind of the table is none: the chart is drawn as the viewer's default.
+- **An address is held to less,** so that a chart under a visitor's hands is not lost while it is being changed: a
+  chart with no id has its place's, and a pair of another number of series is read, to stand refused where it
+  would be drawn.
+- **What is wrong only against a run** (a rate of a category or of a track kept at its samples only, a series
+  spread over a population) is said where the chart would stand, for an address as for a hint.
+
+Nothing reads a package's hints yet. The reader's side is built, and a test holds it; the workbench and the view
+take who asks (`setCharts`) and hand the breaches back, for the document's reader when there is one. The provisional
+limit of 8 charts opened first, of 8 series each (`PRESENTATION.md`), is the opening's, and is not built.
+
+**A quantity that lists members** (`quantity_members@1`) is charted one member at a time, the one its `member_id`
+names, in a row named with the member's label. Such a quantity asked for with no member, a member it does not list,
+and a member asked of a quantity that lists none are each answered with a sentence.
+
+**A population's track** (`POPULATIONS.md`) names its population in place of its entities, and a population may
+have twenty thousand members and more. A series on such a track names one member (`entity_id`); one that names
+none is refused in words, and is never spread over the population. No reader reads a population yet, so the guard
+looks at the track's own declaration, in one function (`populationOf`, `src/charts/sheet.js`), and a series that
+does name a member is said not to be read yet. What is left for when populations are read:
+
+- that function asks the reader's own word for such a track;
+- a member's series is read at the member's row of each epoch's table, with no value where it is not alive, where
+  the series' reader today finds an entity's one place in the track's own list;
+- whether a member is one of the population is asked of the population, not of a list of the track's;
+- a chart of a member is offered where reading the whole track fits the reader's budget (`POPULATIONS.md`), which
+  nothing measures yet;
+- the lists, and the steps' choices, have one line for a population's track, with its member found by its number.
 
 The address spells the same charts in its parameter `charts`:
 
@@ -576,8 +668,17 @@ window  = "t(" number "," number ")"
 - **The run's events** are a line through every chart, numbered over the axis and named under it. An event known
   only within an interval is drawn as the stretch it lies in.
 - **Each chart** can be drawn as another kind, given another quantity or lose one, given a scale by hand, saved, and
-  taken away. "Add a chart" offers every quantity, what the viewer works out, every part of a track of several,
-  everything saved of one part, and one quantity against another.
+  taken away. "Add a chart" offers every quantity, one member of each quantity that lists members, what the viewer
+  works out, every part of a track of several, everything saved of one part, and one quantity against another.
+- **A quantity's members.** A quantity that lists members is offered once for each of its parts, however many
+  members it has, by "Add a chart" and by a chart's "Add a quantity…": named with the member a new series starts
+  with, and with how many members there are. That member is the one the view has chosen of the quantity (the card's
+  choice, its first until one is chosen), or, in a chart that has it already, the first the chart has not. A chart
+  so added stands with its own controls open ("Change"), where each series of such a quantity has a list of all the
+  quantity's members beside it, by label, and another chosen there is charted in its place. So the lists of what
+  can be charted are as long as the quantities are many, and never as the members are; the one list as long as a
+  quantity's members is a plain list of that quantity's own, which the keyboard searches by a label's first
+  letters. A quantity of thousands of members would want a field to search by, which is not built.
 - **The keyboard.** Every chart and control can be tabbed to. With a chart in focus the arrows step the playhead as
   the timeline's do, `+` and `-` change the stretch of time, and `0` or Escape show the whole.
 - **Saving.** A chart, or all of them, as SVG, as PNG (two pixels for each of the sheet's) and as CSV: the
@@ -595,6 +696,12 @@ The timeline's steps (its arrow keys, the card's two controls) go along the save
 where the visitor chooses so on the card ("The steps stop at"), from change to change of a state: a quantity of one
 number that is a category, or is held from sample to sample. One state of one part can be chosen, or every state of
 a part.
+
+One member of a held quantity that lists members is a state too. Such a quantity is offered to the steps once for
+each of its parts, with the member the view has chosen of it: the card's choice where it charts or colours by that
+quantity, its first until one is chosen. The steps follow that choice where it changes, and the choice's name says
+which member it is. A quantity's members are never each a choice of the list. A choice of the member made for the
+steps alone, where the card neither charts nor colours by the quantity, is not built.
 
 - **A change is at the time of the saved sample that is not the sample before it,** compared as 64-bit numbers with
   no slack, as the playhead compares an event's time.
@@ -617,6 +724,9 @@ It reads a play package through the reader, takes one run or two (`--runs`; the 
 refuses what the reader refuses, and what a kind refuses: it ends with 2 and the reasons where what is asked for
 cannot be drawn, and with 1 where the package cannot be read. A sheet carries no cursor: where the playhead stands
 is the page's. `PRODUCER_GUIDE.md` has an example that a test runs as printed.
+
+`--list` names each quantity of one number with what to write for it, and each quantity that lists members once for
+each of its parts, with its first member to write and the names of its members (the first six, and how many more).
 
 ### What it costs: measured, 7 December 2026
 

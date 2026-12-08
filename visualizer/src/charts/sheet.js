@@ -3,6 +3,7 @@
 // the same thing.
 //
 //   offered(runs)                   what can be charted of the runs: each quantity of one number, by track and entity
+//   offeredMembers(runs)            and each quantity that lists members, of which one member is charted at a time
 //   await specOf(chart, context)    one chart of a request made ready: its rows, each read whole in every run shown
 //   envOf(context)                  what every chart on a sheet shares: its width, its theme, its stretch of time
 //   drawSheet(specs, context)       the charts under one another on one time axis, with what the sheet says of itself:
@@ -56,28 +57,70 @@ export function contextOf({ pkg, runs, lining, series, timeline = timelineRun(ru
   };
 }
 
-/** Whether a track holds one number for each of its entities (a phase, or a quantity of one number that is not on a curve's points). */
-const oneNumber = (track) => !track.onPoints && track.layout?.value === 1 && Object.keys(track.layout).length === 1;
-/** What the viewer can work out of a track: the rate of a cumulative quantity, and the rate and the turns a second of an unwrapped angle. */
-export const workedOf = (track) => (track.kind === "phase" ? ["rate", "turns"] : track.declared?.quantity?.role === "cumulative" ? ["rate"] : []);
+/** Whether a track holds one number for each of its entities (a phase, or a quantity of one number that is on no curve's points and no surface's faces or vertices). */
+const oneNumber = (track) => !track.onPoints && (track.axis ?? "entity") === "entity" && !track.members && track.layout?.value === 1 && Object.keys(track.layout).length === 1;
+/** The members of a quantity that holds one number for each member of each of its entities (quantity_members@1), or null: it is charted one member at a time. */
+const membersOf = (track) => (track.kind === "quantity" && !track.onPoints && (track.axis ?? "entity") === "entity" && track.members && track.layout?.value === track.members.length && Object.keys(track.layout).length === 1 ? track.members : null);
+/** What can be worked out of what a track is: the rate of a cumulative quantity, and the rate and the turns a second of an unwrapped angle. */
+const worksOf = (track) => (track.kind === "phase" ? ["rate", "turns"] : track.declared?.quantity?.role === "cumulative" ? ["rate"] : []);
+/** Whether a track is kept at its saved samples only: any of its entries says so (`sample_only`). It has no value between two samples. */
+export const samplesOnly = (track) => [...(track.entries?.values() ?? [])].some((entry) => entry?.policy?.value === "sample_only");
+/**
+ * What the viewer can work out of a track: the rate of a cumulative quantity, and the rate and the turns a second of
+ * an unwrapped angle. Of a track kept at its saved samples only, nothing: a difference between two samples over the
+ * time between them says how the value went from one to the other, and such a track has no value between them.
+ */
+export const workedOf = (track) => (samplesOnly(track) ? [] : worksOf(track));
+/**
+ * The population a track is of, by the population's id, or null for a track that lists its entities. A track of a
+ * population names it in place of its entities (docs/spatial_replay_v2/POPULATIONS.md: `population_id`), and may have
+ * twenty thousand members and more. No reader reads a population yet, so this looks at the track's own declaration;
+ * when the reader has a word of its own for such a track, this is the one place that asks it.
+ */
+export const populationOf = (track) => track.declared?.population_id ?? null;
+/** How many of a quantity's members a refusal names before it says how many more there are. */
+const MEMBERS_SAID = 6;
 const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId)) ?? null;
 
 /**
  * What can be charted of the runs shown: [{ track_id, entity_id, label, unit, category, held, worked, parts }], one
  * for each entity of each track of one number that any of the runs saved. `label` is the track's own, with the
- * entity's where the track has several; `worked` what the viewer can work out of it; `parts` how many entities its
- * track has. `series` is the same as a series of the form (request.js), naming the entity only where there are several.
+ * entity's where the track has several; `worked` what the viewer can work out of it in any of the runs (a run that
+ * keeps the track at its saved samples only has nothing worked out of it); `parts` how many entities its track has. `series` is the same as a series of the form (request.js), naming the entity only where there are several.
+ * A population's track is not among them: its members are never listed one by one.
  */
 export function offered(runs) {
-  const found = [], seen = new Set();
+  return eachPart(runs, (track) => (oneNumber(track) ? {} : null));
+}
+
+/**
+ * The quantities of the runs shown that list members (quantity_members@1), by part, as `offered` gives the quantities
+ * of one number, each with `members`, the quantity's own list ({ member_id, label }). One member of such a quantity is
+ * charted at a time: `series` names none yet. They are no part of `offered`, so that a list of what can be charted
+ * has one line for a quantity of a part, however many members the quantity has: its member is chosen apart.
+ */
+export function offeredMembers(runs) {
+  return eachPart(runs, (track) => (membersOf(track) ? { members: membersOf(track) } : null));
+}
+
+/** Each part of each track of the runs that `pick` takes (it gives what more is said of the track, or null), once: what `offered` gives. */
+function eachPart(runs, pick) {
+  const found = [], seen = new Map();
   for (const run of runs) {
     for (const track of run.tracks.values()) {
-      if (!oneNumber(track)) continue;
+      const more = populationOf(track) ? null : pick(track); // a population's members are not listed one by one
+      if (!more) continue;
       for (const entity of track.entities) {
-        const key = `${track.id}\n${entity}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        found.push({ track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${track.label} · ${run.entities.get(entity)?.label ?? entity}` : track.label, unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length });
+        const key = `${track.id}\n${entity}`, before = seen.get(key);
+        if (before) {
+          // Runs differ in how they keep a track: what any run shown can have worked out of it is offered, whichever
+          // run stands first, since a chart that asks for it is then drawn of that run (specOf).
+          for (const kind of workedOf(track)) if (!before.worked.includes(kind)) before.worked.push(kind);
+          continue;
+        }
+        const item = { track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${track.label} · ${run.entities.get(entity)?.label ?? entity}` : track.label, unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length, ...more };
+        seen.set(key, item);
+        found.push(item);
       }
     }
   }
@@ -85,43 +128,75 @@ export function offered(runs) {
 }
 
 /**
- * One chart asked for (request.js: the form) made ready to draw: { chart_id, label, kind, rows, scale, problems,
- * notes }. Each series asked for is a row (every entity of its track where none is named), read whole in each run
- * shown. What cannot be charted is said in `problems`, in words, and is no row: a track no run shown has, an entity
- * its track does not record, a rate of what is neither a cumulative quantity nor an angle, a member of a quantity
- * (this reader reads no quantity with members yet). `kind` is the kind asked for where the table has it, else the
+ * One chart asked for (request.js: the form) made ready to draw: { chart_id, label, kind, rows, asked, scale,
+ * problems, notes }. Each series asked for is a row (every entity of its track where none is named), read whole in
+ * each run shown; a row's `of` is the place of the series it is a row of, and `asked` how many series were asked for,
+ * which a kind that counts series is given (kinds.js: a pair takes exactly two). What cannot be charted is said in
+ * `problems`, in words, and is no row: a track no run shown has, an entity its track does not record, a rate of what
+ * is neither a cumulative quantity nor an angle or of what every run shown keeps at its saved samples only, a series
+ * on a population's track (never spread over the population's members), a quantity that lists members asked for
+ * with none named, and a member its quantity does not list. A run that keeps at its samples only what another run
+ * joins is left out of the row of what is worked out, and named in the row's `lacking`. A quantity that lists members
+ * (quantity_members@1) is charted one member at a time, the one a series names (`member_id`): its row is named with the
+ * member's label and carries `member_id` and `member`. `kind` is the kind asked for where the table has it, else the
  * viewer's default for the rows (kinds.js: defaultKind), and `notes` then says that the word asked for is not one.
  */
 export async function specOf(chart, { runs, arms, shifts, series }) {
   const rows = [], problems = [], notes = [];
-  for (const asked of chart.series) {
+  for (const [place, asked] of chart.series.entries()) {
     const home = firstWith(runs, asked.track_id), track = home?.tracks.get(asked.track_id);
     if (!track) {
       problems.push(`No run shown has a track ${JSON.stringify(asked.track_id)}.`);
       continue;
     }
-    if (!oneNumber(track)) {
+    const members = membersOf(track);
+    if (!oneNumber(track) && !members) {
       problems.push(`${track.label} is not one number for each part: it is not charted.`);
       continue;
     }
-    if (asked.member_id) {
-      problems.push(`${track.label}: a member of a quantity is asked for (${JSON.stringify(asked.member_id)}), and this viewer reads no quantity with members yet.`);
+    const listed = members ? `${members.slice(0, MEMBERS_SAID).map((item) => `${item.member_id} (${item.label})`).join(", ")}${members.length > MEMBERS_SAID ? `, and ${members.length - MEMBERS_SAID} more` : ""}` : "";
+    if (members && !asked.member_id) {
+      problems.push(`${track.label} has ${members.length} members, and one is charted at a time: name one after the quantity, as ${track.id}/${members[0].member_id}. Its members: ${listed}.`);
+      continue;
+    }
+    if (!members && asked.member_id) {
+      problems.push(`${track.label}: a member is asked for (${JSON.stringify(asked.member_id)}), and the quantity lists no members.`);
+      continue;
+    }
+    const member = members ? (members.find((item) => item.member_id === asked.member_id) ?? null) : null;
+    if (members && !member) {
+      problems.push(`${track.label} lists no member ${JSON.stringify(asked.member_id)}. Its members: ${listed}.`);
+      continue;
+    }
+    // What the quantity is called in a row: with the member's label, where one member of it is charted.
+    const said = member ? `${track.label}: ${member.label}` : track.label;
+    // A series is never spread over a population: on a population's track it names one member, by the member's id.
+    // (With one named there is still no row: no reader reads a population's members yet.)
+    const population = populationOf(track);
+    if (population) {
+      problems.push(asked.entity_id ? `${track.label} is a track of the population ${JSON.stringify(population)}, and this viewer reads no population's members yet: ${JSON.stringify(asked.entity_id)} is not charted.` : `${track.label} is a track of the population ${JSON.stringify(population)}: a series of it names one member of the population, by the member's id after the track's (${track.id}@…). It is never spread over a population's members.`);
       continue;
     }
     if (asked.entity_id && !track.entities.includes(asked.entity_id)) {
       problems.push(`${track.label} records no part ${JSON.stringify(asked.entity_id)}.`);
       continue;
     }
-    if (asked.worked && !(WORKED.includes(asked.worked) && workedOf(track).includes(asked.worked))) {
+    if (asked.worked && !(WORKED.includes(asked.worked) && worksOf(track).includes(asked.worked))) {
       problems.push(`${asked.worked === "turns" ? "Turns a second are" : "A rate is"} worked out of ${asked.worked === "turns" ? "an unwrapped angle" : "a cumulative quantity or an unwrapped angle"}: ${track.label} is not one.`);
       continue;
     }
+    // Nothing is worked out of a track kept at its saved samples only. Runs differ: where every run shown that has
+    // the track keeps it so, there is no row, and it is said why; where one does, that run is left out of the row.
+    if (asked.worked && runs.every((run) => !run.tracks.has(track.id) || samplesOnly(run.tracks.get(track.id)))) {
+      problems.push(`${asked.worked === "turns" ? "Turns a second are" : "A rate is"} never worked out of a quantity kept at its saved samples only: ${said} has no value between two of them.`);
+      continue;
+    }
     for (const entity of asked.entity_id ? [asked.entity_id] : track.entities) {
-      const name = track.entities.length > 1 ? `${track.label} · ${home.entities.get(entity)?.label ?? entity}` : track.label;
+      const name = track.entities.length > 1 ? `${said} · ${home.entities.get(entity)?.label ?? entity}` : said;
       const unit = track.unit ?? "1", plain = unit && unit !== "1" ? unit : "";
-      const row = { track_id: track.id, entity_id: entity, worked: asked.worked, quantity: track.label, part: home.entities.get(entity)?.label ?? entity, label: name, unit, categories: asked.worked ? null : track.categories, said: null, lacking: [], parts: [] };
+      const row = { of: place, track_id: track.id, entity_id: entity, member_id: member?.member_id ?? null, member: member?.label ?? null, worked: asked.worked, quantity: track.label, part: home.entities.get(entity)?.label ?? entity, label: name, unit, categories: asked.worked ? null : track.categories, said: null, lacking: [], parts: [] };
       // What the row is called with no part named: the quantity's own name, and what was worked out of it.
-      row.name = asked.worked ? `${track.label}: ${asked.worked === "turns" ? "turns a second" : "rate of change"}` : track.label;
+      row.name = asked.worked ? `${said}: ${asked.worked === "turns" ? "turns a second" : "rate of change"}` : said;
       if (asked.worked) {
         row.label = asked.worked === "turns" ? `${name}: turns a second` : `${name}: rate of change`;
         row.unit = asked.worked === "turns" ? "turns/s" : `${plain || "1"}/s`;
@@ -133,8 +208,13 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
           row.lacking.push(`${arms[arm].label}: this run did not save ${name}.`);
           continue;
         }
-        const read = await series.read(run, track.id, entity), shown = asked.worked ? workedCached(read, asked.worked) : read;
+        if (asked.worked && samplesOnly(mine)) {
+          row.lacking.push(`${arms[arm].label}: this run keeps ${name} at its saved samples only, and nothing is worked out of it.`);
+          continue;
+        }
+        const read = await series.read(run, track.id, entity, member?.member_id ?? null), shown = asked.worked ? workedCached(read, asked.worked) : read;
         if (read.note) row.lacking.push(`${arms[arm].label}: ${read.note}`);
+        else if (shown.note) row.lacking.push(`${arms[arm].label}: ${shown.note}`);
         row.parts.push({ arm, run: run.id, series: shown, shift: shifts[arm] ?? 0, extent: extentCached(shown) });
       }
       rows.push(row);
@@ -143,7 +223,7 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
   // A kind the table does not have is drawn as the default, as a chart with no kind is; the chart says which word it was.
   const known = Boolean(chart.kind) && Object.hasOwn(KINDS, chart.kind);
   if (chart.kind && !known) notes.push(`${JSON.stringify(chart.kind)} is no kind of chart this viewer has (${Object.keys(KINDS).join(", ")}): it is drawn as the viewer's default for what it charts.`);
-  return { chart_id: chart.chart_id ?? null, label: chart.label ?? null, kind: known ? chart.kind : defaultKind(rows, runs.length), rows, scale: chart.scale ?? null, problems, notes };
+  return { chart_id: chart.chart_id ?? null, label: chart.label ?? null, kind: known ? chart.kind : defaultKind(rows, runs.length), rows, asked: chart.series.length, scale: chart.scale ?? null, problems, notes };
 }
 
 /** What every chart on a sheet shares (kinds.js: its env): the width, the theme, the stretch of time and its steps, the runs' names, the events. */
@@ -262,19 +342,22 @@ const quote = (value) => `"${String(value).replace(/"/g, '""')}"`;
  * sample of each row in each run, in the stretch of time shown: the run's id and name, the track's id and the
  * quantity's own name, the part's id and name, the unit, whether the viewer worked the value out, the run's own time,
  * the value, and for a category its word. A missing sample has no line. Of one quantity against another, only the
- * samples saved at a time both have. Returns the text in pieces, each a few thousand lines.
+ * samples saved at a time both have. Where a member of a quantity is charted, every line ends with two more columns, the
+ * member's id and its label (empty for a quantity of one number); a table with no member has the columns it always had.
+ * Returns the text in pieces, each a few thousand lines.
  */
 export function csvOf(specs, context) {
-  const env = envOf(context), words = context.words ?? {}, pieces = [];
+  const env = envOf(context), words = context.words ?? {}, pieces = [], withMembers = specs.some((spec) => spec.rows.some((row) => row.member_id));
   const head = [words.title, words.standing, words.example, `Runs: ${context.runs.map((run, k) => `${run.id} (${context.arms[k].label})`).join("; ")}`, words.lineup, `Time shown: ${seconds(env.from)} to ${seconds(env.to)}${context.window ? `, of ${seconds(context.start)} to ${seconds(context.end)}` : ""}. Each line is one saved sample at its run's own time; a missing sample has no line.`, ...specs.flatMap((spec) => spec.rows.map((row) => row.said)), ...specs.flatMap((spec) => spec.problems)].filter(Boolean);
-  let lines = [...head.map((said) => `# ${String(said).replace(/\s*\n\s*/g, " ")}`), "run_id,run,track_id,quantity,part_id,part,unit,worked_out,time_s,value,state"];
+  let lines = [...head.map((said) => `# ${String(said).replace(/\s*\n\s*/g, " ")}`), `run_id,run,track_id,quantity,part_id,part,unit,worked_out,time_s,value,state${withMembers ? ",member_id,member" : ""}`];
   const flush = () => {
     if (lines.length) pieces.push(`${lines.join("\n")}\n`);
     lines = [];
   };
   for (const spec of specs) {
-    // Of a pair, the rows each series has at a time the other has too.
-    const paired = spec.kind === "pair" && spec.rows.length === 2;
+    // Of a pair, the rows each series has at a time the other has too. A pair refused (kinds.js: not exactly two
+    // series, each of one part) is no pair: every saved sample of each of its rows.
+    const paired = spec.kind === "pair" && !KINDS.pair.refuses(spec.rows, context.arms.length, spec.asked);
     for (const [r, row] of spec.rows.entries()) {
       for (const part of row.parts) {
         const { t, v, ok, closes, n } = part.series;
@@ -294,12 +377,13 @@ export function csvOf(specs, context) {
             }
           }
         }
+        const ending = withMembers ? `,${row.member_id ? quote(row.member_id) : ""},${row.member_id ? quote(row.member) : ""}` : "";
         const fixed = `${quote(part.run)},${quote(context.arms[part.arm].label)},${quote(row.track_id)},${quote(row.quantity)},${quote(row.entity_id)},${quote(row.part)},${quote(row.unit)},${quote(row.worked ?? "")}`;
         for (let i = 0; i < n; i += 1) {
           if ((ok && !ok[i]) || closes?.[i] || (keep && !keep[i])) continue;
           const at = t[i] + part.shift;
           if (at < env.from || at > env.to) continue;
-          lines.push(`${fixed},${t[i]},${v[i]},${row.categories ? quote(row.categories[String(v[i])] ?? "") : ""}`);
+          lines.push(`${fixed},${t[i]},${v[i]},${row.categories ? quote(row.categories[String(v[i])] ?? "") : ""}${ending}`);
           if (lines.length >= 4096) flush();
         }
       }

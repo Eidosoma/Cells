@@ -5,28 +5,35 @@
 //   const run = await pkg.openRun("run-id");          // the run's view and its array index; no array is read yet
 //   await run.prepare(time);                          // read what the state at `time` needs
 //   run.sample("track-id", time)                      // { status, value, label?, ... } of a phase or a quantity of one number
+//   run.sample("track-id", time, "at", { member })    // { status, values, members, value?, member?, ... } of a quantity that lists members
 //   run.vector("track-id", time)                      // { status, value: [x, y, z], ... } of a position, a direction or a vector quantity
+//   run.entitiesAt("track-id", time)                  // { status, values, valid, ids, count, width, members?, ... } of a track of entities, every entity at once, typed
 //   run.pose("track-id", time)                        // { status, position, orientation, ... } of a pose
 //   run.curve("track-id", time)                       // { status, points, valid, ids, s, epoch, ... } of a curve
 //   run.materialFrames("track-id", time)              // { status, orientations, valid, ids, epoch, ... } of a curve's material frames
 //   run.along("track-id", time)                       // { status, values, valid, ids, epoch, ... } of a quantity on a curve's points
+//   run.surface("domain-id", time)                    // { status, epoch, vertexCount, faceCount, vertices, faceOffsets, faceVertices, flat, ... } of a surface, typed
+//   run.onSurface("track-id", time)                   // { status, association, values, valid, ids, epoch, ... } of a quantity on a surface, typed
+//   run.epoch("domain-id", time)                      // the epoch of a domain in force then
 //   run.frame("frame-id", time)                       // { available, position, orientation } in world coordinates
 //   run.alive("entity-id", time)                      // whether the entity is alive then
+//   run.junction("entity-id")                         // { id, from, to, intervals } of the junction the entity is, or null (run.junctions: all)
 //
 // There is no drawing here, and it runs in Node as it does in a browser. The reader plays what was recorded and
 // nothing else: a value between samples is given only by the track's own declared policy, a missing value stays
-// unavailable with its reason, nothing is interpolated across a change of a curve's points, and a time is compared as
-// a 64-bit number with no slack.
+// unavailable with its reason, nothing is interpolated across a change of a domain's epoch, and a time is compared as
+// a 64-bit number with no slack. Each kind of domain is read by a class of its own (DomainReader, and one class for each
+// kind, named in READERS); the values on a domain's elements come from one typed kernel (DomainReader.elementsAt).
 //
-// DRAFT, as the contract is: it reads the tracks built so far (check.js, TRACKS).
+// It reads the tracks and the domains of the contract as it is frozen, revision 1.7 (check.js, TRACKS and DOMAINS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { TRACKS, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis } from "./check.js";
+import { DOMAINS, TRACKS, axisLength, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, liesOn, membersOf, membersWrong } from "./check.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "lifetimes@1"]);
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
@@ -162,7 +169,13 @@ export class ReplayPackage {
     const entry = this.runs.find((run) => run.run_id === runId);
     if (!entry) throw new ReplayProblem("run.entry", `${MANIFEST_FILE} has no readable run ${JSON.stringify(runId)}.`, MANIFEST_FILE, "runs");
     const problems = [], notes = [];
-    const add = (code, says, file = null, field = null) => (code === "capability.optional" ? notes : problems).push({ code, file, field, says });
+    // A problem said of a track's rows against its segment's declared times is kept by that segment (check.js, its head).
+    const rowsHeld = new Map();
+    const add = (code, says, file = null, field = null, more = null) => {
+      const item = { code, file, field, says };
+      (code === "capability.optional" ? notes : problems).push(item);
+      if (more?.rowsOf) rowsHeld.set(item, more.rowsOf);
+    };
     const at = `runs[${this.manifest.runs.indexOf(entry)}]`;
     const listed = isObject(entry.documents) ? entry.documents : {};
     const held = async (path) => {
@@ -211,7 +224,7 @@ export class ReplayPackage {
     if (read && events.length && !required.includes(NAMES.events_capability)) add("capability.undeclared", `${entry.view}: the run has ${events.length} events, which need ${NAMES.events_capability}, and the run does not require it.`, entry.view, "required_capabilities");
     const sound = read ? checkEvents(add, events, eventsFile, view, read) : [];
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
-    return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, events: { all: events, sound, file: eventsFile } });
+    return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, rowsHeld, events: { all: events, sound, file: eventsFile } });
   }
 }
 
@@ -219,15 +232,428 @@ const UNAVAILABLE = (reason) => ({ status: "unavailable", reason });
 const MASKED = "This sample is missing from the run.";
 const NOT_ALIVE = "The entity is not alive at this time.";
 
-/** The numbers of one entity in one row of each array of a track: 1 for a scalar, 3 for xyz, 4 for xyzw. */
+/**
+ * The numbers of one entity (or one element) in one row of each array of a track: 1 for a scalar, 3 for xyz, 4 for
+ * xyzw, and for a quantity that lists members, its number of members. A track whose members cannot be had has none
+ * (0): it has no entry the reader reads (check.js).
+ */
 function layoutOf(track) {
   const { arrays } = TRACKS[track.kind](track);
-  return Object.fromEntries(Object.entries(arrays).map(([role, want]) => [role, want.axes.length > 1 ? NAMES.component_axes[want.axes[1]].length : 1]));
+  return Object.fromEntries(Object.entries(arrays).map(([role, want]) => [role, want.axes.slice(1).reduce((width, axis) => width * (axisLength(axis, track, null) ?? 0), 1)]));
 }
+
+/** A quantity's members as the reader gives them: a frozen list of { member_id, label }, the same at every call; null
+ *  where it lists none, or lists them where it cannot have them (and then no entry of it is read). */
+function membersList(track) {
+  if (membersOf(track) === null || membersWrong(track)) return null;
+  return Object.freeze(track.quantity.members.map((member) => Object.freeze({ member_id: member.member_id, label: member.label })));
+}
+
+const LOADING = Object.freeze({ status: "loading" });
+const BEFORE_MISSING = "The sample before this time is missing from the run, and an older value is not held on past it.";
+const BESIDE_MISSING = "A sample beside this time is missing from the run, so no value is given between the two.";
+const OPPOSITE = "The two saved directions are opposite: no one arc joins them, so no value is given between them.";
+
+/**
+ * One domain of a run, opened for reading (sections 8.2 to 8.5): its epochs, the epoch in force at a time, its static
+ * arrays read whole through the run's store, and the values of a track on its elements at a time and a side, every
+ * element at once (`elementsAt`, the one kernel every kind reads with). A kind adds what differs (CurveReader,
+ * SurfaceReader), and READERS names the class of each. `checked` is the domain as check.js held it (its Domain).
+ */
+class DomainReader {
+  constructor(run, checked) {
+    this.run = run;
+    this.checked = checked;
+    this.id = checked.id;
+    this.entity = checked.entity;
+    this.frame = checked.frame;
+    /** Its epochs, in time order, as the view gives them. */
+    this.epochs = checked.data.epochs;
+    /** Each static array read whole (its id -> its values), held once it is read. */
+    this.wholes = new Map();
+    /** Each entry's buffers for its values between two samples, made once and used again at every such time. */
+    this.buffers = new Map();
+  }
+
+  /**
+   * The epoch in force at a time, on a side: the one whose [start_s, end_s) holds it (the last's null end is the run's
+   * end); on the side `before`, the one that runs up to it. Null where none is, outside the run.
+   */
+  epochAt(time, side = "at") {
+    const run = this.run;
+    if (side === "before" ? !(run.start < time && time <= run.end) : !(run.start <= time && time <= run.end)) return null;
+    for (const epoch of this.epochs) {
+      const end = epoch.end_s ?? Infinity;
+      if (side === "before" ? epoch.start_s < time && time <= end : epoch.start_s <= time && time < end) return epoch;
+    }
+    return null;
+  }
+
+  /**
+   * A static array read whole: the store's own typed view of its one chunk (a static array is one chunk: check.js), or
+   * undefined while its resource is not read (put in `needs`). Once read it is held, and a later call costs nothing.
+   */
+  whole(id, needs = null, keep = null) {
+    const held = this.wholes.get(id);
+    if (held) return held;
+    const store = this.run.store, resource = store.resourceOf(id, 0);
+    if (!store.isRead(resource)) return needs?.add(resource), undefined;
+    keep?.add(resource);
+    const values = store.chunk(id, 0);
+    this.wholes.set(id, values);
+    return values;
+  }
+
+  /** Put in `needs` the resources of the static arrays of the epoch in force at a time that are not held yet (those read in
+   *  `keep`). A static array once read whole is held here, and needs no resource again. */
+  touch(time, side, needs, keep) {
+    const epoch = this.epochAt(time, side), arrays = epoch ? this.checked.statics.get(epoch.epoch_id) : null;
+    for (const id of Object.values(arrays ?? {})) if (id && !this.wholes.has(id)) for (const chunk of this.run.store.descriptor(id).chunks) (this.run.store.isRead(chunk.resource) ? keep : needs).add(chunk.resource);
+  }
+
+  /** What the whole check holds of the static arrays of every epoch, each read whole (RunView.verify). */
+  verify() {}
+
+  /** What the whole check holds of a track's entry beyond its rows, read whole (RunView.verify): a kind's static arrays of an entry. */
+  verifyEntry() {}
+
+  /** What the whole check holds of the rows of a track's entry on this domain, read whole (RunView.verify, as its rows
+   *  are held): `values` by role, typed, its mask as `validity` where it has one. A kind may hold more of them. */
+  verifyRows() {}
+
+  /** The buffers of an entry for its values between two samples: { values, valid }, made once for its number of elements. */
+  buffersOf(entry, length, count) {
+    let found = this.buffers.get(entry);
+    if (!found) this.buffers.set(entry, (found = { values: new Float64Array(length), valid: new Uint8Array(count) }));
+    return found;
+  }
+
+  /**
+   * One row of a track's entry for every element at once: { values, mask }, typed views over the store's chunks with no
+   * copy (mask null where the entry has none); undefined while a resource is not read. A categorical value is held to
+   * its quantity's names when its row is first read (a masked one is exempt).
+   */
+  rowOf(track, entry, row, needs, keep) {
+    const values = this.run.rowView(entry.arrays[track.role], row, entry.count * track.layout[track.role], needs, keep);
+    const mask = entry.arrays.validity ? this.run.rowView(entry.arrays.validity, row, entry.count, needs, keep) : null;
+    if (values === undefined || mask === undefined) return undefined;
+    if (track.categories) {
+      const seen = (entry.categorized ??= new Set());
+      if (!seen.has(row)) {
+        for (let k = 0; k < entry.count; k += 1) if ((!mask || mask[k]) && !Object.hasOwn(track.categories, String(values[k]))) this.run.categoryRow(track, entry, values[k]);
+        seen.add(row);
+      }
+    }
+    return { values, mask };
+  }
+
+  /**
+   * The values of a track on this domain's elements at a time and a side, every element at once, each by the track's own
+   * declared policy: what `RunView.evaluate` gives an entity, for all the elements of the entry's epoch together.
+   *   { status, sampleTime, nextTime?, row, segment, policy?, epoch, ids, count, width, values, valid, members? }
+   * `values` holds `width` numbers for each element, `valid` 1 where an element is given. A quantity that lists members
+   * gives them as `members` (its list of { member_id, label }, the same at every call), and `width` is their number: an
+   * element's numbers are its members', in the list's order, given or missing together. On a saved or a held sample
+   * both are typed views over the store's own chunks; between two samples they are the entry's own buffers, written
+   * anew at each call (a caller that keeps them copies them). An element masked in a sample used is not given, and
+   * where none is the status is `unavailable` with the first element's reason. Unavailable or loading before an entry
+   * is reached: { status, reason } alone.
+   */
+  elementsAt(track, time, side = "at", needs = null, keep = null) {
+    const found = this.run.whereIs(track, time, side, track.entities[0], needs, keep);
+    if (found.result) return found.result;
+    const { segment, entry, where } = found, how = entry.policy[track.role];
+    const exact = where.next === undefined, terminal = segment.leftLimit && where.row === segment.rows - 1;
+    // On a sample on the side `before`, a held value's limit from the left is the sample before; but a segment's
+    // left-limit sample is itself the limit from the left at its time, and is read as it is (section 9.3).
+    if (exact && side === "before" && how === "hold" && where.row > 0 && !terminal) {
+      const prior = this.rowOf(track, entry, where.row - 1, needs, keep);
+      return prior ? this.given(track, entry, segment, "held", where.row - 1, undefined, prior, MASKED) : LOADING;
+    }
+    const first = this.rowOf(track, entry, where.row, needs, keep);
+    if (!first) return LOADING;
+    if (exact) return this.given(track, entry, segment, "saved", where.row, where.time0, first, MASKED);
+    if (how === "sample_only") return this.none(track, entry, segment, "Values exist only at the saved samples.");
+    if (how === "hold") return this.given(track, entry, segment, "held", where.row, where.time0, first, BEFORE_MISSING);
+    if (where.time1 - where.time0 > entry.policy.max_gap_s) return this.none(track, entry, segment, "The saved samples here are further apart than the track allows a value between them.");
+    const second = this.rowOf(track, entry, where.next, needs, keep);
+    if (!second) return LOADING;
+    // Between two samples: each element given in both, by the policy (a quaternion by the shorter arc, a direction by
+    // its great arc, a number or a vector linearly), into the entry's buffers.
+    const width = track.layout[track.role], count = entry.count, { values, valid } = this.buffersOf(entry, count * width, count);
+    const a = first.values, b = second.values, u = where.u, ma = first.mask, mb = second.mask, turning = how === "slerp";
+    let any = false;
+    for (let k = 0, at = 0; k < count; k += 1, at += width) {
+      if ((ma !== null && ma[k] === 0) || (mb !== null && mb[k] === 0)) {
+        valid[k] = 0;
+        continue;
+      }
+      if (turning) {
+        // Only a curve's material frames turn: a few points, each its own small arc.
+        const turned = width === 4 ? slerp(a.subarray(at, at + width), b.subarray(at, at + width), u) : arc(a.subarray(at, at + width), b.subarray(at, at + width), u);
+        if (!turned) {
+          valid[k] = 0;
+          continue;
+        }
+        values.set(turned, at);
+      } else for (let c = at, stop = at + width; c < stop; c += 1) values[c] = a[c] + u * (b[c] - a[c]);
+      valid[k] = 1;
+      any = true;
+    }
+    // Where no element is given, the first one's reason: missing beside this time, or two opposite directions.
+    if (!any) return this.none(track, entry, segment, (ma !== null && ma[0] === 0) || (mb !== null && mb[0] === 0) ? BESIDE_MISSING : OPPOSITE);
+    const out = this.result(track, entry, segment, "interpolated", where.row, where.time0, values, valid);
+    out.nextTime = where.time1;
+    out.policy = how;
+    return out;
+  }
+
+  /** The one object `elementsAt` gives: the status, the row, the entry's epoch and elements, and the values. */
+  result(track, entry, segment, status, row, sampleTime, values, valid) {
+    const out = { status, row, segment: segment.id, epoch: entry.epoch, ids: entry.ids, count: entry.count, width: track.layout[track.role], values, valid };
+    if (sampleTime !== undefined) out.sampleTime = sampleTime;
+    if (track.members) out.members = track.members; // `width` is then its number of members
+    return out;
+  }
+
+  /** What `elementsAt` gives where no element is given: unavailable with its reason, and the entry's epoch and elements. */
+  none(track, entry, segment, reason) {
+    const out = this.result(track, entry, segment, "unavailable", undefined, undefined, null, null);
+    out.reason = reason;
+    return out;
+  }
+
+  /** A row read at a sample, as `elementsAt` gives it: its values and its mask (all given where it has none), or none
+   *  given, with `masked` as the reason, where every element is masked. */
+  given(track, entry, segment, status, row, sampleTime, { values, mask }, masked) {
+    const valid = mask ?? onesOf(entry.count);
+    for (let k = 0; k < entry.count; k += 1) if (valid[k] !== 0) return this.result(track, entry, segment, status, row, sampleTime, values, valid);
+    return this.none(track, entry, segment, masked);
+  }
+
+  /**
+   * A track on this domain's elements at a time as lists: `ids` (a copy), `epoch`, `segment`, `valid` (true or false for
+   * each element) and `values` (each element's numbers as a list, or null where it is not given), with the statuses of
+   * `RunView.sample`; where no element is given, `unavailable` with the reason of the first. What `along`, `curve` and
+   * `materialFrames` give, made from `elementsAt`.
+   */
+  listAt(track, time, side, needs, keep) {
+    const found = this.elementsAt(track, time, side, needs, keep);
+    if (found.count === undefined) return found; // loading, or unavailable before an entry is reached
+    const { values, valid, width, count, ids, epoch, segment, ...status } = found;
+    const list = Array.from({ length: count }, (_, k) => (valid && valid[k] !== 0 ? Array.from(values.subarray(k * width, (k + 1) * width)) : null));
+    const shared = { ids: ids && [...ids], epoch, segment, valid: list.map((item) => item !== null), values: list };
+    if (status.status === "unavailable") return { ...UNAVAILABLE(status.reason), ...shared };
+    return { ...status, ...shared };
+  }
+}
+
+/** A Uint8Array of `count` ones, made once for each count and shared: the mask of an entry that has none. */
+const ONES = new Map();
+function onesOf(count) {
+  let ones = ONES.get(count);
+  if (!ones) ONES.set(count, (ones = new Uint8Array(count).fill(1)));
+  return ones;
+}
+
+/**
+ * A material curve, opened (section 8.2): its points in each epoch, whose ids its curve track's arrays list, with their
+ * material coordinates (a static array of the curve's entry, strictly increasing; none where the coordinate is the
+ * point's index).
+ */
+class CurveReader extends DomainReader {
+  constructor(run, checked) {
+    super(run, checked);
+    this.materials = new Map(); // a curve entry's material coordinates -> its values, held to the contract when first read
+  }
+
+  /**
+   * A curve at a time, from its track: the lists `listAt` gives, with `points` and `s`, each point's material coordinate
+   * (null where the coordinate is the point's index).
+   */
+  curve(track, time, side, needs, keep) {
+    const { values, ...found } = this.listAt(track, time, side, needs, keep);
+    if (!values) return found;
+    const s = this.material(track, track.entries.get(found.segment), needs, keep);
+    if (s === undefined) return LOADING;
+    return { ...found, points: values, s: s && Array.from(s) };
+  }
+
+  /**
+   * The material coordinates of a curve's entry, read whole and held to the contract (strictly increasing; a normalized
+   * one from 0 to 1): a typed array, null where the coordinate is the point's index, or undefined while it is not read
+   * (what it needs is put in `needs`).
+   */
+  material(track, entry, needs = null, keep = null) {
+    const id = entry?.statics?.material;
+    if (!id) return null;
+    if (this.materials.has(id)) return this.materials.get(id);
+    const values = this.whole(id, needs, keep);
+    if (values === undefined) return undefined;
+    const coordinate = track.declared.material.coordinate, increasing = values.every((value, n) => n === 0 || value > values[n - 1]);
+    if (!increasing || (coordinate === "normalized" && !values.every((value) => value >= 0 && value <= 1))) throw new ReplayProblem("curve.material", `${this.run.entry.view}: the material coordinates ${JSON.stringify(id)} of the curve track ${JSON.stringify(track.id)} ${increasing ? "are normalized and leave the range from 0 to 1" : "do not increase strictly"}.`, this.run.entry.view, `${entry.at}.arrays.material`);
+    this.materials.set(id, values);
+    return values;
+  }
+
+  verifyEntry(track, entry) {
+    if (entry.statics?.material) this.material(track, entry);
+  }
+}
+
+/**
+ * A surface of polygons, opened (sheet_geometry@1): in each epoch what joins what (face_offsets and face_vertices, read
+ * whole through the store and held to the contract once, in one pass, when they are first read), the ids of its vertices
+ * and faces and the entity of each face where the epoch gives them, and its vertices: the epoch's static array, or where
+ * the surface moves, the values of its track of kind surface at a time, by the track's own policy (elementsAt).
+ */
+class SurfaceReader extends DomainReader {
+  constructor(run, checked) {
+    super(run, checked);
+    /** Whether the surface says it is flat (its `flat` is true): every vertex of every epoch, static or sampled and not
+     *  masked, at one height in its frame, held by the whole check (heights). */
+    this.flat = checked.data.flat === true;
+    /** The height of the first vertex the whole check held, and whether one at another height was said. */
+    this.height = null;
+    this.unflat = false;
+    /** Each epoch's faces once read: { faceOffsets, faceVertices } held to the contract, or { problem } where they break
+     *  it (said once, and given as unavailable from then on). */
+    this.faces = new Map();
+    /** Each epoch's surface that does not move, once read: a frozen result, the same object at every call. */
+    this.fixed = new Map();
+    /** Each epoch's track of kind surface, where the surface moves in it: its reader's track, found once. */
+    this.moving = new Map();
+  }
+
+  /** The track of kind surface whose entries name an epoch (its reader's track), or null: found once, by declaration. */
+  movingOf(epoch) {
+    if (!this.moving.has(epoch.epoch_id)) {
+      const kind = this.checked.constructor.MOVING;
+      const found = [...this.run.tracks.values()].find((track) => track.kind === kind && track.domain === this && Array.isArray(track.declared.segments) && track.declared.segments.some((entry) => isObject(entry) && entry.topology_epoch === epoch.epoch_id));
+      this.moving.set(epoch.epoch_id, found ?? null);
+    }
+    return this.moving.get(epoch.epoch_id);
+  }
+
+  /** The ids of an epoch's static arrays whose form is sound (check.js), by role. */
+  arraysOf(epoch) {
+    return this.checked.statics.get(epoch.epoch_id) ?? {};
+  }
+
+  /**
+   * What joins what in an epoch: { faceOffsets, faceVertices }, read whole through the store and held to the contract
+   * once, in one pass (facesWrong); undefined while a resource is not read (put in `needs`). Throws the ReplayProblem
+   * where they break the contract, at every call.
+   */
+  facesOf(epoch, needs = null, keep = null) {
+    const held = this.faces.get(epoch.epoch_id), ids = this.arraysOf(epoch);
+    if (held?.problem) throw held.problem;
+    if (held) return held;
+    const faceOffsets = this.whole(ids.face_offsets, needs, keep), faceVertices = this.whole(ids.face_vertices, needs, keep);
+    if (faceOffsets === undefined || faceVertices === undefined) return undefined;
+    const wrong = facesWrong(faceOffsets, faceVertices, epoch.vertex_count);
+    if (wrong) {
+      const problem = new ReplayProblem("surface.faces", `${this.run.entry.view}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} does not say what joins what: ${wrong}.`, this.run.entry.view, `${this.checked.at}.epochs[${this.epochs.indexOf(epoch)}].arrays`);
+      this.faces.set(epoch.epoch_id, { problem });
+      throw problem;
+    }
+    const faces = { faceOffsets, faceVertices };
+    this.faces.set(epoch.epoch_id, faces);
+    return faces;
+  }
+
+  /**
+   * The surface at a time, on a side: the epoch in force and its { status, epoch, vertexCount, faceCount, vertices,
+   * valid, faceOffsets, faceVertices, vertexIds, faceIds, faceEntityIds, flat }, `flat` whether the surface says it is
+   * flat (every vertex at one height in its frame, held by the whole check). `vertices` holds three numbers for each vertex
+   * in the domain's frame, and `faceOffsets` and `faceVertices` what joins what: face f's vertices, by their places, are
+   * faceVertices[faceOffsets[f]] up to faceVertices[faceOffsets[f + 1]]. All are typed arrays read through the store;
+   * an id list is null where the epoch gives none. A surface that does not move has the status `static` and `valid`
+   * null, and is the same object at every call within its epoch: nothing is made for a call. Where it moves, its vertices
+   * are its track's at the time, by the track's policy, with that status (saved, held or interpolated), `sampleTime` and
+   * the rest of what elementsAt gives, `valid` 1 for each vertex given and `track` the track's id: one object a call,
+   * its vertices typed views over the store on a sample and the track's own buffer between two.
+   */
+  surfaceAt(time, side, needs, keep) {
+    const epoch = this.epochAt(time, side);
+    if (!epoch) return UNAVAILABLE("The surface has no epoch at this time.");
+    const ids = this.arraysOf(epoch), fixed = own(epoch.arrays, "vertices"), track = fixed ? null : this.movingOf(epoch);
+    if (!ids.face_offsets || !ids.face_vertices || (fixed ? !ids.vertices : !track)) return UNAVAILABLE("The arrays of the surface's epoch at this time cannot be read.");
+    const faces = this.facesOf(epoch, needs, keep);
+    if (!fixed) {
+      const found = this.elementsAt(track, time, side, needs, keep);
+      if (faces === undefined || found.status === "loading") return LOADING;
+      if (found.count === undefined || !found.values || found.epoch !== epoch.epoch_id) return found.count === undefined ? found : UNAVAILABLE(found.reason ?? "The surface's track has no vertices in this epoch at this time.");
+      found.vertexCount = epoch.vertex_count;
+      found.faceCount = epoch.face_count;
+      found.vertices = found.values;
+      found.faceOffsets = faces.faceOffsets;
+      found.faceVertices = faces.faceVertices;
+      found.vertexIds = epoch.vertex_ids ?? null;
+      found.faceIds = epoch.face_ids ?? null;
+      found.faceEntityIds = epoch.face_entity_ids ?? null;
+      found.track = track.id;
+      found.flat = this.flat;
+      return found;
+    }
+    const vertices = this.whole(ids.vertices, needs, keep);
+    if (faces === undefined || vertices === undefined) return LOADING;
+    let surface = this.fixed.get(epoch.epoch_id);
+    if (!surface) this.fixed.set(epoch.epoch_id, (surface = Object.freeze({ status: "static", epoch: epoch.epoch_id, vertexCount: epoch.vertex_count, faceCount: epoch.face_count, vertices, valid: null, ...faces, vertexIds: epoch.vertex_ids ?? null, faceIds: epoch.face_ids ?? null, faceEntityIds: epoch.face_entity_ids ?? null, flat: this.flat })));
+    return surface;
+  }
+
+  verify() {
+    // Each epoch's arrays whose form is sound, read whole: what joins what, and the values of its static vertices (and,
+    // where the surface says it is flat, their heights). An array whose resource could not be read is said with the
+    // resource.
+    for (const [k, epoch] of this.epochs.entries()) {
+      const ids = this.arraysOf(epoch);
+      for (const read of [() => ids.face_offsets && ids.face_vertices && this.facesOf(epoch), () => ids.vertices && this.heights(this.whole(ids.vertices), null, `${this.checked.at}.epochs[${k}].arrays.vertices`)]) {
+        try {
+          read();
+        } catch (error) {
+          if (!(error instanceof ReplayProblem)) throw error;
+          this.run.note(error);
+        }
+      }
+    }
+  }
+
+  /** The rows of an entry of the surface's own track of kind surface, read whole: where it says it is flat, the heights
+   *  of its vertices, each unmasked one (`values.validity`, where the entry has a mask). */
+  verifyRows(track, entry, values) {
+    if (track.kind === this.checked.constructor.MOVING) this.heights(values.vertices, values.validity ?? null, `${entry.at}.arrays.vertices`);
+  }
+
+  /**
+   * Where the surface says it is flat, the heights of some of its vertices (three numbers each; `mask`, one place for
+   * each, or null): each z one 64-bit number with every z held before it (+0 and -0 are one), said once as
+   * surface.vertices. One pass over the typed values; nothing is made. The tools' validator holds the same (check_flat).
+   */
+  heights(vertices, mask, where) {
+    if (!this.flat || this.unflat || !vertices) return;
+    for (let place = 0, at = 2; at < vertices.length; place += 1, at += 3) {
+      if (mask !== null && mask[place] === 0) continue;
+      if (this.height === null) this.height = vertices[at];
+      else if (vertices[at] !== this.height) {
+        this.unflat = true;
+        this.run.note(new ReplayProblem("surface.vertices", `${this.run.entry.view}: the surface ${JSON.stringify(this.id)} says it is flat, and its vertices lie at the heights ${this.height} and ${vertices[at]} in its frame (${where}): a flat surface's vertices have one height, in every epoch and at every sample.`, this.run.entry.view, `${this.checked.at}.flat`));
+        return;
+      }
+    }
+  }
+}
+
+/** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */
+const READERS = Object.freeze({ material_curve: CurveReader, surface: SurfaceReader });
+// Every kind of domain the validators read has its reader, and no other: a kind with none fails here, when the module
+// is loaded, not when a run that has one is opened.
+if (JSON.stringify(Object.keys(READERS).sort()) !== JSON.stringify(Object.keys(DOMAINS).sort())) throw new Error(`the readers of domains (${Object.keys(READERS).join(", ")}) are not the kinds the validators read (${Object.keys(DOMAINS).join(", ")})`);
 
 /** One run, opened. */
 export class RunView {
-  constructor({ pkg, entry, view, index, read, store, problems, notes, events = { all: [], sound: [], file: null } }) {
+  constructor({ pkg, entry, view, index, read, store, problems, notes, rowsHeld = new Map(), events = { all: [], sound: [], file: null } }) {
     this.package = pkg;
     this.read = read;
     /** The index as `checkIndex` holds it: its sound resources among the rest. */
@@ -249,6 +675,8 @@ export class RunView {
     this.store = store;
     this.problems = problems;
     this.notes = notes;
+    /** The problems said of a track's rows against its segment's declared times, each by its "<stream>\n<segment>". */
+    this.rowsHeld = rowsHeld;
     this.start = view?.time?.start_s ?? 0;
     this.end = view?.time?.end_s ?? 0;
     this.seek = 0;
@@ -257,10 +685,15 @@ export class RunView {
     this.frames = read?.frames ?? new Map();
     this.entities = read?.entities ?? new Map();
     this.shapes = read?.shapes ?? new Map();
-    /** The sound domains of the run, by id: where a curve's points lie, and its topology epochs. */
-    this.domains = read?.domains ?? new Map();
-    this.materials = new Map(); // a curve's static array of material coordinates -> its values, held when first read
+    /** The run's junctions (junctions@1), by the junction's entity id: { id, from, to, intervals }, its first end, its
+     *  second, and when it holds ({ start_s, end_s }, a null end the run's end), frozen; only those whose two
+     *  relationships are as the contract states them. */
+    this.junctions = read?.junctions ?? new Map();
+    /** The sound domains of the run, by id, each opened by the reader of its kind (READERS): where the elements a track's
+     *  values lie on are, and its topology epochs. */
+    this.domains = new Map();
     if (!read || !store) return;
+    for (const [id, checked] of read.domains) this.domains.set(id, new READERS[checked.constructor.KIND](this, checked));
     for (const [id, segments] of read.streams) {
       const stream = { id, segments: [] };
       for (const [segmentId, found] of segments) {
@@ -283,17 +716,27 @@ export class RunView {
     }
     for (const [id, found] of read.tracks) {
       if (!found.sound) continue;
-      const declared = found.track, entities = declared.entity_ids, holds = TRACKS[declared.kind](declared), onPoints = elementAxis(declared) === "point";
+      const declared = found.track, entities = declared.entity_ids, holds = TRACKS[declared.kind](declared), axis = elementAxis(declared), onPoints = axis === "point";
       // `unitRole` is the array of unit rows that is held to its norm as each row is read: a direction's, whose masked
       // rows are exempt. A pose's and a material frame's quaternions are every one of them held when a chunk of them is
       // read (below).
       const unitRole = holds.unit && holds.maskedExempt ? holds.unit : null;
-      // The frame a track's numbers are in: a position's or a direction's own, a vector quantity's basis, and for a curve,
-      // its material frames and a quantity on its points, the frame of the curve's domain.
-      const curveId = declared.kind === "curve" ? id : onPoints ? declared.curve_track_id : null;
-      const domain = curveId ? read.domains.get(read.tracks.get(curveId)?.track.domain_id) : null;
-      const frame = declared.frame_id ?? declared.quantity?.basis_frame_id ?? domain?.frame_id ?? null;
-      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout: layoutOf(declared), unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame, onPoints, curve: curveId, categories: declared.kind === "quantity" ? categoriesOf(declared) : null });
+      // The domain a track on a domain's elements lies on (by its own domain_id, or by the track whose elements it shares),
+      // and the frame a track's numbers are in: a position's or a direction's own, a vector quantity's basis, and for a
+      // track on a domain's elements, the frame of its domain.
+      const on = liesOn(declared), curveId = declared.kind === "curve" ? id : onPoints ? declared.curve_track_id : null;
+      const domainId = on.by === "domain_id" ? declared.domain_id : on.by ? read.tracks.get(declared[on.by])?.track.domain_id : undefined;
+      const domain = typeof domainId === "string" ? this.domains.get(domainId) ?? null : null;
+      const frame = declared.frame_id ?? declared.quantity?.basis_frame_id ?? domain?.frame ?? null;
+      const layout = layoutOf(declared);
+      // A quantity's members, where it lists them: each entity's (or element's) values are one number for each, in the
+      // list's order, given or missing together (quantity_members@1).
+      const members = declared.kind === "quantity" ? membersList(declared) : null;
+      // How a quantity of junctions is signed, where it says (junctions@1): from_to, a flow counted positive from each
+      // junction's first end to its second; to_minus_from or from_minus_to, a difference between its two ends. Null: no
+      // direction.
+      const directed = declared.kind === "quantity" && NAMES.directions.includes(declared.quantity?.directed) ? declared.quantity.directed : null;
+      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame, axis, onPoints, curve: curveId, domain, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null, members, directed });
       for (const entry of found.entries.values()) {
         // A mask is 0 or 1 and nothing else, held when a chunk of it is first read.
         const mask = entry?.arrays.validity;
@@ -301,13 +744,14 @@ export class RunView {
           if (values.some((value) => value > 1)) throw new ReplayProblem("mask.values", `${this.entry.view}: the mask ${JSON.stringify(mask)} of the track ${JSON.stringify(id)} holds a value other than 0 and 1.`, this.entry.view, `tracks.${id}`);
         });
         // Every quaternion of a pose or a material frame is a unit quaternion, masked or not, held when a chunk of it is
-        // first read. A row holds one for each entity, or for each of the epoch's points.
-        const unitId = holds.unit && !holds.maskedExempt ? entry?.arrays[holds.unit] : null, places = onPoints ? entry?.ids : entities;
+        // first read. A row holds one for each entity, or for each of the epoch's elements.
+        const unitId = holds.unit && !holds.maskedExempt ? entry?.arrays[holds.unit] : null, count = axis === "entity" ? entities.length : entry?.count;
+        const named = (place) => (axis === "entity" ? entities[place] : entry.ids?.[place] ?? place);
         if (unitId) store.checks.set(unitId, (k, values) => {
-          const bound = NAMES.unit_norm_bound.float64, width = NAMES.component_axes.xyzw.length, row0 = store.descriptor(unitId).chunks[k].row_start, perRow = places.length * width;
+          const bound = NAMES.unit_norm_bound.float64, width = NAMES.component_axes.xyzw.length, row0 = store.descriptor(unitId).chunks[k].row_start, perRow = count * width;
           for (let n = 0; n < values.length; n += width) {
             const length = norm(values.subarray(n, n + width));
-            if (Math.abs(length - 1) > bound) throw new ReplayProblem("unit.norm", `${this.entry.view}: the array ${JSON.stringify(unitId)} of the track ${JSON.stringify(id)} holds at row ${row0 + Math.floor(n / perRow)} for ${JSON.stringify(places[(n % perRow) / width])} a quaternion of norm ${length}, further from 1 than ${bound}.`, this.entry.view, `${entry.at}.arrays.${holds.unit}`);
+            if (Math.abs(length - 1) > bound) throw new ReplayProblem("unit.norm", `${this.entry.view}: the array ${JSON.stringify(unitId)} of the track ${JSON.stringify(id)} holds at row ${row0 + Math.floor(n / perRow)} for ${JSON.stringify(named((n % perRow) / width))} a quaternion of norm ${length}, further from 1 than ${bound}.`, this.entry.view, `${entry.at}.arrays.${holds.unit}`);
           }
         });
       }
@@ -386,7 +830,7 @@ export class RunView {
   evaluate(trackId, time, side = "at", { needs = null, keep = null, entity = 0 } = {}) {
     const track = this.tracks.get(trackId);
     if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
-    if (track.onPoints) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lies on the points of a curve: ${track.kind === "curve" ? "curve()" : track.kind === "material_frames" ? "materialFrames()" : "along()"} reads it.`);
+    if (track.axis !== "entity") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lies on ${track.onPoints ? "the points of a curve" : "a surface"}: ${track.kind === "curve" ? "curve()" : track.kind === "material_frames" ? "materialFrames()" : track.onPoints ? "along()" : track.kind === "surface" ? "surface()" : "onSurface()"} reads it.`);
     const place = typeof entity === "string" ? track.entities.indexOf(entity) : entity;
     if (!(Number.isInteger(place) && place >= 0 && place < track.entities.length)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} records no entity ${JSON.stringify(entity)}.`);
     try {
@@ -492,10 +936,29 @@ export class RunView {
    */
   sample(trackId, time, side = "at", options = {}) {
     const track = this.tracks.get(trackId);
-    if (track && !track.onPoints && !(track.layout.value === 1 && Object.keys(track.layout).length === 1)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}: ${track.kind === "rigid_pose" ? "pose()" : "vector()"} reads it.`);
+    if (track && !track.onPoints && !track.members && !(track.layout.value === 1 && Object.keys(track.layout).length === 1)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}: ${track.kind === "rigid_pose" ? "pose()" : "vector()"} reads it.`);
+    if (track?.members) return this.memberSample(track, time, side, options);
+    if (track && options.member !== undefined) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lists no members.`);
     const { values, ...found } = this.evaluate(trackId, time, side, options);
     if (!values) return found;
     return track.categories ? { ...found, value: values.value[0], label: track.categories[String(values.value[0])] } : { ...found, value: values.value[0] };
+  }
+
+  /**
+   * `sample` of a quantity that lists members (quantity_members@1): what `evaluate` gives, with `values` the entity's
+   * numbers, one for each member in the track's order (given or missing together: one mask place holds all of them),
+   * and `members` the track's list of { member_id, label }, the same at every call. Where `options.member` names one,
+   * by its id or its place, `member` is its id and `value` its number too; a member the track does not list is
+   * unavailable.
+   */
+  memberSample(track, time, side, options) {
+    const asked = options.member, place = asked === undefined ? null : typeof asked === "string" ? track.members.findIndex((member) => member.member_id === asked) : asked;
+    if (place !== null && !(Number.isInteger(place) && place >= 0 && place < track.members.length)) return UNAVAILABLE(`The track ${JSON.stringify(track.id)} lists no member ${JSON.stringify(asked)}.`);
+    const { values, ...found } = this.evaluate(track.id, time, side, options);
+    if (!values) return found;
+    const out = { ...found, values: values.value, members: track.members };
+    if (place !== null) Object.assign(out, { member: track.members[place].member_id, value: values.value[place] });
+    return out;
   }
 
   /**
@@ -506,32 +969,144 @@ export class RunView {
    */
   vector(trackId, time, side = "at", options = {}) {
     const track = this.tracks.get(trackId);
-    if (track && (track.onPoints || !(track.layout.value === 3 && Object.keys(track.layout).length === 1))) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a position, a direction or a vector quantity of an entity.`);
+    if (track && (track.onPoints || track.members || !(track.layout.value === 3 && Object.keys(track.layout).length === 1))) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is ${track.members ? "a quantity of members: sample() reads it" : `of the kind ${track.kind}, not a position, a direction or a vector quantity of an entity`}.`);
     const { values, ...found } = this.evaluate(trackId, time, side, options);
     return values ? { ...found, value: values.value } : found;
   }
 
   /**
-   * A track on a curve's points at a time, every point at once: what `evaluate` gives for each point, with the ids of
-   * the points (`ids`, as the epoch of the segment lists them), the epoch (`epoch`), whether each point is given
-   * (`valid`) and `values`, each point's values or null. A masked point is null, and so is a point between two samples
-   * that is masked in either. The status is the one the given points share; where no point is given it is
-   * `unavailable`, with the reason of the first. Nothing is interpolated across a change of epoch: an epoch is a segment
-   * of its own, and a segment's last sample before a change is its left limit.
+   * A track of one array on entities at a time and a side, every entity at once: what `evaluate` gives each entity, typed,
+   * in the manner of `DomainReader.elementsAt`.
+   *   { status, row, segment, sampleTime?, nextTime?, policy?, ids, count, width, values, valid, members? }
+   * `ids` is the track's list of entities, the same list at every call; `values` holds `width` numbers for each (for a
+   * quantity that lists members, one for each member, in the order of `members`, its list of { member_id, label }), and
+   * `valid` 1 where an entity is given: its sample (or both, between two) unmasked, and the entity alive at the time on
+   * the side (section 6.2). On a saved or a held sample `values` is a typed view over the store's chunk; between two
+   * samples it is the track's own buffer, and `valid` is always the track's own: both are written anew at each call (a
+   * caller that keeps them copies them), and nothing that grows with the entities is made for a call. Where no entity is
+   * given the status is `unavailable`, with the first entity's reason; loading, or unavailable before a sample is reached:
+   * { status, reason } alone. A pose, of two arrays, is read one entity at a time (`pose`).
    */
-  points(trackId, time, side = "at", { needs = null, keep = null } = {}) {
+  entitiesAt(trackId, time, side = "at", { needs = null, keep = null } = {}) {
     const track = this.tracks.get(trackId);
     if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
-    if (!track.onPoints) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not on the points of a curve.`);
+    if (track.axis !== "entity") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lies on ${track.onPoints ? "the points of a curve" : "a surface"}, not on entities.`);
+    if (Object.keys(track.layout).length !== 1) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, of more than one array: pose() reads it.`);
     try {
-      const found = this.whereIs(track, time, side, track.entities[0], needs, keep);
-      if (found.result) return found.result;
-      const each = found.entry.ids.map((_, place) => this.valuesAt(track, found, side, place, needs, keep));
-      if (each.some((item) => item.status === "loading")) return { status: "loading" };
-      const given = each.find((item) => item.values), shared = { ids: [...found.entry.ids], epoch: found.entry.epoch, segment: found.segment.id, valid: each.map((item) => Boolean(item.values)), values: each.map((item) => item.values ?? null) };
-      if (!given) return { ...UNAVAILABLE(each[0].reason), ...shared };
-      const { values, ...status } = given;
-      return { ...status, ...shared };
+      return this.entityRows(track, time, side, needs, keep);
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.note(error);
+      return UNAVAILABLE(error.says);
+    }
+  }
+
+  /** `entitiesAt` for a track found: each entity by the track's own declared policy, as `valuesAt` reads one. */
+  entityRows(track, time, side, needs, keep) {
+    const segment = this.segmentAt(track.stream, time, side);
+    if (!segment) return UNAVAILABLE("Nothing was recorded at this time.");
+    const entry = track.entries.get(segment.id);
+    if (!entry) return UNAVAILABLE("The track has nothing recorded in this stretch of the run.");
+    const where = this.locate(segment, time, needs, keep);
+    if (!where) return LOADING;
+    if (where.outside) return UNAVAILABLE("Nothing was recorded at this time.");
+    const role = track.role, width = track.layout[role], entities = track.entities, count = entities.length, how = entry.policy[role];
+    const exact = where.next === undefined, terminal = segment.leftLimit && where.row === segment.rows - 1;
+    const shared = track.members ? { ids: entities, count, width, members: track.members } : { ids: entities, count, width };
+    const none = (reason, more = {}) => ({ ...UNAVAILABLE(reason), ...more, ...shared, values: null, valid: null });
+    // Which sample each entity is read from, and with what reason a masked one is no value (as `valuesAt` says it).
+    let status, row = where.row, masked, first, second = null;
+    if (exact && side === "before" && how === "hold" && where.row > 0 && !terminal) {
+      // On a sample on the side `before`, a held value's limit from the left is the sample before (section 9.3).
+      [status, row, masked] = ["held", where.row - 1, MASKED];
+      first = this.entityRow(track, entry, row, needs, keep);
+    } else {
+      first = this.entityRow(track, entry, where.row, needs, keep);
+      if (exact) [status, masked] = ["saved", MASKED];
+      else if (how === "sample_only") return none("Values exist only at the saved samples.", { sampleTime: where.time0, nextTime: where.time1 });
+      else if (how === "hold") [status, masked] = ["held", BEFORE_MISSING];
+      else if (where.time1 - where.time0 > entry.policy.max_gap_s) return none("The saved samples here are further apart than the track allows a value between them.", { sampleTime: where.time0, nextTime: where.time1 });
+      else {
+        [status, masked] = ["interpolated", BESIDE_MISSING];
+        second = first ? this.entityRow(track, entry, where.next, needs, keep) : null;
+      }
+    }
+    if (!first || (status === "interpolated" && !second)) return LOADING;
+    // The entry's buffers, made once for its number of entities and used again at every call.
+    const buffers = (this.entityBuffers ??= new Map());
+    let found = buffers.get(entry);
+    if (!found) buffers.set(entry, (found = { values: new Float64Array(count * width), valid: new Uint8Array(count) }));
+    const valid = found.valid, ma = first.mask, mb = second?.mask ?? null, turning = how === "slerp";
+    const values = status === "interpolated" ? found.values : first.values;
+    let any = false, reason = null;
+    for (let k = 0, at = 0; k < count; k += 1, at += width) {
+      valid[k] = 0;
+      if (!this.lives(entities[k], time, side)) {
+        reason ??= NOT_ALIVE;
+        continue;
+      }
+      if ((ma !== null && ma[k] === 0) || (mb !== null && mb[k] === 0)) {
+        reason ??= masked;
+        continue;
+      }
+      if (status === "interpolated") {
+        const a = first.values, b = second.values, u = where.u;
+        if (turning) {
+          const turned = width === 4 ? slerp(a.subarray(at, at + width), b.subarray(at, at + width), u) : arc(a.subarray(at, at + width), b.subarray(at, at + width), u);
+          if (!turned) {
+            reason ??= OPPOSITE;
+            continue;
+          }
+          values.set(turned, at);
+        } else for (let c = at, stop = at + width; c < stop; c += 1) values[c] = a[c] + u * (b[c] - a[c]);
+      }
+      valid[k] = 1;
+      any = true;
+    }
+    const times = status === "held" && row !== where.row ? {} : { sampleTime: where.time0 };
+    if (status === "interpolated") Object.assign(times, { nextTime: where.time1 });
+    if (!any) return none(reason ?? masked, times);
+    const out = { status, row, segment: segment.id, ...times, ...shared, values, valid };
+    if (status === "interpolated") out.policy = how;
+    return out;
+  }
+
+  /**
+   * One row of an entity track's array for every entity at once: { values, mask }, typed views over the store's chunks
+   * with no copy (mask null where the entry has none); undefined while a resource is not read. Its unmasked values are
+   * held to the track's categories, or a direction's to its norm, when the row is first read (`valuesAt` holds each one).
+   */
+  entityRow(track, entry, row, needs, keep) {
+    const count = track.entities.length, width = track.layout[track.role];
+    const values = this.rowView(entry.arrays[track.role], row, count * width, needs, keep);
+    const mask = entry.arrays.validity ? this.rowView(entry.arrays.validity, row, count, needs, keep) : null;
+    if (values === undefined || mask === undefined) return undefined;
+    if (track.categories || track.unitRole) {
+      const seen = (entry.rowsHeld ??= new Set());
+      if (!seen.has(row)) {
+        for (let k = 0; k < count; k += 1) {
+          if (mask && !mask[k]) continue;
+          if (track.categories) this.categoryRow(track, entry, values[k]);
+          else this.unitRow(track, entry, track.unitRole, row, k, values.subarray(k * width, (k + 1) * width));
+        }
+        seen.add(row);
+      }
+    }
+    return { values, mask };
+  }
+
+  /**
+   * A track on a domain's elements at a time: what `read(domain, track)` gives, the domain being the reader of the one the
+   * track lies on. A problem met while reading is noted and given as unavailable. A track whose domain is not sound has
+   * nothing readable: what is said is where it was recorded.
+   */
+  onDomain(trackId, time, side, needs, keep, read) {
+    const track = this.tracks.get(trackId);
+    if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
+    if (track.axis === "entity") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not on a domain's elements.`);
+    try {
+      if (!track.domain) return this.whereIs(track, time, side, track.entities[0], needs, keep).result ?? UNAVAILABLE("The track's domain cannot be read.");
+      return read(track.domain, track);
     } catch (error) {
       if (!(error instanceof ReplayProblem)) throw error;
       this.note(error);
@@ -542,18 +1117,57 @@ export class RunView {
   /**
    * A curve at a time: `points` ([x, y, z] of each point in the frame of the curve's domain, the track's `frame`, or
    * null where it is not given), `valid`, `ids`, `epoch`, and `s`, each point's material coordinate (null where the
-   * coordinate is the point's index), with the statuses of `sample`.
+   * coordinate is the point's index), with the statuses of `sample`. Nothing is interpolated across a change of epoch: an
+   * epoch is a segment of its own, and a segment's last sample before a change is its left limit.
    */
   curve(trackId, time, side = "at", { needs = null, keep = null } = {}) {
     const track = this.tracks.get(trackId);
     if (track && track.kind !== "curve") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a curve.`);
-    const found = this.points(trackId, time, side, { needs, keep });
-    if (!found.ids) return found;
-    const { values, ...rest } = found;
+    return this.onDomain(trackId, time, side, needs, keep, (domain, curve) => domain.curve(curve, time, side, needs, keep));
+  }
+
+  /**
+   * A curve's material frames at a time: `orientations` ([x, y, z, w] of each point, a turn from the point's own frame
+   * into the frame of the curve's domain, or null where it is not given), `valid`, `ids` and `epoch`, with the
+   * statuses of `sample`.
+   */
+  materialFrames(trackId, time, side = "at", { needs = null, keep = null } = {}) {
+    const track = this.tracks.get(trackId);
+    if (track && track.kind !== "material_frames") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a curve's material frames.`);
+    return this.onDomain(trackId, time, side, needs, keep, (domain, frames) => {
+      const { values, ...found } = domain.listAt(frames, time, side, needs, keep);
+      return values ? { ...found, orientations: values } : found;
+    });
+  }
+
+  /**
+   * A quantity on a curve's points at a time: `values` (each point's number, or [x, y, z] of a vector, or null where it
+   * is not given), and for a category `labels`, the word of each; `valid`, `ids` and `epoch`, with the statuses of
+   * `sample`. A masked point is null, and so is a point between two samples that is masked in either; where no point is
+   * given the status is `unavailable`, with the reason of the first.
+   */
+  along(trackId, time, side = "at", { needs = null, keep = null } = {}) {
+    const track = this.tracks.get(trackId);
+    if (track && !(track.kind === "quantity" && track.onPoints)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a quantity on a curve's points.`);
+    return this.onDomain(trackId, time, side, needs, keep, (domain, quantity) => {
+      const { values, ...found } = domain.listAt(quantity, time, side, needs, keep);
+      if (!values) return found;
+      // A point's members are a list, even of one: `members` says which number is whose.
+      const numbers = values.map((value) => (value === null ? null : value.length === 1 && !quantity.members ? value[0] : value));
+      return quantity.categories ? { ...found, values: numbers, labels: numbers.map((value) => (value === null ? null : quantity.categories[String(value)])) } : { ...found, values: numbers };
+    });
+  }
+
+  /**
+   * A surface at a time, on a side (sheet_geometry@1): the epoch of its domain in force then, with its counts, its
+   * vertices and what joins what, as typed arrays (SurfaceReader.surfaceAt), or { status: "unavailable", reason } or
+   * { status: "loading" } (see prepare). A problem met while reading is noted and given as unavailable.
+   */
+  surface(domainId, time, side = "at", { needs = null, keep = null } = {}) {
+    const domain = this.domains.get(domainId);
+    if (!(domain instanceof SurfaceReader)) return UNAVAILABLE(`The run has no readable surface ${JSON.stringify(domainId)}.`);
     try {
-      const s = this.material(track, track.entries.get(found.segment), needs, keep);
-      if (s === undefined) return { status: "loading" };
-      return { ...rest, points: values.map((value) => value?.points ?? null), s: s && Array.from(s) };
+      return domain.surfaceAt(time, side, needs, keep);
     } catch (error) {
       if (!(error instanceof ReplayProblem)) throw error;
       this.note(error);
@@ -562,54 +1176,39 @@ export class RunView {
   }
 
   /**
-   * A curve's material frames at a time: `orientations` ([x, y, z, w] of each point, a turn from the point's own frame
-   * into the frame of the curve's domain, or null where it is not given), `valid`, `ids` and `epoch`, with the
-   * statuses of `sample`.
+   * A quantity on a surface's faces or vertices at a time, on a side (surface_quantity@1): what the surface's one kernel
+   * gives (DomainReader.elementsAt), every face or vertex at once, with `association` (face or vertex) and, for a
+   * category, `categories` (the word of each stored number). `values` holds each element's numbers (one, or three of a
+   * vector), `valid` 1 where an element is given: a missing value is one whose `valid` is 0, and its number is not a
+   * value. Both are typed arrays: views over the store's chunks on a sample, the track's own buffers between two (written
+   * anew at the next call). `ids` are the epoch's ids of its faces or vertices (null where it lists none: each is known by
+   * its place), the same list at every call.
    */
-  materialFrames(trackId, time, side = "at", options = {}) {
+  onSurface(trackId, time, side = "at", { needs = null, keep = null } = {}) {
     const track = this.tracks.get(trackId);
-    if (track && track.kind !== "material_frames") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a curve's material frames.`);
-    const { values, ...found } = this.points(trackId, time, side, options);
-    return values ? { ...found, orientations: values.map((value) => value?.orientation ?? null) } : found;
+    if (track && !(track.kind === "quantity" && track.domain instanceof SurfaceReader)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a quantity on a surface's faces or vertices.`);
+    return this.onDomain(trackId, time, side, needs, keep, (domain, quantity) => {
+      const found = domain.elementsAt(quantity, time, side, needs, keep);
+      if (found.count === undefined) return found; // loading, or unavailable before an entry is reached
+      found.association = quantity.axis;
+      found.categories = quantity.categories;
+      return found;
+    });
   }
 
-  /**
-   * A quantity on a curve's points at a time: `values` (each point's number, or [x, y, z] of a vector, or null where it
-   * is not given), and for a category `labels`, the word of each; `valid`, `ids` and `epoch`, with the statuses of
-   * `sample`.
-   */
-  along(trackId, time, side = "at", options = {}) {
-    const track = this.tracks.get(trackId);
-    if (track && !(track.kind === "quantity" && track.onPoints)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, not a quantity on a curve's points.`);
-    const { values, ...found } = this.points(trackId, time, side, options);
-    if (!values) return found;
-    const numbers = values.map((value) => (value ? (value.value.length === 1 ? value.value[0] : value.value) : null));
-    return track.categories ? { ...found, values: numbers, labels: numbers.map((value) => (value === null ? null : track.categories[String(value)])) } : { ...found, values: numbers };
+  /** The epoch of a domain in force at a time, on a side (its declaration, as the view gives it), or null. */
+  epoch(domainId, time, side = "at") {
+    return this.domains.get(domainId)?.epochAt(time, side) ?? null;
   }
 
-  /**
-   * The material coordinates of a curve's entry, read whole and held to the contract (strictly increasing; a normalized
-   * one from 0 to 1): a Float64Array, null where the coordinate is the point's index, or undefined while it is not read
-   * (what it needs is put in `needs`).
-   */
-  material(track, entry, needs = null, keep = null) {
-    const id = entry?.statics?.material;
-    if (!id) return null;
-    if (this.materials.has(id)) return this.materials.get(id);
-    const store = this.store, chunks = store.descriptor(id).chunks, parts = [];
-    for (const [k, chunk] of chunks.entries()) {
-      if (!store.isRead(chunk.resource)) needs?.add(chunk.resource);
-      else {
-        keep?.add(chunk.resource);
-        parts.push(store.chunk(id, k));
-      }
-    }
-    if (parts.length < chunks.length) return undefined;
-    const values = Float64Array.from(parts.flatMap((part) => [...part])), coordinate = track.declared.material.coordinate;
-    const increasing = values.every((value, n) => n === 0 || value > values[n - 1]);
-    if (!increasing || (coordinate === "normalized" && !values.every((value) => value >= 0 && value <= 1))) throw new ReplayProblem("curve.material", `${this.entry.view}: the material coordinates ${JSON.stringify(id)} of the curve track ${JSON.stringify(track.id)} ${increasing ? "are normalized and leave the range from 0 to 1" : "do not increase strictly"}.`, this.entry.view, `${entry.at}.arrays.material`);
-    this.materials.set(id, values);
-    return values;
+  /** One row of an array, for `length` numbers from its start: a typed view over the store's chunk (no copy), or undefined
+   *  while its resource is not read (it is put in `needs`; one read from is put in `keep`). */
+  rowView(id, row, length, needs, keep) {
+    const store = this.store, name = store.resourceOf(id, store.chunkOf(id, row));
+    if (!store.isRead(name)) return needs?.add(name), undefined;
+    keep?.add(name);
+    const at = store.row(id, row);
+    return at.values.subarray(at.offset, at.offset + length);
   }
 
   /** A pose at a time, { position, orientation } in its track's parent frame, with the statuses of `sample`. */
@@ -628,6 +1227,16 @@ export class RunView {
   alive(entityId, time, side = "at") {
     const inRun = side === "before" ? this.start < time && time <= this.end : this.start <= time && time <= this.end;
     return inRun && this.lives(entityId, time, side);
+  }
+
+  /**
+   * The junction an entity is (junctions@1): { id, from, to, intervals }, the entity its first relationship
+   * (junction_from) names, the one its second (junction_to) names, and the intervals both hold over; or null where the
+   * entity is no junction, or one whose relationships are not as the contract states them (said by the validators). A
+   * quantity of junctions that is `directed` from_to counts positive from `from` to `to`.
+   */
+  junction(entityId) {
+    return this.junctions.get(entityId) ?? null;
   }
 
   /** Whether a time lies in an entity's lifetime, on a side; false for an entity whose lifetime cannot be read. */
@@ -698,12 +1307,13 @@ export class RunView {
    * that the newer one does not need are cancelled. Resolves to { seek, current }: `current` is false where a later
    * seek has been made meanwhile, and then the state must not be shown.
    */
-  async prepare(time, { side = "at", tracks = [...this.tracks.keys()] } = {}) {
+  async prepare(time, { side = "at", tracks = [...this.tracks.keys()], domains = [...this.domains.keys()] } = {}) {
     const seek = ++this.seek;
     try {
       for (let round = 0; round < 8; round += 1) {
         const needs = new Set(), keep = new Set();
         for (const id of tracks) this.touch(id, time, side, needs, keep);
+        for (const id of domains) this.domains.get(id)?.touch(time, side, needs, keep);
         if (!needs.size) break;
         await this.store.load(needs, { keep });
         if (seek !== this.seek) return { seek, current: false };
@@ -723,7 +1333,7 @@ export class RunView {
    * of them is unmasked. Each is said once for each array or entity.
    */
   checkRows(track, entry, segment, times, values) {
-    const places = track.onPoints ? entry.ids : track.entities, count = places.length, mask = values.validity ?? null, file = this.entry.view;
+    const count = track.axis === "entity" ? track.entities.length : entry.count, places = track.axis === "entity" ? track.entities : entry.ids ?? Array.from({ length: count }, (_, place) => place), mask = values.validity ?? null, file = this.entry.view;
     const masked = (row, place) => mask !== null && mask[row * count + place] === 0;
     if (track.unitRole) {
       const width = track.layout[track.unitRole], rows = values[track.unitRole], bound = NAMES.unit_norm_bound.float64;
@@ -742,8 +1352,12 @@ export class RunView {
       const stray = values.value.find((value, n) => (mask === null || mask[n] !== 0) && !Object.hasOwn(track.categories, String(value)));
       if (stray !== undefined) this.note(new ReplayProblem("quantity.category", `${file}: the categorical array ${JSON.stringify(entry.arrays.value)} of the track ${JSON.stringify(track.id)} stores ${stray}, which its categories (${Object.keys(track.categories).join(", ")}) do not name.`, file, `${entry.at}.arrays.value`));
     }
-    // The lifetime of a track on a curve's points is the curve's: its one entity, sampled in a row where any point is unmasked.
-    const unmasked = (row, place) => (track.onPoints ? !places.every((_, point) => masked(row, point)) : !masked(row, place));
+    // The lifetime of a track on a domain's elements is the domain's entity's: sampled in a row where any element is unmasked.
+    const unmasked = (row, place) => {
+      if (track.axis === "entity") return !masked(row, place);
+      for (let element = 0; element < count; element += 1) if (!masked(row, element)) return true;
+      return false;
+    };
     for (const [place, entityId] of track.entities.entries()) {
       const life = this.read.lives.get(entityId);
       if (!life) continue; // its lifetime cannot be read, which is said of the entity
@@ -800,11 +1414,15 @@ export class RunView {
               }
             }
           }
-          if (entry && times && Object.values(parts).every(Boolean)) this.checkRows(track, entry, segment, whole(times), Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, whole(part)])));
-          // A curve's material coordinates, read whole: their values, and that they increase.
-          if (entry?.statics?.material && touch(entry.statics.material)) {
+          if (entry && times && Object.values(parts).every(Boolean)) {
+            const rows = Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, whole(part)]));
+            this.checkRows(track, entry, segment, whole(times), rows);
+            track.domain?.verifyRows(track, entry, rows); // what its domain holds of them (a flat surface's heights)
+          }
+          // The static arrays of an entry (a curve's material coordinates), read whole and held by its domain.
+          if (entry && track.domain && Object.values(entry.statics ?? {}).every((id) => touch(id))) {
             try {
-              this.material(track, entry);
+              track.domain.verifyEntry(track, entry);
             } catch (error) {
               if (!(error instanceof ReplayProblem)) throw error;
               this.note(error);
@@ -813,6 +1431,14 @@ export class RunView {
         }
       }
     }
+    // No track's rows are held to times that cannot themselves be read (rule 15): what was said of a track's rows
+    // against such a segment's declared times is taken back, as the tools' validator never says it there.
+    for (let k = this.problems.length - 1; k >= 0; k -= 1) {
+      const held = this.rowsHeld.get(this.problems[k]);
+      if (held !== undefined && !timesOf.has(held)) this.problems.splice(k, 1);
+    }
+    // Each domain's static arrays, read whole and held by its kind (a surface: what joins what).
+    for (const domain of this.domains.values()) domain.verify();
     // A track an exact event breaks is broken at the event's time: by a segment that starts there, or a held sample there.
     if (!this.read || !this.view) return;
     // A sample at the event's time breaks a track there in an entry whose every array is held or read at its samples only.

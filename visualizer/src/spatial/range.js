@@ -11,12 +11,15 @@ export const RANGE_LIMIT = 32 << 20;
 /**
  * The range of a scalar quantity of a run: { low, high, count, codes } where `codes` is the set of the numbers a
  * categorical quantity stores; `count` is the number of saved values counted, 0 where none is. Where the track cannot
- * be read whole here, { count: 0, note } says why. Throws nothing: a problem of reading is said in `note`.
+ * be read whole here, { count: 0, note } says why. Throws nothing: a problem of reading is said in `note`. For a
+ * quantity that lists members (quantity_members@1), `member` is the place of the one whose range is read among each
+ * element's numbers: only its values are counted, and an element's one place in the mask holds for all its members.
  */
-export async function rangeOf(run, trackId, { limit = RANGE_LIMIT } = {}) {
+export async function rangeOf(run, trackId, { limit = RANGE_LIMIT, member = 0 } = {}) {
   const track = run.tracks.get(trackId), store = run.store;
   const out = { low: Infinity, high: -Infinity, count: 0, codes: new Set(), note: null };
   if (!track || !store) return { ...out, note: "This run did not save it." };
+  const per = track.members?.length ?? 1; // each element's numbers
   const segments = run.streams.get(track.stream)?.segments ?? [];
   const entries = segments.map((segment) => ({ segment, entry: track.entries.get(segment.id) })).filter((item) => item.entry);
   // The resources its values and masks lie in, each once, and how many bytes they are.
@@ -31,8 +34,8 @@ export async function rangeOf(run, trackId, { limit = RANGE_LIMIT } = {}) {
       for (let row = 0; row < segment.rows; row += 1) {
         const at = store.row(value, row), flags = mask ? store.row(mask, row) : null;
         if (!at || (mask && !flags)) return { ...out, count: 0, note: "Its samples could not all be read." };
-        for (let place = 0; place < at.width; place += 1) {
-          if (flags && !flags.values[flags.offset + place]) continue;
+        for (let place = per > 1 ? member : 0, element = 0; place < at.width; place += per, element += 1) {
+          if (flags && !flags.values[flags.offset + element]) continue;
           const number = at.values[at.offset + place];
           out.count += 1;
           if (number < out.low) out.low = number;
