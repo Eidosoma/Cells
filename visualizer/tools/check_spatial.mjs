@@ -71,8 +71,10 @@
 //   - on the same package with a stock (--stock: a held quantity of three members on two parts): the bench's list
 //     offers the quantity's members once for each part; added, the member's chart stands with its controls open, and
 //     another member chosen there is charted in its place and spelled in the address; a pair of one series that is
-//     two parts stands refused in words; and the steps stop at the changes of the member the card has chosen, and
-//     follow another chosen there. With a planted fault after each;
+//     two parts stands refused in words; the steps stop at the changes of the member the card has chosen, and
+//     follow another chosen there; and the total that one run keeps at its saved samples only is drawn as its
+//     samples, a mark at each and no line through them, on the bench and on the card, each saying so. With a planted
+//     fault after each;
 //   - a sheet of cells and a body's surface open from the landing's list and are drawn face by face, a sheet with its
 //     seams; played across a division the sheet is its new epoch's; a press on a face picks it (a cell, or a face by
 //     its epoch and place, with its panel); a face quantity colours each face and a vertex quantity each vertex;
@@ -1778,6 +1780,37 @@ try {
   planted("steps that stayed at the first member's changes are caught", !memberStepped(boltStops));
   await colourBy("");
   await evaluate(`${BENCH}.steps.set(null)`);
+
+  // ---- a track kept at its saved samples only is drawn as its samples, never joined. The stock's second run keeps
+  // its total so, 65 samples a sixteenth of a second apart; the first run joins its own. On the bench the first run's
+  // total is one line and the second's is 65 marks from the plot's left edge to its right, in that run's tone, with no
+  // line; the chart says so under itself. The card's chart of the total draws the same, and says so.
+  await openStock("&charts=line(wheel-total)");
+  await until(`${BENCH}.drawn.length === 1 && !${BENCH}.busy`, 30000);
+  await evaluate(`${LENS}.setPlot("wheel-total")`);
+  await until(`(${VIEWER}.shadowRoot.querySelector(".sp-controls .sp-chart figcaption")?.textContent || "").startsWith("A total ·") && Boolean(${VIEWER}.shadowRoot.querySelector(".sp-controls .sp-chart path.sp-line"))`, 20000);
+  await benchRest();
+  /** Of each run, on the bench and on the card: how many lines join its samples, and how many marks stand apart, with where the first and the last stand and their tone. */
+  const samplesDrawn = () =>
+    evaluate(`(() => {
+      const starts = (path) => [...((path?.getAttribute("d") || "").matchAll(/M(-?[\\d.]+) (-?[\\d.]+)/g))].map((found) => Number(found[1]));
+      const drawn = ${BENCH}.drawn[0], pic = drawn.pic, card = ${VIEWER}.shadowRoot.querySelector(".sp-controls .sp-chart");
+      const of = (root, line, marks) => [0, 1].map((arm) => {
+        const joined = starts(root.querySelector("path." + line + (line === "ch-line" ? ".ch-arm-" : ".sp-arm-") + arm)), apart = root.querySelector("path." + marks + (line === "ch-line" ? ".ch-arm-" : ".sp-arm-") + arm), at = starts(apart);
+        return { joined: joined.length, marks: at.length, first: at[0] ?? null, last: at.at(-1) ?? null, tone: apart ? (line === "ch-line" ? apart.getAttribute("stroke") : getComputedStyle(apart).stroke) : null };
+      });
+      return { bench: of(pic, "ch-line", "ch-sampled"), wide: drawn.built.plot.w, notes: drawn.built.notes, words: [...pic.querySelectorAll("text")].map((line) => line.textContent).join(" ").replace(/\\s+/g, " "), card: of(card, "sp-line", "sp-marks"), said: card.querySelector(".sp-chart-said")?.textContent || "", cardLine: getComputedStyle(card.querySelector("path.sp-line.sp-arm-0")).stroke };
+    })()`);
+  const totals = await samplesDrawn();
+  await picture("spatial-samples-only");
+  const KEPT_SO = "A total (Five turns a second) is kept at its saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them.";
+  const asSamples = (found, [joinedRun, markedRun]) =>
+    found.bench[joinedRun].joined === 1 && found.bench[joinedRun].marks === 0 && found.bench[markedRun].joined === 0 && found.bench[markedRun].marks === 65 && found.bench[markedRun].first === 0 && Math.abs(found.bench[markedRun].last - found.wide) < 0.01 && found.bench[markedRun].tone === ARM_TONES.light[1] &&
+    same(found.notes, [KEPT_SO]) && found.words.replace(/ /g, "").includes(KEPT_SO.replace(/ /g, "")) &&
+    found.card[joinedRun].joined === 1 && found.card[joinedRun].marks === 0 && found.card[markedRun].joined === 0 && found.card[markedRun].marks === 65 && /^rgb/.test(found.card[markedRun].tone || "") && found.card[markedRun].tone !== found.cardLine &&
+    found.said === "One run keeps it at its saved samples only: each saved sample is drawn as a mark at its time, and nothing between two of them.";
+  check("a track kept at its saved samples only is drawn as its samples: 65 marks of the run that keeps it so, no line through them, beside the line of the run that joins its own, on the bench and on the card; and each says so", asSamples(totals, [0, 1]), JSON.stringify(totals));
+  planted("a run whose samples are joined by a line is not read as drawn at its samples only", !asSamples(totals, [1, 0]));
 
   // ---- surfaces (sheet_geometry@1, surface_quantity@1), by hand from the fixtures' own numbers: the sheet of seven
   // six-sided cells lying flat at z = 0, cell k about c_k, one of which (cell 3, about (-3, 2)) divides at 0.5 s along
