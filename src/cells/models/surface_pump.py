@@ -357,6 +357,8 @@ def imex_step(state, dt, control, p, *, xp=jnp):
         co = xp.where(
             p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0
         )
+    if hasattr(p, "reservoir_free_mask"):  # FR-80 (static): envelope-theorem equilibrium free c_b.
+        co = xp.where(p.reservoir_free_mask, p.reservoir_free_concentration_mM, co)
     mu = R * p.temperature * xp.log(co) + p.valence * F * p.boundary_V
     stage = stage._replace(
         face_dissipated_energy_pJ=state.face_dissipated_energy_pJ + dt * heat,
@@ -745,6 +747,8 @@ def ledger_magnitudes(row, p, membrane, metabolic, *, xp=np):
         co = xp.where(
             p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0
         )
+    if hasattr(p, "reservoir_free_mask"):  # FR-80 (static): envelope-theorem equilibrium free c_b.
+        co = xp.where(p.reservoir_free_mask, p.reservoir_free_concentration_mM, co)
     mu = R * p.temperature * xp.log(co) + p.valence * F * p.boundary_V
     reservoir_work = xp.abs(row.reservoir_work_pJ) + 1e-3 * xp.sum(xp.abs(mu) * supplied, axis=0)
     electrode_work = xp.abs(row.electrode_work_pJ) + 1e12 * xp.abs(

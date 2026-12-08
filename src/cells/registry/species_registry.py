@@ -2002,11 +2002,15 @@ def check_stage_read_rows(spec):
     if not reads:
         return
     outside = {o.id for o in m.extracellular}
+    held_baths = {o.id for o in m.extracellular if o.reservoir}
+    bath_schedule_law = "cells.operator.scheduled_bath_composition@1"
+    trafficking_law = "cells.operator.scheduled_membrane_trafficking@1"
     for kind_id, rows in reads:
         nodes = {}
         for row in sorted(rows):  # (species, node), with the read's law as an optional third.
             nodes.setdefault(row[0], row[1])
         outside_nodes = sorted({row[1] for row in rows} & outside)
+        buffered_held = {row[1] for row in rows} & held_baths
         for op, declaration in _entries(spec):
             if op.LAW_ID in WATER_LAWS:
                 raise ConfigError(
@@ -2020,9 +2024,24 @@ def check_stage_read_rows(spec):
                     f"stage read of {kind_id} holds rows at outside node {outside_nodes[0]}, read "
                     "at its declared volume: refused"
                 )
+            if op.LAW_ID == bath_schedule_law and buffered_held:
+                hit = sorted(set(getattr(declaration, "baths", ())) & buffered_held)
+                if hit:
+                    raise ConfigError(
+                        f"{op.LAW_ID} schedules held bath {hit[0]}, which is held by the stage "
+                        f"read of {kind_id}: scheduling total composition on a buffered held bath "
+                        "changes its equilibrium free concentrations and dose/mixing work "
+                        "(FR-80; refused, fail closed)"
+                    )
             named = [item.id for item in operator_identities(op, declaration)]
             if op.PROCESS:
                 named += [s for s, _ in op.moves_in_step(spec, declaration)]
+            if op.LAW_ID == trafficking_law:
+                named += [
+                    species
+                    for route in getattr(declaration, "routes", ())
+                    for species, _ in route.carriers
+                ]
             for species in named:
                 if species in nodes:
                     from cells.registry import buffered_proton_composition as composition

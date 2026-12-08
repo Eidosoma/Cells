@@ -451,6 +451,12 @@ class InnerStructure:
     # .SurfacePumpChannelModel.initially_empty). () for every definition without the model key, so
     # no structure, layout or program of those moves (D148).
     initially_empty: tuple = ()
+    # FR-80 (docs/BUFFERED_HELD_BATH_DESIGN.md): whether any declared stage read holds rows on a
+    # held bath (node.reservoir == True). Where True, @3 carries each buffered held bath's exact
+    # equilibrium free concentrations on the layout (BUFFERED_BATH_LAYOUT_FIELDS) for reservoir
+    # work and masks held-bath ΔS_c to exact 0. False for every other definition, so no structure,
+    # layout or program of those moves (D148).
+    buffered_held_baths: bool = False
 
     def __post_init__(self):
         ids = [kind_id for kind_id, _ in self.kinds]
@@ -499,6 +505,14 @@ class InnerStructure:
             raise ValueError("A structure's floating_nodes is a bool (whether a node floats)")
         if type(self.exact_alone) is not bool:
             raise ValueError("A structure's exact_alone is a bool (FR-59's exact charged booking)")
+        if type(self.buffered_held_baths) is not bool:
+            raise ValueError(
+                "A structure's buffered_held_baths is a bool (FR-80 buffered held baths)"
+            )
+        if self.buffered_held_baths and not self.kinds:
+            raise ValueError(
+                "A structure's buffered_held_baths requires a declared stage-read kind"
+            )
         empty = self.initially_empty
         if not (
             isinstance(empty, tuple)

@@ -175,6 +175,13 @@ def parse(data, spec):
             "1: a jump would extrapolate each rotor's angle, works and the running scales its two "
             "ledgers' bounds read, which are no step rule's (FR-61, FR-62; fails closed)"
         )
+    from cells.models.surface_pump_v3 import (
+        BUFFERED_BATH_PROJECTIVE_REFUSAL,
+        _buffered_held_baths,
+    )
+
+    if _buffered_held_baths(spec.model):  # FR-80: fail closed on buffered held baths.
+        raise ConfigError(BUFFERED_BATH_PROJECTIVE_REFUSAL)
     end = spec.experiment.end_time
     if type(data["windows"]) is not list:
         raise ConfigError("projective windows must be a list")
