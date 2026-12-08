@@ -118,8 +118,10 @@ __all__ = (
     "PumpLaw",
     "RouteLaw",
     "active",
+    "count_parameter",
     "cycle_changes",
     "hosted_laws",
+    "resolve_count",
     "scope",
 )
 
@@ -301,9 +303,64 @@ def _cycle_errors(cycle):
 CHANGE_ROW = ("role", "per_cycle", "mode")  # A general form's change row's keys (cycle_changes).
 
 
+def _exact_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _affine_count(value):
+    """An exact integer Affine count duck-typed (without importing forms): a NamedTuple with
+    fields (parameter, scale, offset), non-empty string parameter, nonzero int scale, and int
+    offset (FR-82)."""
+    return (
+        isinstance(value, tuple)
+        and getattr(value, "_fields", None) == ("parameter", "scale", "offset")
+        and _named(value.parameter)
+        and _exact_int(value.scale)
+        and value.scale != 0
+        and _exact_int(value.offset)
+    )
+
+
 def _count(value):
-    """A declared count per cycle: an integer, or a population parameter's name (FR-4's form)."""
-    return _named(value) or (isinstance(value, int) and not isinstance(value, bool))
+    """A declared count per cycle: an integer, a population parameter's name (with optional
+    leading "-"), or an integer Affine(parameter, scale, offset) (FR-82)."""
+    return _named(value) or _exact_int(value) or _affine_count(value)
+
+
+def count_parameter(value):
+    """The population parameter named by a declared count, or None for an integer literal."""
+    if _affine_count(value):
+        return value.parameter
+    if _named(value):
+        return value[1:] if value.startswith("-") else value
+    return None
+
+
+def _exact_int_value(raw, what):
+    """Verify `raw` is a finite non-bool integer value and return it as exact `int`."""
+    if not _number(raw) or float(raw) != round(float(raw)):
+        raise ValueError(f"{what} requires an integer value, got {raw!r}")
+    return int(round(float(raw)))
+
+
+def resolve_count(value, parameters):
+    """Evaluate a declared count (integer, signed parameter name, or integer Affine) against
+    an entity's parameter mapping, returning an exact int."""
+    if _exact_int(value):
+        return value
+    if _affine_count(value):
+        raw = parameters[value.parameter]
+        return (
+            value.scale * _exact_int_value(raw, f"affine count {value!r} ({value.parameter!r})")
+            + value.offset
+        )
+    if _named(value):
+        sign = -1 if value.startswith("-") else 1
+        name = value[1:] if value.startswith("-") else value
+        if not _named(name) or name.startswith("-"):
+            raise ValueError(f"unsupported cycle count {value!r}")
+        return sign * _exact_int_value(parameters[name], f"named count {value!r}")
+    raise ValueError(f"unsupported cycle count {value!r}")
 
 
 def _form_changes(cycle):
@@ -323,7 +380,7 @@ def _form_changes(cycle):
     ):
         return (), [
             "its cycle's changes() returns a tuple of {role, per_cycle, mode} rows: a named role "
-            "and mode, and a count that is an integer or a parameter's name"
+            "and mode, and a count that is an integer, a parameter's name, or an integer Affine"
         ]
     return tuple({key: row[key] for key in CHANGE_ROW} for row in rows), []
 

@@ -1798,9 +1798,7 @@ def entity_modes(kind, declaration):
         modes = {}
         for row in law_registry.cycle_changes(law):
             role, _, end = row["role"].partition("@")
-            count = row["per_cycle"]
-            if isinstance(count, str):
-                count = (-1 if count.startswith("-") else 1) * binding.parameters[count.lstrip("-")]
+            count = law_registry.resolve_count(row["per_cycle"], binding.parameters)
             species, rows = binding.roles[role], modes.setdefault(row.get("mode", 0), [])
             if end:
                 rows.append((species, binding.ends[end], count))
