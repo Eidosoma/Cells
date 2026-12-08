@@ -805,8 +805,20 @@
       "match": [
         "src/cells/execution/schedule.py"
       ],
-      "plain": "Timed changes an experiment makes, such as blocking a pump or a junction, applied at exact times.",
+      "plain": "Timed changes an experiment makes, such as blocking a pump or a junction, applied at exact times. Since 8 December 2026 (FR-79, D488) the check of a schedule's rows against a world's initial state, made when the world is defined, runs on the host in bulk: rows that are the same to the bit are checked once, and what no row changes is computed once, with the same decisions to admit or refuse as before and no change to any compiled program.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D488: FR-79 (`f8570d48e`), FR-82 (`eaaa5be6e`), and FR-68 (`e730ade68`) landed via 3-head Lane A full `src/` stack gate"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-79 — Fast exact initial-state schedule validation"
+        },
+        {
+          "path": "docs/FAST_SCHEDULE_VALIDATION_DESIGN.md",
+          "where": "2. Design and Exact Invariants"
+        },
         {
           "path": "docs/ARCHITECTURE.md",
           "where": "Time and numerical integration"
@@ -1084,15 +1096,23 @@
       "label": "Spatial replay recorder",
       "layer": "execution",
       "status": "landed",
-      "as_of": "2026-12-02",
+      "as_of": "2026-12-08",
       "match": [
         "src/cells/records/spatial_replay.py",
         "src/cells/records/spatial_replay_contract.py",
         "src/cells/records/spatial_replay_validate.py",
         "src/cells/records/spatial_replay_npy.py"
       ],
-      "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@2): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465).",
+      "plain": "The recorder of the spatial replay contract, version 2. After a run, a producer hands it the run's arrays, on the host, with the contract's own declarations, and it writes a source package (cells.experiment_package@2): it adds only what is mechanical, and refuses to finish a package that the contract's validator refuses. It is passive and reads nothing back into a run. The validator checks a package at either level, as a run writes it or as the viewer's packager makes it, before a packager or a viewer reads it; it reads and never writes, and takes a package as untrusted input. The contract's names and limits are defined once, in a module of their own, and the viewer's reader keeps a copy that tests hold equal; a fourth module reads NumPy's files with the standard library only. Milestone 0 landed on main on 2 December 2026 (D458), and the same day the recorder's version 0.2.0 added curves over topology epochs and made every package state its visibility (D461). The viewer's side merged into main on 3 December 2026 (D465). On 8 December 2026 the contract's revision 1.7 landed with the recorder's version 0.3.0 (D484). Its five additive capabilities, sheet geometry, quantities on surfaces, shape forms, quantities of several members and junctions, are promoted, sixteen capabilities in all, and camera presets stay refused. The recorder now writes static and moving surfaces, six declared shape forms and see-through, quantities of several members, and junctions, and it writes a package of entities or curves byte for byte as 0.2.0 did, but for its version. The validator gained four codes, 91 in all, and no longer crashes on three kinds of broken package that an independent review found; the review approved it at its second round. The revision is additive: every document format stays at @2, and a breaking revision 2.0 is to move all five to @3. The viewer's side of revision 1.7 merged the same day (D487).",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D484: Spatial Replay v2 revision `1.7` contract, recorder `0.3.0`, and validator hardening landed (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`)"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D487: `visualizer` `d1be41e8b` merged — Spatial Replay v2 revision `1.7` viewer, B1–B3 breach rows, Engine map refresh (`65f08d4cf`)"
+        },
         {
           "path": "visualizer/docs/spatial_replay_v2/SPECIFICATION.md"
         },
@@ -2842,7 +2862,7 @@
       "label": "Transporters and proton buffer",
       "layer": "laws",
       "status": "landed",
-      "as_of": "2026-12-07",
+      "as_of": "2026-12-08",
       "match": [
         "src/cells/kinds/transporter.py",
         "src/cells/kinds/proton_buffer.py",
@@ -2856,11 +2876,78 @@
         "src/cells/laws/cycles/na2_anion_symport_diagram.py",
         "src/cells/laws/cycles/ion_rotary_step.py",
         "src/cells/laws/cycles/ion_rotary_serial.py",
+        "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py",
+        "src/cells/laws/cycles/nadh_quinone_oxidoreductase_nonpumping.py",
+        "src/cells/laws/cycles/quinol_oxygen_proton_cycle.py",
+        "src/cells/laws/cycles/pep_sugar_phosphotransferase.py",
         "src/cells/laws/mechanics/overdamped_rotor.py",
         "src/cells/registry/buffered_proton_composition.py"
       ],
-      "plain": "Two kinds of piece of the tissue model, on main since the rework landed on 16 November 2026. A transporter is a population on a membrane patch that spends one ATP per cycle to move a species from one side to the other: an uncharged one, or protons, as the pump that acidifies a compartment does (feature request FR-4). In this round its fuel is held constant, as rows of the shared inventory that are read and never used up; finite fuel is refused until a later step. The rapid proton buffer sets, at every stage of a step, how many of a node's protons are free and how many are bound to the buffers declared there, so that laws can read the pH while the node's charge stays as stored. Implemented and guarded. Both ran in FR-4's judged acceptance on 17 November 2026, which passed all 21 judged criteria; its scope line names the compartment operator as built at 32a1d439. On 19 November 2026 the core pass gave both a general form, for development, not judged. The transporter became seam A's general cycle kind, which runs any declared cycle law, each law's modes and kinetics given as data by a cycle form, in a module of forms that binds no law of its own; it landed with its comparison against the code-blind references for seam A. The buffer's closure became rapid_binding@1, seam C's rapid-equilibrium binding of several ligands on binders of several forms, run in whole worlds and with its free energy booked. Neither general form ran in a judged acceptance. Tests on main hold the cycle forms, the cycle kind against seam A's references, and the binding closure against seam C's references at every registered state. On 19 and 20 November 2026 the cycle kind gained two cycle laws, an electrogenic sodium-coupled anion symporter in two forms, a general feature a real use case found missing (D228, item 1), cited, and neither judged: a factored form with no fuel, its sodium count a declared parameter from 1 to 4, refused at a compartment's node; and its version 2, a kinetic diagram of eight states with two sodium ions per cycle, its rate constants a definition's values. The kind also gained schedules of a population's availability (D228, item 5) with its population bound in log space, a trapezoid booking of its heat, readouts of the proton-motive force, moved fuel at a binding closure's nodes, and its standard free energies declared as entries the species registry checks; and on 20 November 2026 a fourth kinetic form, monomial, landed as groundwork for the mitochondria work, with no law of that form yet. The general binding closure's booked energy term is now formed from increments through the closure's dual, which removed a rounding floor that had failed the step-doubled energy check's order condition in buffered worlds. Tests on main hold both symporter laws. On 29 November 2026 the cycle kind gained a rotor beside its population (FR-61, FR-62). Under its law cells.cycle.ion_rotary_step@1, each time one ion crosses the membrane down its gradient the rotor turns by one fixed step, and the work the rotor's load takes, its drag and any torque applied from outside, slows the crossing. A module of its own holds the overdamped rotor's physics and every unit conversion of the rotor. The first two registrations of its comparison failed and stay on record; the third, rotary-load-v3, passed its registered judgement and the independent checker's sign-off on 2 December 2026, for a generic rotor on CPU (D463). On 5 December 2026 FR-71 landed (D472): on CPU and at fixed volume, a composite world may combine any of these: one or more ion-coupled rotors, a monoprotic rapid proton buffer, a passive proton leak, and one or more passive, closed, charge-balanced reactions of the shared inventory; rotors may then move buffered protons. A module of its own in the registry holds the rules that admit such a world, checked when the world is defined; it refuses what they do not cover, such as driven reactions, templates, changing volume and any backend but the CPU. The rotary step now declares that it reads the binding closure. Independent checks passed, and an independent review approved it at its second round. On 6 December 2026 FR-72 landed (D475): on CPU, the trapezoid booking of heat, cells.heat.trapezoid_nonnegative@1, which the rotor's first version refused, is admitted on the transporter kind beside public rotors under the two ARS(2,2,2) solvers, cells.solver.imex_ars222_face_electromigration@1 and cells.solver.imex_ars222_implicit_conductances@1. The kind contract gained a declaration for it, trapezoid_companion_fields: fields booked by trapezoid with a kind's heat, so that the kind's own ledgers stay closed. Through it the rotor's drag heat and both its works are booked jointly by trapezoid. IMEX Euler, RK4, net_flow, the projective mode and the batch and vector paths still refuse it. An independent review approved it. On 7 December 2026 FR-78 landed (D481), on CPU, in two parts. First, rotors can share a load: a world may declare a group of 2 to 16 rotors of equal count with a symmetric, positive-definite matrix of viscous resistance between them, so that the drag on each depends on how all of them turn and forcing one shaft changes the speed of its neighbours. Until then each rotor had only a scalar drag of its own, and forcing one left the others' speed unchanged. The balance of torques is solved for the whole group at once, and a group's drag heat equals, to rounding, the work its populations and its outside torques do on it; a world that declares no such group keeps its compiled program unchanged. Second, the cycle forms gained a fifth kinetic form, serial_loaded, and the kind a second rotary law on it, cells.cycle.ion_rotary_serial@1: a reversible motor of two steps in series, an ion's transit and a step that bears the load, through an intermediate state. Per forward cycle one ion moves from the P end of its host to the N end and the rotor advances by one step. Its forward and backward rates keep local detailed balance exactly, and the shares of the load and of the drive in them vary with both, where the first rotary law takes each share as a constant that a population declares; the ion's concentration at the N end inhibits it, without competing, by a declared constant. Each population declares every parameter, the steps per turn, the intermediate state's energy and the inhibition constant among them, and the law claims no organism's values. It reads the binding closure, as the first does, so it too may move buffered protons. An independent review of four rounds approved FR-78, and a test on main holds the coupled solve and the new law to reference values and closed ledgers.",
+      "plain": "Two kinds of piece of the tissue model, on main since the rework landed on 16 November 2026. A transporter is a population on a membrane patch that spends one ATP per cycle to move a species from one side to the other: an uncharged one, or protons, as the pump that acidifies a compartment does (feature request FR-4). In this round its fuel is held constant, as rows of the shared inventory that are read and never used up; finite fuel is refused until a later step. The rapid proton buffer sets, at every stage of a step, how many of a node's protons are free and how many are bound to the buffers declared there, so that laws can read the pH while the node's charge stays as stored. Implemented and guarded. Both ran in FR-4's judged acceptance on 17 November 2026, which passed all 21 judged criteria; its scope line names the compartment operator as built at 32a1d439. On 19 November 2026 the core pass gave both a general form, for development, not judged. The transporter became seam A's general cycle kind, which runs any declared cycle law, each law's modes and kinetics given as data by a cycle form, in a module of forms that binds no law of its own; it landed with its comparison against the code-blind references for seam A. The buffer's closure became rapid_binding@1, seam C's rapid-equilibrium binding of several ligands on binders of several forms, run in whole worlds and with its free energy booked. Neither general form ran in a judged acceptance. Tests on main hold the cycle forms, the cycle kind against seam A's references, and the binding closure against seam C's references at every registered state. On 19 and 20 November 2026 the cycle kind gained two cycle laws, an electrogenic sodium-coupled anion symporter in two forms, a general feature a real use case found missing (D228, item 1), cited, and neither judged: a factored form with no fuel, its sodium count a declared parameter from 1 to 4, refused at a compartment's node; and its version 2, a kinetic diagram of eight states with two sodium ions per cycle, its rate constants a definition's values. The kind also gained schedules of a population's availability (D228, item 5) with its population bound in log space, a trapezoid booking of its heat, readouts of the proton-motive force, moved fuel at a binding closure's nodes, and its standard free energies declared as entries the species registry checks; and on 20 November 2026 a fourth kinetic form, monomial, landed as groundwork for the mitochondria work, with no law of that form yet. The general binding closure's booked energy term is now formed from increments through the closure's dual, which removed a rounding floor that had failed the step-doubled energy check's order condition in buffered worlds. Tests on main hold both symporter laws. On 29 November 2026 the cycle kind gained a rotor beside its population (FR-61, FR-62). Under its law cells.cycle.ion_rotary_step@1, each time one ion crosses the membrane down its gradient the rotor turns by one fixed step, and the work the rotor's load takes, its drag and any torque applied from outside, slows the crossing. A module of its own holds the overdamped rotor's physics and every unit conversion of the rotor. The first two registrations of its comparison failed and stay on record; the third, rotary-load-v3, passed its registered judgement and the independent checker's sign-off on 2 December 2026, for a generic rotor on CPU (D463). On 5 December 2026 FR-71 landed (D472): on CPU and at fixed volume, a composite world may combine any of these: one or more ion-coupled rotors, a monoprotic rapid proton buffer, a passive proton leak, and one or more passive, closed, charge-balanced reactions of the shared inventory; rotors may then move buffered protons. A module of its own in the registry holds the rules that admit such a world, checked when the world is defined; it refuses what they do not cover, such as driven reactions, templates, changing volume and any backend but the CPU. The rotary step now declares that it reads the binding closure. Independent checks passed, and an independent review approved it at its second round. On 6 December 2026 FR-72 landed (D475): on CPU, the trapezoid booking of heat, cells.heat.trapezoid_nonnegative@1, which the rotor's first version refused, is admitted on the transporter kind beside public rotors under the two ARS(2,2,2) solvers, cells.solver.imex_ars222_face_electromigration@1 and cells.solver.imex_ars222_implicit_conductances@1. The kind contract gained a declaration for it, trapezoid_companion_fields: fields booked by trapezoid with a kind's heat, so that the kind's own ledgers stay closed. Through it the rotor's drag heat and both its works are booked jointly by trapezoid. IMEX Euler, RK4, net_flow, the projective mode and the batch and vector paths still refuse it. An independent review approved it. On 7 December 2026 FR-78 landed (D481), on CPU, in two parts. First, rotors can share a load: a world may declare a group of 2 to 16 rotors of equal count with a symmetric, positive-definite matrix of viscous resistance between them, so that the drag on each depends on how all of them turn and forcing one shaft changes the speed of its neighbours. Until then each rotor had only a scalar drag of its own, and forcing one left the others' speed unchanged. The balance of torques is solved for the whole group at once, and a group's drag heat equals, to rounding, the work its populations and its outside torques do on it; a world that declares no such group keeps its compiled program unchanged. Second, the cycle forms gained a fifth kinetic form, serial_loaded, and the kind a second rotary law on it, cells.cycle.ion_rotary_serial@1: a reversible motor of two steps in series, an ion's transit and a step that bears the load, through an intermediate state. Per forward cycle one ion moves from the P end of its host to the N end and the rotor advances by one step. Its forward and backward rates keep local detailed balance exactly, and the shares of the load and of the drive in them vary with both, where the first rotary law takes each share as a constant that a population declares; the ion's concentration at the N end inhibits it, without competing, by a declared constant. Each population declares every parameter, the steps per turn, the intermediate state's energy and the inhibition constant among them, and the law claims no organism's values. It reads the binding closure, as the first does, so it too may move buffered protons. An independent review of four rounds approved FR-78, and a test on main holds the coupled solve and the new law to reference values and closed ledgers. On 8 December 2026 FR-80 landed (D485): a held bath may now carry a rapid-equilibrium buffer, either the rapid proton buffer or the general binding closure, where both had been refused on a held bath. The supply the bath gives is now priced at the equilibrium free concentration of each species the buffer holds, not at its stored total, which would misstate the bath's chemical potential and leave the energy ledger open; a world with no buffered held bath keeps its compiled program. A scheduled bath on a buffered held bath is refused, while one on another, unbuffered held bath of the same world is admitted; membrane trafficking that carries a row the buffer reads, the projective mode, and any other kind that reads a held bath at each stage are refused there too. An independent review approved it at its first round. The same day FR-81 landed (D486): inside the composite model, the scheduled bath and liquid routing are now admitted beside declared rotors, of either rotary law, uncoupled or coupled, with or without FR-71's buffers and passive closed reactions, FR-72's trapezoid heat and FR-50's one-way records. Until then only the cell-owned compartments, and FR-71's passive closed reactions, were admitted beside a rotor. Every other operator of the composite stays refused by name beside a rotor, liquid routing is refused at a routed node where a buffer holds a neutral species, and FR-80's refusal of a scheduled bath on a buffered held bath stands. The change is in the checks made when a world is defined: no step's code, layout field or compiled program of an existing qualified world changed. D486 calls the composition qualified; its evidence is tests against independent references and an independent review, approved at its first round. On 8 December 2026 FR-82 landed too (D488). A mode's count in a cycle form may now also be an exact integer affine expression of a population's integer parameter, such as n_H − 1, where before it was an integer or a parameter's name; a diagram form still takes integers only. With it the kind gained four general cycle laws, each in the monomial form, written in base forms and reading the binding closure, each population declaring its own constants and every standard potential taken from the species registry, with no biochemical number of the laws' own: a proton-coupled ATP synthase, cells.cycle.proton_coupled_atp_synthase_stoichiometric@1, whose population declares from 1 to 8 protons per ATP; a non-pumping NADH:quinone oxidoreductase, cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1, which moves no charge across the membrane; a quinol:oxygen terminal oxidase, cells.cycle.quinol_oxygen_proton_cycle@1, which moves a declared 0 to 12 protons across the membrane for each oxygen it reduces; and a sugar phosphotransferase, cells.cycle.pep_sugar_phosphotransferase@1, which carries a neutral sugar from the P end to the N end and phosphorylates it there with phosphoenolpyruvate, moving no charge. Each keeps local detailed balance exactly. A test on main holds the four against an independent 60-digit reference and in one composed world, and an independent review approved FR-82 at its second and third rounds.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D488: FR-79 (`f8570d48e`), FR-82 (`eaaa5be6e`), and FR-68 (`e730ade68`) landed via 3-head Lane A full `src/` stack gate"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-82 — Configurable stoichiometric bioenergetic cycle laws"
+        },
+        {
+          "path": "docs/STOICHIOMETRIC_BIOENERGETIC_CYCLES_DESIGN.md"
+        },
+        {
+          "path": "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py"
+        },
+        {
+          "path": "src/cells/laws/cycles/nadh_quinone_oxidoreductase_nonpumping.py"
+        },
+        {
+          "path": "src/cells/laws/cycles/quinol_oxygen_proton_cycle.py"
+        },
+        {
+          "path": "src/cells/laws/cycles/pep_sugar_phosphotransferase.py"
+        },
+        {
+          "path": "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md"
+        },
+        {
+          "path": "docs/library/cells/laws/cycle.nadh_quinone_oxidoreductase_nonpumping@1.md"
+        },
+        {
+          "path": "docs/library/cells/laws/cycle.quinol_oxygen_proton_cycle@1.md"
+        },
+        {
+          "path": "docs/library/cells/laws/cycle.pep_sugar_phosphotransferase@1.md"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D486: FR-81 qualified rotor composition with scheduled bath and liquid routing landed (`12d0da14b`, tag `fr81-rotor-exchange-composition-landed-2026-12-08`)"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-81 — Qualified rotor composition with scheduled bath and liquid routing"
+        },
+        {
+          "path": "docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md",
+          "where": "1. Purpose and Admission Boundary"
+        },
+        {
+          "path": "docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md",
+          "where": "3.2 Audited Stage-Read Guard (Neutral Held Rows at Routed Nodes)"
+        },
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D485: FR-80 buffered held-bath equilibrium thermodynamics landed (`c7e972850`, tag `fr80-buffered-held-bath-landed-2026-12-08`)"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-80 — Buffered held-bath equilibrium thermodynamics"
+        },
+        {
+          "path": "docs/BUFFERED_HELD_BATH_DESIGN.md",
+          "where": "5. Explicit Fail-Closed Boundaries"
+        },
         {
           "path": "docs/DECISIONS.md",
           "where": "D481: FR-78 joint SPD viscous rotor loads and `cells.cycle.ion_rotary_serial@1` landed (`1fdcbf083`)"
@@ -3060,9 +3147,26 @@
       "label": "One identity per species",
       "layer": "laws",
       "status": "landed",
-      "as_of": "2026-12-07",
-      "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries. On 7 December 2026 (D478) the global material ledger, total, came to add up its node increments and its source and sink terms by a fixed binary tree of exact two-sums, carried as a compensated pair, in a module of its own; the host and the device run the same tree and agree bit for bit. The module sums over entities, never over species, so the declared order of sums over species stays as it was, and the test that refuses a sum bypassing it now tracks the new module's sums too. The transporter kind hands the material it produces to that ledger as such a pair: the sum under its ledger role produced, as before, and its compensation under a new one, produced_compensation. It landed in place (D148): in all 113 saved worlds every physical quantity, observation and other ledger stayed the same bit for bit, and only a diagnostic, the largest error of the global balance, moved. That landing left the refusals of the GPU paths as they were. The registered qualification on the L4 that followed it passed the same day (D482): in its runs the host's and the device's readings of this ledger, in units of its bound, differed by at most 6.94e-18, against 0.514 in the attempt that had failed on 24 November 2026 (D336), and rows checked on the device and vector windows are now admitted on a GPU in its scope (see GPU-native execution). An independent review approved it at its second round.",
+      "as_of": "2026-12-08",
+      "plain": "Each kind of molecule is to have one identity and one conserved total, declared once where a world is defined, however many arrays hold it: free and bound molecules of one kind are one species. Since the rework landed on 16 November 2026, a registry of species holds each species' identity, its standard chemical potential and its background in one place, so new laws need no checks against each other's species lists, and a test on main refuses any such check left in the engine. Every sum over species follows one declared order: the species are added one at a time, in the order they are declared (D182), so that raising the limit on the number of species later needs only a check on one test world and a cost measurement. Measured on the L4, this costs no measurable time at 16 species, and its sums come out bit for bit the same on the GPU and the CPU. It moved only ledgers and diagnostics, at rounding: in all 113 saved worlds every physical quantity stayed the same bit for bit. A test refuses any sum in the tissue model, the operators or the kinds that bypasses the declared order. Since the core fixes landed on 18 November 2026 an operator that declares its own standard potentials is held to the registry's: each is converted to the registry's standard concentration, and one that differs by more than rounding is refused, naming the operator (D3). Implemented and guarded. On 19 and 20 November 2026 the registry gained a check of every declared standard free-energy entry against its own sum of standard potentials, within the form's band, and, as groundwork for the mitochondria work (D234), a named potential set from Beard's published model, beard2005@1, with the moieties it requires; neither is a law, and no mitochondrion runs in the engine. A test on main holds the free-energy entries. On 7 December 2026 (D478) the global material ledger, total, came to add up its node increments and its source and sink terms by a fixed binary tree of exact two-sums, carried as a compensated pair, in a module of its own; the host and the device run the same tree and agree bit for bit. The module sums over entities, never over species, so the declared order of sums over species stays as it was, and the test that refuses a sum bypassing it now tracks the new module's sums too. The transporter kind hands the material it produces to that ledger as such a pair: the sum under its ledger role produced, as before, and its compensation under a new one, produced_compensation. It landed in place (D148): in all 113 saved worlds every physical quantity, observation and other ledger stayed the same bit for bit, and only a diagnostic, the largest error of the global balance, moved. That landing left the refusals of the GPU paths as they were. The registered qualification on the L4 that followed it passed the same day (D482): in its runs the host's and the device's readings of this ledger, in units of its bound, differed by at most 6.94e-18, against 0.514 in the attempt that had failed on 24 November 2026 (D336), and rows checked on the device and vector windows are now admitted on a GPU in its scope (see GPU-native execution). An independent review approved it at its second round. On 8 December 2026 FR-68 landed (D488), in a module of its own in the registry that imports no JAX. A definition may now give each declared standard potential its provenance: its source and the conditions it was tabulated at, its temperature, standard concentration, pH, ionic strength, free magnesium and frame. It may declare transforms that bridge one value of a condition to another, and cite reaction values for the registry's potentials to be checked against. An audit brings every equilibrium the world declares, of binding forms, passive reactions, the free energies its kinds and operators declare and the cited reactions, to one standard concentration, finds the independent closed loops among them in exact rational arithmetic, and checks that each loop's free energy sums to zero within its band (Hess's law and Wegscheider's condition). It also reports conditions that differ with no transform to bridge them, a temperature away from the world's, potentials with no source where sources are required, and potentials that disagree with a cited value. It runs from the command python -m cells audit-thermodynamics, and when a world is defined if that world asks for it. Every new field is optional: a definition that declares none parses to the same objects and keeps its compiled program. An independent review approved it at its second round.",
       "sources": [
+        {
+          "path": "docs/DECISIONS.md",
+          "where": "D488: FR-79 (`f8570d48e`), FR-82 (`eaaa5be6e`), and FR-68 (`e730ade68`) landed via 3-head Lane A full `src/` stack gate"
+        },
+        {
+          "path": "docs/FEATURE_REQUESTS.md",
+          "where": "FR-68 — A consistency check on standard potentials"
+        },
+        {
+          "path": "docs/THERMODYNAMIC_CONSISTENCY_DESIGN.md"
+        },
+        {
+          "path": "src/cells/registry/thermodynamic_consistency.py"
+        },
+        {
+          "path": "tests/unit/test_species_registry_forms.py"
+        },
         {
           "path": "docs/DECISIONS.md",
           "where": "D482: Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`)"
@@ -3140,7 +3244,8 @@
       "match": [
         "src/cells/registry/species_registry.py",
         "src/cells/numerics/species_sums.py",
-        "src/cells/numerics/compensated_sum.py"
+        "src/cells/numerics/compensated_sum.py",
+        "src/cells/registry/thermodynamic_consistency.py"
       ]
     },
     {
@@ -6994,8 +7099,24 @@
         "label": "Scheduled bath",
         "status": "qualified",
         "as_of": "2026-11-17",
-        "plain": "A held bath whose composition changes on a schedule in the composite model, for a wash-in, a wash-out or a dose. Each dose, its work and its compensating charge are booked in the operator's own records. Its first two milestones landed on 14 and 15 November 2026, for feature request FR-10. A dose step is admitted only where a measured passing point covers it; every other step is refused. Its protocol, fr10-dose-schedule-v1, was judged on 17 November 2026 and passed all 31 judged criteria, against independent references for the bath's faces, its ions and its records. Numerically qualified, on CPU only, within its scope line: the operator as built at 407ba164, neutral formula units only, held baths only and steps only inside the measured region, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. Its step rule bounds the face's rate; the membrane's rate it bounds only for the face-free steps that follow. On 7 December 2026 FR-77 widened the measured region (D479), for a neutral species that no face beside the bath conducts: three further measured points admit a step up by a ratio of at most 400 to at most 0.02 mM, a step up by at most 100 to at most 5 mM, and a step down by at most 100,000 from at most 5 mM, where each cell's membrane beside the bath passes the species at no more than 1 per second in all, its patches summed, under the same two solvers and steps. Beside a face, for ions and at faster membranes, the earlier refusals stand. D479's word for the wider range is qualified; its evidence is its measurements and an independent review, approved at its second round.",
+        "plain": "A held bath whose composition changes on a schedule in the composite model, for a wash-in, a wash-out or a dose. Each dose, its work and its compensating charge are booked in the operator's own records. Its first two milestones landed on 14 and 15 November 2026, for feature request FR-10. A dose step is admitted only where a measured passing point covers it; every other step is refused. Its protocol, fr10-dose-schedule-v1, was judged on 17 November 2026 and passed all 31 judged criteria, against independent references for the bath's faces, its ions and its records. Numerically qualified, on CPU only, within its scope line: the operator as built at 407ba164, neutral formula units only, held baths only and steps only inside the measured region, under the implicit–explicit step (ARS) at 1 ms and RK4 at 0.1 ms. Its step rule bounds the face's rate; the membrane's rate it bounds only for the face-free steps that follow. On 7 December 2026 FR-77 widened the measured region (D479), for a neutral species that no face beside the bath conducts: three further measured points admit a step up by a ratio of at most 400 to at most 0.02 mM, a step up by at most 100 to at most 5 mM, and a step down by at most 100,000 from at most 5 mM, where each cell's membrane beside the bath passes the species at no more than 1 per second in all, its patches summed, under the same two solvers and steps. Beside a face, for ions and at faster membranes, the earlier refusals stand. D479's word for the wider range is qualified; its evidence is its measurements and an independent review, approved at its second round. On 8 December 2026 FR-81 admitted it beside declared rotors inside the composite model (D486), where it had been refused by name: a bath switch is applied at the start of the step that begins at it, so that no step's trapezoid heat mixes the bath before and after a switch, and the reservoir's work is reconciled across every switch. D486 calls the composition qualified; its evidence is tests against independent references and an independent review, approved at its first round. The same day FR-80 refused it on a held bath that carries a buffer (D485); on another, unbuffered held bath of the same world it stays admitted. Its measured region and its step rule are as they were.",
         "sources": [
+          {
+            "path": "docs/DECISIONS.md",
+            "where": "D486: FR-81 qualified rotor composition with scheduled bath and liquid routing landed (`12d0da14b`, tag `fr81-rotor-exchange-composition-landed-2026-12-08`)"
+          },
+          {
+            "path": "docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md",
+            "where": "2.1 Step-Boundary Views and `trapezoid_nonnegative@1`"
+          },
+          {
+            "path": "docs/DECISIONS.md",
+            "where": "D485: FR-80 buffered held-bath equilibrium thermodynamics landed (`c7e972850`, tag `fr80-buffered-held-bath-landed-2026-12-08`)"
+          },
+          {
+            "path": "docs/BUFFERED_HELD_BATH_DESIGN.md",
+            "where": "5. Explicit Fail-Closed Boundaries"
+          },
           {
             "path": "docs/DECISIONS.md",
             "where": "D479: FR-76 bulk kind-schedule expansion (`ba22c0bd0`) and FR-77 face-free neutral bath concentration-range qualification (`d1f2b11a1`) landed"
@@ -7297,9 +7418,21 @@
         "label": "Liquid routing",
         "status": "qualified",
         "as_of": "2026-11-29",
-        "plain": "Routes liquid through finite extracellular nodes, inlets, sinks and collectors. The operator handles scheduled exchanges and continuous flow, records moved amounts and energy, and can carry neutral arrival labels. The independent checker confirmed the registered FR-54 and FR-57 comparison, including flow alongside diffusion and takeover of the scheduled wash. The scheduled compartment wash was retired on 29 November 2026: it is refused when a world is read, and each wash is one of this operator's portion events, a sample to a sink and buffer from an inlet at the wash's fraction. On 6 December 2026 FR-75 widened it on CPU (D473): a balanced partial wash of one node may bring in a neutral species at exactly zero concentration. The node keeps the part of what it held that the wash leaves, the sterile inlet supplies exactly nothing, and the dilution's heat of mixing is booked exactly. A negative inlet is refused, and a zero inlet is refused for a charged species, for a full replacement and for any other shape of wash. It also admits FR-74's neutral rows that start empty. An independent review approved it.",
+        "plain": "Routes liquid through finite extracellular nodes, inlets, sinks and collectors. The operator handles scheduled exchanges and continuous flow, records moved amounts and energy, and can carry neutral arrival labels. The independent checker confirmed the registered FR-54 and FR-57 comparison, including flow alongside diffusion and takeover of the scheduled wash. The scheduled compartment wash was retired on 29 November 2026: it is refused when a world is read, and each wash is one of this operator's portion events, a sample to a sink and buffer from an inlet at the wash's fraction. On 6 December 2026 FR-75 widened it on CPU (D473): a balanced partial wash of one node may bring in a neutral species at exactly zero concentration. The node keeps the part of what it held that the wash leaves, the sterile inlet supplies exactly nothing, and the dilution's heat of mixing is booked exactly. A negative inlet is refused, and a zero inlet is refused for a charged species, for a full replacement and for any other shape of wash. It also admits FR-74's neutral rows that start empty. An independent review approved it. On 8 December 2026 FR-81 admitted it beside declared rotors inside the composite model (D486), where it had been refused by name. It still acts on neutral rows only, so a rotor that moves an ion across a membrane beside a routed node closes every ledger; its earlier refusals stand beside a rotor, among them a charged mover at a node joined to another by a flow, and the step-doubled energy check. It is now also refused at a routed node where a buffer holds a neutral species. D486 calls the composition qualified; its evidence is tests against independent references and an independent review, approved at its first round.",
         "files": ["src/cells/numerics/liquid_propagator.py"],
         "sources": [
+          {
+            "path": "docs/DECISIONS.md",
+            "where": "D486: FR-81 qualified rotor composition with scheduled bath and liquid routing landed (`12d0da14b`, tag `fr81-rotor-exchange-composition-landed-2026-12-08`)"
+          },
+          {
+            "path": "docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md",
+            "where": "3. Interaction with `cells.operator.liquid_routing@1`"
+          },
+          {
+            "path": "docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md",
+            "where": "3.2 Audited Stage-Read Guard (Neutral Held Rows at Routed Nodes)"
+          },
           {
             "path": "docs/DECISIONS.md",
             "where": "D473: FR-73 (`09a34f2e1`) and FR-74/FR-75 (`85623525c`) landed via 2-head Lane A stack gate"
