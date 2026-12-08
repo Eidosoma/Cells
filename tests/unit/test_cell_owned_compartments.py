@@ -908,6 +908,14 @@ def test_the_built_in_kinds_hold_the_step_terms_their_laws_declare():
             ),
             "cells.cycle.ion_rotary_step@1": ("stage_term", "material_term"),  # FR-62's, at X.
             "cells.cycle.ion_rotary_serial@1": ("stage_term", "material_term"),  # FR-78's, at X.
+            "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1": (
+                "stage_term",
+                "material_term",
+            ),  # FR-82.
+            "cells.cycle.quinol_oxygen_proton_cycle@1": (
+                "stage_term",
+                "material_term",
+            ),  # FR-82.
             # Its material term alone, which holds no charged row: refused at a compartment's node.
             **dict.fromkeys(
                 (
@@ -920,6 +928,8 @@ def test_the_built_in_kinds_hold_the_step_terms_their_laws_declare():
                     "cells.cycle.electrogenic_nucleotide_exchange@1",
                     "cells.cycle.phosphate_proton_symport@1",
                     "cells.cycle.potassium_proton_exchange@1",
+                    "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1",  # FR-82.
+                    "cells.cycle.pep_sugar_phosphotransferase@1",  # FR-82.
                 ),
                 ("material_term",),
             ),
