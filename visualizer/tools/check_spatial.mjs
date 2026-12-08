@@ -86,6 +86,12 @@
 //     opens and that stays open as the legend is drawn again;
 //   - a face's panel names a quantity's members, the one chosen first, and follows a choice made while it is open; the
 //     card charts one member of a quantity, chosen by its label; on a phone, a member chosen on the card leaves it open;
+//   - a body model among shapes of every kind (the check's own package): it stands in place of every shape of its own
+//     entities, whatever its kind, and of no other's; glass, a form and a surface are drawn with it, and what of the
+//     model is see-through is drawn between the glass's far sides and its near sides; a real press through the glass
+//     takes the model's body; the member chosen of a quantity colours the model's envelope and the rod's path by the
+//     rule that colours a shape; a value on a surface's faces colours the faces and leaves the model faint; and the
+//     workbench charts two members of one quantity, asked for by the address;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -141,8 +147,10 @@ for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py")
 // 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other (the tool's two-run
 // packages have their events at one time in both runs, and lining two runs up at an event needs two); "flat-sheet",
 // the tool's dividing sheet saying that it is flat, drawn as a slab; and "members-one", one body with a quantity of eight
-// members (no fixture has members on one part, whose chart is of one member).
-const OWN = ["lined-up", "flat-sheet", "members-one"];
+// members (no fixture has members on one part, whose chart is of one member); and "rod-among-kinds", the fixture
+// tool's moving rod with shapes of the newer kinds beside it and on it and two amounts of the rod as a quantity's
+// members (no fixture has a body a model fits together with a surface, a form or glass).
+const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds"];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 // The engine's real run of Milestone 0, packed here from the source package committed beside the tests: no invented
 // numbers, and nothing of it read from out/ but what this check packs there.
@@ -2009,6 +2017,116 @@ try {
   check("on a phone's window, a member chosen on the card with no part chosen leaves the card open", cardKept === "true", String(cardKept));
   await page("Emulation.setEmulatedMedia", { features: [] });
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- a body model, a part's path and the charts among shapes of every kind (the check's own package
+  // rod-among-kinds, by hand from its own rule, tools/lib/spatial_test_packages.py): the moving rod of the rows above,
+  // and lying still in the world a see-through shell of radii (4,000, 3,000, 3,000) nm about the rod's first place,
+  // (40,000, -20,000, 5,000), a block, and a plate (a surface) with a value on each face; one more shape of the rod's
+  // own, a ring about its middle; and two amounts of the rod as one quantity's members, Alpha 1 + t and Beta 8 - 2t
+  // amol in both runs. At step 5 the rod's middle is at (41,000, -20,000, 5,000), inside the shell.
+  const AMONG = "rod-among-kinds", ROD_SHAPES = ["rod-shape", "rod-mark", ...[0, 1, 2, 3, 4].flatMap((k) => [`part-${k}-pointer`, `part-${k}-mark`]), "rod-band"];
+  const openAmong = async (query) => {
+    await open(`${base}?lens=experiments&package=${AMONG}${query}`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await until(`!${LENS}.pending`, 30000);
+    await atRest();
+  };
+  /** What each arm draws: the model, the shapes it stands in place of, the forms drawn with instances, the surfaces, what is lent, and what could not be placed. */
+  const amongNow = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene; return { model: scene.body?.model.constructor.id ?? null, stood: scene.shapes.filter((shape, i) => scene.modelled[i]).map((shape) => shape.representation_id), forms: [...scene.forms.keys()], surfaces: scene.surfaces.length, path: Boolean(scene.path), lent: scene.lent.length, unplaced: scene.unplaced }; })`);
+  const GLASS_AND_BLOCK = ["sphere:illustrated:back", "sphere:illustrated:front", "box:illustrated"];
+  const amongModel = async (lent) => (await amongNow()).every((arm) => arm.model === "rod-bacterium" && same(arm.stood, ROD_SHAPES) && same(glassOf(arm.forms), GLASS_AND_BLOCK) && arm.surfaces === 1 && arm.lent === lent && arm.path === (lent === 2) && arm.unplaced === 0);
+  await openAmong(`&body=${MODEL}&time=${5 * STEP}&still=1`);
+  check("a body model among shapes of every kind stands in place of every shape of the rod and of its turning parts, the ring among them, and of no other part's: the see-through shell, the block and the plate are drawn with it", await amongModel(1), JSON.stringify((await amongNow())[0]));
+  await caught(
+    "a model that stands in place of every shape of the run",
+    () => amongModel(1),
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) lens.bodies.of(arm).draws = () => true; lens.recolour(); })()`,
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) delete lens.bodies.of(arm).draws; lens.recolour(); })()`
+  );
+  // What of the model is see-through is drawn among the scene's glass as the scene's own faint glass is: after every
+  // far side and before every near side, each mesh in its own order among the others; what is solid keeps its order.
+  const glassOrders = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene, far = [], near = [], see = [], solid = []; for (const form of scene.forms.values()) { if (form.side === "back") far.push(form.mesh.renderOrder); if (form.side === "front") near.push(form.mesh.renderOrder); } for (const guest of scene.lent) guest.group.traverse((node) => { if (!node.material) return; ([].concat(node.material).some((one) => one.transparent) ? see : solid).push([node.renderOrder, node.userData.order ?? node.renderOrder]); }); const last = Math.max(...far), first = Math.min(...near); return { far: last, near: first, see: see.length, own: [...new Set(see.map((one) => one[1]))].sort((a, b) => a - b), between: see.every((one) => one[0] > last && one[0] < first), kept: see.every((a) => see.every((b) => a[1] === b[1] || a[1] < b[1] === a[0] < b[0])), solid: solid.every((one) => one[0] === one[1]) }; })`);
+  const ordered = async () => (await glassOrders()).every((arm) => arm.see > 0 && arm.own.length > 1 && arm.between && arm.kept && arm.solid);
+  check("the model's see-through meshes are drawn between the glass's far sides and its near sides, in their own order among themselves, and its solid ones in their own order", await ordered(), JSON.stringify((await glassOrders())[0]));
+  await caught(
+    "a model drawn in its own order among the scene's glass",
+    ordered,
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const scene = arm.scene; scene.amongOwn = scene.among; scene.among = () => {}; for (const guest of scene.lent) guest.group.traverse((node) => { if (node.userData.order !== undefined) node.renderOrder = node.userData.order; }); } lens.show(true); lens.stage.invalidate(); })()`,
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) { arm.scene.among = arm.scene.amongOwn; delete arm.scene.amongOwn; } lens.show(true); lens.stage.invalidate(); })()`
+  );
+  await picture("spatial-model-among-kinds");
+  // A real press through the shell onto the rod inside it takes the rod, which the model draws; where nothing is
+  // inside the shell (2,400 nm ahead of the rod's middle, past its front end and its hairs), it takes the shell.
+  await pressWorld(0, [41000, -20000, 5000]);
+  const rodTaken = await until(`${VIEWER}.state.selected === "spatial:rates-1:rod-0"`, 10000);
+  const rodInGlass = (await panelWords()).facts["Drawn as"] ?? "";
+  await evaluate(`${VIEWER}.select(null)`);
+  await atRest();
+  await pressWorld(0, [43400, -20000, 5000]);
+  const shellTaken = await until(`${VIEWER}.state.selected === "spatial:rates-1:shell-0"`, 10000);
+  const shellInGlass = (await panelWords()).facts["Drawn as"] ?? "";
+  check("a real press through the see-through shell takes the model's body inside it, and the shell where nothing is inside it; the body's panel names the run's own shapes the model stands in place of, the ring among them", rodTaken && shellTaken && rodInGlass.startsWith("The viewer's model of E. coli") && rodInGlass.includes("(capsule, marker (an illustration), ring (an illustration))") && shellInGlass === "ellipsoid (an illustration)", JSON.stringify({ rodTaken, shellTaken, rodInGlass, shellInGlass, selected: await evaluate(`${VIEWER}.state.selected`) }));
+  await evaluate(`${VIEWER}.select(null)`);
+  await atRest();
+  // The run's own shapes are a press away: every shape is drawn by its own kind again, the ring on the rod.
+  await chooseOn("Drawn as", "");
+  const plainAgain = await amongNow();
+  check("with the run's own shapes chosen on the card, nothing is stood for: the rod's capsule and its ring are drawn again, with the glass, the block and the plate", plainAgain.every((arm) => arm.model === null && arm.stood.length === 0 && arm.lent === 0 && arm.surfaces === 1 && arm.forms.some((key) => key.startsWith("ring/")) && arm.forms.includes("cylinder:recorded") && same(glassOf(arm.forms).filter((key) => GLASS_AND_BLOCK.includes(key)), GLASS_AND_BLOCK)), JSON.stringify(plainAgain[0]));
+
+  // The member chosen of a quantity colours the model's envelope and the rod's path by the rule that colours a shape.
+  // At 0.5 s (step 64) Beta is 7 on a scale from 4 to 8, three quarters of the way: the ramp's fourth stop; Alpha is
+  // 1.5 on a scale from 1 to 3, a quarter of the way: its second. Along the path Beta is 8 - n/64 at step n.
+  await openAmong(`&body=${MODEL}&path=whole&time=0.5&still=1`);
+  check("the model, the rod's path and the newer kinds in one scene: the path is lent to the scene with the model, and both are drawn with the glass, the block and the plate", await amongModel(2), JSON.stringify((await amongNow())[0]));
+  const ramp = await evaluate(`[0, 1, 2, 3, 4].map((n) => getComputedStyle(${VIEWER}).getPropertyValue("--seq-" + n).trim().toLowerCase())`);
+  const memberTones = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene, model = scene.body.model, c = model.skin?.material.color, trail = scene.path; return { carrier: model.carrier, skin: c ? [c.r, c.g, c.b] : null, key: trail?.valued?.key ?? null, at: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.colourAt(row)) : null, values: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.valued.values[row]) : null, member: scene.colouring?.memberAt ?? null }; })`);
+  const tonedBy = async (member, stop, stops, values) => { const wanted = await linear(ramp[stop]), now = await memberTones(); return now[0].carrier === "body" && within(now[0].skin, wanted, 1e-4) && now[1].carrier === "body" && within(now[1].skin, wanted, 1e-4) && now[0].key === `rod-amounts\n${member}` && same(now[0].at, stops.map((n) => ramp[n])) && within(now[0].values, values, 1e-9); };
+  await colourBy("rod-amounts");
+  await memberBy("b");
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  const betaWords = await scaleWords();
+  check("coloured by one member of the rod's amounts, each model's envelope takes that member's colour at the time and the rod's path takes it at each saved place, on the member's own range, which the legend names", (await tonedBy("b", 3, [4, 3, 2, 1, 0], [8, 7, 6, 5, 4])) && betaWords.title.startsWith("Two amounts of the rod: Beta") && same(betaWords.ticks, ["4", "8"]), `${JSON.stringify((await memberTones())[0])} ${JSON.stringify([betaWords.title, betaWords.ticks])}`);
+  await caught(
+    "an envelope coloured by another member than the one chosen",
+    () => tonedBy("b", 3, [4, 3, 2, 1, 0], [8, 7, 6, 5, 4]),
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const c = arm.scene.colouring; c.askOwn = c.ask; c.ask = (entity) => ({ entity, member: 1 - c.memberAt }); } lens.show(true); lens.stage.invalidate(); })()`,
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const c = arm.scene.colouring; c.ask = c.askOwn; delete c.askOwn; } lens.show(true); lens.stage.invalidate(); })()`
+  );
+  await picture("spatial-model-path-member");
+  await memberBy("a");
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  check("another member chosen colours the envelope and the path by its own values on its own range", await tonedBy("a", 1, [0, 1, 2, 3, 4], [1, 1.5, 2, 2.5, 3]), JSON.stringify((await memberTones())[0]));
+  // A value on the plate's faces is no quantity of the rod: the faces take it, the model carries none and is faint, the path keeps its ink.
+  await colourBy("plate-face-value");
+  await until(`!${LENS}.pending`, 30000);
+  await atRest();
+  const onFaces = await evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene; return { covered: scene.shapes.filter((shape, i) => scene.covered[i]).map((shape) => shape.representation_id), carrier: scene.body.model.carrier, valued: scene.path?.valued ?? null, ink: scene.path?.colourAt(64) ?? null }; })`);
+  check("coloured by a value on the plate's faces, the faces take it by their own kind; the model has none of it and is faint, and the path keeps its own ink", onFaces.every((arm) => same(arm.covered, ["plate-faces"]) && arm.carrier === "other" && arm.valued === null) && !ramp.includes(onFaces[0].ink), JSON.stringify(onFaces[0]));
+  await colourBy("");
+
+  // The workbench charts two members of one quantity in one chart, asked for by the address: Alpha, drawn solid,
+  // rises from 1 to 3 and Beta, dashed, falls from 8 to 4, both runs on each (the runs' amounts are the same). The
+  // chart's title is wrapped to its width, a line an element: its words are read in the order they stand.
+  await openAmong(`&time=0.5&still=1&charts=line(rod-amounts/a,rod-amounts/b)`);
+  await benchRest();
+  const memberLines = () => evaluate(`(() => { const drawn = ${BENCH}.drawn[0]; if (!drawn) return null; const ends = (d) => { const n = d.match(/-?\\d+(\\.\\d+)?/g).map(Number); return [n[1], n.at(-1)]; }; return { words: [...drawn.pic.querySelectorAll("text")].map((line) => line.textContent).join(" ").replace(/\\s+/g, " "), lines: [...drawn.pic.querySelectorAll("path.ch-line")].map((line) => { const [first, last] = ends(line.getAttribute("d")); return [line.getAttribute("stroke-dasharray") ? "dashed" : "solid", last < first ? "rises" : last > first ? "falls" : "level"]; }), address: new URL(location.href).searchParams.get("charts") }; })()`);
+  const membersCharted = async () => { const found = await memberLines(); return Boolean(found) && found.words.includes("Two amounts of the rod: Alpha, Two amounts of the rod: Beta · 1 to 8 amol") && same(found.lines, [["solid", "rises"], ["solid", "rises"], ["dashed", "falls"], ["dashed", "falls"]]) && found.address === "line(rod-amounts/a,rod-amounts/b)"; };
+  check("the workbench charts two members of one quantity, asked for by the address: each member's own samples in both runs, named with the member's label, and the address spells them", await membersCharted(), JSON.stringify(await memberLines()));
+  await caught(
+    "a member charted with another member's samples",
+    membersCharted,
+    `(() => { const lens = ${LENS}, kept = lens.series; kept.readOwn = kept.read; kept.read = (run, track, entity, member = null) => kept.readOwn(run, track, entity, member === "a" ? "b" : member === "b" ? "a" : member); return ${BENCH}.refresh().then(() => true); })()`,
+    `(() => { const lens = ${LENS}, kept = lens.series; delete kept.read; delete kept.readOwn; return ${BENCH}.refresh().then(() => true); })()`
+  );
+  await picture("spatial-bench-members");
+  // A quantity that lists members asked for with no member is not drawn, and the bench says why, in words.
+  await openAmong(`&time=0.5&still=1&charts=line(rod-amounts)`);
+  await benchRest();
+  // (The chart's words are wrapped to its width, line by line: they are read with the breaks taken out.)
+  const noMember = await evaluate(`(${VIEWER}.shadowRoot.querySelector(".sp-bench")?.textContent || "").replace(/\\s+/g, "")`);
+  check("a quantity that lists members asked for with no member is not charted, and the workbench says which members it has and how one is named", noMember.includes("Two amounts of the rod has 2 members, and one is charted at a time: name one after the quantity, as rod-amounts/a. Its members: a (Alpha), b (Beta).".replace(/\s+/g, "")), noMember.slice(0, 500));
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

@@ -4,7 +4,10 @@ through tools/lib/spatial_test_packages.mjs), beside the conformance fixtures, w
 "flat-sheet" is the fixture tool's dividing sheet of cells saying that it is flat, which the view draws as a slab;
 "members-one" a body with a quantity of eight members, a list long enough to be cut; "two-cells" a junction drawn
 on an edge whose flow changes sign; "sheet-cases" two cells three ways: flat with a corner masked and a state of each
-vertex, turned up at their edge (a sheet that is not flat), and see-through.
+vertex, turned up at their edge (a sheet that is not flat), and see-through; "rod-among-kinds" the fixture tool's
+moving rod with shapes of the newer kinds beside it and on it (a see-through form it starts inside, a form, a body's
+surface with a value on each face, one more shape of the rod's own) and two amounts of the rod as a quantity's members,
+for a body model, a part's path and the charts in a scene of every kind.
 "many-forms" and "many-forms-solid" are a bench's: 4,096 bodies of the six declared forms, with and without a quarter
 of them see-through, for what a drawn frame of them costs (packed with tools/pack_replay.py and served, as the checks
 serve theirs).
@@ -266,6 +269,71 @@ def sheet_cases(out):
     return folder
 
 
+def rod_among_kinds(out):
+    """The fixture tool's moving rod (tools/make_replay_fixtures.py, `moving_rod`: two runs, 2 s, in nanometres, the rod
+    starting at (40,000, -20,000, 5,000) and moving along the world's +x first), written by that tool's own function,
+    with this added to each run, all of it lying still in the world:
+
+      - shell-0, a see-through ellipsoid of radii (4,000, 3,000, 3,000) about the rod's first place: the rod starts
+        inside it and leaves it through its +x end (it is 3,800 along at step 19);
+      - block-0, a box of side 2,000 about (48,000, -16,000, 5,000), beside the path;
+      - plate-0, a flat fan of six triangles under the path's first stretch: the fixture tool's six corners, each
+        coordinate times 1,000, about (52,000, -20,000, 2,000), with a value on each face, f + 4t for face f;
+      - one more shape of the rod's own: a ring about its long axis at its middle (radius 650, its tube 60), in the
+        rod's frame, an illustration as the rod's mark is;
+      - two amounts of the rod as one quantity with two members, a ("Alpha") 1 + t and b ("Beta") 8 - 2t, in amol.
+
+    The plate's values and the amounts are saved every 1/2 s (0, 0.5, 1, 1.5 and 2 s) on a stream of their own and are
+    linear between samples. Every answer can be written down by hand."""
+    folder, dt, times = out / "rod-among-kinds", 0.5, [n * 0.5 for n in range(5)]
+    members = [{"member_id": "a", "label": "Alpha"}, {"member_id": "b", "label": "Beta"}]
+    linear = {"max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+    drawn = lambda name, of, frame, kind, **dimensions: {"representation_id": name, "entity_id": of, "frame_id": frame, "kind": kind, **dimensions, "origin": F.DRAWN}  # noqa: E731
+    thing = lambda name, label: {"id": name, "label": label, "type": f"example.{name.split('-')[0]}", "instance_kind": "context", "lifetime": F.ALWAYS}  # noqa: E731
+    write_run = F.write_run
+
+    def with_kinds(target, run_id, view, arrays, **more):
+        time = arrays.add("slow-time", "float64", ["sample"], [len(times)], times, times=times)
+        faces = F.fan(F.CORNERS)
+        vertices, joins = F.add_faces(arrays, "plate-e0", faces)
+        joins["vertices"] = arrays.add("plate-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [value for x, y in vertices for value in (52000.0 + 1000.0 * x, -20000.0 + 1000.0 * y, 2000.0)], index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])})
+        on_faces = arrays.add("plate-face-values", "float64", ["sample", "face"], [len(times), len(faces)], [f + 4.0 * t for t in times for f in range(len(faces))], times=times)
+        amounts = arrays.add("rod-amount-values", "float64", ["sample", "entity", "member"], [len(times), 1, len(members)], [value for t in times for value in (1.0 + t, 8.0 - 2.0 * t)], index_maps={"entity": ["rod-0"]}, times=times)
+        view["required_capabilities"] = [*view["required_capabilities"], *(name for name in CAPABILITIES if name not in view["required_capabilities"])]
+        view["entities"] += [thing("shell-0", "A shell the rod starts inside"), thing("block-0", "A block beside the path"), thing("plate-0", "A plate under the path")]
+        view["representations"] += [
+            drawn("shell-shape", "shell-0", "world", "ellipsoid", radii=[4000.0, 3000.0, 3000.0], position=[40000.0, -20000.0, 5000.0], see_through=True),
+            drawn("block-shape", "block-0", "world", "box", size=[2000.0, 2000.0, 2000.0], position=[48000.0, -16000.0, 5000.0]),
+            drawn("rod-band", "rod-0", "rod-frame", "ring", axis=[1.0, 0.0, 0.0], radius=650.0, tube_radius=60.0),
+            {"representation_id": "plate-faces", "entity_id": "plate-0", "frame_id": "world", "kind": "surface", "domain_id": "plate-0-surface", "origin": F.SURFACE_SHAPE},
+        ]
+        view["domains"] = [*view.get("domains", []), {"domain_id": "plate-0-surface", "kind": "surface", "entity_id": "plate-0", "frame_id": "world", "epochs": [{"epoch_id": "plate-e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": len(faces), "arrays": joins}]}]
+        view["streams"] += [{"stream_id": "slow", "label": "Every 1/2 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 2.0, "end_inclusive": True}, "time": time}]}]
+        view["tracks"] += [
+            {"track_id": "plate-face-value", "kind": "quantity", "label": "A value on each face of the plate", "entity_ids": ["plate-0"], "domain_id": "plate-0-surface", "stream_id": "slow", "origin": F.INVENTED, "association": "face", "quantity": {"meaning": "An invented value on each face, f + 4t", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "topology_epoch": "plate-e0", "arrays": {"value": on_faces}, "interpolation": {"value": "linear", **linear}}]},
+            {"track_id": "rod-amounts", "kind": "quantity", "label": "Two amounts of the rod", "entity_ids": ["rod-0"], "stream_id": "slow", "quantity": {"meaning": "An invented amount of each of two members in the rod: 1 + t and 8 - 2t", "unit": "amol", "role": "state", "members": members}, "segments": [{"segment_id": "s0", "arrays": {"value": amounts}, "interpolation": {"value": "linear", **linear}}], "origin": F.INVENTED},
+        ]
+        return write_run(target, run_id, view, arrays, **more)
+
+    F.write_run = with_kinds
+    try:
+        made = F.moving_rod(out / "rod-among-kinds-source")
+    finally:
+        F.write_run = write_run
+    made.rename(folder)
+    (out / "rod-among-kinds-source").rmdir()
+    manifest_file = folder / F.C.MANIFEST_FILE
+    manifest = json.loads(manifest_file.read_text())
+    manifest["required_capabilities"] = [*manifest["required_capabilities"], *(name for name in CAPABILITIES if name not in manifest["required_capabilities"])]
+    manifest["experiment"].update({"id": "fixture-rod-among-kinds", "title": "A moving rod among shapes of every kind (a test's own package)"})
+    F.write_json(manifest_file, manifest)
+    return folder
+
+
+# What the rod among the kinds asks of a reader beyond the moving rod's own.
+CAPABILITIES = ("shape_forms@1", "sheet_geometry@1", "surface_quantity@1", "quantity_members@1")
+
+
 FORMS = (
     ("ellipsoid", {"radii": [0.6, 0.4, 0.3]}),
     ("cylinder", {"axis": [0.0, 0.0, 1.0], "length": 0.8, "radius": 0.3}),
@@ -312,7 +380,7 @@ def many_forms(out, name="many-forms", see=True):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
 
 
 def main(argv):
