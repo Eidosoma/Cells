@@ -103,15 +103,17 @@ class Experiment(water.Experiment):
             self.water,
             self.symport,
         )
-        times = sorted({0.0, *(c.time for family in groups for g in family for c in g)})
+        clocks = tuple(tuple([p.time for p in g] for g in family) for family in groups)
+        times = sorted({0.0, *(t for family in clocks for clock in family for t in clock)})
         return tuple(
             Change(
                 time,
                 *(
                     tuple(
-                        g[bisect_right([p.time for p in g], time) - 1].availability for g in family
+                        g[bisect_right(clock, time) - 1].availability
+                        for g, clock in zip(family, family_clocks, strict=True)
                     )
-                    for family in groups
+                    for family, family_clocks in zip(groups, clocks, strict=True)
                 ),
             )
             for time in times

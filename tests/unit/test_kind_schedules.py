@@ -215,3 +215,171 @@ def test_two_schedules_share_one_implementation_object_and_compile_key():
         assert spec_world_key(model, one, initialise(one)) == spec_world_key(
             model, two, initialise(two)
         )
+
+
+def test_fr79_byte_signature_and_row_deduplication_edge_cases():
+    """FR-79: exact IEEE-754 byte keying preserves -0.0 vs +0.0, NaN, shapes, dtypes and order."""
+    from typing import NamedTuple
+
+    import numpy as np
+
+    from cells.execution.schedule import array_signature, unique_control_rows
+
+    class Pair(NamedTuple):
+        a: object
+        b: object
+
+    assert array_signature(np.array([0.0])) != array_signature(np.array([-0.0]))
+    assert array_signature(np.array([np.nan])) != array_signature(np.array([0.0]))
+    assert array_signature(np.array([0.0], dtype=np.float64)) != array_signature(
+        np.array([0], dtype=np.int64)
+    )
+    assert array_signature(np.zeros((2, 1))) != array_signature(np.zeros((1, 2)))
+
+    stacked = Pair(
+        np.array([[0.0], [-0.0], [0.0], [np.nan], [1.0], [-0.0]], dtype=np.float64),
+        np.zeros((6, 0), dtype=np.float64),
+    )
+    rows = unique_control_rows(stacked, Pair)
+    assert len(rows) == 4
+    assert np.copysign(1.0, rows[0].a[0]) == 1.0
+    assert np.copysign(1.0, rows[1].a[0]) == -1.0
+    assert np.isnan(rows[2].a[0])
+    assert float(rows[3].a[0]) == 1.0
+    assert all(r.b.shape == (0,) for r in rows)
+
+
+def test_fr79_fast_initial_validation_refusal_and_validity_parity():
+    """FR-79: exact refusal parity at row #999 of 1,000-row mixed schedules (NaN, negative
+    availability, invalid rotor torque/lock, invalid operator control) and exact validity parity
+    on a multi-thousand-row schedule with distinct continuous channel values + periodic rotor."""
+    import numpy as np
+
+    from cells.definitions import surface_pump_v3_spec as v3_spec
+    from cells.kinds import transporter
+    from cells.models import pump_composite, surface_pump_v3
+    from tests.unit import test_rotary_load_runs as rlr
+
+    # 1. Plant invalid kind availability at row #999 through parse_spec() on a 1,000-row schedule.
+    n = 1000
+    pts_ok = tuple((i * 1e-4, 0.1 + 0.8 * (i / n)) for i in range(n))
+    with kind_registry.scope(scheduled()):
+        spec_ok = parse_spec(world(pts_ok, end_time=0.2))
+        assert len(spec_ok.experiment.changes) == n
+        for bad_val in (-0.1, 1.5):
+            pts_bad = pts_ok[:-1] + ((pts_ok[-1][0], bad_val),)
+            with pytest.raises(ConfigError, match="domain invalid"):
+                parse_spec(world(pts_bad, end_time=0.2))
+
+    # 2. Composite + turned rotor + 1,000 distinct continuous channel rows + 25 periodic torques:
+    #    parse cleanly, verify validity parity against control_domain_valid, and verify refusal
+    #    parity for planted NaN, negative availability, bad rotor torque/lock, and bad operator
+    #    control at row #999.
+    raw = rlr.world_b()
+    raw["experiment"]["end_time"] = 1.0
+    raw["experiment"]["observation_times"] = [0.0, 1.0]
+    raw["model"]["channels"] = [
+        {
+            "id": "kleak_0",
+            "membrane_id": raw["model"]["membranes"][0]["id"],
+            "kinetic_law": v3_spec.KLEAK_LAW_ID,
+            "max_permeability_m_per_s": 1e-12,
+            "abundance": 1.0,
+            "initial_gate": [],
+            "permeant_ions": [{"species_id": "K", "relative_permeability": 1.0}],
+        }
+    ]
+    raw["execution"]["channel_capacity"] = 1
+    dt_pts = [i / n for i in range(n)]
+    raw["experiment"]["channel_controls"] = [
+        {
+            "channel_id": "kleak_0",
+            "schedule": [
+                {"time": t, "availability": 0.1 + 0.8 * (i / n)} for i, t in enumerate(dt_pts)
+            ],
+        }
+    ]
+    raw["experiment"][transporter.ROTOR_SCHEDULE_KEY][0]["torque"] = [
+        {"time": t, "torque_pN_nm": -0.5 - 0.05 * (i % 25)} for i, t in enumerate(dt_pts)
+    ]
+    raw["experiment"][transporter.ROTOR_SCHEDULE_KEY][0]["lock"] = [{"time": 0.0, "locked": 0}]
+
+    spec = parse_spec(raw)
+    assert len(spec.experiment.changes) == n
+    model = pump_composite.model_for(spec.model)
+    small = pump_composite.compact(spec)
+    state, p = model.initial_values(small)
+    controls = cs.control_values(small, [c.time for c in small.experiment.changes])
+
+    # Spot-check exact parity between _HostInitialValidator and control_domain_valid.
+    inner_spec = cs.projection(small)
+    inner_structure = surface_pump_v3.structure(inner_spec.model)
+    inner_state, inner_p = surface_pump_v3.initial_values(inner_spec, structure=inner_structure)
+    inner_controls = v3_spec.control_values(inner_spec, [c.time for c in inner_spec.experiment.changes])
+    inner_ctype = surface_pump_v3.kind_types(inner_structure).Control
+    validator = surface_pump_v3._HostInitialValidator(inner_state, inner_p, structure=inner_structure)
+    with np.errstate(all="ignore"):
+        for idx in (0, 17, 500, n - 1):
+            row = inner_ctype(*(v[idx] for v in inner_controls))
+            expected = bool(
+                surface_pump_v3.control_domain_valid(
+                    inner_state, row, inner_p, inner_p.active, xp=np, structure=inner_structure
+                )
+            )
+            assert validator.check(row) is expected is True
+
+        # Plant invalid values at row #999 on inner and composite control arrays and check refusal
+        # parity against control_domain_valid.
+        planted = (
+            ("channel", np.nan),
+            ("channel", -0.1),
+            ("cycle_availability", -0.05),
+            ("rotor_torque_pN_nm", np.nan),
+            ("rotor_torque_pN_nm", np.inf),
+            ("rotor_lock", 0.5),
+            ("rotor_lock", np.nan),
+        )
+        for field_name, bad in planted:
+            mutated = np.array(getattr(controls, field_name), copy=True)
+            mutated[n - 1] = bad
+            bad_controls = controls._replace(**{field_name: mutated})
+            assert not model._check_initial_controls_host(state, p, bad_controls)
+            bad_row = model.CONTROL_TYPE(*(v[n - 1] for v in bad_controls))
+            assert not bool(model.control_domain_valid(state, bad_row, p, p.active, xp=np))
+
+    # 3. Plant an invalid operator control (NaN and negative water availability) at row #999
+    #    of a 1,000-row water composite schedule.
+    wraw = cs.frozen_definition(water_fixtures.with_water(water_fixtures.heredity_cell("D", end_time=1.0)))
+    wraw["experiment"]["water_controls"][0]["schedule"] = [
+        {"time": t, "availability": 0.2 + 0.6 * (i / n)} for i, t in enumerate(dt_pts)
+    ]
+    wspec = parse_spec(wraw)
+    assert len(wspec.experiment.changes) == n
+    wmodel = pump_composite.model_for(wspec.model)
+    wsmall = pump_composite.compact(wspec)
+    wstate, wp = wmodel.initial_values(wsmall)
+    wcontrols = cs.control_values(wsmall, [c.time for c in wsmall.experiment.changes])
+    with np.errstate(all="ignore"):
+        assert wmodel._check_initial_controls_host(wstate, wp, wcontrols)
+        for bad in (np.nan, -0.25, 1.25):
+            mutated = np.array(wcontrols.water, copy=True)
+            mutated[n - 1] = bad
+            bad_wcontrols = wcontrols._replace(water=mutated)
+            assert not wmodel._check_initial_controls_host(wstate, wp, bad_wcontrols)
+            bad_wrow = wmodel.CONTROL_TYPE(*(v[n - 1] for v in bad_wcontrols))
+            assert not bool(wmodel.control_domain_valid(wstate, bad_wrow, wp, wp.active, xp=np))
+
+    # 4. Also test refusal through parse_spec() when an out-of-range torque blows the rotor's
+    #    ARGUMENT_BOUND at row #999 (passes JSON schema parsing, refused in check_definition).
+    raw_bad_torque = rlr.world_b()
+    raw_bad_torque["experiment"]["end_time"] = 1.0
+    raw_bad_torque["experiment"]["observation_times"] = [0.0, 1.0]
+    raw_bad_torque["experiment"][transporter.ROTOR_SCHEDULE_KEY][0]["torque"] = [
+        {"time": t, "torque_pN_nm": -0.5 - 0.05 * (i % 25) if i < n - 1 else 1e6}
+        for i, t in enumerate(dt_pts)
+    ]
+    raw_bad_torque["experiment"][transporter.ROTOR_SCHEDULE_KEY][0]["lock"] = [
+        {"time": 0.0, "locked": 0}
+    ]
+    with pytest.raises(ConfigError, match="domain invalid"):
+        parse_spec(raw_bad_torque)
