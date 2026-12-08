@@ -964,9 +964,13 @@ export class SpatialLens {
 
   // ------------------------------------------------------------ the charts' workbench (spatial_workbench.js)
 
-  /** The charts an address asks for (the value of its `charts`): the workbench opens with them once the runs are read. */
-  setCharts(text) {
-    this.workbench.setCharts(text);
+  /**
+   * The charts asked for: the workbench opens with them once the runs are read. An address asks with the value of its
+   * `charts`; a package's hint would ask with a list of charts in the form, and say that it is a hint (`asks`:
+   * spatial_workbench.js, setCharts, which says what comes back).
+   */
+  setCharts(asked, asks = "address") {
+    return this.workbench.setCharts(asked, asks);
   }
 
   /**

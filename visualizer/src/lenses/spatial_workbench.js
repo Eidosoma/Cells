@@ -80,17 +80,21 @@ export class SpatialWorkbench {
 
   /**
    * The charts asked for: the bench opens with them once the runs are read. `asked` is the value of an address's
-   * `charts`, or a list of charts in the form itself (what a package's hint would give): two spellings of one thing,
-   * read by one reader (src/charts/request.js).
+   * `charts`, or a list of charts in the form itself: two spellings of one thing, read by one reader
+   * (src/charts/request.js). `asks` says who asks with a list: "address" (the visitor's) or "hint" (a package's,
+   * docs/spatial_replay_v2/PRESENTATION.md). Returns what was read, { charts, window, problems, breaches }. A hint
+   * with a breach opens no chart and says nothing on the bench: its document is dropped whole, and saying so is its
+   * reader's, who is given the breaches.
    */
-  setCharts(asked) {
-    const read = typeof asked === "string" ? parseCharts(asked) : { ...readCharts(asked), window: null };
+  setCharts(asked, asks = "address") {
+    const read = typeof asked === "string" ? { ...parseCharts(asked), breaches: [] } : { ...readCharts(asked, { asks }), window: null };
     this.charts = read.charts;
     this.window = read.window;
     this.problems = read.problems;
     this.open = this.charts.length > 0 || this.problems.length > 0;
     this.specs = this.readFor = null;
     if (this.view.built) this.view.onChrome?.();
+    return read;
   }
 
   /** What the address carries of the bench: the value of `charts`, or null where the bench is closed or holds no chart. */

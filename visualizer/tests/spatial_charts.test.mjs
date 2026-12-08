@@ -389,7 +389,7 @@ test("the address's grammar: charts, entities, what is worked out, a scale and a
     { chart_id: "angle", series: [{ track_id: "angle" }] },
   ];
   const fromHint = readCharts(hinted), spelled = "lines(speed,setting)!id(speed-and-setting)!label(Speed%2C%20and%20the%20setting%20that%20drives%20it);(angle)!id(angle)";
-  assert.deepEqual(fromHint, { charts: [{ chart_id: "speed-and-setting", label: "Speed, and the setting that drives it", kind: "lines", series: [one("speed"), one("setting")], scale: null }, { chart_id: "angle", label: null, kind: null, series: [one("angle")], scale: null }], problems: [] });
+  assert.deepEqual(fromHint, { charts: [{ chart_id: "speed-and-setting", label: "Speed, and the setting that drives it", kind: "lines", series: [one("speed"), one("setting")], scale: null }, { chart_id: "angle", label: null, kind: null, series: [one("angle")], scale: null }], problems: [], breaches: [] });
   assert.equal(formatCharts(fromHint), spelled);
   assert.deepEqual(parseCharts(spelled).charts, fromHint.charts);
   // The form also names one entity of a track of several, and one member of a quantity with members; an entity may be
@@ -430,6 +430,39 @@ test("the address's grammar: charts, entities, what is worked out, a scale and a
     '"line(b)!id(chart-1)" has the id "chart-1", which a chart before it has: it is left out.',
   ]);
   assert.deepEqual(readCharts([null, { series: [] }, { chart_id: "a b", series: [{ track_id: "a" }] }, { series: [{ track_id: "a" }], scale: [2, 1] }]).problems, ["Chart 1 is not a chart: an object with what it charts.", "Chart 2 charts nothing: it names at least one track.", 'Chart 3 has an id that is not one ("a b"): letters and digits joined by ".", "_" or "-".', "Chart 4 has a scale that is not one: two numbers, the lesser first."]);
+
+  // Who asks. The one reader is told whether an address or a package's hint asks. A scale's range is the address's
+  // and the visitor's alone (docs/spatial_replay_v2/PRESENTATION.md, "A chart"): an address's is read; a hint's is a
+  // breach of its document's meaning, for which the document is dropped whole, so the reader gives no chart of it.
+  const speed = { chart_id: "speed", series: [{ track_id: "speed" }] }, hint = (...forms) => readCharts(forms, { asks: "hint" });
+  assert.deepEqual(readCharts([{ ...speed, scale: [0, 64] }], { asks: "address" }), { charts: [{ chart_id: "speed", label: null, kind: null, series: [one("speed")], scale: [0, 64] }], problems: [], breaches: [] });
+  assert.deepEqual(hint(speed, { ...speed, chart_id: "scaled", scale: [0, 64] }), { charts: [], problems: [], breaches: ["Chart 2 gives a scale: a scale's range is the address's and the visitor's, never a package's."] });
+  // Whatever the scale holds: the field is not a hint's to give.
+  assert.deepEqual(hint({ ...speed, scale: null }).breaches, ["Chart 1 gives a scale: a scale's range is the address's and the visitor's, never a package's."]);
+  // With no breach a hint's charts are read as an address's are, and have no scale.
+  assert.deepEqual(hint(speed, { chart_id: "both", kind: "pair", series: [{ track_id: "a" }, { track_id: "b", entity_id: "cells:17", worked: "rate" }] }), { charts: [{ chart_id: "speed", label: null, kind: null, series: [one("speed")], scale: null }, { chart_id: "both", label: null, kind: "pair", series: [one("a"), one("b", { entity_id: "cells:17", worked: "rate" })], scale: null }], problems: [], breaches: [] });
+  // What else is wrong in the document itself is a breach too: a chart with no id of its own, an id used twice, a
+  // pair of other than two series, a word of `worked` that is not one of the two, no series, a field of another type.
+  const three = [{ track_id: "a" }, { track_id: "b" }, { track_id: "c" }];
+  for (const [forms, says] of [
+    [[{ series: [{ track_id: "speed" }] }], "Chart 1 has no id: a chart of a hint names its own (chart_id)."],
+    [[speed, speed], 'Chart 2 has the id "speed", which a chart before it has.'],
+    [[{ chart_id: "one", kind: "pair", series: three.slice(0, 1) }], "Chart 1 is a pair of 1 series: one quantity against another takes exactly two, the first across and the second up."],
+    [[{ chart_id: "one", kind: "pair", series: three }], "Chart 1 is a pair of 3 series: one quantity against another takes exactly two, the first across and the second up."],
+    [[{ chart_id: "one", series: [{ track_id: "a", worked: "speed" }] }], 'Chart 1 names a series that is not a track, a track of one entity (@), a member of a quantity (/), or one of them worked out (~rate or ~turns): {"track_id":"a","worked":"speed"}.'],
+    [[{ chart_id: "one", series: [] }], "Chart 1 charts nothing: it names at least one track."],
+    [[{ chart_id: "one", label: 5, series: three }], "Chart 1 has a label that is not words."],
+    [[{ chart_id: "one", kind: ["line"], series: three }], "Chart 1 has a kind that is not a word."],
+    [["line(speed)"], "Chart 1 is not a chart: an object with what it charts."],
+  ]) assert.deepEqual(readCharts(forms, { asks: "hint" }), { charts: [], problems: [], breaches: [says] }, says);
+  assert.deepEqual(readCharts({ charts: [speed] }, { asks: "hint" }), { charts: [], problems: [], breaches: ["The charts are not a list."] });
+  // A word that is no kind of the table is no breach (it is drawn as the viewer's default, and the chart says so).
+  assert.deepEqual([hint({ ...speed, kind: "bars" }).charts[0].kind, hint({ ...speed, kind: "bars" }).breaches], ["bars", []]);
+  // An address is held to none of the three: a chart with no id has its place's, and a pair of one series is read,
+  // to stand refused in words where it would be drawn (the test of a pair, above).
+  assert.deepEqual([readCharts([{ kind: "pair", series: three.slice(0, 1) }]).charts.map((chart) => [chart.chart_id, chart.kind, chart.series.length]), parseCharts("pair(a)").problems], [[["chart-1", "pair", 1]], []]);
+  // Who asks is one of the two, and nobody else.
+  assert.throws(() => readCharts([speed], { asks: "package" }), /who asks is one of address, hint, not "package"/);
 });
 
 test("a chart with no kind, or one the viewer has not, is drawn as the default for what it charts; a heading stands over the quantities' own names", async () => {
@@ -509,6 +542,16 @@ test("the command line writes what the page draws: the same SVG and the same CSV
   assert.equal(table.length - 7, 66);
   assert.equal(table[6], '"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",0,0,"shut"');
   assert.deepEqual([table[30], table[31]], ['"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",1.5,0,"shut"', '"slow-wheel","Three turns a second","gate-state","The gate","body-0","Body","1","",1.5,1,"open"']);
+  // A package's hint hands the bench its charts in the form itself, and says that it is a hint that asks. One of them
+  // with a scale is a breach: the bench opens none of them, and gives the breach back for the document's reader.
+  const level = { chart_id: "level", series: [{ track_id: "wheel-level" }] }, turning = { chart_id: "turns", series: [{ track_id: "wheel-angle", worked: "turns" }] };
+  const dropped = lens.setCharts([level, { ...turning, scale: [0, 8] }], "hint");
+  assert.deepEqual([dropped.breaches, lens.workbench.charts, lens.workbench.open, lens.address().charts], [["Chart 2 gives a scale: a scale's range is the address's and the visitor's, never a package's."], [], false, null]);
+  // With no breach the bench opens with the hint's charts, as it does with an address's; the scale is then the
+  // visitor's to set, and the address carries what the visitor set.
+  assert.deepEqual([lens.setCharts([level, turning], "hint").breaches, lens.workbench.open, lens.address().charts], [[], true, "(wheel-level)!id(level);(wheel-angle~turns)!id(turns)"]);
+  lens.workbench.change(1, { scale: [0, 8] });
+  assert.equal(lens.address().charts, "(wheel-level)!id(level);(wheel-angle~turns)!id(turns)!y(0,8)");
   lens.dispose();
 });
 

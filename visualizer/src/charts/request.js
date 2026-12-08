@@ -3,8 +3,8 @@
 // examples).
 //
 // The form. A chart asked for is one object, whoever asks: the page's address, the command line, the workbench's own
-// state, or a package that would say which charts to show first (the proposal docs/spatial_replay_v2/PRESENTATION.md,
-// "A chart", whose names these are):
+// state, or a package's hint of which charts to show first (docs/spatial_replay_v2/PRESENTATION.md, "A chart", which
+// is the form's text and whose names these are):
 //
 //   { chart_id, label, kind, series, scale }
 //     chart_id   an id, once among the charts
@@ -15,10 +15,26 @@
 //                  entity_id   one entity of a track of several, or null: every entity of the track
 //                  member_id   one member of a quantity with members, or null
 //                  worked      what the viewer works out of the saved samples ("rate", "turns"), or null: the samples
-//     scale      the user's scale, [least, greatest], or null: the data's range
+//     scale      the visitor's scale, [least, greatest], or null: the data's range. Never a package's (below).
 //
 // `readCharts` is the one reader of that form: what a list of such objects gives, with what is wrong said in words.
 // `parseCharts` reads the spelling into such objects and hands them to it; `formatCharts` spells them.
+//
+// Who asks. An address and a hint are two spellings of one form, and the one reader is told which of them asks
+// (ASKERS), since they differ in three things (PRESENTATION.md, "A chart" and "Wrong in the document, or wrong against
+// a run"):
+//   - A scale's range is the address's and the visitor's alone. A chart of a hint that gives a `scale`, whatever it
+//     holds, is a breach.
+//   - What is wrong in an address is left out and said, and the rest is read. What is wrong in a hint's chart is a
+//     breach of its document's meaning, for which the document is dropped whole: the reader names each breach and
+//     gives no chart of the hint.
+//   - Seen in a document itself, with no run opened, a chart of a hint that has no `chart_id`, and a `pair` that has
+//     not exactly two series, are breaches. In an address a chart with no id has the id of its place; and a pair of
+//     another number of series is read, to stand refused in words where it would be drawn (kinds.js), so that a chart
+//     under a visitor's hands is not lost while it is being changed.
+// A word that is no kind of the table is a breach for neither: the chart is drawn as the viewer's default, and says so.
+// What is wrong only against a run (a rate of a category, a series spread over a population) is no reader's to see
+// here: the sheet says it where the chart would stand (sheet.js: specOf).
 //
 // The spelling.
 //
@@ -73,28 +89,45 @@ function readPair(text) {
   return pair.every(Number.isFinite) && pair[1] > pair[0] ? pair : null;
 }
 
+/** Who asks for charts: an address (the page's, the command line's, the workbench's own state: the visitor's), or a package's hint. */
+export const ASKERS = Object.freeze(["address", "hint"]);
+
 /**
- * Read charts given in the form (above): { charts, problems }. Each chart read is { chart_id, label, kind, series,
- * scale } with every field there, null where it was not given. A chart that cannot be read is left out, and
- * `problems` says of each, in words, what was wrong with it. `named` says how a chart is called in those words (its
- * place, unless the caller knows better: the address quotes its own text).
+ * Read charts given in the form (above): { charts, problems, breaches }. `asks` says who asks (ASKERS). Each chart
+ * read is { chart_id, label, kind, series, scale } with every field there, null where it was not given.
+ *
+ * For an address, a chart that cannot be read is left out, and `problems` says of each, in words, what was wrong with
+ * it; `breaches` is empty. For a hint, what is wrong is a breach of its document's meaning (above): `breaches` says
+ * each in words, `problems` is empty, and with any breach `charts` is empty too, since the document is then dropped
+ * whole and none of its charts is opened. `named` says how a chart is called in those words (its place, unless the
+ * caller knows better: the address quotes its own text).
  */
-export function readCharts(forms, named = (form, place) => `Chart ${place + 1}`) {
-  const charts = [], problems = [];
+export function readCharts(forms, { asks = "address", named = (form, place) => `Chart ${place + 1}` } = {}) {
+  if (!ASKERS.includes(asks)) throw new TypeError(`readCharts: who asks is one of ${ASKERS.join(", ")}, not ${JSON.stringify(asks)}.`);
+  const charts = [], wrong = [], hint = asks === "hint";
+  if (hint && !Array.isArray(forms)) return { charts, problems: [], breaches: ["The charts are not a list."] };
   for (const [place, form] of (Array.isArray(forms) ? forms : []).entries()) {
-    const read = readChart(form, charts);
+    const read = readChart(form, charts, asks);
     if (read.chart) charts.push(read.chart);
-    else problems.push(`${named(form, place)} ${read.wrong}`);
+    else wrong.push(`${named(form, place)} ${read.wrong}`);
   }
-  return { charts, problems };
+  return hint ? { charts: wrong.length ? [] : charts, problems: [], breaches: wrong } : { charts, problems: wrong, breaches: [] };
 }
 
-/** One chart in the form, read: { chart }, or { wrong } with what is wrong with it, in words that follow its name. `before` is the charts read before it. */
-function readChart(form, before) {
+/**
+ * One chart in the form, read: { chart }, or { wrong } with what is wrong with it, in words that follow its name.
+ * `before` is the charts read before it, and `asks` who asks: a hint's chart names its own id, gives no scale, and
+ * as a pair has exactly two series.
+ */
+function readChart(form, before, asks = "address") {
+  const hint = asks === "hint";
   if (form === null || typeof form !== "object" || Array.isArray(form)) return { wrong: "is not a chart: an object with what it charts." };
+  if (hint && form.chart_id == null) return { wrong: "has no id: a chart of a hint names its own (chart_id)." };
   const id = form.chart_id ?? idOfPlace(before.length); // its place among the charts read
   if (!isId(id)) return { wrong: `has an id that is not one (${JSON.stringify(id)}): letters and digits joined by ".", "_" or "-".` };
-  if (before.some((chart) => chart.chart_id === id)) return { wrong: `has the id ${JSON.stringify(id)}, which a chart before it has: it is left out.` };
+  if (before.some((chart) => chart.chart_id === id)) return { wrong: `has the id ${JSON.stringify(id)}, which a chart before it has${hint ? "" : ": it is left out"}.` };
+  // A scale's range is the address's and the visitor's alone: a hint that gives one, whatever it holds, breaks that.
+  if (hint && Object.hasOwn(form, "scale")) return { wrong: "gives a scale: a scale's range is the address's and the visitor's, never a package's." };
   if (!Array.isArray(form.series) || !form.series.length) return { wrong: "charts nothing: it names at least one track." };
   const series = [];
   for (const one of form.series) {
@@ -106,13 +139,15 @@ function readChart(form, before) {
   if (scale !== null && !(Array.isArray(scale) && scale.length === 2 && scale.every(Number.isFinite) && scale[1] > scale[0])) return { wrong: "has a scale that is not one: two numbers, the lesser first." };
   if (form.label != null && typeof form.label !== "string") return { wrong: "has a label that is not words." };
   if (form.kind != null && typeof form.kind !== "string") return { wrong: "has a kind that is not a word." };
+  // A pair has exactly two series, the first across and the second up: in a hint, seen here; in an address, where it would be drawn.
+  if (hint && form.kind === "pair" && series.length !== 2) return { wrong: `is a pair of ${series.length} series: one quantity against another takes exactly two, the first across and the second up.` };
   return { chart: { chart_id: id, label: form.label || null, kind: form.kind || null, series, scale } };
 }
 
 /**
- * Read the value of `charts`: { charts, window, problems }. The charts are in the form (above), read by `readCharts`;
- * `window` is null or [from, to]. A part that cannot be read is left out, and `problems` says of each, in words, what
- * was wrong with it.
+ * Read the value of `charts`: { charts, window, problems }. The charts are in the form (above), each read as
+ * `readCharts` reads a chart an address asks for; `window` is null or [from, to]. A part that cannot be read is left
+ * out, and `problems` says of each, in words, what was wrong with it.
  */
 export function parseCharts(text) {
   const charts = [], problems = [];
