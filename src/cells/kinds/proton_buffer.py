@@ -602,6 +602,259 @@ def held_bath_free_concentrations(layout_entries):
     return np.asarray(mask, dtype=bool), np.asarray(conc, dtype=float)
 
 
+def held_bath_closure_rows(model):
+    """Host-side ``{held_bath_id: (proton_row_or_None, frozenset(closure_species))}`` for held
+    baths held by ``cells.kind.rapid_proton_buffer@1`` (v1 or ``cells.binding.rapid_binding@1``).
+    Returns ``{}`` when no held bath is buffered by this kind."""
+    declaration = dict(getattr(model, "kinds", ())).get(KIND_ID)
+    if declaration is None:
+        return {}
+    held_baths = {o.id for o in getattr(model, "extracellular", ()) if o.reservoir}
+    if not held_baths:
+        return {}
+    by_bath = {}
+    for row in stage_rows(declaration):
+        species, node = row[0], row[1]
+        if node in held_baths:
+            by_bath.setdefault(node, set()).add(species)
+    proton = declaration.proton
+    return {bath: (proton, frozenset(rows)) for bath, rows in by_bath.items()}
+
+
+def _v1_speciation_change_pJ(h0, h1, H0, H1, B0, B1, k_mM, volume, temperature, member, active):
+    """Exact change-scale ΔS_c (pJ) for v1 monoprotic buffers from state 0 to state 1 [o].
+
+    Omits the linear standard-potential baseline on both proton and buffer rows (matching @3's
+    frame and ``rapid_binding.booked_change_pJ``), so ΔF_eq = ΔF_ideal + ΔS_c satisfies
+    ∂F_eq/∂H_eq = 1e-3 RT ln h and ∂F_eq/∂B_tot,k = 1e-3 RT ln b_k to 53-bit precision with zero
+    bulk O(V_b B) cancellation even at large nominal bath volumes.
+    """
+    rt = 1e-3 * R * temperature
+    safe_v = np.where(active, volume, 1.0)
+    safe_h0 = np.where(active, h0, 1.0)
+    safe_h1 = np.where(active, h1, 1.0)
+    safe_H0 = np.where(active, H0, 1.0)
+    safe_H1 = np.where(active, H1, 1.0)
+    dn = np.where(active, safe_H1 - safe_H0, 0.0)
+    d = np.where(active, np.log(safe_h1 / safe_h0), 0.0)
+    u0 = np.where(active, np.log(safe_h0), 0.0)
+    b0 = np.where(member, B0, 0.0)
+    b1 = np.where(member, B1, 0.0)
+    db = b1 - b0
+    k = k_mM[:, None]
+    p0 = safe_h0[None, :] / (safe_h0[None, :] + k)
+    d_log_p = np.where(
+        np.abs(d[None, :]) < 0.5,
+        np.log1p(p0 * np.expm1(d[None, :])),
+        np.log((k + safe_h1[None, :]) / (k + safe_h0[None, :])),
+    )
+    log_p0 = np.log1p(safe_h0[None, :] / k)
+    dual = (
+        safe_h0 * safe_v * np.expm1(d)
+        - safe_H1 * d
+        + np.sum(np.where(member, b1 * d_log_p, 0.0), axis=0)
+    )
+    totals = -dn * u0 + np.sum(np.where(member, db * log_p0, 0.0), axis=0)
+    ideal_h = dn * (np.log(safe_H0 / safe_v) - 1.0) + safe_H1 * np.log1p(dn / safe_H0)
+    return np.where(active, -rt * (dual + totals + ideal_h), 0.0)
+
+
+def evaluate_held_bath_targets(spec, outside_amounts_list):
+    """Host-side exact 53-bit equilibrium free concentrations and cumulative ΔS_c (pJ) for a
+    sequence of scheduled outside-node total-amount arrays (FR-83).
+
+    ``outside_amounts_list`` is a sequence of ``[S, o]`` float arrays in fmol (active outside
+    slots carrying positive totals; inactive slots ignored). Returns
+    ``(reservoir_free_mask [S, o] bool, free_concs [R, S, o] float, delta_scs [R, o] float,
+    all_free_concs [R, S, o] float)`` where:
+    - ``reservoir_free_mask`` matches ``held_bath_free_concentrations`` bit for bit;
+    - ``free_concs[r]`` holds the exact equilibrium free concentration (mM) on masked rows and
+      ``amounts / V`` on unmasked active outside rows (1.0 on inactive slots);
+    - ``delta_scs[r]`` holds the exact change-scale ΔS_c(declared -> target r) in pJ per outside
+      slot (0.0 on unbuffered or unchanged slots);
+    - ``all_free_concs[r]`` additionally records v1 buffer base-form equilibrium concentrations
+      ``c_base = B K / (h + K)`` on buffer rows of buffered held baths (for step-ratio checks).
+
+    Fails closed with ``ConfigError`` if any closure solve fails or produces non-finite /
+    non-positive equilibrium free concentrations or non-finite ΔS_c.
+    """
+    m, x = spec.model, spec.execution
+    declaration = dict(getattr(m, "kinds", ())).get(KIND_ID)
+    if declaration is None:
+        raise ConfigError(
+            f"{MODEL_KEY}: scheduled buffered held-bath evaluation requires {KIND_ID}"
+        )
+    ids = list(m.species_ids)
+    s, o = len(ids), x.extracellular_capacity
+    outside_ids = [n.id for n in m.extracellular] + [None] * (o - len(m.extracellular))
+    outside_active = np.arange(o) < len(m.extracellular)
+    reservoir = np.zeros(o, dtype=bool)
+    volume = np.ones(o, dtype=float)
+    declared = np.zeros((s, o), dtype=float)
+    for j, node in enumerate(m.extracellular):
+        reservoir[j] = bool(node.reservoir)
+        volume[j] = float(node.volume_pL)
+        declared[:, j] = np.asarray(node.initial_amount_fmol, dtype=float)
+    bath = outside_active & reservoir
+    safe_v = np.where(outside_active, volume, 1.0)
+    r_count = len(outside_amounts_list)
+    free_concs = np.ones((r_count, s, o), dtype=float)
+    all_free_concs = np.ones((r_count, s, o), dtype=float)
+    delta_scs = np.zeros((r_count, o), dtype=float)
+
+    if isinstance(declaration, GeneralDeclaration):
+        net = _general_network(spec, declaration)
+        binders = _general_binders(declaration)
+        rows = np.asarray([ids.index(r) for r in (*declaration.ligands, *binders)], dtype=np.int64)
+        nl = len(declaration.ligands)
+        member = np.zeros((len(binders), o), dtype=bool)
+        for node_id, named in declaration.binders:
+            if node_id in outside_ids:
+                j = outside_ids.index(node_id)
+                for row in named:
+                    member[binders.index(row), j] = True
+        held, comp_l, comp_b = binding.connected_sets(member, net["counts"])
+        member_act = member & outside_active[None, :]
+        held_act = held & outside_active[None, :]
+        comp_l_act = comp_l * outside_active
+        comp_b_act = comp_b * outside_active
+        buffered_bath = np.any(held_act, axis=0) & bath
+        hold_mask = np.concatenate((held_act, member_act), axis=0) & bath[None, :]
+
+        def _solve_general(outside_amt, where_label):
+            total_l = outside_amt[rows[:nl]] / safe_v
+            total_b = np.where(member_act, outside_amt[rows[nl:]] / safe_v, 0.0)
+            u, ok = binding.free_ligands(
+                total_l,
+                total_b,
+                net["log_beta"],
+                net["counts"],
+                net["present"],
+                held_act,
+                comp_l_act,
+                comp_b_act,
+                vertices=net["margin_vertices"],
+                xp=np,
+            )
+            ok = ok & positive_held_totals(total_l, held_act, xp=np)
+            if not bool(np.all(np.where(buffered_bath, ok, True))):
+                raise ConfigError(
+                    f"{MODEL_KEY} ({GENERAL_READ_ID}): buffered held-bath closure solve failed "
+                    f"at {where_label}"
+                )
+            x_free, forms = binding.speciation(
+                u, total_b, net["log_beta"], net["counts"], net["present"], xp=np
+            )
+            free_vals = np.concatenate((x_free, forms[:, 0]), axis=0)
+            mask, value = binding.onto_species(rows, hold_mask, free_vals, s, xp=np)
+            if not bool(np.all(np.where(mask, np.isfinite(value) & (value > 0.0), True))):
+                raise ConfigError(
+                    f"{MODEL_KEY} ({GENERAL_READ_ID}): buffered held-bath equilibrium free "
+                    f"concentration must be finite and positive at {where_label}"
+                )
+            return u, mask, value
+
+        u0, mask, _ = _solve_general(declared, "the initial composition")
+        lig0 = declared[rows[:nl]]
+        bind0 = declared[rows[nl:]]
+        for r, amt_raw in enumerate(outside_amounts_list):
+            amt = np.asarray(amt_raw, dtype=float)
+            u, _, value = _solve_general(amt, f"scheduled bath state {r}")
+            tot_c = np.where(outside_active[None, :], amt / safe_v[None, :], 1.0)
+            c_out = np.where(mask, value, tot_c)
+            free_concs[r] = c_out
+            all_free_concs[r] = c_out
+            d_sc, defined = binding.booked_change_pJ(
+                u,
+                u0,
+                lig0,
+                amt[rows[:nl]] - lig0,
+                bind0,
+                amt[rows[nl:]] - bind0,
+                net["log_beta"],
+                net["counts"],
+                net["present"],
+                held_act,
+                member_act,
+                safe_v,
+                m.temperature_K,
+                xp=np,
+            )
+            if not bool(np.all(np.where(buffered_bath, defined & np.isfinite(d_sc), True))):
+                raise ConfigError(
+                    f"{MODEL_KEY} ({GENERAL_READ_ID}): buffered held-bath speciation free energy "
+                    f"is undefined at scheduled bath state {r}"
+                )
+            unchanged = np.all(amt == declared, axis=0)
+            delta_scs[r] = np.where(buffered_bath & ~unchanged, d_sc, 0.0)
+        return np.asarray(mask, dtype=bool), free_concs, delta_scs, all_free_concs
+
+    # Version 1: monoprotic cells.kind.rapid_proton_buffer@1.
+    buf_rows_names = _buffer_rows(declaration)
+    proton_row = ids.index(declaration.proton)
+    buf_row_indices = [ids.index(r) for r in buf_rows_names]
+    k_mM = np.asarray(
+        [species_registry.dissociation_constant_mM(spec, r, declaration.proton) for r in buf_rows_names]
+    )
+    member = np.zeros((len(buf_rows_names), o), dtype=bool)
+    for node_id, named in declaration.buffers:
+        if node_id in outside_ids:
+            j = outside_ids.index(node_id)
+            for row in named:
+                member[buf_rows_names.index(row), j] = True
+    member_act = member & outside_active[None, :]
+    buffered_bath = np.any(member_act, axis=0) & bath
+    mask = np.zeros((s, o), dtype=bool)
+    mask[proton_row, :] = buffered_bath
+
+    def _solve_v1(outside_amt, where_label):
+        total = np.where(buffered_bath, outside_amt[proton_row] / safe_v, 1.0)
+        buf = np.where(member_act, outside_amt[buf_row_indices] / safe_v[None, :], 0.0)
+        h, ok = closure.free_proton(total, buf, k_mM[:, None], xp=np)
+        if not bool(np.all(np.where(buffered_bath, ok & np.isfinite(h) & (h > 0.0), True))):
+            raise ConfigError(
+                f"{MODEL_KEY}: buffered held-bath closure solve failed at {where_label}"
+            )
+        _, base = closure.speciation(h, buf, k_mM[:, None], xp=np)
+        return h, base
+
+    h0, _ = _solve_v1(declared, "the initial composition")
+    H0 = declared[proton_row]
+    B0 = declared[buf_row_indices]
+    for r, amt_raw in enumerate(outside_amounts_list):
+        amt = np.asarray(amt_raw, dtype=float)
+        h, base = _solve_v1(amt, f"scheduled bath state {r}")
+        tot_c = np.where(outside_active[None, :], amt / safe_v[None, :], 1.0)
+        c_out = tot_c.copy()
+        c_out[proton_row, :] = np.where(buffered_bath, h, c_out[proton_row, :])
+        free_concs[r] = c_out
+        all_c = c_out.copy()
+        for idx, row_i in enumerate(buf_row_indices):
+            all_c[row_i, :] = np.where(member_act[idx] & bath, base[idx], all_c[row_i, :])
+        all_free_concs[r] = all_c
+        d_sc = _v1_speciation_change_pJ(
+            h0,
+            h,
+            H0,
+            amt[proton_row],
+            B0,
+            amt[buf_row_indices],
+            k_mM,
+            safe_v,
+            m.temperature_K,
+            member_act,
+            buffered_bath,
+        )
+        if not bool(np.all(np.where(buffered_bath, np.isfinite(d_sc), True))):
+            raise ConfigError(
+                f"{MODEL_KEY}: buffered held-bath speciation free energy is not finite at "
+                f"scheduled bath state {r}"
+            )
+        unchanged = np.all(amt == declared, axis=0)
+        delta_scs[r] = np.where(buffered_bath & ~unchanged, d_sc, 0.0)
+    return mask, free_concs, delta_scs, all_free_concs
+
+
 def ledger_terms(state, p, *, xp):
     """The declared term's change since the start, as stored free energy (rule (a)). The general
     closure books phase 1's S_c (CORE_SEAMS §19 as amended), @3 its ideal terms on the rows. On the

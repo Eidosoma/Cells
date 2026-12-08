@@ -423,3 +423,326 @@ def test_the_running_sum_books_zero_unless_the_trace_comes_last():
     with summed_by(running_sum):
         wrong = {names for names in TRACE_ORDERS if trace_order(names)[2] != TRACE}
     assert wrong == {names for names in TRACE_ORDERS if names[-1] != "single"}
+
+
+# ------------------------------------------------------------ FR-83: buffered held baths (NumPy)
+
+
+def _buffered_bath_base(*, bath_pH=7.0, bath_buffer_mM=1.0, pka=7.0, dt=1e-3, end_time=0.006):
+    """Minimal heredity-cell world with a monoprotic pH-buffered held bath (no compile)."""
+    import math
+
+    from cells.kinds import passive_routes, proton_buffer
+    from validation.tissue import pump_water_fixtures as wfx
+
+    raw = copy.deepcopy(wfx.heredity_cell("D", dt=dt, end_time=end_time))
+    m = raw["model"]
+    m["temperature_K"] = 310.0
+    m["standard_concentration_mM"] = 1000.0
+    ln10 = math.log(10.0)
+    for s in m["species"]:
+        s["standard_mu_RT"] = 0.0
+    m["species"] += [
+        dict(id="H", valence=1, standard_mu_RT=0.0),
+        dict(id="B", valence=-1, standard_mu_RT=0.0, protonated_standard_mu_RT=-pka * ln10),
+    ]
+    kd = 10.0 ** (3.0 - pka)
+    h_bath = 10.0 ** (3.0 - bath_pH)
+    h_bath_tot = h_bath + bath_buffer_mM * h_bath / (h_bath + kd)
+    h_cell = 10.0 ** (3.0 - 7.4)
+    for node, h_eq, b_tot in (
+        (m["cells"][0], h_cell, 1e-9),
+        (m["extracellular"][0], h_bath_tot, bath_buffer_mM),
+    ):
+        v = node["volume_pL"]
+        node["initial_amount_fmol"] |= dict(H=h_eq * v, B=b_tot * v)
+        node["fixed_charge_equivalent_fmol"] -= (h_eq - b_tot) * v
+    m["channels"] = []
+    for patch in m["membranes"]:
+        patch["pump"] = None
+        patch["permeability_m_per_s"] = {s["id"]: 0.0 for s in m["species"]}
+    raw["execution"]["material_balance_atol_fmol"] |= dict(H=1e-10, B=1e-10)
+    for grp in ("channel_controls", "pump_controls", "calcium_pump_controls"):
+        raw["experiment"][grp] = []
+    bath_id = m["extracellular"][0]["id"]
+    m[proton_buffer.MODEL_KEY] = [
+        dict(
+            read_id=proton_buffer.KIND_ID,
+            proton_row="H",
+            buffers={bath_id: ["B"]},
+            k_on_per_mM_s={"B": 1e8},
+        )
+    ]
+    m[passive_routes.MODEL_KEY] = [
+        dict(
+            id="h_leak",
+            patch=m["membranes"][0]["id"],
+            law=passive_routes.LEAK_LAW_ID,
+            species="H",
+            permeability_m_per_s=1e-6,
+        )
+    ]
+    return raw
+
+
+def _total_h_mM(ph, b_mM=1.0, pka=7.0):
+    h = 10.0 ** (3.0 - ph)
+    kd = 10.0 ** (3.0 - pka)
+    return h + b_mM * h / (h + kd)
+
+
+def test_buffered_bath_schedule_event_view_reconciliation_and_ledgers():
+    """FR-83 NumPy unit checks (zero compile): BufferedScheduledBathComposition dispatch, idle
+    bitwise preservation, exact free-concentration view update, ΔS_c telescoping in
+    bath_dose_free_energy_pJ, free-concentration B/K reconciliation vs planted total-ratio failure,
+    and domain/control validity guards."""
+    base = _buffered_bath_base()
+    bath_id = base["model"]["extracellular"][0]["id"]
+    h70, h65, h72 = _total_h_mM(7.0), _total_h_mM(6.5), _total_h_mM(7.2)
+    raw = bfx.with_bath_schedule(
+        cs.frozen_definition(base),
+        [bath_id],
+        {"HM": {"H": 1, "M": 1}},
+        [(0.002, [bath_id], {"HM": h65 - h70}), (0.004, [bath_id], {"HM": h72 - h70})],
+    )
+    spec = parse_spec(raw)
+    model = get_model(spec.model)
+    op = next(o for o in model.operators if o.LAW_ID == bfx.LAW)
+    assert op is schedule.BUFFERED_OPERATOR
+    state, p = model.initial_values(spec)
+    controls = cs.control_values(spec, [0.0, 0.002, 0.004])
+    c0, c1, c2 = (model.CONTROL_TYPE(*(v[k] for v in controls)) for k in range(3))
+    h_row = list(spec.model.species_ids).index("H")
+
+    # Idle event returns bitwise-identical start state.
+    s_idle, ok_idle = op.event(state, c0, p, xp=np)
+    assert ok_idle
+    for a, b in zip(state, s_idle, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+    # Supply proton equivalents across three epochs and accumulate contemporaneous reservoir work.
+    t_K = float(p.temperature)
+    ds0, ds1, ds2 = 2e-5, -3e-5, 1.5e-5
+    h_f0 = float(p.reservoir_free_concentration_mM[h_row, 0])
+    h_f1 = float(c1.bath_target_free_concentration_mM[h_row, 0])
+    h_f2 = float(c2.bath_target_free_concentration_mM[h_row, 0])
+    assert h_f0 == pytest.approx(10.0**-4.0, rel=1e-14)
+    assert h_f1 == pytest.approx(10.0**-3.5, rel=1e-14)
+    assert h_f2 == pytest.approx(10.0**-4.2, rel=1e-14)
+
+    def _add_supply(st, ds, h_free):
+        sup = np.asarray(st.reservoir_supplied).copy()
+        sup[h_row, 0] += ds
+        w = np.asarray(st.reservoir_work_pJ).copy()
+        w[0] += 1e-3 * R * t_K * np.log(h_free) * ds
+        return st._replace(reservoir_supplied=sup, reservoir_work_pJ=w)
+
+    st = _add_supply(state, ds0, h_f0)
+    st, ok1 = op.event(st, c1, p, xp=np)
+    assert ok1
+    # Live view updates both extracellular_amount_reference and reservoir_free_concentration_mM.
+    v1 = op.view(st, p, None, xp=np)
+    assert float(v1["reservoir_free_concentration_mM"][h_row, 0]) == pytest.approx(h_f1, rel=1e-15)
+    assert float(v1["extracellular_amount_reference"][h_row, 0]) == pytest.approx(
+        float(c1.bath_target_amount_fmol[h_row, 0]), rel=1e-15
+    )
+
+    st = _add_supply(st, ds1, h_f1)
+    st, ok2 = op.event(st, c2, p, xp=np)
+    assert ok2
+    st = _add_supply(st, ds2, h_f2)
+
+    # Own ledgers (including ΔS_c in bath_dose_free_energy) telescope within own_bounds.
+    own = op.own_ledgers(st, p, xp=np)
+    bounds = op.own_bounds(op.own_magnitudes(st, p, xp=np), steps=2)
+    assert float(np.max(np.abs(own["bath_dose"]))) < 1e-15
+    assert float(np.max(np.abs(own["bath_dose_free_energy"]))) < 1e-14
+    assert np.all(np.abs(own["bath_neutrality"]) <= bounds[2])
+    assert float(np.max(np.abs(own["bath_neutrality"]))) < 1e-23
+    assert float(st.bath_held_speciation_energy_pJ[0]) != 0.0
+
+    # Reservoir-work reconciliation closes with free-concentration ratio, fails with total ratio.
+    k_free, _ = schedule.reconciliation(st, p, xp=np)
+    w_decl = 1e-3 * R * t_K * np.log(h_f0) * float(st.reservoir_supplied[h_row, 0])
+    honest_err = abs(float(st.reservoir_work_pJ[0] - w_decl - k_free[0]))
+    assert honest_err < 1e-15
+
+    a0 = float(p.extracellular_amount_reference[h_row, 0])
+    a1 = float(c1.bath_target_amount_fmol[h_row, 0])
+    a2 = float(c2.bath_target_amount_fmol[h_row, 0])
+    k_total_planted = 1e-3 * R * t_K * (
+        np.log(a0 / a1) * ds0
+        + np.log(a1 / a2) * (ds0 + ds1)
+        + np.log(a2 / a0) * (ds0 + ds1 + ds2)
+    )
+    planted_err = abs(float(st.reservoir_work_pJ[0] - w_decl - k_total_planted))
+    assert planted_err > 5e-5 and planted_err > 1e9 * max(honest_err, 1e-16)
+
+    # Domain and control validity fail closed on invalid free concentration or speciation energy.
+    bad_free = c1.bath_target_free_concentration_mM.copy()
+    bad_free[h_row, 0] = 0.0
+    assert not bool(op.control_valid(c1._replace(bath_target_free_concentration_mM=bad_free), p, xp=np))
+    bad_sc = c1.bath_target_speciation_energy_pJ.copy()
+    bad_sc[0] = np.nan
+    assert not bool(op.control_valid(c1._replace(bath_target_speciation_energy_pJ=bad_sc), p, xp=np))
+    assert not bool(schedule.own_valid(st._replace(bath_held_speciation_energy_pJ=bad_sc), p, xp=np))
+
+
+def test_buffered_bath_schedule_admission_and_fail_closed_refusals():
+    """FR-83 parse/refusal boundaries (zero compile): admits valid buffered pH steps, weak-acid HA
+    titration, and neutral unbuffered solute steps; refuses oversized pH steps, out-of-level pH,
+    face-attached closure steps, fast membranes (> 1/s), GPU backend, dt > 1 ms, non-electroneutral
+    units, and invalid closure targets."""
+    base = _buffered_bath_base()
+    bath_id = base["model"]["extracellular"][0]["id"]
+    h70, h65, h50 = _total_h_mM(7.0), _total_h_mM(6.5), _total_h_mM(5.0)
+
+    # Admitted: (a) pH 7.0 -> 6.5 (HM), (b) weak acid HA = {H: 1, B: 1}, (c) neutral solute G.
+    parse_spec(
+        bfx.with_bath_schedule(
+            cs.frozen_definition(copy.deepcopy(base)),
+            [bath_id],
+            {"HM": {"H": 1, "M": 1}},
+            [(0.002, [bath_id], {"HM": h65 - h70})],
+        )
+    )
+    parse_spec(
+        bfx.with_bath_schedule(
+            cs.frozen_definition(copy.deepcopy(base)),
+            [bath_id],
+            {"HA": {"H": 1, "B": 1}},
+            [(0.002, [bath_id], {"HA": 0.5})],
+        )
+    )
+    with_g = copy.deepcopy(base)
+    with_g["model"]["species"].append(dict(id="G", valence=0, standard_mu_RT=0.0))
+    for node in (*with_g["model"]["cells"], *with_g["model"]["extracellular"]):
+        node["initial_amount_fmol"]["G"] = 1.0 * node["volume_pL"]
+    with_g["model"]["membranes"][0]["permeability_m_per_s"]["G"] = 1e-7
+    with_g["execution"]["material_balance_atol_fmol"]["G"] = 1e-10
+    parse_spec(
+        bfx.with_bath_schedule(
+            cs.frozen_definition(with_g),
+            [bath_id],
+            {"G": {"G": 1}},
+            [(0.002, [bath_id], {"G": 1.0})],
+        )
+    )
+
+    # Refused: oversized free-H step (pH 7.0 -> 5.0, ratio 100x > 10x).
+    with pytest.raises(ConfigError, match="buffered_proton"):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(copy.deepcopy(base)),
+                [bath_id],
+                {"HM": {"H": 1, "M": 1}},
+                [(0.002, [bath_id], {"HM": h50 - h70})],
+            )
+        )
+
+    # Refused: level > 1e-2 mM (pH 5.0 -> 4.5, free H = 3.16e-2 mM).
+    base_ph5 = _buffered_bath_base(bath_pH=5.0)
+    with pytest.raises(ConfigError, match="buffered_proton"):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(base_ph5),
+                [bath_id],
+                {"HM": {"H": 1, "M": 1}},
+                [(0.002, [bath_id], {"HM": _total_h_mM(4.5) - _total_h_mM(5.0)})],
+            )
+        )
+
+    # Refused: face-attached buffered bath with a closure-changing HM step.
+    faced = copy.deepcopy(base)
+    cleft = copy.deepcopy(faced["model"]["extracellular"][0])
+    v_scale = 1.0 / cleft["volume_pL"]
+    cleft["id"] = "cleft"
+    cleft["reservoir"] = False
+    cleft["volume_pL"] = 1.0
+    cleft["initial_amount_fmol"] = {k: v * v_scale for k, v in cleft["initial_amount_fmol"].items()}
+    cleft["fixed_charge_equivalent_fmol"] *= v_scale
+    faced["model"]["extracellular"].append(cleft)
+    faced["model"]["faces"] = [
+        dict(
+            id="face_0",
+            law="cells.route.logmean_electrodiffusion@1",
+            sender=bath_id,
+            receiver="cleft",
+            area_m2=1e-10,
+            length_m=1e-5,
+            diffusivity_m2_per_s={
+                s["id"]: (1e-10 if s["id"] == "Na" else 0.0) for s in faced["model"]["species"]
+            },
+        )
+    ]
+    faced["execution"]["extracellular_capacity"] = 2
+    faced["execution"]["face_capacity"] = 1
+    with pytest.raises(ConfigError, match="face-free held baths"):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(faced),
+                [bath_id],
+                {"HM": {"H": 1, "M": 1}},
+                [(0.002, [bath_id], {"HM": h65 - h70})],
+            )
+        )
+
+    # Refused: fast membrane rate sum(P*A)/V > 1/s beside buffered held bath.
+    fast_mem = copy.deepcopy(base)
+    fast_mem["model"]["passive_routes"][0]["permeability_m_per_s"] = 1e-4  # P*A/V >> 1/s
+    with pytest.raises(ConfigError, match="per-cell membrane rate"):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(fast_mem),
+                [bath_id],
+                {"HM": {"H": 1, "M": 1}},
+                [(0.002, [bath_id], {"HM": h65 - h70})],
+            )
+        )
+
+    # Refused: non-CPU backend.
+    gpu_raw = copy.deepcopy(base)
+    gpu_raw["execution"]["backend"] = "gpu"
+    with pytest.raises(ConfigError, match="requires the cpu backend"):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(gpu_raw),
+                [bath_id],
+                {"HM": {"H": 1, "M": 1}},
+                [(0.002, [bath_id], {"HM": h65 - h70})],
+            )
+        )
+
+    # Refused: dt > 1 ms.
+    slow_dt = _buffered_bath_base(dt=2e-3, end_time=0.006)
+    with pytest.raises(ConfigError, match="dt <= 1 ms"):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(slow_dt),
+                [bath_id],
+                {"HM": {"H": 1, "M": 1}},
+                [(0.002, [bath_id], {"HM": h65 - h70})],
+            )
+        )
+
+    # Refused: non-electroneutral formula unit.
+    with pytest.raises(ConfigError, match="net charge"):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(copy.deepcopy(base)),
+                [bath_id],
+                {"H_only": {"H": 1}},
+                [(0.002, [bath_id], {"H_only": 1e-4})],
+            )
+        )
+
+    # Refused: negative / non-positive total H target.
+    with pytest.raises(ConfigError):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(copy.deepcopy(base)),
+                [bath_id],
+                {"HM": {"H": 1, "M": 1}},
+                [(0.002, [bath_id], {"HM": -(h70 + 0.1)})],
+            )
+        )
