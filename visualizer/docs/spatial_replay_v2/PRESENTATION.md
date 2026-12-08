@@ -58,7 +58,7 @@ the line as about the hints.
 
 - **Hints as fields of the view,** where the things they name are. Then the line is a matter of each field's small
   print, and a reader that must not skip the view cannot skip the hints in it.
-- **A required capability,** as camera presets have on the lane's branch (`camera_presets@1`). A hint a reader must
+- **A required capability,** as camera presets had on the lane's branch until 7 December 2026 (`camera_presets@1`). A hint a reader must
   understand in order to play a run is no hint. The lead retired that capability (answer 20).
 - **Dropping only the hint that is wrong.** A package would then open half as its producer meant, in a way no one
   chose. One rule is simpler to hold and to test: all of it or none.
@@ -403,7 +403,8 @@ rec.write(
 **It changes on the lane's branch, and in an answer the lead gave** (neither is in revision 1.6). The lead revised
 `SHAPES.md`, answer 4, and agreed to each of these (answer 20):
 
-- `camera_presets` leaves the run's view for this document. Revision 1.7 is to be promoted without it, and it
+- `camera_presets` leaves the run's view for this document. Revision 1.7 was promoted without it, on 8 December
+  2026, and it
   enters the contract with this document, in revision 2.0.
 - The capability `camera_presets@1` is retired, and the code `camera.preset` with it. The tests the lead set for a
   preset stay, with their tolerances: the recorder refuses by them (`RecordingRefused`), and the validators and the

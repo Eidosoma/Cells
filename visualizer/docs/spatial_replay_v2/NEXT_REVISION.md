@@ -79,8 +79,8 @@ dropping of a hinted time where a named comparison opens on no run (`PRESENTATIO
   member's id. Answer 7 asked that the mark be settled against that grammar; `POPULATIONS.md` still calls it
   provisional.
 
-**What changes something that is not in revision 1.6.** Three of the rows touch the lane's branch or an answer the
-lead already gave. Each says so in its document, and the lead has answered each:
+**What changes something that is not in revision 1.6.** Three of the rows touch what was then the lane's branch,
+and is revision 1.7 since 8 December 2026, or an answer the lead already gave. Each says so in its document, and the lead has answered each:
 
 - **Camera presets** move out of the run's view. The lead revised `SHAPES.md`, answer 4, which had agreed them as
   built (answer 20).

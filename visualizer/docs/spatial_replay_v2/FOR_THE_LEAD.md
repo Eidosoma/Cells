@@ -888,10 +888,11 @@ The lead closed with what comes next:
 - **Two questions are put back to the lead,** in `NEXT_REVISION.md` ("Still open with the lead"): what revisions
   1.7 and 2.0 write as `schema_version`, since every package of revision 1.6 already writes `2.0.0` under formats
   already named `@2`; and whether a package is to be tied to the contract's revision at all, which today it is not.
-- **Texts the answers revise that are not changed yet:** `SHAPES.md`, answer 4 (camera presets, answer 20);
+- **Texts the answers revise that are not changed yet:**
   `SURFACES.md`, answer 6 (the exception for a grid's mask, answer 1) and answer 11 (settled by answer 10); section
   8.3 of the specification (answer 1); rule 18 (answer 9); and the contract's sentence for `value.finite`, which
-  speaks of arrays (answers 3 and 14).
+  speaks of arrays (answers 3 and 14). `SHAPES.md`, answer 4 (camera presets, answer 20), stood first in this list
+  and is revised since, with revision 1.7.
 
 ## The lead's second set of answers, 7 December 2026
 
@@ -1065,7 +1066,9 @@ The four answers stand once, in full and in the lead's words, each under its que
 > > quantities; `len(ids) != 1` guard before `sampled.append` preventing `IndexError` in `check_lives` on
 > > multi-entity domain tracks with `validity`).
 >
-> The three faults were in the validator as the lane handed it over.
+> The three faults were in the validator as the lane handed it over. Two of them were older than the draft: the
+> validator of revision 1.6, on main since Milestone 0, stops in the same way on a curve's material frames over no
+> points and on a curve's track, with a mask, that names two entities.
 
 On 7 December 2026 the lead answered the lane's 23 questions on the next revision and gave its numbering. The
 answers are recorded in full above, under "The lead on the next revision, 7 December 2026".

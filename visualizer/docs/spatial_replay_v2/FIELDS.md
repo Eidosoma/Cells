@@ -511,7 +511,8 @@ kind of shape has (build, place at a state, release), entered in a table.
 - **It removes nothing else.** A quantity of an entity, of a curve's points and of a surface keeps its declaration
   and its arrays. Only the chunks of its numbers change, by their least and most.
 
-**It changes one answer the lead gave,** which is on the lane's branch and not in revision 1.6: "a static array is
+**It changes one answer the lead gave,** which was on the lane's branch and not in revision 1.6 when this was
+written, and is in revision 1.7 since 8 December 2026: "a static array is
 one chunk" (`SURFACES.md`, answer 6) gains its one exception, a grid's `present` mask, which may give `bricks`. The
 lead granted the exception (answer 1). `SURFACES.md` does not say so yet.
 

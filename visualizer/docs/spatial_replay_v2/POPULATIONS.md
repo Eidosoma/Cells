@@ -447,7 +447,8 @@ of 5 to 12 MiB.
   track already names its entities once, and the part of rule 14 that holds the two lists equal is there only
   because the list is written twice. A population's arrays would otherwise be the one case with no map.
 - **Section 11.2's table of all entities** becomes this mechanism with one epoch.
-- **On the lane's branch,** not in 1.6: `face_entity_ids` and a junction's two relationships stay for a small sheet,
+- **In revision 1.7** (on the lane's branch when this was written, and not in 1.6): `face_entity_ids` and a
+  junction's two relationships stay for a small sheet,
   and a large one names populations. The code `surface.entities` gains the check of a surface's epoch against the
   population's epoch it names (answer 10).
 

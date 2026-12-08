@@ -172,7 +172,8 @@ cells.
 ## What the answers add
 
 Proposed by the lane on 1 December 2026, and each point is put to the lead with the next reading (questions 7
-to 11). It is built on the lane's branch: both validators, the reader, the recorder, fixtures and their tests
+to 11). It was built on the lane's branch, and is in revision 1.7 since: both validators, the reader, the recorder,
+fixtures and their tests
 ("What that build settled", after the list), and the view ("How the view shows it", after that).
 
 - **Members** (`quantity_members@1`). A quantity whose values are numbers may list `members`, each with an id
