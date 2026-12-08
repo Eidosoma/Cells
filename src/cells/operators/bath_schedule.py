@@ -474,11 +474,22 @@ def refuse_unmeasured_steps(spec, declaration, schedule):
 
 
 def check_definition(spec, declaration, schedule, model):
-    """The species cap (as every species operator); beside water@1, every step is isosmotic (its
-    bath water potential is bound at the definition, models/operators/osmotic_water.bind, so an
-    anisosmotic step would leave water reading the declared bath: the design's door W); then every
-    step inside the measured region (milestone 2, the design's §8)."""
+    """The species cap (as every species operator); fail closed on buffered held baths (FR-80);
+    beside water@1, every step is isosmotic (its bath water potential is bound at the definition,
+    models/operators/osmotic_water.bind, so an anisosmotic step would leave water reading the
+    declared bath: the design's door W); then every step inside the measured region (milestone 2,
+    the design's §8)."""
     common.check_species_cap(spec, LAW_ID)
+    from cells.models.surface_pump_v3 import _buffered_held_bath_kinds
+
+    for kind_id, baths in _buffered_held_bath_kinds(spec.model):
+        hit = sorted(set(declaration.baths) & set(baths))
+        if hit:
+            raise ConfigError(
+                f"{LAW_ID} schedules held bath {hit[0]}, which is held by the stage read of "
+                f"{kind_id}: scheduling total composition on a buffered held bath changes its "
+                "equilibrium free concentrations and dose/mixing work (FR-80; refused, fail closed)"
+            )
     if any(op.LAW_ID in WATER_LAWS for op in model.operators):
         check_isosmotic(declaration, schedule)
     refuse_unmeasured_steps(spec, declaration, schedule)

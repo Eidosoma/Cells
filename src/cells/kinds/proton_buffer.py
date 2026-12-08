@@ -28,6 +28,14 @@ terms, joins the energy ledger as stored free energy (its change since the start
 convention: the proton's standard part is taken out, so the term is zero at unbuffered nodes and
 consistent with @3's reservoir work at a held bath (_declared_terms).
 
+Buffered held baths (FR-80, docs/BUFFERED_HELD_BATH_DESIGN.md): a held bath (node.reservoir)
+declared under either version 1 or cells.binding.rapid_binding@1 stays at constant stored totals
+and constant equilibrium free concentrations. By the envelope theorem of chemical equilibrium,
+dG* = sum_i mu_{L_i,free} dN_{L_i,tot} + sum_b mu_{B_b,base} dN_{B_b,tot}, so @3 values a
+buffered held bath's reservoir supply at its constant equilibrium free concentrations
+(held_bath_free_concentrations, stored on the layout only when a held bath is buffered, D148)
+and its internal ΔS_c is identically zero on held-bath nodes.
+
 Version 1 refuses an inner-model route (membrane, junction, channel, face) for the proton row at
 a buffered node: proton routes there read through the closure (FR-4's own laws). The species
 registry already refuses in-step movers of the buffer rows (two-form rows are inert).
@@ -188,19 +196,12 @@ def _parse_general(entry, m):
     ):
         raise ConfigError(f"{where}: ligand_rows lists distinct species rows")
     nodes = {c.id for c in m.cells} | {o.id for o in m.extracellular}
-    held = {o.id for o in m.extracellular if o.reservoir}
     if not isinstance(binders, dict) or not binders:
         raise ConfigError(f"{where}: binders maps nodes to their binder rows")
     pairs = []
     for node, rows in binders.items():
         if node not in nodes:
             raise ConfigError(f"{where}: unknown node {node!r}")
-        if node in held:
-            raise ConfigError(
-                f"{where}: node {node} is a held bath. @3 values its supply at the stored total's "
-                "concentration, while every route there books against the free forms, so its "
-                "energy ledger cannot close: a held bath under a closure is refused"
-            )
         if not isinstance(rows, list) or not rows or len(set(rows)) != len(rows):
             raise ConfigError(f"{where}: node {node} needs a list of distinct binder rows")
         for row in rows:
@@ -248,19 +249,12 @@ def parse(entries, base):
     if proton not in m.species_ids:
         raise ConfigError(f"{MODEL_KEY}: unknown proton row {proton!r}")
     nodes = {c.id for c in m.cells} | {o.id for o in m.extracellular}
-    held = {o.id for o in m.extracellular if o.reservoir}
     if not isinstance(buffers, dict) or not buffers:
         raise ConfigError(f"{MODEL_KEY}: buffers maps nodes to their buffer rows")
     pairs = []
     for node, rows in buffers.items():
         if node not in nodes:
             raise ConfigError(f"{MODEL_KEY}: unknown node {node!r}")
-        if node in held:
-            raise ConfigError(
-                f"{MODEL_KEY}: node {node} is a held bath. @3 values its supply at the stored "
-                "total's concentration, while every route there books against the free proton, "
-                "so its energy ledger cannot close: a buffered held bath is refused"
-            )
         if not isinstance(rows, list) or not rows or len(set(rows)) != len(rows):
             raise ConfigError(f"{MODEL_KEY}: node {node} needs a list of distinct buffer rows")
         for row in rows:
@@ -545,17 +539,84 @@ def _host_general_change(state, p):
     return change
 
 
+def _has_buffered_held_baths(p):
+    """Static: the layout of a world with a buffered held bath (FR-80)."""
+    return "reservoir_free_mask" in type(p)._fields
+
+
+def held_bath_free_concentrations(layout_entries):
+    """Host-side exact equilibrium free concentrations at buffered held baths (FR-80).
+
+    Given the initial layout entries mapping (after ``initial()`` has populated the closure's
+    fields), returns ``(mask [S, o] bool, conc [S, o] float)`` where ``mask`` is True on every
+    held species row at every active buffered held bath (the proton row in version 1; every held
+    ligand row and held binder row in ``cells.binding.rapid_binding@1``) and ``conc`` holds its
+    exact 53-bit equilibrium free concentration in mM (free proton ``h`` in version 1; free
+    ligand ``x`` and free base form ``c_base`` in ``cells.binding.rapid_binding@1``; 1.0 where unmasked).
+    Fails closed with ``ConfigError`` if the closure solve is invalid or any masked concentration
+    is non-finite or non-positive.
+    """
+    start = SimpleNamespace(**layout_entries)
+    amounts = np.concatenate(
+        (start.amount_reference, start.extracellular_amount_reference), axis=1
+    )
+    n = start.active.size
+    s, o = start.extracellular_amount_reference.shape
+    bath = np.asarray(start.outside_active, dtype=bool) & np.asarray(start.reservoir, dtype=bool)
+    if hasattr(start, "binding_rows"):
+        u, valid, _, total_b, held, member, _ = _general_solve(amounts, start, np)
+        if not bool(valid):
+            raise ConfigError(
+                f"{MODEL_KEY} ({GENERAL_READ_ID}): buffered held-bath closure solve failed at the "
+                "initial composition"
+            )
+        x, forms = binding.speciation(
+            u,
+            total_b,
+            start.binding_log_beta,
+            start.binding_counts,
+            start.binding_present,
+            xp=np,
+        )
+        hold = np.concatenate((held[:, n:], member[:, n:]), axis=0) & bath[None, :]
+        free_conc = np.concatenate((x[:, n:], forms[:, 0, n:]), axis=0)
+        mask, value = binding.onto_species(start.binding_rows, hold, free_conc, s, xp=np)
+        conc = np.where(mask, value, 1.0)
+    else:
+        h, buffered, ok, _, _ = _closure(amounts, start, np)
+        buffered_bath = np.asarray(buffered[n:], dtype=bool) & bath
+        if not bool(np.all(np.where(buffered_bath, ok[n:], True))):
+            raise ConfigError(
+                f"{MODEL_KEY}: buffered held-bath closure solve failed at the initial composition"
+            )
+        mask = np.zeros((s, o), dtype=bool)
+        conc = np.ones((s, o), dtype=float)
+        proton_row = int(start.proton_buffer_rows[0])
+        mask[proton_row, :] = buffered_bath
+        conc[proton_row, :] = np.where(buffered_bath, h[n:], 1.0)
+    if not bool(np.all(np.where(mask, np.isfinite(conc) & (conc > 0.0), True))):
+        raise ConfigError(
+            f"{MODEL_KEY}: buffered held-bath equilibrium free concentration must be finite and "
+            "positive"
+        )
+    return np.asarray(mask, dtype=bool), np.asarray(conc, dtype=float)
+
+
 def ledger_terms(state, p, *, xp):
     """The declared term's change since the start, as stored free energy (rule (a)). The general
     closure books phase 1's S_c (CORE_SEAMS §19 as amended), @3 its ideal terms on the rows. On the
-    host the general term is reused for a repeated row (_HOST_CHANGE)."""
+    host the general term is reused for a repeated row (_HOST_CHANGE). On held-bath nodes (FR-80),
+    stored increments are pinned to zero so ΔS_c is identically zero (masked explicitly to avoid
+    cross-backend ULP drift at large nominal bath volumes)."""
     if _is_general(p):
         if xp is np:
             return dict(stored_pJ=_host_general_change(state, p))
         return dict(stored_pJ=_general_change(state, p, xp))
-    return dict(
-        stored_pJ=_declared_terms(p, _amounts(state, p, xp), xp=xp) - p.proton_buffer_initial_pJ
-    )
+    stored = _declared_terms(p, _amounts(state, p, xp), xp=xp) - p.proton_buffer_initial_pJ
+    if _has_buffered_held_baths(p):
+        held_bath = xp.concatenate((xp.zeros(p.active.size, dtype=bool), p.reservoir))
+        stored = xp.where(held_bath, 0.0, stored)
+    return dict(stored_pJ=stored)
 
 
 def readouts(state, read, potentials, control, p, *, xp):
@@ -793,7 +854,11 @@ def _general_change(state, p, xp):
         reference[rows[nl:]], increment[rows[nl:]], p.binding_log_beta, p.binding_counts,
         p.binding_present, held, member, safe_v, p.temperature, xp=xp,
     )  # fmt: skip
-    return xp.where(xp.any(held, axis=0), xp.where(defined, change, xp.nan), 0.0)
+    out = xp.where(xp.any(held, axis=0), xp.where(defined, change, xp.nan), 0.0)
+    if _has_buffered_held_baths(p):
+        held_bath = xp.concatenate((xp.zeros(p.active.size, dtype=bool), p.reservoir))
+        out = xp.where(held_bath, 0.0, out)
+    return out
 
 
 def _v1_free_log_sensitivity(read, p, xp):

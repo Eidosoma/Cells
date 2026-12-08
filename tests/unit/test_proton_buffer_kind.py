@@ -10,9 +10,10 @@ and an unbuffered held bath at pH 7.4:
 - material and energy: protons carried out of the buffered cell (the planted charged carrier,
   B5's role) leave H_eq by exactly what moved, and the energy ledger closes with the closure's
   declared term as stored free energy; without that term it fails;
-- admission: an inner route for H at the buffered node is refused; so is a buffered held bath,
-  whose supply @3 values at the stored total; the envelope refuses a k_on outside it at the
-  definition and admits the declared one;
+- admission: an inner route for H at the buffered node is refused; the envelope refuses a k_on
+  outside it at the definition and admits the declared one; buffered held baths (FR-80) are
+  admitted and price reservoir work at equilibrium free concentrations while failing closed on
+  cells.operator.scheduled_bath_composition@1, structure=None, projective, and unknown stage reads;
 - a failed read (the protons gone) refuses the step.
 """
 
@@ -333,19 +334,579 @@ def test_an_inner_route_for_the_proton_at_a_buffered_node_is_refused():
     parse_spec(buffered_world(h_route=1e-9, declare=False))  # Unbuffered, @3's route is fine.
 
 
-def test_a_buffered_held_bath_is_refused():
-    """A held bath's supply is valued at its stored total's concentration (@3's reservoir work),
-    while every route there books against the free proton, so a buffered held bath's energy ledger
-    cannot close; it is refused at parse. The control: the cell's closure beside the unbuffered
-    bath is admitted. Planted: the same declaration with the bath named among the buffered nodes."""
-    parse_spec(buffered_world())
-    raw = buffered_world()
+def _held_bath_leak_world(
+    *,
+    bath_buffered=True,
+    cell_buffered=False,
+    bath_volume_pL=None,
+    dt=1e-3,
+    end_time=0.004,
+    general=False,
+):
+    """Heredity cell D with bath free H = 1e-4 mM (pH 7.0) and cell free H = h(7.4).
+    When bath_buffered is True, the held bath carries 1.0 mM buffer at pK_a = 7.0 (so stored total
+    H_eq = 0.5001 mM, 5001x free H); when False, the bath holds unbuffered H = 1e-4 mM.
+    All channels, pumps and non-proton routes stay at availability 0 (only the proton leak moves H)
+    unless overridden by a caller."""
+    from cells.kinds import passive_routes
+
+    raw = copy.deepcopy(water_fixtures.heredity_cell("D", dt=dt, end_time=end_time))
+    m = raw["model"]
+    m["temperature_K"] = 310.0
+    m["standard_concentration_mM"] = C0_MM
+    pk_bath = 7.0
+    for s in m["species"]:
+        s["standard_mu_RT"] = 0.0
+    b_entry = dict(id="B", valence=-1, standard_mu_RT=0.0)
+    if general:
+        b_entry["forms"] = [dict(id="HB", counts={"H": 1}, standard_mu_RT=-pk_bath * LN10)]
+    else:
+        b_entry["protonated_standard_mu_RT"] = -pk_bath * LN10
+    m["species"] += [dict(id="H", valence=1, standard_mu_RT=0.0), b_entry]
+    k_b = h_mM(pk_bath)  # 1e-4 mM
+    h_bath_free = h_mM(7.0)  # 1e-4 mM
+    h_cell_free = h_mM(7.4)
+    b_bath = 1.0 if bath_buffered else 1e-9
+    h_bath_tot = (
+        h_bath_free + b_bath * h_bath_free / (h_bath_free + k_b) if bath_buffered else h_bath_free
+    )
+    b_cell = 20.0 if cell_buffered else 1e-9
+    h_cell_tot = (
+        h_cell_free + b_cell * h_cell_free / (h_cell_free + k_b) if cell_buffered else h_cell_free
+    )
+    if bath_volume_pL is not None:
+        m["extracellular"][0]["volume_pL"] = bath_volume_pL
+    for node, h_eq, b_tot in (
+        (m["cells"][0], h_cell_tot, b_cell),
+        (m["extracellular"][0], h_bath_tot, b_bath),
+    ):
+        v = node["volume_pL"]
+        node["initial_amount_fmol"] |= dict(H=h_eq * v, B=b_tot * v)
+        node["fixed_charge_equivalent_fmol"] -= (h_eq - b_tot) * v
+    m["channels"] = []
+    for patch in m["membranes"]:
+        patch["pump"] = None
+        patch["permeability_m_per_s"] = {s["id"]: 0.0 for s in m["species"]}
+    raw["execution"]["material_balance_atol_fmol"] |= dict(H=1e-10, B=1e-10)
+    for grp in ("channel_controls", "pump_controls", "calcium_pump_controls"):
+        raw["experiment"][grp] = []
+    cell, bath = m["cells"][0]["id"], m["extracellular"][0]["id"]
+    buffered_nodes = {}
+    if cell_buffered:
+        buffered_nodes[cell] = ["B"]
+    if bath_buffered:
+        buffered_nodes[bath] = ["B"]
+    if buffered_nodes:
+        if general:
+            m[proton_buffer.MODEL_KEY] = [
+                dict(
+                    read_id=proton_buffer.GENERAL_READ_ID,
+                    ligand_rows=["H"],
+                    proton_row="H",
+                    binders=buffered_nodes,
+                    k_on_per_mM_s={"B": {"H": 1e8}},
+                )
+            ]
+        else:
+            m[proton_buffer.MODEL_KEY] = read(buffered_nodes, {"B": 1e8})
+    leak_law = passive_routes.LEAK_V2_LAW_ID if general else passive_routes.LEAK_LAW_ID
+    m[passive_routes.MODEL_KEY] = [
+        dict(
+            id="h_leak",
+            patch=m["membranes"][0]["id"],
+            law=leak_law,
+            species="H",
+            permeability_m_per_s=1e-7,
+        )
+    ]
+    return raw
+
+
+def _window_run(spec, *, width=2, row_checks="device", checkpoint=None):
+    """Run compiled windows (reusing one executable across host/device, dt/dt2, and restart)
+    and return ``(window_list, observations_or_None, final_checkpoint)``."""
+    from tests.window_row_check_fixtures import windows
+
+    out = windows(spec, width, row_checks, checkpoint)
+    if row_checks == "device":
+        assert any(w.row_checks.decided_by == "device" for w in out)
+    else:
+        assert all(getattr(w, "row_checks", None) is None for w in out)
+    if checkpoint is not None:
+        return out, None, out[-1].final
+    rows = {}
+    for w in out:
+        for k, t in enumerate(np.asarray(w.times)):
+            rows[float(t)] = type(w.final.state)(*(np.asarray(v)[k] for v in w.history))
+    times = np.asarray(sorted(rows), dtype=float)
+    model = get_model(spec.model)
+    history = model.STATE_TYPE(*(np.stack(v) for v in zip(*(rows[t] for t in times), strict=True)))
+    obs = model.observe_history(
+        times, history, out[-1].final.layout, spec.experiment.observation_times, spec
+    )
+    return out, obs, out[-1].final
+
+
+def test_buffered_held_bath_matches_unbuffered_reference_and_plants_total_pricing():
+    """FR-80 analytical reference (v1): a buffered held bath at 0.0001 mM free H+ (0.5001 mM total
+    H, 1.0 mM buffer at pK_a 7.0) beside an unbuffered cell and passive proton leak matches an
+    unbuffered held bath at 0.0001 mM H+ to < 1e-12 across PMF, proton flux, leak heat, and
+    reservoir work; ledgers close to machine precision; large nominal bath volume (1e9 pL) gives
+    exact 0.0 held-bath stored_pJ on host and device; and pricing reservoir work at stored total
+    (0.5001 mM) shifts bath potential by ~227 mV and fails energy closure by orders of magnitude.
+    D224 landing note: 2 compiled @3 window programs (~15 s cold)."""
+    import jax.numpy as jnp
+
+    from cells.laws.electrochemistry import F, R
+
+    spec_buf = parse_spec(_held_bath_leak_world(bath_buffered=True, cell_buffered=False))
+    spec_ref = parse_spec(_held_bath_leak_world(bath_buffered=False, cell_buffered=False))
+    impl_buf, s0_buf, p_buf, c0_buf = host(spec_buf)
+    impl_ref, s0_ref, p_ref, c0_ref = host(spec_ref)
+    assert impl_buf.structure.buffered_held_baths is True
+    assert impl_ref.structure.buffered_held_baths is False
+    assert hasattr(p_buf, "reservoir_free_mask") and not hasattr(p_ref, "reservoir_free_mask")
+    h_row = list(spec_buf.model.species_ids).index("H")
+    assert bool(p_buf.reservoir_free_mask[h_row, 0])
+    assert float(p_buf.reservoir_free_concentration_mM[h_row, 0]) == pytest.approx(1e-4, rel=1e-14)
+    # Instantaneous readouts match unbuffered reference to < 1e-12 and close power balance.
+    v_buf = impl_buf.readouts(s0_buf, c0_buf, p_buf, xp=np)
+    v_ref = impl_ref.readouts(s0_ref, c0_ref, p_ref, xp=np)
+    assert v_buf.valid and v_ref.valid
+    vm_buf = float(v_buf.field.rates.membrane_voltage_V[0])
+    vm_ref = float(v_ref.field.rates.membrane_voltage_V[0])
+    assert vm_buf == pytest.approx(vm_ref, rel=1e-13, abs=1e-15)
+    pmf_buf = vm_buf + (R * 310.0 / F) * math.log(
+        float((p_buf.amount_reference[h_row, 0] / p_buf.volume[0]) / 1e-4)
+    )
+    pmf_ref = vm_ref + (R * 310.0 / F) * math.log(
+        float((p_ref.amount_reference[h_row, 0] / p_ref.volume[0]) / 1e-4)
+    )
+    assert pmf_buf == pytest.approx(pmf_ref, rel=1e-13, abs=1e-15)
+    flux_buf = float(v_buf.field.rates.membrane_flux_fmol_s[h_row, 0])
+    flux_ref = float(v_ref.field.rates.membrane_flux_fmol_s[h_row, 0])
+    assert abs(flux_buf) > 0.0
+    assert flux_buf == pytest.approx(flux_ref, rel=1e-12)
+    assert abs(float(v_buf.field.energy_balance_pJ_s)) <= 1e-14 * abs(
+        float(v_buf.field.reservoir_power_pJ_s)
+    )
+    # Compiled runs on host and device share one window program and match unbuffered reference.
+    _, obs_buf, fin_buf = _window_run(spec_buf, width=2, row_checks="device")
+    _, _, fin_host = _window_run(spec_buf, width=2, row_checks="host")
+    _, obs_ref, fin_ref = _window_run(spec_ref, width=2, row_checks="device")
+    f_buf, f_ref, f_host = fin_buf.state, fin_ref.state, fin_host.state
+    for a, b in zip(f_buf, f_host, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    assert float(f_buf.passive_dissipated_energy_pJ[0]) == pytest.approx(
+        float(f_ref.passive_dissipated_energy_pJ[0]), rel=1e-12
+    )
+    assert float(f_buf.reservoir_work_pJ[0]) == pytest.approx(
+        float(f_ref.reservoir_work_pJ[0]), rel=1e-12
+    )
+    assert float(f_buf.reservoir_supplied[h_row, 0]) == pytest.approx(
+        float(f_ref.reservoir_supplied[h_row, 0]), rel=1e-12
+    )
+    assert float(obs_buf.membrane_voltage_V[-1, 0]) == pytest.approx(
+        float(obs_ref.membrane_voltage_V[-1, 0]), rel=1e-12
+    )
+    bal_buf = impl_buf.balances(type(f_buf)(*map(np.asarray, f_buf)), p_buf)
+    assert abs(float(bal_buf["energy"])) <= 1e-14
+    assert abs(float(bal_buf["reservoir_work"][0])) <= 1e-15 * abs(float(f_buf.reservoir_work_pJ[0]))
+    # Planted failure: pricing reservoir supply at stored total (0.5001 mM) shifts bath chemical
+    # potential by RT/F * ln(5001) ~ 227.3 mV and breaks energy closure by orders of magnitude.
+    shift_mV = 1e3 * (R * 310.0 / F) * math.log(0.5001 / 0.0001)
+    assert shift_mV == pytest.approx(227.3, abs=0.5)
+    p_planted = p_buf._replace(
+        reservoir_free_mask=np.zeros_like(p_buf.reservoir_free_mask, dtype=bool)
+    )
+    planted_bal = impl_buf.balances(type(f_buf)(*map(np.asarray, f_buf)), p_planted)
+    expected_work_err = (
+        1e-3 * R * 310.0 * math.log(0.5001 / 0.0001) * float(f_buf.reservoir_supplied[h_row, 0])
+    )
+    assert abs(float(planted_bal["reservoir_work"][0])) == pytest.approx(
+        abs(expected_work_err), rel=1e-11
+    )
+    assert abs(float(planted_bal["reservoir_work"][0])) > 1e6 * max(
+        abs(float(bal_buf["reservoir_work"][0])), 1e-20
+    )
+    # Large nominal bath volume (1e9 pL): held-bath stored_pJ is identically 0.0 on host & device.
+    spec_big = parse_spec(_held_bath_leak_world(bath_buffered=True, bath_volume_pL=1e9))
+    _, s_big, p_big, _ = host(spec_big)
+    stored_np = np.asarray(proton_buffer.ledger_terms(s_big, p_big, xp=np)["stored_pJ"])
+    stored_jnp = np.asarray(proton_buffer.ledger_terms(s_big, p_big, xp=jnp)["stored_pJ"])
+    assert float(stored_np[1]) == 0.0 and float(stored_jnp[1]) == 0.0
+
+
+def test_buffered_held_bath_with_buffered_cell_rotors_trapezoid_reactions_device_dt_and_restart():
+    """FR-80 full coupled world: buffered held bath (0.0001 mM free H+, 0.5001 mM total H) +
+    buffered cell + passive proton leak + cells.cycle.ion_rotary_step@1 +
+    cells.cycle.ion_rotary_serial@1 + cells.heat.trapezoid_nonnegative@1 +
+    cells.operator.local_species_reactions@1. Matches unbuffered held-bath reference
+    to < 1e-12 across PMF, flux, leak heat, rotor velocities/angles, external work, and reservoir
+    work; verifies host/device parity, dt vs dt/2 convergence, and bitwise checkpoint restart.
+    D224 landing note: 2 compiled composite window programs reusing width=2 across host/device,
+    dt/2, and restart (~52 s cold)."""
+    from cells.definitions import pump_composite_spec as cs
+    from cells.kinds import transporter
+    from cells.laws.cycles import ion_rotary_serial, ion_rotary_step
+    from cells.operators import species_reactions as sr
+    from validation.tissue import species_reactions_fixtures as rfx
+
+    def build(bath_buffered, *, dt=1e-3):
+        raw = _held_bath_leak_world(
+            bath_buffered=bath_buffered,
+            cell_buffered=True,
+            dt=dt,
+            end_time=0.004,
+        )
+        raw["experiment"]["observation_times"] = [0.0, 0.002, 0.004]
+        m = raw["model"]
+        cell = m["cells"][0]["id"]
+        patch = m["membranes"][0]["id"]
+        m["species"] += [
+            dict(id="HA", valence=0, standard_mu_RT=-7.0 * LN10),
+            dict(id="A", valence=-1, standard_mu_RT=0.0),
+        ]
+        for node in (*m["cells"], *m["extracellular"]):
+            v = node["volume_pL"]
+            node["initial_amount_fmol"] |= dict(HA=2.0 * v, A=1.0 * v)
+            node["fixed_charge_equivalent_fmol"] += 1.0 * v
+        for p in m["membranes"]:
+            p["permeability_m_per_s"] |= dict(HA=0.0, A=0.0)
+        raw["execution"]["material_balance_atol_fmol"] |= dict(HA=1e-10, A=1e-10)
+        m["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
+        m[transporter.MODEL_KEY] = dict(
+            populations=[
+                dict(
+                    id="m_step",
+                    host=patch,
+                    law=ion_rotary_step.DECLARED_ID,
+                    orientation={"N": "a"},
+                    capacity_fmol_s=5e-9,
+                    roles={"ion": "H"},
+                    parameters=dict(steps_per_turn=4, load_share=0.5, voltage_share=0.5),
+                    held_rows=[],
+                    one_way=True,
+                ),
+                dict(
+                    id="m_serial",
+                    host=patch,
+                    law=ion_rotary_serial.DECLARED_ID,
+                    orientation={"N": "a"},
+                    capacity_fmol_s=1e-5,
+                    roles={"ion": "H"},
+                    parameters=dict(
+                        steps_per_turn=30,
+                        intermediate_energy_kT=3.0,
+                        inhibition_k_mM=5e-4,
+                    ),
+                    held_rows=[],
+                    one_way=True,
+                ),
+            ],
+            rotors=[
+                dict(
+                    id="r_step",
+                    host=patch,
+                    count=1,
+                    drag=dict(value=0.05, per="rad_per_s"),
+                    turned_by="m_step",
+                    external_source="load",
+                ),
+                dict(
+                    id="r_serial",
+                    host=patch,
+                    count=1,
+                    drag=dict(value=0.15, per="rad_per_s"),
+                    turned_by="m_serial",
+                    external_source="load",
+                ),
+            ],
+        )
+        raw["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [
+            dict(rotor_id="r_step", torque=[dict(time=0.0, torque_pN_nm=3.0)]),
+            dict(rotor_id="r_serial", torque=[dict(time=0.0, torque_pN_nm=-2.5)]),
+        ]
+        raw["experiment"]["transporter_controls"] = [
+            dict(transporter_id="m_step", schedule=[dict(time=0.0, availability=1.0)]),
+            dict(transporter_id="m_serial", schedule=[dict(time=0.0, availability=1.0)]),
+        ]
+        listed = [
+            dict(id="H", moieties={"H": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+            dict(
+                id="HA",
+                moieties={"H": 1, "A": 1},
+                standard_mu_RT=-7.0 * LN10,
+                catalogue=None,
+                evidence=None,
+            ),
+            dict(id="A", moieties={"A": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+        ]
+        rxs = [
+            dict(
+                id="ha",
+                sites={"cells": [cell]},
+                reactants={"HA": 1},
+                products={"H": 1, "A": 1},
+                law=sr.PASSIVE_LAW,
+                forward_rate_per_s=4.0,
+                factors=[],
+            )
+        ]
+        return rfx.with_reactions(
+            cs.frozen_definition(raw), listed, rxs, [("ha", None, [(0.0, 1.0)])], c0=C0_MM
+        )
+
+    spec_buf = parse_spec(build(True, dt=1e-3))
+    spec_ref = parse_spec(build(False, dt=1e-3))
+    spec_half = parse_spec(build(True, dt=5e-4))
+
+    dev_buf, obs_buf, fin_buf = _window_run(spec_buf, width=2, row_checks="device")
+    _, _, fin_host = _window_run(spec_buf, width=2, row_checks="host")
+    _, obs_ref, fin_ref = _window_run(spec_ref, width=2, row_checks="device")
+    _, _, fin_half = _window_run(spec_half, width=2, row_checks="device")
+
+    f_buf, f_ref, f_host, f_half = fin_buf.state, fin_ref.state, fin_host.state, fin_half.state
+    # Bitwise parity between device and host row checks.
+    for a, b in zip(f_buf, f_host, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    # Match unbuffered held-bath reference to < 1e-12 on all observables and works.
+    assert np.allclose(
+        np.asarray(f_buf.rotor_angle_rad), np.asarray(f_ref.rotor_angle_rad), rtol=1e-12, atol=0.0
+    )
+    assert np.allclose(
+        np.asarray(obs_buf.rotor_speed_rad_s[-1]),
+        np.asarray(obs_ref.rotor_speed_rad_s[-1]),
+        rtol=1e-12,
+        atol=0.0,
+    )
+    assert np.allclose(
+        np.asarray(f_buf.rotor_external_work_pJ),
+        np.asarray(f_ref.rotor_external_work_pJ),
+        rtol=1e-12,
+        atol=0.0,
+    )
+    assert float(f_buf.passive_dissipated_energy_pJ[0]) == pytest.approx(
+        float(f_ref.passive_dissipated_energy_pJ[0]), rel=1e-12
+    )
+    assert float(f_buf.reservoir_work_pJ[0]) == pytest.approx(
+        float(f_ref.reservoir_work_pJ[0]), rel=1e-12
+    )
+    assert float(obs_buf.membrane_voltage_V[-1, 0]) == pytest.approx(
+        float(obs_ref.membrane_voltage_V[-1, 0]), rel=1e-12
+    )
+    # Machine-precision ledger closure and dt vs dt/2 convergence.
+    model = get_model(spec_buf.model)
+    bal_buf = model.balances(type(f_buf)(*map(np.asarray, f_buf)), fin_buf.layout)
+    bal_half = model.balances(type(f_half)(*map(np.asarray, f_half)), fin_half.layout)
+    assert abs(float(bal_buf["energy"])) < 1e-12
+    assert abs(float(bal_buf["reservoir_work"][0])) <= 1e-14 * abs(float(f_buf.reservoir_work_pJ[0]))
+    assert abs(float(bal_half["energy"])) <= abs(float(bal_buf["energy"])) + 1e-15
+    assert np.allclose(
+        np.asarray(f_half.rotor_angle_rad),
+        np.asarray(f_buf.rotor_angle_rad),
+        rtol=1e-5,
+    )
+    # Bitwise checkpoint restart at midpoint t = 2 ms (reusing same window program).
+    mid = next(w.final for w in dev_buf if abs(float(w.final.time) - 0.002) < 1e-12)
+    _, _, restarted = _window_run(spec_buf, width=2, row_checks="device", checkpoint=mid)
+    for a, b in zip(f_buf, restarted.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+
+
+def test_buffered_held_bath_under_general_rapid_binding_monoprotic_and_multi_ligand():
+    """FR-80 under cells.binding.rapid_binding@1:
+    (1) monoprotic buffered held bath with cells.route.proton_constant_field_leak@2 matches the
+        unbuffered held-bath reference to < 1e-12 and closes host + device ledgers;
+    (2) multi-ligand / multi-binder buffered held bath (H and Mg on binder nuc4) prices held
+        ligands at free x and held binder at free base form c_base, closing ledgers to machine
+        precision on host and device for both ligand and binder transport, with exact 0.0
+        held-bath stored_pJ at large bath volume.
+    D224 landing note: 3 compiled @3 window programs (~45 s cold)."""
+    import jax.numpy as jnp
+
+    from cells.registry import laws
+    from tests.unit.test_rapid_binding_world import reading_carrier, reads_law, reference_cell
+
+    # (1) Monoprotic cells.binding.rapid_binding@1 + cells.route.proton_constant_field_leak@2 on host & device.
+    spec_g = parse_spec(_held_bath_leak_world(bath_buffered=True, general=True))
+    spec_ref = parse_spec(_held_bath_leak_world(bath_buffered=False, general=True))
+    _, _, fin_g = _window_run(spec_g, width=2, row_checks="device")
+    _, _, fin_host = _window_run(spec_g, width=2, row_checks="host")
+    _, _, fin_ref = _window_run(spec_ref, width=2, row_checks="device")
+    for a, b in zip(fin_g.state, fin_host.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    assert float(fin_g.state.passive_dissipated_energy_pJ[0]) == pytest.approx(
+        float(fin_ref.state.passive_dissipated_energy_pJ[0]), rel=1e-12
+    )
+    assert float(fin_g.state.reservoir_work_pJ[0]) == pytest.approx(
+        float(fin_ref.state.reservoir_work_pJ[0]), rel=1e-12
+    )
+    # (2) Multi-ligand (H, Mg) on binder nuc4 in the held bath (S3 speciation).
+    raw, _ = reference_cell("S3", 0)
     m = raw["model"]
     cell, bath = m["cells"][0]["id"], m["extracellular"][0]["id"]
-    assert m["extracellular"][0]["reservoir"]
-    m[proton_buffer.MODEL_KEY] = read({cell: ["B"], bath: ["B"]}, {"B": 1e7})
-    with pytest.raises(ConfigError, match=f"node {bath} is a held bath"):
-        parse_spec(raw)
+    val = {s["id"]: s["valence"] for s in m["species"]}
+    old_v_bath = m["extracellular"][0]["volume_pL"]
+    v_bath = 1e9
+    m["extracellular"][0]["volume_pL"] = v_bath
+    scale_bath = v_bath / old_v_bath
+    for s in list(m["extracellular"][0]["initial_amount_fmol"]):
+        m["extracellular"][0]["initial_amount_fmol"][s] *= scale_bath
+    cell_init = m["cells"][0]["initial_amount_fmol"]
+    v_cell = m["cells"][0]["volume_pL"]
+    for s in ("H", "Mg", "nuc4"):
+        m["extracellular"][0]["initial_amount_fmol"][s] = cell_init[s] * (v_bath / v_cell)
+    m["extracellular"][0]["fixed_charge_equivalent_fmol"] = -sum(
+        val[s] * a for s, a in m["extracellular"][0]["initial_amount_fmol"].items()
+    )
+    m["extracellular"][0]["initial_charge_C"] = 0.0
+    m[proton_buffer.MODEL_KEY][0]["binders"] = {cell: ["nuc4"], bath: ["nuc4"]}
+    registry = laws.active().extended(reads_law())
+    kinds = kind_fixtures.registry(reading_carrier(), proton_buffer.PROTON_BUFFER)
+    with kind_registry.scope(kinds), laws.scope(registry):
+        for carried_species, rate in (("H", 1e-10), ("nuc4", 1e-6)):
+            world = copy.deepcopy(raw)
+            spec = parse_spec(
+                kind_fixtures.declare_carrier(world, species=carried_species, rate=rate)
+            )
+            impl, s0, p, _ = host(spec)
+            ids = list(spec.model.species_ids)
+            for s in ("H", "Mg", "nuc4"):
+                assert bool(p.reservoir_free_mask[ids.index(s), 0])
+            # Free base form of nuc4 is strictly below its stored total concentration.
+            b_idx = ids.index("nuc4")
+            b_tot = float(p.extracellular_amount_reference[b_idx, 0] / p.extracellular_volume[0])
+            assert 0.0 < float(p.reservoir_free_concentration_mM[b_idx, 0]) < b_tot
+            # Exact 0.0 held-bath stored_pJ at V_bath = 1e9 pL on host and device.
+            assert float(np.asarray(proton_buffer.ledger_terms(s0, p, xp=np)["stored_pJ"])[1]) == 0.0
+            assert float(np.asarray(proton_buffer.ledger_terms(s0, p, xp=jnp)["stored_pJ"])[1]) == 0.0
+            _, _, fin = _window_run(spec, width=2, row_checks="device")
+            final = fin.state
+            bal = impl.balances(type(final)(*map(np.asarray, final)), p)
+            assert abs(float(bal["energy"])) < 1e-13
+            assert abs(float(bal["reservoir_work"][0])) <= 1e-14 * abs(
+                float(final.reservoir_work_pJ[0])
+            )
+
+
+def test_buffered_held_bath_fail_closed_boundaries():
+    """FR-80 fail-closed checks:
+    - cells.operator.scheduled_bath_composition@1 targeting a buffered held bath is refused
+      (for both held H and unheld NaM);
+    - cells.operator.scheduled_bath_composition@1 targeting a separate unbuffered held bath in a
+      two-bath world where the other bath is buffered is admitted and closes every ledger;
+    - structure=None on @3 initial_values / check_definition refuses a buffered held bath;
+    - execution.projective refuses a buffered held bath;
+    - an unknown custom stage-read kind targeting a held bath fails closed.
+    D224 landing note: 1 compiled two-bath composite window program (~20 s cold)."""
+    from cells.definitions import pump_composite_spec as cs
+    from cells.models import surface_pump_v3
+    from validation.tissue import bath_schedule_fixtures as bfx
+
+    base = _held_bath_leak_world(bath_buffered=True, cell_buffered=False, dt=1e-3, end_time=0.004)
+    bath_id = base["model"]["extracellular"][0]["id"]
+    # (1) cells.operator.scheduled_bath_composition@1 targeting the buffered held bath is refused.
+    for units, offset in (
+        ({"NaM": {"Na": 1, "M": 1}}, {"NaM": 1.0}),
+        ({"HM": {"H": 1, "M": 1}}, {"HM": 1e-4}),
+    ):
+        scheduled = bfx.with_bath_schedule(
+            cs.frozen_definition(copy.deepcopy(base)),
+            [bath_id],
+            units,
+            [(0.002, [bath_id], offset)],
+        )
+        with pytest.raises(ConfigError, match="buffered held bath"):
+            parse_spec(scheduled)
+    # (2) Two held baths: bath_0 buffered, bath_1 unbuffered and scheduled -> admitted & closes!
+    two_bath = copy.deepcopy(base)
+    m = two_bath["model"]
+    bath_1 = copy.deepcopy(m["extracellular"][0])
+    bath_1["id"] = "bath_1"
+    v1 = bath_1["volume_pL"]
+    bath_1["initial_amount_fmol"] |= dict(H=h_mM(7.0) * v1, B=1e-9 * v1)
+    # Neutralize bath_1 cleanly (match charge of initial amounts).
+    val = {s["id"]: s["valence"] for s in m["species"]}
+    bath_1["fixed_charge_equivalent_fmol"] = -sum(
+        val[s] * a for s, a in bath_1["initial_amount_fmol"].items()
+    )
+    bath_1["initial_charge_C"] = 0.0
+    m["extracellular"].append(bath_1)
+    mem_1 = copy.deepcopy(m["membranes"][0])
+    mem_1["id"] = "membrane_1"
+    mem_1["outside"] = "bath_1"
+    mem_1["permeability_m_per_s"] |= dict(Na=1e-9, K=1e-9)
+    m["membranes"].append(mem_1)
+    two_bath["experiment"]["membrane_controls"].append(
+        dict(membrane_id="membrane_1", schedule=[dict(time=0.0, availability=1.0)])
+    )
+    two_bath["execution"]["extracellular_capacity"] = 2
+    two_bath["execution"]["membrane_capacity"] = 2
+    two_bath_sched = bfx.with_bath_schedule(
+        cs.frozen_definition(two_bath),
+        ["bath_1"],
+        {"NaM": {"Na": 1, "M": 1}, "KM": {"K": 1, "M": 1}},
+        [(0.002, ["bath_1"], {"NaM": -10.0, "KM": 10.0})],
+    )
+    spec_two = parse_spec(two_bath_sched)
+    _, _, fin_dev = _window_run(spec_two, width=2, row_checks="device")
+    _, _, fin_host = _window_run(spec_two, width=2, row_checks="host")
+    f_two = fin_dev.state
+    for a, b in zip(f_two, fin_host.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    h_row = list(spec_two.model.species_ids).index("H")
+    assert bool(fin_dev.layout.reservoir_free_mask[h_row, 0])
+    assert not bool(np.any(fin_dev.layout.reservoir_free_mask[:, 1]))
+    assert float(f_two.bath_dose_fmol[list(spec_two.model.species_ids).index("K"), 1]) > 0.0
+    # (3) structure=None refuses buffered held baths on initial_values and check_definition.
+    spec_plain = parse_spec(base)
+    with pytest.raises(ConfigError, match="buffered held baths run in @3 through its structure"):
+        surface_pump_v3.initial_values(spec_plain, structure=None)
+    with pytest.raises(ConfigError, match="buffered held baths run in @3 through its structure"):
+        surface_pump_v3.check_definition(spec_plain, structure=None)
+    # (4) execution.projective refuses buffered held baths.
+    proj = copy.deepcopy(base)
+    proj["execution"]["projective"] = dict(
+        method="cells.execution.projective_forward_euler@1",
+        windows=[dict(start_time=0.0, end_time=0.004)],
+        burst_steps=4,
+        slope_steps=2,
+        jump=dict(rule="fixed", steps=2, min_steps=1),
+        tolerance=dict(concentration_mM=1e-2, membrane_voltage_V=1e-3, gate=1e-2),
+        safety=dict(
+            max_membrane_voltage_rate_V_per_s=1.0,
+            max_gate_distance=0.1,
+            max_correction=1.0,
+            energy_defect_rtol=1e-3,
+            energy_defect_atol_pJ=1e-9,
+            rejection_shrink=0.5,
+            cooldown_bursts=1,
+        ),
+        row_checks="host",
+    )
+    with pytest.raises(ConfigError, match="execution.projective refuses buffered held baths"):
+        parse_spec(proj)
+    # (5) Unknown custom stage-read kind holding a held bath fails closed.
+    from dataclasses import replace as dc_replace
+
+    custom = dc_replace(
+        kind_fixtures.EXCHANGE,
+        stage_rows=lambda decl: (("Na", bath_id),),
+        check_definition=None,
+    )
+    custom_raw = copy.deepcopy(water_fixtures.heredity_cell("D", dt=1e-3, end_time=0.004))
+    custom_raw["model"]["test_exchange"] = dict(
+        species="Na",
+        cell=custom_raw["model"]["cells"][0]["id"],
+        node=bath_id,
+        rate_fmol_s=0.0,
+    )
+    reg = kind_registry.KindRegistry()
+    reg.register(custom)
+    with kind_registry.scope(reg):
+        with pytest.raises(ConfigError, match="qualified for buffered held-bath"):
+            parse_spec(custom_raw)
 
 
 def test_the_envelope_refuses_a_k_on_outside_it():
