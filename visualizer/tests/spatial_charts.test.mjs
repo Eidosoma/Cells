@@ -64,6 +64,16 @@ async function contextFor(name, ids = null, { lineup = null, width = GUTTER + PA
   return { ...contextOf({ pkg, runs, lining: new Lineup(lineup, runs.length), series: new Series() }), window, width, plotHeight, theme: THEMES[theme] };
 }
 const chartOf = (text) => parseCharts(text).charts[0];
+/**
+ * The worked example of docs/spatial_replay_v2/PRESENTATION.md, read from the document itself: the first block of JSON
+ * under its heading "A worked example", the document a package would hold. No copy of it stands in this file.
+ */
+function workedExample() {
+  const text = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRESENTATION.md"), "utf8");
+  const under = /^### A worked example$([\s\S]*?)^#{2,3} /m.exec(text), block = under && /^```json\n([\s\S]*?)^```$/m.exec(under[1]);
+  assert.ok(block, 'PRESENTATION.md has a block of JSON under "A worked example"');
+  return JSON.parse(block[1]);
+}
 /** Every mark of a chart as built, the marks inside its plots among them, each with the plot it lies in. */
 function marksOf(items, inside = null) {
   return items.flatMap((item) => (item.kind === "view" || item.kind === "group" ? marksOf(item.items, item.kind === "view" ? item : inside) : [{ ...item, inside }]));
@@ -381,17 +391,21 @@ test("the address's grammar: charts, entities, what is worked out, a scale and a
   const url = new URL("http://localhost/");
   url.searchParams.set("charts", text);
   assert.deepEqual(parseCharts(new URL(url.href).searchParams.get("charts")), read);
-  // A hint and an address are two spellings of one thing. The charts of the proposal's own worked example
-  // (docs/spatial_replay_v2/PRESENTATION.md, "A worked example"), given as a package would give them, and the same
-  // charts spelled as an address, are read by the one reader into the same charts.
-  const hinted = [
-    { chart_id: "speed-and-setting", label: "Speed, and the setting that drives it", kind: "lines", series: [{ track_id: "speed" }, { track_id: "setting" }] },
-    { chart_id: "angle", series: [{ track_id: "angle" }] },
-  ];
-  const fromHint = readCharts(hinted), spelled = "lines(speed,setting)!id(speed-and-setting)!label(Speed%2C%20and%20the%20setting%20that%20drives%20it);(angle)!id(angle)";
-  assert.deepEqual(fromHint, { charts: [{ chart_id: "speed-and-setting", label: "Speed, and the setting that drives it", kind: "lines", series: [one("speed"), one("setting")], scale: null }, { chart_id: "angle", label: null, kind: null, series: [one("angle")], scale: null }], problems: [], breaches: [] });
-  assert.equal(formatCharts(fromHint), spelled);
-  assert.deepEqual(parseCharts(spelled).charts, fromHint.charts);
+  // A hint and an address are two spellings of one thing. The charts of the worked example of
+  // docs/spatial_replay_v2/PRESENTATION.md are read here from the document itself (`workedExample`, above), so that
+  // the document and this test cannot part: given as a package would give them, a hint, they are read by the one
+  // reader with no breach, into what the document says and nothing more; and the same charts spelled as an address
+  // are read into the same charts.
+  const hinted = workedExample().charts, fromHint = readCharts(hinted, { asks: "hint" });
+  assert.ok(Array.isArray(hinted) && hinted.length > 0, "the worked example has charts");
+  assert.deepEqual(fromHint, { charts: hinted.map((chart) => ({ chart_id: chart.chart_id, label: chart.label ?? null, kind: chart.kind ?? null, series: chart.series.map((series) => one(series.track_id, { entity_id: series.entity_id ?? null, member_id: series.member_id ?? null, worked: series.worked ?? null })), scale: null })), problems: [], breaches: [] });
+  // The reader forgives a word that is no kind, and draws its default; a recorder would refuse the word, and the
+  // document's own example is held as a recorder would hold it: every kind it names is one of the table's.
+  for (const chart of hinted) assert.ok(chart.kind === undefined || Object.hasOwn(KINDS, chart.kind), `${chart.chart_id}: ${JSON.stringify(chart.kind)} is a kind of the table (${Object.keys(KINDS).join(", ")})`);
+  const spelled = formatCharts(fromHint);
+  assert.deepEqual(parseCharts(spelled), { charts: fromHint.charts, window: null, problems: [] });
+  url.searchParams.set("charts", spelled);
+  assert.deepEqual(parseCharts(new URL(url.href).searchParams.get("charts")).charts, fromHint.charts);
   // The form also names one entity of a track of several, and one member of a quantity with members; an entity may be
   // a member of a population, whose id holds a colon (docs/spatial_replay_v2/POPULATIONS.md): the grammar keeps no
   // colon for itself, and none of the three marks an id holds.
@@ -860,4 +874,10 @@ test("the producer's guide's chart example runs as printed, and prints what the 
   // By hand, from the example: the speed is the setting over the drag, 8 / 0.25 = 32 rad/s until the change at 0.5 s and
   // -4 / 0.25 = -16 from it; with twice the drag, 16 and -8. The setting itself is 8 and then -4 pN nm.
   assert.deepEqual([sheet.sheet.placed[0].built.title, sheet.sheet.placed[2].built.title], ["Angular speed · -16 to 32 rad/s", "The drive's setting · -4 to 8 pN nm"]);
+  // The worked example of docs/spatial_replay_v2/PRESENTATION.md is of this run ("the turning part of the producer's
+  // guide"). Its charts, read from the document itself as a hint, are drawn of the guide's own package: each track it
+  // names is recorded, no kind refuses what it is given (the command's sheet throws where one does), what is worked
+  // out can be, and no word is one the viewer did not know.
+  const hinted = readCharts(workedExample().charts, { asks: "hint" }), example = await chartSheet({ pkg, runs, charts: formatCharts(hinted) });
+  assert.deepEqual([hinted.breaches, example.notes, example.specs.flatMap((spec) => spec.problems), example.specs.length, example.sheet.placed.map((item) => item.built.refused)], [[], [], [], workedExample().charts.length, workedExample().charts.map(() => null)]);
 });
