@@ -2,12 +2,12 @@
  "format": "cells.visualizer.laws@2",
  "stamp": {
   "generator": "visualizer/tools/extract_laws.py",
-  "read": "Read from the engine's declarations at main c7765550",
+  "read": "Read from the engine's declarations at main 386ba27a",
   "manifest": {
    "path": "data/engine/declarations.json",
    "kind": "cells.declarations@3",
-   "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
-   "short": "c7765550",
+   "revision": "386ba27aa96e9aaa2947b48cf47749ed01968fbe",
+   "short": "386ba27a",
    "dirty": false,
    "origin": "git checkout"
   },
@@ -580,7 +580,7 @@
      "cells.binding.rapid_binding@1"
     ],
     "ledgers": null,
-    "line": 1104,
+    "line": 1169,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -868,16 +868,20 @@
      "cells.cycle.na2_anion_symport_diagram@1",
      "cells.cycle.na_anion_symport_factored@1",
      "cells.cycle.na_k_2anion_symport_reversible_tanh@1",
+     "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1",
      "cells.cycle.nadh_ubiquinone_proton_cycle@1",
+     "cells.cycle.pep_sugar_phosphotransferase@1",
      "cells.cycle.phosphate_proton_symport@1",
      "cells.cycle.potassium_proton_exchange@1",
      "cells.cycle.proton_atp_mass_action_positive@1",
+     "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
      "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
+     "cells.cycle.quinol_oxygen_proton_cycle@1",
      "cells.cycle.sodium_calcium_exchange_symmetric_barrier@1",
      "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
     ],
     "ledgers": null,
-    "line": 4922,
+    "line": 4930,
     "models": [
      "cells.model.resolved_pump_composite@1",
      "cells.model.resolved_pump_tissue@3"
@@ -6599,6 +6603,260 @@
    }
   },
   {
+   "id": "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1",
+   "family": "cycle",
+   "where": "declared",
+   "box": {
+    "id": "laws.transporters",
+    "label": "Transporters and proton buffer"
+   },
+   "declared": {
+    "changes": [
+     {
+      "mode": "oxidation",
+      "per_cycle": -1,
+      "role": "NADH@N"
+     },
+     {
+      "mode": "oxidation",
+      "per_cycle": -1,
+      "role": "Q@N"
+     },
+     {
+      "mode": "oxidation",
+      "per_cycle": 1,
+      "role": "NAD@N"
+     },
+     {
+      "mode": "oxidation",
+      "per_cycle": 1,
+      "role": "QH2@N"
+     },
+     {
+      "mode": "oxidation",
+      "per_cycle": -1,
+      "role": "H@N"
+     }
+    ],
+    "controls": null,
+    "declared_host": "cells.kind.transporter@1",
+    "declared_id": "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.resolved_pump_tissue@3",
+    "fields": {
+     "charge_bound": null,
+     "cycle": {
+      "diagram": null,
+      "flux_terms": [],
+      "fuel_roles": [],
+      "kinetics": "monomial",
+      "modes": [
+       [
+        "oxidation",
+        [
+         -1,
+         -1,
+         1,
+         1,
+         -1
+        ]
+       ]
+      ],
+      "monomial": {
+       "rates": [
+        {
+         "constants": [],
+         "factors": [
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "K_NADH_mM",
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "NADH"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "K_Q_mM",
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "Q"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          }
+         ],
+         "log_k": 0.0,
+         "orders": [],
+         "share": 1,
+         "zeta": 0.0
+        }
+       ],
+       "read_roles": [],
+       "standard_state_mM": 1.0
+      },
+      "parameters": [
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_NADH_mM",
+        "positive": true,
+        "unit": "mM"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_Q_mM",
+        "positive": true,
+        "unit": "mM"
+       }
+      ],
+      "ph_bands": [],
+      "roles": [
+       [
+        "NADH",
+        -2
+       ],
+       [
+        "Q",
+        0
+       ],
+       [
+        "NAD",
+        -1
+       ],
+       [
+        "QH2",
+        0
+       ],
+       [
+        "H",
+        1
+       ]
+      ],
+      "rotation": null,
+      "rows": [
+       [
+        "NADH",
+        "N"
+       ],
+       [
+        "Q",
+        "N"
+       ],
+       [
+        "NAD",
+        "N"
+       ],
+       [
+        "QH2",
+        "N"
+       ],
+       [
+        "H",
+        "N"
+       ]
+      ],
+      "saturation": [],
+      "serial_loaded": null,
+      "temperature_K": null
+     },
+     "domain_valid": null,
+     "electroneutral": true,
+     "forms": "base",
+     "fuel_kinds": [],
+     "kinetics": null,
+     "material_bound": null,
+     "material_term": "material_term",
+     "moves": [],
+     "stage_term": null
+    },
+    "host": "cells.kind.transporter@1",
+    "id": "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1",
+    "interface": "cells.cycle_law@1",
+    "kernels": {},
+    "laws": null,
+    "ledgers": null,
+    "line": 63,
+    "models": [
+     "cells.model.resolved_pump_composite@1",
+     "cells.model.resolved_pump_tissue@3"
+    ],
+    "module": "cells.laws.cycles.nadh_quinone_oxidoreductase_nonpumping",
+    "module_path": "src/cells/laws/cycles/nadh_quinone_oxidoreductase_nonpumping.py",
+    "name": "nadh_quinone_oxidoreductase_nonpumping",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "law",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "the two-substrate Michaelis-Menten prefactor is a synthetic detailed-balance form, not a measured ping-pong kinetic mechanism",
+       "strictly non-electrogenic (q = 0); proton-pumping NADH dehydrogenases are separate laws"
+      ],
+      "licence": "no biochemical number is taken: K_NADH_mM, K_Q_mM and capacity are declared by the population, and all standard potentials come from species_registry",
+      "place": "docs/STOICHIOMETRIC_BIOENERGETIC_CYCLES_DESIGN.md §2.2; local detailed balance as in Seifert (2012) §9.4.5",
+      "source": "general reversible non-proton-pumping type-II NADH:quinone oxidoreductase stoichiometry in Frame B with local detailed balance and saturable substrate kinetics",
+      "works": [
+       {
+        "authors": [
+         "Seifert U"
+        ],
+        "doi": "10.1088/0034-4885/75/12/126001",
+        "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+        "url": null,
+        "year": 2012
+       }
+      ]
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": [
+     {
+      "mode": "current",
+      "name": "cells.binding.rapid_binding@1",
+      "scoped": false,
+      "stage": "inner"
+     }
+    ],
+    "requires": null,
+    "signs": {
+     "moves": "inward-positive, per forward cycle"
+    },
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_cycle_kind.py::test_four_bioenergetic_cycle_laws_meet_thermodynamics_and_each_plant_misses",
+    "units": {},
+    "version": 1,
+    "writes": null
+   }
+  },
+  {
    "id": "cells.cycle.nadh_ubiquinone_proton_cycle@1",
    "family": "cycle",
    "where": "declared",
@@ -7216,6 +7474,246 @@
     "status": null,
     "status_source": null,
     "test": null,
+    "units": {},
+    "version": 1,
+    "writes": null
+   }
+  },
+  {
+   "id": "cells.cycle.pep_sugar_phosphotransferase@1",
+   "family": "cycle",
+   "where": "declared",
+   "box": {
+    "id": "laws.transporters",
+    "label": "Transporters and proton buffer"
+   },
+   "declared": {
+    "changes": [
+     {
+      "mode": "import",
+      "per_cycle": -1,
+      "role": "Sugar@P"
+     },
+     {
+      "mode": "import",
+      "per_cycle": -1,
+      "role": "PEP@N"
+     },
+     {
+      "mode": "import",
+      "per_cycle": 1,
+      "role": "SugarP@N"
+     },
+     {
+      "mode": "import",
+      "per_cycle": 1,
+      "role": "Pyruvate@N"
+     }
+    ],
+    "controls": null,
+    "declared_host": "cells.kind.transporter@1",
+    "declared_id": "cells.cycle.pep_sugar_phosphotransferase@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.resolved_pump_tissue@3",
+    "fields": {
+     "charge_bound": null,
+     "cycle": {
+      "diagram": null,
+      "flux_terms": [],
+      "fuel_roles": [],
+      "kinetics": "monomial",
+      "modes": [
+       [
+        "import",
+        [
+         -1,
+         -1,
+         1,
+         1
+        ]
+       ]
+      ],
+      "monomial": {
+       "rates": [
+        {
+         "constants": [],
+         "factors": [
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "K_Sugar_mM",
+             "orders": [
+              [
+               {
+                "end": "P",
+                "form": "free",
+                "role": "Sugar"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "K_PEP_mM",
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "PEP"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          }
+         ],
+         "log_k": 0.0,
+         "orders": [],
+         "share": 1,
+         "zeta": 0.0
+        }
+       ],
+       "read_roles": [],
+       "standard_state_mM": 1.0
+      },
+      "parameters": [
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_Sugar_mM",
+        "positive": true,
+        "unit": "mM"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_PEP_mM",
+        "positive": true,
+        "unit": "mM"
+       }
+      ],
+      "ph_bands": [],
+      "roles": [
+       [
+        "Sugar",
+        0
+       ],
+       [
+        "PEP",
+        -3
+       ],
+       [
+        "SugarP",
+        -2
+       ],
+       [
+        "Pyruvate",
+        -1
+       ]
+      ],
+      "rotation": null,
+      "rows": [
+       [
+        "Sugar",
+        "P"
+       ],
+       [
+        "PEP",
+        "N"
+       ],
+       [
+        "SugarP",
+        "N"
+       ],
+       [
+        "Pyruvate",
+        "N"
+       ]
+      ],
+      "saturation": [],
+      "serial_loaded": null,
+      "temperature_K": null
+     },
+     "domain_valid": null,
+     "electroneutral": true,
+     "forms": "base",
+     "fuel_kinds": [],
+     "kinetics": null,
+     "material_bound": null,
+     "material_term": "material_term",
+     "moves": [],
+     "stage_term": null
+    },
+    "host": "cells.kind.transporter@1",
+    "id": "cells.cycle.pep_sugar_phosphotransferase@1",
+    "interface": "cells.cycle_law@1",
+    "kernels": {},
+    "laws": null,
+    "ledgers": null,
+    "line": 67,
+    "models": [
+     "cells.model.resolved_pump_composite@1",
+     "cells.model.resolved_pump_tissue@3"
+    ],
+    "module": "cells.laws.cycles.pep_sugar_phosphotransferase",
+    "module_path": "src/cells/laws/cycles/pep_sugar_phosphotransferase.py",
+    "name": "pep_sugar_phosphotransferase",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "law",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "lumps the PEP-to-sugar phosphorelay (EI/HPr/EII) into one reversible group-translocation cycle with a synthetic Michaelis-Menten prefactor",
+       "strictly electroneutral (q = 0); charged sugar substrates are separate laws"
+      ],
+      "licence": "no biochemical number is taken: K_Sugar_mM, K_PEP_mM and capacity are declared by the population, and all standard potentials come from species_registry",
+      "place": "docs/STOICHIOMETRIC_BIOENERGETIC_CYCLES_DESIGN.md §2.4; local detailed balance as in Seifert (2012) §9.4.5",
+      "source": "general reversible PEP-dependent group-translocation sugar phosphotransferase stoichiometry in Frame B with local detailed balance and saturable substrate kinetics",
+      "works": [
+       {
+        "authors": [
+         "Seifert U"
+        ],
+        "doi": "10.1088/0034-4885/75/12/126001",
+        "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+        "url": null,
+        "year": 2012
+       }
+      ]
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": [
+     {
+      "mode": "current",
+      "name": "cells.binding.rapid_binding@1",
+      "scoped": false,
+      "stage": "inner"
+     }
+    ],
+    "requires": null,
+    "signs": {
+     "moves": "inward-positive, per forward cycle"
+    },
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_cycle_kind.py::test_four_bioenergetic_cycle_laws_meet_thermodynamics_and_each_plant_misses",
     "units": {},
     "version": 1,
     "writes": null
@@ -7907,6 +8405,343 @@
    }
   },
   {
+   "id": "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+   "family": "cycle",
+   "where": "declared",
+   "box": {
+    "id": "laws.transporters",
+    "label": "Transporters and proton buffer"
+   },
+   "declared": {
+    "changes": [
+     {
+      "mode": "synthesis",
+      "per_cycle": -1,
+      "role": "ADP@N"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": -1,
+      "role": "Pi@N"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": 1,
+      "role": "ATP@N"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": {
+       "offset": -1,
+       "parameter": "n_H",
+       "scale": 1
+      },
+      "role": "H@N"
+     },
+     {
+      "mode": "synthesis",
+      "per_cycle": "-n_H",
+      "role": "H@P"
+     }
+    ],
+    "controls": null,
+    "declared_host": "cells.kind.transporter@1",
+    "declared_id": "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.resolved_pump_tissue@3",
+    "fields": {
+     "charge_bound": null,
+     "cycle": {
+      "diagram": null,
+      "flux_terms": [],
+      "fuel_roles": [],
+      "kinetics": "monomial",
+      "modes": [
+       [
+        "synthesis",
+        [
+         -1,
+         -1,
+         1,
+         {
+          "offset": -1,
+          "parameter": "n_H",
+          "scale": 1
+         },
+         "-n_H"
+        ]
+       ]
+      ],
+      "monomial": {
+       "rates": [
+        {
+         "constants": [],
+         "factors": [
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "K_ADP_mM",
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "ADP"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "K_Pi_mM",
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "Pi"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": {
+              "factor": 1.0,
+              "parameter": "K_ATP_mM",
+              "power": -1
+             },
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "ATP"
+               },
+               1.0
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": {
+              "offset": 0.0,
+              "parameter": "n_H",
+              "scale": 0.5
+             },
+             "k": 1.0,
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "H"
+               },
+               {
+                "offset": 0.0,
+                "parameter": "n_H",
+                "scale": 0.5
+               }
+              ],
+              [
+               {
+                "end": "P",
+                "form": "free",
+                "role": "H"
+               },
+               {
+                "offset": 0.0,
+                "parameter": "n_H",
+                "scale": -0.5
+               }
+              ]
+             ]
+            }
+           ]
+          }
+         ],
+         "log_k": 0.0,
+         "orders": [],
+         "share": 1,
+         "zeta": 0.0
+        }
+       ],
+       "read_roles": [],
+       "standard_state_mM": 1.0
+      },
+      "parameters": [
+       {
+        "high": 8,
+        "integer": true,
+        "low": 1,
+        "name": "n_H",
+        "positive": true,
+        "unit": "1"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_ADP_mM",
+        "positive": true,
+        "unit": "mM"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_Pi_mM",
+        "positive": true,
+        "unit": "mM"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "K_ATP_mM",
+        "positive": true,
+        "unit": "mM"
+       }
+      ],
+      "ph_bands": [],
+      "roles": [
+       [
+        "ADP",
+        -3
+       ],
+       [
+        "Pi",
+        -2
+       ],
+       [
+        "ATP",
+        -4
+       ],
+       [
+        "H",
+        1
+       ]
+      ],
+      "rotation": null,
+      "rows": [
+       [
+        "ADP",
+        "N"
+       ],
+       [
+        "Pi",
+        "N"
+       ],
+       [
+        "ATP",
+        "N"
+       ],
+       [
+        "H",
+        "N"
+       ],
+       [
+        "H",
+        "P"
+       ]
+      ],
+      "saturation": [],
+      "serial_loaded": null,
+      "temperature_K": null
+     },
+     "domain_valid": null,
+     "electroneutral": false,
+     "forms": "base",
+     "fuel_kinds": [],
+     "kinetics": null,
+     "material_bound": null,
+     "material_term": "material_term",
+     "moves": [],
+     "stage_term": "stage_term"
+    },
+    "host": "cells.kind.transporter@1",
+    "id": "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+    "interface": "cells.cycle_law@1",
+    "kernels": {},
+    "laws": null,
+    "ledgers": null,
+    "line": 106,
+    "models": [
+     "cells.model.resolved_pump_composite@1",
+     "cells.model.resolved_pump_tissue@3"
+    ],
+    "module": "cells.laws.cycles.proton_coupled_atp_synthase_stoichiometric",
+    "module_path": "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py",
+    "name": "proton_coupled_atp_synthase_stoichiometric",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "law",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "the saturable nucleotide, phosphate and symmetric PMF barrier prefactor is a synthetic detailed-balance form, not a measured single-enzyme kinetic scheme",
+       "tight coupling of n_H protons per ATP; uncoupled proton slip is another law's mode",
+       "reads free base-form concentrations directly, relying on cells.binding.rapid_binding@1 where speciation is declared"
+      ],
+      "licence": "no biochemical number is taken: n_H, K_ADP_mM, K_Pi_mM, K_ATP_mM and capacity are declared by the population, and all standard potentials come from species_registry",
+      "place": "docs/STOICHIOMETRIC_BIOENERGETIC_CYCLES_DESIGN.md §2.1; local detailed balance as in Seifert (2012) §9.4.5",
+      "source": "general reversible n_H-proton-coupled F1F0 ATP synthase stoichiometry in Frame B with local detailed balance and saturable synthetic kinetics",
+      "works": [
+       {
+        "authors": [
+         "Seifert U"
+        ],
+        "doi": "10.1088/0034-4885/75/12/126001",
+        "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+        "url": null,
+        "year": 2012
+       }
+      ]
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": [
+     {
+      "mode": "current",
+      "name": "cells.binding.rapid_binding@1",
+      "scoped": false,
+      "stage": "inner"
+     }
+    ],
+    "requires": null,
+    "signs": {
+     "moves": "inward-positive, per forward cycle"
+    },
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_cycle_kind.py::test_four_bioenergetic_cycle_laws_meet_thermodynamics_and_each_plant_misses",
+    "units": {},
+    "version": 1,
+    "writes": null
+   }
+  },
+  {
    "id": "cells.cycle.proton_coupled_atp_synthesis_cycle@1",
    "family": "cycle",
    "where": "declared",
@@ -8166,6 +9001,264 @@
     "status": null,
     "status_source": null,
     "test": null,
+    "units": {},
+    "version": 1,
+    "writes": null
+   }
+  },
+  {
+   "id": "cells.cycle.quinol_oxygen_proton_cycle@1",
+   "family": "cycle",
+   "where": "declared",
+   "box": {
+    "id": "laws.transporters",
+    "label": "Transporters and proton buffer"
+   },
+   "declared": {
+    "changes": [
+     {
+      "mode": "reduction",
+      "per_cycle": -2,
+      "role": "QH2@N"
+     },
+     {
+      "mode": "reduction",
+      "per_cycle": -1,
+      "role": "O2@N"
+     },
+     {
+      "mode": "reduction",
+      "per_cycle": 2,
+      "role": "Q@N"
+     },
+     {
+      "mode": "reduction",
+      "per_cycle": "-n_H",
+      "role": "H@N"
+     },
+     {
+      "mode": "reduction",
+      "per_cycle": "n_H",
+      "role": "H@P"
+     }
+    ],
+    "controls": null,
+    "declared_host": "cells.kind.transporter@1",
+    "declared_id": "cells.cycle.quinol_oxygen_proton_cycle@1",
+    "doc": null,
+    "energy": null,
+    "family": "cells.model.resolved_pump_tissue@3",
+    "fields": {
+     "charge_bound": null,
+     "cycle": {
+      "diagram": null,
+      "flux_terms": [],
+      "fuel_roles": [],
+      "kinetics": "monomial",
+      "modes": [
+       [
+        "reduction",
+        [
+         -2,
+         -1,
+         2,
+         "-n_H",
+         "n_H"
+        ]
+       ]
+      ],
+      "monomial": {
+       "rates": [
+        {
+         "constants": [],
+         "factors": [
+          {
+           "power": 1.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": "k_O2",
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "O2"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          },
+          {
+           "power": 2.0,
+           "terms": [
+            {
+             "eta": 0.0,
+             "k": 1.0,
+             "orders": [
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "Q"
+               },
+               1.0
+              ],
+              [
+               {
+                "end": "N",
+                "form": "free",
+                "role": "QH2"
+               },
+               -1.0
+              ]
+             ]
+            }
+           ]
+          }
+         ],
+         "log_k": 0.0,
+         "orders": [],
+         "share": 4,
+         "zeta": 0.0
+        }
+       ],
+       "read_roles": [],
+       "standard_state_mM": 1000.0
+      },
+      "parameters": [
+       {
+        "high": 12,
+        "integer": true,
+        "low": 0,
+        "name": "n_H",
+        "positive": false,
+        "unit": "1"
+       },
+       {
+        "high": null,
+        "integer": false,
+        "low": null,
+        "name": "k_O2",
+        "positive": true,
+        "unit": "M"
+       }
+      ],
+      "ph_bands": [],
+      "roles": [
+       [
+        "QH2",
+        0
+       ],
+       [
+        "O2",
+        0
+       ],
+       [
+        "Q",
+        0
+       ],
+       [
+        "H",
+        1
+       ]
+      ],
+      "rotation": null,
+      "rows": [
+       [
+        "QH2",
+        "N"
+       ],
+       [
+        "O2",
+        "N"
+       ],
+       [
+        "Q",
+        "N"
+       ],
+       [
+        "H",
+        "N"
+       ],
+       [
+        "H",
+        "P"
+       ]
+      ],
+      "saturation": [],
+      "serial_loaded": null,
+      "temperature_K": null
+     },
+     "domain_valid": null,
+     "electroneutral": false,
+     "forms": "base",
+     "fuel_kinds": [],
+     "kinetics": null,
+     "material_bound": null,
+     "material_term": "material_term",
+     "moves": [],
+     "stage_term": "stage_term"
+    },
+    "host": "cells.kind.transporter@1",
+    "id": "cells.cycle.quinol_oxygen_proton_cycle@1",
+    "interface": "cells.cycle_law@1",
+    "kernels": {},
+    "laws": null,
+    "ledgers": null,
+    "line": 85,
+    "models": [
+     "cells.model.resolved_pump_composite@1",
+     "cells.model.resolved_pump_tissue@3"
+    ],
+    "module": "cells.laws.cycles.quinol_oxygen_proton_cycle",
+    "module_path": "src/cells/laws/cycles/quinol_oxygen_proton_cycle.py",
+    "name": "quinol_oxygen_proton_cycle",
+    "namespace": "cells",
+    "owns": null,
+    "piece": "law",
+    "provenance": {
+     "citation": {
+      "departures": [
+       "the O2 saturation and quinol-fraction prefactor with affinity share 4 is a synthetic detailed-balance form, not a measured catalytic cycle of a specific terminal oxidase",
+       "tight coupling of n_H protons per O2 (0..12); slip and partial-reduction side reactions are not modelled"
+      ],
+      "licence": "no biochemical number is taken: n_H, k_O2 and capacity are declared by the population, and all standard potentials come from species_registry",
+      "place": "docs/STOICHIOMETRIC_BIOENERGETIC_CYCLES_DESIGN.md §2.3; local detailed balance as in Seifert (2012) §9.4.5",
+      "source": "general reversible n_H-proton-translocating quinol:O2 terminal oxidase stoichiometry in Frame B with local detailed balance, O2 saturation and four-electron affinity sharing",
+      "works": [
+       {
+        "authors": [
+         "Seifert U"
+        ],
+        "doi": "10.1088/0034-4885/75/12/126001",
+        "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+        "url": null,
+        "year": 2012
+       }
+      ]
+     },
+     "source": null,
+     "tag": "cited"
+    },
+    "provides": null,
+    "reads": [
+     {
+      "mode": "current",
+      "name": "cells.binding.rapid_binding@1",
+      "scoped": false,
+      "stage": "inner"
+     }
+    ],
+    "requires": null,
+    "signs": {
+     "moves": "inward-positive, per forward cycle"
+    },
+    "status": null,
+    "status_source": null,
+    "test": "tests/unit/test_cycle_kind.py::test_four_bioenergetic_cycle_laws_meet_thermodynamics_and_each_plant_misses",
     "units": {},
     "version": 1,
     "writes": null
@@ -13794,7 +14887,7 @@
      "bath_dose_free_energy",
      "bath_neutrality"
     ],
-    "line": 618,
+    "line": 629,
     "models": [
      "cells.model.resolved_pump_composite@1"
     ],
@@ -17721,7 +18814,7 @@
  ],
  "viewer_ids": {
   "source": "scripts/moves/id-rename-map.json",
-  "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
+  "revision": "386ba27aa96e9aaa2947b48cf47749ed01968fbe",
   "aliases": {
    "adenylate_kinase@1": "cells.cycle.adenylate_kinase@1",
    "apical_vertex_mechanics@1": "cells.model.apical_vertex_mechanics@1",
@@ -18339,10 +19432,10 @@
   }
  },
  "counts": {
-  "pieces": 112,
+  "pieces": 116,
   "by_piece": {
    "kind": 6,
-   "law": 70,
+   "law": 74,
    "operator": 36
   },
   "by_interface": {
@@ -18355,7 +19448,7 @@
    "cells.binding_law@1": 1,
    "cells.channel_block_law@1": 1,
    "cells.channel_law@1": 12,
-   "cells.cycle_law@1": 22,
+   "cells.cycle_law@1": 26,
    "cells.exchange_law@1": 1,
    "cells.free_energy_term@1": 3,
    "cells.junction_law@1": 2,
@@ -18372,7 +19465,7 @@
   },
   "by_family": {
    "channel": 12,
-   "cycle": 22,
+   "cycle": 26,
    "route": 8,
    "junction": 2,
    "binding": 1,

@@ -87,8 +87,24 @@ const WORDED = new Set(["kinetics", "roles", "rows", "modes", "parameters", "ph_
 
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const rowWords = (row) => (Array.isArray(row) ? `${row[0]} at ${row[1]}` : String(row));
-/** A mode's count: an integer, or a parameter's name, a leading "-" negating it. */
-const countWords = (count) => (typeof count === "number" ? (count > 0 ? `+${count}` : `−${-count}`) : String(count).startsWith("-") ? `−${String(count).slice(1)}` : `+${count}`);
+/**
+ * An exact integer affine count, scale × parameter + offset, as the manifest writes it ({parameter, scale, offset}: the
+ * format page, "Cycle laws", since FR-82), and its value in words as the engine's library pages write it ("n_H - 1"),
+ * with a true minus sign: "n_H − 1", "−n_H + 3", "2×n_H".
+ */
+const isAffine = (count) => Boolean(count) && typeof count === "object" && !Array.isArray(count) && typeof count.parameter === "string" && Number.isInteger(count.scale) && count.scale !== 0 && Number.isInteger(count.offset);
+const affineWords = ({ parameter, scale, offset }) => {
+  const term = scale === 1 ? parameter : scale === -1 ? `−${parameter}` : `${scale < 0 ? "−" : ""}${Math.abs(scale)}×${parameter}`;
+  return offset === 0 ? term : `${term} ${offset > 0 ? "+" : "−"} ${Math.abs(offset)}`;
+};
+/** A mode's count: an integer, a parameter's name, a leading "-" negating it, or an integer affine expression, signed as a whole. */
+const countWords = (count) => {
+  if (isAffine(count)) {
+    const outward = count.scale > 0 ? count : { parameter: count.parameter, scale: -count.scale, offset: -count.offset };
+    return `${count.scale > 0 ? "+" : "−"}${outward.offset === 0 ? affineWords(outward) : `(${affineWords(outward)})`}`;
+  }
+  return typeof count === "number" ? (count > 0 ? `+${count}` : `−${-count}`) : String(count).startsWith("-") ? `−${String(count).slice(1)}` : `+${count}`;
+};
 const valenceWords = (valence) => (valence === null || valence === undefined ? "any valence" : `valence ${valence > 0 ? "+" : valence < 0 ? "−" : ""}${Math.abs(valence)}`);
 
 /** A value the card has no words for, said plainly and never poured: a scalar as it is, a list or an object by its size. */
@@ -333,7 +349,7 @@ function describePiece(library, piece, drawn, map) {
         sections.push({ title: "Reads", items: value.map((read) => ({ label: read.name, code: true, detail: `${read.mode}, at the ${read.stage} stage${read.scoped ? ", only the slots it names" : ""}` })) });
         break;
       case "changes":
-        sections.push({ title: "Changes", items: value.map((row) => ("species" in row ? { label: row.species, detail: `valence ${row.valence}, relative permeability ${row.relative_permeability}` } : { label: row.role, detail: `${row.per_cycle} per forward cycle` })) });
+        sections.push({ title: "Changes", items: value.map((row) => ("species" in row ? { label: row.species, detail: `valence ${row.valence}, relative permeability ${row.relative_permeability}` } : { label: row.role, detail: `${isAffine(row.per_cycle) ? affineWords(row.per_cycle) : row.per_cycle} per forward cycle` })) });
         break;
       case "owns":
         sections.push({ title: "Owns", items: Object.entries(value).map(([field, axes]) => ({ label: field, code: true, detail: `by ${list(axes)}` })) });

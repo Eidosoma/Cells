@@ -348,7 +348,19 @@ test("what the manifest has not exercised yet is said as the format page says it
   assert.ok(!serial.items.has("serial_loaded") && !serial.items.has("Its monomial"), "its data is said once, and another kinetics' null data says nothing");
   // On every other cycle law the new key is null and says nothing.
   assert.ok(!new Map(describe(library, "laws:cells.cycle.ion_rotary_step@1").sections.find((section) => section.title === "Its general form").items.map((item) => [item.label, item.detail])).has("serial_loaded"));
-  for (const detail of [...monomial.items.values(), ...later.items.values(), ...serial.items.values()]) assert.doesNotMatch(detail, /[{}"]/, "no data poured");
+  // An exact integer affine count (FR-82, at main 386ba27aa; the format page, "Cycle laws": {parameter, scale, offset}), on
+  // the law that declares the first: said as the engine's library page writes it, n_H − 1, signed as a whole in its mode and
+  // unsigned in what it changes; and two the manifest does not hold yet, a count with no offset and one of negative scale.
+  const synthaseSaid = describe(library, "laws:cells.cycle.proton_coupled_atp_synthase_stoichiometric@1");
+  const synthase = new Map(synthaseSaid.sections.find((section) => section.title === "Its general form").items.map((item) => [item.label, item.detail]));
+  assert.equal(synthase.get("Mode synthesis"), "per forward cycle: ADP at N −1, Pi at N −1, ATP at N +1, H at N +(n_H − 1), H at P −n_H");
+  assert.equal(synthaseSaid.sections.find((section) => section.title === "Changes").items.find((item) => item.label === "H@N").detail, "n_H − 1 per forward cycle");
+  const affine = formSaid({ modes: [["m", [{ parameter: "n_Na", scale: 2, offset: 0 }, { parameter: "n_Na", scale: -1, offset: 3 }]]] });
+  assert.match(affine.items.get("Mode m"), /^per forward cycle: \S+ at [NP] \+2×n_Na, \S+ at [NP] −\(n_Na − 3\)$/);
+  for (const id of ["proton_coupled_atp_synthase_stoichiometric", "nadh_quinone_oxidoreductase_nonpumping", "quinol_oxygen_proton_cycle", "pep_sugar_phosphotransferase"]) {
+    assert.doesNotMatch(JSON.stringify(describe(library, `laws:cells.cycle.${id}@1`)), /\[object|undefined|NaN/, id);
+  }
+  for (const detail of [...monomial.items.values(), ...later.items.values(), ...serial.items.values(), ...synthase.values(), ...affine.items.values()]) assert.doesNotMatch(detail, /[{}"]/, "no data poured");
 });
 
 // ------------------------------------------------------------ the law-port inventory's table

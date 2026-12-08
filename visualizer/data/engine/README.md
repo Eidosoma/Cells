@@ -102,6 +102,19 @@ and D482's admissions on a GPU are rules of the execution paths, so neither is i
 FR-77's wider range of bath steps, which an operator's entry does not hold. Its rename map is the
 same as the first 7 December one.
 
+The 8 December refresh uses clean main revision `386ba27aa96e9aaa2947b48cf47749ed01968fbe`, after
+the spatial replay's revision 1.7 and recorder 0.3.0 (D484), FR-80 (D485), FR-81 (D486), and FR-79,
+FR-82 and FR-68 (D488). Its export lists 74 laws, six kinds, 36 operators and 14 active models: four
+laws are new (FR-82), `cells.cycle.proton_coupled_atp_synthase_stoichiometric@1`,
+`cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1`, `cells.cycle.quinol_oxygen_proton_cycle@1`
+and `cells.cycle.pep_sugar_phosphotransferase@1`, and `cells.kind.transporter@1` lists them among
+the 23 laws it hosts (19 before). A cycle law's count of a row may now be an exact integer affine
+expression, written `{parameter, scale, offset}` (the format page, "Cycle laws"); the first is the
+new synthase's count at `H@N`. Three pieces' declaration lines moved. FR-80's and FR-81's admissions
+and refusals are checks made when a world is defined, FR-79 makes the same decisions faster, and
+FR-68's provenance and audit are optional fields of a definition and a command, so none of them is in
+it. Its rename map is the same as the second 7 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
