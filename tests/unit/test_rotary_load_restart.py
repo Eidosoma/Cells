@@ -94,3 +94,16 @@ def test_the_restart_across_two_processes_continues_bit_for_bit_with_its_x2_reco
     assert same_state(whole.final.state, saved.checkpoint.state)
     assert whole.final.energy_check.same(saved.checkpoint.energy_check)
     json.dumps(saved.checkpoint.energy_check.to_dict())  # A finite record, as stored.
+
+
+def test_scheduled_bath_switch_beside_rotor_passes_step_doubled_x2():
+    """FR-81 Arm 1a under step-doubled X2 across both scheduled bath switches, agreeing bit for bit
+    with the non-X2 device-checked trajectory."""
+    from tests.unit import test_rotary_load_runs as rlr
+
+    spec_1a = parse_spec(rlr._world1a_neutral_bath_buffer_rxn_rotor(dt=1e-3, end=0.012))
+    _, _, res_1a = rlr.device_run(spec_1a)
+    raw_1a_x2 = rlr._with_x2(rlr._world1a_neutral_bath_buffer_rxn_rotor(dt=1e-3, end=0.012))
+    res_1a_x2 = run(parse_spec(raw_1a_x2))
+    assert res_1a_x2.final.energy_check.counted_q.size > 0
+    assert same_state(res_1a.final.state, res_1a_x2.final.state)
