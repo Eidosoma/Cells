@@ -374,6 +374,12 @@ test("a rate is the difference between saved samples that follow one another, by
   const half = await specOf(chartOf("line(wheel-total~rate)"), mixed), halfDrawn = drawChart(half, envOf(mixed));
   assert.deepEqual([half.problems, half.rows[0].parts.map((part) => [part.run, part.extent.low, part.extent.high]), half.rows[0].lacking], [[], [["slow-wheel", 4, 4]], ["Five turns a second: this run keeps A total at its saved samples only, and nothing is worked out of it."]]);
   assert.ok(halfDrawn.refused === null && halfDrawn.notes.includes(half.rows[0].lacking[0]), halfDrawn.notes.join(" | "));
+  // The same with the runs the other way about, the run that keeps its samples only first: the rate is the second
+  // run's, drawn as the second run, and the first is named under the chart. The lists offer the rate in either order,
+  // since one of the runs shown can have it worked out.
+  const turned = await contextFor("busy-stock", ["fast-wheel", "slow-wheel"]), other = await specOf(chartOf("line(wheel-total~rate)"), turned);
+  assert.deepEqual([other.problems, other.rows[0].parts.map((part) => [part.arm, part.run, part.extent.low, part.extent.high]), other.rows[0].lacking, drawChart(other, envOf(turned)).refused], [[], [[1, "slow-wheel", 4, 4]], ["Five turns a second: this run keeps A total at its saved samples only, and nothing is worked out of it."], null]);
+  assert.deepEqual([mixed, turned].map((shown) => offered(shown.runs).find((item) => item.track_id === "wheel-total").worked), [["rate"], ["rate"]]);
   // The package's wheel makes 3 turns a second until 2 s and 6 from then on, and its total rises by 4 pN nm a second.
   const one = await contextFor("busy-parts", ["slow-wheel"]);
   const turns = await specOf(chartOf("line(wheel-angle~turns)"), one), total = await specOf(chartOf("line(wheel-total~rate)"), one);

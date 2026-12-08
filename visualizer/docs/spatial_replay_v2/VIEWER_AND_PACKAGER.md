@@ -518,12 +518,19 @@ Neither is worked out of a category, nor of a track kept at its saved samples on
 item 1). A track is kept so where any of its entries says `sample_only`: it has no value between two samples, so a
 difference over the time between them is of nothing.
 
-- **The lists do not offer it,** on the workbench or from the command line.
+- **The lists do not offer it,** on the workbench or from the command line, where every run shown keeps the track
+  so.
 - **Asked for, it is refused in words where the chart would stand,** where every run shown keeps the track so.
-- **Runs differ.** Where one of two runs keeps the track so and the other joins its samples, the chart is of the
-  other, and the first is left out of it and named under it with why.
+- **Runs differ.** Where one of two runs keeps the track so and the other joins its samples, whichever stands
+  first, the lists offer it, the chart is of the other run, and the first is left out of it and named under it with
+  why.
 - **The kernel that takes the differences** (`rateOf`, `src/spatial/series.js`) gives no sample of such a series,
   whoever calls it.
+- **Not level, and put to the lead: such a track's own samples are still drawn joined.** A line draws every value
+  that is not held "as its saved samples joined" (the table above), and so it draws a track kept at its samples
+  only, as the card's chart did before the charts were built. By the reason this rule gives, each of its samples
+  would stand as a dot of its own, with nothing between. That changes what the card's chart and every line draw of
+  such a track, and is not changed here.
 
 ### Two runs
 

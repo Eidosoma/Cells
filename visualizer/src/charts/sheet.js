@@ -85,8 +85,8 @@ const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId))
 /**
  * What can be charted of the runs shown: [{ track_id, entity_id, label, unit, category, held, worked, parts }], one
  * for each entity of each track of one number that any of the runs saved. `label` is the track's own, with the
- * entity's where the track has several; `worked` what the viewer can work out of it; `parts` how many entities its
- * track has. `series` is the same as a series of the form (request.js), naming the entity only where there are several.
+ * entity's where the track has several; `worked` what the viewer can work out of it in any of the runs (a run that
+ * keeps the track at its saved samples only has nothing worked out of it); `parts` how many entities its track has. `series` is the same as a series of the form (request.js), naming the entity only where there are several.
  * A population's track is not among them: its members are never listed one by one.
  */
 export function offered(runs) {
@@ -105,16 +105,22 @@ export function offeredMembers(runs) {
 
 /** Each part of each track of the runs that `pick` takes (it gives what more is said of the track, or null), once: what `offered` gives. */
 function eachPart(runs, pick) {
-  const found = [], seen = new Set();
+  const found = [], seen = new Map();
   for (const run of runs) {
     for (const track of run.tracks.values()) {
       const more = populationOf(track) ? null : pick(track); // a population's members are not listed one by one
       if (!more) continue;
       for (const entity of track.entities) {
-        const key = `${track.id}\n${entity}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        found.push({ track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${track.label} · ${run.entities.get(entity)?.label ?? entity}` : track.label, unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length, ...more });
+        const key = `${track.id}\n${entity}`, before = seen.get(key);
+        if (before) {
+          // Runs differ in how they keep a track: what any run shown can have worked out of it is offered, whichever
+          // run stands first, since a chart that asks for it is then drawn of that run (specOf).
+          for (const kind of workedOf(track)) if (!before.worked.includes(kind)) before.worked.push(kind);
+          continue;
+        }
+        const item = { track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${track.label} · ${run.entities.get(entity)?.label ?? entity}` : track.label, unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length, ...more };
+        seen.set(key, item);
+        found.push(item);
       }
     }
   }
