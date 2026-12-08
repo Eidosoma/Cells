@@ -573,6 +573,12 @@ class InnerAdapter:
             quantities=quantities,
         )
 
+    def _host_control_validator(self, inner_state, view):
+        """Host-only exact initial-state validator across schedule rows (FR-79)."""
+        return ionic._HostInitialValidator(
+            inner_state, view, structure=self.implementation.structure
+        )
+
 
 def for_structure(structure):
     """The adapter of one declared inner structure: one per implementation object, so equal
@@ -747,6 +753,11 @@ def _control_view(c, state, p, factors, *, xp, views=None, quantities=None):
         values = operator.control_factors(state, p, xp=xp, **keywords)
         c = c._replace(**{k: getattr(c, k) * v for k, v in values.items()})
     return c
+
+
+def _host_control_validator(inner_state, view):
+    """Host-only exact initial-state validator across schedule rows (FR-79)."""
+    return ionic._HostInitialValidator(inner_state, view, structure=None)
 
 
 def field_arrays(q, *, xp=jnp):

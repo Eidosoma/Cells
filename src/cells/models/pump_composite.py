@@ -2410,12 +2410,214 @@ class Composition:
             self.inner.check_field_inputs(p, x.capacity + x.extracellular_capacity)
         controls = composite_spec.control_values(small, [c.time for c in small.experiment.changes])
         with np.errstate(all="ignore"):
-            for i in range(len(controls.membrane)):
-                control = self.CONTROL_TYPE(*(v[i] for v in controls))
-                if not self.control_domain_valid(state, control, p, p.active, xp=np):
-                    raise ConfigError("Initial composite domain invalid")
+            if not self._check_initial_controls_host(state, p, controls):
+                raise ConfigError("Initial composite domain invalid")
         for op, declaration, schedule in entries(spec):
             op.check_definition(spec, declaration, schedule, self)
+
+    def _check_initial_controls_host(self, state, p, controls):
+        """Exact host check of ``self.control_domain_valid(state, control, p, p.active, xp=np)``
+        over every scheduled change row (FR-79).
+
+        Deduplicates full control rows by exact IEEE-754 bytes, hoists state/layout/factor
+        evaluations that do not depend on control, uses the inner adapter's component-cached
+        initial validator when available, and caches each operator's ``control_valid``, ``rates``,
+        ``rate_checks`` and ``process`` by exact bytes of its control slice.
+        """
+        from cells.execution.schedule import (
+            array_signature,
+            control_slice_signature,
+            unique_control_rows,
+        )
+        from cells.operators import OPERATORS
+
+        unique = unique_control_rows(controls, self.CONTROL_TYPE)
+        if not unique:
+            return True
+        if not self.domain_valid(state, p, p.active, xp=np):
+            return False
+
+        inner_state = self.inner.inner_state(state)
+        all_fields = self.CONTROL_TYPE._fields
+
+        builtin_ops = [OPERATORS.get(op.LAW_ID) is op for op in self.operators]
+        all_builtin = all(builtin_ops)
+        op_fields = [
+            tuple(op.CONTROL_FIELDS) if is_builtin else all_fields
+            for op, is_builtin in zip(self.operators, builtin_ops, strict=True)
+        ]
+        op_keywords = [self._inner_keyword(op) for op in self.operators]
+        op_ctrl_cache = [{} for _ in self.operators]
+        op_rates_cache = [{} for _ in self.operators]
+        op_checks_cache = [{} for _ in self.operators]
+
+        proc_op = self.process_operator
+        proc_fields = (
+            (
+                tuple(proc_op.CONTROL_FIELDS)
+                if OPERATORS.get(proc_op.LAW_ID) is proc_op
+                else all_fields
+            )
+            if proc_op is not None
+            else ()
+        )
+        proc_cache = {}
+
+        make_validator = getattr(self.inner, "_host_control_validator", None)
+        view = None
+        factors_by_field = None
+        inner_validator = None
+        initialized = False
+        factored_field_cache = {}
+        fallback_inner_cache = {}
+
+        def inner_control_view(control):
+            ic = self.inner.inner_control(control)
+            if not factors_by_field:
+                return ic
+            updates = {}
+            for k, flist in factors_by_field.items():
+                raw = getattr(ic, k)
+                key = (k, array_signature(raw))
+                val = factored_field_cache.get(key)
+                if val is None:
+                    val = raw
+                    for f in flist:
+                        val = val * f
+                    if isinstance(val, np.ndarray) and val.base is None:
+                        val.setflags(write=False)
+                    factored_field_cache[key] = val
+                updates[k] = val
+            return ic._replace(**updates)
+
+        for control in unique:
+            op_sigs = [control_slice_signature(control, fields) for fields in op_fields]
+            for j, op in enumerate(self.operators):
+                sig = op_sigs[j]
+                ok = op_ctrl_cache[j].get(sig)
+                if ok is None:
+                    raw_ok = op.control_valid(control, p, xp=np)
+                    ok = True if raw_ok is None else bool(raw_ok)
+                    op_ctrl_cache[j][sig] = ok
+                if not ok:
+                    return False
+
+            if not initialized:
+                # Defer self.view and op.control_factors until after op.control_valid passes,
+                # catching LinAlgError identically to control_domain_valid -> readouts.
+                try:
+                    view = self.view(p, state, xp=np)
+                    factors_by_field = {}
+                    if self.factors:
+                        views = self._factor_views(p, xp=np) if self.factor_fields else {}
+                        readers = {
+                            op: self.quantity_reader(op, p, xp=np)
+                            for op in self.factors
+                            if op in self.quantity_readers
+                        }
+                        for op in self.factors:
+                            keywords = {"view": views[op]} if op in views else {}
+                            if op in readers:
+                                keywords["quantities"] = readers[op]
+                            for k, v in op.control_factors(state, p, xp=np, **keywords).items():
+                                factors_by_field.setdefault(k, []).append(v)
+                    inner_validator = (
+                        make_validator(inner_state, view) if make_validator is not None else None
+                    )
+                except np.linalg.LinAlgError:
+                    return False
+                initialized = True
+
+            inner_control = inner_control_view(control)
+            membrane_process = None
+            proc_sig = None
+            if proc_op is not None:
+                proc_sig = control_slice_signature(control, proc_fields)
+                membrane_process = proc_cache.get(proc_sig)
+                if membrane_process is None:
+                    try:
+                        membrane_process = proc_op.process(control, p)
+                    except np.linalg.LinAlgError:
+                        return False
+                    proc_cache[proc_sig] = membrane_process
+
+            if inner_validator is not None:
+                valid = inner_validator.check(
+                    inner_control, membrane_process=membrane_process, process_key=proc_sig
+                )
+            else:
+                ikey = (control_slice_signature(inner_control, inner_control._fields), proc_sig)
+                valid = fallback_inner_cache.get(ikey)
+                if valid is None:
+                    hook = (
+                        {} if membrane_process is None else dict(membrane_process=membrane_process)
+                    )
+                    try:
+                        valid = bool(
+                            self.inner.readouts(
+                                inner_state, inner_control, view, xp=np, **hook
+                            ).valid
+                        )
+                    except np.linalg.LinAlgError:
+                        valid = False
+                    fallback_inner_cache[ikey] = valid
+
+            if all_builtin and not valid:
+                return False
+
+            finite_ok = True
+            for j, op in enumerate(self.operators):
+                sig = op_sigs[j]
+                entry = op_rates_cache[j].get(sig)
+                if entry is None:
+                    try:
+                        rates, ok, _ = op.rates(state, control, p, view, xp=np, **op_keywords[j])
+                        rok = True if ok is None else bool(ok)
+                        fok = True
+                        if op.FINITE_RATES:
+                            for k in op.STATE_AXES:
+                                if not np.all(np.isfinite(rates[k])):
+                                    fok = False
+                                    break
+                        entry = (rok, fok, False)
+                    except np.linalg.LinAlgError:
+                        entry = (False, False, True)
+                    op_rates_cache[j][sig] = entry
+                rok, fok, linalg_failed = entry
+                if linalg_failed:
+                    return False
+                valid = valid and rok
+                finite_ok = finite_ok and fok
+                if all_builtin and not (valid and finite_ok):
+                    return False
+
+            for j, op in enumerate(self.operators):
+                sig = op_sigs[j]
+                if builtin_ops[j]:
+                    cok = op_checks_cache[j].get(sig)
+                    if cok is None:
+                        try:
+                            cok = bool(op.rate_checks(state, control, p, np.asarray(True), xp=np))
+                        except np.linalg.LinAlgError:
+                            cok = False
+                        op_checks_cache[j][sig] = cok
+                    valid = valid and cok
+                else:
+                    ckey = (sig, valid)
+                    cok = op_checks_cache[j].get(ckey)
+                    if cok is None:
+                        try:
+                            cok = bool(op.rate_checks(state, control, p, np.asarray(valid), xp=np))
+                        except np.linalg.LinAlgError:
+                            cok = False
+                        op_checks_cache[j][ckey] = cok
+                    valid = cok
+                if all_builtin and not valid:
+                    return False
+
+            if not (valid and finite_ok):
+                return False
+        return True
 
     def check_steps(self, spec, steps, controls):
         """The inner step checks on the definition the operators declare, then theirs

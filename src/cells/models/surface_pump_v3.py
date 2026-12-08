@@ -4434,24 +4434,21 @@ def check_definition(spec, *, structure=None):
                 f"bound state holds {held}: it would undercount the trace, so the definition is "
                 "refused (a kind's own axis is sized by its view set)"
             )
+    from cells.execution.schedule import unique_control_rows
+
+    unique = unique_control_rows(controls, control_type)
     with np.errstate(all="ignore"):
-        for i in range(len(controls.membrane)):
-            if not control_domain_valid(
-                state,
-                control_type(*(v[i] for v in controls)),
-                p,
-                p.active,
-                xp=np,
-                structure=structure,
-            ):
+        validator = _HostInitialValidator(state, p, structure=structure)
+        for control in unique:
+            if not validator.check(control):
                 raise ConfigError("Initial resolved channel/junction/pump domain invalid")
+        potentials0 = validator.potentials_of(unique[0]) if unique else None
         if empty_rows_declared(structure):  # FR-59 landing 2 (§5.1, §8): dt * L <= 1 at start.
-            control0 = control_type(*(v[0] for v in controls))
-            v0 = readouts(state, control0, p, xp=np, structure=structure)
+            control0 = unique[0]
             rate = float(
                 np.max(
                     empty_row_material_rates(
-                        state, control0, p, v0.field.potential_V, xp=np, structure=structure
+                        state, control0, p, potentials0, xp=np, structure=structure
                     ),
                     initial=0.0,
                 )
@@ -4463,13 +4460,655 @@ def check_definition(spec, *, structure=None):
                     f"{EXPLICIT_STEP_BOUND:g})"
                 )
     if kinds:  # The moved-rows guard, after the initial domain holds (its rates are defined).
-        each = [control_type(*(v[i] for v in controls)) for i in range(len(controls.membrane))]
-        _check_moved_rows(compact, structure, kinds, state, p, each)
-        _check_unheld_cells(compact, structure, kinds, state, p, each)
-        _check_presence(structure, kinds, state, p, each)  # Q2's contract (no program change).
+        initial_rates = validator.initial_kind_rates(unique[0]) if unique else None
+        _check_moved_rows(
+            compact,
+            structure,
+            kinds,
+            state,
+            p,
+            unique,
+            potentials=potentials0,
+            initial_rates=initial_rates,
+        )
+        _check_unheld_cells(compact, structure, kinds, state, p, unique, potentials=potentials0)
+        _check_presence(structure, kinds, state, p, unique, potentials=potentials0)
         # Beside a closer, a kind with entities and no presence is the composite's refusal
         # (pump_composite_adapter.kind_lifecycle_errors): a composite's parse checks the inner
         # projection, whose structure declares no closer, so a check here would never fire.
+
+
+# Verified control-field dependencies of the built-in kinds' stage/domain hooks, checked by
+# both qualified kind ID and hook identity against kind_registry.BUILTIN. Any custom, wrapped,
+# or unknown kind conservatively falls back to all control fields.
+_BUILTIN_OWN_CONTROL_KINDS = frozenset(
+    {
+        "cells.kind.transporter@1",
+        "cells.kind.patch_damage@1",
+    }
+)
+_BUILTIN_NO_CONTROL_KINDS = frozenset(
+    {
+        "cells.kind.rapid_proton_buffer@1",
+        "cells.kind.ph_condition@1",
+        "cells.kind.species_condition@1",
+    }
+)
+_BUILTIN_PASSIVE_ROUTES_KIND = "cells.kind.passive_routes@1"
+_KIND_CONTROL_HOOKS = ("rates", "readouts", "stage_term", "material_term", "control_domain")
+
+
+def _kind_control_fields(kind, all_fields):
+    """Control field names that ``kind``'s stage/domain hooks can read.
+
+    For verified built-in kinds (matching both qualified kind ID and hook identity on
+    ``kind_registry.BUILTIN``), returns the exact subset of control fields read by their hooks.
+    Any custom, wrapped, or unknown kind falls back conservatively to ``all_fields``.
+    """
+    qid = kind_registry.qualified(kind.kind_id)
+    if qid not in kind_registry.BUILTIN:
+        return all_fields
+    builtin = kind_registry.BUILTIN.lookup(qid)
+    for hook in _KIND_CONTROL_HOOKS:
+        got = getattr(kind, hook)
+        if got is not None and got is not getattr(builtin, hook):
+            return all_fields
+    if qid in _BUILTIN_OWN_CONTROL_KINDS:
+        return tuple(kind.control_fields)
+    if qid == _BUILTIN_PASSIVE_ROUTES_KIND:
+        return ("membrane", "junction", *kind.control_fields)
+    if qid in _BUILTIN_NO_CONTROL_KINDS:
+        return ()
+    return all_fields
+
+
+class _HostRouter:
+    """Host-side routing door for fixed ``(structure, kinds, read, p)`` (FR-79).
+
+    Evaluates each factor source's ``factors(read, p, xp=np)`` once and caches each routed
+    control field by its exact IEEE-754 input bytes, preserving the exact left-fold order of
+    ``_route``.
+    """
+
+    def __init__(self, structure, kinds, read, p):
+        self.active = bool(structure is not None and structure.routes)
+        self.valid = True
+        self._routes_by_field = ()
+        self._values = {}
+        self._field_cache = {}
+        if not self.active:
+            return
+        by_id = {kind_registry.qualified(kind.kind_id): kind for kind in kinds}
+        sources = sorted({kind_id for *_, named in structure.routes for kind_id, _ in named})
+        valid = True
+        for kind_id in sources:
+            factors = by_id[kind_id].factors(read, p, xp=np)
+            valid = valid & bool(np.all(np.isfinite(factors) & (factors >= 0) & (factors <= 1)))
+            self._values[kind_id] = factors
+        self.valid = bool(valid)
+        grouped = {}
+        for _, name, slot, named in structure.routes:
+            grouped.setdefault(name, []).append((slot, named))
+        self._routes_by_field = tuple((name, tuple(entries)) for name, entries in grouped.items())
+
+    def route(self, control):
+        if not self.active:
+            return control
+        from cells.execution.schedule import array_signature
+
+        fields = {}
+        for name, entries in self._routes_by_field:
+            raw = getattr(control, name)
+            sig = (name, array_signature(raw))
+            routed = self._field_cache.get(sig)
+            if routed is None:
+                held = np.array(raw, dtype=np.float64, copy=True)
+                for slot, named in entries:
+                    value = held[slot]
+                    for kind_id, position in named:
+                        value = value * self._values[kind_id][position]
+                    held[slot] = value
+                held.setflags(write=False)
+                self._field_cache[sig] = held
+                routed = held
+            fields[name] = routed
+        return control._replace(**fields)
+
+
+class _HostInitialValidator:
+    """Host-only exact validator of ``control_domain_valid(state, control, p, p.active, xp=np)``
+    across many schedule rows at fixed initial ``(state, p, structure)`` (FR-79).
+
+    Hoists all control-independent evaluations (state domain, stage read, routing factors,
+    concentrations, layouts) and caches field, channel, pump, calcium pump, optional membrane
+    process, per-kind rates, per-kind control domains, and capacitor solves by exact IEEE-754
+    byte signatures of their respective control slices. Never alters any compiled JAX path.
+    """
+
+    def __init__(self, state, p, *, structure=None):
+        self.state = state
+        self.p = p
+        self.structure = structure
+        self.state_domain_ok = bool(domain_valid(state, p, p.active, xp=np, structure=structure))
+        self.kinds = _kinds(structure)
+        self.movers = tuple(kind for kind in self.kinds if kind.rates is not None)
+        self.domain_kinds = tuple(kind for kind in self.kinds if kind.control_domain is not None)
+        self.read = state
+        self.read_valid = True
+        self.router = None
+        self.gated = p
+        self._field_cache = {}
+        self._pot_cache = {}
+        self._jgate_domain_cache = {}
+        self._channel_cache = {}
+        self._nak_cache = {}
+        self._ca_cache = {}
+        self._proc_cache = {}
+        self._kind_rate_cache = {}
+        self._kind_domain_cache = {}
+        self._avail_cache = {}
+        self._cap_cache = {}
+        self._row_cache = {}
+        self._kind_fields_cache = {}
+        if not self.state_domain_ok:
+            return
+        if self.kinds:
+            read, read_valid = _stage_read(state, p, self.kinds, xp=np)
+            self.read = read
+            self.read_valid = bool(read_valid)
+            self.router = _HostRouter(structure, self.kinds, read, p)
+        else:
+            self.router = _HostRouter(None, (), state, p)
+        self.n = p.active.size
+        ci, co = physical_amounts(self.read, p)
+        self.ci = np.where(p.active, ci / p.volume, 1.0)
+        self.co = np.where(p.outside_active, co / p.extracellular_volume, 1.0)
+        self.pumped = host_gated_pumps(p, structure, xp=np)
+        self.gated = presence_gated(p, structure, xp=np)
+        self.layout = tissue.field_layout(p)
+        self.empty_rows = empty_rows_declared(structure)
+        self.forms_declared = forms_faces_declared(structure)
+        self.has_block = _has_block(p)
+        self.shifts = shifts_declared(structure)
+        self.gate_shifts = gate_shifts_declared(structure)
+        self.series = series_junctions(structure)
+        self.check_jgate = (not self.series) and (structure is None or bool(structure.junction_laws))
+        self.jparams = kinetic.junction_parameters(p) if self.check_jgate else None
+        self.patch = p.channel_membranes
+        self.opening = channel_opening(state.channel_gate, p.channel_laws, xp=np, structure=structure)
+        self.chan_ci = self.ci[:, p.membrane_cell[self.patch]]
+        self.chan_co = self.co[:, p.membrane_outside[self.patch]]
+        self.chan_perm = p.channel_permeability * p.channel_relative_permeability
+        self.mem_ci = self.ci[:, p.membrane_cell]
+        self.mem_co = self.co[:, p.membrane_outside]
+        if self.empty_rows:
+            self.log_ci = np.log(np.where(self.ci > 0, self.ci, 1.0))
+            self.log_co = np.log(np.where(self.co > 0, self.co, 1.0))
+            self.log_co_res = np.log(np.where(p.outside_active & p.reservoir, self.co, 1.0))
+        else:
+            self.log_ci = np.log(self.ci)
+            self.log_co = np.log(self.co)
+            self.log_co_res = self.log_co
+        if self.kinds:
+            names = list(Control._fields)
+            for kind in self.kinds:
+                if kind.control_domain is None:
+                    names.extend(kind.control_fields)
+            self.avail_fields = tuple(names)
+        else:
+            self.avail_fields = None
+
+    def _fields_for(self, kind, all_fields):
+        key = (kind.kind_id, all_fields)
+        fields = self._kind_fields_cache.get(key)
+        if fields is None:
+            fields = _kind_control_fields(kind, all_fields)
+            self._kind_fields_cache[key] = fields
+        return fields
+
+    def _field_bundle(self, routed_control, mj_key):
+        if mj_key in self._field_cache:
+            return self._field_cache[mj_key]
+        from cells.execution.schedule import SurfaceControl, array_signature
+
+        state, read, p = self.state, self.read, self.p
+        try:
+            v = _field_values(
+                state,
+                read,
+                SurfaceControl(routed_control.membrane, routed_control.junction * state.junction_gate),
+                p,
+                xp=np,
+            )
+        except np.linalg.LinAlgError:
+            self._field_cache[mj_key] = None
+            return None
+        r = v.rates
+        potentials = v.potential_V
+        pot_key = array_signature(potentials)
+        fb_ok = bool(v.converged)
+        for arr in (
+            r.membrane_flux_fmol_s,
+            r.junction_flux_fmol_s,
+            r.face_flux_fmol_s,
+            r.membrane_dissipation_pJ_s,
+            r.junction_dissipation_pJ_s,
+            r.face_dissipation_pJ_s,
+        ):
+            fb_ok = fb_ok and bool(np.all(np.isfinite(arr)))
+        bundle = (v, r, potentials, pot_key, fb_ok)
+        self._field_cache[mj_key] = bundle
+        return bundle
+
+    def _potential_bundle(self, r, potentials, pot_key):
+        if pot_key in self._pot_cache:
+            return self._pot_cache[pot_key]
+        state, read, p, structure = self.state, self.read, self.p, self.structure
+        cv = channel_voltage(r.membrane_voltage_V, p, xp=np)
+        readers = gates = None
+        if self.shifts:
+            readers = reader_voltages(self.ci, self.co, cv, p, xp=np, structure=structure)
+            gates = readers.gates if self.gate_shifts else None
+        target, tau = channel_kinetics(
+            cv, p.channel_laws, xp=np, structure=structure, gate_voltages=gates
+        )
+        gate_rate = np.where(p.channel_gate_active, (target - state.channel_gate) / tau, 0.0)
+        block_res = (
+            channel_block(self.ci, self.co, cv, p, xp=np, structure=structure, readers=readers)
+            if self.has_block
+            else None
+        )
+        series_rate = None
+        if self.series:
+            jgate_rate, series_rate = series_junction_rates(
+                state, r.junction_voltage_V, p, structure, xp=np
+            )
+        else:
+            jgate_rate = np.where(
+                p.junction_active,
+                junction_gate_rhs(
+                    state.junction_gate, r.junction_voltage_V, p, xp=np, structure=structure
+                ),
+                0.0,
+            )
+        forms_res = forms_rates(read, potentials, p, xp=np) if self.forms_declared else None
+        mu = R * p.temperature * self.log_co_res + p.valence * F * potentials[self.n :]
+        pot_ok = True
+        if forms_res is not None:
+            pot_ok = pot_ok and bool(forms_res[0].valid)
+        if self.shifts:
+            pot_ok = pot_ok and bool(readers.valid) and bool(
+                channel_domain_valid(cv, target, tau, p, xp=np, gate_voltages=gates)
+            )
+        else:
+            pot_ok = pot_ok and bool(channel_domain_valid(cv, target, tau, p, xp=np))
+        if block_res is not None:
+            pot_ok = pot_ok and bool(block_res.valid)
+        finite_arrays = [gate_rate, jgate_rate]
+        if series_rate is not None:
+            finite_arrays.append(series_rate)
+        if forms_res is not None:
+            finite_arrays.append(forms_res[0].flux_fmol_s)
+            finite_arrays.append(forms_res[0].dissipation_pJ_s)
+        for arr in finite_arrays:
+            pot_ok = pot_ok and bool(np.all(np.isfinite(arr)))
+        bundle = (cv, block_res, forms_res, mu, pot_ok)
+        self._pot_cache[pot_key] = bundle
+        return bundle
+
+    def potentials_of(self, control):
+        """Return cached ``potential_V`` for ``control`` (evaluated on demand if absent)."""
+        from cells.execution.schedule import control_slice_signature
+
+        routed = self.router.route(control) if self.router is not None else control
+        mj_key = control_slice_signature(routed, ("membrane", "junction"))
+        bundle = self._field_bundle(routed, mj_key)
+        return None if bundle is None else bundle[2]
+
+    def initial_kind_rates(self, control0):
+        """Cached ``kind.rates`` entries computed on ``(read, potentials0, p)`` when
+        ``self.gated is self.p`` (reusable by ``_check_moved_rows`` on the unperturbed state)."""
+        if self.gated is not self.p or not self.movers:
+            return None
+        from cells.execution.schedule import control_slice_signature
+
+        routed0 = self.router.route(control0)
+        mj0_key = control_slice_signature(routed0, ("membrane", "junction"))
+        bundle0 = self._field_bundle(routed0, mj0_key)
+        if bundle0 is None:
+            return None
+        pot0_key = bundle0[3]
+        return {
+            (kind_id, ksig): kr
+            for (kind_id, pot_key, ksig), (kr, _) in self._kind_rate_cache.items()
+            if pot_key == pot0_key
+        }
+
+    def check(self, control, *, membrane_process=None, process_key=None):
+        if not self.state_domain_ok:
+            return False
+        if self.kinds and not (self.read_valid and self.router.valid):
+            return False
+        from cells.execution.schedule import array_signature
+
+        routed_control = self.router.route(control)
+        all_fields = routed_control._fields
+        sigs = {
+            name: array_signature(val)
+            for name, val in zip(all_fields, routed_control, strict=True)
+        }
+        cacheable_row = (membrane_process is None) or (process_key is not None)
+        full_key = (
+            (tuple(sigs.values()), membrane_process is not None, process_key)
+            if cacheable_row
+            else None
+        )
+        if full_key is not None:
+            cached_row = self._row_cache.get(full_key)
+            if cached_row is not None:
+                return cached_row
+
+        def _finish(result):
+            if full_key is not None:
+                self._row_cache[full_key] = result
+            return result
+
+        avail_names = self.avail_fields if self.avail_fields is not None else all_fields
+        for name in avail_names:
+            akey = (name, sigs[name])
+            aok = self._avail_cache.get(akey)
+            if aok is None:
+                value = getattr(routed_control, name)
+                aok = bool(np.all(np.isfinite(value) & (value >= 0) & (value <= 1)))
+                self._avail_cache[akey] = aok
+            if not aok:
+                return _finish(False)
+        for kind in self.domain_kinds:
+            ksig = tuple(sigs[name] for name in self._fields_for(kind, all_fields))
+            dkey = (kind.kind_id, ksig)
+            dok = self._kind_domain_cache.get(dkey)
+            if dok is None:
+                dok = bool(kind.control_domain(routed_control, self.p, xp=np))
+                self._kind_domain_cache[dkey] = dok
+            if not dok:
+                return _finish(False)
+
+        mj_key = (sigs["membrane"], sigs["junction"])
+        bundle = self._field_bundle(routed_control, mj_key)
+        if bundle is None or not bundle[4]:
+            return _finish(False)
+        _, r, potentials, pot_key, _ = bundle
+        p, structure = self.p, self.structure
+
+        cv, block_res, forms_res, mu, pot_ok = self._potential_bundle(r, potentials, pot_key)
+        if not pot_ok:
+            return _finish(False)
+
+        if self.series or self.check_jgate:
+            jg_key = (pot_key, mj_key[1])
+            jg_ok = self._jgate_domain_cache.get(jg_key)
+            if jg_ok is None:
+                if self.series:
+                    jg_ok = bool(
+                        series_junction_domain(
+                            self.state,
+                            r.junction_voltage_V,
+                            routed_control.junction,
+                            p,
+                            structure,
+                            xp=np,
+                        )
+                    )
+                else:
+                    jg_ok = bool(
+                        np.all(
+                            junction_gate.domain_valid(
+                                self.state.junction_gate,
+                                r.junction_voltage_V,
+                                self.jparams,
+                                routed_control.junction,
+                                xp=np,
+                            )
+                        )
+                    )
+                self._jgate_domain_cache[jg_key] = jg_ok
+            if not jg_ok:
+                return _finish(False)
+
+        ch_key = (pot_key, sigs["channel"])
+        ch = self._channel_cache.get(ch_key)
+        if ch is None:
+            channel = selective_flux(
+                self.chan_ci,
+                self.chan_co,
+                cv,
+                p.valence,
+                p.temperature,
+                p.membrane_area[self.patch],
+                self.chan_perm,
+                0.0,
+                p.channel_abundance,
+                self.opening * routed_control.channel,
+                xp=np,
+            )
+            channel = np.where(p.channel_active, channel, 0.0)
+            if block_res is not None:
+                channel = channel * block_res.u
+            channel_d = 1e-3 * channel * r.membrane_delta_mu_J_mol[:, self.patch]
+            chan_to_mem = channel_to_membrane(channel, p, xp=np)
+            chan_heat = channel_heat(channel_d, p, xp=np)
+            ch_ok = bool(np.all(np.isfinite(channel)) and np.all(np.isfinite(channel_d)))
+            ch = (chan_to_mem, chan_heat, ch_ok)
+            self._channel_cache[ch_key] = ch
+        chan_to_mem, chan_heat, ch_ok = ch
+        if not ch_ok:
+            return _finish(False)
+
+        nak_key = (pot_key, sigs["pump"])
+        nak = self._nak_cache.get(nak_key)
+        if nak is None:
+            pr, args = nak_pump_rates(
+                self.mem_ci,
+                self.mem_co,
+                r.membrane_delta_mu_J_mol,
+                routed_control,
+                self.pumped,
+                xp=np,
+                structure=structure,
+                voltage=r.membrane_voltage_V,
+            )
+            cycles = np.where(self.pumped.pump_present, pr.cycles_fmol_s, 0.0)
+            if self.empty_rows:
+                pump_d = np.where(
+                    np.isfinite(pr.cycle_free_energy_J_mol),
+                    -1e-3 * cycles * pr.cycle_free_energy_J_mol,
+                    0.0,
+                )
+            else:
+                pump_d = -1e-3 * cycles * pr.cycle_free_energy_J_mol
+            metabolic = -1e-3 * cycles * pr.chemical_drive_J_mol
+            nak_ok = True
+            if args is not None:
+                if uses_nonnegative_nak(structure):
+                    nak_ok = bool(np.all(nak_nonnegative.domain_valid(*args, xp=np)))
+                else:
+                    nak_ok = bool(np.all(pump.domain_valid(*args, xp=np)))
+            nak_ok = nak_ok and bool(
+                np.all(np.isfinite(cycles))
+                and np.all(np.isfinite(pump_d))
+                and np.all(np.isfinite(metabolic))
+            )
+            nak = (cycles, pump_d, metabolic, nak_ok)
+            self._nak_cache[nak_key] = nak
+        cycles, pump_d, metabolic, nak_ok = nak
+        if not nak_ok:
+            return _finish(False)
+
+        ca_key = (pot_key, sigs["calcium_pump"])
+        ca = self._ca_cache.get(ca_key)
+        if ca is None:
+            ca_cycles, ca_d, ca_metabolic, _, ca_args = calcium_pump_rates(
+                self.mem_ci,
+                self.mem_co,
+                r.membrane_voltage_V,
+                routed_control,
+                self.pumped,
+                xp=np,
+                structure=structure,
+            )
+            ca_ok = True if ca_args is None else bool(np.all(calcium_atpase.domain_valid(*ca_args, xp=np)))
+            ca_ok = ca_ok and bool(
+                np.all(np.isfinite(ca_cycles))
+                and np.all(np.isfinite(ca_d))
+                and np.all(np.isfinite(ca_metabolic))
+            )
+            ca = (ca_cycles, ca_d, ca_metabolic, ca_ok)
+            self._ca_cache[ca_key] = ca
+        ca_cycles, ca_d, ca_metabolic, ca_ok = ca
+        if not ca_ok:
+            return _finish(False)
+
+        proc = None
+        if membrane_process is not None:
+            if process_key is None:
+                proc = membrane_process(
+                    self.mem_ci,
+                    self.mem_co,
+                    p.volume[p.membrane_cell],
+                    r.membrane_voltage_V,
+                    xp=np,
+                )
+            else:
+                pkey = (pot_key, process_key)
+                if pkey in self._proc_cache:
+                    proc = self._proc_cache[pkey]
+                else:
+                    proc = membrane_process(
+                        self.mem_ci,
+                        self.mem_co,
+                        p.volume[p.membrane_cell],
+                        r.membrane_voltage_V,
+                        xp=np,
+                    )
+                    self._proc_cache[pkey] = proc
+            if not proc.valid:
+                return _finish(False)
+
+        kind_rates = []
+        for kind in self.movers:
+            ksig = tuple(sigs[name] for name in self._fields_for(kind, all_fields))
+            kr_key = (kind.kind_id, pot_key, ksig)
+            entry = self._kind_rate_cache.get(kr_key)
+            if entry is None:
+                kr = kind.rates(self.read, potentials, routed_control, self.gated, xp=np)
+                kind_registry.refuse_foreign_writes(
+                    kind, "rates", kr.derivatives, kind.state_fields, "state"
+                )
+                kr_ok = bool(kr.valid) and all(
+                    bool(np.all(np.isfinite(v))) for v in kr.derivatives.values()
+                )
+                entry = (kr, kr_ok)
+                self._kind_rate_cache[kr_key] = entry
+            kr, kr_ok = entry
+            if not kr_ok:
+                return _finish(False)
+            kind_rates.append(kr)
+
+        extra = -p.stoichiometry * cycles - p.calcium_stoichiometry * ca_cycles + chan_to_mem
+        if proc is not None:
+            extra = extra + proc.flux
+        cell = r.cell_rate_fmol_s - scatter(extra, r.cell_rate_fmol_s, (p.membrane_cell,), xp=np)
+        out_extra = scatter(extra, r.outside_rate_fmol_s, (p.membrane_outside,), xp=np)
+        outside = r.outside_rate_fmol_s + np.where(p.reservoir, 0.0, out_extra)
+        supplied = r.reservoir_supply_fmol_s - np.where(p.reservoir, out_extra, 0.0)
+        if forms_res is not None:
+            forms_inflow = forms_res[1]
+            outside = outside + np.where(p.reservoir, 0.0, forms_inflow)
+            supplied = supplied - np.where(p.reservoir, forms_inflow, 0.0)
+        for kr in kind_rates:
+            cell = cell + kr.cell
+            outside = outside + np.where(p.reservoir, 0.0, kr.outside)
+            supplied = supplied - np.where(p.reservoir, kr.outside, 0.0)
+        if self.kinds and not _stage_checks(self.kinds, self.read, cell, outside, self.gated, xp=np):
+            return _finish(False)
+
+        total_membrane_d = r.membrane_dissipation_pJ_s + pump_d + ca_d + chan_heat
+        if proc is not None:
+            total_membrane_d = total_membrane_d + proc.heat
+        qdot = CHARGE_PER_FMOL * species_sum(
+            p.valence * np.concatenate((cell, outside), axis=1), xp=np
+        )
+        q_key = array_signature(qdot)
+        if q_key not in self._cap_cache:
+            try:
+                dphi = field._capacitor_solve(qdot, np.zeros_like(qdot), self.layout, xp=np)
+            except np.linalg.LinAlgError:
+                self._cap_cache[q_key] = None
+                return _finish(False)
+            dvm = np.where(
+                p.membrane_active, dphi[p.membrane_cell] - dphi[self.n + p.membrane_outside], 0.0
+            )
+            electrode = np.where(
+                p.reservoir, field.capacitor_product(self.layout, dphi, xp=np)[self.n :], 0.0
+            )
+            electrode_work = 1e12 * p.boundary_V * electrode
+            self._cap_cache[q_key] = (dphi, dvm, electrode, electrode_work)
+        cap = self._cap_cache[q_key]
+        if cap is None:
+            return _finish(False)
+        dphi, dvm, electrode, electrode_work = cap
+        chemical = (
+            1e-3
+            * R
+            * p.temperature
+            * (
+                entity_sum(species_sum(self.log_ci * cell, xp=np), axis=None, xp=np)
+                + entity_sum(species_sum(self.log_co * outside, xp=np), axis=None, xp=np)
+            )
+        )
+        capacitor = 1e12 * entity_sum(
+            p.membrane_capacitance * r.membrane_voltage_V * dvm, axis=None, xp=np
+        )
+        reservoir_work = 1e-3 * species_sum(mu * supplied, xp=np)
+        dissipation = (
+            entity_sum(total_membrane_d, axis=None, xp=np)
+            + entity_sum(r.junction_dissipation_pJ_s, axis=None, xp=np)
+            + entity_sum(r.face_dissipation_pJ_s, axis=None, xp=np)
+        )
+        if forms_res is not None:
+            dissipation = dissipation + entity_sum(forms_res[0].dissipation_pJ_s, axis=None, xp=np)
+        for kr in kind_rates:
+            dissipation = dissipation + entity_sum(kr.heat_pJ_s, axis=None, xp=np)
+        energy = (
+            chemical
+            + capacitor
+            + dissipation
+            - entity_sum(reservoir_work + electrode_work, axis=None, xp=np)
+            - entity_sum(metabolic, axis=None, xp=np)
+            - entity_sum(ca_metabolic, axis=None, xp=np)
+        )
+        for kr in kind_rates:
+            energy = energy - entity_sum(kr.work_pJ_s, axis=None, xp=np)
+        for kr in kind_rates:
+            if kr.stored_pJ_s is not None:
+                energy = energy + entity_sum(kr.stored_pJ_s, axis=None, xp=np)
+        for arr in (
+            cell,
+            outside,
+            supplied,
+            electrode,
+            reservoir_work,
+            electrode_work,
+            qdot,
+            dphi,
+            chemical,
+            capacitor,
+            dissipation,
+            energy,
+        ):
+            if not np.all(np.isfinite(arr)):
+                return _finish(False)
+        return _finish(True)
 
 
 # The moved-rows guard's perturbed state: each stored amount raised by up to this fraction of its
@@ -4492,7 +5131,9 @@ def _perturbed(state, p):
     )
 
 
-def _check_moved_rows(spec, structure, kinds, state, p, controls):
+def _check_moved_rows(
+    spec, structure, kinds, state, p, controls, *, potentials=None, initial_rates=None
+):
     """The operators owner's ruling (CORE_SEAMS §18, amended at f609dd7f; the lead's ruling 3 (a)):
     a kind's rates move only the rows its `moved_rows` declares, since refusal 4 admits a kind by
     them (a source kind, which declares none, moves nothing). Checked on the host at binding, with
@@ -4502,8 +5143,10 @@ def _check_moved_rows(spec, structure, kinds, state, p, controls):
     does not name refuses the definition, naming the kind and the row. Not exhaustive: a rate that
     moves a row only at states neither reaches would pass; a run-time check is the later option."""
     movers = [kind for kind in kinds if kind.rates is not None]
-    if not movers:
+    if not movers or not controls:
         return
+    from cells.execution.schedule import control_slice_signature
+
     declarations, nodes = dict(spec.model.kinds), node_ids(spec)
     species = list(spec.model.species_ids)
     allowed = {}
@@ -4514,15 +5157,29 @@ def _check_moved_rows(spec, structure, kinds, state, p, controls):
         for entry in declared:
             mask[species.index(entry[0]), nodes.index(entry[1])] = True
         allowed[kind.kind_id] = mask
+    all_fields = controls[0]._fields
+    kind_fields = {kind.kind_id: _kind_control_fields(kind, all_fields) for kind in movers}
     with np.errstate(all="ignore"):
-        potentials = readouts(state, controls[0], p, xp=np, structure=structure).field.potential_V
+        if potentials is None:
+            potentials = readouts(state, controls[0], p, xp=np, structure=structure).field.potential_V
         for x in (state, _perturbed(state, p)):
             read, _ = _stage_read(x, p, kinds, xp=np)
+            router = _HostRouter(structure, kinds, read, p)
+            seen = {kind.kind_id: set() for kind in movers}
             for control in controls:
-                routed, _ = _route(structure, kinds, read, control, p, xp=np)
-                for kind, rates in zip(
-                    movers, _kind_rates(movers, read, potentials, routed, p, xp=np), strict=True
-                ):
+                routed = router.route(control)
+                for kind in movers:
+                    ksig = control_slice_signature(routed, kind_fields[kind.kind_id])
+                    if ksig in seen[kind.kind_id]:
+                        continue
+                    seen[kind.kind_id].add(ksig)
+                    if x is state and initial_rates is not None and (kind.kind_id, ksig) in initial_rates:
+                        rates = initial_rates[(kind.kind_id, ksig)]
+                    else:
+                        rates = kind.rates(read, potentials, routed, p, xp=np)
+                        kind_registry.refuse_foreign_writes(
+                            kind, "rates", rates.derivatives, kind.state_fields, "state"
+                        )
                     moved = np.concatenate(
                         (np.asarray(rates.cell), np.asarray(rates.outside)), axis=1
                     )
@@ -4536,7 +5193,7 @@ def _check_moved_rows(spec, structure, kinds, state, p, controls):
                         )
 
 
-def _check_unheld_cells(spec, structure, kinds, state, p, controls):
+def _check_unheld_cells(spec, structure, kinds, state, p, controls, *, potentials=None):
     """The refusal by name of a declared kind that charges a cell with no held patch
     (surface_pump.unheld_cells) other than through the cell's own patches, a route on a junction
     say: charge_rows has no capacitance to hold it to (docs/CALCIUM_STORE_AND_CHANNELS_DESIGN.md
@@ -4547,19 +5204,32 @@ def _check_unheld_cells(spec, structure, kinds, state, p, controls):
     value at such a cell refuses the definition, naming the cell and the kind. Not exhaustive: a
     route that opens later meets the stage's infinite row, which refuses the step."""
     unheld = first.unheld_cells(spec.model)
-    if not unheld:
+    if not unheld or not controls:
         return
+    staged = [kind for kind in kinds if kind.stage_term is not None]
+    if not staged:
+        return
+    from cells.execution.schedule import control_slice_signature
+
     cells, loose = [c.id for c in spec.model.cells], _loose(p, xp=np)
+    closed = presence_gated(p._replace(membrane_active=p.membrane_active & ~loose), structure, xp=np)
+    all_fields = controls[0]._fields
+    kind_fields = {kind.kind_id: _kind_control_fields(kind, all_fields) for kind in staged}
     with np.errstate(all="ignore"):
-        potentials = readouts(state, controls[0], p, xp=np, structure=structure).field.potential_V
+        if potentials is None:
+            potentials = readouts(state, controls[0], p, xp=np, structure=structure).field.potential_V
         for x in (state, _perturbed(state, p)):
             read, _ = _stage_read(x, p, kinds, xp=np)
+            router = _HostRouter(structure, kinds, read, p)
+            seen = {kind.kind_id: set() for kind in staged}
             for control in controls:
-                routed, _ = _route(structure, kinds, read, control, p, xp=np)
-                shut, closed = held_view(routed, p, loose, structure, xp=np)
-                for kind in kinds:
-                    if kind.stage_term is None:
+                routed = router.route(control)
+                shut = routed._replace(membrane=np.where(loose, 0.0, routed.membrane))
+                for kind in staged:
+                    ksig = control_slice_signature(shut, kind_fields[kind.kind_id])
+                    if ksig in seen[kind.kind_id]:
                         continue
+                    seen[kind.kind_id].add(ksig)
                     term = np.asarray(kind.stage_term(read, potentials, shut, closed, xp=np))
                     for i in np.flatnonzero(term[: len(cells)] != 0):
                         if cells[i] in unheld:
@@ -4567,7 +5237,7 @@ def _check_unheld_cells(spec, structure, kinds, state, p, controls):
                             raise ConfigError(first.UNHELD_CELL.format(cell=cells[i], what=what))
 
 
-def _check_presence(structure, kinds, state, p, controls):
+def _check_presence(structure, kinds, state, p, controls, *, potentials=None):
     """Q2's contract (CORE_SEAMS §18 at 931b6606): a kind that declares presence fields gives
     exactly zero rates, readouts and stage terms with every entity absent, since the presence gate
     (presence_gated) closes an entity by making it absent. Checked on the host at binding, with no
@@ -4578,10 +5248,14 @@ def _check_presence(structure, kinds, state, p, controls):
     vanish."""
     declared = [(kind, kind_registry.presence_fields(kind)) for kind in kinds]
     declared = [(kind, fields) for kind, fields in declared if fields]
-    if not declared:
+    if not declared or not controls:
         return
+    from cells.execution.schedule import control_slice_signature
+
+    all_fields = controls[0]._fields
     with np.errstate(all="ignore"):
-        potentials = readouts(state, controls[0], p, xp=np, structure=structure).field.potential_V
+        if potentials is None:
+            potentials = readouts(state, controls[0], p, xp=np, structure=structure).field.potential_V
         for kind, fields in declared:
             names = [name for group in fields.values() for name in group]
             loose = [n for n in names if np.asarray(getattr(p, n)).dtype != np.bool_]
@@ -4595,9 +5269,16 @@ def _check_presence(structure, kinds, state, p, controls):
                 **{name: np.zeros(np.shape(getattr(p, name)), dtype=bool) for name in names}
             )
             read, _ = _stage_read(state, absent, kinds, xp=np)
+            router = _HostRouter(structure, kinds, read, absent)
+            kfields = _kind_control_fields(kind, all_fields)
+            seen = set()
             found = set()
             for control in controls:
-                routed, _ = _route(structure, kinds, read, control, absent, xp=np)
+                routed = router.route(control)
+                ksig = control_slice_signature(routed, kfields)
+                if ksig in seen:
+                    continue
+                seen.add(ksig)
                 values = {}
                 if kind.rates is not None:
                     kr = kind.rates(read, potentials, routed, absent, xp=np)

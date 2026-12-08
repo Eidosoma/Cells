@@ -579,13 +579,179 @@ def check_definition(spec):
     ):
         # @3's own check_definition validates closed-domain initial rows and non-parity pump laws.
         return
+    from cells.execution.schedule import unique_control_rows
+
     controls = control_values(compact, [c.time for c in compact.experiment.changes])
+    unique = unique_control_rows(controls, Control)
     with np.errstate(all="ignore"):
-        for i in range(len(controls.membrane)):
-            if not control_domain_valid(
-                state, Control(*(v[i] for v in controls)), p, p.active, xp=np
+        if not _check_initial_controls_host(state, p, unique):
+            raise ConfigError("Initial resolved junction/pump/calcium pump domain invalid")
+
+
+def _check_initial_controls_host(state, p, unique_controls):
+    """Exact host check of ``control_domain_valid(state, control, p, p.active, xp=np)`` over
+    deduplicated schedule rows, hoisting state-only work and caching field, pump, calcium pump
+    and capacitor solves by exact IEEE-754 control byte slices."""
+    if not unique_controls:
+        return True
+    if not domain_valid(state, p, p.active, xp=np):
+        return False
+    from cells.execution.schedule import SurfaceControl, array_signature, control_slice_signature
+
+    n = p.active.size
+    ci, co = physical_amounts(state, p)
+    ci = np.where(p.active, ci / p.volume, 1.0)
+    co = np.where(p.outside_active, co / p.extracellular_volume, 1.0)
+    log_ci, log_co = np.log(ci), np.log(co)
+    mem_ci, mem_co = ci[:, p.membrane_cell], co[:, p.membrane_outside]
+    fl = tissue.field_layout(p)
+    jparams = kinetic.junction_parameters(p)
+    pparams = pumps.pump_parameters(p)
+
+    field_cache = {}
+    pump_cache = {}
+    ca_cache = {}
+    cap_cache = {}
+    for control in unique_controls:
+        for value in control:
+            if not np.all(np.isfinite(value) & (value >= 0) & (value <= 1)):
+                return False
+        mj_key = control_slice_signature(control, ("membrane", "junction"))
+        if mj_key not in field_cache:
+            try:
+                v = tissue.field_values(
+                    state,
+                    SurfaceControl(control.membrane, control.junction * state.junction_gate),
+                    p,
+                    xp=np,
+                )
+            except np.linalg.LinAlgError:
+                field_cache[mj_key] = None
+                return False
+            r = v.rates
+            jgate_rate = np.where(
+                p.junction_active,
+                junction_gate.rhs(state.junction_gate, r.junction_voltage_V, jparams, xp=np),
+                0.0,
+            )
+            role_in = pumps.role_inputs(
+                mem_ci, mem_co, r.membrane_delta_mu_J_mol, p.temperature, p, xp=np
+            )
+            mu = R * p.temperature * log_co + p.valence * F * v.potential_V[n:]
+            fb_ok = bool(v.converged) and bool(
+                np.all(
+                    junction_gate.domain_valid(
+                        state.junction_gate, r.junction_voltage_V, jparams, control.junction, xp=np
+                    )
+                )
+            )
+            for arr in (
+                r.membrane_flux_fmol_s,
+                r.junction_flux_fmol_s,
+                r.face_flux_fmol_s,
+                r.membrane_dissipation_pJ_s,
+                r.junction_dissipation_pJ_s,
+                r.face_dissipation_pJ_s,
+                jgate_rate,
             ):
-                raise ConfigError("Initial resolved junction/pump/calcium pump domain invalid")
+                fb_ok = fb_ok and bool(np.all(np.isfinite(arr)))
+            field_cache[mj_key] = (v, r, role_in, mu, fb_ok, array_signature(v.potential_V))
+        fb = field_cache[mj_key]
+        if fb is None or not fb[4]:
+            return False
+        v, r, role_in, mu, _, pot_key = fb
+
+        pm_key = (pot_key, array_signature(control.pump))
+        if pm_key not in pump_cache:
+            args = (*role_in, pparams, control.pump)
+            pr = pump.kinetics(*args, xp=np)
+            cycles = np.where(p.pump_present, pr.cycles_fmol_s, 0.0)
+            pump_d = -1e-3 * cycles * pr.cycle_free_energy_J_mol
+            metabolic = -1e-3 * cycles * pr.chemical_drive_J_mol
+            pm_ok = bool(np.all(pump.domain_valid(*args, xp=np)))
+            pm_ok = pm_ok and bool(
+                np.all(np.isfinite(cycles))
+                and np.all(np.isfinite(pump_d))
+                and np.all(np.isfinite(metabolic))
+            )
+            pump_cache[pm_key] = (cycles, pump_d, metabolic, pm_ok)
+        cycles, pump_d, metabolic, pm_ok = pump_cache[pm_key]
+        if not pm_ok:
+            return False
+
+        ca_key = (pot_key, array_signature(control.calcium_pump))
+        if ca_key not in ca_cache:
+            ca_cycles, ca_d, ca_metabolic, _, ca_args = calcium_rates(
+                mem_ci, mem_co, r.membrane_voltage_V, control, p, xp=np
+            )
+            ca_ok = bool(np.all(calcium_atpase.domain_valid(*ca_args, xp=np)))
+            ca_ok = ca_ok and bool(
+                np.all(np.isfinite(ca_cycles))
+                and np.all(np.isfinite(ca_d))
+                and np.all(np.isfinite(ca_metabolic))
+            )
+            ca_cache[ca_key] = (ca_cycles, ca_d, ca_metabolic, ca_ok)
+        ca_cycles, ca_d, ca_metabolic, ca_ok = ca_cache[ca_key]
+        if not ca_ok:
+            return False
+
+        extra = -p.stoichiometry * cycles - p.calcium_stoichiometry * ca_cycles
+        cell = r.cell_rate_fmol_s - scatter(extra, r.cell_rate_fmol_s, (p.membrane_cell,), xp=np)
+        out_extra = scatter(extra, r.outside_rate_fmol_s, (p.membrane_outside,), xp=np)
+        outside = r.outside_rate_fmol_s + np.where(p.reservoir, 0.0, out_extra)
+        supplied = r.reservoir_supply_fmol_s - np.where(p.reservoir, out_extra, 0.0)
+        total_membrane_d = r.membrane_dissipation_pJ_s + pump_d + ca_d
+        qdot = CHARGE_PER_FMOL * np.sum(p.valence * np.concatenate((cell, outside), axis=1), axis=0)
+        q_key = array_signature(qdot)
+        if q_key not in cap_cache:
+            try:
+                dphi = field._capacitor_solve(qdot, np.zeros_like(qdot), fl, xp=np)
+            except np.linalg.LinAlgError:
+                cap_cache[q_key] = None
+                return False
+            dvm = np.where(
+                p.membrane_active, dphi[p.membrane_cell] - dphi[n + p.membrane_outside], 0.0
+            )
+            electrode = np.where(p.reservoir, field.capacitor_product(fl, dphi, xp=np)[n:], 0.0)
+            electrode_work = 1e12 * p.boundary_V * electrode
+            cap_cache[q_key] = (dphi, dvm, electrode, electrode_work)
+        cap = cap_cache[q_key]
+        if cap is None:
+            return False
+        dphi, dvm, electrode, electrode_work = cap
+        chemical = 1e-3 * R * p.temperature * (np.sum(log_ci * cell) + np.sum(log_co * outside))
+        capacitor = 1e12 * np.sum(p.membrane_capacitance * r.membrane_voltage_V * dvm)
+        reservoir_work = 1e-3 * np.sum(mu * supplied, axis=0)
+        dissipation = (
+            np.sum(total_membrane_d)
+            + np.sum(r.junction_dissipation_pJ_s)
+            + np.sum(r.face_dissipation_pJ_s)
+        )
+        energy = (
+            chemical
+            + capacitor
+            + dissipation
+            - np.sum(reservoir_work + electrode_work)
+            - np.sum(metabolic)
+            - np.sum(ca_metabolic)
+        )
+        for arr in (
+            cell,
+            outside,
+            supplied,
+            electrode,
+            reservoir_work,
+            electrode_work,
+            qdot,
+            dphi,
+            chemical,
+            capacitor,
+            dissipation,
+            energy,
+        ):
+            if not np.all(np.isfinite(arr)):
+                return False
+    return True
 
 
 def calcium_rate_bound(spec):
