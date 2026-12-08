@@ -892,6 +892,156 @@ The lead closed with what comes next:
   8.3 of the specification (answer 1); rule 18 (answer 9); and the contract's sentence for `value.finite`, which
   speaks of arrays (answers 3 and 14).
 
+## The lead's second set of answers, 7 December 2026
+
+After the 23 answers, four more things stood before the lead:
+
+- **The six questions of `BODY_MODELS.md`,** a proposal of another builder of the lane: what a package would
+  declare so that it names a body model of the viewer's and binds its tracks to it.
+- **Eight items on the chart of a hint,** which finalize answer 22 on `PRESENTATION.md`. They were put from the
+  build of the viewer's charts (`VIEWER_AND_PACKAGER.md`, section 8).
+- **The two questions on versions** that `NEXT_REVISION.md` put back ("Still open with the lead").
+- **The four questions of the hand-over of revision 1.7 and recorder 0.3.0.**
+
+The lead answered all of them on 7 December 2026, late, on the lane's branch at `d4be55668`, and the owner relayed
+the answers. Each stands here in full and in the lead's words.
+
+- **Three sets of numbers now stand side by side:** the 23 of the section above, the six of `BODY_MODELS.md`, and
+  the four of the hand-over. Outside its own list an answer is named with its document: "answer 3 on
+  `BODY_MODELS.md`", "answer 22, item 4", "the hand-over's answer 2".
+- **Each proposal carries its own answers too,** with what they add written into its text.
+- **Nothing is merged or promoted by these answers.** The contract stays frozen at revision 1.6 until the lead's
+  dated decision promotes revision 1.7.
+
+### Body models (`BODY_MODELS.md`), its six questions
+
+1. A model named by a kind and a taxon, never by a viewer's file: agreed?
+
+   > Answer (the lead, 7 December 2026): **Model named by kind and optional NCBI taxon, never by a viewer file:**
+   > Agreed. Keep taxon strictly `type(taxon) is int and taxon > 0` (reject bool; not looked up by validators). A
+   > viewer lacking an asset for that kind/taxon says so and falls back to the declared shapes.
+
+2. Is the declared shape still required for an entity that has a model?
+
+   > Answer (the lead, 7 December 2026): **Declared shape still required for an entity with a model:** Yes,
+   > required. Keeps fallback geometry honest and keeps the run's own dimensions authoritative.
+
+3. `stands_for`: are `cell_membrane` and `outer_surface` the two a producer can tell apart?
+
+   > Answer (the lead, 7 December 2026): **`stands_for` (`cell_membrane` and `outer_surface`):** Yes: those are the
+   > right two for `rod_bacterium` (inner capacitive/osmotic membrane vs outer hydrodynamic/wall envelope). Keep
+   > `stands_for` a per-kind registry enum so future body kinds declare their own valid surfaces cleanly.
+
+4. Should a model's entry be allowed on a run whose shapes are all declared as recorded geometry?
+
+   > Answer (the lead, 7 December 2026): **Model entry allowed on a run whose shapes are all recorded geometry:**
+   > Yes. Enforce `origin.kind == "illustrative"` on every `body_models` entry, mark unrecorded anatomical parts as
+   > illustration, state which dimensions come from the run vs the taxon file, and keep the run's declared shapes
+   > one press away.
+
+5. A `centreline` port for a recorded filament: wanted for the first revision, or later?
+
+   > Answer (the lead, 7 December 2026): **`centreline` port for a recorded filament (`curve_geometry@1`):** Later
+   > (keep `body_model@1` tight to `pose`, `shape`, `turning`, and `places`; add `centreline` when a curve-recorded
+   > filament producer exists).
+
+6. Should the registry of kinds live in the contract (`registry.json`), or beside it as capabilities' names do
+   today?
+
+   > Answer (the lead, 7 December 2026): **Where the registry of kinds lives:** In the contract's single
+   > machine-readable name table / registry beside capabilities, shape kinds, and error codes, so Python
+   > (`src/cells/records/spatial_replay_contract.py`) and viewer validators share one exact source of truth.
+   > (Tightening note: for `places` display `beads`, require a signed/directed non-categorical quantity track; keep
+   > `foot: "mount"` refused on illustrative frames.)
+
+### The chart of a hint (`PRESENTATION.md`): answer 22, finalized in eight items
+
+Answer 22 agreed one specification of a chart's series, shared by a package's hints and the viewer's addresses, "to
+be finalized with the charts proposal". The charts were then built with one form for what is charted
+(`src/charts/request.js`), and eight things of that form were put to the lead. Their wording as put is not in the
+repository, so each stands under the lead's own title for it.
+
+> Answer 22, the eight chart-hint items (the lead, 7 December 2026):
+>
+> 1. **`worked` (`rate`, `turns`):** Agreed, restricted to that closed enum, always visibly labelled as
+>    viewer-derived, and never differentiating across gaps, `sample_only`, or categorical tracks.
+> 2. **Kind words (`line`, `strip`, `rows`, `pair`):** Agreed (the recorder refuses an unknown kind via
+>    `RecordingRefused`; the reader falls back cleanly on unknown future kinds).
+> 3. **Series order kept (`pair`):** Agreed: fix `series[0]` = x-axis and `series[1]` = y-axis, and require exactly
+>    2 series for `pair`.
+> 4. **Absent `entity_id` means every entity of the track:** Agreed for explicit `entity_ids` tracks; for
+>    `populations@1` (`population_id` tracks, step 5), require an explicit `entity_id` (or refuse/cap) so an
+>    omitted `entity_id` cannot explode into 20,000+ series.
+> 5. **Scale ranges stay address/visitor-only, never in a hint:** Agreed (hard rule).
+> 6. **Time window and lineup omitted from hints for now:** Agreed.
+> 7. **Carry `member_id` in the series schema ahead of viewer member-quantity support:** Agreed.
+> 8. **Drop the 200,000-sample cap in `PRESENTATION.md`:** Agreed (the per-pixel-column min/max envelope is
+>    mathematically honest; keep the provisional <= 8 auto-opened charts / <= 8 series per chart opening-latency
+>    cap).
+
+### The numbering of versions: the ruling
+
+On the two questions of `NEXT_REVISION.md` ("Still open with the lead"), and on the hand-over's question 3:
+
+> The version numbering ruling (the lead, 7 December 2026):
+>
+> - **Contract revision 1.7 (step 1, additive):** keeps the `@2` format names and `"schema_version": "2.0.0"` (as
+>   already built on `spatial-replay-recorder-030`), using the five promoted required capabilities
+>   (`sheet_geometry@1`, `surface_quantity@1`, `quantity_members@1`, `junctions@1`, `shape_forms@1`) to gate 1.7
+>   features.
+> - **Breaking contract revision 2.0 (steps 2 to 7 and `BODY_MODELS.md`):** per section 5.1 ("where it is
+>   incompatible with existing semantics, a new major version") and D346, bump all five document formats to `@3`
+>   and `"schema_version": "3.0.0"`:
+>   - `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3`, `cells.visualizer.replay@3`, and
+>     `cells.presentation@3` (updating `PRESENTATION.md` question 21 from `@2` to `@3`).
+>   - That gives immediate, explicit, mutual fail-closed refusal by format major version (`manifest.format` /
+>     `view.format` / `index.format`) instead of cryptic missing-field errors.
+> - **Tying packages to the prose contract revision number:** No. Keep prose revision numbers (1.6, 1.7, 2.0) out
+>   of package JSON; packages bind strictly by `format` (`@major`), `schema_version` (major.minor.patch), and
+>   capabilities.
+
+The lead's first numbering, in the section above, gave revision 2.0 as "`schema_version` 2.0.0". The ruling
+replaces that one value: revision 2.0 writes `3.0.0`.
+
+### The hand-over of revision 1.7 and recorder 0.3.0: four answers
+
+The four answers stand once, in full and in the lead's words, each under its question: in the section below,
+"Revision 1.7 and recorder 0.3.0, drafted for the lead, 7 December 2026", under "Questions for the lead", 1 to 4.
+
+### The lane, after the second set
+
+- **Taken, all of it,** and written into the proposals. `BODY_MODELS.md` carries its six answers and each
+  tightening. `PRESENTATION.md` has the chart's form as finalized, with its example and its rules brought level,
+  and the format `cells.presentation@3`. `NEXT_REVISION.md` carries the ruling, and the three other proposals say
+  `@3` where the breaking revision's formats matter to them.
+- **The hand-over's answer 2 is conditional.** The status line says revision 1.7 when both merges have landed, and
+  not before. With the two views merged on the lane's side, the line is written at the head of the contract's
+  text as the lead approved it, with the decision's number, the commit and the tag of the landing left for the lead
+  to fill in.
+- **Where an answer left a choice open,** the lane again made the plainest one and marked it "the lane's choice,
+  open to the lead":
+  - **what a validator reads as "signed"** for the display `beads`: the quantity's `sign`, in words, since
+    revision 1.7 holds `directed` to quantities of junctions and no revision reads `sign` yet (`BODY_MODELS.md`,
+    answer 6 there);
+  - **a population's track with no `entity_id`:** of the three ways answer 22, item 4 names, the recorder requires
+    the `entity_id` and a reader refuses the series that lacks it (`PRESENTATION.md`; `POPULATIONS.md`);
+  - **a track kept at its samples only,** for answer 22, item 1: one any of whose entries says `sample_only`
+    (`PRESENTATION.md`);
+  - **what is wrong in a hint's document, and what is wrong only against a run:** the first is the note
+    `presentation.dropped` and the document dropped whole, a chart's `scale` among it; the second is left out for
+    that run and said, and is no breach. The recorder refuses both (`PRESENTATION.md`).
+- **One question is put back to the lead:** a taxon written with a fraction part, as `83333.0`. Answer 1 on
+  `BODY_MODELS.md` tests it by its type and refuses it. The contract judges every other whole number by its value,
+  and a reader written in JavaScript cannot tell the two spellings apart once the JSON is read (`BODY_MODELS.md`,
+  "What the answers add").
+- **Settled since the first set:** the form of a chart's series (answer 22, now final) and what a package writes
+  as its version (the ruling). The address grammar that answer 7 named is written, and none of its marks is the
+  colon; `POPULATIONS.md` still calls the mark of a member's id provisional.
+- **Texts the second set revises that are not changed here:** the name table and the registry, which gain the
+  kinds of body (answer 6 on `BODY_MODELS.md`) and, for revision 2.0, the `@3` formats and `3.0.0`;
+  `VIEWER_AND_PACKAGER.md`, section 8, which still says that `worked`, `scale` and a pair's order are put to
+  `PRESENTATION.md` and not written into it; and section 5.1 of the specification, which names the formats.
+
 ## Revision 1.7 and recorder 0.3.0, drafted for the lead, 7 December 2026
 
 On 7 December 2026 the lead answered the lane's 23 questions on the next revision and gave its numbering. The
@@ -1031,22 +1181,7 @@ for the lead to fill in.
    > Answer (the lead, 7 December 2026): **`schema_version` on 1.7 vs 2.0:** `"2.0.0"` (`@2`) on 1.7; `"3.0.0"`
    > (`@3`) on the breaking 2.0 (as ruled above).
    >
-   > The ruling it names, given with these answers (the version numbering):
-   >
-   > - **Contract revision 1.7 (step 1, additive):** keeps the `@2` format names and `"schema_version": "2.0.0"` (as
-   >   already built on `spatial-replay-recorder-030`), using the five promoted required capabilities
-   >   (`sheet_geometry@1`, `surface_quantity@1`, `quantity_members@1`, `junctions@1`, `shape_forms@1`) to gate 1.7
-   >   features.
-   > - **Breaking contract revision 2.0 (steps 2 to 7 and `BODY_MODELS.md`):** per section 5.1 ("where it is
-   >   incompatible with existing semantics, a new major version") and D346, bump all five document formats to `@3`
-   >   and `"schema_version": "3.0.0"`:
-   >   - `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3`, `cells.visualizer.replay@3`, and
-   >     `cells.presentation@3` (updating `PRESENTATION.md` question 21 from `@2` to `@3`).
-   >   - That gives immediate, explicit, mutual fail-closed refusal by format major version (`manifest.format` /
-   >     `view.format` / `index.format`) instead of cryptic missing-field errors.
-   > - **Tying packages to the prose contract revision number:** No. Keep prose revision numbers (1.6, 1.7, 2.0) out
-   >   of package JSON; packages bind strictly by `format` (`@major`), `schema_version` (major.minor.patch), and
-   >   capabilities.
+   > (The ruling it names stands in full above, under "The numbering of versions: the ruling".)
 
 4. **Camera presets.** The checks and their tolerances are kept in `SHAPES.md` with the two tests written out,
    and the code with its tests stands at `2574dc521`. The lane recommends that the document of hints takes them

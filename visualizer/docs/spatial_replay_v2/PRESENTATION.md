@@ -13,9 +13,18 @@ lead had agreed as built, camera presets (`SHAPES.md`, answer 4): the lead revis
 (answer 20). So camera presets are in no revision before 2.0: they are not part of revision 1.7.
 `NEXT_REVISION.md` places this proposal among the others.
 
+**A second set of answers, 7 December 2026.** After the viewer's charts were built, the lead finalized answer 22 in
+eight items on what a chart of a hint may say, and ruled on versions. Both are written in:
+
+- **The chart's form is final** ("A chart", below): the one form the viewer's charts are asked for in, with what a
+  hint may not give.
+- **The format is `cells.presentation@3`, and `schema_version` is `3.0.0`.** Revision 2.0 is the breaking revision,
+  and it writes all five formats of the family as `@3`. Answer 21 agreed the name as `@2`; the ruling moves it.
+
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
-proposal's four questions are 19 to 22 there, and "answer 19" to "answer 22" in this text are the lead's on them. An
-answer on another document is named with its document.
+proposal's four questions are 19 to 22 there, and "answer 19" to "answer 22" in this text are the lead's on them. The
+eight items of the second set are "answer 22, item 1" to "item 8". An answer on another document is named with its
+document.
 
 ## What is missing, and why it is general
 
@@ -66,7 +75,8 @@ reader, the last three by the view.
 2. **Pointing only.** Each item names a run, a comparison, a track, an entity, a field or a frame that the package
    declares, or gives a time of the run or a camera's place. The document's schema has no place for anything else.
 3. **Never required.** No capability names it. A reader that does not know the manifest's field passes it over, as
-   it does any field it does not know, and that is all a hint asks.
+   it does any field it does not know, and that is all a hint asks. This is said of readers of `@3`: a reader of
+   revision 1.6 or 1.7 refuses the whole package by its format and never meets the field.
 4. **Never fatal.** What is wrong in its meaning is a note, and the document is dropped whole.
 5. **Applied once, and marked.** The view opens as hinted and says so ("Opened as the package suggests"), with one
    press to the viewer's own opening. Any change by the visitor stands, and a hint is never applied again.
@@ -88,14 +98,14 @@ stays on its shape, under `shape_forms@1`, as the lead ruled (`SHAPES.md`, answe
 `documents`, `{<file>: {byte_length, sha256}}` of its exact bytes. This is the form a refused pick's entry has. The
 document is the package's and not a run's, so its digest stands here and in no run's `documents`.
 
-### The document (`cells.presentation@2`)
+### The document (`cells.presentation@3`)
 
 One JSON object, at most 256 KiB.
 
 | Field | Type | Required | What it means |
 | --- | --- | --- | --- |
-| `format` | `cells.presentation@2` | required | |
-| `schema_version` | `2.x.y` | required | |
+| `format` | `cells.presentation@3` | required | The fifth format of the family. With the other four it is `@3` in revision 2.0 (the lead's ruling on versions, `NEXT_REVISION.md`). |
+| `schema_version` | `3.x.y` | required | `3.0.0` as revision 2.0 writes it. |
 | `says` | words | optional | The producer's sentence on why it opens so. Shown as the package's words. |
 | `opening` | object | optional | What is shown first (below). |
 | `charts` | list of objects | optional | The charts shown first, in order (below). |
@@ -113,16 +123,70 @@ One JSON object, at most 256 KiB.
 | `colour_by` | object | `{track_id}`, with `member_id` for a quantity with members; or `{field_id}` (`FIELDS.md`). |
 | `fields` | list of field ids | The fields shown first. How each is drawn is the viewer's default. |
 
-**A chart** (`charts[]`):
+**A chart** (`charts[]`), in the one form the viewer's charts are asked for in, by an address as by a hint
+(`VIEWER_AND_PACKAGER.md`, section 8; answer 22, as finalized in eight items):
 
 | Field | Type | Required | What it means |
 | --- | --- | --- | --- |
 | `chart_id` | id | required | Once among the document's charts. |
 | `label` | words | optional | A heading for the chart. Never a label of a quantity: each series keeps its track's own. |
-| `kind` | words | optional | A word of the viewer's own table of kinds of chart. One it does not know is drawn as its default. |
-| `series` | list of objects | required | At least one: each `{track_id}`, with `entity_id` for a track of several entities and `member_id` for a quantity with members. The tracks named are charted together. |
+| `kind` | `line`, `strip`, `rows` or `pair` | optional | A word of the viewer's table of kinds of chart (item 2). Absent, the viewer's default for what is charted. |
+| `series` | list of objects | required | At least one, in an order that is kept (below). The tracks named are charted together. |
+
+**A series** (`series[]` of a chart):
+
+| Field | Type | Required | What it means |
+| --- | --- | --- | --- |
+| `track_id` | id | required | A track of the runs shown. |
+| `entity_id` | entity id | optional; required on a population's track | One entity of the track. Absent, every entity of a track that lists its entities (item 4). |
+| `member_id` | id | optional | One member of a quantity with members. It is carried in the form ahead of the viewer's reading of such quantities (item 7). |
+| `worked` | `rate` or `turns` | optional | What the viewer works out of the saved samples, charted in their place (item 1). |
+
+- **The four kinds** (item 2). `line` is numbers over time on one axis; `strip` a category over time; `rows`
+  several quantities under one another, each on its own scale; `pair` one quantity against another. The recorder
+  refuses a word that is not one of the four (`RecordingRefused`). A reader that meets a word it does not know
+  draws the chart as its default for what is charted and says which word it did not know. So a kind added later
+  falls back cleanly, and an unknown word is no breach.
+- **A `pair` has exactly two series** (item 3). The first is across, the x-axis, and the second is up, the y-axis.
+- **An absent `entity_id`** means every entity of the track, where the track lists its entities (`entity_ids`)
+  (item 4). On a population's track (`population_id`, `POPULATIONS.md`) a series gives `entity_id`, a member's id.
+  A series is never spread over the members of a population, of which there may be twenty thousand and more. *The
+  lane's choice, open to the lead:* the answer names three ways, to require the `entity_id`, to refuse, or to cap.
+  Here the recorder requires it and a reader refuses the series that lacks it (below). Nothing is capped.
+- **`worked` is one of two words, and no other** (item 1): `rate`, the rate of change of a cumulative quantity or
+  of an unwrapped angle, and `turns`, the turns a second of an unwrapped angle. Each is a difference between two
+  saved samples that follow one another, over the time between them (`VIEWER_AND_PACKAGER.md`, section 8).
+  - **It is always labelled as the viewer's:** the chart's head names it, and a note under the chart says that the
+    viewer worked it out from saved samples, and how.
+  - **Never across a gap.** Where either sample is missing, or a boundary between two segments lies between them,
+    there is no value.
+  - **Never of a track kept at its samples only** (`sample_only`), **and never of a category.** A track is such
+    where any of its entries gives `sample_only` for its values: *the lane's choice, open to the lead,* for a track
+    whose entries differ.
+- **No scale's range, as a hard rule** (item 5). The shared form has a chart's `scale`, two numbers a visitor sets.
+  It is the address's and the visitor's, and a chart of this document never gives one.
+- **No window of time and no lineup, for now** (item 6). The stretch of time shown and the lining up of two runs
+  are the address's and the page's. This document has no field for either.
 
 An id is looked up in each run shown. A run that does not declare it shows nothing for it, and that is no breach.
+
+**Wrong in the document, or wrong against a run.** *The lane's choice, open to the lead:* no answer states this
+split. It is of a chart, its kind and its series, and is written once, here, for each such case alike. A hinted time
+is not under it: `opening.time_s` is held against a run's valid intervals and drops the document, as answer 19 has
+it (below).
+
+- **Wrong in the document itself,** seen with no run opened: a `worked` that is not one of the two words; a `pair`
+  with a number of series other than two; a `scale` on a chart; a field of the wrong type. That is a breach of the
+  document's meaning, and it is met as every such breach is: the note `presentation.dropped`, and the document
+  dropped whole.
+- **Wrong against a run,** seen only in that run's own declarations: a `worked` on a category, on a track kept at
+  its samples only, or on a track that is neither a cumulative quantity nor an unwrapped angle; a population's
+  track with no `entity_id`; a kind that cannot draw what it is given, as a `line` or a `pair` cannot draw a
+  category. That is no breach, as a track a run does not declare is none: runs differ, and a hint is looked up in
+  each. The reader leaves that series, or that chart, out for that run, says why where the chart would stand, and
+  never draws it another way.
+- **The recorder refuses both** before anything is written (`RecordingRefused`): it has all its runs before it,
+  and it fails closed.
 
 **The run a hinted time is held against.** `opening.time_s` lies inside a valid interval of one run, found from the
 manifest alone:
@@ -150,12 +214,14 @@ or a frame the one view declared; this document is the package's and belongs to 
 
 ### Where this meets two other proposals
 
-- **The viewer's charts and their addresses** are another builder's. This proposal says only which tracks a package
-  wants charted first and together. Which kinds of chart there are, how two series share an axis, and how a chart is
-  written into an address are that proposal's. One thing is asked of it: that "what is charted" has one form, which
-  an address and a hint both use, so that one piece of code reads both. The lead agreed: one shared specification of
-  a chart's series, to be finalized with the charts proposal (answer 22). The `series` above is provisional until
-  then, and so is the `kind`'s word in the example.
+- **The viewer's charts and their addresses** are built (`VIEWER_AND_PACKAGER.md`, section 8). This proposal says
+  only which tracks a package wants charted first and together. Which kinds of chart there are, how two series
+  share an axis, and how a chart is written into an address are the charts' own. One thing was asked of them: that
+  "what is charted" has one form, which an address and a hint both use, so that one piece of code reads both. The
+  lead agreed (answer 22), the charts were built with that one form (`src/charts/request.js`), and the lead then
+  finalized it in eight items. "A chart", above, is that form as a hint may use it: a hint has `chart_id`, `label`,
+  `kind` and `series`, and a series its four fields. Of what an address may say, a hint leaves out the scale, the
+  window of time and the lineup.
 - **`BODY_MODELS.md`** says how a package names a viewer's model for an entity and binds its tracks to it. Whether
   that is a hint by the test above is that proposal's to say. A hint of this document never chooses a model:
   `centre_on` and `colour_by` name entities and tracks, and apply to whatever draws them.
@@ -166,8 +232,8 @@ Invented numbers: the turning part of the producer's guide, with the comparison 
 
 ```json
 {
- "format": "cells.presentation@2",
- "schema_version": "2.0.0",
+ "format": "cells.presentation@3",
+ "schema_version": "3.0.0",
  "says": "Opens just before the setting changes, with the speed beside the setting that drives it.",
  "opening": {
   "comparison_id": "held-against-changed",
@@ -178,9 +244,9 @@ Invented numbers: the turning part of the producer's guide, with the comparison 
   "colour_by": {"track_id": "speed"}
  },
  "charts": [
-  {"chart_id": "speed-and-setting", "label": "Speed, and the setting that drives it", "kind": "lines",
+  {"chart_id": "speed-and-setting", "label": "Speed, and the setting that drives it", "kind": "rows",
    "series": [{"track_id": "speed"}, {"track_id": "setting"}]},
-  {"chart_id": "angle", "series": [{"track_id": "angle"}]}
+  {"chart_id": "turns", "series": [{"track_id": "angle", "worked": "turns"}]}
  ],
  "camera_presets": [
   {"preset_id": "from-the-side", "label": "From the side", "frame_id": "world",
@@ -188,6 +254,16 @@ Invented numbers: the turning part of the producer's guide, with the comparison 
  ]
 }
 ```
+
+What the second set of answers changed in it:
+
+- **The first chart's kind is `rows`,** one of the four words. It was `lines`, which is no word of the table. It is
+  not `line`: the speed is in rad/s and the setting in pN nm, and a line shares one axis only among quantities of
+  one unit.
+- **The second chart shows `worked`:** the turns a second of the part's angle, which the guide's run records as an
+  unwrapped angle with a policy that joins its samples. It names no kind, so it is drawn as the viewer's default.
+- **The format and the version** are `cells.presentation@3` and `3.0.0`.
+- Each track of the guide's run records one entity, so no series names an `entity_id`.
 
 And the manifest's line for it at the play level, with an invented length and digest:
 
@@ -216,10 +292,20 @@ format or version is not the contract's. A field is of the wrong type. An id is 
 the valid intervals of the run it is held against, or the opening shows no run that is not refused to hold it
 against ("The run a hinted time is held against"). A preset fails one of its tests ("A camera preset's tests"): its
 position and its target are one place, or its `up` is no unit vector or lies along the line of sight. A chart has no
-series. Both validators give the note for the same documents, and the reader then drops the document.
+series. A series gives a `worked` that is not `rate` or `turns` (answer 22, item 1). A chart of the kind `pair` has
+a number of series other than two (item 3). A chart gives a `scale` (item 5). Both validators give the note for the
+same documents, and the reader then drops the document.
 
-**Not a breach:** a track, an entity or a field that one of the runs shown does not declare. Runs differ, and a
-hint is looked up in each.
+**Not a breach:**
+
+- **A track, an entity or a field that one of the runs shown does not declare.** Runs differ, and a hint is looked
+  up in each.
+- **A `kind` that is a word and not one of the four** (item 2). A reader draws the chart as its default and says
+  which word it did not know. The recorder is stricter: it refuses the word.
+- **What is wrong only against a run** ("Wrong in the document, or wrong against a run"): a `worked` on a category,
+  on a track kept at its samples only, or on a track that is neither a cumulative quantity nor an unwrapped angle
+  (item 1); a series on a population's track that names no `entity_id` (item 4); a kind that cannot draw what it is
+  given. The reader leaves it out for that run and says why.
 
 **Neither validator would hold:** that an opening shows what matters; that a preset has anything in sight; that two
 tracks charted together belong together.
@@ -247,6 +333,11 @@ rec.write(
 - **So with a camera preset** (answer 20). The recorder holds each preset to its tests and tolerances and refuses
   one that fails (`RecordingRefused`). The validators and the reader give the note for the same preset and drop the
   document.
+- **So with a chart** (answer 22, items 1 to 5). The recorder refuses a `kind` that is not one of the four words, a
+  `pair` that has not exactly two series, a `worked` that is not one of its two words or that is asked of a
+  category, of a track kept at its samples only, or of a track that is neither cumulative nor an angle, a series on
+  a population's track that names no `entity_id`, a kind that cannot draw what it is given, and a `scale`. It gives
+  a chart no field for a window of time or for a lineup (item 6).
 - **The packager copies the document byte for byte** and adds its length and digest to the manifest.
 
 ## What the reader keeps, and what it fetches
@@ -258,9 +349,14 @@ rec.write(
   - **256 KiB for the document,** which the lead took as provisional (answer 21). It holds ids, times and a few
     cameras. It is read before the first picture, so it is capped at a quarter of the manifest's megabyte.
     Milestone 0's whole opening is 74,594 bytes (`VIEWER_AND_PACKAGER.md`, section 6).
-  - **At most 8 charts opened first, of at most 8 series each.** A chart reads each of its tracks whole, up to
-    200,000 samples (`src/lenses/spatial_chart.js`), before it draws. What it waits for: the time to the first
-    picture with 1, 8 and 64 series asked for, on a real package. Charts past the limit are listed and not opened.
+  - **At most 8 charts opened first, of at most 8 series each,** kept as a provisional cap on the time the opening
+    takes (answer 22, item 8). A chart reads each of its tracks whole before it draws. What it waits for: the time
+    to the first picture with 1, 8 and 64 series asked for, on a real package. Charts past the limit are listed and
+    not opened.
+  - **No limit on a series' length.** This document named one, of 200,000 samples, and it is dropped (item 8). A
+    series of any length is charted: where the saved samples outnumber the plot's pixel columns, each column draws
+    one line from the least to the greatest saved value in it, so no extreme is lost (`VIEWER_AND_PACKAGER.md`,
+    section 8).
 
 ## How the view would draw it
 
@@ -271,7 +367,8 @@ rec.write(
 - **Presets** are offered on the card by their labels, as built (`SHAPES.md`, "The view"). A move of the camera by
   the visitor leaves the preset, and the card says so.
 - **A hinted chart** is a chart like any other. It can be closed or changed, and every track it does not name is
-  still offered.
+  still offered. Its scale is the range of the saved samples until the visitor sets one. What the viewer worked out
+  for it (a rate, turns a second) is labelled as the viewer's, as on any chart.
 - **A dropped document** is said in the package's information, with the note. The package opens as the viewer
   opens any.
 
@@ -281,7 +378,12 @@ rec.write(
 - **A hinted time as the state where the run has none.** A time outside the valid intervals drops the document. A
   time where one arm has no state shows that arm as having none.
 - **A scale, a unit or a quantity's label from a hint.** The scale is read from the data, as today, for every run
-  shown.
+  shown. For a chart's scale this is a hard rule (answer 22, item 5): a range is the visitor's to set, by hand or by
+  an address, and never a package's.
+- **A rate worked out where none can be.** Nothing is worked across a gap, of a track kept at its samples only, or
+  of a category (item 1), whoever asks for it.
+- **A series spread over a population.** A series that names a population's track and no member of it is left out
+  and said (item 4).
 - **Two series on one axis because a hint put them together,** where their units differ. How a chart treats two
   units is the viewer's rule and not the package's.
 - **The producer's `says` as a finding.** It is shown as the package's sentence about its own opening.
@@ -291,8 +393,9 @@ rec.write(
 
 - **Removed: the folder `views/`** of section 5.2 ("optional presentation presets"), which nothing reads. One file,
   `presentation.json`, takes its place (answer 21).
-- **A fifth format of the family,** `cells.presentation@2`, and an optional `presentation` in the manifest
-  (answer 21).
+- **A fifth format of the family,** `cells.presentation@3`, and an optional `presentation` in the manifest
+  (answer 21, which agreed the name as `@2`, and the lead's ruling on versions, which moved all five formats of the
+  breaking revision to `@3`).
 - **A second code that is a note.** Revision 1.6 has one, `capability.optional`.
 - **Sections 13.1 and 13.2** read their camera presets from this document.
 - **The view's opening** takes its hints before its own defaults.
@@ -309,9 +412,11 @@ rec.write(
 
 ## Names proposed
 
-- The format `cells.presentation@2`; the file `presentation.json`; the manifest's `presentation`.
+- The format `cells.presentation@3`; the file `presentation.json`; the manifest's `presentation`.
 - `opening` with `run_ids`, `comparison_id`, `time_s`, `side`, `camera_preset_id`, `centre_on`, `colour_by` and
-  `fields`; `charts` with `chart_id`, `label`, `kind` and `series`; `camera_presets`.
+  `fields`; `charts` with `chart_id`, `label`, `kind` and `series`; a series with `track_id`, `entity_id`,
+  `member_id` and `worked`; `camera_presets`.
+- The kinds `line`, `strip`, `rows` and `pair`; the words `rate` and `turns` of `worked`.
 - One code, a note: `presentation.dropped`.
 
 ## Questions for the lead, with the answers
@@ -342,10 +447,40 @@ under its question in the lead's words.
    > Answer 21 (the lead, 7 December 2026): As proposed. Format `cells.presentation@2`, top-level
    > `presentation.json` replacing `views/`, provisional 256 KiB cap.
 
+   The lead's ruling on versions, later the same day, moved the name. From it, on the breaking revision 2.0:
+
+   > - `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3`, `cells.visualizer.replay@3`, and
+   >   `cells.presentation@3` (updating `PRESENTATION.md` question 21 from `@2` to `@3`).
+
+   The ruling is in full in `FOR_THE_LEAD.md` and in `NEXT_REVISION.md`.
+
 4. One form for "what is charted", shared by a hint and by an address, to be settled with the charts' proposal?
 
    > Answer 22 (the lead, 7 December 2026): As proposed. One shared chart-series specification across
    > `presentation.json` hints and viewer addresses, to be finalized with the charts proposal.
+
+   The lead finalized it later the same day, in eight items, on the lane's branch at `d4be55668`. The eight were
+   put from the charts' build (`VIEWER_AND_PACKAGER.md`, section 8, says which things of the form were the charts'
+   own and not this document's). Their wording as put is not in the repository, so each stands here under the
+   lead's own title for it.
+
+   > Answer 22, the eight chart-hint items (the lead, 7 December 2026):
+   >
+   > 1. **`worked` (`rate`, `turns`):** Agreed, restricted to that closed enum, always visibly labelled as
+   >    viewer-derived, and never differentiating across gaps, `sample_only`, or categorical tracks.
+   > 2. **Kind words (`line`, `strip`, `rows`, `pair`):** Agreed (the recorder refuses an unknown kind via
+   >    `RecordingRefused`; the reader falls back cleanly on unknown future kinds).
+   > 3. **Series order kept (`pair`):** Agreed: fix `series[0]` = x-axis and `series[1]` = y-axis, and require
+   >    exactly 2 series for `pair`.
+   > 4. **Absent `entity_id` means every entity of the track:** Agreed for explicit `entity_ids` tracks; for
+   >    `populations@1` (`population_id` tracks, step 5), require an explicit `entity_id` (or refuse/cap) so an
+   >    omitted `entity_id` cannot explode into 20,000+ series.
+   > 5. **Scale ranges stay address/visitor-only, never in a hint:** Agreed (hard rule).
+   > 6. **Time window and lineup omitted from hints for now:** Agreed.
+   > 7. **Carry `member_id` in the series schema ahead of viewer member-quantity support:** Agreed.
+   > 8. **Drop the 200,000-sample cap in `PRESENTATION.md`:** Agreed (the per-pixel-column min/max envelope is
+   >    mathematically honest; keep the provisional <= 8 auto-opened charts / <= 8 series per chart
+   >    opening-latency cap).
 
 ## What the answers add
 
@@ -368,26 +503,61 @@ written into the text above, in the place named.
   `SHAPES.md`. The recorder refuses by them (`RecordingRefused`); the validators and the reader give
   `presentation.dropped`. In "A camera preset's tests", in the note's list and in "What a producer would write".
 - **`see_through` stays on its shape, under `shape_forms@1`** (answer 20). In "How the line is kept".
-- **The format, the file and the cap** (answer 21): `cells.presentation@2`, `presentation.json` at the package's
-  top in place of `views/`, and 256 KiB, provisional. Nothing is added.
-- **One specification of a chart's series,** shared by this document's hints and the viewer's addresses, to be
-  finalized with the charts proposal (answer 22). In "Where this meets two other proposals". The `series` of a
-  chart stays provisional until then.
+- **The format, the file and the cap** (answer 21): `presentation.json` at the package's top in place of `views/`,
+  and 256 KiB, provisional. Nothing is added. The format's name was agreed as `cells.presentation@2` and is now
+  `cells.presentation@3`, by the ruling below.
+- **One specification of a chart's series,** shared by this document's hints and the viewer's addresses (answer
+  22). It is finalized, in the eight items below.
 
-**The lane's choices, open to the lead,** gathered: what the default opening run is (with `COMPARISONS.md`); and
-that a `comparison_id` which opens on no run that is not refused drops the document, as the default opening does.
+**What the second set adds:** the eight items of answer 22, and the ruling on versions.
 
-**The worked example is not changed.** Its opening names a comparison, so its time is held against that
-comparison's first run. Its one preset passes its tests: the two places are 40 apart, and `up` is at a right angle
-to the line of sight.
+- **`worked`** (item 1): a series may say `rate` or `turns` and no other word. It is always labelled as the
+  viewer's, and nothing is worked across a gap, of a `sample_only` track or of a category. In "A series", in the
+  note's list, in "What a producer would write" and in "What the view must never draw".
+- **The four kind words** (item 2): `line`, `strip`, `rows`, `pair`. The recorder refuses another word; a reader
+  draws its default and says so. In "A chart", under "Not a breach" and in "What a producer would write".
+- **A `pair` has exactly two series,** the first across and the second up, and the order of a chart's series is
+  kept (item 3). In "A chart" and in the note's list.
+- **An absent `entity_id`** is every entity of a track that lists its entities, and a series on a population's
+  track names its `entity_id` (item 4). In "A series", under "Not a breach" and in "What the view must never draw".
+  `POPULATIONS.md` says the same where it speaks of charts.
+- **No scale's range in a hint, as a hard rule** (item 5). In "A chart", in the note's list and in "What the view
+  must never draw".
+- **No window of time and no lineup in a hint, for now** (item 6). In "A chart" and in "Not in this proposal".
+- **`member_id` is carried** in a series ahead of the viewer's reading of a quantity with members (item 7). In "A
+  series". The form had it already.
+- **The limit of 200,000 samples is dropped,** and the provisional caps of 8 charts opened first and 8 series a
+  chart are kept (item 8). In "What the reader keeps, and what it fetches".
+- **The format is `cells.presentation@3` and `schema_version` is `3.0.0`** (the ruling on versions). In "The
+  document", in the worked example, in "What it changes or removes in revision 1.6" and in "Names proposed".
 
-**What an answer asks of a text this document does not hold.** Answer 20 revises `SHAPES.md`, answer 4, and takes
-`camera_presets`, `camera_presets@1` and `camera.preset` out of what `SHAPES.md` describes as built. That document
-is not changed here. The document's `schema_version` and the `@2` of its format are as proposed; what a package of
-revision 2.0 writes as its version is put to the lead in `NEXT_REVISION.md` ("Still open with the lead").
+**The lane's choices, open to the lead,** gathered:
+
+- what the default opening run is (with `COMPARISONS.md`);
+- that a `comparison_id` which opens on no run that is not refused drops the document, as the default opening does;
+- that on a population's track the recorder requires the `entity_id` and a reader refuses the series that lacks it,
+  of the three ways item 4 names;
+- that a track is kept at its samples only where any of its entries says `sample_only`;
+- the split, for a chart, between what is wrong in the document (the note, and the document dropped) and what is
+  wrong only against a run (left out for that run, and said), with a chart's `scale` on the first side.
+
+**The worked example.** Its opening names a comparison, so its time is held against that comparison's first run.
+Its one preset passes its tests: the two places are 40 apart, and `up` is at a right angle to the line of sight.
+The second set changed its charts and its format, as said under it.
+
+**What an answer asks of a text this document does not hold.**
+
+- Answer 20 revises `SHAPES.md`, answer 4, and takes `camera_presets`, `camera_presets@1` and `camera.preset` out
+  of what `SHAPES.md` describes as built. That document is not changed here.
+- Answer 22's items are the charts' as much as this document's. `VIEWER_AND_PACKAGER.md`, section 8, still says
+  that `worked`, `scale`, the order of a pair's two series and the stretch of time are put to this proposal and
+  not written into it. They are now answered and written in here. That section is not changed here.
+- What a package of revision 2.0 writes as its version was put to the lead in `NEXT_REVISION.md` ("Still open with
+  the lead"), and is answered there: `@3` and `3.0.0`.
 
 ## Not in this proposal
 
-A colour, a finish or a light (`SHAPES.md`, answer 2: they stay the viewer's); the ends of a colour scale; a
-playing speed, or a run packaged to loop (`DECISIONS.md`, decision 4: a later capability); words written on the
-picture; several openings to choose from; a camera that moves along a path.
+A colour, a finish or a light (`SHAPES.md`, answer 2: they stay the viewer's); the ends of a colour scale, and the
+range of a chart's scale (answer 22, item 5: a hard rule); a window of time for the charts and a lineup of the runs
+(item 6: not for now); a playing speed, or a run packaged to loop (`DECISIONS.md`, decision 4: a later capability);
+words written on the picture; several openings to choose from; a camera that moves along a path.

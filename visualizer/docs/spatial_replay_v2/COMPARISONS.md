@@ -6,9 +6,11 @@ From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen 
 the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
 add is listed ("What the answers add"), and each addition is written into the text where it belongs, so that this
 document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
-which takes its breaking changes in one cut. Nothing of it is built, and it stays outside the frozen contract until it
-is promoted. The owner said on 7 December 2026 that no backward compatibility is owed at this stage, so this
-proposal changes revision 1.6 where that is cleaner, and says where. `NEXT_REVISION.md` places it among the others.
+which takes its breaking changes in one cut. A package of revision 2.0 writes its formats as `@3` and its
+`schema_version` as `3.0.0` (the lead's ruling on versions, 7 December 2026; `NEXT_REVISION.md` has it in full).
+Nothing of it is built, and it stays outside the frozen contract until it is promoted. The owner said on 7 December
+2026 that no backward compatibility is owed at this stage, so this proposal changes revision 1.6 where that is
+cleaner, and says where. `NEXT_REVISION.md` places it among the others.
 
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
 proposal's six questions are 13 to 18 there, and "answer 13" to "answer 18" in this text are the lead's on them. An
@@ -187,7 +189,9 @@ Both validators, in the manifest and across the documents it names. Six codes ar
 **No capability** (answer 17). A capability the manifest requires must be required by every run (rule 17), and a
 comparison is in no run. These are fields of the manifest in revision 2.0: `parameters` and `comparisons`, each
 required and possibly empty. A reader that passes them over shows the runs by the visitor's choice, as today, and
-misreads nothing recorded.
+misreads nothing recorded. That is said of a reader of `@3`. The manifest of revision 2.0 is a
+`cells.experiment_package@3`, and a reader of revision 1.6 or 1.7 refuses it by its format (`manifest.format`), as
+a reader of 2.0 refuses a manifest of `@2`: neither comes to a missing `parameters`.
 
 **One package.** A comparison across two packages stays words only in revision 2.0, so that a validator still reads
 one package (answer 18).
@@ -381,6 +385,9 @@ above, in the place named.
 - **Across two packages: words only in revision 2.0** (answer 18). In "One package", under the validators' rules.
 - **From answer 19, on `PRESENTATION.md`:** a hinted time is held against "the default opening run", so the opening
   is now stated exactly, from the manifest alone. In "The opening, exactly". The lane's choice, open to the lead.
+- **From the lead's ruling on versions,** later on 7 December 2026: a package of revision 2.0 writes its formats as
+  `@3` and `schema_version` as `3.0.0`, so the manifest that holds `parameters` and `comparisons` is a
+  `cells.experiment_package@3`. In "Where it stands" and in "No capability". No name of this proposal changes.
 
 **The lane's choices, open to the lead,** gathered:
 

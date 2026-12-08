@@ -9,11 +9,24 @@ numbering:
 
 - **Revision 1.7, with recorder 0.3.0, now:** step 1 of the order below, which is what is already built, without
   camera presets. It is strictly additive over revision 1.6, with no rework of existing fixtures.
-- **Revision 2.0:** steps 2 to 7, and body models once their document is answered. It takes the clean breaking cut
-  once, by the owner's direction of 7 December: no backward compatibility with 1.6 or 1.7 is owed once 2.0 cuts
-  over.
+- **Revision 2.0:** steps 2 to 7, and body models, which are now answered too and land after step 5. It takes the
+  clean breaking cut once, by the owner's direction of 7 December: no backward compatibility with 1.6 or 1.7 is
+  owed once 2.0 cuts over.
 
-Neither is promoted yet. The contract stays frozen at revision 1.6 until the lead's dated decision promotes
+**A second set of answers, 7 December 2026,** on the lane's branch at `d4be55668`: the six questions of
+`BODY_MODELS.md`, the chart hints of `PRESENTATION.md` (answer 22, finalized in eight items), and a ruling on the
+two questions this page put back ("Still open with the lead, now answered"). The ruling, in short:
+
+- **Revision 1.7 keeps the `@2` formats and `"schema_version": "2.0.0"`.** What it adds is gated by its five
+  required capabilities: `sheet_geometry@1`, `surface_quantity@1`, `quantity_members@1`, `junctions@1` and
+  `shape_forms@1`.
+- **Revision 2.0, the breaking one, writes all five formats as `@3` and `"schema_version": "3.0.0"`:**
+  `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3`, `cells.visualizer.replay@3` and
+  `cells.presentation@3`. A reader of one major version refuses a package of the other by its format.
+- **No revision number of the contract stands in a package.** A package binds by its format, its `schema_version`
+  and its capabilities.
+
+Neither revision is promoted yet. The contract stays frozen at revision 1.6 until the lead's dated decision promotes
 revision 1.7. The lead is ready to review and land step 1 as soon as the lane's branch has dropped camera presets
 and is opened for promotion. The answers are in `FOR_THE_LEAD.md`, each in full, and under its question in each
 proposal, with what it adds.
@@ -43,8 +56,8 @@ means the lead has answered every question put on it; the numbers are those of t
 | Populations (`populations@1`) | `POPULATIONS.md` | Designed; answered (7 to 9, and 12); revision 2.0 (step 5; the end of `index_maps.entity` in step 4) | A domain of kind `population`; `population_id` on a track and on a shape; an exception to rule 18; `index_maps.entity` removed | The mark between the two parts of a member's id, to settle against the viewer's address grammar. The limit of 2<sup>19</sup> members stays provisional |
 | Summaries recorded over a population | `POPULATIONS.md` | Designed; answered (11); revision 2.0 (step 5) | `summary` on a quantity | Nothing more |
 | Comparisons | `COMPARISONS.md` | Designed; answered (13 to 18); revision 2.0 (step 2) | The manifest's `parameters` and `comparisons`; a run's `parameters` read, and its `replicate`; a `case_id` gains its meaning | Confirmation of `"1"` as the unit of a parameter that has none, and of what the opening is, stated exactly |
-| Hints on how a package is first shown | `PRESENTATION.md` | Designed; answered (19 to 22); revision 2.0 (step 7) | A fifth format and its file; the folder `views/` removed; camera presets, from the row above | The form of a chart's series, finalized with the charts proposal. Confirmation of what the default opening run is |
-| Body models: a viewer's model named for an entity, with its tracks bound to it | `BODY_MODELS.md` | Being written by another builder; not on its branch when this page was written | Its own document says | Its own questions |
+| Hints on how a package is first shown | `PRESENTATION.md` | Designed; answered (19 to 22, and answer 22 finalized in eight items); revision 2.0 (step 7) | A fifth format, `cells.presentation@3`, and its file; the folder `views/` removed; camera presets, from the row above | Confirmation of what the default opening run is, and of how a wrong chart of a hint is met: dropped where it is wrong in the document, left out and said where it is wrong only against a run |
+| Body models: a viewer's model named for an entity, with its tracks bound to it | `BODY_MODELS.md` | Designed, with the viewer's side built on a convention; answered (its own six questions); revision 2.0, after step 5 | A view's `body_models` and the capability `body_model@1`; a registry of kinds of body in the contract's one name table | Confirmation of what a validator reads as "signed" for the display `beads`. One question put back: a taxon written with a fraction part |
 
 Each "confirmation" is of a choice the lane made where an answer left one open. Each is marked in its document as
 the lane's choice, open to the lead, so that it can be confirmed or changed. The table names the main ones. Each
@@ -52,9 +65,16 @@ proposal gathers all of its own at the end of "What the answers add": the code o
 answer names none is among them, and so are the check that holds a parameter's unit (`COMPARISONS.md`) and the
 dropping of a hinted time where a named comparison opens on no run (`PRESENTATION.md`).
 
-**Beside the contract.** The viewer's charts and the addresses that state them are being built by another builder.
-They are the viewer's and change nothing in a package. `PRESENTATION.md` meets them in one place (its question 4,
-answer 22).
+**Beside the contract: the charts.** The viewer's charts, and the addresses that state them, are built
+(`VIEWER_AND_PACKAGER.md`, section 8). They are the viewer's and change nothing in a package.
+
+- **One form for what is charted** is read by one piece of code (`src/charts/request.js`), whoever asks: an
+  address, the command line, the page, or a package's hint. `PRESENTATION.md` meets the charts there (its question
+  4, answer 22), and the lead finalized that answer in eight items: what a hint's chart may say, and what stays the
+  address's and the visitor's.
+- **The address grammar is written.** None of its eight marks is the colon, which `POPULATIONS.md` gives to a
+  member's id. Answer 7 asked that the mark be settled against that grammar; `POPULATIONS.md` still calls it
+  provisional.
 
 **What changes something that is not in revision 1.6.** Three of the rows touch the lane's branch or an answer the
 lead already gave. Each says so in its document, and the lead has answered each:
@@ -69,7 +89,8 @@ lead already gave. Each says so in its document, and the lead has answered each:
 ## The order, approved
 
 The lead approved the order of eight steps (answer 23). Step 1 is promoted first, as revision 1.7 with recorder
-0.3.0. Steps 2 to 7 follow in this sequence as revision 2.0.
+0.3.0: its packages keep the `@2` formats and `schema_version` `2.0.0`. Steps 2 to 7 follow in this sequence as
+revision 2.0, whose packages write the formats as `@3` and `schema_version` `3.0.0`.
 
 1. **Revision 1.7, with recorder 0.3.0. What is built and answered:** the forms and the see-through shape; surfaces
    with their quantities; a quantity's members; junctions. Nothing below is needed for them. Camera presets are not
@@ -84,8 +105,8 @@ The lead approved the order of eight steps (answer 23). Step 1 is promoted first
    where the bodies are many. Then a vector field.
 7. **Hints,** last of the contract's parts: they name runs, comparisons, tracks, fields and members, so those come
    first, and the charts' form with them. Camera presets enter the contract here, in `presentation.json`.
-8. **Body models** are reviewed when their document arrives, and are slotted after step 5 where they bind to
-   populations (answer 23). They are for revision 2.0, once answered.
+8. **Body models** are slotted after step 5, where they bind to populations (answer 23). Their document arrived
+   and the lead answered its six questions on 7 December 2026 (`BODY_MODELS.md`). They are for revision 2.0.
 
 ## A producer's call, before and after
 
@@ -219,33 +240,85 @@ section "The lead on the next revision, 7 December 2026", with the numbering of 
 under its question in its proposal, followed by "What the answers add": `FIELDS.md` for 1 to 6, `POPULATIONS.md` for
 7 to 12, `COMPARISONS.md` for 13 to 18 and `PRESENTATION.md` for 19 to 22. Answer 23 is the order above.
 
-## Still open with the lead
+**Since then.** Question 21 names the format as it was put, `cells.presentation@2`; the ruling below makes it
+`cells.presentation@3`. Answer 22 is finalized in eight items, which stand in `PRESENTATION.md` and in
+`FOR_THE_LEAD.md`. The six questions of `BODY_MODELS.md` are answered under its own numbers, 1 to 6, in that
+document and in `FOR_THE_LEAD.md` ("The lead's second set of answers, 7 December 2026").
 
-Two questions, put after the answers. Both are about how a package says which contract it was written to.
+## Still open with the lead, now answered
 
-**1. What do revision 1.7 and revision 2.0 write as `schema_version`, and do the format names move?**
+Two questions were put after the 23 answers, both about how a package says which contract it was written to. The
+lead ruled on both on 7 December 2026. The ruling stands first, in full. The two questions follow as they were
+put, with what the lane had found, each with what the ruling settles.
 
-- The lead's numbering gives revision 2.0 as "`schema_version` 2.0.0".
+### The ruling
+
+> The version numbering ruling (the lead, 7 December 2026):
+>
+> - **Contract revision 1.7 (step 1, additive):** keeps the `@2` format names and `"schema_version": "2.0.0"` (as
+>   already built on `spatial-replay-recorder-030`), using the five promoted required capabilities
+>   (`sheet_geometry@1`, `surface_quantity@1`, `quantity_members@1`, `junctions@1`, `shape_forms@1`) to gate 1.7
+>   features.
+> - **Breaking contract revision 2.0 (steps 2 to 7 and `BODY_MODELS.md`):** per section 5.1 ("where it is
+>   incompatible with existing semantics, a new major version") and D346, bump all five document formats to `@3`
+>   and `"schema_version": "3.0.0"`:
+>   - `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3`, `cells.visualizer.replay@3`, and
+>     `cells.presentation@3` (updating `PRESENTATION.md` question 21 from `@2` to `@3`).
+>   - That gives immediate, explicit, mutual fail-closed refusal by format major version (`manifest.format` /
+>     `view.format` / `index.format`) instead of cryptic missing-field errors.
+> - **Tying packages to the prose contract revision number:** No. Keep prose revision numbers (1.6, 1.7, 2.0) out
+>   of package JSON; packages bind strictly by `format` (`@major`), `schema_version` (major.minor.patch), and
+>   capabilities.
+
+What follows from it, on this page and in the proposals:
+
+- **A package of revision 1.7 says of itself what a package of 1.6 says:** the four `@2` formats and `2.0.0`. What
+  1.7 adds is gated by the five capabilities, and a reader of 1.6 refuses a package that requires any of them by
+  that capability's name (`capability.unknown`). Every package written so far is the same package under both.
+- **Five things are held by 1.7 that 1.6 passed over,** so "the same under both" does not hold to the letter for a
+  package nobody has written. `see_through`, `members`, `directed` and a junction's two relationships need their
+  capability wherever the key stands, and a curve's material coordinates are one static chunk. The lead kept all
+  five as built (the hand-over's answer 1, in `FOR_THE_LEAD.md`).
+- **A package of revision 2.0 says `@3` and `3.0.0`** in every document that carries a format. A reader of 2.0
+  refuses a package of 1.6 or 1.7 by its format, and a reader of 1.6 or 1.7 refuses a package of 2.0 the same way:
+  `manifest.format`, `view.format`, `index.format`. Neither reaches a missing field.
+- **`schema_version` under `@3` is held as `3.x.y`** (`manifest.version`), as it is held as `2.x.y` under `@2`.
+  The ruling gives the value, `3.0.0`, and the value forces the form: by section 5.1 the format gives the major
+  version and `schema_version` a compatible minor or patch one.
+- **Where the proposals said that an older reader passes a new field over,** that now holds among readers of `@3`
+  only. An older reader never meets the field: it refuses the package by its format. Each proposal says so in its
+  place.
+- **Nothing in a package names 1.6, 1.7 or 2.0.** Those numbers stay in prose.
+
+### The two questions, as they were put
+
+**1. What do revision 1.7 and revision 2.0 write as `schema_version`, and do the format names move?** Answered:
+`2.0.0` under `@2` for revision 1.7; `3.0.0` under `@3` for revision 2.0. What was put with it:
+
+- The lead's first numbering gave revision 2.0 as "`schema_version` 2.0.0".
 - Every package of revision 1.6 already writes `"schema_version": "2.0.0"`: it is `SCHEMA_VERSION` in
   `src/cells/records/spatial_replay_contract.py`, and the same in the registry and in the viewer's table of names. A
   reader accepts any `2.x.y` (`manifest.version`).
 - The four formats are already named with `@2`: `cells.experiment_package@2`, `cells.run_view@2`,
-  `cells.source_arrays@2` and `cells.visualizer.replay@2`. `PRESENTATION.md` proposes a fifth,
+  `cells.source_arrays@2` and `cells.visualizer.replay@2`. `PRESENTATION.md` proposed a fifth, then as
   `cells.presentation@2`.
-- So a package of the breaking revision would say of itself, word for word, what a package of revision 1.6 says.
-- A reader of revision 2.0 would still refuse a package of 1.6, but only by what it lacks: a view with no `fields`,
-  and a manifest with no `parameters` and no `comparisons` (`FIELDS.md` and `COMPARISONS.md` make them required).
-  Today a missing section of a view is said as `view.field`, and a missing field of the manifest as
+- So a package of the breaking revision would have said of itself, word for word, what a package of revision 1.6
+  says.
+- A reader of revision 2.0 would still have refused a package of 1.6, but only by what it lacks: a view with no
+  `fields`, and a manifest with no `parameters` and no `comparisons` (`FIELDS.md` and `COMPARISONS.md` make them
+  required). Today a missing section of a view is said as `view.field`, and a missing field of the manifest as
   `manifest.field`. Neither says that the package is of an older revision.
 - Section 5.1 of the specification says that the format gives the family and the major version, that
   `schema_version` gives a compatible minor or patch revision, that a mismatch of the major version is rejected, and
   that an extension which alters interpretation needs an explicit capability and, where it is incompatible with
   existing semantics, a new major version.
 
-What do revision 1.7 and revision 2.0 write as `schema_version`, and do the format names move, so that a reader of
-2.0 can refuse an older package in words?
+The question was what revision 1.7 and revision 2.0 write as `schema_version`, and whether the format names move, so
+that a reader of 2.0 can refuse an older package in words. The ruling moves them for revision 2.0, by that same
+section 5.1, and the refusal is then by the format's major version.
 
-**2. Is a package tied to the contract's revision number at all, and should it be?**
+**2. Is a package tied to the contract's revision number at all, and should it be?** Answered: it is not, and it
+is not to be. What was put with it:
 
 What the lane found, reading the contract's text (`visualizer/schema/SPATIAL_REPLAY.md`), the specification, the
 registry and the schema files, both validators, the recorder and the packager, as they stand at revision 1.6:
@@ -271,7 +344,10 @@ registry and the schema files, both validators, the recorder and the packager, a
   contract's text says that the fields of the manifest's `provenance` are not read, and that the evidence is read
   only as JSON, for its size and for a path of a machine. Neither validator reads either version.
 - **So revision 1.7 would be told from 1.6 by capabilities alone.** A package that requires none of the capabilities
-  of step 1 is the same package under both.
+  of step 1 is the same package under both. (That was put before the hand-over named the five things 1.7 holds
+  that 1.6 passed over: "What follows from it", above.)
 
-Is that as the lead means it: capabilities for an additive revision, and for the breaking one whatever question 1
-settles? Or should a package name the contract's revision in a field that a reader holds?
+The question was whether that is as the lead means it, capabilities for an additive revision and for the breaking
+one whatever question 1 settles, or whether a package should name the contract's revision in a field that a reader
+holds. The ruling: it is as meant. The five capabilities gate revision 1.7, the format's major version marks
+revision 2.0, and no field of a package names a revision of the contract.
