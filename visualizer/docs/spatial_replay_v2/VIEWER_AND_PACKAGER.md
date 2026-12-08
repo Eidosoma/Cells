@@ -437,7 +437,8 @@ this section says what stands. It changes nothing in the contract: a chart reads
 Brought level on 8 December 2026 with the lead's answer 22, as `PRESENTATION.md` now holds it: a pair of exactly
 two series; nothing worked out of a track kept at its samples only; a scale that is never a hint's, with the one
 reader told who asks; a series never spread over a population; and a quantity's members in the workbench's own
-lists and in the steps. Each is said in its place below.
+lists and in the steps. And, by the same honesty as the second of those, a track kept at its samples only is drawn
+as its samples and never joined. Each is said in its place below.
 
 ### One core, two callers
 
@@ -461,7 +462,7 @@ file the page saved equal to the command line's.
 
 | Kind | What it draws | It refuses |
 | --- | --- | --- |
-| `line` | Numbers over time on one axis. A held value as steps, any other as its saved samples joined. Several quantities of one unit share the axis: told apart by tone in one run, by dash in two, where tone is the run's | A category; quantities of different units; more than five on one axis in one run, or three in two |
+| `line` | Numbers over time on one axis. A held value as steps, a value its policy joins as its saved samples joined, and a value kept at its saved samples only as a mark at each sample with nothing between. Several quantities of one unit share the axis: told apart by tone in one run, by dash in two, where tone is the run's | A category; quantities of different units; more than five on one axis in one run, or three in two; in two runs, two or more kept at their samples only, whose marks carry no dash |
 | `strip` | A category over time: a strip of its states, each in a tone with the package's own word for it. Several are strips one above another | A number |
 | `rows` | Several quantities as rows under one another, each on its own scale: a number as a small line, a category as a strip | Nothing |
 | `pair` | One quantity against another: the first across, the second up, at the times both were saved | Other than exactly two series; a series that is every part of a track of several; a category |
@@ -482,6 +483,26 @@ file the page saved equal to the command line's.
 - **Nothing is drawn across a gap.** A missing sample and a boundary between two segments break a line. A held value
   holds up to the next sample of its segment, also where that sample is missing, and no further. A sample with a
   gap on both its sides is a dot.
+- **A track kept at its saved samples only is drawn as its samples.** The package says that its values stand at the
+  saved times and nowhere between (`sample_only`), so a line between two of them would be made up. Each saved
+  sample is a mark at its time, joined to none, in the stretch of time shown or beyond it. It is one rule of the
+  chart core (`trace`, `src/spatial/series.js`), so the card's chart, every chart of the workbench and the command
+  line's file draw it alike, as a line, as a row among rows, and in both themes.
+  - **The chart says so under itself,** naming the quantity, and the run where two are shown and only one keeps it
+    so.
+  - **A mark is small, and the first run's is the larger,** under the second's, so that where two runs' samples
+    are at one place both are seen. Marks are drawn smaller where the samples stand close, a pixel left between
+    two, and never finer than the run's own line. Where the room is less than that they touch, and the chart says
+    that they run together to the eye and that a shorter stretch of time shows each.
+  - **A track is kept so where any of its entries says so,** as for what is worked out. A track with one segment
+    that joins its samples and another that does not is drawn as marks throughout, which draws less than the first
+    segment declares and nothing it does not; the chart says that the track is kept so in part. *The lane's
+    choice, open to the lead,* as the same choice is for `worked`.
+  - **Of one quantity against another,** where either is kept so, no pair is joined to the next: each is a mark of
+    its own, and the chart says so.
+  - **A mark carries no dash.** With two runs, where the tone is the run's, one quantity drawn as marks among
+    lines is told by that; two are not, and a line refuses them, so that they are drawn as rows. A key of marks
+    stands for such a quantity where the chart has a key.
 - **What cannot be drawn is said where the chart would stand,** never an empty box: a track no run shown has, a run
   that did not save it, a reading the reader refused.
 
@@ -497,6 +518,11 @@ this, under itself, with how many samples went into how many columns.
 A strip does the same for states. A stretch narrower than a column is a tick in its column, in its own tone where it
 is the only short one there. A column that holds several states is drawn grey, and the chart says how many such
 columns there are, since no one state is the column's.
+
+A track kept at its saved samples only is not joined there either. Each column that holds samples draws one upright
+mark from the least to the greatest saved value in it, or a dot where they are one value, and no column is joined
+to the next. The chart says that this is what a column shows. At that many samples the marks of neighbouring columns
+touch, and the picture reads as a band: the words under it are what tells it from a line.
 
 One quantity against another has no columns of time. Up to four pairs a pixel of width, consecutive pairs are joined
 where the two samples follow one another in both series; past that, every pixel that holds a pair is marked once,
@@ -526,11 +552,7 @@ difference over the time between them is of nothing.
   why.
 - **The kernel that takes the differences** (`rateOf`, `src/spatial/series.js`) gives no sample of such a series,
   whoever calls it.
-- **Not level, and put to the lead: such a track's own samples are still drawn joined.** A line draws every value
-  that is not held "as its saved samples joined" (the table above), and so it draws a track kept at its samples
-  only, as the card's chart did before the charts were built. By the reason this rule gives, each of its samples
-  would stand as a dot of its own, with nothing between. That changes what the card's chart and every line draw of
-  such a track, and is not changed here.
+- **Its own samples are drawn as marks, never joined,** by the same reason ("The kinds", above).
 
 ### Two runs
 

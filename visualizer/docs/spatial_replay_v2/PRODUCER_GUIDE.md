@@ -345,7 +345,8 @@ node tools/chart_replay.mjs out/packages/turning-part --charts 'line(speed);line
      brackets and semicolons as its own. The page takes the same text:
      `?lens=experiments&package=turning-part&charts=line(speed);line(angle~turns);line(setting)`.
      `VIEWER_AND_PACKAGER.md`, section 8, has the grammar.
-   - **Nothing is made up.** A held value is drawn as steps and any other as its saved samples joined. The speed
+   - **Nothing is made up.** A held value is drawn as steps, a value whose policy joins its samples as those
+     samples joined, and a value you keep at its saved samples only as a mark at each sample. The speed
      has no saved value just before the change, and its line stops there. The turns a second are worked out by
      the viewer from the saved angle, and the chart and the CSV say so.
    - **What the viewer works out depends on what you declare.** A rate is worked out of a cumulative quantity
