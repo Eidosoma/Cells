@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-07 UTC (post-D483).
+Last updated: 2026-12-08 UTC (post-D484).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D483; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D484; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-07 (D483)
+## Active tracks as of 2026-12-08 (D484)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,12 +27,17 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`, `622bfd90e`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480, D483):**
-  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refreshes through `850707327` (`1314336f7`, D480), multi-chart workbench, body models, path trails, `1/10` & `1/100` playback speeds, and Spatial Replay v2 revision proposals (`622bfd90e`, D483) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
+- **Spatial replay v2 M0, Recorder `0.3.0` (rev `1.7`) & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`, `622bfd90e`, `076fda0bb`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480, D483, D484):**
+  Revision `1.7` engine/contract/validator/recorder `0.3.0` (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`, D484: `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`, B1–B3 validator hardening), the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refreshes (`1314336f7`, D480), multi-chart workbench, body models, path trails, `1/10` & `1/100` playback speeds, and Spatial Replay v2 revision proposals (`622bfd90e`, D483) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
 - **Lean formal proofs (`603978118`, `ccc92307f`; D471, D480):**
   `lean-ncx-20261207` (`1503eb6a6` → `ccc92307f`, D480) merged: **`145`** verified claims (`+5`: steady site uptake, rotor trapezoid work, both-daughter inventory, reversible electroneutral symport, `3:1` cardiac NCX reversal), refreshed `lean/registry.json`, `lean/COVERAGE.md`, and `lean/README.md`, with paired wet-lab evidence covering `52/145` claims across `77` comparisons.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 8 December 2026
+
+- **Spatial Replay v2 revision `1.7` contract, recorder `0.3.0`, and validator hardening landed (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`; D484):**
+  Merged `spatial-replay-recorder-030-v2` (`ff89a21e0` → `076fda0bb`, 4 files strictly under `src/cells/records/` and `tests/unit/test_spatial_replay_recorder.py`; `0` new test files): promotes all 5 additive revision `1.7` capabilities (`sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`), updates recorder to `0.3.0` (`@2` / `"schema_version": "2.0.0"`, exact byte parity vs `0.2.0` on entity/curve packages), and fixes 3 untrusted-input crashes caught in Round 1 review (`check_unit_rows` `count == 0`, `check_tracks` domain `validity` width & `places == 0`, and `len(ids) != 1` before `sampled.append`). Evidence: 2-round independent review ([REVIEW.md](/mnt/workspaces/Cells/recorder-030-review-20261207/REVIEW.md): **`APPROVE`**, 127 + 43 adversarial probes & 28,568 fuzz mutations, `0` crashes), and [warm Lane A full `src/` gate](/mnt/workspaces/Cells/gate-recorder-030-20261208/out/gate/gate.log) **PASS (`done = 0`, `26.1 min`, tree `c40e5962f6ac` exact match)**: `ruff` 0, IDs `12,006 → 12,011` (`+10/-5`), pre-lock `8/8`, `crossrev` `11/11` identical, Tiers 1+2 `527/527` `0 changed`, G1 `113/113` equal, cold `0`, privacy `0/0/0/0`.
 
 ## 7 December 2026
 
