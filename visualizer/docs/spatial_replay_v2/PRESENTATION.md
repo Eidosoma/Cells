@@ -549,9 +549,13 @@ The second set changed its charts and its format, as said under it.
 
 - Answer 20 revises `SHAPES.md`, answer 4, and takes `camera_presets`, `camera_presets@1` and `camera.preset` out
   of what `SHAPES.md` describes as built. That document is not changed here.
-- Answer 22's items are the charts' as much as this document's. `VIEWER_AND_PACKAGER.md`, section 8, still says
-  that `worked`, `scale`, the order of a pair's two series and the stretch of time are put to this proposal and
-  not written into it. They are now answered and written in here. That section is not changed here.
+- Answer 22's items are the charts' as much as this document's. `VIEWER_AND_PACKAGER.md`, section 8, said that
+  `worked`, `scale`, the order of a pair's two series and the stretch of time were put to this proposal and not
+  written into it. They are answered and written in here, and that section has since been brought level with it
+  (8 December 2026). It now names this document as the form's text, and says of the charts as built what the eight
+  items hold: `worked` and what it is never worked out of, a `pair` of exactly two series in their order, a series
+  never spread over a population, and a scale's range, a stretch of time and a lineup that are the address's and
+  the visitor's and never a hint's, with one reader that is told who asks.
 - What a package of revision 2.0 writes as its version was put to the lead in `NEXT_REVISION.md` ("Still open with
   the lead"), and is answered there: `@3` and `3.0.0`.
 
