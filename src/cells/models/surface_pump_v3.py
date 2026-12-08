@@ -368,6 +368,22 @@ EMPTY_N2_REFUSAL = (
 EMPTY_PROJECTIVE_REFUSAL = (
     "execution.projective refuses initially_empty rows in version 1 (FR-59 landing 2)"
 )
+# FR-80 (docs/BUFFERED_HELD_BATH_DESIGN.md): exact equilibrium free concentrations at buffered
+# held baths, [species, extracellular_slot] bool mask and float mM array. Present ONLY when
+# structure.buffered_held_baths is True, so every other world's types, layouts and programs stay
+# unchanged (D148).
+BUFFERED_BATH_LAYOUT_FIELDS = (
+    "reservoir_free_mask",
+    "reservoir_free_concentration_mM",
+)
+BUFFERED_BATH_STRUCTURE_REFUSAL = (
+    "buffered held baths run in @3 through its structure's implementation (registry.get_model), "
+    "which carries each buffered bath's equilibrium free concentrations for reservoir work "
+    "(FR-80; fails closed)"
+)
+BUFFERED_BATH_PROJECTIVE_REFUSAL = (
+    "execution.projective refuses buffered held baths in version 1 (FR-80; fails closed)"
+)
 ENERGY_RTOL = first.ENERGY_RTOL
 EXPLICIT_STEP_BOUND = first.EXPLICIT_STEP_BOUND
 # The kernel a channel law's material_term names: the material slope of the constant-field flux,
@@ -518,6 +534,9 @@ def initial_values(spec, *, structure=None):
     )
     if uses_nonneg != uses_nonnegative_nak(structure):
         raise ConfigError(NONNEGATIVE_PUMP_STRUCTURE_REFUSAL)
+    buffered_bath = _buffered_held_baths(spec.model)  # FR-80.
+    if buffered_bath != buffered_held_baths_declared(structure):
+        raise ConfigError(BUFFERED_BATH_STRUCTURE_REFUSAL)
     with forms_return_paths(spec.model):  # Left before anything else runs.
         state, layout = _todays_initial_values(spec)
     if (
@@ -529,6 +548,7 @@ def initial_values(spec, *, structure=None):
         and not shifted
         and not exact
         and not empty
+        and not buffered_bath
     ):
         return state, layout
     # Schema A (§7.4 (j), (k)): each declared kind adds its state and layout fields, by name, in
@@ -571,6 +591,8 @@ def initial_values(spec, *, structure=None):
             fields[name] = np.zeros_like(state.membrane_dissipated_energy_pJ)
     if empty:  # FR-59's landing 2: closed-domain row masks, last among layout fields.
         entries |= empty_initial_values(spec)
+    if buffered_bath:  # FR-80: exact equilibrium free concentrations at buffered held baths.
+        entries |= buffered_bath_initial_values(spec, entries)
     kind = (
         types.FLOOR_LAYOUT_TYPE
         if "field_current_floor" in entries
@@ -1468,6 +1490,62 @@ def empty_initial_values(spec):
         else:
             outside_mask[row, oids[node_id]] = True
     return dict(empty_cell_rows=cell_mask, empty_outside_rows=outside_mask)
+
+
+def _buffered_held_bath_kinds(model):
+    """((kind ID, (held bath ID, ...)), ...) for declared stage-read kinds holding a held bath."""
+    kinds = getattr(model, "kinds", ())
+    if not kinds:
+        return ()
+    held_baths = {o.id for o in getattr(model, "extracellular", ()) if o.reservoir}
+    if not held_baths:
+        return ()
+    registry = kind_registry.active()
+    out = []
+    for kind_id, declaration in sorted(kinds, key=lambda entry: entry[0]):
+        kind = registry.lookup(kind_id)
+        if kind.stage_read is None or kind.stage_rows is None:
+            continue
+        rows = tuple(kind.stage_rows(declaration))
+        hits = sorted(
+            {
+                row[1]
+                for row in rows
+                if isinstance(row, (tuple, list)) and len(row) in (2, 3) and row[1] in held_baths
+            }
+        )
+        if hits:
+            out.append((kind_id, tuple(hits)))
+    return tuple(out)
+
+
+def _buffered_held_baths(model):
+    """Whether any declared stage read holds rows on a held bath (FR-80)."""
+    return bool(_buffered_held_bath_kinds(model))
+
+
+def buffered_held_baths_declared(structure):
+    """Whether the structure declares buffered held baths (FR-80; static)."""
+    return structure is not None and structure.buffered_held_baths
+
+
+def buffered_bath_initial_values(spec, entries):
+    """Host-side layout fields for buffered held baths (FR-80): exact equilibrium free
+    concentrations [species, extracellular_slot] for reservoir work. Fails closed if any
+    stage-read kind other than cells.kind.rapid_proton_buffer@1 targets a held bath."""
+    from cells.kinds import proton_buffer
+
+    hits = _buffered_held_bath_kinds(spec.model)
+    unknown = [(kind_id, baths) for kind_id, baths in hits if kind_id != proton_buffer.KIND_ID]
+    if unknown:
+        kind_id, baths = unknown[0]
+        raise ConfigError(
+            f"Stage read {kind_id} holds held bath {baths[0]}: only {proton_buffer.KIND_ID} "
+            "(version 1 or cells.binding.rapid_binding@1) is qualified for buffered held-bath "
+            "reservoir thermodynamics (FR-80; fails closed)"
+        )
+    mask, conc = proton_buffer.held_bath_free_concentrations(entries)
+    return dict(reservoir_free_mask=mask, reservoir_free_concentration_mM=conc)
 
 
 def nak_pump_rates(ci, co, delta_mu, control, p, *, xp=jnp, structure=None, voltage=None):
@@ -4027,6 +4105,8 @@ def imex_step(
         co = xp.where(
             p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0
         )
+    if buffered_held_baths_declared(structure):  # FR-80 (static): envelope-theorem free c_b.
+        co = xp.where(p.reservoir_free_mask, p.reservoir_free_concentration_mM, co)
     mu = R * p.temperature * xp.log(co) + p.valence * F * p.boundary_V
     stage = stage._replace(
         face_dissipated_energy_pJ=state.face_dissipated_energy_pJ + dt * heat,
@@ -4293,6 +4373,8 @@ def check_definition(spec, *, structure=None):
         for patch in m.membranes
     ):
         raise ConfigError(NONNEGATIVE_PUMP_STRUCTURE_REFUSAL)
+    if structure is None and _buffered_held_baths(m):
+        raise ConfigError(BUFFERED_BATH_STRUCTURE_REFUSAL)
     if exact_faces(structure):  # D280: the faces' exact booking's scope (version 1).
         if getattr(m, "forms_faces", ()):
             raise ConfigError(
@@ -5572,6 +5654,8 @@ class StepChecks(first.StepChecks):
         if getattr(spec.model, "forms_faces", ()):  # The forms law, version 1.
             if getattr(spec, "projective", None) is not None:
                 raise ConfigError(FORMS_PROJECTIVE_REFUSAL)
+        if getattr(spec, "projective", None) is not None and _buffered_held_baths(spec.model):
+            raise ConfigError(BUFFERED_BATH_PROJECTIVE_REFUSAL)
         if getattr(spec, "projective", None) is not None:  # FR-50, version 1: both phases'.
             owners = one_way_owners(spec.model)
             if owners:
@@ -7292,6 +7376,7 @@ def structure(model):
         shifted_readers=shifted_readers(model),  # FR-64: () by default.
         exact_alone=_exact_alone(model),  # FR-59: False by default.
         initially_empty=getattr(model, INITIALLY_EMPTY_KEY, ()),  # FR-59 landing 2: () by default.
+        buffered_held_baths=_buffered_held_baths(model),  # FR-80: False by default.
     )
 
 
@@ -7597,6 +7682,7 @@ def _kind_types(
     shifts=False,
     exact=False,
     empty=False,
+    buffered_bath=False,
 ):
     """fields: ((kind ID, the bound kind's KindFields), ...) in canonical order. Classes are cached
     by field set (§7.4 (j); (n) 5): structures whose kinds carry the same fields share them, and a
@@ -7617,7 +7703,10 @@ def _kind_types(
     patches, channels or pumps, whose recorded excess (EXACT_STATE_AXES) follows the records among
     the state fields and the observation columns. empty (FR-59's landing 2): the structure
     declares initially_empty rows, whose boolean layout masks (EMPTY_LAYOUT_FIELDS) follow the
-    other layout fields; it adds no state, control or observation column."""
+    other layout fields; it adds no state, control or observation column. buffered_bath (FR-80):
+    a declared stage read holds rows on a held bath, whose equilibrium free-concentration layout
+    fields (BUFFERED_BATH_LAYOUT_FIELDS) follow the other layout fields; it adds no state,
+    control or observation column."""
     if (
         not fields
         and not series
@@ -7627,6 +7716,7 @@ def _kind_types(
         and not shifts
         and not exact
         and not empty
+        and not buffered_bath
     ):
         return TODAYS_TYPES
 
@@ -7652,6 +7742,7 @@ def _kind_types(
     suffix += "_one_way_records" if records else ""
     suffix += "_exact_heat" if exact else ""
     suffix += "_empty_rows" if empty else ""
+    suffix += "_buffered_bath" if buffered_bath else ""
     axes = dict(STATE_AXES)
     for kind_id, own in fields:
         for name, name_axes in own.state_axes:  # Not `field`: the field-solver module's name.
@@ -7679,6 +7770,7 @@ def _kind_types(
     layout_extra += list(LOOP_LAYOUT_FIELDS) if loops else []
     layout_extra += list(ONE_WAY_LAYOUT_FIELDS) if records else []
     layout_extra += list(EMPTY_LAYOUT_FIELDS) if empty else []
+    layout_extra += list(BUFFERED_BATH_LAYOUT_FIELDS) if buffered_bath else []
     layout = NamedTuple(
         "SurfacePumpChannelLayout" + suffix,
         [(k, object) for k in (*LAYOUT_TYPE._fields, *layout_extra)],
@@ -7747,7 +7839,8 @@ def kind_types(structure):
         records,
         shifts,
         exact_patches(structure),  # FR-59 landing 1.
-        empty_rows_declared(structure),  # FR-59 landing 2 last.
+        empty_rows_declared(structure),  # FR-59 landing 2.
+        buffered_held_baths_declared(structure),  # FR-80 last.
     )
     if routes_into_channels(structure):
         return _routed_kind_types(tuple(fields), registry, *flags)
@@ -7766,9 +7859,12 @@ def _routed_kind_types(
     shifts=False,
     exact=False,
     empty=False,
+    buffered_bath=False,
 ):
     """_kind_types' classes with one more observation column, EFFECTIVE_AVAILABILITY, last."""
-    types = _kind_types(fields, registry, series, forms, block, loops, records, shifts, exact, empty)
+    types = _kind_types(
+        fields, registry, series, forms, block, loops, records, shifts, exact, empty, buffered_bath
+    )
     columns = (*types.OBSERVATION_FIELDS, EFFECTIVE_AVAILABILITY)
     observations = make_dataclass(
         types.Observations.__name__ + "_" + EFFECTIVE_AVAILABILITY,

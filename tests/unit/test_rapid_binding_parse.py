@@ -264,11 +264,6 @@ REFUSALS = {
         None,
         "unknown node 'nowhere'",
     ),
-    "held bath": (
-        general_entry(binders={fr.BATH: ["B_c"]}, k_on_per_mM_s={"B_c": {"H": 1e7}}),
-        None,
-        f"node {fr.BATH} is a held bath",
-    ),
     "a ligand as binder": (
         general_entry(
             binders={fr.CELL: ["H"]}, k_on_per_mM_s={"H": {"H": 1e7}}
@@ -313,6 +308,20 @@ def test_each_inadmissible_general_declaration_is_refused(case):
     entry, edit, message = REFUSALS[case]
     parse_spec(general_world())  # The control: the declared world is admitted.
     refused(general_world(entry=copy.deepcopy(entry), edit=edit), message)
+
+
+def test_a_buffered_held_bath_under_general_binding_is_admitted():
+    """FR-80: cells.binding.rapid_binding@1 admits a held bath in its binder map and marks
+    InnerStructure.buffered_held_baths."""
+    from cells.models import surface_pump_v3
+
+    entry = general_entry(
+        binders={fr.CELL: ["B_c"], fr.BATH: ["B_c"]}, k_on_per_mM_s={"B_c": {"H": 1e7}}
+    )
+    spec = parse_spec(general_world(entry=entry))
+    assert surface_pump_v3.structure(spec.model).buffered_held_baths is True
+    plain = parse_spec(general_world())
+    assert surface_pump_v3.structure(plain.model).buffered_held_baths is False
 
 
 def test_version_1s_bound_kind_keeps_todays_fields_and_the_general_entry_has_its_own():
