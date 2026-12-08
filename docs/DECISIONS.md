@@ -2827,6 +2827,22 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane A full `src/` gate (`/mnt/workspaces/Cells/gate-fr80-20261208/out/gate/gate.log`):**
   - **PASS (`done = 0`, `27.4 min` total, merged tree `c8ee8fda3e7b` verified bit-for-bit identical to gated top `5fab3f3f5c88`):** `preflight` 0, `ruff` 0 (`11` changed `.py` files), IDs `12,011 → 12,014` (`+5/-2` declared `removed_ok`, `0` missing), pre-lock `8/8` (`119 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `182 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`519` ran + `8` reused, `1,190 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `159 s`, cold `0`), privacy scan `0/0/0/0`. Tag `fr80-buffered-held-bath-landed-2026-12-08` pushed alongside `main`.
 
+## D486: FR-81 qualified rotor composition with scheduled bath and liquid routing landed (`12d0da14b`, tag `fr81-rotor-exchange-composition-landed-2026-12-08`)
+
+2026-12-08.
+
+- **Merged `fr81-rotor-exchange-composition` (`e958a6ec8` → `12d0da14b`, 8 files: `docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md`, `src/cells/models/pump_composite.py`, `src/cells/registry/species_registry.py`, `tests/unit/test_bath_schedule_runs.py`, `tests/unit/test_cycle_kind.py`, `tests/unit/test_liquid_routing_runs.py`, `tests/unit/test_rotary_load_restart.py`, `tests/unit/test_rotary_load_runs.py`; `0` new test files):**
+  - **Host-side composite admission (`pump_composite.ROTOR_ADMITTED`, `pump_composite.rotor_errors`, `species_registry.check_stage_read_rows`):** admits `cells.operator.scheduled_bath_composition@1` and `cells.operator.liquid_routing@1` beside declared rotors (`cells.cycle.ion_rotary_step@1`, `cells.cycle.ion_rotary_serial@1`, uncoupled and FR-78 SPD coupled, with or without FR-71 rapid proton buffers & passive closed reactions, FR-72 `cells.heat.trapezoid_nonnegative@1`, and FR-50 one-way records) inside `cells.model.pump_composite@1` while keeping all other composite operators refused by name and refusing `liquid_routing@1` targeting buffered finite nodes (and retaining FR-80's refusal of `scheduled_bath_composition@1` targeting buffered held baths). Zero inner-step kernel, layout field, or JAX program changes on existing qualified worlds (D148 static-absence).
+- **Independent non-builder review (`/mnt/workspaces/Cells/fr81-review-20261208/REVIEW.md`, Round 1 **`VERDICT: APPROVE`** on `e958a6ec8`):**
+  - Independently verified step-boundary views across bath switches and partial washes (`trapezoid_nonnegative@1` never mixing pre-/post-event bath views, exact `bath_dose`/`bath_dose_free_energy`/`bath_neutrality`/`reservoir_work` reconciliation, exact `routing_material`/`routing_volume`/`routing_ions` closure, exact `rotor_energy` and `rotor_turns` closure, 1-to-1 host & device ledger alignment across 12+ base/kind/operator ledgers, coupled FR-78 SPD shafts + FR-71 buffers + FR-72 trapezoid + FR-50 + `dt/2` + restart + X2, `0`-diff D148 jaxprs, all fail-closed refusals), `ruff` 0, and privacy `0/0/0/0`.
+- **D224 test-cost note (`+5` IDs balanced across 4 existing unit files reusing compiled `device_run` windows, `0` new test files; all measured cold on 1 core):**
+  - `tests/unit/test_rotary_load_runs.py` (Tier 2): `+2` IDs (`93.5 s` cold single-core whole file).
+  - `tests/unit/test_bath_schedule_runs.py` (Tier 2): `+1` ID (`114.2 s` cold single-core whole file).
+  - `tests/unit/test_liquid_routing_runs.py` (Tier 2): `+1` ID (`82.8 s` cold single-core whole file).
+  - `tests/unit/test_rotary_load_restart.py` (Tier 3): `+1` ID (X2 step-doubled energy check, `151.4 s` cold single-core whole file).
+- **Warm Lane A full `src/` gate (`/mnt/workspaces/Cells/stack-fr79-fr81-fr82-20261208/out/restack/restack/gate/gate.log`):**
+  - **PASS (`done = 0`, `23.9 min` total, merged tree `ef2469bf01fc` verified bit-for-bit identical to gated top `daecbbbb0d85`):** `preflight` 0, `ruff` 0 (`7` changed `.py` files), IDs `12,014 → 12,019` (`+5` additions only, `0` missing), pre-lock `11/11` (`194 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `102 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`516` ran + `11` reused, `987 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `151 s`, cold `0`), privacy scan `0/0/0/0`. Tag `fr81-rotor-exchange-composition-landed-2026-12-08` pushed alongside `main`.
+
 
 
 
