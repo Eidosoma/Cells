@@ -778,21 +778,21 @@ def _rotor_series(entries, declaration):
         raise ConfigError(f"{ROTOR_SCHEDULE_KEY} is a non-empty list of rotor schedules")
     rotors = {r.id: r for r in declaration.rotors}
     coupled_ids = {rid for c in declaration.couplings for rid in c.rotors}
-    out, seen = [], set()
+    by_rotor = {}
     for entry in entries:
         optional = set(ROTOR_SCHEDULE_OPTIONAL) & set(entry) if isinstance(entry, dict) else set()
         require_fields(entry, set(ROTOR_SCHEDULE_FIELDS) | optional, f"an entry of {ROTOR_SCHEDULE_KEY}")
         name = entry["rotor_id"]
         if name not in rotors:
             raise ConfigError(f"{ROTOR_SCHEDULE_KEY}: unknown rotor {name!r}")
-        if name in seen:
+        if name in by_rotor:
             raise ConfigError(f"{ROTOR_SCHEDULE_KEY}: rotor {name!r} is scheduled twice")
-        seen.add(name)
         if not optional:
             raise ConfigError(
                 f"{ROTOR_SCHEDULE_KEY}: rotor {name!r}'s entry schedules at least one of torque, "
                 "lock, direction or drag"
             )
+        rotor_items = []
         if "torque" in entry:
             if rotors[name].external_source is None:
                 raise ConfigError(
@@ -803,16 +803,18 @@ def _rotor_series(entries, declaration):
                 entry["torque"], f"{ROTOR_SCHEDULE_KEY} {name} torque", value=TORQUE_VALUE,
                 unit_interval=False,
             )  # fmt: skip
-            out.append((torque_series(name), points))
+            rotor_items.append((torque_series(name), points))
         if "lock" in entry:
-            out.append((lock_series(name), _lock_points(entry["lock"], f"{ROTOR_SCHEDULE_KEY} {name} lock")))
+            rotor_items.append(
+                (lock_series(name), _lock_points(entry["lock"], f"{ROTOR_SCHEDULE_KEY} {name} lock"))
+            )
         if "direction" in entry:
             if not rotors[name].turned:
                 raise ConfigError(
                     f"{ROTOR_SCHEDULE_KEY}: rotor {name!r} is a free rotor (no turned_by); "
                     "direction schedules apply only to turned rotors"
                 )
-            out.append(
+            rotor_items.append(
                 (
                     direction_series(name),
                     _direction_points(entry["direction"], f"{ROTOR_SCHEDULE_KEY} {name} direction"),
@@ -825,13 +827,15 @@ def _rotor_series(entries, declaration):
                     f"group; schedule its viscous resistance via {ROTOR_COUPLING_SCHEDULE_KEY} "
                     "instead of drag"
                 )
-            out.append(
+            rotor_items.append(
                 (
                     drag_series(name),
                     _drag_points(entry["drag"], f"{ROTOR_SCHEDULE_KEY} {name} drag"),
                 )
             )
-    return tuple(out)
+        by_rotor[name] = rotor_items
+    # Canonicalize to declaration.rotors order (matching schedule_to_dict and _availability_series).
+    return tuple(item for r in declaration.rotors if r.id in by_rotor for item in by_rotor[r.id])
 
 
 def _coupling_series(entries, declaration):
@@ -848,7 +852,7 @@ def _coupling_series(entries, declaration):
             f"{ROTOR_COUPLING_SCHEDULE_KEY} is a non-empty list of rotor coupling schedules"
         )
     by_id = {c.id: c for c in declaration.couplings}
-    out, seen = [], set()
+    by_coupling = {}
     for entry in entries:
         optional = (
             set(ROTOR_COUPLING_SCHEDULE_OPTIONAL) & set(entry) if isinstance(entry, dict) else set()
@@ -861,11 +865,10 @@ def _coupling_series(entries, declaration):
         cid = entry["coupling_id"]
         if cid not in by_id:
             raise ConfigError(f"{ROTOR_COUPLING_SCHEDULE_KEY}: unknown rotor coupling {cid!r}")
-        if cid in seen:
+        if cid in by_coupling:
             raise ConfigError(
                 f"{ROTOR_COUPLING_SCHEDULE_KEY}: rotor coupling {cid!r} is scheduled twice"
             )
-        seen.add(cid)
         coupling = by_id[cid]
         per = entry.get("per", coupling.resistance_per)
         if per not in rotor.DRAG_CONVENTIONS:
@@ -908,13 +911,18 @@ def _coupling_series(entries, declaration):
                 f"{ROTOR_COUPLING_SCHEDULE_KEY} {cid}: resistance schedule starts at time 0 and "
                 "its times strictly increase"
             )
-        for i in range(g):
-            for j in range(i, g):
-                pts = tuple(
-                    (t, mat[i][j]) for t, mat in zip(times_list, mats_declared, strict=True)
-                )
-                out.append((resistance_series(cid, i, j), pts))
-    return tuple(out)
+        by_coupling[cid] = [
+            (
+                resistance_series(cid, i, j),
+                tuple((t, mat[i][j]) for t, mat in zip(times_list, mats_declared, strict=True)),
+            )
+            for i in range(g)
+            for j in range(i, g)
+        ]
+    # Canonicalize to declaration.couplings order (matching schedule_to_dict).
+    return tuple(
+        item for c in declaration.couplings if c.id in by_coupling for item in by_coupling[c.id]
+    )
 
 
 def _availability_series(raw, declaration):
@@ -1045,28 +1053,35 @@ def control_values(spec, declaration, times):
                 for c in declaration.couplings:
                     idx = [rotor_idx[rid] for rid in c.rotors]
                     g = len(idx)
+                    # Permute into ascending global rotor index order before Cholesky so the
+                    # assembled L^T (chol_t) is strictly upper-triangular on the global [V, W] grid.
+                    order = np.argsort(idx)
+                    idx_sorted = np.asarray(idx, dtype=int)[order]
                     if resistance_series(c.id, 0, 0) in names:
-                        scale = 1.0 / (2.0 * math.pi) if c.resistance_per == "Hz" else 1.0
                         cols_ij = {
-                            (i, j): column(resistance_series(c.id, i, j), 0.0) * scale
+                            (i, j): (
+                                column(resistance_series(c.id, i, j), 0.0) / (2.0 * math.pi)
+                                if c.resistance_per == "Hz"
+                                else column(resistance_series(c.id, i, j), 0.0)
+                            )
                             for i in range(g)
                             for j in range(i, g)
                         }
-                        blocks = np.zeros((T, g, g), dtype=np.float64)
-                        for (i, j), col in cols_ij.items():
-                            blocks[:, i, j] = col
-                            blocks[:, j, i] = col
                         if T:
-                            chol_blocks = np.linalg.cholesky(blocks)
-                            idx_arr = np.asarray(idx, dtype=int)
-                            r_mats[:, idx_arr[:, None], idx_arr[None, :]] = blocks
-                            l_mats[:, idx_arr[:, None], idx_arr[None, :]] = chol_blocks
-                    else:
+                            blocks = np.zeros((T, g, g), dtype=np.float64)
+                            for (i, j), col in cols_ij.items():
+                                blocks[:, i, j] = col
+                                blocks[:, j, i] = col
+                            blocks_sorted = blocks[:, order[:, None], order[None, :]]
+                            chol_blocks = np.linalg.cholesky(blocks_sorted)
+                            r_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = blocks_sorted
+                            l_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = chol_blocks
+                    elif T:
                         block = np.asarray(c.resistance_rad, dtype=np.float64)
-                        chol_block = np.linalg.cholesky(block)
-                        idx_arr = np.asarray(idx, dtype=int)
-                        r_mats[:, idx_arr[:, None], idx_arr[None, :]] = block
-                        l_mats[:, idx_arr[:, None], idx_arr[None, :]] = chol_block
+                        block_sorted = block[np.ix_(order, order)]
+                        chol_block = np.linalg.cholesky(block_sorted)
+                        r_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = block_sorted
+                        l_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = chol_block
                 out["rotor_resistance_matrix_ctrl"] = r_mats
                 out["rotor_resistance_chol_ctrl"] = np.swapaxes(l_mats, -2, -1).copy()
             elif declaration.scheduled_drag:
@@ -2150,13 +2165,28 @@ def _validate_spd_matrix(mat_raw, g, per, where):
                     f"(entry ({i},{j})={mat_rad[i, j]} vs ({j},{i})={mat_rad[j, i]})"
                 )
     mat_sym = 0.5 * (mat_rad + mat_rad.T)
+    eigvals = np.linalg.eigvalsh(mat_sym)
+    if (
+        not np.all(np.isfinite(eigvals))
+        or float(eigvals[-1]) <= 0.0
+        or float(eigvals[0]) <= 1e-12 * float(eigvals[-1])
+    ):
+        raise ConfigError(
+            f"{where}: resistance matrix is not symmetric positive definite "
+            f"(minimum eigenvalue {float(eigvals[0]):g})"
+        )
     try:
         chol = np.linalg.cholesky(mat_sym)
     except np.linalg.LinAlgError:
         raise ConfigError(
             f"{where}: resistance matrix is not symmetric positive definite (Cholesky failed)"
         ) from None
-    if not np.all(np.isfinite(chol)) or np.any(np.diag(chol) <= 0.0):
+    diag_mat = np.diag(mat_sym)
+    if (
+        not np.all(np.isfinite(chol))
+        or np.any(diag_mat <= 0.0)
+        or np.any(np.diag(chol) <= 1e-6 * np.sqrt(diag_mat))
+    ):
         raise ConfigError(
             f"{where}: resistance matrix is not symmetric positive definite "
             "(non-positive Cholesky pivot)"
@@ -4212,6 +4242,7 @@ def control_domain(control, p, *, xp):
             & xp.all(xp.isfinite(r_mat))
             & xp.all(xp.isfinite(chol_t))
             & xp.all(xp.where(same_group, True, r_mat == 0.0))
+            & xp.all(xp.where(same_group, True, chol_t == 0.0))
             & xp.all(xp.abs(r_mat - r_mat.T) <= 1e-12 * xp.maximum(1.0, xp.abs(r_mat)))
             & xp.all(xp.tril(chol_t, k=-1) == 0.0)
             & xp.all(

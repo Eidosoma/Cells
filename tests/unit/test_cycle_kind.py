@@ -5116,6 +5116,150 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
         tuple,
     )
 
+    # 5. Regression checks for non-ascending coupling rotor order (F1), non-model schedule entry
+    #    order round-trip (F2), rank-1 singular PSD refusal (F3), cross-group Cholesky refusal
+    #    on zero-drag uncoupled sibling (F4), and 0-ulp per="Hz" parity (F5).
+    # F1a + F1b: reversed coupling rotor list ["r1", "r0"] with scheduled resistance & sibling drag.
+    r_asym_diag_a = [[0.20, -0.02], [-0.02, 0.12]]  # r1=0.20, r0=0.12
+    r_asym_diag_b = [[0.28, -0.03], [-0.03, 0.16]]
+    raw_f1 = rotor_world(
+        [serial_pop("m0"), serial_pop("m1"), serial_pop("m2")],
+        [
+            shaft("r0", "m0", (0.12, "rad_per_s"), 1, external_source=None),
+            shaft("r1", "m1", (0.20, "rad_per_s"), 1, external_source=None),
+            shaft("r2", "m2", (0.15, "rad_per_s"), 1, external_source=None),
+        ],
+        [dict(rotor_id="r2", drag=[{"time": 0.0, "drag": 0.15}, {"time": 0.002, "drag": 0.30}])],
+        end=0.004,
+        x=(3.981069147e-5, 1.0e-4),
+    )
+    raw_f1["model"]["temperature_K"] = 310.15
+    raw_f1["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(id="rev_pair", rotors=["r1", "r0"], resistance=dict(per="rad_per_s", matrix=r_asym_diag_a))
+    ]
+    # F1b: sibling uncoupled drag beside static reversed ["r1", "r0"] coupling.
+    spec_f1b = parse_spec(raw_f1)
+    c_f1b = control_values(spec_f1b, [0.0, 0.002])
+    assert float(c_f1b.rotor_resistance_matrix_ctrl[0, 0, 0]) == pytest.approx(0.12, rel=1e-15)
+    assert float(c_f1b.rotor_resistance_matrix_ctrl[0, 1, 1]) == pytest.approx(0.20, rel=1e-15)
+    assert np.all(np.tril(c_f1b.rotor_resistance_chol_ctrl[0], k=-1) == 0.0)
+    # F1a: scheduled resistance on reversed ["r1", "r0"] coupling.
+    raw_f1a = copy.deepcopy(raw_f1)
+    raw_f1a["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY] = [
+        dict(
+            coupling_id="rev_pair",
+            resistance=[{"time": 0.0, "matrix": r_asym_diag_a}, {"time": 0.002, "matrix": r_asym_diag_b}],
+        )
+    ]
+    spec_f1a = parse_spec(raw_f1a)
+    c_f1a = control_values(spec_f1a, [0.0, 0.002])
+    assert float(c_f1a.rotor_resistance_matrix_ctrl[1, 0, 0]) == pytest.approx(0.16, rel=1e-15)
+    assert float(c_f1a.rotor_resistance_matrix_ctrl[1, 1, 1]) == pytest.approx(0.28, rel=1e-15)
+    assert np.all(np.tril(c_f1a.rotor_resistance_chol_ctrl[1], k=-1) == 0.0)
+    _, _, _, _, _, diag_f1a = rotor_steps(raw_f1a, 2)
+    assert diag_f1a["max_rotor_energy_error_pJ"] <= 1e-18
+    assert diag_f1a["max_rotor_turns_error_rad"] <= 1e-10
+
+    # F2: reversed input entry order in both rotor_controls and rotor_coupling_controls round-trips
+    # to exact equality with canonical model declaration order.
+    raw_f2 = rotor_world(
+        [serial_pop(f"m{i}") for i in range(4)],
+        [shaft(f"r{i}", f"m{i}", (0.15, "rad_per_s"), 1, external_source=None) for i in range(4)],
+        [
+            dict(rotor_id="r3", direction=[{"time": 0.0, "direction": 1}, {"time": 0.002, "direction": -1}]),
+            dict(rotor_id="r0", direction=[{"time": 0.0, "direction": -1}, {"time": 0.002, "direction": 1}]),
+        ],
+        end=0.004,
+        x=(3.981069147e-5, 1.0e-4),
+    )
+    raw_f2["model"]["temperature_K"] = 310.15
+    r_g = [[0.15, -0.01], [-0.01, 0.15]]
+    r_g2 = [[0.22, -0.02], [-0.02, 0.22]]
+    raw_f2["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(id="g0", rotors=["r0", "r1"], resistance=dict(per="rad_per_s", matrix=r_g)),
+        dict(id="g1", rotors=["r2", "r3"], resistance=dict(per="rad_per_s", matrix=r_g)),
+    ]
+    raw_f2["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY] = [
+        dict(coupling_id="g1", resistance=[{"time": 0.0, "matrix": r_g}, {"time": 0.002, "matrix": r_g2}]),
+        dict(coupling_id="g0", resistance=[{"time": 0.0, "matrix": r_g}, {"time": 0.002, "matrix": r_g2}]),
+    ]
+    spec_f2 = parse_spec(raw_f2)
+    spec_f2_rt = parse_spec(spec_f2.to_dict())
+    assert spec_f2_rt == spec_f2
+    assert spec_f2_rt.fingerprint == spec_f2.fingerprint
+
+    # F3: rank-1 singular PSD matrices refused on both turned and free coupled rotors.
+    for singular in ([[0.15, 0.15], [0.15, 0.15]], [[0.3, 0.3], [0.3, 0.3]]):
+        raw_s_turned = copy.deepcopy(raw_f1a)
+        raw_s_turned["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY][0]["resistance"][1]["matrix"] = singular
+        with pytest.raises(ConfigError, match="not symmetric positive definite"):
+            parse_spec(raw_s_turned)
+        raw_s_free = rotor_world(
+            [],
+            [shaft("r0", None, (0.15, "rad_per_s"), 1), shaft("r1", None, (0.15, "rad_per_s"), 1)],
+            [dict(rotor_id="r0", torque=[{"time": 0.0, "torque_pN_nm": 1.0}])],
+            end=0.004,
+        )
+        raw_s_free["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+            dict(id="sing_free", rotors=["r0", "r1"], resistance=dict(per="rad_per_s", matrix=singular))
+        ]
+        with pytest.raises(ConfigError, match="not symmetric positive definite"):
+            parse_spec(raw_s_free)
+
+    # F4: cross-group nonzero chol_t entry on a zero-drag uncoupled turned sibling is refused.
+    raw_f4 = rotor_world(
+        [serial_pop("m0"), serial_pop("m1"), serial_pop("m2")],
+        [
+            shaft("r0", "m0", (0.0, "rad_per_s"), 1, external_source=None),
+            shaft("r1", "m1", (0.15, "rad_per_s"), 1, external_source=None),
+            shaft("r2", "m2", (0.15, "rad_per_s"), 1, external_source=None),
+        ],
+        [],
+        end=0.004,
+        x=(3.981069147e-5, 1.0e-4),
+    )
+    raw_f4["model"]["temperature_K"] = 310.15
+    raw_f4["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(id="g12", rotors=["r1", "r2"], resistance=dict(per="rad_per_s", matrix=r_g))
+    ]
+    raw_f4["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
+    raw_f4["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY] = [
+        dict(coupling_id="g12", resistance=[{"time": 0.0, "matrix": r_g}, {"time": 0.002, "matrix": r_g2}])
+    ]
+    spec_f4 = parse_spec(raw_f4)
+    _, p_f4 = surface_pump_v3.initial_values(spec_f4, structure=surface_pump_v3.structure(spec_f4.model))
+    c_f4 = jax.tree.map(lambda a: a[0], control_values(spec_f4, [0.0]))
+    assert bool(transporter.control_domain(c_f4, p_f4, xp=np))
+    bad_f4_c = np.array(c_f4.rotor_resistance_chol_ctrl, copy=True)
+    bad_f4_c[0, 1] = 1e-6  # cross-group entry on zero-drag uncoupled r0
+    assert not bool(transporter.control_domain(c_f4._replace(rotor_resistance_chol_ctrl=bad_f4_c), p_f4, xp=np))
+
+    # F5: exact 0-ulp bitwise parity between static per="Hz" resistance and constant scheduled per="Hz".
+    r_hz_const = [[0.15, -0.01], [-0.01, 0.15]]
+    raw_f5 = rotor_world(
+        [serial_pop("m0"), serial_pop("m1")],
+        [
+            shaft("r0", "m0", (0.15, "Hz"), 1, external_source=None),
+            shaft("r1", "m1", (0.15, "Hz"), 1, external_source=None),
+        ],
+        [],
+        end=0.004,
+        x=(3.981069147e-5, 1.0e-4),
+    )
+    raw_f5["model"]["temperature_K"] = 310.15
+    raw_f5["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        dict(id="hz_pair", rotors=["r0", "r1"], resistance=dict(per="Hz", matrix=r_hz_const))
+    ]
+    raw_f5["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
+    raw_f5["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY] = [
+        dict(coupling_id="hz_pair", per="Hz", resistance=[{"time": 0.0, "matrix": r_hz_const}])
+    ]
+    spec_f5 = parse_spec(raw_f5)
+    _, p_f5 = surface_pump_v3.initial_values(spec_f5, structure=surface_pump_v3.structure(spec_f5.model))
+    c_f5 = jax.tree.map(lambda a: a[0], control_values(spec_f5, [0.0]))
+    np.testing.assert_array_equal(c_f5.rotor_resistance_matrix_ctrl, p_f5.rotor_resistance_matrix)
+    np.testing.assert_array_equal(c_f5.rotor_resistance_chol_ctrl, p_f5.rotor_resistance_chol)
+
 
 # ------------------------------------------------------------------ FR-82: affine counts & bioenergetic cycles
 

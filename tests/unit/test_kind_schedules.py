@@ -676,17 +676,28 @@ def test_fr79_fr85_scheduled_rotor_controls_validation_parity():
         mut_coup("rotor_resistance_matrix_ctrl", lambda m: m.__setitem__((0, 2), 1e-3))  # cross-group
         mut_coup("rotor_resistance_matrix_ctrl", lambda m: m.__setitem__((0, 0), np.nan))
         mut_coup("rotor_resistance_chol_ctrl", lambda c: c.__setitem__((1, 0), 1e-3))  # lower triangle
+        mut_coup("rotor_resistance_chol_ctrl", lambda c: c.__setitem__((0, 2), 1e-6))  # cross-group (F4)
         mut_coup("rotor_resistance_chol_ctrl", lambda c: c.__setitem__((0, 0), 0.0))  # broken Cholesky
         mut_coup("rotor_resistance_chol_ctrl", lambda c: c.__setitem__((2, 2), np.nan))
 
-    # 3. End-to-end parse_spec() refusal on the last row (non-SPD matrix and ARGUMENT_BOUND blowup).
-    raw_bad_spd = copy.deepcopy(raw_coup)
-    raw_bad_spd["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY][0]["resistance"][-1]["matrix"] = [
-        [0.15, 0.20],
-        [0.20, 0.15],
-    ]
-    with pytest.raises(ConfigError, match="not symmetric positive definite"):
-        parse_spec(raw_bad_spd)
+    # Reversed rotor_controls input order canonicalizes to model order (F2 round-trip parity).
+    raw_rev_order = copy.deepcopy(raw_coup)
+    raw_rev_order["experiment"][transporter.ROTOR_SCHEDULE_KEY] = list(
+        reversed(raw_rev_order["experiment"][transporter.ROTOR_SCHEDULE_KEY])
+    )
+    spec_rev_order = parse_spec(raw_rev_order)
+    assert spec_rev_order == spec_coup
+    assert parse_spec(spec_rev_order.to_dict()) == spec_rev_order
+
+    # 3. End-to-end parse_spec() refusal on the last row (non-SPD, rank-1 singular PSD, and
+    #    ARGUMENT_BOUND blowup).
+    for bad_mat in ([[0.15, 0.20], [0.20, 0.15]], [[0.15, 0.15], [0.15, 0.15]]):
+        raw_bad_spd = copy.deepcopy(raw_coup)
+        raw_bad_spd["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY][0]["resistance"][-1][
+            "matrix"
+        ] = bad_mat
+        with pytest.raises(ConfigError, match="not symmetric positive definite"):
+            parse_spec(raw_bad_spd)
 
     raw_bad_arg = copy.deepcopy(raw_coup)
     raw_bad_arg["experiment"][transporter.ROTOR_SCHEDULE_KEY][0]["torque"] = [
