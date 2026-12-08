@@ -18,14 +18,21 @@
 
 import copy
 import dataclasses
+import json
 import math
 import re
+from decimal import Decimal
+from fractions import Fraction
 from types import SimpleNamespace
 
 import pytest
 
+import cells.__main__ as cli
 from cells.definitions.specs import ConfigError, parse_spec
+from cells.definitions.surface_pump_v3_spec import to_dict as v3_to_dict
+from cells.laws.electrochemistry import R as GAS_R
 from cells.registry import species_registry as registry
+from cells.registry import thermodynamic_consistency as tc
 from cells.registry.inventory_species import add_inventory_species
 from validation.tissue import cell_replacement_fixtures as rfx
 from validation.tissue import regulated_availability_fixtures as rf
@@ -284,3 +291,535 @@ def test_a_planted_kind_that_moves_a_two_form_row_is_refused(monkeypatch):
     assert registry.moved_in_step(spec)["B"] == {"cell": (mover,), "outside": ()}
     with pytest.raises(ConfigError, match=rf"species B has two forms .*{re.escape(mover)} moves"):
         registry.check_two_form_rows(_Spec(spec, declared))
+
+
+# ------------------------------------------------------------------ FR-68 thermodynamic consistency
+
+
+def _fr68_isomer_network(*, temperature_K=298.15, with_provenance=True):
+    """A composite world with three neutral isomers (S, I1, I2) forming a closed passive cycle
+    in cells.operator.local_species_reactions@1 (at c0=1 mM), a driven mass_action reaction,
+    plus species_registry potentials at c0=1000 mM and a multi-form ligand binder."""
+    from validation.tissue import species_reactions_fixtures as srfx
+
+    raw = srfx.species_world(extra=("I1", "I2", "B_lig", "H_lig"), faces=False)
+    m = raw["model"]
+    m["temperature_K"] = temperature_K
+    m["standard_concentration_mM"] = 1000.0
+    # Operator potentials at c0_op = 1.0 mM; registry at 1000.0 mM gains +ln(1000).
+    shift = math.log(1000.0)
+    mu_op = {"S": -1.2, "I1": 0.45, "I2": -2.85}
+    prov = dict(
+        source="Standard Reference Table 1",
+        temperature_K=temperature_K,
+        standard_concentration_mM=1000.0,
+        pH=7.0,
+        ionic_strength_M=0.15,
+        free_mg_mM=1.0,
+        frame="species_1M",
+    )
+    by_id = {entry["id"]: entry for entry in m["species"]}
+    for sp, mu_val in mu_op.items():
+        by_id[sp]["standard_mu_RT"] = mu_val + shift
+        if with_provenance:
+            by_id[sp]["potential_provenance"] = dict(prov)
+    by_id["H_lig"]["standard_mu_RT"] = 0.0
+    by_id["B_lig"]["standard_mu_RT"] = 0.5
+    by_id["B_lig"]["forms"] = [
+        dict(
+            id="HB_lig",
+            counts={"H_lig": 1},
+            standard_mu_RT=0.5 - 6.8 * LN10,
+            valence=0,
+            **({"potential_provenance": dict(prov)} if with_provenance else {}),
+        )
+    ]
+    if with_provenance:
+        by_id["H_lig"]["potential_provenance"] = dict(prov)
+        by_id["B_lig"]["potential_provenance"] = dict(prov)
+
+    sp_entries = [
+        srfx.species(sp, moieties={"M": 1}, mu=mu_op[sp]) for sp in ("S", "I1", "I2")
+    ]
+    reactions = [
+        dict(
+            id="r1_s_to_i1",
+            sites={"cells": ["cell_0"]},
+            reactants={"S": 1},
+            products={"I1": 1},
+            law=srfx.PASSIVE,
+            forward_rate_per_s=1.0,
+            factors=[],
+        ),
+        dict(
+            id="r2_i1_to_i2",
+            sites={"cells": ["cell_0"]},
+            reactants={"I1": 1},
+            products={"I2": 1},
+            law=srfx.PASSIVE,
+            forward_rate_per_s=1.0,
+            factors=[],
+        ),
+        dict(
+            id="r3_i2_to_s",
+            sites={"cells": ["cell_0"]},
+            reactants={"I2": 1},
+            products={"S": 1},
+            law=srfx.PASSIVE,
+            forward_rate_per_s=1.0,
+            factors=[],
+        ),
+        srfx.mass_action("driven_bypass", {"cells": ["cell_0"]}, {"S": 1}, {"I2": 1}, 0.1),
+    ]
+    controls = [(r["id"], None, [(0.0, 1.0)]) for r in reactions]
+    return srfx.with_reactions(raw, sp_entries, reactions, controls)
+
+
+def test_fr68_provenance_and_references_round_trip_and_preserve_legacy_fingerprint():
+    """FR-68 schema: optional provenance and thermodynamic_references parse, validate fail-closed,
+    and round-trip losslessly, while legacy definitions omitting them keep exact fingerprints."""
+    legacy_raw = sheet_with_buffer()
+    legacy_spec = parse_spec(copy.deepcopy(legacy_raw))
+    assert registry.declared(legacy_spec) is None
+    assert v3_to_dict(legacy_spec)["model"].get("thermodynamic_references") is None
+
+    raw = copy.deepcopy(legacy_raw)
+    m = raw["model"]
+    temp = m["temperature_K"]
+    m["standard_concentration_mM"] = 1000.0
+    m["species"][0]["standard_mu_RT"] = 0.0
+    m["species"][0]["potential_provenance"] = dict(
+        source="Table A1",
+        temperature_K=temp,
+        standard_concentration_mM=1000.0,
+        pH=7.0,
+        ionic_strength_M=0.1,
+        free_mg_mM=0.5,
+        frame="species_1M",
+        notes="reference anchor",
+    )
+    b_entry = next(e for e in m["species"] if e["id"] == "B")
+    b_entry["standard_mu_RT"] = -3.0
+    b_entry["potential_provenance"] = dict(
+        source="Table A1", temperature_K=temp, pH=7.0, frame="species_1M"
+    )
+    dg_kj = -3.0 * GAS_R * temp / 1000.0
+    m["thermodynamic_references"] = dict(
+        reactions=[
+            dict(
+                id="ref_dg_rt",
+                stoichiometry={"B": 1},
+                dG_RT=-3.0,
+                source="Ref 1",
+                tolerance_RT=1e-6,
+                independent=True,
+            ),
+            dict(
+                id="ref_dg_kj",
+                stoichiometry={"B": 1},
+                dG_kJ_mol=dg_kj,
+                dG_RT_offset=0.0,
+                source="Ref 2",
+                temperature_K=temp,
+                independent=True,
+            ),
+            dict(
+                id="ref_keq",
+                stoichiometry={"B": 1},
+                K_eq=math.exp(3.0),
+                source="Ref 3",
+                independent=True,
+            ),
+            dict(
+                id="ref_lnkeq",
+                stoichiometry={"B": 1},
+                ln_K_eq=3.0,
+                source="Ref 4",
+                independent=True,
+            ),
+        ],
+        transforms=[
+            dict(
+                id="ph_shift",
+                quantity="pH",
+                from_value=7.0,
+                to_value=7.4,
+                source="Legendre transform",
+                notes="acid-base adjustment",
+            )
+        ],
+        enforce=False,
+        strict_sources=False,
+        temperature_tolerance_K=1e-6,
+        loop_tolerance_RT=1e-9,
+    )
+    spec = parse_spec(copy.deepcopy(raw))
+    decl = registry.declared(spec)
+    assert decl.entry("B").potential_provenance.source == "Table A1"
+    assert len(decl.thermodynamic_references.reactions) == 4
+    assert len(decl.thermodynamic_references.transforms) == 1
+    reparsed = parse_spec(v3_to_dict(spec))
+    assert registry.declared(reparsed) == decl
+    assert reparsed.fingerprint == spec.fingerprint
+
+    # Schema refusals (fail closed).
+    with pytest.raises(ConfigError, match="potential_provenance without standard_mu_RT"):
+        registry.build(
+            [dict(id="A", potential_provenance=dict(source="S", temperature_K=298.15))], 1000.0
+        )
+    with pytest.raises(ConfigError, match="exactly one of"):
+        registry.build(
+            [dict(id="A", standard_mu_RT=0.0)],
+            1000.0,
+            thermodynamic_references=dict(
+                reactions=[dict(id="bad", stoichiometry={"A": 1}, dG_RT=0.0, K_eq=1.0, source="S")]
+            ),
+        )
+    with pytest.raises(ConfigError, match="dG_RT_offset is only valid beside dG_kJ_mol"):
+        registry.build(
+            [dict(id="A", standard_mu_RT=0.0)],
+            1000.0,
+            thermodynamic_references=dict(
+                reactions=[
+                    dict(id="bad", stoichiometry={"A": 1}, dG_RT=0.0, dG_RT_offset=1.0, source="S")
+                ]
+            ),
+        )
+    with pytest.raises(ConfigError, match="from_value and to_value must differ"):
+        registry.build(
+            [dict(id="A", standard_mu_RT=0.0)],
+            1000.0,
+            thermodynamic_references=dict(
+                transforms=[
+                    dict(id="t", quantity="pH", from_value=7.0, to_value=7.0, source="S")
+                ]
+            ),
+        )
+
+
+def test_fr68_closed_multi_mechanism_network_and_planted_loop_violations():
+    """FR-68 Hess-law / Wegscheider loop closure across bindings, passive local reactions,
+    transporter diagram cycles, and cited reactions, with planted 1e-3 RT, sign, 10x, and zero
+    slips each caught with exact loop vectors and residuals."""
+    # 1. Exact rational nullspace check on a 3-reaction cycle + binding equilibrium.
+    raw = _fr68_isomer_network()
+    spec = parse_spec(copy.deepcopy(raw))
+    report = tc.check_thermodynamic_consistency(spec, strict_sources=True)
+    assert report["ok"] is True, report["findings"]
+    assert report["summary"]["independent_loops"] == 1
+    assert report["summary"]["bindings"] == 1
+    assert report["summary"]["reactions"] == 4  # 3 passive + 1 driven (excluded from loops)
+    loop = report["loops"][0]
+    assert loop["ok"] is True
+    assert abs(loop["residual_RT"]) < 1e-13
+    assert loop["coefficients"] == {
+        "reaction:r1_s_to_i1": 1,
+        "reaction:r2_i1_to_i2": 1,
+        "reaction:r3_i2_to_s": 1,
+    }
+    # Verify JSON serializability.
+    assert json.loads(json.dumps(report))["format"] == tc.FORMAT
+
+    # 2. Planted 1e-3 RT loop-closure violation via an independent reaction in a 3-reaction cycle.
+    true_dg_r3 = -1.2 - (-2.85)  # mu(S) - mu(I2) = +1.65 RT
+    planted_r3 = registry.CitedReaction(
+        id="r3_corrupted",
+        stoichiometry=(("I2", -1), ("S", 1)),
+        dG_RT=true_dg_r3 + 1e-3,
+        standard_concentration_mM=1000.0,
+        source="Planted slip",
+        independent=True,
+    )
+    bad = tc.audit_spec(spec, cited_reactions=(planted_r3,))
+    assert bad["ok"] is False
+    loop_findings = [f for f in bad["findings"] if f["code"] == "loop_closure_violation"]
+    assert len(loop_findings) >= 1
+    assert any(
+        "cited:r3_corrupted" in f["details"]["coefficients"]
+        and math.isclose(abs(f["details"]["residual_RT"]), 1e-3, rel_tol=1e-12)
+        for f in loop_findings
+    )
+    with pytest.raises(ConfigError, match="loop_closure_violation"):
+        tc.require_thermodynamic_consistency(spec, cited_reactions=(planted_r3,))
+
+    # 3. Planted slips against cited reaction values (sign slip, factor of 10 in K_eq, zero mu).
+    true_dg_r1 = 0.45 - (-1.2)  # +1.65 RT (S -> I1)
+    sign_slip = registry.CitedReaction(
+        id="r1_sign",
+        stoichiometry=(("S", -1), ("I1", 1)),
+        dG_RT=-true_dg_r1,
+        standard_concentration_mM=1000.0,
+        source="Cited Table",
+    )
+    sign_rep = tc.audit_spec(spec, cited_reactions=(sign_slip,))
+    assert not sign_rep["ok"]
+    f_sign = next(f for f in sign_rep["findings"] if f["code"] == "cited_reaction_mismatch")
+    assert math.isclose(f_sign["details"]["residual_RT"], -2.0 * true_dg_r1, rel_tol=1e-12)
+
+    ten_x_keq = registry.CitedReaction(
+        id="r1_10x",
+        stoichiometry=(("S", -1), ("I1", 1)),
+        K_eq=10.0 * math.exp(-true_dg_r1),
+        standard_concentration_mM=1000.0,
+        source="Cited Table",
+    )
+    ten_rep = tc.audit_spec(spec, cited_reactions=(ten_x_keq,))
+    assert not ten_rep["ok"]
+    f_10x = next(f for f in ten_rep["findings"] if f["code"] == "cited_reaction_mismatch")
+    assert math.isclose(f_10x["details"]["residual_RT"], -LN10, rel_tol=1e-12)
+
+    # Zeroed potential slip on I1 (left at 0.0 instead of 0.45 + ln(1000)).
+    zero_raw = _fr68_isomer_network(with_provenance=False)
+    for entry in zero_raw["model"]["species"]:
+        if entry["id"] == "I1":
+            entry["standard_mu_RT"] = 0.0
+    (op_block,) = [
+        o for o in zero_raw["model"]["operators"] if o["law"] == tc.LOCAL_REACTIONS_LAW
+    ]
+    for sp_entry in op_block["species"]:
+        if sp_entry["id"] == "I1":
+            sp_entry["standard_mu_RT"] = -math.log(1000.0)
+    zero_spec = parse_spec(zero_raw)
+    honest_cited_r1 = registry.CitedReaction(
+        id="r1_lit",
+        stoichiometry=(("S", -1), ("I1", 1)),
+        dG_RT=true_dg_r1,
+        standard_concentration_mM=1000.0,
+        source="Literature benchmark",
+    )
+    zero_rep = tc.audit_spec(zero_spec, cited_reactions=(honest_cited_r1,))
+    assert not zero_rep["ok"]
+    assert any(f["code"] == "cited_reaction_mismatch" for f in zero_rep["findings"])
+
+    # 4. Multi-mechanism 4-edge box: species_registry.forms + transporter diagram cycle + cited.
+    from cells.registry import laws as law_registry
+    from tests.unit import test_cycle_kind as ck
+    from tests.unit import test_kinds_lifecycle_declarations as kl
+    from tests.unit import test_transporter_kind as tk
+
+    laws = law_registry.BUILTIN.extended(*ck.TEST_LAWS, kl.PUMP)
+    with tk.scoped(), law_registry.scope(laws):
+        base_pump_spec = parse_spec(kl.pump_world())
+        # Attach Mg (+2) and MgATP/MgADP forms on the registry view for the combined 4-edge box.
+        base_reg = registry.declared(base_pump_spec)
+        z_map = dict(zip(base_pump_spec.model.species_ids, base_pump_spec.model.valence))
+        mu_atp = base_reg.entry("ATP").standard_mu_RT
+        mu_adp = base_reg.entry("ADP").standard_mu_RT
+        mu_pi = base_reg.entry("Pi").standard_mu_RT
+        mu_mgatp = mu_atp + math.log(24e-6)
+        mu_mgadp = mu_adp + math.log(347e-6)
+        aug_entries = []
+        for e in base_reg.entries:
+            if e.id == "ATP":
+                aug_entries.append(
+                    dataclasses.replace(
+                        e,
+                        forms=(registry.Form("MgATP", (("Mg", 1),), mu_mgatp, z_map["ATP"] + 2),),
+                    )
+                )
+            elif e.id == "ADP":
+                aug_entries.append(
+                    dataclasses.replace(
+                        e,
+                        forms=(registry.Form("MgADP", (("Mg", 1),), mu_mgadp, z_map["ADP"] + 2),),
+                    )
+                )
+            else:
+                aug_entries.append(e)
+        aug_entries.append(registry.Entry("Mg", None, 0.0, None))
+        aug_reg = dataclasses.replace(base_reg, entries=tuple(aug_entries))
+        aug_spec = _Spec(
+            base_pump_spec,
+            aug_reg,
+            species_ids=(*base_pump_spec.model.species_ids, "Mg"),
+            valence=(*base_pump_spec.model.valence, 2),
+        )
+        # Honest MgATP -> MgADP + Pi closes the 4-edge box identically.
+        mg_hyd_dg = mu_mgadp + mu_pi - mu_mgatp
+        honest_box = registry.CitedReaction(
+            id="mg_atp_hydrolysis",
+            stoichiometry=(("MgATP", -1), ("MgADP", 1), ("Pi", 1)),
+            dG_RT=mg_hyd_dg,
+            standard_concentration_mM=1000.0,
+            source="Magnesium-complexed hydrolysis reference",
+        )
+        box_ok = tc.audit_spec(aug_spec, cited_reactions=(honest_box,))
+        assert box_ok["ok"] is True, box_ok["findings"]
+        assert box_ok["summary"]["cycles"] == 1
+        assert box_ok["summary"]["bindings"] == 2
+        assert box_ok["summary"]["independent_loops"] == 1
+        assert abs(box_ok["loops"][0]["residual_RT"]) < 1e-13
+        assert set(box_ok["loops"][0]["coefficients"]) == {
+            "binding:ATP:MgATP",
+            "binding:ADP:MgADP",
+            f"cycle:{kl.PUMP.law_id}:pump#0",
+            "cited:mg_atp_hydrolysis",
+        }
+        # Plant a 1e-3 RT corruption on the Mg-complexed hydrolysis reaction.
+        corrupt_box = dataclasses.replace(honest_box, dG_RT=mg_hyd_dg + 1e-3, independent=True)
+        box_bad = tc.audit_spec(aug_spec, cited_reactions=(corrupt_box,))
+        assert box_bad["ok"] is False
+        lf = next(f for f in box_bad["findings"] if f["code"] == "loop_closure_violation")
+        assert math.isclose(abs(lf["details"]["residual_RT"]), 1e-3, rel_tol=1e-12)
+
+    # 5. Two-form protonated_standard_mu_RT binding audit produces exact K_d and pK.
+    two_form_spec = forms(1000.0, 0.0, planted(7.2, 1000.0, 0.0, 0.0), 0.0)
+    tf_rep = tc.audit_spec(two_form_spec)
+    assert tf_rep["ok"] is True
+    assert tf_rep["summary"]["bindings"] == 1
+    b_rec = tf_rep["bindings"][0]
+    assert math.isclose(b_rec["pK"], 7.2, abs_tol=1e-12)
+    assert math.isclose(b_rec["K_d_mM"], 10.0 ** (3.0 - 7.2), rel_tol=1e-12)
+
+
+def test_fr68_condition_provenance_and_transform_bridging():
+    """FR-68 provenance and condition checks: T_ref mismatch, conflicting pH/frame/c0 tables,
+    ConditionTransform bridging, strict_sources, PotentialSet coverage, and opt-in enforce."""
+    # 1. Temperature mismatch: T_ref = 298.15 K vs model.temperature_K = 310.15 K.
+    raw = _fr68_isomer_network(temperature_K=310.15, with_provenance=True)
+    for entry in raw["model"]["species"]:
+        if entry["id"] == "S":
+            entry["potential_provenance"]["temperature_K"] = 298.15
+    spec = parse_spec(copy.deepcopy(raw))
+    rep = tc.audit_spec(spec, strict_sources=True)
+    assert rep["ok"] is False
+    t_findings = [f for f in rep["findings"] if f["code"] == "temperature_mismatch"]
+    assert len(t_findings) == 1
+    assert t_findings[0]["scope"] == "species:S"
+    assert math.isclose(t_findings[0]["details"]["delta_K"], -12.0, abs_tol=1e-12)
+    # Bridged by a declared temperature_K transform -> passes!
+    t_bridge = registry.ConditionTransform(
+        id="vant_hoff_298_310",
+        quantity="temperature_K",
+        from_value=298.15,
+        to_value=310.15,
+        source="van 't Hoff enthalpy adjustment",
+    )
+    assert tc.audit_spec(spec, strict_sources=True, transforms=(t_bridge,))["ok"] is True
+    # Or admitted when temperature_tolerance_K covers the gap.
+    assert tc.audit_spec(spec, strict_sources=True, temperature_tolerance_K=15.0)["ok"] is True
+
+    # 2. Conflicting pH tables (7.0 vs 7.4) refused unless bridged by a ConditionTransform.
+    ph_raw = _fr68_isomer_network(temperature_K=298.15, with_provenance=True)
+    for entry in ph_raw["model"]["species"]:
+        if entry["id"] == "I1":
+            entry["potential_provenance"]["pH"] = 7.4
+    ph_spec = parse_spec(copy.deepcopy(ph_raw))
+    ph_rep = tc.audit_spec(ph_spec, strict_sources=True)
+    assert ph_rep["ok"] is False
+    assert any(
+        f["code"] == "condition_mismatch" and f["details"]["quantity"] == "pH"
+        for f in ph_rep["findings"]
+    )
+    ph_bridge = registry.ConditionTransform(
+        id="ph_70_to_74",
+        quantity="pH",
+        from_value=7.0,
+        to_value=7.4,
+        source="Alberty Legendre transform",
+    )
+    assert tc.audit_spec(ph_spec, strict_sources=True, transforms=(ph_bridge,))["ok"] is True
+
+    # 3. Conflicting frames, ionic strength, free Mg, c0, and unknown transform refusal.
+    frame_raw = _fr68_isomer_network(temperature_K=298.15, with_provenance=True)
+    for entry in frame_raw["model"]["species"]:
+        if entry["id"] == "I2":
+            entry["potential_provenance"]["frame"] = "biochemical_pH7"
+            entry["potential_provenance"]["standard_concentration_mM"] = 1.0
+            entry["potential_provenance"]["ionic_strength_M"] = 0.25
+            entry["potential_provenance"]["free_mg_mM"] = 5.0
+            entry["potential_provenance"]["transform"] = "undeclared_xform"
+    frame_spec = parse_spec(frame_raw)
+    frame_rep = tc.audit_spec(frame_spec)
+    codes = {f["code"] for f in frame_rep["findings"]}
+    assert {"frame_mismatch", "standard_state_mismatch", "unknown_transform", "condition_mismatch"} <= codes
+    cond_quants = {
+        f["details"]["quantity"]
+        for f in frame_rep["findings"]
+        if f["code"] == "condition_mismatch"
+    }
+    assert {"ionic_strength_M", "free_mg_mM"} <= cond_quants
+
+    # 4. strict_sources=True catches missing provenance; PotentialSet passes strict_sources=True.
+    bare_raw = _fr68_isomer_network(with_provenance=False)
+    bare_spec = parse_spec(bare_raw)
+    assert tc.audit_spec(bare_spec, strict_sources=False)["ok"] is True
+    strict_rep = tc.audit_spec(bare_spec, strict_sources=True)
+    assert strict_rep["ok"] is False
+    assert any(f["code"] == "missing_provenance" for f in strict_rep["findings"])
+
+    from tests.unit import test_species_registry_free_energies as tfe
+
+    beard_raw = registry.with_potential_set(
+        tfe.set_world(potential_set=registry.BEARD_2005_V2),
+        registry.BEARD_2005_V2.name,
+        proton_buffers={"Buf": 7.4},
+    )
+    beard_spec = parse_spec(beard_raw)
+    assert tc.audit_spec(beard_spec, strict_sources=True)["ok"] is True
+    # Cited dG_kJ_mol + pH-7 offset matches Beard ATP synthesis; sign slip (-36.03) is caught!
+    pi_poly_offset = -math.log(1.0 + 1e-7 / 1.7783e-7) - math.log(1e7)
+    atp_honest = registry.CitedReaction(
+        id="atp_syn_beard",
+        stoichiometry=(("ADP", -1), ("Pi", -1), ("H", -1), ("ATP", 1)),
+        dG_kJ_mol=36.03,
+        dG_RT_offset=pi_poly_offset,
+        standard_concentration_mM=1000.0,
+        source="Beard 2005 Table 2",
+        tolerance_RT=1e-10,
+    )
+    assert tc.audit_spec(beard_spec, cited_reactions=(atp_honest,))["ok"] is True
+    atp_sign_slip = dataclasses.replace(atp_honest, id="atp_sign_slip", dG_kJ_mol=-36.03)
+    slip_rep = tc.audit_spec(beard_spec, cited_reactions=(atp_sign_slip,))
+    assert slip_rep["ok"] is False
+    assert any(f["code"] == "cited_reaction_mismatch" for f in slip_rep["findings"])
+
+    # 5. Opt-in enforce=True runs inside parse_spec (check_definition).
+    ph_raw["model"]["thermodynamic_references"] = dict(enforce=True, strict_sources=True)
+    with pytest.raises(ConfigError, match="condition_mismatch"):
+        parse_spec(copy.deepcopy(ph_raw))
+    ph_raw["model"]["thermodynamic_references"]["transforms"] = [
+        dict(id="ph_70_to_74", quantity="pH", from_value=7.0, to_value=7.4, source="Legendre")
+    ]
+    assert parse_spec(ph_raw) is not None
+
+
+def test_fr68_cli_audit_thermodynamics(tmp_path, capsys):
+    """CLI `cells audit-thermodynamics` prints JSON report and exits 0 (ok) or 2 (findings)."""
+    honest_raw = _fr68_isomer_network(temperature_K=298.15, with_provenance=True)
+    honest_path = tmp_path / "honest.json"
+    honest_path.write_text(json.dumps(honest_raw))
+    rc_ok = cli.main(["audit-thermodynamics", str(honest_path), "--strict-sources"])
+    out_ok = json.loads(capsys.readouterr().out)
+    assert rc_ok == 0
+    assert out_ok["format"] == tc.FORMAT and out_ok["ok"] is True
+
+    bad_raw = copy.deepcopy(honest_raw)
+    for entry in bad_raw["model"]["species"]:
+        if entry["id"] == "S":
+            entry["potential_provenance"]["temperature_K"] = 310.15
+    bad_path = tmp_path / "bad.json"
+    bad_path.write_text(json.dumps(bad_raw))
+    rc_bad = cli.main(["audit-thermodynamics", str(bad_path), "--strict-sources"])
+    out_bad = json.loads(capsys.readouterr().out)
+    assert rc_bad == 2
+    assert out_bad["ok"] is False
+    assert any(f["code"] == "temperature_mismatch" for f in out_bad["findings"])
+
+    # Standalone rational_nullspace exactness check on fractional stoichiometry.
+    mat = [[Fraction(1), Fraction(-1, 2), Fraction(-1, 2)], [Fraction(-1), Fraction(1), Fraction(0)]]
+    ns = tc.rational_nullspace(mat)
+    assert ns == ((1, 1, 1),)
+    assert all(
+        sum(mat[i][j] * ns[0][j] for j in range(3)) == 0 for i in range(len(mat))
+    )
+    # Direct audit_reaction_network smoke check.
+    net = tc.audit_reaction_network(
+        [
+            tc.NetworkEdge("e1", "cited_reaction", (("A", Fraction(-1)), ("B", Fraction(1))), Decimal("1.0"), Decimal("1e-12"), "s"),
+            tc.NetworkEdge("e2", "cited_reaction", (("B", Fraction(-1)), ("C", Fraction(1))), Decimal("2.0"), Decimal("1e-12"), "s"),
+            tc.NetworkEdge("e3", "cited_reaction", (("C", Fraction(-1)), ("A", Fraction(1))), Decimal("-3.0"), Decimal("1e-12"), "s"),
+        ]
+    )
+    assert net["ok"] is True and net["loops"][0]["coefficients"] == {"e1": 1, "e2": 1, "e3": 1}
+
