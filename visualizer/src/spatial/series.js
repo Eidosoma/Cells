@@ -410,9 +410,11 @@ export function strip(series, { from, to, width, shift = 0, held = series.held }
  * earlier), over `per` (2π for turns from an angle in radians). It is a series of its own, held from the earlier
  * sample to the later, with no value where either sample is missing or a boundary lies between them. `closes` marks
  * the rows that only close the last step of a stretch: they repeat the rate before them and are no difference of
- * their own.
+ * their own. Of a series kept at its saved samples only (any of its segments says `sample_only`) there is no rate: it
+ * has no value between two samples, so the series returned has no sample, and its `note` says why.
  */
 export function rateOf(series, { per = 1 } = {}) {
+  if (series.sampleOnly) return { ...series, n: 0, t: new Float64Array(0), v: new Float64Array(0), ok: null, closes: new Uint8Array(0), segs: new Int32Array([0]), limits: new Uint8Array(0), policies: [], held: false, note: "It is kept at its saved samples only: nothing is worked out between them.", rate: { per } };
   const { t, v, ok, n, segs } = series;
   const rate = new Float64Array(n), has = new Uint8Array(n), closes = new Uint8Array(n);
   const good = (row) => !ok || ok[row] === 1;

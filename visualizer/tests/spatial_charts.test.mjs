@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { KINDS, ARM_WIDTHS, GUTTER, PAD, niceTicks } from "../src/charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../src/charts/request.js";
 import { DASHES, THEMES, svgOf, treeOf, wrap, writeSvg } from "../src/charts/scene.js";
-import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, sheetSvg, specOf } from "../src/charts/sheet.js";
+import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { CARD_STYLES } from "../src/lenses/spatial_card.js";
 import { EAGER } from "../src/lenses/spatial_chart.js";
@@ -316,6 +316,28 @@ test("a rate is the difference between saved samples that follow one another, by
   assert.deepEqual([...rateOf(series([0, 1], [0, 2 * Math.PI]), { per: 2 * Math.PI }).v], [1, 1]);
   // Drawn as what it is: held from the earlier sample to the later, and the last step closed.
   assert.deepEqual(lines(trace(rateOf(series([0, 0.5, 1, 2], [0, 1, 4, 4])), { from: 0, to: 2, width: 20, yAt: 10, yPer: -1 })), [[0, 8, 5, 8, 5, 4, 10, 4, 10, 10, 20, 10]]);
+  // Nothing is worked out of a series kept at its saved samples only (sample_only): it has no value between two of
+  // them, so a difference over the time between them is of nothing. One segment kept so is enough: no sample, and why.
+  rate = rateOf(series([0, 0.5, 1, 2], [0, 1, 4, 4], { segs: [0, 2], sampled: [1] }));
+  assert.deepEqual([rate.n, rate.t.length, rate.v.length, extentOf(rate).count, rate.note], [0, 0, 0, 0, "It is kept at its saved samples only: nothing is worked out between them."]);
+  // So of a track: what can be worked out of it is nothing where any of its entries says so.
+  const entries = (...policies) => new Map(policies.map((value, g) => [`s${g}`, { policy: { value } }]));
+  const tally = (...policies) => ({ kind: "quantity", declared: { quantity: { role: "cumulative" } }, entries: entries(...policies) });
+  assert.deepEqual([workedOf({ kind: "phase", entries: entries("phase_linear", "hold") }), workedOf({ kind: "phase", entries: entries("phase_linear", "sample_only") }), workedOf(tally("linear")), workedOf(tally("sample_only")), workedOf(tally("linear", "sample_only", "hold"))], [["rate", "turns"], [], ["rate"], [], []]);
+  // The stock's package: its second run keeps the total at its saved samples only, and its first joins them. With the
+  // second run alone no rate is charted, it is said why where the chart would stand, and the lists offer none.
+  const kept = await contextFor("busy-stock", ["fast-wheel"]), mixed = await contextFor("busy-stock");
+  const none = await specOf(chartOf("line(wheel-total~rate)"), kept);
+  assert.deepEqual([none.rows.length, none.problems], [0, ["A rate is never worked out of a quantity kept at its saved samples only: A total has no value between two of them."]]);
+  assert.equal(drawChart(none, envOf(kept)).refused, none.problems[0]);
+  assert.deepEqual([offered(kept.runs).find((item) => item.track_id === "wheel-total").worked, offered(kept.runs).find((item) => item.track_id === "wheel-angle").worked], [[], ["rate", "turns"]]);
+  // The total itself is still charted there, its 65 saved samples as saved.
+  const plain = await specOf(chartOf("line(wheel-total)"), kept);
+  assert.deepEqual([plain.problems, plain.rows[0].parts[0].series.n, plain.rows[0].parts[0].series.sampleOnly, drawChart(plain, envOf(kept)).refused], [[], 65, true, null]);
+  // With both runs shown the rate is the first run's, 4 pN nm a second; the second run is left out of it, and named under the chart with why.
+  const half = await specOf(chartOf("line(wheel-total~rate)"), mixed), halfDrawn = drawChart(half, envOf(mixed));
+  assert.deepEqual([half.problems, half.rows[0].parts.map((part) => [part.run, part.extent.low, part.extent.high]), half.rows[0].lacking], [[], [["slow-wheel", 4, 4]], ["Five turns a second: this run keeps A total at its saved samples only, and nothing is worked out of it."]]);
+  assert.ok(halfDrawn.refused === null && halfDrawn.notes.includes(half.rows[0].lacking[0]), halfDrawn.notes.join(" | "));
   // The package's wheel makes 3 turns a second until 2 s and 6 from then on, and its total rises by 4 pN nm a second.
   const one = await contextFor("busy-parts", ["slow-wheel"]);
   const turns = await specOf(chartOf("line(wheel-angle~turns)"), one), total = await specOf(chartOf("line(wheel-total~rate)"), one);
@@ -509,6 +531,9 @@ test("the command line refuses what the reader refuses, and says what it cannot 
   assert.deepEqual([ran.status, ran.stderr], [2, 'The package has no run "no-such-run": its runs are slow-wheel, fast-wheel.\n']);
   ran = run(BUSY, "--charts", "line(wheel-level)", "--lineup", "example.no_such#1", "--out", out);
   assert.deepEqual([ran.status, ran.stderr], [2, 'The runs cannot be lined up at "example.no_such#1": they can at example.gate_opened#1, example.wheel_quickened#1.\n']);
+  // A rate of a total that the one run shown keeps at its saved samples only (the stock's package, its second run).
+  ran = run(path.join(packages, "busy-stock"), "--charts", "line(wheel-total~rate)", "--runs", "fast-wheel", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, "A rate is never worked out of a quantity kept at its saved samples only: A total has no value between two of them.\n"]);
   assert.throws(() => readFileSync(out));
   // A folder that holds no package, and a package whose data is not the bytes its index gives: the reader's own
   // refusals, in the reader's own words, and the command ended with 1.

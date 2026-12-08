@@ -60,8 +60,16 @@ export function contextOf({ pkg, runs, lining, series, timeline = timelineRun(ru
 const oneNumber = (track) => !track.onPoints && (track.axis ?? "entity") === "entity" && !track.members && track.layout?.value === 1 && Object.keys(track.layout).length === 1;
 /** The members of a quantity that holds one number for each member of each of its entities (quantity_members@1), or null: it is charted one member at a time. */
 const membersOf = (track) => (track.kind === "quantity" && !track.onPoints && (track.axis ?? "entity") === "entity" && track.members && track.layout?.value === track.members.length && Object.keys(track.layout).length === 1 ? track.members : null);
-/** What the viewer can work out of a track: the rate of a cumulative quantity, and the rate and the turns a second of an unwrapped angle. */
-export const workedOf = (track) => (track.kind === "phase" ? ["rate", "turns"] : track.declared?.quantity?.role === "cumulative" ? ["rate"] : []);
+/** What can be worked out of what a track is: the rate of a cumulative quantity, and the rate and the turns a second of an unwrapped angle. */
+const worksOf = (track) => (track.kind === "phase" ? ["rate", "turns"] : track.declared?.quantity?.role === "cumulative" ? ["rate"] : []);
+/** Whether a track is kept at its saved samples only: any of its entries says so (`sample_only`). It has no value between two samples. */
+export const samplesOnly = (track) => [...(track.entries?.values() ?? [])].some((entry) => entry?.policy?.value === "sample_only");
+/**
+ * What the viewer can work out of a track: the rate of a cumulative quantity, and the rate and the turns a second of
+ * an unwrapped angle. Of a track kept at its saved samples only, nothing: a difference between two samples over the
+ * time between them says how the value went from one to the other, and such a track has no value between them.
+ */
+export const workedOf = (track) => (samplesOnly(track) ? [] : worksOf(track));
 /** How many of a quantity's members a refusal names before it says how many more there are. */
 const MEMBERS_SAID = 6;
 const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId)) ?? null;
@@ -132,8 +140,14 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
       problems.push(`${track.label} records no part ${JSON.stringify(asked.entity_id)}.`);
       continue;
     }
-    if (asked.worked && !(WORKED.includes(asked.worked) && workedOf(track).includes(asked.worked))) {
+    if (asked.worked && !(WORKED.includes(asked.worked) && worksOf(track).includes(asked.worked))) {
       problems.push(`${asked.worked === "turns" ? "Turns a second are" : "A rate is"} worked out of ${asked.worked === "turns" ? "an unwrapped angle" : "a cumulative quantity or an unwrapped angle"}: ${track.label} is not one.`);
+      continue;
+    }
+    // Nothing is worked out of a track kept at its saved samples only. Runs differ: where every run shown that has
+    // the track keeps it so, there is no row, and it is said why; where one does, that run is left out of the row.
+    if (asked.worked && runs.every((run) => !run.tracks.has(track.id) || samplesOnly(run.tracks.get(track.id)))) {
+      problems.push(`${asked.worked === "turns" ? "Turns a second are" : "A rate is"} never worked out of a quantity kept at its saved samples only: ${said} has no value between two of them.`);
       continue;
     }
     for (const entity of asked.entity_id ? [asked.entity_id] : track.entities) {
@@ -153,8 +167,13 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
           row.lacking.push(`${arms[arm].label}: this run did not save ${name}.`);
           continue;
         }
+        if (asked.worked && samplesOnly(mine)) {
+          row.lacking.push(`${arms[arm].label}: this run keeps ${name} at its saved samples only, and nothing is worked out of it.`);
+          continue;
+        }
         const read = await series.read(run, track.id, entity, member?.member_id ?? null), shown = asked.worked ? workedCached(read, asked.worked) : read;
         if (read.note) row.lacking.push(`${arms[arm].label}: ${read.note}`);
+        else if (shown.note) row.lacking.push(`${arms[arm].label}: ${shown.note}`);
         row.parts.push({ arm, run: run.id, series: shown, shift: shifts[arm] ?? 0, extent: extentCached(shown) });
       }
       rows.push(row);
