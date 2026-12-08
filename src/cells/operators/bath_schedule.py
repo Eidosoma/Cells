@@ -462,16 +462,37 @@ def bath_has_active_face(spec, bath):
     return False
 
 
+def bath_has_inward_rectifier(spec, bath):
+    """Whether any membrane patch facing `bath` carries an inward rectifier passive route
+    (unconditional across species; FR-83)."""
+    m = spec.model
+    bath_patches = {p.id for p in m.membranes if p.outside == bath}
+    for kind_id, decl in getattr(m, "kinds", ()):
+        if kind_id != "cells.kind.passive_routes@1":
+            continue
+        routes = decl if isinstance(decl, (tuple, list)) else getattr(decl, "routes", ())
+        for route in routes:
+            if (
+                getattr(route, "host_kind", None) == "patch"
+                and route.host in bath_patches
+                and getattr(route, "law", None)
+                == "cells.route.inward_rectifier_linear_driving_force@1"
+            ):
+                return True
+    return False
+
+
 def buffered_membrane_rates(spec, bath, s):
-    """(rates [1/s] per cell, has_rectifier bool) for species row `s` across every membrane patch
+    """Per-cell passive membrane rates [1/s] for species row `s` across every membrane patch
     touching `bath`, summing own patch permeability, cells.kind.passive_routes@1 patch routes, and
-    @3 channel populations (max_permeability * relative_permeability * abundance)."""
+    @3 channel populations (max_permeability * relative_permeability * abundance). Active pumps and
+    cells.kind.transporter@1 / rotary motors are bounded at every IMEX stage by their runtime
+    stage_term and material_term limits."""
     m = spec.model
     species_name = m.species_ids[s]
     cells = {c.id: c for c in m.cells}
     bath_patches = {p.id for p in m.membranes if p.outside == bath}
     extra_perm = {}
-    has_rectifier = False
     for kind_id, decl in getattr(m, "kinds", ()):
         if kind_id != "cells.kind.passive_routes@1":
             continue
@@ -483,7 +504,6 @@ def buffered_membrane_rates(spec, bath, s):
                 and route.species == species_name
             ):
                 if getattr(route, "law", None) == "cells.route.inward_rectifier_linear_driving_force@1":
-                    has_rectifier = True
                     continue
                 perm = getattr(route, "permeability", 0.0)
                 if (
@@ -512,7 +532,7 @@ def buffered_membrane_rates(spec, bath, s):
         perm = float(patch.permeability_m_per_s[s]) + extra_perm.get(patch.id, 0.0)
         rate = 1e15 * perm * patch.area_m2 / cells[patch.inside].volume_pL
         by_cell[patch.inside] = by_cell.get(patch.inside, 0.0) + rate
-    return list(by_cell.values()), has_rectifier
+    return list(by_cell.values())
 
 
 def admitted(key, direction, ratio, level, *, table=MEASURED_POINTS):
@@ -594,6 +614,11 @@ def _check_buffered_closure_event(spec, bath, bath_slot, time, before, after, pr
             "an active diffusive face; closure-changing steps on buffered held baths are qualified "
             "only on face-free held baths (FR-83; refused, fail closed)"
         )
+    if bath_has_inward_rectifier(spec, bath):
+        raise ConfigError(
+            f"{LAW_ID}: buffered held-bath closure step at bath {bath} at {time} s sits beside "
+            "an inward rectifier route, which is unmeasured (FR-83; refused, fail closed)"
+        )
     m = spec.model
     v_bath = float(m.extracellular[bath_slot].volume_pL)
     for s_idx, species in enumerate(ids):
@@ -609,12 +634,7 @@ def _check_buffered_closure_event(spec, bath, bath_slot, time, before, after, pr
         direction = "up" if c_new > c_old else "down"
         ratio = max(c_old, c_new) / min(c_old, c_new)
         level = max(c_old, c_new)
-        mem_rates, has_rectifier = buffered_membrane_rates(spec, bath, s_idx)
-        if has_rectifier:
-            raise ConfigError(
-                f"{LAW_ID}: buffered held-bath closure step at bath {bath} at {time} s steps "
-                f"{species} beside an inward rectifier route, which is unmeasured (FR-83; refused)"
-            )
+        mem_rates = buffered_membrane_rates(spec, bath, s_idx)
         fast_mem = [
             r for r in mem_rates if r > MEASURED_BUFFERED_MEMBRANE_RATE * (1.0 + REGION_RTOL)
         ]
@@ -1055,19 +1075,28 @@ class ScheduledBathComposition(Operator):
     # ------------------------------------------------------------ step parts
 
     def view(self, state, p, q, *, xp):
-        out = dict(extracellular_amount_reference=held_view(state, p, xp=xp))
         if hasattr(state, "bath_held_free_concentration_mM"):
+            # FR-83 (intentional structural bypass): ``reservoir_free_concentration_mM`` exists in
+            # ``LAYOUT_TYPE`` only when ``structure.buffered_held_baths`` is active, so it is NOT
+            # added to static ``VIEW_FIELDS`` (preserving ``test_run_view.py`` and D148
+            # static-absence on unbuffered worlds). ``pump_composite_adapter._view`` merges the
+            # returned key while this mask scopes the write strictly to
+            # ``bath_scheduled & reservoir_free_mask``, leaving unscheduled buffered baths and
+            # unbuffered rows verbatim.
             base_free = (
                 p.reservoir_free_concentration_mM
                 if q is None
                 else q.reservoir_free_concentration_mM
             )
-            out["reservoir_free_concentration_mM"] = xp.where(
-                p.bath_scheduled[None, :] & p.reservoir_free_mask,
-                state.bath_held_free_concentration_mM,
-                base_free,
+            return dict(
+                extracellular_amount_reference=held_view(state, p, xp=xp),
+                reservoir_free_concentration_mM=xp.where(
+                    p.bath_scheduled[None, :] & p.reservoir_free_mask,
+                    state.bath_held_free_concentration_mM,
+                    base_free,
+                ),
             )
-        return out
+        return dict(extracellular_amount_reference=held_view(state, p, xp=xp))
 
     def changed_slots(self, spec, declaration):
         outside = [c.id for c in spec.model.extracellular]

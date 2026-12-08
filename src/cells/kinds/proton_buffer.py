@@ -621,44 +621,6 @@ def held_bath_closure_rows(model):
     return {bath: (proton, frozenset(rows)) for bath, rows in by_bath.items()}
 
 
-def _v1_speciation_change_pJ(h0, h1, H0, H1, B0, B1, k_mM, volume, temperature, member, active):
-    """Exact change-scale ΔS_c (pJ) for v1 monoprotic buffers from state 0 to state 1 [o].
-
-    Omits the linear standard-potential baseline on both proton and buffer rows (matching @3's
-    frame and ``rapid_binding.booked_change_pJ``), so ΔF_eq = ΔF_ideal + ΔS_c satisfies
-    ∂F_eq/∂H_eq = 1e-3 RT ln h and ∂F_eq/∂B_tot,k = 1e-3 RT ln b_k to 53-bit precision with zero
-    bulk O(V_b B) cancellation even at large nominal bath volumes.
-    """
-    rt = 1e-3 * R * temperature
-    safe_v = np.where(active, volume, 1.0)
-    safe_h0 = np.where(active, h0, 1.0)
-    safe_h1 = np.where(active, h1, 1.0)
-    safe_H0 = np.where(active, H0, 1.0)
-    safe_H1 = np.where(active, H1, 1.0)
-    dn = np.where(active, safe_H1 - safe_H0, 0.0)
-    d = np.where(active, np.log(safe_h1 / safe_h0), 0.0)
-    u0 = np.where(active, np.log(safe_h0), 0.0)
-    b0 = np.where(member, B0, 0.0)
-    b1 = np.where(member, B1, 0.0)
-    db = b1 - b0
-    k = k_mM[:, None]
-    p0 = safe_h0[None, :] / (safe_h0[None, :] + k)
-    d_log_p = np.where(
-        np.abs(d[None, :]) < 0.5,
-        np.log1p(p0 * np.expm1(d[None, :])),
-        np.log((k + safe_h1[None, :]) / (k + safe_h0[None, :])),
-    )
-    log_p0 = np.log1p(safe_h0[None, :] / k)
-    dual = (
-        safe_h0 * safe_v * np.expm1(d)
-        - safe_H1 * d
-        + np.sum(np.where(member, b1 * d_log_p, 0.0), axis=0)
-    )
-    totals = -dn * u0 + np.sum(np.where(member, db * log_p0, 0.0), axis=0)
-    ideal_h = dn * (np.log(safe_H0 / safe_v) - 1.0) + safe_H1 * np.log1p(dn / safe_H0)
-    return np.where(active, -rt * (dual + totals + ideal_h), 0.0)
-
-
 def evaluate_held_bath_targets(spec, outside_amounts_list):
     """Host-side exact 53-bit equilibrium free concentrations and cumulative ΔS_c (pJ) for a
     sequence of scheduled outside-node total-amount arrays (FR-83).
@@ -832,7 +794,7 @@ def evaluate_held_bath_targets(spec, outside_amounts_list):
         for idx, row_i in enumerate(buf_row_indices):
             all_c[row_i, :] = np.where(member_act[idx] & bath, base[idx], all_c[row_i, :])
         all_free_concs[r] = all_c
-        d_sc = _v1_speciation_change_pJ(
+        d_sc = closure.speciation_change_pJ(
             h0,
             h,
             H0,
@@ -844,6 +806,7 @@ def evaluate_held_bath_targets(spec, outside_amounts_list):
             m.temperature_K,
             member_act,
             buffered_bath,
+            xp=np,
         )
         if not bool(np.all(np.where(buffered_bath, np.isfinite(d_sc), True))):
             raise ConfigError(

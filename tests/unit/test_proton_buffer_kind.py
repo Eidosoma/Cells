@@ -713,6 +713,44 @@ def test_buffered_held_bath_with_buffered_cell_rotors_trapezoid_reactions_device
     _, _, restarted = _window_run(spec_buf, width=2, row_checks="device", checkpoint=mid)
     for a, b in zip(f_buf, restarted.state, strict=True):
         assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    # FR-83 + FR-81 composition: scheduled buffered held-bath pH switch (7.0 -> 6.5 at t = 2 ms)
+    # driving active cells.cycle.ion_rotary_step@1 + cells.cycle.ion_rotary_serial@1 rotors +
+    # cells.heat.trapezoid_nonnegative@1 + buffered cell + passive closed
+    # cells.operator.local_species_reactions@1: closes every ledger and maintains bitwise
+    # host/device parity and checkpoint restart across the switch boundary.
+    from validation.tissue import bath_schedule_fixtures as bfx
+
+    raw_rot_sched = build(True)
+    bath_id = raw_rot_sched["model"]["extracellular"][0]["id"]
+    h70, h65 = _total_h_v1(7.0), _total_h_v1(6.5)
+    spec_rot_sched = parse_spec(
+        bfx.with_bath_schedule(
+            raw_rot_sched,
+            [bath_id],
+            {"HM": {"H": 1, "M": 1}},
+            [(0.002, [bath_id], {"HM": h65 - h70})],
+        )
+    )
+    dev_rs, _, fin_rs = _window_run(spec_rot_sched, width=2, row_checks="device")
+    _, _, fin_rs_host = _window_run(spec_rot_sched, width=2, row_checks="host")
+    for a, b in zip(fin_rs.state, fin_rs_host.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
+    model_rs = get_model(spec_rot_sched.model)
+    bal_rs = model_rs.balances(type(fin_rs.state)(*map(np.asarray, fin_rs.state)), fin_rs.layout)
+    assert abs(float(bal_rs["energy"])) < 1e-12
+    assert abs(float(bal_rs["reservoir_work"][0])) <= 1e-14 * abs(float(fin_rs.state.reservoir_work_pJ[0]))
+    assert abs(float(bal_rs["bath_dose_free_energy"][0])) < 1e-12 * abs(
+        float(fin_rs.state.bath_dose_free_energy_pJ[0])
+    )
+    assert np.max(np.abs(np.asarray(bal_rs["rotor_energy"]))) < 1e-12
+    # Rotors respond to the pH 7.0 -> 6.5 switch (angle diverges from the static pH 7.0 run).
+    assert not np.allclose(
+        np.asarray(fin_rs.state.rotor_angle_rad), np.asarray(f_buf.rotor_angle_rad), rtol=1e-2
+    )
+    mid_rs = next(w.final for w in dev_rs if abs(float(w.final.time) - 0.002) < 1e-12)
+    _, _, rs_restarted = _window_run(spec_rot_sched, width=2, row_checks="device", checkpoint=mid_rs)
+    for a, b in zip(fin_rs.state, rs_restarted.state, strict=True):
+        assert np.asarray(a).tobytes() == np.asarray(b).tobytes()
 
 
 def test_buffered_held_bath_under_general_rapid_binding_monoprotic_and_multi_ligand():

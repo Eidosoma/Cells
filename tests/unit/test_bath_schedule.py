@@ -687,6 +687,31 @@ def test_buffered_bath_schedule_admission_and_fail_closed_refusals():
             )
         )
 
+    # Refused: inward rectifier on ANY species (including unstepped K+) facing a buffered bath
+    # during a closure-changing HM pH switch (unconditional fail-closed guard, FR-83).
+    kir_raw = copy.deepcopy(base)
+    kir_raw["model"]["passive_routes"].append(
+        dict(
+            id="kir_k",
+            patch=kir_raw["model"]["membranes"][0]["id"],
+            law="cells.route.inward_rectifier_linear_driving_force@1",
+            species="K",
+            g_ref_S_per_m2=1.0,
+            k_ref_mM=5.0,
+            v_half_V=0.01,
+            slope_V=0.01,
+        )
+    )
+    with pytest.raises(ConfigError, match="inward rectifier"):
+        parse_spec(
+            bfx.with_bath_schedule(
+                cs.frozen_definition(kir_raw),
+                [bath_id],
+                {"HM": {"H": 1, "M": 1}},
+                [(0.002, [bath_id], {"HM": h65 - h70})],
+            )
+        )
+
     # Refused: fast membrane rate sum(P*A)/V > 1/s beside buffered held bath.
     fast_mem = copy.deepcopy(base)
     fast_mem["model"]["passive_routes"][0]["permeability_m_per_s"] = 1e-4  # P*A/V >> 1/s
