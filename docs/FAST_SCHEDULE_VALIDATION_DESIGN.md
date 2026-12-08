@@ -31,14 +31,18 @@ every schedule row and produces **zero compiled JAX program (`jaxpr`) changes (D
 
 `src/cells/execution/schedule.py` provides three pure-NumPy host primitives:
 
-- `array_signature(value) -> (dtype.str, shape, bytes)` over `np.ascontiguousarray(np.asarray(value))`.
+- `array_signature(value) -> (dtype.str, shape, bytes)` over `arr = np.asarray(value)` using
+  `arr.tobytes(order="C")` (preserving 0-d `()` vs 1-d `(1,)` shapes and rejecting `dtype=object`
+  with `TypeError` so raw pointer addresses are never serialized).
 - `control_slice_signature(control, fields)` for an ordered tuple of field names.
 - `unique_control_rows(controls, control_type)` deduplicating stacked `(N, ...)` schedule arrays
-  in first-appearance order (row `0` is always preserved at index `0` when $N > 0$).
+  in first-appearance order via `arr.tobytes(order="C")` (row `0` is always preserved at index `0`
+  when $N > 0$, refusing `dtype=object`).
 
-Because keying uses exact contiguous IEEE-754 bytes together with dtype string and shape:
+Because keying uses exact C-order IEEE-754 bytes together with dtype string and shape:
 
 - Distinct finite floats never collide.
+- 0-d scalars (`shape == ()`) and 1-d length-1 arrays (`shape == (1,)`) never collide.
 - `-0.0` (`0x8000000000000000`) and `+0.0` (`0x0000000000000000`) are never collapsed.
 - `NaN` bit patterns never collide with any finite float (distinct `NaN` payloads remain
   separate; identical `NaN` bit patterns collapse to one row that is still evaluated and
@@ -60,8 +64,10 @@ potential vector `potential_V`:
      source kind's `factors(read, p, xp=np)` is independent of `control` and is evaluated once;
      per-field routing applies the exact declared left fold and caches by `(field_name, raw_sig)`.
    - Composite layout `view = self.view(p, state, xp=np)`, `inner_state`, and operator
-     `control_factors(state, p, xp=np, ...)` (which take no `control` argument), applied per
-     inner field in exact declared left-fold order and cached by `(field_name, raw_sig)`.
+     `control_factors(state, p, xp=np, ...)` (which take no `control` argument), deferred until
+     after `op.control_valid` passes on a row and wrapped in `try ... except np.linalg.LinAlgError`
+     identically to `control_domain_valid -> readouts`; factors are applied per inner field in
+     exact declared left-fold order and cached as read-only arrays by `(field_name, raw_sig)`.
 
 2. **Potential-keyed and component-sliced caching (`_HostInitialValidator` in `surface_pump_v3.py`):**
    - `_field_values(state, read, SurfaceControl(membrane, junction * state.junction_gate), p)` is
@@ -136,8 +142,13 @@ potential vector `potential_V`:
 - **`empty_rows_declared` (FR-59 landing 2):** `log_ci`, `log_co`, `log_co_res`, nonnegative
   Na/K pump domain, finite pre-masked `energy`, and `empty_row_material_rates` match `readouts`
   line for line.
-- **Singular linear solves (`LinAlgError`):** Caught and mapped to `False` identically to
-  `control_domain_valid`.
+- **Singular linear solves (`LinAlgError`):** Caught around `self.view`, `op.control_factors`,
+  `proc_op.process`, `_field_values`, `_capacitor_solve`, and operator hooks and mapped to `False`
+  identically to `control_domain_valid` (after `op.control_valid` runs first).
+- **Unkeyed `membrane_process` calls:** `_HostInitialValidator.check(..., membrane_process=fn)`
+  with `process_key=None` bypasses `_row_cache` and `_proc_cache` cleanly so distinct callables
+  never alias, while keyed calls tag `_row_cache` with `(has_process, process_key)` so they never
+  collide with `membrane_process=None`.
 
 ## 4. Zero Impact on Compiled JAX Programs (D148)
 

@@ -2430,42 +2430,8 @@ class Composition:
         if not self.domain_valid(state, p, p.active, xp=np):
             return False
 
-        view = self.view(p, state, xp=np)
         inner_state = self.inner.inner_state(state)
         all_fields = self.CONTROL_TYPE._fields
-
-        factors_by_field = {}
-        if self.factors:
-            views = self._factor_views(p, xp=np) if self.factor_fields else {}
-            readers = {
-                op: self.quantity_reader(op, p, xp=np)
-                for op in self.factors
-                if op in self.quantity_readers
-            }
-            for op in self.factors:
-                keywords = {"view": views[op]} if op in views else {}
-                if op in readers:
-                    keywords["quantities"] = readers[op]
-                for k, v in op.control_factors(state, p, xp=np, **keywords).items():
-                    factors_by_field.setdefault(k, []).append(v)
-        factored_field_cache = {}
-
-        def inner_control_view(control):
-            ic = self.inner.inner_control(control)
-            if not factors_by_field:
-                return ic
-            updates = {}
-            for k, flist in factors_by_field.items():
-                raw = getattr(ic, k)
-                key = (k, array_signature(raw))
-                val = factored_field_cache.get(key)
-                if val is None:
-                    val = raw
-                    for f in flist:
-                        val = val * f
-                    factored_field_cache[key] = val
-                updates[k] = val
-            return ic._replace(**updates)
 
         builtin_ops = [OPERATORS.get(op.LAW_ID) is op for op in self.operators]
         all_builtin = all(builtin_ops)
@@ -2491,8 +2457,31 @@ class Composition:
         proc_cache = {}
 
         make_validator = getattr(self.inner, "_host_control_validator", None)
-        inner_validator = make_validator(inner_state, view) if make_validator is not None else None
+        view = None
+        factors_by_field = None
+        inner_validator = None
+        initialized = False
+        factored_field_cache = {}
         fallback_inner_cache = {}
+
+        def inner_control_view(control):
+            ic = self.inner.inner_control(control)
+            if not factors_by_field:
+                return ic
+            updates = {}
+            for k, flist in factors_by_field.items():
+                raw = getattr(ic, k)
+                key = (k, array_signature(raw))
+                val = factored_field_cache.get(key)
+                if val is None:
+                    val = raw
+                    for f in flist:
+                        val = val * f
+                    if isinstance(val, np.ndarray) and val.base is None:
+                        val.setflags(write=False)
+                    factored_field_cache[key] = val
+                updates[k] = val
+            return ic._replace(**updates)
 
         for control in unique:
             op_sigs = [control_slice_signature(control, fields) for fields in op_fields]
@@ -2506,6 +2495,32 @@ class Composition:
                 if not ok:
                     return False
 
+            if not initialized:
+                # Defer self.view and op.control_factors until after op.control_valid passes,
+                # catching LinAlgError identically to control_domain_valid -> readouts.
+                try:
+                    view = self.view(p, state, xp=np)
+                    factors_by_field = {}
+                    if self.factors:
+                        views = self._factor_views(p, xp=np) if self.factor_fields else {}
+                        readers = {
+                            op: self.quantity_reader(op, p, xp=np)
+                            for op in self.factors
+                            if op in self.quantity_readers
+                        }
+                        for op in self.factors:
+                            keywords = {"view": views[op]} if op in views else {}
+                            if op in readers:
+                                keywords["quantities"] = readers[op]
+                            for k, v in op.control_factors(state, p, xp=np, **keywords).items():
+                                factors_by_field.setdefault(k, []).append(v)
+                    inner_validator = (
+                        make_validator(inner_state, view) if make_validator is not None else None
+                    )
+                except np.linalg.LinAlgError:
+                    return False
+                initialized = True
+
             inner_control = inner_control_view(control)
             membrane_process = None
             proc_sig = None
@@ -2513,7 +2528,10 @@ class Composition:
                 proc_sig = control_slice_signature(control, proc_fields)
                 membrane_process = proc_cache.get(proc_sig)
                 if membrane_process is None:
-                    membrane_process = proc_op.process(control, p)
+                    try:
+                        membrane_process = proc_op.process(control, p)
+                    except np.linalg.LinAlgError:
+                        return False
                     proc_cache[proc_sig] = membrane_process
 
             if inner_validator is not None:
@@ -2540,23 +2558,30 @@ class Composition:
             if all_builtin and not valid:
                 return False
 
+            finite_ok = True
             for j, op in enumerate(self.operators):
                 sig = op_sigs[j]
-                rok = op_rates_cache[j].get(sig)
-                if rok is None:
+                entry = op_rates_cache[j].get(sig)
+                if entry is None:
                     try:
                         rates, ok, _ = op.rates(state, control, p, view, xp=np, **op_keywords[j])
                         rok = True if ok is None else bool(ok)
-                        if rok and op.FINITE_RATES:
+                        fok = True
+                        if op.FINITE_RATES:
                             for k in op.STATE_AXES:
                                 if not np.all(np.isfinite(rates[k])):
-                                    rok = False
+                                    fok = False
                                     break
+                        entry = (rok, fok, False)
                     except np.linalg.LinAlgError:
-                        rok = False
-                    op_rates_cache[j][sig] = rok
+                        entry = (False, False, True)
+                    op_rates_cache[j][sig] = entry
+                rok, fok, linalg_failed = entry
+                if linalg_failed:
+                    return False
                 valid = valid and rok
-                if all_builtin and not valid:
+                finite_ok = finite_ok and fok
+                if all_builtin and not (valid and finite_ok):
                     return False
 
             for j, op in enumerate(self.operators):
@@ -2583,7 +2608,7 @@ class Composition:
                 if all_builtin and not valid:
                     return False
 
-            if not valid:
+            if not (valid and finite_ok):
                 return False
         return True
 

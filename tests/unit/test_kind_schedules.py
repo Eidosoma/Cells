@@ -235,6 +235,13 @@ def test_fr79_byte_signature_and_row_deduplication_edge_cases():
         np.array([0], dtype=np.int64)
     )
     assert array_signature(np.zeros((2, 1))) != array_signature(np.zeros((1, 2)))
+    assert array_signature(np.float64(1.0)) != array_signature(np.array([1.0], dtype=np.float64))
+    assert array_signature(np.float64(1.0))[1] == ()
+    assert array_signature(np.array([1.0], dtype=np.float64))[1] == (1,)
+    with pytest.raises(TypeError):
+        array_signature(np.array([object()], dtype=object))
+    with pytest.raises(TypeError):
+        unique_control_rows(Pair(np.array([object()], dtype=object), np.zeros((1, 0))), Pair)
 
     stacked = Pair(
         np.array([[0.0], [-0.0], [0.0], [np.nan], [1.0], [-0.0]], dtype=np.float64),
@@ -249,10 +256,13 @@ def test_fr79_byte_signature_and_row_deduplication_edge_cases():
     assert all(r.b.shape == (0,) for r in rows)
 
 
-def test_fr79_fast_initial_validation_refusal_and_validity_parity():
+def test_fr79_fast_initial_validation_refusal_and_validity_parity(monkeypatch):
     """FR-79: exact refusal parity at row #999 of 1,000-row mixed schedules (NaN, negative
-    availability, invalid rotor torque/lock, invalid operator control) and exact validity parity
-    on a multi-thousand-row schedule with distinct continuous channel values + periodic rotor."""
+    availability, invalid rotor torque/lock, invalid operator control), singular composite view
+    LinAlgError parity, unkeyed membrane_process non-aliasing, and exact validity parity on a
+    multi-thousand-row schedule with distinct continuous channel values + periodic rotor."""
+    from types import SimpleNamespace
+
     import numpy as np
 
     from cells.definitions import surface_pump_v3_spec as v3_spec
@@ -383,3 +393,40 @@ def test_fr79_fast_initial_validation_refusal_and_validity_parity():
     ]
     with pytest.raises(ConfigError, match="domain invalid"):
         parse_spec(raw_bad_torque)
+
+    # 5. Unkeyed membrane_process calls on _HostInitialValidator.check never alias or pollute
+    #    _row_cache / _proc_cache.
+    row0 = inner_ctype(*(v[0] for v in inner_controls))
+
+    def proc_good(ci, co, vol, vm, *, xp):
+        return SimpleNamespace(flux=0.0, heat=0.0, valid=True)
+
+    def proc_bad(ci, co, vol, vm, *, xp):
+        return SimpleNamespace(flux=0.0, heat=0.0, valid=False)
+    with np.errstate(all="ignore"):
+        assert validator.check(row0) is True
+        assert validator.check(row0, membrane_process=proc_good) is True
+        assert validator.check(row0, membrane_process=proc_bad) is False
+        assert validator.check(row0) is True
+        assert validator.check(row0, membrane_process=proc_bad, process_key=("bad",)) is False
+        assert validator.check(row0, membrane_process=proc_good, process_key=("good",)) is True
+
+    # 6. Singular linear solve (LinAlgError) inside composite self.view() returns False identically
+    #    to control_domain_valid, and op.control_valid runs before self.view().
+    view_calls = []
+
+    def singular_view(*args, **kwargs):
+        view_calls.append(1)
+        raise np.linalg.LinAlgError("singular capacitance matrix")
+
+    monkeypatch.setattr(wmodel, "view", singular_view)
+    with np.errstate(all="ignore"):
+        bad_first = wcontrols._replace(water=np.full_like(wcontrols.water, -0.25))
+        assert wmodel._check_initial_controls_host(wstate, wp, bad_first) is False
+        assert view_calls == []
+        bad_first_row = wmodel.CONTROL_TYPE(*(v[0] for v in bad_first))
+        assert bool(wmodel.control_domain_valid(wstate, bad_first_row, wp, wp.active, xp=np)) is False
+        assert wmodel._check_initial_controls_host(wstate, wp, wcontrols) is False
+        assert len(view_calls) == 1
+        good_row0 = wmodel.CONTROL_TYPE(*(v[0] for v in wcontrols))
+        assert bool(wmodel.control_domain_valid(wstate, good_row0, wp, wp.active, xp=np)) is False

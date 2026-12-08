@@ -4486,6 +4486,7 @@ class _HostRouter:
                     for kind_id, position in named:
                         value = value * self._values[kind_id][position]
                     held[slot] = value
+                held.setflags(write=False)
                 self._field_cache[sig] = held
                 routed = held
             fields[name] = routed
@@ -4714,10 +4715,21 @@ class _HostInitialValidator:
             name: array_signature(val)
             for name, val in zip(all_fields, routed_control, strict=True)
         }
-        full_key = (tuple(sigs.values()), process_key)
-        cached_row = self._row_cache.get(full_key)
-        if cached_row is not None:
-            return cached_row
+        cacheable_row = (membrane_process is None) or (process_key is not None)
+        full_key = (
+            (tuple(sigs.values()), membrane_process is not None, process_key)
+            if cacheable_row
+            else None
+        )
+        if full_key is not None:
+            cached_row = self._row_cache.get(full_key)
+            if cached_row is not None:
+                return cached_row
+
+        def _finish(result):
+            if full_key is not None:
+                self._row_cache[full_key] = result
+            return result
 
         avail_names = self.avail_fields if self.avail_fields is not None else all_fields
         for name in avail_names:
@@ -4728,8 +4740,7 @@ class _HostInitialValidator:
                 aok = bool(np.all(np.isfinite(value) & (value >= 0) & (value <= 1)))
                 self._avail_cache[akey] = aok
             if not aok:
-                self._row_cache[full_key] = False
-                return False
+                return _finish(False)
         for kind in self.domain_kinds:
             ksig = tuple(sigs[name] for name in self._fields_for(kind, all_fields))
             dkey = (kind.kind_id, ksig)
@@ -4738,21 +4749,18 @@ class _HostInitialValidator:
                 dok = bool(kind.control_domain(routed_control, self.p, xp=np))
                 self._kind_domain_cache[dkey] = dok
             if not dok:
-                self._row_cache[full_key] = False
-                return False
+                return _finish(False)
 
         mj_key = (sigs["membrane"], sigs["junction"])
         bundle = self._field_bundle(routed_control, mj_key)
         if bundle is None or not bundle[4]:
-            self._row_cache[full_key] = False
-            return False
+            return _finish(False)
         _, r, potentials, pot_key, _ = bundle
         p, structure = self.p, self.structure
 
         cv, block_res, forms_res, mu, pot_ok = self._potential_bundle(r, potentials, pot_key)
         if not pot_ok:
-            self._row_cache[full_key] = False
-            return False
+            return _finish(False)
 
         if self.series or self.check_jgate:
             jg_key = (pot_key, mj_key[1])
@@ -4783,8 +4791,7 @@ class _HostInitialValidator:
                     )
                 self._jgate_domain_cache[jg_key] = jg_ok
             if not jg_ok:
-                self._row_cache[full_key] = False
-                return False
+                return _finish(False)
 
         ch_key = (pot_key, sigs["channel"])
         ch = self._channel_cache.get(ch_key)
@@ -4813,8 +4820,7 @@ class _HostInitialValidator:
             self._channel_cache[ch_key] = ch
         chan_to_mem, chan_heat, ch_ok = ch
         if not ch_ok:
-            self._row_cache[full_key] = False
-            return False
+            return _finish(False)
 
         nak_key = (pot_key, sigs["pump"])
         nak = self._nak_cache.get(nak_key)
@@ -4854,8 +4860,7 @@ class _HostInitialValidator:
             self._nak_cache[nak_key] = nak
         cycles, pump_d, metabolic, nak_ok = nak
         if not nak_ok:
-            self._row_cache[full_key] = False
-            return False
+            return _finish(False)
 
         ca_key = (pot_key, sigs["calcium_pump"])
         ca = self._ca_cache.get(ca_key)
@@ -4879,15 +4884,11 @@ class _HostInitialValidator:
             self._ca_cache[ca_key] = ca
         ca_cycles, ca_d, ca_metabolic, ca_ok = ca
         if not ca_ok:
-            self._row_cache[full_key] = False
-            return False
+            return _finish(False)
 
         proc = None
         if membrane_process is not None:
-            pkey = (pot_key, process_key)
-            if pkey in self._proc_cache:
-                proc = self._proc_cache[pkey]
-            else:
+            if process_key is None:
                 proc = membrane_process(
                     self.mem_ci,
                     self.mem_co,
@@ -4895,10 +4896,21 @@ class _HostInitialValidator:
                     r.membrane_voltage_V,
                     xp=np,
                 )
-                self._proc_cache[pkey] = proc
+            else:
+                pkey = (pot_key, process_key)
+                if pkey in self._proc_cache:
+                    proc = self._proc_cache[pkey]
+                else:
+                    proc = membrane_process(
+                        self.mem_ci,
+                        self.mem_co,
+                        p.volume[p.membrane_cell],
+                        r.membrane_voltage_V,
+                        xp=np,
+                    )
+                    self._proc_cache[pkey] = proc
             if not proc.valid:
-                self._row_cache[full_key] = False
-                return False
+                return _finish(False)
 
         kind_rates = []
         for kind in self.movers:
@@ -4917,8 +4929,7 @@ class _HostInitialValidator:
                 self._kind_rate_cache[kr_key] = entry
             kr, kr_ok = entry
             if not kr_ok:
-                self._row_cache[full_key] = False
-                return False
+                return _finish(False)
             kind_rates.append(kr)
 
         extra = -p.stoichiometry * cycles - p.calcium_stoichiometry * ca_cycles + chan_to_mem
@@ -4937,8 +4948,7 @@ class _HostInitialValidator:
             outside = outside + np.where(p.reservoir, 0.0, kr.outside)
             supplied = supplied - np.where(p.reservoir, kr.outside, 0.0)
         if self.kinds and not _stage_checks(self.kinds, self.read, cell, outside, self.gated, xp=np):
-            self._row_cache[full_key] = False
-            return False
+            return _finish(False)
 
         total_membrane_d = r.membrane_dissipation_pJ_s + pump_d + ca_d + chan_heat
         if proc is not None:
@@ -4952,8 +4962,7 @@ class _HostInitialValidator:
                 dphi = field._capacitor_solve(qdot, np.zeros_like(qdot), self.layout, xp=np)
             except np.linalg.LinAlgError:
                 self._cap_cache[q_key] = None
-                self._row_cache[full_key] = False
-                return False
+                return _finish(False)
             dvm = np.where(
                 p.membrane_active, dphi[p.membrane_cell] - dphi[self.n + p.membrane_outside], 0.0
             )
@@ -4964,8 +4973,7 @@ class _HostInitialValidator:
             self._cap_cache[q_key] = (dphi, dvm, electrode, electrode_work)
         cap = self._cap_cache[q_key]
         if cap is None:
-            self._row_cache[full_key] = False
-            return False
+            return _finish(False)
         dphi, dvm, electrode, electrode_work = cap
         chemical = (
             1e-3
@@ -5017,10 +5025,8 @@ class _HostInitialValidator:
             energy,
         ):
             if not np.all(np.isfinite(arr)):
-                self._row_cache[full_key] = False
-                return False
-        self._row_cache[full_key] = True
-        return True
+                return _finish(False)
+        return _finish(True)
 
 
 # The moved-rows guard's perturbed state: each stored amount raised by up to this fraction of its

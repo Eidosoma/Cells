@@ -89,10 +89,13 @@ def array_signature(value):
     """Exact IEEE-754 byte signature of one host array: ``(dtype.str, shape, bytes)``.
 
     Distinguishes ``-0.0`` from ``+0.0``, every finite float bit pattern, every ``NaN`` bit
-    pattern, shape, and dtype. Never collapses distinct bit patterns.
+    pattern, shape (including 0-d ``()`` vs 1-d ``(1,)``), and dtype. Never collapses distinct
+    bit patterns, and refuses ``dtype=object`` arrays.
     """
-    arr = np.ascontiguousarray(np.asarray(value))
-    return (arr.dtype.str, arr.shape, arr.tobytes())
+    arr = np.asarray(value)
+    if arr.dtype.hasobject:
+        raise TypeError("array_signature requires a non-object numeric or bool array")
+    return (arr.dtype.str, arr.shape, arr.tobytes(order="C"))
 
 
 def control_slice_signature(control, fields):
@@ -107,16 +110,19 @@ def unique_control_rows(controls, control_type):
     Preserves first-appearance order (row 0 is always first when ``N > 0``) and returns a list of
     single-row ``control_type`` instances.
     """
-    arrays = [np.ascontiguousarray(np.asarray(v)) for v in controls]
+    arrays = [np.asarray(v) for v in controls]
     if not arrays:
         return []
+    for arr in arrays:
+        if arr.dtype.hasobject:
+            raise TypeError("unique_control_rows requires non-object numeric or bool arrays")
     n = arrays[0].shape[0]
     if n == 0:
         return []
     buffers = []
     for arr in arrays:
         meta = (arr.dtype.str, arr.shape[1:])
-        raw = arr.tobytes()
+        raw = arr.tobytes(order="C")
         row_bytes = len(raw) // n
         buffers.append((meta, raw, row_bytes))
     seen = set()
