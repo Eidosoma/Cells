@@ -1,7 +1,9 @@
 """The names, limits and small shared rules of the spatial replay contract, v2.
 
-Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.6, agreed
-1 December 2026). Canonical Python definitions live here under ``src/cells/records/`` so that
+Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision
+1.6, agreed 1 December 2026, with the rows promoted on 7 December 2026: surfaces and quantities
+on their faces and vertices, six more forms and a see-through shape, a quantity's members, and
+junctions). Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
 
@@ -48,10 +50,36 @@ CAPABILITIES = {
     "curve_geometry@1": "A centerline of fixed point count within a topology epoch",
     "material_frames@1": "An orientation at each point of a curve",
     "curve_quantity@1": "Quantities at the points of a curve",
+    "sheet_geometry@1": "A surface of polygons with topology epochs, its vertices static or sampled",
+    "surface_quantity@1": "Quantities on the faces or the vertices of a surface",
     "lifetimes@1": "Entities that are born or retired within the run",
+    "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
+    "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
+    "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
 }
-# Reserved, with no reader: a package that requires one is refused with its name.
-RESERVED_CAPABILITIES = ("sheet_geometry@1",)
+# Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
+RESERVED_CAPABILITIES = ()
+
+# ---------------------------------------------------------------- junctions (junctions@1; section 6.3)
+
+# A junction is an entity with two relationships, from it to its two ends: of the first kind to its first end, of the
+# second to its second, so that which end is which is never in doubt. A quantity every one of whose entities is a
+# junction may say how it is signed (`directed`): a flow counted positive from the first end to the second, or a
+# difference between the two ends. A quantity that does not say has no direction.
+JUNCTIONS_CAPABILITY = "junctions@1"
+JUNCTION_KINDS = ("junction_from", "junction_to")
+DIRECTIONS = ("from_to", "to_minus_from", "from_minus_to")
+# What a run requires where any of its relationships is of one of these kinds, whatever else it gives.
+RELATIONSHIP_CAPABILITY = {kind: JUNCTIONS_CAPABILITY for kind in JUNCTION_KINDS}
+
+# ---------------------------------------------------------------- shapes (section 8.1)
+
+# The capability a shape of each kind needs of its reader, for the kinds that need one: a later form is one entry here
+# (and its dimensions one entry of SHAPES in each validator). A shape of another kind needs none of its own. A segment,
+# the straight seam of a junction whose two ends share no edge, is the junctions'.
+SHAPE_CAPABILITY = {kind: "shape_forms@1" for kind in ("ellipsoid", "cylinder", "ring", "cone", "box", "helix")} | {"segment": JUNCTIONS_CAPABILITY}
+# What a run requires where any of its shapes says `see_through`.
+SEE_THROUGH_CAPABILITY = "shape_forms@1"
 
 # ---------------------------------------------------------------- arrays (section 11)
 
@@ -66,7 +94,7 @@ RESOURCE_TARGET = 4 << 20  # bytes a play resource aims at, set from measurement
 
 # ---------------------------------------------------------------- tracks and time (sections 7 and 9)
 
-TRACK_KINDS = ("phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames")
+TRACK_KINDS = ("phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames", "surface")
 # The policies a track's array may follow between samples. A constant is a static array or a field, not a policy.
 INTERPOLATIONS = ("sample_only", "hold", "linear", "slerp", "phase_linear")
 # The capability a track of each kind needs of its reader.
@@ -78,14 +106,23 @@ TRACK_CAPABILITY = {
     "quantity": "entity_quantity@1",
     "curve": "curve_geometry@1",
     "material_frames": "material_frames@1",
+    "surface": "sheet_geometry@1",
 }
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
+# What a run requires where any of its quantities gives one of these fields, wherever it gives it and whatever it gives
+# (a reader of revision 1.6 would pass the field over): `members`, the named members of a quantity of numbers, whose
+# values then have one more axis, last, named `member`; `directed`, how a quantity of junctions is signed.
+QUANTITY_FIELD_CAPABILITY = {"members": "quantity_members@1", "directed": JUNCTIONS_CAPABILITY}
 # Where a quantity's values lie (section 8.4), and the capability a track of each needs of its reader: a quantity on the
-# points of a curve is read with the curve, not as one value for each entity.
-QUANTITY_ASSOCIATIONS = {"entity": "entity_quantity@1", "material_point": "curve_quantity@1"}
-# The kinds of spatial domain this contract reads (section 8.3); the others of that section are reserved.
-DOMAIN_KINDS = ("material_curve",)
+# points of a curve is read with the curve, and one on the faces or the vertices of a surface with the surface, not as
+# one value for each entity.
+QUANTITY_ASSOCIATIONS = {"entity": "entity_quantity@1", "material_point": "curve_quantity@1", "face": "surface_quantity@1", "vertex": "surface_quantity@1"}
+# The kinds of spatial domain this contract reads (section 8.3); the others of that section are reserved. A run with a
+# domain of a kind named in DOMAIN_CAPABILITY requires that capability of its reader, beside its tracks' own (a material
+# curve needs none of its own: its curve track does).
+DOMAIN_KINDS = ("material_curve", "surface")
+DOMAIN_CAPABILITY = {"surface": "sheet_geometry@1"}
 # What a curve's material coordinate s is (section 8.2): a length along the curve as it was made, a number from 0 to 1,
 # or the point's place in its epoch's list (and then there is no array of s).
 MATERIAL_COORDINATES = ("reference_arc_length", "normalized", "index")
@@ -243,6 +280,7 @@ def names():
         "quantity_roles": list(QUANTITY_ROLES),
         "quantity_associations": QUANTITY_ASSOCIATIONS,
         "domain_kinds": list(DOMAIN_KINDS),
+        "domain_capability": DOMAIN_CAPABILITY,
         "material_coordinates": list(MATERIAL_COORDINATES),
         "event_timings": list(EVENT_TIMINGS),
         "length_units": list(LENGTH_UNITS),
@@ -265,4 +303,10 @@ def names():
         "engine_namespace": ENGINE_NAMESPACE,
         "cells_entity_types": list(CELLS_ENTITY_TYPES),
         "cells_event_kinds": list(CELLS_EVENT_KINDS),
+        "shape_capability": SHAPE_CAPABILITY,
+        "see_through_capability": SEE_THROUGH_CAPABILITY,
+        "quantity_field_capability": QUANTITY_FIELD_CAPABILITY,
+        "junction_kinds": list(JUNCTION_KINDS),
+        "directions": list(DIRECTIONS),
+        "relationship_capability": RELATIONSHIP_CAPABILITY,
     }

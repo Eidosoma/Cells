@@ -121,6 +121,8 @@ def tissue_balances(state, membrane_total, p, *, keep_total_pair=False):
         co = jnp.where(
             p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0
         )
+    if hasattr(p, "reservoir_free_mask"):  # FR-80 (static): envelope-theorem equilibrium free c_b.
+        co = jnp.where(p.reservoir_free_mask, p.reservoir_free_concentration_mM, co)
     mu = R * p.temperature * jnp.log(co) + p.valence * F * p.boundary_V
     reservoir_work = state.reservoir_work_pJ - 1e-3 * jnp.sum(mu * state.reservoir_supplied, axis=0)
     electrode_work = (

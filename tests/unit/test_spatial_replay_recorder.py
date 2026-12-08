@@ -14,9 +14,11 @@ claim is tested once, with a planted error it must catch (D187):
    curve, its points fewer or more than their epoch's count, a curve that does not state its
    at_boundary at a change of epoch (each side gives its own row there, so there is no default),
    and a stream not cut where an epoch of the curve's domain starts; and by name, what revision
-   1.6 does not have: a domain of another kind, a quantity on anything but entities or a curve's
-   points, a view section the contract has not, a quantity's members and a shape's see_through,
-   and a relationship of a kind a later proposal gives a meaning to (junction_from).
+   1.7 does not have: a domain of another kind, a quantity on anything but entities, a curve's
+   points or a surface's faces or vertices, a view section the contract has not, and a curve said
+   to be flat (a surface may say it). On what revision 1.7 added: a quantity on faces whose
+   domain the run lacks, a surface's static vertices fewer than their epoch's count, and a member
+   count that does not fit (claim 11).
 3. Nothing is left behind when finalization fails: a path of a machine in the evidence is
    refused by the validator, and the package, its building folder and the folders made above it
    are gone, while a file that was there stays.
@@ -30,9 +32,9 @@ claim is tested once, with a planted error it must catch (D187):
    by hand, a clean run with a patch, a clean that is not true or false, and a statement of none
    of the three forms.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
-   a planted breach of it (one byte of its data). The recorder's version, 0.2.0, is one word of
+   a planted breach of it (one byte of its data). The recorder's version, 0.3.0, is one word of
    provenance in the manifest and the evidence and nowhere else: the toy, on entities alone,
-   written with 0.1.0 in its place differs from it in that word only.
+   written with 0.2.0 in its place differs from it in that word only.
 6. The recorder imports no model, kind, operator, registry or execution code and no JAX, and the
    validator, its table and its NPY reader the standard library alone: by an AST scan of full
    module names (planted: `import jax`, `from cells.models import x`, `from cells.records import
@@ -48,10 +50,32 @@ claim is tested once, with a planted error it must catch (D187):
    change that its `after` or `before` masks, which the recorder writes as it writes every masked
    row (0, and the identity for a material frame).
 
+What revision 1.7 of the contract added, which the recorder writes since 0.3.0:
+8. A shape the producer declares passes through as declared: a cylinder with shape_forms@1 is
+   written and passes. Planted: the same package without the capability, which is refused.
+9. A sheet of cells whose faces are entities, one dividing, its vertices static and the sheet
+   said to be flat: each epoch's static arrays one chunk of the validator's dtype and axes, as
+   written down by hand; and a body that moves, its vertices a track over two epochs, with a value
+   on its faces and one on its vertices in its second epoch only, their face and vertex axes not
+   mapped. Planted: a face of two vertices, which the validator refuses, leaving nothing behind.
+10. Each run's capabilities, worked out where its view gives none, are the ones written down by
+   hand: from a curve's, its frames' and a surface's kinds, from where a quantity lies, from a
+   domain alone, a shape's form and see_through, lives and an event; the manifest's, those every
+   run requires.
+11. A quantity with members (quantity_members@1) is written [rows, entity, member], its member
+   axis not mapped, read back by hand, and so on a surface's faces epoch by epoch; junctions
+   (junctions@1) pass as declared, their relationships, a quantity signed from_to and a segment;
+   each capability is worked out from each of the four that need one alone (members, the
+   relationships, the sign, the segment) and from none of them, and a member count that does not
+   fit is refused with nothing written (a row of claim 2).
+
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
 placed in tier 1: the lead's measure, at landing, of the ten tests that landed with Milestone 0.
+The tests of what revision 1.7 added (claims 8 to 11, with their rows) take 0.02 to 0.03 s each
+and a row under 0.005 s, and none compiles or runs a world: the whole file, 26 tests, 2.3 s by
+pytest's own count on a shared, loaded machine (7 December 2026).
 """
 
 import ast
@@ -166,11 +190,16 @@ def toy(*, speed_at="after", evidence=None, angle=ANGLE, cut_at=0.5):
     )
 
 
-# ------------------------------------------------------------------ a run on a curve (7)
+# ------------------------------------------------------------------ runs on domains (7, 9, 10)
 
 DRAWN = {"kind": "illustrative", "says": "Drawn for context: no state is behind it."}
 LINEAR = {"max_gap_s": 0.25, "basis": "Invented: a constant rate between samples"}
 E0, E1 = TIMES[:3], TIMES[2:]  # The rows of an epoch until 0.5 s (its end included), and from it.
+CELLS = ["c0", "c1", "c2", "c3"]
+
+
+def u32(*values):
+    return np.array(values, dtype=np.uint32)
 
 
 def on(track_id, kind, values, policy, at=None, **fields):
@@ -314,7 +343,7 @@ def filament(
 
 def amended(run, *, track=None, domain=None, **view):
     """`run` with `view`'s sections given, `track` (an index and its new fields) or its one
-    domain's fields changed: a planted declaration revision 1.6 does not have."""
+    domain's fields changed: a planted declaration revision 1.7 does not have, or one it has."""
     tracks, domains = run.tracks, run.domains
     if track is not None:
         k, fields = track
@@ -326,12 +355,204 @@ def amended(run, *, track=None, domain=None, **view):
     return replace(run, view={**run.view, **view}, tracks=tracks, domains=domains)
 
 
-# The toy's speed with members, the filament's tube drawn see-through, and a relationship of a
-# kind a later proposal names: none is in 1.6.
-WITH_MEMBERS = {**toy().tracks[1].fields["quantity"], "members": [{"member_id": "m", "label": "M"}]}
+# The filament's tube drawn see-through (shape_forms@1).
 SEE_THROUGH = [{**filament().view["representations"][1], "see_through": True}]
 ALWAYS = [{"start_s": 0.0, "end_s": None}]
-JOINED = [{"kind": "junction_from", "from": "e0", "to": "e1", "intervals": ALWAYS}]
+
+
+def sheet(*, offsets=(0, 4, 8), vertices=6):
+    """A sheet of two square cells side by side, c0 and c1, its faces; at 0.5 s c1 divides across
+    its middle into c2 (below) and c3 (above). In e0, until 0.5 s, v0 to v5 lie at (0, 0), (1, 0),
+    (1, 1), (0, 1), (2, 0) and (2, 1); c0 is (v0, v1, v2, v3) and c1 (v1, v4, v5, v2). In e1, from
+    0.5 s, v6 at (1, 0.5) and v7 at (2, 0.5) besides; c0 as before, c2 (v1, v4, v7, v6) and c3 (v6,
+    v7, v5, v2). The sheet does not move: each epoch's vertices are static, all at one height, and
+    it says it is flat. Each cell's area, 1, and 0.5 for each half, is a quantity of the cells,
+    masked where a cell is not alive, its row saved at 0.5 s after the division (`after`)."""
+    corners = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [2, 0, 0], [2, 1, 0], [1, 0.5, 0]]
+    corners = np.array([*corners, [2, 0.5, 0]], dtype=np.float64)
+    arrays = {
+        "e0": {
+            "face_offsets": u32(*offsets),
+            "face_vertices": u32(0, 1, 2, 3, 1, 4, 5, 2),
+            "vertices": corners[:vertices],
+        },
+        "e1": {
+            "face_offsets": u32(0, 4, 8, 12),
+            "face_vertices": u32(0, 1, 2, 3, 1, 4, 7, 6, 6, 7, 5, 2),
+            "vertices": corners,
+        },
+    }
+    epochs = [
+        {"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "vertex_count": 6, "face_count": 2},
+        {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "vertex_count": 8, "face_count": 3},
+    ]
+    epochs[0]["face_entity_ids"], epochs[1]["face_entity_ids"] = ["c0", "c1"], ["c0", "c2", "c3"]
+    surface = {"domain_id": "sheet-surface", "kind": "surface", "entity_id": "sheet", "flat": True}
+    domain = rec.Domain({**surface, "frame_id": "world", "epochs": epochs}, arrays)
+    alive = np.array([[1, 1, 0, 0]] * 2 + [[1, 0, 1, 1]] * 3, dtype=np.uint8)
+    area = {"value": alive * np.array([1.0, 1.0, 0.5, 0.5]), "validity": alive}
+    meaning = {"meaning": "An invented area of each cell", "unit": "nm2", "role": "state"}
+    held = {"value": "hold", "basis": "Invented: an area is set at each sample"}
+    track = on("cell-area", "quantity", area, held, "after", entity_ids=CELLS, quantity=meaning)
+    divided = {
+        "event_id": "c1-divided",
+        "kind": "example.cell_divided",
+        "timing": {"kind": "exact", "time_s": 0.5, "sequence": 0},
+        "entity_ids": ["c1", "c2", "c3"],
+        "origin": INVENTED,
+        "continuity": [{"track_id": "cell-area", "continuous": False}],
+    }
+    entities = [("sheet", "example.sheet", None, None), ("c0", "example.cell", None, None)]
+    entities += [("c1", "example.cell", None, 0.5)]
+    entities += [(cell, "example.cell", 0.5, None) for cell in ("c2", "c3")]
+    faces = {
+        "representation_id": "sheet-faces",
+        "entity_id": "sheet",
+        "frame_id": "world",
+        "kind": "surface",
+        "domain_id": "sheet-surface",
+        "origin": INVENTED,
+    }
+    sections = {"events": (divided,), "representations": [faces]}
+    return on_domains("sheet", entities, (domain,), (track,), **sections)
+
+
+def body():
+    """A body whose surface is a unit square of two triangles until 0.5 s (e0) and a fan of four
+    round its middle from it (e1), growing: each vertex at its place p times 1 + t. In e0 v0 to v3
+    lie at (0, 0), (1, 0), (1, 1), (0, 1), and its faces are (v0, v1, v2) and (v0, v2, v3); in e1
+    v4 at (0.5, 0.5) besides, and its faces (v4, v0, v1), (v4, v1, v2), (v4, v2, v3), (v4, v3, v0).
+    The moving vertices give both rows at 0.5 s (`same`); the value on face f, f + 10t, saves the
+    later (`after`); the value on vertex j, j + 10t, is recorded from 0.5 s only (e1), its saved
+    row there e1's (`after`)."""
+    places = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.5, 0.5, 0]])
+    mesh = {"e0": (1 + E0[:, None, None]) * places[:4], "e1": (1 + E1[:, None, None]) * places}
+    faces = {"e0": np.arange(2.0) + 10.0 * E0[:, None], "e1": np.arange(4.0) + 10.0 * E1[:, None]}
+    vertex = {"e1": np.arange(5.0) + 10.0 * E1[:, None]}
+    arrays = {
+        "e0": {"face_offsets": u32(0, 3, 6), "face_vertices": u32(0, 1, 2, 0, 2, 3)},
+        "e1": {
+            "face_offsets": u32(0, 3, 6, 9, 12),
+            "face_vertices": u32(4, 0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0),
+        },
+    }
+    epochs = [
+        {"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "vertex_count": 4, "face_count": 2},
+        {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "vertex_count": 5, "face_count": 4},
+    ]
+    surface = {"domain_id": "b0-surface", "kind": "surface", "entity_id": "b0", "frame_id": "world"}
+    domain = rec.Domain({**surface, "epochs": epochs}, arrays)
+    lies = {"entity_ids": ["b0"], "domain_id": "b0-surface"}
+
+    def meaning(where):
+        return {"meaning": f"An invented value on each {where}", "unit": "1", "role": "state"}
+
+    tracks = (
+        on(
+            "b0-mesh",
+            "surface",
+            {"vertices": mesh},
+            {"vertices": "linear", **LINEAR},
+            "same",
+            **lies,
+        ),
+        on(
+            "b0-face",
+            "quantity",
+            {"value": faces},
+            {"value": "linear", **LINEAR},
+            "after",
+            association="face",
+            quantity=meaning("face"),
+            **lies,
+        ),
+        on(
+            "b0-vertex",
+            "quantity",
+            {"value": vertex},
+            {"value": "hold"},
+            "after",  # Its saved row at 0.5 s is e1's first, which it gives.
+            association="vertex",
+            quantity=meaning("vertex"),
+            **lies,
+        ),
+    )
+    drawn = {"entity_id": "b0", "frame_id": "world"}
+    shapes = [
+        {"representation_id": "b0-faces", "kind": "surface", "domain_id": "b0-surface", **drawn},
+        {"representation_id": "b0-core", "kind": "cylinder", "axis": [0.0, 0.0, 1.0], **drawn},
+    ]
+    shapes[0]["origin"] = INVENTED
+    shapes[1].update(length=0.5, radius=0.25, origin=DRAWN)
+    entities = [("b0", "example.body", None, None)]
+    return on_domains("body", entities, (domain,), tracks, representations=shapes)
+
+
+MEMBERS = [
+    {"member_id": f"m{k}", "label": label} for k, label in enumerate(("First", "Second", "Third"))
+]
+SEAM = {
+    "representation_id": "j1-seam",
+    "entity_id": "j1",
+    "frame_id": "world",
+    "kind": "segment",
+    "ends": [[-1.0, 0.5, 0.0], [0.5, 0.5, 0.0]],
+    "origin": DRAWN,
+}
+
+
+def joined(*, members=3, keep=("members", "relationships", "directed", "segment")):
+    """Two cells, c0 and c1, joined by the junction j0 (from c0 to c1), and a bath b0 joined to c0
+    by j1 (from b0 to c0): each junction an entity with its two relationships, junction_from to its
+    first end and junction_to to its second. On the stream `shape` (cut at 0.5 s), member m of
+    cell k holds k + m/4 + t, linear, its row at 0.5 s the same in both segments; the flow through
+    the n-th junction, from its first end to its second (directed from_to), is n + 1, held; the
+    seam of j1 is a segment from (-1, 0.5, 0) to (0.5, 0.5, 0). `members`: how many members the
+    amount's array is handed in with (three are listed). `keep`: which of the members, the
+    junctions' relationships, the sign and the segment the run gives."""
+    t, k, m = TIMES[:, None, None], np.arange(2.0)[None, :, None], np.arange(members)[None, None, :]
+    quantity = {"meaning": "An invented amount of each member", "unit": "amol", "role": "state"}
+    if "members" in keep:
+        amount = {"value": k + m / 4 + t}
+        quantity["members"] = MEMBERS
+    else:
+        amount = {"value": np.arange(2.0) + TIMES[:, None]}
+    flow = {"meaning": "An invented flow through each junction", "unit": "amol/s", "role": "rate"}
+    if "directed" in keep:
+        flow["directed"] = "from_to"
+    held = {"value": "hold", "basis": "Invented: set at each sample"}
+    tracks = (
+        on(
+            "amount",
+            "quantity",
+            amount,
+            {"value": "linear", **LINEAR},
+            entity_ids=["c0", "c1"],
+            quantity=quantity,
+        ),
+        on(
+            "flow",
+            "quantity",
+            {"value": np.tile([1.0, 2.0], (5, 1))},
+            held,
+            entity_ids=["j0", "j1"],
+            quantity=flow,
+        ),
+    )
+    ends = (("j0", "c0", "c1"), ("j1", "b0", "c0"))
+    relationships = [
+        {"kind": kind, "from": junction, "to": end, "intervals": ALWAYS}
+        for junction, first, second in ends
+        for kind, end in (("junction_from", first), ("junction_to", second))
+    ]
+    sections = {
+        "relationships": relationships if "relationships" in keep else [],
+        "representations": [SEAM] if "segment" in keep else [],
+    }
+    entities = [("c0", "example.cell", None, None), ("c1", "example.cell", None, None)]
+    entities += [("b0", "example.bath", None, None)]
+    entities += [(name, "example.junction", None, None) for name in ("j0", "j1")]
+    return on_domains("joined", entities, (), tracks, **sections)
 
 
 def write(folder, run=None, *, leave_out=(), **changes):
@@ -436,30 +657,32 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=filament(line_at=None)), "'f0-line' has values beside a change of epoch .* 0.5"),
         # An epoch that starts inside a segment: the stream is not cut where it changes.
         (dict(run=filament(cuts=())), "the stream 'shape' is not cut at 0.5, where an epoch of"),
-        # By name, what revision 1.6 does not have: another kind of domain, a quantity on faces, a
-        # section the contract has not, a quantity's members, a shape drawn see-through, a
-        # relationship of a later proposal's kind.
+        # By name, what revision 1.7 does not have: another kind of domain, a quantity on edges, a
+        # section the contract has not, a curve said to be flat (a surface may say it).
         (
-            dict(run=amended(filament(), domain={"kind": "surface"})),
-            "the domain 'f0-domain' is of the kind 'surface', which revision 1.6",
+            dict(run=amended(filament(), domain={"kind": "volume"})),
+            "the domain 'f0-domain' is of the kind 'volume', which revision 1.7",
         ),
         (
-            dict(run=amended(toy(), track=(1, {"association": "face"}))),
-            "the quantity track 'speed' lies on 'face', which revision 1.6",
+            dict(run=amended(toy(), track=(1, {"association": "edge"}))),
+            "the quantity track 'speed' lies on 'edge', which revision 1.7",
         ),
         (dict(run=amended(toy(), camera_presets=[])), r"gives \['camera_presets'\]: the recorder"),
         (
-            dict(run=amended(toy(), track=(1, {"quantity": WITH_MEMBERS}))),
-            "the quantity of the track 'speed' gives members, which revision 1.6",
+            dict(run=amended(filament(), domain={"flat": True})),
+            "the domain 'f0-domain' gives flat, which revision 1.7",
         ),
+        # On a surface's faces, in a domain the run does not have.
         (
-            dict(run=amended(filament(), representations=SEE_THROUGH)),
-            "the shape 'f0-tube' gives see_through, which revision 1.6",
+            dict(
+                run=amended(toy(), track=(1, {"association": "face", "domain_id": "toy-surface"}))
+            ),
+            "in the domain 'toy-surface', which the run does not have",
         ),
-        (
-            dict(run=amended(toy(), relationships=JOINED)),
-            "from 'e0' to 'e1', is of the kind 'junction_from', which revision 1.6",
-        ),
+        # A surface's static vertices fewer than its epoch's count.
+        (dict(run=sheet(vertices=5)), "the surface 'sheet-surface': float64 .* vertex_count of 6"),
+        # Three members listed, and an array of two handed in.
+        (dict(run=joined(members=2)), r"float64 \[5, 2, 2\] .* its quantity lists 3 members"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -612,18 +835,19 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
         "runs/toy/view.json",
     ]
     # The recorder's version is one word of provenance, in the manifest and in the evidence, and
-    # in nothing else. 0.2.0 writes curves; a run on entities alone, as this toy, is written as
-    # 0.1.0 wrote it but for that word (held against 0.1.0's own recorder when it was raised).
-    recorder = {"module": "cells.records.spatial_replay", "version": "0.2.0"}
+    # in nothing else. 0.3.0 writes what revision 1.7 added; a run on entities alone, as this toy,
+    # is written as 0.2.0 wrote it but for that word (held against 0.2.0's own recorder when it was
+    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's).
+    recorder = {"module": "cells.records.spatial_replay", "version": "0.3.0"}
     manifest = json.loads(made["experiment_package.json"])
     assert manifest["provenance"]["recorder"] == recorder
     assert json.loads(made["runs/toy/evidence.json"])["recorder"] == recorder
-    monkeypatch.setattr(rec, "RECORDER", {**recorder, "version": "0.1.0"})
+    monkeypatch.setattr(rec, "RECORDER", {**recorder, "version": "0.2.0"})
     write(tmp_path / "older")
     older = files_of(tmp_path / "older")
     changed = sorted(name for name in made if older[name] != made[name])
     assert changed == ["experiment_package.json", "runs/toy/evidence.json"]
-    assert all(older[name] == made[name].replace(b'"0.2.0"', b'"0.1.0"') for name in changed)
+    assert all(older[name] == made[name].replace(b'"0.3.0"', b'"0.2.0"') for name in changed)
     data = tmp_path / "a" / "runs" / "toy" / "data" / "arrays.bin"
     raw = bytearray(data.read_bytes())
     raw[-1] ^= 1  # Planted: one bit of the data file.
@@ -802,3 +1026,309 @@ def test_a_curve_is_written_on_its_points_epoch_by_epoch(tmp_path):
     assert stored(folder, value2["value"], "filament").tolist() == [[0] * 4, [10, 11, 12, 13]]
     assert stored(folder, value1["validity"], "filament").tolist() == [[0] * 4, [1] * 4]
     assert stored(folder, value2["validity"], "filament").tolist() == [[0] * 4, [1, 1, 0, 1]]
+
+
+# ------------------------------------------------------------------ 8. a shape as declared
+
+
+def test_a_declared_form_passes_through_with_its_capability(tmp_path):
+    cylinder = {
+        "representation_id": "toy-shape",
+        "entity_id": "e0",
+        "frame_id": "world",
+        "kind": "cylinder",
+        "axis": [0.0, 0.0, 1.0],
+        "length": 2.0,
+        "radius": 0.5,
+        "origin": {"kind": "illustrative", "says": "Drawn for context: no state is behind it."},
+    }
+    needed = ["entity_quantity@1", "events@1", "phase_attachment@1", "raw_binary@1"]
+
+    def run(capabilities):
+        base = toy()
+        view = {**base.view, "representations": [cylinder], "required_capabilities": capabilities}
+        return rec.Run(**{**vars(base), "view": view})
+
+    assert write(tmp_path / "toy", run([*needed, "shape_forms@1"]))["problems"] == []
+    assert entries(tmp_path / "toy")[1]["representations"] == [cylinder]
+    with pytest.raises(rec.PackageInvalid) as refused:
+        write(tmp_path / "planted", run(needed))
+    assert {item["code"] for item in refused.value.problems} == {"capability.undeclared"}
+
+
+# ------------------------------------------------------------------ 9. surfaces, static and moving
+
+
+def test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays(tmp_path):
+    folder = tmp_path / "sheet"
+    assert write(folder, sheet())["problems"] == []
+    tracks, view = entries(folder, "sheet")
+    index = descriptors(folder, "sheet")
+    assert view["domains"][0]["flat"] is True  # Said as it is declared.
+    e0, e1 = view["domains"][0]["epochs"]
+    named = {
+        role: f"sheet-surface-e0-{role}" for role in ("face_offsets", "face_vertices", "vertices")
+    }
+    assert e0["arrays"] == named and e1["face_entity_ids"] == ["c0", "c2", "c3"]
+    # Each static array is one chunk with no time bounds, of the validator's dtype and axes.
+    for role, (dtype, axes, maps) in {
+        "face_offsets": ("uint32", ["face_bound"], {}),
+        "face_vertices": ("uint32", ["face_vertex"], {}),
+        "vertices": ("float64", ["vertex", "xyz"], {"xyz": ["x", "y", "z"]}),
+    }.items():
+        d = index[e1["arrays"][role]]
+        assert (d["dtype"], d["axes"], d["index_maps"], len(d["chunks"])) == (dtype, axes, maps, 1)
+        assert sorted(d["chunks"][0]) == ["row_count", "row_start", "source"]
+    faces = {epoch["epoch_id"]: epoch["arrays"] for epoch in (e0, e1)}
+    assert stored(folder, faces["e0"]["face_offsets"], "sheet").tolist() == [0, 4, 8]
+    assert stored(folder, faces["e1"]["face_offsets"], "sheet").tolist() == [0, 4, 8, 12]
+    assert stored(folder, faces["e1"]["face_vertices"], "sheet").tolist() == [
+        *[0, 1, 2, 3],
+        *[1, 4, 7, 6],
+        *[6, 7, 5, 2],
+    ]
+    assert stored(folder, faces["e1"]["vertices"], "sheet")[6:].tolist() == [
+        [1, 0.5, 0],
+        [2, 0.5, 0],
+    ]
+    # The cells' area is an entity's quantity: no epoch, its row at 0.5 s the one after the
+    # division (`after`), and each cell masked where it is not alive.
+    s0, s1 = tracks["cell-area"]
+    assert "topology_epoch" not in s0 and "topology_epoch" not in s1
+    assert stored(folder, s0["arrays"]["value"], "sheet").tolist() == [
+        [1, 1, 0, 0],
+        [1, 1, 0, 0],
+        [0, 0, 0, 0],
+    ]
+    assert stored(folder, s1["arrays"]["validity"], "sheet").tolist() == [[1, 0, 1, 1]] * 3
+    # A body that moves: its vertices are a track; what joins them is each epoch's own.
+    folder = tmp_path / "body"
+    assert write(folder, body())["problems"] == []
+    tracks, view = entries(folder, "body")
+    index = descriptors(folder, "body")
+    assert [sorted(epoch["arrays"]) for epoch in view["domains"][0]["epochs"]] == [
+        ["face_offsets", "face_vertices"]
+    ] * 2
+    mesh0, mesh1 = tracks["b0-mesh"]
+    assert (mesh0["topology_epoch"], mesh1["topology_epoch"]) == ("e0", "e1")
+    # Both rows at 0.5 s (`same`): the square at 1.5 times its size, and the fan with its middle.
+    square = [[0, 0, 0], [1.5, 0, 0], [1.5, 1.5, 0], [0, 1.5, 0]]
+    assert stored(folder, mesh0["arrays"]["vertices"], "body")[-1].tolist() == square
+    assert stored(folder, mesh1["arrays"]["vertices"], "body")[0].tolist() == [
+        *square,
+        [0.75, 0.75, 0],
+    ]
+    # Faces and vertices are known by their places: their axes are not mapped.
+    face0, face1 = tracks["b0-face"]
+    assert index[face0["arrays"]["value"]]["index_maps"] == {}
+    assert index[face0["arrays"]["validity"]]["axes"] == ["sample", "face"]
+    assert stored(folder, face0["arrays"]["value"], "body").tolist() == [[0, 1], [2.5, 3.5], [0, 0]]
+    assert stored(folder, face0["arrays"]["validity"], "body").tolist() == [[1, 1], [1, 1], [0, 0]]
+    assert stored(folder, face1["arrays"]["value"], "body")[0].tolist() == [5, 6, 7, 8]
+    # The value on the vertices has values in e1 only: one entry, for s1.
+    (vertex,) = tracks["b0-vertex"]
+    assert (vertex["segment_id"], vertex["topology_epoch"]) == ("s1", "e1")
+    assert stored(folder, vertex["arrays"]["value"], "body")[1].tolist() == [
+        7.5,
+        8.5,
+        9.5,
+        10.5,
+        11.5,
+    ]
+    # Planted: a face of two vertices. The validator refuses it, and nothing is left behind.
+    with pytest.raises(rec.PackageInvalid) as refused:
+        write(tmp_path / "planted", sheet(offsets=(0, 2, 8)))
+    assert {item["code"] for item in refused.value.problems} == {"surface.faces"}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["body", "sheet"]
+    # Malformed untrusted packages on domain tracks must report structured problems, never crash:
+    # (a) categorical surface quantity with validity shape[1] != value shape[1] (shorter, empty, wider),
+    # (b) domain track naming >1 valid entity_ids with a validity mask,
+    # (c) material_frames with zero element count (shape [T, 0, 4]).
+    cat_base = body()
+    cat_fields = {
+        **cat_base.tracks[1].fields,
+        "track_id": "b0-cat",
+        "quantity": {
+            **cat_base.tracks[1].fields["quantity"],
+            "role": "categorical",
+            "categories": {"0": "A", "1": "B"},
+        },
+    }
+    cat_vals = {
+        "e0": np.array([[0, 1], [1, 0]], dtype=np.uint8),
+        "e1": np.array([[0, 1, 0, 1], [1, 0, 1, 0], [0, 0, 1, 1]], dtype=np.uint8),
+    }
+    cat_interp = {"value": "hold"}
+    cat_run = rec.Run(
+        **{
+            **vars(cat_base),
+            "tracks": (
+                cat_base.tracks[0],
+                rec.Track(cat_fields, {"value": cat_vals}, cat_interp, "after"),
+                cat_base.tracks[2],
+            ),
+        }
+    )
+    for bad_width in (0, 1, 3):
+        mut = tmp_path / f"cat-bad-{bad_width}"
+        assert write(mut, cat_run)["problems"] == []
+        sa_path = mut / "runs" / "body" / "source_arrays.json"
+        bin_path = mut / "runs" / "body" / "data" / "arrays.bin"
+        sa = json.loads(sa_path.read_bytes())
+        raw_bin = bin_path.read_bytes()
+        offset = len(raw_bin)
+        raw_bin += bytes([1] * (3 * bad_width))
+        bin_path.write_bytes(raw_bin)
+        d = sa["arrays"]["b0-cat-validity-s0"]
+        res = sa["resources"][d["chunks"][0]["source"]["resource"]]
+        res["byte_length"] = len(raw_bin)
+        res["sha256"] = hashlib.sha256(raw_bin).hexdigest()
+        d["shape"] = [3, bad_width]
+        d["chunks"][0]["source"]["byte_offset"] = offset
+        d["chunks"][0]["source"]["byte_length"] = 3 * bad_width
+        sa_path.write_bytes(json.dumps(sa).encode())
+        codes = {item["code"] for item in V.check(mut)["problems"]}
+        assert "track.epoch" in codes and "resource.digest" not in codes
+    mut_multi = tmp_path / "domain-two-entities"
+    assert write(mut_multi, body())["problems"] == []
+    view_path = mut_multi / "runs" / "body" / "view.json"
+    view_data = json.loads(view_path.read_bytes())
+    view_data["entities"].append({**view_data["entities"][0], "id": "b1", "label": "Second"})
+    for tr in view_data["tracks"]:
+        if tr["track_id"] == "b0-face":
+            tr["entity_ids"] = ["b0", "b1"]
+    view_path.write_bytes(json.dumps(view_data).encode())
+    assert "track.field" in {item["code"] for item in V.check(mut_multi)["problems"]}
+    mut_zero = tmp_path / "frames-zero-points"
+    assert write(mut_zero, filament())["problems"] == []
+    sa_path = mut_zero / "runs" / "filament" / "source_arrays.json"
+    sa = json.loads(sa_path.read_bytes())
+    fd = sa["arrays"]["f0-frames-orientation-s0"]
+    fd["shape"] = [3, 0, 4]
+    fd["index_maps"]["point"] = []
+    fd["chunks"][0]["source"]["byte_length"] = 0
+    sa_path.write_bytes(json.dumps(sa).encode())
+    assert "curve.material" in {item["code"] for item in V.check(mut_zero)["problems"]}
+
+
+# ------------------------------------------------------------------ 10. capabilities
+
+
+def test_each_capability_is_worked_out_from_what_a_run_holds(tmp_path):
+    folder = tmp_path / "three"
+    runs = [amended(filament(), representations=SEE_THROUGH), sheet(), body()]
+    assert write(folder, runs=runs)["problems"] == []
+    wanted = {
+        # A curve's kind and its material frames'; a quantity on its points; a tube seen through.
+        "filament": [
+            "curve_geometry@1",
+            "curve_quantity@1",
+            "material_frames@1",
+            "raw_binary@1",
+            "shape_forms@1",
+        ],
+        # A surface's kind alone (no track lies on it); a cell's quantity; a division's lives
+        # and event.
+        "sheet": [
+            "entity_quantity@1",
+            "events@1",
+            "lifetimes@1",
+            "raw_binary@1",
+            "sheet_geometry@1",
+        ],
+        # A moving surface; quantities on faces and on vertices; a cylinder.
+        "body": [
+            "raw_binary@1",
+            "shape_forms@1",
+            "sheet_geometry@1",
+            "surface_quantity@1",
+        ],
+    }
+    for run, capabilities in wanted.items():
+        assert entries(folder, run)[1]["required_capabilities"] == capabilities, run
+    assert entries(folder, "filament")[1]["representations"] == SEE_THROUGH  # As declared.
+    manifest = json.loads((folder / C.MANIFEST_FILE).read_bytes())
+    assert manifest["required_capabilities"] == ["raw_binary@1"]  # What every run requires.
+
+
+# ------------------------------------------------------------------ 11. members and junctions
+
+
+def index_of(folder, run, array_id):
+    d = descriptors(folder, run)[array_id]
+    return d["axes"], d["shape"], d["index_maps"]
+
+
+def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp_path):
+    folder = tmp_path / "joined"
+    assert write(folder, joined())["problems"] == []
+    tracks, view = entries(folder, "joined")
+    index = descriptors(folder, "joined")
+    # The members' axis: last, as long as the list, not mapped; no mask (nothing is missing).
+    s0, s1 = (entry["arrays"] for entry in tracks["amount"])
+    d = index[s0["value"]]
+    assert (d["axes"], d["shape"], d["index_maps"]) == (
+        ["sample", "entity", "member"],
+        [3, 2, 3],
+        {"entity": ["c0", "c1"]},
+    )
+    assert "validity" not in s0 and "validity" not in s1
+    # By hand: member m of cell k holds k + m/4 + t; the row at 0.5 s is in both segments.
+    assert stored(folder, s0["value"], "joined")[1].tolist() == [
+        [0.25, 0.5, 0.75],
+        [1.25, 1.5, 1.75],
+    ]
+    assert stored(folder, s1["value"], "joined")[0].tolist() == [[0.5, 0.75, 1.0], [1.5, 1.75, 2.0]]
+    # The junctions as declared: their relationships, the signed flow, the segment.
+    assert view["relationships"][:2] == [
+        {"kind": "junction_from", "from": "j0", "to": "c0", "intervals": ALWAYS},
+        {"kind": "junction_to", "from": "j0", "to": "c1", "intervals": ALWAYS},
+    ]
+    assert view["representations"] == [SEAM]
+    flow = [field for field in view["tracks"] if field["track_id"] == "flow"][0]
+    assert flow["quantity"]["directed"] == "from_to"
+    assert (
+        stored(folder, tracks["flow"][1]["arrays"]["value"], "joined").tolist() == [[1.0, 2.0]] * 3
+    )
+    assert view["required_capabilities"] == [
+        "entity_quantity@1",
+        "junctions@1",
+        "quantity_members@1",
+        "raw_binary@1",
+    ]
+    # Each capability from each of the four alone, worked out from the run's files (a sign alone,
+    # on junctions none of whose relationships is given, the validator refuses after).
+    base = ["entity_quantity@1", "raw_binary@1"]
+    for keep, more in (
+        ((), []),
+        (("members",), ["quantity_members@1"]),
+        (("relationships",), ["junctions@1"]),
+        (("directed",), ["junctions@1"]),
+        (("segment",), ["junctions@1"]),
+    ):
+        assert rec.run_files(joined(keep=keep))[2] == sorted(base + more), keep
+    # Members on a surface's faces, epoch by epoch: the body's value on face f, f + 10t, given as
+    # two members, f + 10t and its negative, [rows, face, member].
+    base = body()
+    two = {
+        **base.tracks[1].fields,
+        "quantity": {**base.tracks[1].fields["quantity"], "members": MEMBERS[:2]},
+    }
+    value = {e: np.stack([v, -v], axis=-1) for e, v in base.tracks[1].values["value"].items()}
+    tracks = (
+        base.tracks[0],
+        rec.Track(two, {"value": value}, base.tracks[1].interpolation, "after"),
+        base.tracks[2],
+    )
+    folder = tmp_path / "body"
+    assert write(folder, rec.Run(**{**vars(base), "tracks": tracks}))["problems"] == []
+    face0, face1 = (entry["arrays"] for entry in entries(folder, "body")[0]["b0-face"])
+    assert index_of(folder, "body", face1["value"]) == (["sample", "face", "member"], [3, 4, 2], {})
+    assert stored(folder, face1["value"], "body")[0].tolist() == [
+        [5, -5],
+        [6, -6],
+        [7, -7],
+        [8, -8],
+    ]
+    assert stored(folder, face0["validity"], "body").tolist() == [[1, 1], [1, 1], [0, 0]]
+    assert "quantity_members@1" in entries(folder, "body")[1]["required_capabilities"]

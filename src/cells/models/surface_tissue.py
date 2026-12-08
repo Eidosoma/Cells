@@ -632,6 +632,8 @@ def balances(state, p, *, intracellular_energy_change_pJ=None, keep_total_pair=F
         )
     else:
         co = np.where(p.outside_active, p.extracellular_amount_reference / p.extracellular_volume, 1.0)
+    if hasattr(p, "reservoir_free_mask"):  # FR-80 (static): envelope-theorem equilibrium free c_b.
+        co = np.where(p.reservoir_free_mask, p.reservoir_free_concentration_mM, co)
     mu = R * p.temperature * np.log(co) + p.valence * F * p.boundary_V
     reservoir_work = state.reservoir_work_pJ - 1e-3 * np.sum(mu * state.reservoir_supplied, axis=0)
     electrode_work = (
