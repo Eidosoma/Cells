@@ -1,6 +1,6 @@
 # Spatial replay v2: the package (`cells.experiment_package@2`)
 
-Status: frozen — revision 1.6 (2026-12-01, D456/D457/D458; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`). Changes to the frozen core require a new dated decision and revision bump; post-M1 proposals (`SHAPES.md`, `SURFACES.md`) remain outside this contract until promoted.
+Status: frozen — revision 1.7 (2026-12-07, D<nnn>; revision 1.6 of 2026-12-01, D456/D457/D458, with the promoted rows of `SURFACES.md` and `SHAPES.md`: `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`; recorder 0.3.0 landed on `main` at `<commit>`, tag `<tag>`; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`). Additive over revision 1.6 but for the five cases named under "What revision 1.7 holds that revision 1.6 passed over". Changes to the frozen core require a new dated decision and revision bump; camera presets are not part of this contract (they left the run's view on 2026-12-07 and return with the document of hints in a later revision).
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and

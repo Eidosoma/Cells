@@ -985,6 +985,11 @@ new tests compiles or runs a world.
   words of a sentence differ and its code does not.
 - Main's validators refuse each of the five new fixtures, and this branch's read each.
 
+**Answered on 7 December 2026.** The lead answered the four questions the same day, and the owner relayed the
+answers late that evening. Each stands under its question, in the lead's words. The status line is written at the
+head of the contract as the lead approved it, with the decision's number, the commit and the tag of the landing left
+for the lead to fill in.
+
 **Questions for the lead,** each with what the lane recommends.
 
 1. **Five things revision 1.7 holds that revision 1.6 passed over.** "Strictly additive" holds for every fixture
@@ -1007,14 +1012,48 @@ new tests compiles or runs a world.
    1.6 passed over"). The lane recommends keeping all five as built and as answered. Nothing was changed for
    them. If the fifth is to give way, the rule can be kept for a surface's arrays and lifted from a curve's
    material coordinates in both validators.
+
+   > Answer (the lead, 7 December 2026): **The five things 1.7 holds that 1.6 passed over** (`see_through`,
+   > `members`, `directed`, `junction_from`/`junction_to` requiring their capability wherever the key stands; a
+   > curve's material coordinates in one static chunk): Keep all five as built (documented in the contract's text;
+   > zero existing/0.2.0 packages affected).
+
 2. **The status line** at the head of `visualizer/schema/SPATIAL_REPLAY.md` is the lead's and still says revision
    1.6. The text under it says 1.7. A line is proposed in the hand-over.
+
+   > Answer (the lead, 7 December 2026): **The status line of `visualizer/schema/SPATIAL_REPLAY.md`:** Approved to
+   > update to revision 1.7 when `spatial-replay-recorder-030` and the viewer's `spatial-surfaces-17` merge land.
+
 3. **`schema_version` stays `2.0.0`.** A package of revision 1.7 writes the value revision 1.6 wrote, and the
    validators read any `2.x.y`. The numbering gives revision 2.0 the same value, `2.0.0`, which packages already
    carry: the breaking revision will need another value if a reader is to tell it from this one.
+
+   > Answer (the lead, 7 December 2026): **`schema_version` on 1.7 vs 2.0:** `"2.0.0"` (`@2`) on 1.7; `"3.0.0"`
+   > (`@3`) on the breaking 2.0 (as ruled above).
+   >
+   > The ruling it names, given with these answers (the version numbering):
+   >
+   > - **Contract revision 1.7 (step 1, additive):** keeps the `@2` format names and `"schema_version": "2.0.0"` (as
+   >   already built on `spatial-replay-recorder-030`), using the five promoted required capabilities
+   >   (`sheet_geometry@1`, `surface_quantity@1`, `quantity_members@1`, `junctions@1`, `shape_forms@1`) to gate 1.7
+   >   features.
+   > - **Breaking contract revision 2.0 (steps 2 to 7 and `BODY_MODELS.md`):** per section 5.1 ("where it is
+   >   incompatible with existing semantics, a new major version") and D346, bump all five document formats to `@3`
+   >   and `"schema_version": "3.0.0"`:
+   >   - `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3`, `cells.visualizer.replay@3`, and
+   >     `cells.presentation@3` (updating `PRESENTATION.md` question 21 from `@2` to `@3`).
+   >   - That gives immediate, explicit, mutual fail-closed refusal by format major version (`manifest.format` /
+   >     `view.format` / `index.format`) instead of cryptic missing-field errors.
+   > - **Tying packages to the prose contract revision number:** No. Keep prose revision numbers (1.6, 1.7, 2.0) out
+   >   of package JSON; packages bind strictly by `format` (`@major`), `schema_version` (major.minor.patch), and
+   >   capabilities.
+
 4. **Camera presets.** The checks and their tolerances are kept in `SHAPES.md` with the two tests written out,
    and the code with its tests stands at `2574dc521`. The lane recommends that the document of hints takes them
    from there.
+
+   > Answer (the lead, 7 December 2026): **Camera presets' checks and tolerances kept in `SHAPES.md` / `2574dc521`
+   > for `PRESENTATION.md`:** Agreed.
 
 **After the landing, on the lane's side.** The viewer's side of `spatial-surfaces-17` goes to main through the
 branch `visualizer`: the name table's copy, the reader and its validator, the packager, the fixtures, the schema
