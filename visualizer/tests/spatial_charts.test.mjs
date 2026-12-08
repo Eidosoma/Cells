@@ -40,16 +40,21 @@ const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-charts-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
-// The packages: four conformance fixtures (two for a quantity's members and a surface's faces), and the charts' own
-// (2,049 fast samples). Written and packed once, about 1.5 s.
+// The packages: four conformance fixtures (two for a quantity's members and a surface's faces), the charts' own
+// (2,049 fast samples), and the charts' own with a stock (65 fast samples; tools/make_chart_fixture.py, --stock): two
+// parts with a held quantity of three members, and a second run that keeps its total at its saved samples only. No
+// other package here has a held quantity with members, a cumulative quantity kept at its samples only, or a number
+// of exactly two parts, which the rules of a member's steps, of what is worked out and of a pair are each held on.
+// Written and packed once, about 1.8 s, of which the stock's package is about 0.3.
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks", "junctions", "surface").status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status, 0);
-for (const name of ["driven-shaft", "two-clocks", "junctions", "surface", "busy-parts"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures, "--stock", "--samples", "65").status, 0);
+for (const name of ["driven-shaft", "two-clocks", "junctions", "surface", "busy-parts", "busy-stock"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const BUSY = path.join(packages, "busy-parts");
 
-/** A series written by hand: times, values, and where given which samples are there (1) or missing (0), where segments start, whether held. */
-function series(t, v, { ok = null, segs = [0], held = false, limits = null } = {}) {
-  return { runId: "run", trackId: "track", entity: "entity", place: 0, n: t.length, t: Float64Array.from(t), v: Float64Array.from(v), ok: ok ? Uint8Array.from(ok) : null, segs: Int32Array.from([...segs, t.length]), limits: Uint8Array.from(limits ?? segs.map(() => 0)), policies: segs.map(() => (held ? "hold" : "linear")), held, sampleOnly: false, note: null };
+/** A series written by hand: times, values, and where given which samples are there (1) or missing (0), where segments start, whether held, and which segments (by place) are kept at their samples only. */
+function series(t, v, { ok = null, segs = [0], held = false, limits = null, sampled = [] } = {}) {
+  return { runId: "run", trackId: "track", entity: "entity", place: 0, n: t.length, t: Float64Array.from(t), v: Float64Array.from(v), ok: ok ? Uint8Array.from(ok) : null, segs: Int32Array.from([...segs, t.length]), limits: Uint8Array.from(limits ?? segs.map(() => 0)), policies: segs.map((_, g) => (sampled.includes(g) ? "sample_only" : held ? "hold" : "linear")), held, sampleOnly: sampled.length > 0, note: null };
 }
 const lines = (found) => found.lines.map((line) => [...line]);
 /** The runs of a package opened, with what the charts of them share: the context of src/charts/sheet.js. */
@@ -269,7 +274,31 @@ test("one quantity against another is drawn at the times both were saved, compar
   // A stretch of time shown keeps only the pairs in it, and says how many: 1 s to 2 s holds samples 16 to 32, 17 pairs.
   const zoomed = await contextFor("busy-parts", ["slow-wheel"], { window: [1, 2] });
   assert.match(drawChart(await specOf(chartOf("pair(part-load,wheel-total)"), zoomed), envOf(zoomed)).notes.join(" "), /65 times are saved in both .*; 17 of them lie in the stretch of time shown\./);
-  assert.equal(KINDS.pair.refuses([{}]), "One quantity against another needs two quantities: the first across, the second up.");
+  // A pair takes exactly two series, the first across and the second up (docs/spatial_replay_v2/PRESENTATION.md, "A
+  // chart"). The stock is one quantity of two parts: one series of it is two rows, and is one series still. It is
+  // refused in words where the chart would stand, and nothing is drawn of it.
+  const stocked = await contextFor("busy-stock", ["slow-wheel"]);
+  const asPair = async (text) => {
+    const asked = await specOf(chartOf(text), stocked), drawn = drawChart(asked, envOf(stocked));
+    return [asked.asked, asked.rows.map((row) => row.of), drawn.refused, drawn.plot ? drawn.title : null];
+  };
+  const TWO = "One quantity against another takes exactly two series, the first across and the second up";
+  assert.deepEqual(await asPair("pair(part-stock/bolts)"), [1, [0, 0], `${TWO}: this chart asks for 1. A series that names no part is every part of its track, and is still one series.`, null]);
+  assert.deepEqual(await asPair("pair(part-load)"), [1, [0], `${TWO}: this chart asks for 1.`, null]);
+  assert.deepEqual(await asPair("pair(part-load,wheel-total,wheel-level)"), [3, [0, 1, 2], `${TWO}: this chart asks for 3.`, null]);
+  // Three asked for, of which one cannot be charted: two rows, and no pair for that.
+  assert.deepEqual(await asPair("pair(part-load,no-such-track,wheel-total)"), [3, [0, 2], `${TWO}: this chart asks for 3.`, null]);
+  // Two asked for: one of them of two parts, and one that cannot be charted. No pair either.
+  assert.deepEqual(await asPair("pair(part-stock/bolts,part-load)"), [2, [0, 0, 1], "One quantity against another takes one part of each of its two series: a series that names no part is every part of its track. Name the part (track@part).", null]);
+  assert.deepEqual(await asPair("pair(part-load,no-such-track)"), [2, [0], "One quantity against another needs both of its two series, and one of them cannot be charted here.", null]);
+  // Each of the two parts named: a pair, the first across and the second up.
+  assert.deepEqual(await asPair("pair(part-stock@part-1/bolts,part-stock@part-0/bolts)"), [2, [0, 1], null, "Stock: Bolts · Part 1 against Stock: Bolts · Part 2"]);
+  // Asked with no word of how many series the chart names, the rule refuses: two rows alone are no pair.
+  assert.equal(KINDS.pair.refuses([{ of: 0 }, { of: 1 }]), `${TWO}.`);
+  assert.equal(KINDS.pair.refuses([{ of: 0 }, { of: 1 }], 1, 2), null);
+  // The table of a pair refused is no table of pairs: every saved sample of each row, the load's 65 and the total's 2,049.
+  const loose = csvOf([await specOf(chartOf("pair(part-load,no-such-track,wheel-total)"), one)], one).join("").split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.equal(loose.length - 1, 65 + 2049);
 });
 
 test("a rate is the difference between saved samples that follow one another, by hand, and is said to be the viewer's", async () => {

@@ -18,11 +18,13 @@
 // range of the saved samples of everything on the axis, over the whole of the runs shown, or the user's own.
 //
 // What a chart is asked to draw (its spec), which the sheet makes of a chart asked for (sheet.js: specOf):
-//   { kind, label, rows, scale }  label: a heading or null; scale: null (the data's range) or [low, high] (the user's)
-//   a row                      { name, label, unit, categories, said, lacking, parts }: one quantity of one part;
-//                              `name` is the quantity's own and `label` the same with its part where the track has
-//                              several; `said` is what the viewer worked out and how, in words; `lacking` the runs
-//                              that did not save it
+//   { kind, label, rows, asked, scale }  label: a heading or null; scale: null (the data's range) or [low, high] (the
+//                              user's); asked: how many series the chart asks for, which its rows need not number
+//   a row                      { of, name, label, unit, categories, said, lacking, parts }: one quantity of one part;
+//                              `of` is the place of the series asked for that it is a row of; `name` is the
+//                              quantity's own and `label` the same with its part where the track has several; `said`
+//                              is what the viewer worked out and how, in words; `lacking` the runs that did not save
+//                              it, or that it is not worked out in
 //   a part                     { arm, series, shift, extent }: the row in one run shown, and how far its own times are
 //                              moved onto the sheet's (runs lined up at an event)
 // And what the sheet gives each chart (its env):
@@ -63,7 +65,10 @@ export class Chart {
   /** Whether its plot lies on the sheet's time axis (a cursor at the playhead, a press that seeks to a time). */
   static timed = true;
 
-  /** Why these rows cannot be drawn as this kind, in words; null where they can. `arms` is how many runs are shown. */
+  /**
+   * Why these rows cannot be drawn as this kind, in words; null where they can. `arms` is how many runs are shown,
+   * and `asked` how many series the chart asks for (its spec's): a series may be several rows, or none.
+   */
   static refuses() {
     return null;
   }
@@ -91,7 +96,7 @@ export class Chart {
   build(env) {
     const { theme, width } = env, items = [], notes = [];
     let y = 0;
-    const refused = this.constructor.refuses(this.spec.rows, env.arms.length) || (this.spec.rows.every((row) => row.parts.every((part) => !part.extent.count)) ? this.nothing() : null);
+    const refused = this.constructor.refuses(this.spec.rows, env.arms.length, this.spec.asked) ||(this.spec.rows.every((row) => row.parts.every((part) => !part.extent.count)) ? this.nothing() : null);
     // A heading given to the chart (by a package's hint or an address) stands first. It is never a quantity's name:
     // what is charted follows under it in the quantities' own names, as on a chart with no heading.
     for (const words of this.spec.label ? wrap(this.spec.label, width - 8, 12) : []) {
@@ -309,8 +314,16 @@ export class PairChart extends Chart {
   static label = "One against another";
   static timed = false;
 
-  static refuses(rows) {
-    if (rows.length !== 2) return "One quantity against another needs two quantities: the first across, the second up.";
+  /**
+   * A pair takes exactly two series, the first across and the second up, and each of the two is one quantity of one
+   * part. It is the series asked for that are counted (`asked`), not the rows: a series that names no part is every
+   * part of its track, several rows, and one series still. With no count given it refuses: two rows alone are no pair.
+   */
+  static refuses(rows, arms = 1, asked = null) {
+    const spread = rows.some((row, k) => rows.findIndex((other) => other.of === row.of) !== k);
+    if (asked !== 2) return `One quantity against another takes exactly two series, the first across and the second up${Number.isInteger(asked) ? `: this chart asks for ${asked}` : ""}.${spread ? " A series that names no part is every part of its track, and is still one series." : ""}`;
+    if (spread) return "One quantity against another takes one part of each of its two series: a series that names no part is every part of its track. Name the part (track@part).";
+    if (rows.length !== 2) return "One quantity against another needs both of its two series, and one of them cannot be charted here.";
     if (rows.some((row) => row.categories)) return "A category has no scale to lie on: it cannot be one of the two.";
     return null;
   }
@@ -318,7 +331,7 @@ export class PairChart extends Chart {
   title() {
     const [across, up] = this.spec.rows;
     const named = (row) => `${row.label}${row.unit && row.unit !== "1" ? ` (${row.unit})` : ""}`;
-    return this.spec.rows.length === 2 ? `${named(up)} against ${named(across)}` : super.title();
+    return PairChart.refuses(this.spec.rows, 1, this.spec.asked) ? super.title() : `${named(up)} against ${named(across)}`;
   }
 
   body(items, env, top, notes) {

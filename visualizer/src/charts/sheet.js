@@ -89,9 +89,10 @@ export function offered(runs) {
 }
 
 /**
- * One chart asked for (request.js: the form) made ready to draw: { chart_id, label, kind, rows, scale, problems,
- * notes }. Each series asked for is a row (every entity of its track where none is named), read whole in each run
- * shown. What cannot be charted is said in `problems`, in words, and is no row: a track no run shown has, an entity
+ * One chart asked for (request.js: the form) made ready to draw: { chart_id, label, kind, rows, asked, scale,
+ * problems, notes }. Each series asked for is a row (every entity of its track where none is named), read whole in
+ * each run shown; a row's `of` is the place of the series it is a row of, and `asked` how many series were asked for,
+ * which a kind that counts series is given (kinds.js: a pair takes exactly two). What cannot be charted is said in `problems`, in words, and is no row: a track no run shown has, an entity
  * its track does not record, a rate of what is neither a cumulative quantity nor an angle, a quantity that lists
  * members asked for with none named, and a member its quantity does not list. A quantity that lists members
  * (quantity_members@1) is charted one member at a time, the one a series names (`member_id`): its row is named with the
@@ -100,7 +101,7 @@ export function offered(runs) {
  */
 export async function specOf(chart, { runs, arms, shifts, series }) {
   const rows = [], problems = [], notes = [];
-  for (const asked of chart.series) {
+  for (const [place, asked] of chart.series.entries()) {
     const home = firstWith(runs, asked.track_id), track = home?.tracks.get(asked.track_id);
     if (!track) {
       problems.push(`No run shown has a track ${JSON.stringify(asked.track_id)}.`);
@@ -138,7 +139,7 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
     for (const entity of asked.entity_id ? [asked.entity_id] : track.entities) {
       const name = track.entities.length > 1 ? `${said} · ${home.entities.get(entity)?.label ?? entity}` : said;
       const unit = track.unit ?? "1", plain = unit && unit !== "1" ? unit : "";
-      const row = { track_id: track.id, entity_id: entity, member_id: member?.member_id ?? null, member: member?.label ?? null, worked: asked.worked, quantity: track.label, part: home.entities.get(entity)?.label ?? entity, label: name, unit, categories: asked.worked ? null : track.categories, said: null, lacking: [], parts: [] };
+      const row = { of: place, track_id: track.id, entity_id: entity, member_id: member?.member_id ?? null, member: member?.label ?? null, worked: asked.worked, quantity: track.label, part: home.entities.get(entity)?.label ?? entity, label: name, unit, categories: asked.worked ? null : track.categories, said: null, lacking: [], parts: [] };
       // What the row is called with no part named: the quantity's own name, and what was worked out of it.
       row.name = asked.worked ? `${said}: ${asked.worked === "turns" ? "turns a second" : "rate of change"}` : said;
       if (asked.worked) {
@@ -162,7 +163,7 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
   // A kind the table does not have is drawn as the default, as a chart with no kind is; the chart says which word it was.
   const known = Boolean(chart.kind) && Object.hasOwn(KINDS, chart.kind);
   if (chart.kind && !known) notes.push(`${JSON.stringify(chart.kind)} is no kind of chart this viewer has (${Object.keys(KINDS).join(", ")}): it is drawn as the viewer's default for what it charts.`);
-  return { chart_id: chart.chart_id ?? null, label: chart.label ?? null, kind: known ? chart.kind : defaultKind(rows, runs.length), rows, scale: chart.scale ?? null, problems, notes };
+  return { chart_id: chart.chart_id ?? null, label: chart.label ?? null, kind: known ? chart.kind : defaultKind(rows, runs.length), rows, asked: chart.series.length, scale: chart.scale ?? null, problems, notes };
 }
 
 /** What every chart on a sheet shares (kinds.js: its env): the width, the theme, the stretch of time and its steps, the runs' names, the events. */
@@ -294,8 +295,9 @@ export function csvOf(specs, context) {
     lines = [];
   };
   for (const spec of specs) {
-    // Of a pair, the rows each series has at a time the other has too.
-    const paired = spec.kind === "pair" && spec.rows.length === 2;
+    // Of a pair, the rows each series has at a time the other has too. A pair refused (kinds.js: not exactly two
+    // series, each of one part) is no pair: every saved sample of each of its rows.
+    const paired = spec.kind === "pair" && !KINDS.pair.refuses(spec.rows, context.arms.length, spec.asked);
     for (const [r, row] of spec.rows.entries()) {
       for (const part of row.parts) {
         const { t, v, ok, closes, n } = part.series;

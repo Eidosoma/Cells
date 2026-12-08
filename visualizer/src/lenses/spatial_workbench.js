@@ -450,19 +450,38 @@ export class SpatialWorkbench {
     event.preventDefault();
   }
 
+  /**
+   * What a chart charts as its controls list it, each a series of the form: a series that names no entity is every
+   * entity of its track, each listed by name; a member of a quantity stands as it was asked.
+   */
+  listed(index) {
+    const items = this.offered();
+    return (this.charts[index]?.series ?? []).flatMap((one) => (one.entity_id || one.member_id ? [one] : items.filter((item) => item.track_id === one.track_id).map((item) => ({ ...item.series, member_id: one.member_id, worked: one.worked }))));
+  }
+
+  /**
+   * The kinds a chart made ready (`spec`) can be drawn as: [{ id, label, why }], `why` the kind's own words where it
+   * cannot (src/charts/kinds.js: refuses). A pair takes exactly two series. The controls list each part as a series of
+   * its own, so a pair is judged of the chart as listed, and `setKind` writes it so.
+   */
+  kindsFor(spec, index) {
+    const arms = this.view.arms.length, listed = this.listed(index);
+    const apart = listed.length === spec.rows.length ? spec.rows.map((row, of) => ({ ...row, of })) : spec.rows;
+    return KIND_NAMES.map((id) => ({ id, label: KINDS[id].label, why: !spec.rows.length ? null : id === "pair" && spec.kind !== "pair" ? KINDS.pair.refuses(apart, arms, listed.length) : KINDS[id].refuses(spec.rows, arms, spec.asked) }));
+  }
+
+  /** Draw a chart as another kind. As a pair, its series are written as the controls list them, each part named. */
+  setKind(index, kind) {
+    this.change(index, kind === "pair" ? { kind, series: this.listed(index) } : { kind });
+  }
+
   /** A chart's own controls: what it is drawn as, what it charts, its scale, saving it, and taking it away. */
   tools(spec, index, built) {
-    const chart = this.charts[index], items = this.offered(), arms = this.view.arms.length;
-    // What the chart charts, each entity named: a series with no entity is every entity of its track.
-    // A member of a quantity (asked for by name: the lists here offer quantities of one number) stands as it was asked.
-    const listed = chart.series.flatMap((one) => (one.entity_id || one.member_id ? [one] : items.filter((item) => item.track_id === one.track_id).map((item) => ({ ...item.series, member_id: one.member_id, worked: one.worked }))));
+    const chart = this.charts[index], items = this.offered(), listed = this.listed(index);
     const labelOf = (one) => spec.rows.find((row) => row.track_id === one.track_id && (!one.entity_id || row.entity_id === one.entity_id) && (row.member_id ?? null) === (one.member_id ?? null) && (row.worked ?? null) === (one.worked ?? null))?.[one.member_id && !one.entity_id ? "name" : "label"] ?? one.track_id;
     const same = (one, item, worked = null) => one.track_id === item.track_id && !one.member_id && (one.entity_id ?? item.entity_id) === item.entity_id && (one.worked ?? null) === worked;
     // The kind it is drawn as: the one asked for, or the viewer's default where none, or none the table has, was asked for.
-    const kinds = h("select", { class: "run-select sp-bench-kind", "aria-label": "Draw it as", onchange: (event) => this.change(index, { kind: event.target.value }) }, ...KIND_NAMES.map((id) => {
-      const why = spec.rows.length ? KINDS[id].refuses(spec.rows, arms) : null;
-      return h("option", { value: id, selected: spec.kind === id, disabled: Boolean(why) && spec.kind !== id, title: why || KINDS[id].label }, KINDS[id].label);
-    }));
+    const kinds = h("select", { class: "run-select sp-bench-kind", "aria-label": "Draw it as", onchange: (event) => this.setKind(index, event.target.value) }, ...this.kindsFor(spec, index).map(({ id, label, why }) => h("option", { value: id, selected: spec.kind === id, disabled: Boolean(why) && spec.kind !== id, title: why || label }, label)));
     const charted = h("ul", { class: "sp-bench-series" }, ...listed.map((one, k) => h("li", {}, h("span", {}, labelOf(one)), listed.length > 1 ? h("button", { type: "button", class: "sp-bench-take", "aria-label": `Take ${labelOf(one)} out of this chart`, onclick: () => this.change(index, { series: listed.filter((_, n) => n !== k) }) }, "Take out") : null)));
     const more = [...items.filter((item) => !listed.some((one) => same(one, item))).map((item) => ({ item, worked: null, label: `${item.label}${item.unit && item.unit !== "1" ? ` (${item.unit})` : ""}` })), ...items.flatMap((item) => item.worked.filter((worked) => !listed.some((one) => same(one, item, worked))).map((worked) => ({ item, worked, label: `${item.label}: ${worked === "turns" ? "turns a second" : "rate of change"}` })))];
     const adding = h("select", { class: "run-select sp-bench-more", "aria-label": "Add a quantity to this chart", onchange: (event) => { const found = more[Number(event.target.value)]; if (found) this.change(index, { series: [...listed, { ...found.item.series, worked: found.worked }] }); } }, h("option", { value: "", selected: true }, "Add a quantity…"), ...more.map((found, k) => h("option", { value: String(k) }, found.label)));
