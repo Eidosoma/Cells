@@ -725,6 +725,15 @@ test("a model among shapes of every kind: it stands in place of its own entity's
   lens.show(true);
   assert.equal(placeOf(scene().body.binding, lens.arms[0].run.tracks.get("plate-face-value")), null);
   assert.deepEqual([scene().shapes.filter((shape, i) => scene().covered[i]).map((shape) => shape.representation_id), scene().body.model.carrier, lens.paths.of(lens.arms[0]).valued], [["plate-faces"], "other", null]);
+  // Opened from the card while the card charts a member, the workbench starts with that member: the address spells
+  // it, and its one row is Beta's own samples, 8 - 2t at 0, 0.5, 1, 1.5 and 2 s, in both runs.
+  lens.setPlot("rod-amounts");
+  await lens.setMember("rod-amounts", "b");
+  lens.workbench.toggle(true);
+  assert.deepEqual([lens.workbench.address(), lens.address().charts], ["line(rod-amounts/b)", "line(rod-amounts/b)"]);
+  await lens.workbench.refresh();
+  assert.deepEqual(lens.workbench.specs.map((spec) => [spec.kind, spec.problems, spec.rows.map((row) => [row.label, row.member_id, row.parts.map((part) => [...part.series.v])])]), [["line", [], [["Two amounts of the rod: Beta", "b", [[8, 7, 6, 5, 4], [8, 7, 6, 5, 4]]]]]]);
+  lens.workbench.toggle(false);
   // And the run's own shapes are a press away: every shape of its own kind again, the ring drawn.
   lens.setBody(null);
   assert.ok(scene().kinds.every((kind) => !(kind instanceof StoodFor)));
