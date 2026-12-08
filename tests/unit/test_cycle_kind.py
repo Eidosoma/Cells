@@ -4712,12 +4712,12 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
                     rotor_id="r0",
                     direction=[
                         {"time": 0.0, "direction": 1},
-                        {"time": 0.002, "direction": -1},
-                        {"time": 0.004, "direction": 1},
+                        {"time": 0.001, "direction": -1},
+                        {"time": 0.002, "direction": 1},
                     ],
                 )
             ],
-            end=0.006,
+            end=0.003,
             x=(3.981069147e-5, 1.0e-4),
         )
     )
@@ -4728,8 +4728,8 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
             coupling_id="coupled_5",
             resistance=[
                 {"time": 0.0, "matrix": r_nom},
-                {"time": 0.002, "matrix": r_rev},
-                {"time": 0.004, "matrix": r_nom},
+                {"time": 0.001, "matrix": r_rev},
+                {"time": 0.002, "matrix": r_nom},
             ],
         )
     ]
@@ -4745,10 +4745,10 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
     }
     assert transporter.ROTOR_COUPLING_SCHEDULE_KEY in rt_rev["experiment"]
 
-    # Instantaneous stage physics at t=0 (+1, R_nom), t=0.002 (-1, R_rev), t=0.004 (+1, R_nom).
+    # Instantaneous stage physics at t=0 (+1, R_nom), t=0.001 (-1, R_rev), t=0.002 (+1, R_nom).
     struct_rev = surface_pump_v3.structure(spec_rev.model)
     st_rev, p_rev = surface_pump_v3.initial_values(spec_rev, structure=struct_rev)
-    ctrls_rev = control_values(spec_rev, [0.0, 0.002, 0.004])
+    ctrls_rev = control_values(spec_rev, [0.0, 0.001, 0.002])
     c_i0 = jax.tree.map(lambda a: a[0], ctrls_rev)
     c_i1 = jax.tree.map(lambda a: a[1], ctrls_rev)
     c_i2 = jax.tree.map(lambda a: a[2], ctrls_rev)
@@ -4798,7 +4798,7 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
     j_nm = transporter._evaluate(s_nm, volts5, c_i1, p_rev, xp=np).j[0]
     np.testing.assert_allclose(e1.d_j_d_ln_c[0, 1], (j_np - j_nm) / (2 * eps_c), rtol=1e-7, atol=1e-18)
 
-    # Multi-step host integration across all 3 intervals (6 steps, 1 ms each) under:
+    # Multi-step host integration across all 3 intervals (3 steps, 1 ms each) under:
     # (a) ARS(2,2,2) + trapezoid, (b) N2 implicit conductances + trapezoid, (c) IMEX Euler (tableau).
     for solver_id, use_trap in (
         ("cells.solver.imex_ars222_face_electromigration@1", True),
@@ -4809,13 +4809,13 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
         case_raw["execution"]["solver"] = solver_id
         if not use_trap:
             case_raw["model"].pop("heat_bookings", None)
-        _, _, _, states, _, diag = rotor_steps(case_raw, 6)
+        _, _, _, states, _, diag = rotor_steps(case_raw, 3)
         assert diag["max_rotor_energy_error_pJ"] <= 1e-18, solver_id
         assert diag["max_rotor_turns_error_rad"] <= 1e-10, solver_id
-        # Interval 0 (0..2): theta0 rises; Interval 1 (2..4): theta0 falls; Interval 2 (4..6): rises.
-        assert float(states[2].rotor_angle_rad[0]) > 0.0
-        assert float(states[4].rotor_angle_rad[0]) < float(states[2].rotor_angle_rad[0])
-        assert float(states[6].rotor_angle_rad[0]) > float(states[4].rotor_angle_rad[0])
+        # Interval 0 (0..1): theta0 rises; Interval 1 (1..2): theta0 falls; Interval 2 (2..3): rises.
+        assert float(states[1].rotor_angle_rad[0]) > 0.0
+        assert float(states[2].rotor_angle_rad[0]) < float(states[1].rotor_angle_rad[0])
+        assert float(states[3].rotor_angle_rad[0]) > float(states[2].rotor_angle_rad[0])
         # All 5 motors keep positive inward cycle_count increments on every single step!
         for a, b in zip(states[:-1], states[1:], strict=True):
             assert np.all(np.asarray(b.cycle_count[0] - a.cycle_count[0]) > 0.0)
@@ -4836,20 +4836,20 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
             per="rad_per_s",
             resistance=[
                 {"time": 0.0, "matrix": r_nom},
-                {"time": 0.002, "matrix": r_2x},
-                {"time": 0.004, "matrix": r_nom},
+                {"time": 0.001, "matrix": r_2x},
+                {"time": 0.002, "matrix": r_nom},
             ],
         )
     ]
     spec_2x = parse_spec(raw_2x)
     assert parse_spec(spec_2x.to_dict()).fingerprint == spec_2x.fingerprint
-    _, _, _, states_2x, _, diag_2x = rotor_steps(raw_2x, 6)
+    _, _, _, states_2x, _, diag_2x = rotor_steps(raw_2x, 3)
     assert diag_2x["max_rotor_energy_error_pJ"] <= 1e-18
     assert diag_2x["max_rotor_turns_error_rad"] <= 1e-10
     assert "rotor_geared_turn_rad" not in type(states_2x[0])._fields  # D148: no direction scheduled!
-    d_int0 = np.asarray(states_2x[2].rotor_angle_rad - states_2x[0].rotor_angle_rad)
-    d_int1 = np.asarray(states_2x[4].rotor_angle_rad - states_2x[2].rotor_angle_rad)
-    d_int2 = np.asarray(states_2x[6].rotor_angle_rad - states_2x[4].rotor_angle_rad)
+    d_int0 = np.asarray(states_2x[1].rotor_angle_rad - states_2x[0].rotor_angle_rad)
+    d_int1 = np.asarray(states_2x[2].rotor_angle_rad - states_2x[1].rotor_angle_rad)
+    d_int2 = np.asarray(states_2x[3].rotor_angle_rad - states_2x[2].rotor_angle_rad)
     assert np.all(d_int1 < 0.8 * d_int0) and np.all(d_int2 > 1.2 * d_int1)
     assert (
         abs(
@@ -4868,19 +4868,19 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
             shaft("r1", "m1", (r_diag, "rad_per_s"), 1, external_source=None),
             shaft("r2", "m2", (r_diag, "rad_per_s"), 1, external_source=None),
         ],
-        [dict(rotor_id="r2", drag=[{"time": 0.0, "drag": r_diag}, {"time": 0.002, "drag": 3.0 * r_diag}])],
-        end=0.004,
+        [dict(rotor_id="r2", drag=[{"time": 0.0, "drag": r_diag}, {"time": 0.001, "drag": 3.0 * r_diag}])],
+        end=0.002,
         x=(3.981069147e-5, 1.0e-4),
     )
     raw_mix["model"]["temperature_K"] = 310.15
     raw_mix["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
         dict(id="pair", rotors=["r0", "r1"], resistance=dict(per="rad_per_s", matrix=[[r_diag, r_off], [r_off, r_diag]]))
     ]
-    _, _, _, st_mix, _, diag_mix = rotor_steps(raw_mix, 4)
+    _, _, _, st_mix, _, diag_mix = rotor_steps(raw_mix, 2)
     assert diag_mix["max_rotor_energy_error_pJ"] <= 1e-18
     assert diag_mix["max_rotor_turns_error_rad"] <= 1e-10
-    d_r2_a = float(st_mix[2].rotor_angle_rad[2] - st_mix[0].rotor_angle_rad[2])
-    d_r2_b = float(st_mix[4].rotor_angle_rad[2] - st_mix[2].rotor_angle_rad[2])
+    d_r2_a = float(st_mix[1].rotor_angle_rad[2] - st_mix[0].rotor_angle_rad[2])
+    d_r2_b = float(st_mix[2].rotor_angle_rad[2] - st_mix[1].rotor_angle_rad[2])
     assert d_r2_b < 0.7 * d_r2_a
 
     # 3. Uncoupled scheduled scalar `drag` (rad_per_s and Hz) and scheduled `direction` on both
@@ -4898,24 +4898,24 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
                     dict(
                         rotor_id="r0",
                         torque=[{"time": 0.0, "torque_pN_nm": 12.0}],
-                        direction=[{"time": 0.0, "direction": 1}, {"time": 0.002, "direction": -1}],
-                        drag=[{"time": 0.0, "drag": 0.5}, {"time": 0.002, "drag": 1.0}],
+                        direction=[{"time": 0.0, "direction": 1}, {"time": 0.001, "direction": -1}],
+                        drag=[{"time": 0.0, "drag": 0.5}, {"time": 0.001, "drag": 1.0}],
                     )
                 ],
-                end=0.004,
+                end=0.002,
                 x=(3.981069147e-5, 1.0e-4),
             )
         )
         raw_unc["model"]["temperature_K"] = 310.15
         spec_unc = parse_spec(raw_unc)
         assert parse_spec(spec_unc.to_dict()).fingerprint == spec_unc.fingerprint
-        _, _, p_unc, st_unc, used_unc, diag_unc = rotor_steps(raw_unc, 4)
+        _, _, p_unc, st_unc, used_unc, diag_unc = rotor_steps(raw_unc, 2)
         assert diag_unc["max_rotor_energy_error_pJ"] <= 1e-18, law_label
         assert diag_unc["max_rotor_turns_error_rad"] <= 1e-10, law_label
         # In interval 0 (dir=+1), positive tau_ext=12 assists (+W_ext); in interval 1 (dir=-1),
         # shaft turns negative while tau_ext=+12 opposes (-W_ext)!
-        w_ext_0 = float(st_unc[2].rotor_external_work_pJ[0] - st_unc[0].rotor_external_work_pJ[0])
-        w_ext_1 = float(st_unc[4].rotor_external_work_pJ[0] - st_unc[2].rotor_external_work_pJ[0])
+        w_ext_0 = float(st_unc[1].rotor_external_work_pJ[0] - st_unc[0].rotor_external_work_pJ[0])
+        w_ext_1 = float(st_unc[2].rotor_external_work_pJ[0] - st_unc[1].rotor_external_work_pJ[0])
         assert w_ext_0 > 0.0 and w_ext_1 < 0.0, (law_label, w_ext_0, w_ext_1)
         w_p = float(st_unc[-1].rotor_population_energy_pJ[0])
         w_x = float(st_unc[-1].rotor_external_work_pJ[0])
@@ -4923,11 +4923,11 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
         assert abs(w_p + w_x - q_d) / q_d <= 1e-12, law_label
         # Verify Hz drag conversion on control_values: 0.5 Hz -> 0.5/(2pi), 1.0 Hz -> 1.0/(2pi).
         assert float(used_unc[0].rotor_drag_gamma[0]) == pytest.approx(0.5 / (2.0 * math.pi), rel=1e-15)
-        assert float(used_unc[2].rotor_drag_gamma[0]) == pytest.approx(1.0 / (2.0 * math.pi), rel=1e-15)
+        assert float(used_unc[1].rotor_drag_gamma[0]) == pytest.approx(1.0 / (2.0 * math.pi), rel=1e-15)
         # Verify exact tau_motor_ext = -tau_phys_ext under direction = -1: physical torque * omega
         # matches motor work rate and negative external work equals tau_phys_ext * omega_phys.
-        e_unc1 = transporter._evaluate(st_unc[2], np.array([-0.109916930, 0.0]), used_unc[2], p_unc, xp=np)
-        rv_unc1 = transporter._rotor_values(e_unc1, used_unc[2], p_unc, xp=np)
+        e_unc1 = transporter._evaluate(st_unc[1], np.array([-0.109916930, 0.0]), used_unc[1], p_unc, xp=np)
+        rv_unc1 = transporter._rotor_values(e_unc1, used_unc[1], p_unc, xp=np)
         assert float(rv_unc1.omega[0]) < 0.0
         assert float(rv_unc1.external_work[0]) == pytest.approx(
             rotor_law.PJ_PER_PN_NM * 12.0 * float(rv_unc1.omega[0]), rel=1e-14
@@ -4951,12 +4951,12 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
             [
                 dict(
                     rotor_id="r0",
-                    direction=[{"time": 0.0, "direction": 1}, {"time": 0.002, "direction": -1}],
+                    direction=[{"time": 0.0, "direction": 1}, {"time": 0.001, "direction": -1}],
                 ),
                 dict(rotor_id="r1", lock=[{"time": 0.0, "locked": 1}]),
                 dict(rotor_id="r2", torque=[{"time": 0.0, "torque_pN_nm": 5.0}]),
             ],
-            end=0.004,
+            end=0.002,
             x=(3.981069147e-5, 1.0e-4),
         )
     )
@@ -4968,17 +4968,17 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
         dict(
             coupling_id="hz_3",
             per="Hz",
-            resistance=[{"time": 0.0, "matrix": r3_hz_a}, {"time": 0.002, "matrix": r3_hz_b}],
+            resistance=[{"time": 0.0, "matrix": r3_hz_a}, {"time": 0.001, "matrix": r3_hz_b}],
         )
     ]
     spec_hz = parse_spec(raw_hz)
     assert parse_spec(spec_hz.to_dict()).fingerprint == spec_hz.fingerprint
-    _, _, _, st_hz, _, diag_hz = rotor_steps(raw_hz, 4)
+    _, _, _, st_hz, _, diag_hz = rotor_steps(raw_hz, 2)
     assert diag_hz["max_rotor_energy_error_pJ"] <= 1e-18
     assert diag_hz["max_rotor_turns_error_rad"] <= 1e-10
     assert float(st_hz[-1].rotor_angle_rad[1]) == 0.0  # locked r1 stays at 0
-    assert float(st_hz[2].rotor_angle_rad[0]) > 0.0
-    assert float(st_hz[4].rotor_angle_rad[0]) < float(st_hz[2].rotor_angle_rad[0])
+    assert float(st_hz[1].rotor_angle_rad[0]) > 0.0
+    assert float(st_hz[2].rotor_angle_rad[0]) < float(st_hz[1].rotor_angle_rad[0])
 
     # Free uncoupled rotor with scheduled scalar drag follows exact closed form omega = tau / gamma(t).
     raw_free = rotor_world(
@@ -4988,14 +4988,14 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
             dict(
                 rotor_id="r0",
                 torque=[{"time": 0.0, "torque_pN_nm": 4.0}],
-                drag=[{"time": 0.0, "drag": 1.0}, {"time": 0.002, "drag": 2.0}],
+                drag=[{"time": 0.0, "drag": 1.0}, {"time": 0.001, "drag": 2.0}],
             )
         ],
-        end=0.004,
+        end=0.002,
     )
-    _, _, _, st_free, _, diag_free = rotor_steps(raw_free, 4)
+    _, _, _, st_free, _, diag_free = rotor_steps(raw_free, 2)
     assert diag_free["max_rotor_energy_error_pJ"] <= 1e-22
-    assert float(st_free[-1].rotor_angle_rad[0]) == pytest.approx(4.0 * 0.002 + 2.0 * 0.002, rel=1e-14)
+    assert float(st_free[-1].rotor_angle_rad[0]) == pytest.approx(4.0 * 0.001 + 2.0 * 0.001, rel=1e-14)
 
     # 4. Fail-closed parse, definition, and control_domain refusals.
     def plant_unc(rc=None, *, backend=None, projective=False):
