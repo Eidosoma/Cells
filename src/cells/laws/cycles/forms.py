@@ -11,7 +11,8 @@ population axis), so the kind can run any declared cycle with one generic progra
 - its **roles**, each with the valence it requires of the species a population binds (or None);
 - its **rows**, (role, end) with the end N or P of the population's host, in the form's order;
 - its **modes**, each a stoichiometric cycle: one count per row, the row's change per forward
-  cycle, an integer or a parameter's name (a leading "-" negates it);
+  cycle, an integer, a parameter's name (a leading "-" negates it), or an integer
+  `Affine(parameter, scale, offset)` (FR-82);
 - its **parameters**, each with its unit and its declared range;
 - one **kinetic form**:
   - `factored`: per mode, a product of Hill saturations S = prod_j [1 + (K_j/c_j)^h_j]^-1, each
@@ -34,7 +35,8 @@ population axis), so the kind can run any declared cycle with one generic progra
     reference names a role's species at an end in a form: "free", a species-registry form ID, or
     "total"; read roles are roles the kinetics read and never move. k is a number or a cited
     constant (CitedConstant: a standard free energy at pH 7, built at parse at the world's
-    temperature); an exponent is a number or an Affine of a parameter (never a count). The kind's
+    temperature); an exponent is a number or a real Affine of a parameter (while an exact integer
+    Affine may also serve as a mode count, FR-82). The kind's
     domain for it is one-sided, x <= 80 (complex IV's affinity falls far below -80);
 - its **pH bands** (a row's pH within a declared band, the proton law's fuel band, §5.2) and its
   temperature domain, if it has one;
@@ -178,8 +180,9 @@ class FluxTerm(NamedTuple):
 
 
 class Affine(NamedTuple):
-    """A real exponent written from one population parameter: scale p + offset. Exponents only,
-    never counts (the lead's ruling of 20 November 2026)."""
+    """An affine expression written from one population parameter: scale * p + offset.
+    Used for real exponents in monomial forms (finite scale and offset) and for exact integer
+    stoichiometric counts in modes (nonzero int scale, int offset, integer parameter; FR-82)."""
 
     parameter: str
     scale: float = 1.0
@@ -281,6 +284,30 @@ def _named(value):
 
 def _int(value):
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _affine_count_ok(value, by_name):
+    """An exact integer Affine count: declared integer parameter, nonzero exact int scale, and
+    exact int offset (FR-82)."""
+    if not isinstance(value, Affine):
+        return False
+    p = by_name.get(value.parameter) if _named(value.parameter) else None
+    return (
+        p is not None
+        and p.integer
+        and _int(value.scale)
+        and value.scale != 0
+        and _int(value.offset)
+    )
+
+
+def count_parameter(value):
+    """The population parameter name referenced by a mode count, or None for a literal int."""
+    if isinstance(value, Affine):
+        return value.parameter
+    if _named(value):
+        return value[1:] if value.startswith("-") else value
+    return None
 
 
 def _finite(value):
@@ -408,7 +435,7 @@ class CycleForm(NamedTuple):
     def changes(self):
         """The manifest's change rows (registry/declarations.py): ({role, per_cycle, mode}, ...),
         one per row a mode changes, with role "role@end" and per_cycle its count per forward cycle
-        (an integer, or a parameter's name with an optional leading "-")."""
+        (an integer, a parameter's name with an optional leading "-", or an integer Affine)."""
         return tuple(
             dict(role=f"{role}@{end}", per_cycle=count, mode=mode)
             for mode, counts in self.modes
@@ -507,6 +534,13 @@ class CycleForm(NamedTuple):
         for mode_id, counts in modes:
             for count in counts:
                 if _int(count):
+                    continue
+                if isinstance(count, Affine):
+                    if not _affine_count_ok(count, by_name):
+                        out.append(
+                            f"mode {mode_id}'s count {count!r} is an integer or an integer "
+                            "parameter's name or an integer Affine(parameter, scale, offset)"
+                        )
                     continue
                 name = count[1:] if _named(count) and count.startswith("-") else count
                 p = by_name.get(name) if _named(name) else None
@@ -611,14 +645,37 @@ def resolve(form, values):
     """The form's numbers for one population's parameter values ({name: float}): (counts [M, K]
     integers, saturation [(row index, K, h), ...] per mode, bands [(row index, center, width)])."""
 
+    def exact_int(raw, what):
+        if isinstance(raw, bool) or not _finite(raw) or float(raw) != round(float(raw)):
+            raise ValueError(f"{what} requires an integer value, got {raw!r}")
+        return int(round(float(raw)))
+
+    def count_number(item):
+        if _int(item):
+            return item
+        if isinstance(item, Affine):
+            if not (_int(item.scale) and item.scale != 0 and _int(item.offset)):
+                raise ValueError(
+                    f"affine count {item!r} requires nonzero integer scale and integer offset"
+                )
+            return item.scale * exact_int(values[item.parameter], f"count {item!r}") + item.offset
+        if _named(item):
+            sign = -1 if item.startswith("-") else 1
+            name = item[1:] if item.startswith("-") else item
+            if not _named(name) or name.startswith("-"):
+                raise ValueError(f"unsupported count {item!r}")
+            return sign * exact_int(values[name], f"count {item!r}")
+        raise ValueError(f"unsupported count {item!r}")
+
     def number(item, cast):
         if _named(item):
             sign = -1 if item.startswith("-") else 1
-            return sign * cast(values[item.lstrip("-")])
+            name = item[1:] if item.startswith("-") else item
+            return sign * cast(values[name])
         return cast(item)
 
     counts = np.array(
-        [[number(c, int) for c in mode_counts] for _, mode_counts in form.modes], dtype=np.int64
+        [[count_number(c) for c in mode_counts] for _, mode_counts in form.modes], dtype=np.int64
     )
     index = {row: k for k, row in enumerate(form.rows)}
     saturation = [

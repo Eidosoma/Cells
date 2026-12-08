@@ -62,10 +62,14 @@ from cells.laws.cycles import (
     held_reductant_supply,
     ion_rotary_serial,
     ion_rotary_step,
+    nadh_quinone_oxidoreductase_nonpumping,
     nadh_ubiquinone_proton_cycle,
+    pep_sugar_phosphotransferase,
     phosphate_proton_symport,
     potassium_proton_exchange,
+    proton_coupled_atp_synthase_stoichiometric,
     proton_coupled_atp_synthesis_cycle,
+    quinol_oxygen_proton_cycle,
     ubiquinol_cytochrome_c_proton_cycle,
 )
 from cells.laws.cycles import electroneutral_symport_reversible_tanh as salt
@@ -307,10 +311,17 @@ def test_cycle_and_route_laws_name_their_step_terms():
         (passive_routes.CHARGED_LAW_ID, "stage_term"): "conductance_S",  # FR-15 P2.
         (passive_routes.CHARGED_LAW_ID, "material_term"): "material_slope_per_s",
         (transporter.PROTON.law_id, "stage_term"): "electrogenic_conductance_S",  # The kind's.
-        # The population axis's two hooks, by name (calcium step 5; FR-62's rotary step).
+        # The population axis's two hooks, by name (calcium step 5; FR-62's rotary step; FR-82).
         **{
             (m.DECLARED_ID, "stage_term"): "stage_term"
-            for m in (exchange, atp_transporter_v2, ion_rotary_step, ion_rotary_serial)
+            for m in (
+                exchange,
+                atp_transporter_v2,
+                ion_rotary_step,
+                ion_rotary_serial,
+                proton_coupled_atp_synthase_stoichiometric,
+                quinol_oxygen_proton_cycle,
+            )
         },
         **{
             (m.DECLARED_ID, "material_term"): "material_term"
@@ -328,6 +339,10 @@ def test_cycle_and_route_laws_name_their_step_terms():
                 potassium_proton_exchange,
                 ion_rotary_step,
                 ion_rotary_serial,
+                proton_coupled_atp_synthase_stoichiometric,
+                nadh_quinone_oxidoreductase_nonpumping,
+                quinol_oxygen_proton_cycle,
+                pep_sugar_phosphotransferase,
             )
         },
     }
@@ -448,6 +463,11 @@ def test_kinds_and_the_inner_model_find_their_laws_by_interface_and_host():
                 adenylate_kinase,  # The intermembrane space's kinase (the second head).
                 ion_rotary_step,  # FR-62: an ion's step that turns a rotor.
                 ion_rotary_serial,  # FR-78: reversible serial loaded ion rotary motor.
+                # FR-82: general reversible Frame-B bioenergetic membrane cycle laws.
+                proton_coupled_atp_synthase_stoichiometric,
+                nadh_quinone_oxidoreductase_nonpumping,
+                quinol_oxygen_proton_cycle,
+                pep_sugar_phosphotransferase,
             )
         },
     }

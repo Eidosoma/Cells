@@ -5115,3 +5115,922 @@ def test_scheduled_rotor_direction_drag_and_coupled_resistance():
         partition.kind_role_fields(SimpleNamespace(inner=SimpleNamespace(BOUND_KINDS=(bound_rev,)))),
         tuple,
     )
+
+
+# ------------------------------------------------------------------ FR-82: affine counts & bioenergetic cycles
+
+
+def _bioenergetic_base_world(
+    populations,
+    *,
+    rotors=None,
+    temperature_K=310.15,
+    dt=1e-4,
+    end=8e-4,
+    trapezoid=False,
+    moieties=None,
+    with_closure=False,
+    c_cell=None,
+    c_out=None,
+    mu_RT=None,
+):
+    """Self-contained single-cell + finite outside compartment world with Frame-B bioenergetic
+    species (ATP4-, ADP3-, Pi2-, H+, NADH2-, NAD-, Q, QH2, O2, Sugar, PEP3-, SugarP2-, Pyruvate-).
+    Standard chemical potentials mu°/RT at c0 = 1000 mM (1 M) are realistic general bioenergetic
+    values chosen strictly via species_registry so every law's x = dG/RT is exact."""
+    from tests.unit.test_rapid_binding_world import fr, lumen_general
+
+    raw = lumen_general() if with_closure else tk.held_world()
+    m = raw["model"]
+    m["temperature_K"] = temperature_K
+    m["standard_concentration_mM"] = 1000.0
+    for sid in ("ATP", "ADP", "Pi"):
+        m["species"] = [e for e in m["species"] if e["id"] != sid]
+        for node in (*m["cells"], *m["extracellular"]):
+            node["initial_amount_fmol"].pop(sid, None)
+        for patch in m["membranes"]:
+            patch["permeability_m_per_s"].pop(sid, None)
+        raw["execution"]["material_balance_atol_fmol"].pop(sid, None)
+    raw["execution"]["dt"] = dt
+    raw["execution"]["max_steps"] = max(20, int(round(end / dt)) + 4)
+    if "end_time" in raw["experiment"]:
+        raw["experiment"]["end_time"] = end
+    if "observation_times" in raw["experiment"]:
+        raw["experiment"]["observation_times"] = [0.0, end]
+    cell_id = m["cells"][0]["id"]
+    if with_closure:
+        # Energize the cell-lumen membrane (phi_cell = -0.16 V, phi_lumen = 0 V) so PMF ~ +160 mV
+        # drives ATP synthesis and the proton rotary motor forward while keeping cells.binding.rapid_binding@1
+        # well inside its lag envelope.
+        c_plasma = sum(p_m["capacitance_F"] for p_m in m["membranes"] if p_m["inside"] == cell_id and p_m["outside"] != fr.LUMEN)
+        c_bound = sum(p_m["capacitance_F"] for p_m in m["membranes"] if p_m["inside"] == cell_id and p_m["outside"] == fr.LUMEN)
+        for c_nd in m["cells"]:
+            if c_nd["id"] == cell_id:
+                dq_c = -(c_plasma + c_bound) * 0.16 / CHARGE_PER_FMOL
+                c_nd["fixed_charge_equivalent_fmol"] += dq_c
+                if "initial_charge_C" in c_nd:
+                    c_nd["initial_charge_C"] += dq_c * CHARGE_PER_FMOL
+        for x_nd in m["extracellular"]:
+            if x_nd["id"] == fr.LUMEN:
+                dq_l = c_bound * 0.16 / CHARGE_PER_FMOL
+                x_nd["fixed_charge_equivalent_fmol"] += dq_l
+                if "initial_charge_C" in x_nd:
+                    x_nd["initial_charge_C"] += dq_l * CHARGE_PER_FMOL
+        # Keep proton buffer only at cell_0 and lumen_0 (clean base-form H+ buffering).
+        (read,) = m["stage_reads"]
+        read["ligand_rows"] = ["H"]
+        read["binders"] = {fr.CELL: ["B_c"], fr.LUMEN: ["B_L"]}
+        read["k_on_per_mM_s"] = {"B_c": {"H": 1e7}, "B_L": {"H": 1e7}}
+        patch_id = "bounding_0"
+        out_id = fr.LUMEN
+    else:
+        patch_id = m["membranes"][0]["id"]
+        out_id = m["extracellular"][0]["id"]
+    # General Frame-B base-form potentials (mu°/RT at 1 M, 310.15 K) giving realistic drives:
+    # - ATP synthesis: g0 = mu(ATP) - mu(ADP) - mu(Pi) - mu(H) = -2.0 (at pH 7: +14.1 RT = +36.4 kJ/mol)
+    # - NDH-2: g0 = mu(NAD) + mu(QH2) - mu(NADH) - mu(Q) - mu(H) = -46.0 (at pH 7: -29.9 RT = -77 kJ/mol)
+    # - Quinol oxidase (per O2): g0 = 2 mu(Q) - 2 mu(QH2) - mu(O2) = -112.0 (-289 kJ/mol)
+    # - PTS: g0 = mu(SugarP) + mu(Pyruvate) - mu(Sugar) - mu(PEP) = -18.0 (-46.4 kJ/mol)
+    default_mu = {
+        "H": 0.0,
+        "ADP": 0.0,
+        "Pi": 0.0,
+        "ATP": -2.0,
+        "NADH": 0.0,
+        "NAD": -26.0,
+        "Q": 0.0,
+        "QH2": -20.0,
+        "O2": 152.0,
+        "Sugar": 0.0,
+        "PEP": 0.0,
+        "SugarP": -8.0,
+        "Pyruvate": -10.0,
+    }
+    if mu_RT:
+        default_mu.update(mu_RT)
+    valences = {
+        "H": 1,
+        "ADP": -3,
+        "Pi": -2,
+        "ATP": -4,
+        "NADH": -2,
+        "NAD": -1,
+        "Q": 0,
+        "QH2": 0,
+        "O2": 0,
+        "Sugar": 0,
+        "PEP": -3,
+        "SugarP": -2,
+        "Pyruvate": -1,
+    }
+    # Physiological-scale concentrations (mM): pH_N = 7.4 (3.98e-5 mM), pH_P = 6.6 (2.51e-4 mM).
+    default_cell = {
+        "H": 1e-4 * 10 ** (-0.4),
+        "ADP": 0.8,
+        "Pi": 5.0,
+        "ATP": 4.0,
+        "NADH": 0.6,
+        "NAD": 2.4,
+        "Q": 1.2,
+        "QH2": 0.8,
+        "O2": 0.15,
+        "Sugar": 0.1,
+        "PEP": 0.5,
+        "SugarP": 1.5,
+        "Pyruvate": 0.8,
+    }
+    default_out = {
+        "H": 1e-4 * 10 ** (0.4),
+        "ADP": 0.1,
+        "Pi": 1.0,
+        "ATP": 0.1,
+        "NADH": 0.1,
+        "NAD": 0.1,
+        "Q": 0.1,
+        "QH2": 0.1,
+        "O2": 0.15,
+        "Sugar": 5.0,
+        "PEP": 0.1,
+        "SugarP": 0.1,
+        "Pyruvate": 0.1,
+    }
+    if c_cell:
+        default_cell.update(c_cell)
+    if c_out:
+        default_out.update(c_out)
+    present = {e["id"]: e for e in m["species"]}
+    cell_id = m["cells"][0]["id"]
+    for sid, z in valences.items():
+        if sid in present:
+            present[sid]["standard_mu_RT"] = default_mu[sid]
+            if not with_closure or sid != "H":
+                for node in (*m["cells"], *m["extracellular"]):
+                    target = default_cell[sid] if node["id"] == cell_id else default_out[sid]
+                    old = node["initial_amount_fmol"][sid]
+                    new = node["volume_pL"] * target
+                    node["initial_amount_fmol"][sid] = new
+                    node["fixed_charge_equivalent_fmol"] -= z * (new - old)
+        else:
+            conc_map = {n["id"]: (default_cell[sid] if n["id"] == cell_id else default_out[sid])
+                        for n in (*m["cells"], *m["extracellular"])}
+            add_species(raw, sid, z, default_mu[sid], conc_map)
+    # Give every existing species (Na, K, Cl, buffers) a standard_mu_RT so registry is uniform.
+    for e in m["species"]:
+        e.setdefault("standard_mu_RT", 0.0)
+    if moieties is not None:
+        m["moieties"] = moieties
+    if rotors is not None:
+        m[transporter.MODEL_KEY] = {
+            transporter.POPULATIONS_KEY: [dict(p, host=p.get("host", patch_id)) for p in populations],
+            transporter.ROTORS_KEY: [dict(r, host=r.get("host", patch_id)) for r in rotors],
+        }
+    else:
+        m[transporter.MODEL_KEY] = [dict(p, host=p.get("host", patch_id)) for p in populations]
+    if trapezoid:
+        m["heat_bookings"] = {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING}
+        raw["execution"]["solver"] = "cells.solver.imex_ars222_face_electromigration@1"
+    return raw, patch_id, cell_id, out_id
+
+
+def test_affine_counts_resolve_and_refuse_planted_breaches():
+    """FR-82: integer Affine(parameter, scale, offset) counts in CycleForm.modes validate,
+    serialize through declarations, extract count names, resolve exact integers across forms,
+    transporter, and species_registry (moieties & binding closure), and refuse every planted
+    breach (non-integer scale/offset, zero scale, non-integer/unknown parameter, non-integer
+    runtime value, diagram Affine count, degenerate zero mode, charge-unbalanced Affine count)."""
+    from cells.laws.cycles import proton_coupled_atp_synthase_stoichiometric as atp_syn
+    from cells.registry import declarations, species_registry
+
+    # 1. Valid integer Affine counts across scales/offsets.
+    form = atp_syn.CYCLE
+    assert form.errors() == []
+    assert kind_registry.law_count_names(atp_syn.LAW) == {"n_H"}
+    for n_h in (1, 3, 4, 8):
+        counts, _, _ = forms.resolve(form, {"n_H": n_h, "K_ADP_mM": 0.1, "K_Pi_mM": 1.0, "K_ATP_mM": 0.5})
+        assert counts.dtype == np.int64
+        assert list(counts[0]) == [-1, -1, 1, n_h - 1, -n_h]
+    # Negative scale and general scale*p + offset forms also validate and resolve exactly.
+    general_affine = CycleForm(
+        kinetics="monomial",
+        roles=(("A", 1), ("B", 1)),
+        rows=(("A", "N"), ("A", "P"), ("B", "N"), ("B", "P")),
+        modes=(
+            (
+                "exchange",
+                (
+                    forms.Affine("n", 2, -1),
+                    forms.Affine("n", -2, 1),
+                    forms.Affine("n", -1, 0),
+                    forms.Affine("n", 1, 0),
+                ),
+            ),
+        ),
+        parameters=(forms.Parameter("n", "1", low=1, high=4, integer=True, positive=True),),
+        monomial=forms.MonomialForm((forms.MonomialRate(),), standard_state_mM=1.0),
+    )
+    assert general_affine.errors() == []
+    c_gen, _, _ = forms.resolve(general_affine, {"n": 3})
+    assert list(c_gen[0]) == [5, -5, -3, 3]
+    # Declarations manifest serializes Affine counts cleanly and format_errors passes.
+    doc = declarations.manifest()
+    assert declarations.format_errors(doc) == []
+    (entry,) = (e for e in doc["pieces"] if e["id"] == atp_syn.DECLARED_ID)
+    h_n_change = next(c for c in entry["changes"] if c["role"] == "H@N")
+    assert h_n_change == {"mode": "synthesis", "per_cycle": {"offset": -1, "parameter": "n_H", "scale": 1}, "role": "H@N"}
+
+    # 2. Planted form-level breaches in CycleForm.errors().
+    bad_counts = (
+        forms.Affine("n_H", 1.0, -1),  # float scale
+        forms.Affine("n_H", 1, -1.5),  # float offset
+        forms.Affine("n_H", True, 0),  # bool scale
+        forms.Affine("n_H", 0, 1),  # zero scale
+        forms.Affine("K_ADP_mM", 1, 0),  # non-integer parameter
+        forms.Affine("missing", 1, 0),  # unknown parameter
+    )
+    for bad in bad_counts:
+        planted = form._replace(modes=(("synthesis", (-1, -1, 1, bad, "-n_H")),))
+        found = "; ".join(planted.errors())
+        assert "is an integer or an integer parameter's name" in found, (bad, found)
+    # Diagram form refuses Affine count.
+    diag = tf.pump_form()
+    diag_affine = diag._replace(
+        parameters=(forms.Parameter("n", "1", low=1, high=4, integer=True, positive=True),),
+        modes=(("pump", (forms.Affine("n", -1, 0), 2, -1, 1, 1)),),
+    )
+    assert any("a diagram's counts are integers" in e for e in diag_affine.errors())
+    # Non-integer runtime value refused directly by forms.resolve().
+    with pytest.raises(ValueError, match="requires an integer value"):
+        forms.resolve(form, {"n_H": 3.5, "K_ADP_mM": 0.1, "K_Pi_mM": 1.0, "K_ATP_mM": 0.5})
+    # Direct contract checks on laws.resolve_count and forms.resolve single-dash & integer rules.
+    exact_val = law_registry.resolve_count("-n", {"n": 3.0})
+    assert exact_val == -3 and type(exact_val) is int
+    exact_aff = law_registry.resolve_count(forms.Affine("n", 1, -1), {"n": 3.0})
+    assert exact_aff == 2 and type(exact_aff) is int
+    for count_expr, params, err_pat in (
+        ("-n", {"n": 2.5}, "requires an integer value"),
+        ("-n", {"n": True}, "requires an integer value"),
+        ("-n", {"n": float("nan")}, "requires an integer value"),
+        ("-n", {"n": float("inf")}, "requires an integer value"),
+        ("--n", {"n": 3}, "unsupported cycle count"),
+        ("-", {"n": 3}, "unsupported cycle count"),
+        (forms.Affine("n", 1, -1), {"n": 2.5}, "requires an integer value"),
+        (forms.Affine("n", 1, -1), {"n": True}, "requires an integer value"),
+        (forms.Affine("n", 1, -1), {"n": float("nan")}, "requires an integer value"),
+    ):
+        with pytest.raises(ValueError, match=err_pat):
+            law_registry.resolve_count(count_expr, params)
+    double_dash_form = form._replace(modes=(("synthesis", (-1, -1, 1, 2, "--n_H")),))
+    with pytest.raises(ValueError, match="unsupported count"):
+        forms.resolve(double_dash_form, {"n_H": 3, "K_ADP_mM": 0.1, "K_Pi_mM": 1.0, "K_ATP_mM": 0.5})
+
+    # 3. Planted charge-unbalanced Affine count refused at parse AND by species_registry closure.
+    unbalanced_form = form._replace(
+        modes=(("synthesis", (-1, -1, 1, forms.Affine("n_H", 1, 0), "-n_H")),)  # charge +1!
+    )
+    assert unbalanced_form.errors() == []  # Structural form is valid; charge checked at bind.
+    unbalanced_law = dataclasses.replace(
+        atp_syn.LAW,
+        law_id="seamtest.cycle.unbalanced_affine_atp@1",
+        cycle=unbalanced_form,
+    )
+    pop_unbal = dict(
+        id="bad_atp",
+        law=unbalanced_law.law_id,
+        orientation={"N": "a"},
+        capacity_fmol_s=1e-4,
+        roles=dict(ADP="ADP", Pi="Pi", ATP="ATP", H="H"),
+        parameters=dict(n_H=4, K_ADP_mM=0.05, K_Pi_mM=1.0, K_ATP_mM=0.5),
+        held_rows=[],
+    )
+    raw_unbal, *_ = _bioenergetic_base_world([pop_unbal], with_closure=True)
+    with tk.scoped(*tk.CHARGED_KINDS), law_registry.scope(law_registry.BUILTIN.extended(unbalanced_law)):
+        with pytest.raises(ConfigError, match="moves charge \\+1: every mode conserves charge"):
+            parse_spec(raw_unbal)
+        # Also verify species_registry.entity_modes resolves Affine directly and mode_errors catches it.
+        pop_ok = dict(pop_unbal, id="ok_atp", law=atp_syn.DECLARED_ID)
+        raw_ok, *_ = _bioenergetic_base_world([pop_ok], with_closure=True)
+        spec_ok = parse_spec(raw_ok)
+        decl_ok = dict(spec_ok.model.kinds)[transporter.KIND_ID]
+        resolved = species_registry.entity_modes(transporter.TRANSPORTER, decl_ok)
+        assert resolved is not None and len(resolved) == 1
+        (_, _, mode_map) = resolved[0]
+        h_counts = sorted(cnt for sp, _, cnt in mode_map["synthesis"] if sp == "H")
+        assert h_counts == [-4, 3]
+        # Verify mode_errors directly rejects the unbalanced affine count rows.
+        valence_map = dict(zip(spec_ok.model.species_ids, spec_ok.model.valence, strict=True))
+        bad_rows = tuple(
+            (sp, nd, 4 if (sp == "H" and cnt == 3) else cnt) for sp, nd, cnt in mode_map["synthesis"]
+        )
+        assert any("charge per cycle is +1" in err for err in species_registry.mode_errors(valence_map, set(), bad_rows, True))
+
+    # 4. Planted degenerate all-zero resolved mode refused at parse.
+    degen_form = CycleForm(
+        kinetics="monomial",
+        roles=(("X", 0),),
+        rows=(("X", "N"), ("X", "P")),
+        modes=(("noop", (forms.Affine("n", 1, -2), forms.Affine("n", -1, 2))),),
+        parameters=(forms.Parameter("n", "1", low=1, high=4, integer=True, positive=True),),
+        monomial=forms.MonomialForm((forms.MonomialRate(),), standard_state_mM=1.0),
+    )
+    degen_law = law_registry.CycleLaw(
+        "seamtest.cycle.degen_affine@1",
+        reads=("cells.binding.rapid_binding@1",),
+        forms="base",
+        material_term="material_term",
+        cycle=degen_form,
+        host=transporter.KIND_ID,
+        provenance="calibrated",
+        source="test-only degenerate affine mode",
+    )
+    pop_degen = dict(
+        id="degen",
+        law=degen_law.law_id,
+        orientation={"N": "a"},
+        capacity_fmol_s=1e-4,
+        roles=dict(X="Sugar"),
+        parameters=dict(n=2),
+        held_rows=[],
+    )
+    raw_degen, *_ = _bioenergetic_base_world([pop_degen])
+    with tk.scoped(), law_registry.scope(law_registry.BUILTIN.extended(degen_law)):
+        with pytest.raises(ConfigError, match="changes no row at the declared parameters"):
+            parse_spec(raw_degen)
+
+
+def test_four_bioenergetic_cycle_laws_meet_thermodynamics_and_each_plant_misses():
+    """FR-82: independent 60-digit Decimal verification of all four new bioenergetic cycle laws:
+    1) cells.cycle.proton_coupled_atp_synthase_stoichiometric@1 (n_H = 1, 3, 4, 8),
+    2) cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1,
+    3) cells.cycle.quinol_oxygen_proton_cycle@1 (n_H = 0, 4, 8; including x < -100 respiratory drive),
+    4) cells.cycle.pep_sugar_phosphotransferase@1.
+    Checks exact thermodynamic equilibrium (x = 0 -> J = 0), exact local detailed balance
+    J+/J- = exp(-x) to < 1e-13, exact charge transfer, voltage/concentration slopes, non-negative
+    dissipation, and planted refusals (corrupted S, out-of-range n_H, missing potential, bad valence)."""
+    from cells.laws.cycles import (
+        nadh_quinone_oxidoreductase_nonpumping as ndh2,
+        pep_sugar_phosphotransferase as pts,
+        proton_coupled_atp_synthase_stoichiometric as atp_syn,
+        quinol_oxygen_proton_cycle as qox,
+    )
+
+    T_K = 310.15
+    c0_mM = 1000.0
+    # Verify metadata on all 4 registered laws.
+    for mod, electro, has_stage in (
+        (atp_syn, False, True),
+        (ndh2, True, False),
+        (qox, False, True),
+        (pts, True, False),
+    ):
+        law = law_registry.active().lookup(mod.DECLARED_ID)
+        assert law is mod.LAW
+        assert law.host == transporter.KIND_ID
+        assert law.reads == ("cells.binding.rapid_binding@1",)
+        assert law.forms == "base"
+        assert law.material_term == "material_term"
+        assert (law.stage_term == "stage_term") is has_stage
+        assert law.electroneutral is electro
+        assert law.provenance == "cited"
+        assert law.cycle.kinetics == "monomial"
+
+    def eval_single(pop, v_cell, *, c_cell=None, c_out=None, mu_RT=None, corrupt_log_k=0.0):
+        raw, _, _, _ = _bioenergetic_base_world(
+            [pop], temperature_K=T_K, c_cell=c_cell, c_out=c_out, mu_RT=mu_RT
+        )
+        with tk.scoped():
+            spec = parse_spec(raw)
+            _, st, p, ctrl = start(spec)
+            if corrupt_log_k:
+                p = p._replace(cycle_mono_log_k=p.cycle_mono_log_k + corrupt_log_k)
+            volts = potentials_for(p, cell=v_cell, outside=0.0)
+            pr = transporter.probe(st, volts, ctrl, p, xp=np)
+            st_cond = float(transporter.stage_term(st, volts, ctrl, p, xp=np)[0])
+        return spec, st, p, ctrl, volts, pr, st_cond
+
+    def dec(val):
+        return Decimal(str(float(val)))
+
+    # ---- (a) proton_coupled_atp_synthase_stoichiometric@1 across n_H = 1, 3, 4, 8 ----
+    k_cap = 2.5e-3
+    k_adp, k_pi, k_atp = 0.08, 1.2, 0.6
+    for n_h in (1, 3, 4, 8):
+        pop = dict(
+            id="atp",
+            law=atp_syn.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=k_cap,
+            roles=dict(ADP="ADP", Pi="Pi", ATP="ATP", H="H"),
+            parameters=dict(n_H=n_h, K_ADP_mM=k_adp, K_Pi_mM=k_pi, K_ATP_mM=k_atp),
+            held_rows=[],
+        )
+        c_n = dict(ADP=0.9, Pi=4.5, ATP=3.2, H=3.5e-5)
+        c_p = dict(H=2.8e-4)
+        mu = dict(ADP=0.0, Pi=0.0, ATP=-2.0, H=0.0)
+        # Solve exact stall voltage V_eq in 60-digit Decimal so x(V_eq) = 0 identically.
+        with localcontext() as ctx:
+            ctx.prec = 60
+            d_rt = dec(R) * dec(T_K)
+            d_f = dec(F)
+            d_c0 = dec(c0_mM)
+            # Net chemical change: ATP(+1), ADP(-1), Pi(-1), H(-1) -> sum nu = -2, so -(-2)*ln(c0) = +2 ln(c0)
+            g0_d = dec(mu["ATP"]) - dec(mu["ADP"]) - dec(mu["Pi"]) - dec(mu["H"]) + Decimal(2) * d_c0.ln()
+            ln_q_chem = (
+                dec(c_n["ATP"]).ln()
+                - dec(c_n["ADP"]).ln()
+                - dec(c_n["Pi"]).ln()
+                + Decimal(n_h - 1) * dec(c_n["H"]).ln()
+                - Decimal(n_h) * dec(c_p["H"]).ln()
+            )
+            psi_eq = -(g0_d + ln_q_chem) / Decimal(n_h)
+            v_eq = float(psi_eq * d_rt / d_f)
+
+        # Test synthesis (more negative V -> x < 0), stall (V_eq -> x = 0), hydrolysis (more positive V -> x > 0).
+        for label, v_cell in (("synthesis", v_eq - 0.05), ("stall", v_eq), ("hydrolysis", v_eq + 0.03)):
+            spec, st, p, ctrl, volts, pr, st_cond = eval_single(pop, v_cell, c_cell=c_n, c_out=c_p, mu_RT=mu)
+            with localcontext() as ctx:
+                ctx.prec = 60
+                d_rt = dec(R) * dec(T_K)
+                d_f = dec(F)
+                psi_d = d_f * dec(v_cell) / d_rt
+                x_d = g0_d + ln_q_chem + Decimal(n_h) * psi_d
+                s_d = (
+                    (Decimal(1) + dec(k_adp) / dec(c_n["ADP"])) ** (-1)
+                    * (Decimal(1) + dec(k_pi) / dec(c_n["Pi"])) ** (-1)
+                    * (Decimal(1) + dec(c_n["ATP"]) / dec(k_atp)) ** (-1)
+                    * (
+                        Decimal(1)
+                        + ((dec(c_n["H"]) / dec(c_p["H"])) * psi_d.exp()) ** (Decimal(n_h) / Decimal(2))
+                    )
+                    ** (-1)
+                )
+                jp_d = dec(k_cap) * s_d
+                jm_d = jp_d * x_d.exp()
+                j_d = jp_d - jm_d
+                heat_d = -Decimal("1e-3") * d_rt * j_d * x_d
+            assert int(p.cycle_charge_moved[0, 0]) == -n_h
+            assert list(p.cycle_nu[0, :, 0]) == [-1.0, -1.0, 1.0, float(n_h - 1), float(-n_h)]
+            assert float(pr.modes.x[0, 0]) == pytest.approx(float(x_d), rel=1e-13, abs=1e-13)
+            assert float(pr.modes.j_plus[0, 0]) == pytest.approx(float(jp_d), rel=1e-13, abs=0.0)
+            assert float(pr.modes.j_minus[0, 0]) == pytest.approx(float(jm_d), rel=1e-13, abs=0.0)
+            assert float(pr.modes.j[0, 0]) == pytest.approx(
+                float(j_d), rel=1e-13, abs=2e-13 * float(jp_d)
+            )
+            assert float(pr.modes.j_plus[0, 0]) / float(pr.modes.j_minus[0, 0]) == pytest.approx(
+                math.exp(-float(x_d)), rel=1e-13
+            )
+            assert float(pr.populations.heat_pJ_s[0]) == pytest.approx(float(heat_d), rel=1e-13, abs=1e-24)
+            assert float(pr.populations.heat_pJ_s[0]) >= 0.0
+            assert float(pr.populations.work_pJ_s[0]) == 0.0
+            if label == "synthesis":
+                assert float(pr.modes.j[0, 0]) > 0.0
+            elif label == "stall":
+                assert abs(float(pr.modes.j[0, 0])) <= 1e-14 * float(pr.modes.j_plus[0, 0])
+            else:
+                assert float(pr.modes.j[0, 0]) < 0.0
+            assert st_cond > 0.0
+        # Central-difference check on dJ/dpsi and dJ/d ln c at synthesis state (n_H = 4).
+        if n_h == 4:
+            spec, st, p, ctrl, volts, pr, _ = eval_single(pop, v_eq - 0.04, c_cell=c_n, c_out=c_p, mu_RT=mu)
+            dv = 1e-7
+            jp_v = float(transporter.probe(st, potentials_for(p, cell=v_eq - 0.04 + dv), ctrl, p, xp=np).modes.j[0, 0])
+            jm_v = float(transporter.probe(st, potentials_for(p, cell=v_eq - 0.04 - dv), ctrl, p, xp=np).modes.j[0, 0])
+            dj_dpsi_fd = ((jp_v - jm_v) / (2 * dv)) * (R * T_K / F)
+            e_ev = transporter._evaluate(st, volts, ctrl, p, xp=np)
+            assert float(e_ev.d_j_d_psi[0, 0]) == pytest.approx(dj_dpsi_fd, rel=1e-7)
+            # Planted corruption on cycle_mono_log_k misses the 60-digit reference.
+            _, _, _, _, _, pr_bad, _ = eval_single(
+                pop, v_eq - 0.04, c_cell=c_n, c_out=c_p, mu_RT=mu, corrupt_log_k=0.1
+            )
+            assert abs(float(pr_bad.modes.j_plus[0, 0]) - float(pr.modes.j_plus[0, 0])) > 0.05 * float(pr.modes.j_plus[0, 0])
+
+    # ---- (b) nadh_quinone_oxidoreductase_nonpumping@1 ----
+    k_nadh, k_q = 0.05, 0.2
+    pop_ndh = dict(
+        id="ndh2",
+        law=ndh2.DECLARED_ID,
+        orientation={"N": "a"},
+        capacity_fmol_s=k_cap,
+        roles=dict(NADH="NADH", Q="Q", NAD="NAD", QH2="QH2", H="H"),
+        parameters=dict(K_NADH_mM=k_nadh, K_Q_mM=k_q),
+        held_rows=[],
+    )
+    mu_ndh = dict(NADH=0.0, NAD=-10.0, Q=0.0, QH2=-6.0, H=0.0)
+    base_n = dict(NADH=0.8, Q=1.1, NAD=1.6, H=4.0e-5)
+    # Solve exact equilibrium [QH2]_eq: g0 = mu(NAD)+mu(QH2)-mu(NADH)-mu(Q)-mu(H) + ln(c0).
+    with localcontext() as ctx:
+        ctx.prec = 60
+        d_c0 = dec(c0_mM)
+        g0_ndh = dec(mu_ndh["NAD"]) + dec(mu_ndh["QH2"]) - dec(mu_ndh["NADH"]) - dec(mu_ndh["Q"]) - dec(mu_ndh["H"]) + d_c0.ln()
+        qh2_eq = float((dec(base_n["NADH"]) * dec(base_n["Q"]) * dec(base_n["H"]) / dec(base_n["NAD"])) * (-g0_ndh).exp())
+    for label, qh2_val in (("forward", qh2_eq * 0.2), ("eq", qh2_eq), ("reverse", qh2_eq * 5.0)):
+        c_here = dict(base_n, QH2=qh2_val)
+        _, st1, p1, ctrl1, v1, pr1, sc1 = eval_single(pop_ndh, -0.16, c_cell=c_here, mu_RT=mu_ndh)
+        _, _, _, _, _, pr2, _ = eval_single(pop_ndh, +0.08, c_cell=c_here, mu_RT=mu_ndh)
+        # Strictly electroneutral: identical across voltages and zero charge conductance.
+        assert float(pr1.modes.j[0, 0]) == float(pr2.modes.j[0, 0])
+        assert int(p1.cycle_charge_moved[0, 0]) == 0 and sc1 == 0.0
+        assert float(transporter._evaluate(st1, v1, ctrl1, p1, xp=np).d_j_d_psi[0, 0]) == 0.0
+        with localcontext() as ctx:
+            ctx.prec = 60
+            x_d = g0_ndh + (dec(c_here["NAD"]) * dec(qh2_val) / (dec(c_here["NADH"]) * dec(c_here["Q"]) * dec(c_here["H"]))).ln()
+            s_d = (Decimal(1) + dec(k_nadh) / dec(c_here["NADH"])) ** (-1) * (Decimal(1) + dec(k_q) / dec(c_here["Q"])) ** (-1)
+            jp_d = dec(k_cap) * s_d
+            jm_d = jp_d * x_d.exp()
+            j_d = jp_d - jm_d
+        assert float(pr1.modes.x[0, 0]) == pytest.approx(float(x_d), rel=1e-13, abs=1e-13)
+        assert float(pr1.modes.j[0, 0]) == pytest.approx(
+            float(j_d), rel=1e-13, abs=2e-13 * float(jp_d)
+        )
+        assert float(pr1.modes.j_plus[0, 0]) / float(pr1.modes.j_minus[0, 0]) == pytest.approx(math.exp(-float(x_d)), rel=1e-13)
+        assert float(pr1.populations.heat_pJ_s[0]) >= 0.0 and float(pr1.populations.work_pJ_s[0]) == 0.0
+        if label == "forward":
+            assert float(pr1.modes.j[0, 0]) > 0.0
+        elif label == "eq":
+            assert abs(float(pr1.modes.j[0, 0])) <= 1e-14 * float(pr1.modes.j_plus[0, 0])
+        else:
+            assert float(pr1.modes.j[0, 0]) < 0.0
+
+    # ---- (c) quinol_oxygen_proton_cycle@1 across n_H = 0, 4, 8 ----
+    k_o2_M = 2.0e-5  # 0.02 mM in M
+    for n_h in (0, 4, 8):
+        pop_qox = dict(
+            id="qox",
+            law=qox.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=k_cap,
+            roles=dict(QH2="QH2", O2="O2", Q="Q", H="H"),
+            parameters=dict(n_H=n_h, k_O2=k_o2_M),
+            held_rows=[],
+        )
+        # 1) Strongly exergonic respiratory state (x < -100): must be admitted by one-sided monomial domain!
+        c_resp = dict(QH2=1.4, Q=0.6, O2=0.10, H=4.0e-5)
+        c_resp_p = dict(H=2.5e-4)
+        mu_resp = dict(Q=0.0, QH2=-20.0, O2=152.0, H=0.0)  # g0 = 2*0 - 2*(-20) - 152 + ln(1000) = -105.09
+        _, st_r, p_r, ctrl_r, v_r, pr_r, sc_r = eval_single(
+            pop_qox, -0.15, c_cell=c_resp, c_out=c_resp_p, mu_RT=mu_resp
+        )
+        assert bool(transporter._evaluate(st_r, v_r, ctrl_r, p_r, xp=np).valid[0])
+        assert int(p_r.cycle_charge_moved[0, 0]) == n_h
+        if n_h == 0:
+            assert float(pr_r.modes.x[0, 0]) < -100.0
+            assert sc_r == 0.0
+        else:
+            assert sc_r > 0.0
+        # Verify 60-digit Decimal reference (including O2 saturation in M and affinity share 4).
+        with localcontext() as ctx:
+            ctx.prec = 60
+            d_rt, d_f, d_c0 = dec(R) * dec(T_K), dec(F), dec(c0_mM)
+            psi_d = d_f * dec(-0.15) / d_rt
+            # Net: Q(+2), QH2(-2), O2(-1) -> sum nu = -1, so g0 = 2 mu(Q) - 2 mu(QH2) - mu(O2) + ln(c0).
+            g0_r = Decimal(2) * dec(mu_resp["Q"]) - Decimal(2) * dec(mu_resp["QH2"]) - dec(mu_resp["O2"]) + d_c0.ln()
+            x_d = (
+                g0_r
+                + Decimal(2) * (dec(c_resp["Q"]) / dec(c_resp["QH2"])).ln()
+                - dec(c_resp["O2"]).ln()
+                + Decimal(n_h) * (dec(c_resp_p["H"]) / dec(c_resp["H"])).ln()
+                - Decimal(n_h) * psi_d
+            )
+            a_o2 = dec(c_resp["O2"]) / Decimal(1000)
+            s0_d = (Decimal(1) + dec(k_o2_M) / a_o2) ** (-1) * (
+                Decimal(1) + dec(c_resp["Q"]) / dec(c_resp["QH2"])
+            ) ** (-2)
+            share_denom = sum((Decimal(i) * x_d / Decimal(4)).exp() for i in range(4))
+            s_d = s0_d / share_denom
+            jp_d = dec(k_cap) * s_d
+            j_d = dec(k_cap) * s0_d * (Decimal(1) - (x_d / Decimal(4)).exp())
+        assert float(pr_r.modes.x[0, 0]) == pytest.approx(float(x_d), rel=1e-13, abs=1e-13)
+        assert float(pr_r.modes.j_plus[0, 0]) == pytest.approx(float(jp_d), rel=1e-13)
+        assert float(pr_r.modes.j[0, 0]) == pytest.approx(float(j_d), rel=1e-13)
+        # Check O2 saturation scaling: low O2 (0.2*k_O2) vs high O2 (5*k_O2).
+        _, _, _, _, _, pr_lo, _ = eval_single(
+            pop_qox, -0.15, c_cell=dict(c_resp, O2=0.2 * k_o2_M * 1000.0), c_out=c_resp_p, mu_RT=mu_resp
+        )
+        _, _, _, _, _, pr_hi, _ = eval_single(
+            pop_qox, -0.15, c_cell=dict(c_resp, O2=5.0 * k_o2_M * 1000.0), c_out=c_resp_p, mu_RT=mu_resp
+        )
+        exact_ratio = (
+            ((5.0 / 6.0) / (0.2 / 1.2))
+            * (-math.expm1(float(pr_hi.modes.x[0, 0]) / 4.0))
+            / (-math.expm1(float(pr_lo.modes.x[0, 0]) / 4.0))
+        )
+        assert float(pr_hi.modes.j[0, 0]) / float(pr_lo.modes.j[0, 0]) == pytest.approx(
+            exact_ratio, rel=1e-13
+        )
+        # 2) Exact thermodynamic stall (x = 0 -> J = 0) and exact J+/J- = exp(-x) near equilibrium.
+        if n_h > 0:
+            mu_mild = dict(Q=0.0, QH2=-4.0, O2=28.0, H=0.0)
+            with localcontext() as ctx:
+                ctx.prec = 60
+                d_rt, d_f, d_c0 = dec(R) * dec(T_K), dec(F), dec(c0_mM)
+                g0_m = Decimal(2) * dec(mu_mild["Q"]) - Decimal(2) * dec(mu_mild["QH2"]) - dec(mu_mild["O2"]) + d_c0.ln()
+                chem_m = (
+                    g0_m
+                    + Decimal(2) * (dec(c_resp["Q"]) / dec(c_resp["QH2"])).ln()
+                    - dec(c_resp["O2"]).ln()
+                    + Decimal(n_h) * (dec(c_resp_p["H"]) / dec(c_resp["H"])).ln()
+                )
+                v_stall = float((chem_m / Decimal(n_h)) * d_rt / d_f)
+            _, _, _, _, _, pr_st, _ = eval_single(pop_qox, v_stall, c_cell=c_resp, c_out=c_resp_p, mu_RT=mu_mild)
+            assert abs(float(pr_st.modes.x[0, 0])) <= 1e-13
+            assert abs(float(pr_st.modes.j[0, 0])) <= 1e-13 * float(pr_st.modes.j_plus[0, 0])
+            _, _, _, _, _, pr_rev, _ = eval_single(pop_qox, v_stall - 0.05, c_cell=c_resp, c_out=c_resp_p, mu_RT=mu_mild)
+            assert float(pr_rev.modes.x[0, 0]) > 0.0 and float(pr_rev.modes.j[0, 0]) < 0.0
+            assert float(pr_rev.modes.j_plus[0, 0]) / float(pr_rev.modes.j_minus[0, 0]) == pytest.approx(
+                math.exp(-float(pr_rev.modes.x[0, 0])), rel=1e-13
+            )
+
+    # ---- (d) pep_sugar_phosphotransferase@1 ----
+    k_sug, k_pep = 0.04, 0.15
+    pop_pts = dict(
+        id="pts",
+        law=pts.DECLARED_ID,
+        orientation={"N": "a"},
+        capacity_fmol_s=k_cap,
+        roles=dict(Sugar="Sugar", PEP="PEP", SugarP="SugarP", Pyruvate="Pyruvate"),
+        parameters=dict(K_Sugar_mM=k_sug, K_PEP_mM=k_pep),
+        held_rows=[],
+    )
+    mu_pts = dict(Sugar=0.0, PEP=0.0, SugarP=-2.0, Pyruvate=-3.0)  # g0 = -5.0 (sum nu = 0, c0 cancels)
+    c_pts_n = dict(PEP=0.6, Pyruvate=0.9)
+    c_pts_p = dict(Sugar=2.0)
+    with localcontext() as ctx:
+        ctx.prec = 60
+        g0_pts = dec(mu_pts["SugarP"]) + dec(mu_pts["Pyruvate"]) - dec(mu_pts["Sugar"]) - dec(mu_pts["PEP"])
+        sugarp_eq = float((dec(c_pts_p["Sugar"]) * dec(c_pts_n["PEP"]) / dec(c_pts_n["Pyruvate"])) * (-g0_pts).exp())
+    for label, sp_val in (("forward", sugarp_eq * 0.1), ("eq", sugarp_eq), ("reverse", sugarp_eq * 4.0)):
+        c_n_h = dict(c_pts_n, SugarP=sp_val)
+        _, st1, p1, ctrl1, v1, pr1, sc1 = eval_single(pop_pts, -0.15, c_cell=c_n_h, c_out=c_pts_p, mu_RT=mu_pts)
+        _, _, _, _, _, pr2, _ = eval_single(pop_pts, +0.05, c_cell=c_n_h, c_out=c_pts_p, mu_RT=mu_pts)
+        assert float(pr1.modes.j[0, 0]) == float(pr2.modes.j[0, 0])
+        assert int(p1.cycle_charge_moved[0, 0]) == 0 and sc1 == 0.0
+        assert float(transporter._evaluate(st1, v1, ctrl1, p1, xp=np).d_j_d_psi[0, 0]) == 0.0
+        with localcontext() as ctx:
+            ctx.prec = 60
+            x_d = g0_pts + (dec(sp_val) * dec(c_n_h["Pyruvate"]) / (dec(c_pts_p["Sugar"]) * dec(c_n_h["PEP"]))).ln()
+            s_d = (Decimal(1) + dec(k_sug) / dec(c_pts_p["Sugar"])) ** (-1) * (
+                Decimal(1) + dec(k_pep) / dec(c_n_h["PEP"])
+            ) ** (-1)
+            jp_d = dec(k_cap) * s_d
+            jm_d = jp_d * x_d.exp()
+            j_d = jp_d - jm_d
+        assert float(pr1.modes.x[0, 0]) == pytest.approx(float(x_d), rel=1e-13, abs=1e-13)
+        assert float(pr1.modes.j[0, 0]) == pytest.approx(
+            float(j_d), rel=1e-13, abs=2e-13 * float(jp_d)
+        )
+        assert float(pr1.modes.j_plus[0, 0]) / float(pr1.modes.j_minus[0, 0]) == pytest.approx(math.exp(-float(x_d)), rel=1e-13)
+        assert float(pr1.populations.heat_pJ_s[0]) >= 0.0 and float(pr1.populations.work_pJ_s[0]) == 0.0
+        if label == "forward":
+            assert float(pr1.modes.j[0, 0]) > 0.0
+        elif label == "eq":
+            assert abs(float(pr1.modes.j[0, 0])) <= 1e-14 * float(pr1.modes.j_plus[0, 0])
+        else:
+            assert float(pr1.modes.j[0, 0]) < 0.0
+
+    # ---- Planted parameter / valence / potential refusals ----
+    bad_pops = (
+        (dict(id="a0", law=atp_syn.DECLARED_ID, orientation={"N": "a"}, capacity_fmol_s=1e-4,
+              roles=dict(ADP="ADP", Pi="Pi", ATP="ATP", H="H"),
+              parameters=dict(n_H=0, K_ADP_mM=0.1, K_Pi_mM=1.0, K_ATP_mM=0.5), held_rows=[]), "at least 1"),
+        (dict(id="a9", law=atp_syn.DECLARED_ID, orientation={"N": "a"}, capacity_fmol_s=1e-4,
+              roles=dict(ADP="ADP", Pi="Pi", ATP="ATP", H="H"),
+              parameters=dict(n_H=9, K_ADP_mM=0.1, K_Pi_mM=1.0, K_ATP_mM=0.5), held_rows=[]), "at most 8"),
+        (dict(id="q_neg", law=qox.DECLARED_ID, orientation={"N": "a"}, capacity_fmol_s=1e-4,
+              roles=dict(QH2="QH2", O2="O2", Q="Q", H="H"),
+              parameters=dict(n_H=-1, k_O2=1e-5), held_rows=[]), "at least 0"),
+        (dict(id="q_big", law=qox.DECLARED_ID, orientation={"N": "a"}, capacity_fmol_s=1e-4,
+              roles=dict(QH2="QH2", O2="O2", Q="Q", H="H"),
+              parameters=dict(n_H=13, k_O2=1e-5), held_rows=[]), "at most 12"),
+        (dict(id="bad_z", law=pts.DECLARED_ID, orientation={"N": "a"}, capacity_fmol_s=1e-4,
+              roles=dict(Sugar="Sugar", PEP="Pi", SugarP="SugarP", Pyruvate="Pyruvate"),
+              parameters=dict(K_Sugar_mM=0.1, K_PEP_mM=0.1), held_rows=[]), "valence -3"),
+    )
+    for bad_pop, pattern in bad_pops:
+        raw_bad, *_ = _bioenergetic_base_world([bad_pop])
+        with tk.scoped(), pytest.raises(ConfigError, match=pattern):
+            parse_spec(raw_bad)
+    # Missing standard_mu_RT on a converted species is refused.
+    raw_nomu, *_ = _bioenergetic_base_world([pop_pts])
+    for sp in raw_nomu["model"]["species"]:
+        if sp["id"] == "PEP":
+            sp.pop("standard_mu_RT", None)
+    with tk.scoped(), pytest.raises(ConfigError, match="declares no standard potential"):
+        parse_spec(raw_nomu)
+
+
+def test_composed_bioenergetic_world_with_rotor_closes_ledgers_and_converges():
+    """FR-82: end-to-end composed multi-cycle world running all 4 new bioenergetic laws +
+    cells.cycle.ion_rotary_serial@1 rotor + cells.binding.rapid_binding@1 proton buffer +
+    cells.heat.trapezoid_nonnegative@1 under ARS(2,2,2). Verifies carbon, phosphorus, adenine,
+    pyridine, quinone, redox-electron, proton, charge, rotor, and free-energy closure with zero
+    unexplained external work, planted moiety refusal, and dt vs dt/2 vs dt/4 convergence."""
+    from cells.laws.cycles import (
+        ion_rotary_serial,
+        nadh_quinone_oxidoreductase_nonpumping as ndh2,
+        pep_sugar_phosphotransferase as pts,
+        proton_coupled_atp_synthase_stoichiometric as atp_syn,
+        quinol_oxygen_proton_cycle as qox,
+    )
+
+    moieties = [
+        {"id": "carbon", "weights": {"Sugar": 6, "SugarP": 6, "PEP": 3, "Pyruvate": 3}},
+        {"id": "phosphorus", "weights": {"ATP": 3, "ADP": 2, "Pi": 1, "PEP": 1, "SugarP": 1}},
+        {"id": "adenine", "weights": {"ATP": 1, "ADP": 1}},
+        {"id": "pyridine", "weights": {"NAD": 1, "NADH": 1}},
+        {"id": "quinone", "weights": {"Q": 1, "QH2": 1}},
+        {"id": "electrons_redox", "weights": {"NADH": 2, "QH2": 2, "O2": -4}},
+    ]
+    pops = [
+        dict(
+            id="atp_syn",
+            law=atp_syn.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=5e-4,
+            roles=dict(ADP="ADP", Pi="Pi", ATP="ATP", H="H"),
+            parameters=dict(n_H=4, K_ADP_mM=0.08, K_Pi_mM=1.0, K_ATP_mM=0.5),
+            held_rows=[],
+            one_way=True,
+        ),
+        dict(
+            id="ndh2",
+            law=ndh2.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=1e-3,
+            roles=dict(NADH="NADH", Q="Q", NAD="NAD", QH2="QH2", H="H"),
+            parameters=dict(K_NADH_mM=0.05, K_Q_mM=0.2),
+            held_rows=[],
+            one_way=True,
+        ),
+        dict(
+            id="qox",
+            law=qox.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=6e-4,
+            roles=dict(QH2="QH2", O2="O2", Q="Q", H="H"),
+            parameters=dict(n_H=8, k_O2=2e-5),
+            held_rows=[],
+            one_way=True,
+        ),
+        dict(
+            id="pts",
+            law=pts.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=8e-4,
+            roles=dict(Sugar="Sugar", PEP="PEP", SugarP="SugarP", Pyruvate="Pyruvate"),
+            parameters=dict(K_Sugar_mM=0.05, K_PEP_mM=0.15),
+            held_rows=[],
+            one_way=True,
+        ),
+        dict(
+            id="motor",
+            law=ion_rotary_serial.DECLARED_ID,
+            orientation={"N": "a"},
+            capacity_fmol_s=2e-4,
+            roles=dict(ion="H"),
+            parameters=dict(steps_per_turn=26, intermediate_energy_kT=2.0, inhibition_k_mM=1e-2),
+            held_rows=[],
+            one_way=True,
+        ),
+    ]
+    rotors = [
+        dict(
+            id="shaft",
+            count=100,
+            drag=dict(value=0.05, per="rad_per_s"),
+            turned_by="motor",
+        )
+    ]
+
+    # Planted moiety error (corrupting SugarP carbon weight) is refused by species_registry.
+    bad_moieties = copy.deepcopy(moieties)
+    bad_moieties[0]["weights"]["SugarP"] = 5
+    raw_bad_m, *_ = _bioenergetic_base_world(
+        pops, rotors=rotors, trapezoid=True, moieties=bad_moieties, with_closure=True
+    )
+    with tk.scoped(*tk.CHARGED_KINDS), pytest.raises(ConfigError, match="changes moiety carbon"):
+        parse_spec(raw_bad_m)
+
+    # Parse once and step at dt, dt/2, and dt/4 to the same physical horizon T = 8e-4 s (D224: fast).
+    raw_run, *_ = _bioenergetic_base_world(
+        pops,
+        rotors=rotors,
+        dt=2e-4,
+        end=8e-4,
+        trapezoid=True,
+        moieties=moieties,
+        with_closure=True,
+    )
+    with tk.scoped(*tk.CHARGED_KINDS):
+        spec2 = parse_spec(raw_run)
+        impl = get_model(spec2.model)
+        st0, p2 = impl.initial_values(spec2)
+        ctrl = impl.Control(*(v[0] for v in control_values(spec2, [0.0])))
+
+        def step_horizon(dt, n_steps):
+            st = st0
+            states = [st]
+            for _ in range(n_steps):
+                st, ok = impl.imex_step(st, dt, ctrl, p2, xp=np)
+                assert bool(ok)
+                states.append(st)
+            return states
+
+        st1 = step_horizon(4e-4, 2)
+        st2 = step_horizon(2e-4, 4)
+        st4 = step_horizon(1e-4, 8)
+        history2 = impl.STATE_TYPE(*(np.stack(v) for v in zip(*st2, strict=True)))
+        diag2 = impl.check_values(history2, spec2, steps=np.arange(len(st2)))
+
+    # Zero unexplained external work across all populations and rotor.
+    assert np.all(np.asarray(st2[-1].cycle_metabolic_work_pJ) == 0.0)
+    assert float(st2[-1].rotor_external_work_pJ[0]) == 0.0
+    # All 5 populations turned over and every step booked strictly non-negative heat.
+    assert np.all(np.abs(np.asarray(st2[-1].cycle_count[0])) > 0.0)
+    assert abs(float(st2[-1].rotor_angle_rad[0])) > 0.0
+    for a, b in zip(st2[:-1], st2[1:], strict=True):
+        assert np.all(np.asarray(b.cycle_dissipated_energy_pJ - a.cycle_dissipated_energy_pJ) >= 0.0)
+        assert float(b.rotor_dissipated_energy_pJ[0] - a.rotor_dissipated_energy_pJ[0]) >= 0.0
+    # Verify exact conservation of all 6 declared moieties (total cell + outside inventory).
+    ids = list(spec2.model.species_ids)
+    tot0 = (
+        np.sum(p2.amount_reference + st2[0].amount_increment, axis=1)
+        + np.sum(p2.extracellular_amount_reference + st2[0].extracellular_amount_increment, axis=1)
+    )
+    tot1 = (
+        np.sum(p2.amount_reference + st2[-1].amount_increment, axis=1)
+        + np.sum(p2.extracellular_amount_reference + st2[-1].extracellular_amount_increment, axis=1)
+    )
+    for moiety in moieties:
+        m0 = sum(w * float(tot0[ids.index(sp)]) for sp, w in moiety["weights"].items())
+        m1 = sum(w * float(tot1[ids.index(sp)]) for sp, w in moiety["weights"].items())
+        assert abs(m1 - m0) <= 1e-13 * max(1.0, abs(m0)), (moiety["id"], m0, m1)
+    # Verify rotor ledger closure and second-order dt -> dt/2 convergence against dt/4 reference.
+    assert diag2["max_rotor_energy_error_pJ"] <= 1e-18
+    assert diag2["max_rotor_turns_error_rad"] <= 1e-11
+    err1 = float(np.max(np.abs(st1[-1].amount_increment - st4[-1].amount_increment)))
+    err2 = float(np.max(np.abs(st2[-1].amount_increment - st4[-1].amount_increment)))
+    assert err1 > 0.0 and err2 < err1 / 3.0, (err1, err2)
+    ang_err1 = abs(float(st1[-1].rotor_angle_rad[0] - st4[-1].rotor_angle_rad[0]))
+    ang_err2 = abs(float(st2[-1].rotor_angle_rad[0] - st4[-1].rotor_angle_rad[0]))
+    assert ang_err1 > 0.0 and ang_err2 < ang_err1 / 3.0, (ang_err1, ang_err2)
+
+
+def test_existing_cycle_laws_keep_zero_jaxpr_diff_under_affine_counts():
+    """FR-82 / D148: existing fixed-count and bare-parameter-count cycle laws produce identical
+    layout fields, arrays, and jaxpr equations, and rewriting a bare signed count as an equivalent
+    integer Affine produces 0 jaxpr diff."""
+    from cells.laws.cycles import proton_coupled_atp_synthesis_cycle as fixed_atp
+
+    # 1. Fixed-count law (cells.cycle.proton_coupled_atp_synthesis_cycle@1) and bare-parameter-count law
+    #    (cells.cycle.electroneutral_symport_reversible_tanh@1) trace cleanly with identical layouts.
+    affine_salt_cycle = salt.CYCLE._replace(
+        modes=(
+            (
+                "import",
+                (
+                    forms.Affine("n_cation", 1, 0),
+                    forms.Affine("n_cation", -1, 0),
+                    forms.Affine("n_anion", 1, 0),
+                    forms.Affine("n_anion", -1, 0),
+                ),
+            ),
+        )
+    )
+    affine_salt_law = dataclasses.replace(
+        salt.LAW,
+        law_id="seamtest.cycle.affine_salt_equiv@1",
+        cycle=affine_salt_cycle,
+    )
+
+    def trace_rates(law_id):
+        pop = dict(
+            id="s0",
+            law=law_id,
+            orientation={"N": "a"},
+            capacity_fmol_s=1e-3,
+            roles=dict(cation="K", anion="M"),
+            parameters=dict(n_cation=1, n_anion=1),
+            held_rows=[],
+        )
+        raw, *_ = _bioenergetic_base_world([pop])
+        with tk.scoped(), law_registry.scope(law_registry.BUILTIN.extended(affine_salt_law)):
+            spec = parse_spec(raw)
+            _, st, p, ctrl = start(spec)
+            volts = potentials_for(p, cell=-0.07, outside=0.0)
+            jaxpr = jax.make_jaxpr(
+                lambda s, v, c: transporter.rates(s, v, c, p, xp=jnp)
+            )(st, volts, ctrl)
+        return p, str(jaxpr.jaxpr)
+
+    p_str, jaxpr_str = trace_rates(salt.DECLARED_ID)
+    p_aff, jaxpr_aff = trace_rates(affine_salt_law.law_id)
+    assert type(p_str)._fields == type(p_aff)._fields
+    for f in type(p_str)._fields:
+        np.testing.assert_array_equal(getattr(p_str, f), getattr(p_aff, f))
+    assert jaxpr_str == jaxpr_aff
+
+    # 2. Existing fixed-count mitochondrial ATP synthesis law resolves identical counts and
+    #    keeps exact fixed-count jaxpr (no extra fields or ops).
+    counts_fixed, _, _ = forms.resolve(
+        fixed_atp.CYCLE, {"K_MgADP": 347.0e-6, "K_MgATP": 24.0e-6}
+    )
+    assert list(counts_fixed[0]) == [-1, -1, 1, 2, -3]

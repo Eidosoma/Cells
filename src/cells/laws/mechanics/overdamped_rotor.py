@@ -202,6 +202,14 @@ def solve(log_plus0, x, w0, r, share, scale, *, xp=jnp):
     drag-free ln J⁺ (fmol/s), x its affinity, w0 = −Θ τ_x / k_BT, r = Θ² γ / k_BT (s), share λ
     and scale N_PER_FMOL / N_r. Returns a Root."""
     _, _, j_free = one_way(log_plus0, x, w0, share, scale, xp=xp)
+    if xp is np and not np.any(r > 0):
+        # Host-only fast path: line ``j = xp.where(r > 0, j, j_free)`` replaces every entry with
+        # j_free when no drag is positive, so the bisection and polish loops are dead work.
+        j = np.where(r > 0, 0.0, j_free)
+        w = w0 + r * j
+        plus, minus, net = one_way(log_plus0, x, w, share, scale, xp=np)
+        slope = 1.0 + r * (share * plus + (1.0 - share) * minus)
+        return Root(j, w, plus, minus, j_free, slope, j - net)
     sign = xp.where(j_free < 0, -1.0, 1.0)
     # The bracket's far end: the drag-free rate, or the rate at which the loaded affinity X reaches
     # zero, j = -(x + w0)/r, if that is nearer (there f(j) = j has j_free's sign, since j+ = j-).
@@ -295,6 +303,15 @@ def serial_one_way(log_k_rot, x, w, energy_kT, drive_split, *, xp=jnp):
 def solve_serial_scalar(log_k_rot, x, w0, r, energy_kT, drive_split, *, xp=jnp):
     """Uncoupled scalar root for a serial_loaded motor (FR-78): 52 bisections + 4 Newton steps."""
     _, _, j_free, _, _, _ = serial_one_way(log_k_rot, x, w0, energy_kT, drive_split, xp=xp)
+    if xp is np and not np.any(r > 0):
+        # Host-only fast path: matches ``j = xp.where(r > 0, j, j_free)`` bitwise.
+        j = np.where(r > 0, 0.0, j_free)
+        w = w0 + r * j
+        plus, minus, net, _, _, d_neg = serial_one_way(
+            log_k_rot, x, w, energy_kT, drive_split, xp=np
+        )
+        slope = 1.0 + r * d_neg
+        return Root(j, w, plus, minus, j_free, slope, j - net)
     sign = xp.where(j_free < 0, -1.0, 1.0)
     cap = xp.abs(x + w0) / xp.where(r > 0, r, 1.0)
     end = xp.where(r > 0, sign * xp.minimum(xp.abs(j_free), cap), j_free)
@@ -390,6 +407,21 @@ def solve_coupled(eval_motor, w0, r_tilde, w_init, active_mask, *, xp=jnp):
     mask2 = active_mask[:, None] & active_mask[None, :]
     r_act = xp.where(mask2, r_tilde, 0.0)
     w0_act = xp.where(active_mask, w0, 0.0)
+    if xp is np and not np.any(active_mask):
+        # Host-only fast path: every Newton iterate stays zero when active_mask is all False.
+        w = np.where(active_mask, w_init, 0.0)
+        plus, minus, j_net, d_neg = eval_motor(w)
+        j_act = np.where(active_mask, j_net, 0.0)
+        res = np.where(active_mask, w - w0_act - r_act @ j_act, 0.0)
+        return CoupledRoot(
+            j_act,
+            np.where(active_mask, w, 0.0),
+            np.where(active_mask, plus, 0.0),
+            np.where(active_mask, minus, 0.0),
+            np.where(active_mask, d_neg, 0.0),
+            res,
+            r_act,
+        )
 
     def _res(w):
         _, _, j_net, _ = eval_motor(w)

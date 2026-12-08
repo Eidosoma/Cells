@@ -523,13 +523,19 @@ def check_definition(spec):
     if admitted:
         # @3's own check_definition validates the closed-domain initial state and controls.
         return
-    from cells.execution.schedule import control_values
+    from cells.execution.schedule import control_values, unique_control_rows
 
     controls = control_values(compact, [c.time for c in compact.experiment.changes])
+    unique = unique_control_rows(controls, type(controls))
     with np.errstate(all="ignore"):
-        for i in range(len(controls.membrane)):
-            control = type(controls)(*(v[i] for v in controls))
-            if not control_domain_valid(state, control, p, p.active, xp=np):
+        if unique and not domain_valid(state, p, p.active, xp=np):
+            raise ConfigError("Initial resolved charge/current field or transport domain invalid")
+        for control in unique:
+            try:
+                ok = bool(field_values(state, control, p, xp=np).converged)
+            except np.linalg.LinAlgError:
+                ok = False
+            if not ok:
                 raise ConfigError(
                     "Initial resolved charge/current field or transport domain invalid"
                 )

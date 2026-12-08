@@ -1125,7 +1125,11 @@ def role_species(declaration):
             values, n_node, p_node = {"stoichiometry": t.stoichiometry}, t.inside, t.outside
         rows = cycle_changes(hosted[t.law])
         named = [row["role"].split("@") for row in rows]
-        counts = {c.lstrip("-") for c in (row["per_cycle"] for row in rows) if isinstance(c, str)}
+        counts = {
+            name
+            for row in rows
+            if (name := forms.count_parameter(row["per_cycle"])) is not None
+        }
         node = {"N": n_node, "P": p_node}
         out.append(
             EntityBinding(
@@ -2044,6 +2048,10 @@ def _check_population(t, form, law, valence, where):
         )
     counts = _counts(form, dict(t.parameters))
     for (mode, _), row_counts in zip(form.modes, counts, strict=True):
+        if not np.any(row_counts != 0):
+            raise ConfigError(
+                f"{where}: mode {mode} changes no row at the declared parameters"
+            )
         charge = sum(int(valence[roles[r]]) * int(n) for (r, _), n in zip(form.rows, row_counts))
         if charge != 0:
             raise ConfigError(f"{where}: mode {mode} moves charge {charge:+d}: every mode conserves charge")

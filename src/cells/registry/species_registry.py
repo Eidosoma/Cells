@@ -209,6 +209,69 @@ class Background:
 
 
 @dataclass(frozen=True)
+class PotentialProvenance:
+    """Provenance and thermodynamic reference conditions of a declared standard_mu_RT (FR-68)."""
+
+    source: str
+    temperature_K: float
+    standard_concentration_mM: float | None = None
+    pH: float | None = None
+    ionic_strength_M: float | None = None
+    free_mg_mM: float | None = None
+    frame: str | None = None
+    transform: str | None = None
+    notes: str | None = None
+
+
+@dataclass(frozen=True)
+class ConditionTransform:
+    """A declared thermodynamic transform bridging two reference conditions (FR-68)."""
+
+    id: str
+    quantity: str
+    from_value: float | str
+    to_value: float | str
+    source: str
+    notes: str | None = None
+
+
+@dataclass(frozen=True)
+class CitedReaction:
+    """A cited reaction standard free energy or equilibrium constant for consistency checks (FR-68)."""
+
+    id: str
+    stoichiometry: tuple  # ((species_or_form, nu), ...), signed nonzero numbers
+    source: str
+    dG_RT: float | None = None
+    dG_kJ_mol: float | None = None
+    dG_RT_offset: float = 0.0
+    K_eq: float | None = None
+    ln_K_eq: float | None = None
+    standard_concentration_mM: float | None = None
+    tolerance_RT: float | None = None
+    temperature_K: float | None = None
+    pH: float | None = None
+    ionic_strength_M: float | None = None
+    free_mg_mM: float | None = None
+    frame: str | None = None
+    transform: str | None = None
+    independent: bool = False
+    notes: str | None = None
+
+
+@dataclass(frozen=True)
+class ThermodynamicReferences:
+    """Model-level cited reactions, condition transforms, and optional audit controls (FR-68)."""
+
+    reactions: tuple = ()
+    transforms: tuple = ()
+    enforce: bool = False
+    strict_sources: bool = False
+    temperature_tolerance_K: float = 1e-9
+    loop_tolerance_RT: float | None = None
+
+
+@dataclass(frozen=True)
 class Form:
     """A non-base form of a multi-form row (module docstring, ``forms``): its ID, its ligand counts
     relative to the row's base form, ((ligand species, n), ...) in declared order with each n a
@@ -219,6 +282,7 @@ class Form:
     counts: tuple
     standard_mu_RT: float
     valence: int | None = None
+    potential_provenance: PotentialProvenance | None = None
 
 
 @dataclass(frozen=True)
@@ -229,20 +293,22 @@ class Entry:
     background: Background | None
     protonated_standard_mu_RT: float | None = None  # The form at z + 1, for a two-form row.
     forms: tuple = ()  # Form, ...: a multi-form row's non-base forms, in declared order.
+    potential_provenance: PotentialProvenance | None = None
 
 
 @dataclass(frozen=True)
 class Declared:
     """The registry the model declares: its entries, in the model's species order; its moieties
     (Moiety, ...), in declared order; the named potential set its potentials come from, or None;
-    and the proton buffers applied on that set's proton reference, ((row, pK), ...) (module
-    docstring)."""
+    the proton buffers applied on that set's proton reference, ((row, pK), ...); and optional
+    thermodynamic references (FR-68) (module docstring)."""
 
     entries: tuple
     standard_concentration_mM: float | None
     moieties: tuple = ()
     potential_set: str | None = None
     proton_buffers: tuple = ()
+    thermodynamic_references: ThermodynamicReferences | None = None
 
     def entry(self, species):
         return next((e for e in self.entries if e.id == species), None)
@@ -292,13 +358,61 @@ def _positive(value, what):
     return result
 
 
-REGISTRY_KEYS = ("identity", "standard_mu_RT", "protonated_standard_mu_RT", "background", "forms")
+REGISTRY_KEYS = (
+    "identity",
+    "standard_mu_RT",
+    "protonated_standard_mu_RT",
+    "background",
+    "forms",
+    "potential_provenance",
+)
 MODEL_KEY = "standard_concentration_mM"
 MOIETIES_KEY = "moieties"  # The model's conserved moieties (module docstring), optional.
 SET_KEY = "potential_set"  # The named potential set the model's potentials come from, optional.
 BUFFERS_KEY = "proton_buffers"  # {row: pK} applied on the named set's proton reference, optional.
+THERMO_REFS_KEY = "thermodynamic_references"  # FR-68: optional cited reactions & transforms.
 MOIETY_KEYS = ("id", "weights")
-FORM_KEYS = ("id", "counts", "standard_mu_RT")  # A form's required keys; "valence" is optional.
+FORM_KEYS = ("id", "counts", "standard_mu_RT")  # Required keys; "valence" & provenance optional.
+PROVENANCE_REQUIRED_KEYS = ("source", "temperature_K")
+PROVENANCE_OPTIONAL_KEYS = (
+    "standard_concentration_mM",
+    "pH",
+    "ionic_strength_M",
+    "free_mg_mM",
+    "frame",
+    "transform",
+    "notes",
+)
+TRANSFORM_QUANTITIES = (
+    "temperature_K",
+    "pH",
+    "ionic_strength_M",
+    "free_mg_mM",
+    "frame",
+    "standard_concentration_mM",
+)
+CITED_VALUE_KEYS = ("dG_RT", "dG_kJ_mol", "K_eq", "ln_K_eq")
+CITED_OPTIONAL_KEYS = (
+    "dG_RT_offset",
+    "standard_concentration_mM",
+    "tolerance_RT",
+    "temperature_K",
+    "pH",
+    "ionic_strength_M",
+    "free_mg_mM",
+    "frame",
+    "transform",
+    "independent",
+    "notes",
+)
+THERMO_REFS_KEYS = (
+    "reactions",
+    "transforms",
+    "enforce",
+    "strict_sources",
+    "temperature_tolerance_K",
+    "loop_tolerance_RT",
+)
 
 
 def _potential(value, what):
@@ -307,8 +421,353 @@ def _potential(value, what):
     return float(value)
 
 
+def _nonnegative(value, what):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ConfigError(f"{what} must be a finite non-negative number")
+    result = float(value)
+    if not math.isfinite(result) or result < 0:
+        raise ConfigError(f"{what} must be a finite non-negative number")
+    return result
+
+
+def _nonempty_str(value, what):
+    if type(value) is not str or not value.strip():
+        raise ConfigError(f"{what} must be a non-empty string")
+    return value
+
+
 def _integer(value):
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _parse_provenance(raw, where):
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{where}: potential_provenance must be an object")
+    optional = set(PROVENANCE_OPTIONAL_KEYS) & set(raw)
+    _fields(raw, set(PROVENANCE_REQUIRED_KEYS) | optional, where)
+    source = _nonempty_str(raw["source"], f"{where}: source")
+    temp = _positive(raw["temperature_K"], f"{where}: temperature_K")
+    c0 = (
+        None
+        if raw.get("standard_concentration_mM") is None
+        else _positive(raw["standard_concentration_mM"], f"{where}: standard_concentration_mM")
+    )
+    ph = None if raw.get("pH") is None else _potential(raw["pH"], f"{where}: pH")
+    ionic = (
+        None
+        if raw.get("ionic_strength_M") is None
+        else _nonnegative(raw["ionic_strength_M"], f"{where}: ionic_strength_M")
+    )
+    mg = (
+        None
+        if raw.get("free_mg_mM") is None
+        else _nonnegative(raw["free_mg_mM"], f"{where}: free_mg_mM")
+    )
+    frame = (
+        None if raw.get("frame") is None else _nonempty_str(raw["frame"], f"{where}: frame")
+    )
+    transform = (
+        None
+        if raw.get("transform") is None
+        else _nonempty_str(raw["transform"], f"{where}: transform")
+    )
+    notes = (
+        None if raw.get("notes") is None else _nonempty_str(raw["notes"], f"{where}: notes")
+    )
+    return PotentialProvenance(
+        source=source,
+        temperature_K=temp,
+        standard_concentration_mM=c0,
+        pH=ph,
+        ionic_strength_M=ionic,
+        free_mg_mM=mg,
+        frame=frame,
+        transform=transform,
+        notes=notes,
+    )
+
+
+def _provenance_to_dict(prov):
+    out = dict(source=prov.source, temperature_K=prov.temperature_K)
+    for key in PROVENANCE_OPTIONAL_KEYS:
+        value = getattr(prov, key)
+        if value is not None:
+            out[key] = value
+    return out
+
+
+def _parse_transform_value(quantity, value, what):
+    if quantity == "frame":
+        return _nonempty_str(value, what)
+    if quantity in ("temperature_K", "standard_concentration_mM"):
+        return _positive(value, what)
+    if quantity in ("ionic_strength_M", "free_mg_mM"):
+        return _nonnegative(value, what)
+    return _potential(value, what)
+
+
+def _parse_transforms(raw_list):
+    where = f"{THERMO_REFS_KEY}.transforms"
+    if not isinstance(raw_list, list):
+        raise ConfigError(f"{where} must be a list of transform objects")
+    out, seen = [], set()
+    for raw in raw_list:
+        if not isinstance(raw, dict):
+            raise ConfigError(f"{where}: each transform must be an object")
+        req = {"id", "quantity", "from_value", "to_value", "source"}
+        opt = {"notes"} & set(raw)
+        _fields(raw, req | opt, f"a transform in {where}")
+        tid = _nonempty_str(raw["id"], f"{where}: id")
+        if tid in seen:
+            raise ConfigError(f"{where}: duplicate transform id {tid!r}")
+        seen.add(tid)
+        quantity = raw["quantity"]
+        if quantity not in TRANSFORM_QUANTITIES:
+            raise ConfigError(
+                f"{where} {tid}: quantity must be one of {', '.join(TRANSFORM_QUANTITIES)}, "
+                f"not {quantity!r}"
+            )
+        from_val = _parse_transform_value(quantity, raw["from_value"], f"{where} {tid}: from_value")
+        to_val = _parse_transform_value(quantity, raw["to_value"], f"{where} {tid}: to_value")
+        if from_val == to_val:
+            raise ConfigError(f"{where} {tid}: from_value and to_value must differ")
+        source = _nonempty_str(raw["source"], f"{where} {tid}: source")
+        notes = (
+            None
+            if raw.get("notes") is None
+            else _nonempty_str(raw["notes"], f"{where} {tid}: notes")
+        )
+        out.append(ConditionTransform(tid, quantity, from_val, to_val, source, notes))
+    return tuple(out)
+
+
+def _parse_cited_reactions(raw_list, valid_names):
+    where = f"{THERMO_REFS_KEY}.reactions"
+    if not isinstance(raw_list, list):
+        raise ConfigError(f"{where} must be a list of cited reaction objects")
+    out, seen = [], set()
+    for raw in raw_list:
+        if not isinstance(raw, dict):
+            raise ConfigError(f"{where}: each cited reaction must be an object")
+        given_values = [k for k in CITED_VALUE_KEYS if k in raw and raw[k] is not None]
+        if len(given_values) != 1:
+            raise ConfigError(
+                f"{where}: each cited reaction declares exactly one of "
+                f"{', '.join(CITED_VALUE_KEYS)}"
+            )
+        allowed = {"id", "stoichiometry", "source", *CITED_VALUE_KEYS, *CITED_OPTIONAL_KEYS}
+        unknown = set(raw) - allowed
+        if unknown:
+            raise ConfigError(f"{where}: unknown keys {sorted(unknown)} in cited reaction")
+        for key in ("id", "stoichiometry", "source"):
+            if key not in raw:
+                raise ConfigError(f"{where}: cited reaction missing required key {key!r}")
+        rid = _nonempty_str(raw["id"], f"{where}: id")
+        if rid in seen:
+            raise ConfigError(f"{where}: duplicate cited reaction id {rid!r}")
+        seen.add(rid)
+        source = _nonempty_str(raw["source"], f"{where} {rid}: source")
+        raw_stoich = raw["stoichiometry"]
+        if not isinstance(raw_stoich, dict) or not raw_stoich:
+            raise ConfigError(
+                f"{where} {rid}: stoichiometry must be a non-empty mapping {{species: nu}}"
+            )
+        stoich = []
+        for name, nu in raw_stoich.items():
+            if type(name) is not str or name not in valid_names:
+                raise ConfigError(
+                    f"{where} {rid}: {name!r} is not a declared species or form of the model"
+                )
+            if isinstance(nu, bool) or not isinstance(nu, (int, float)) or not math.isfinite(nu):
+                raise ConfigError(f"{where} {rid}: coefficient of {name} must be a finite number")
+            if nu == 0:
+                raise ConfigError(f"{where} {rid}: coefficient of {name} must be nonzero")
+            stoich.append((name, int(nu) if isinstance(nu, int) else float(nu)))
+        dg_rt = (
+            None
+            if raw.get("dG_RT") is None
+            else _potential(raw["dG_RT"], f"{where} {rid}: dG_RT")
+        )
+        dg_kj = (
+            None
+            if raw.get("dG_kJ_mol") is None
+            else _potential(raw["dG_kJ_mol"], f"{where} {rid}: dG_kJ_mol")
+        )
+        offset = raw.get("dG_RT_offset", 0.0)
+        offset = _potential(offset, f"{where} {rid}: dG_RT_offset")
+        if offset != 0.0 and dg_kj is None:
+            raise ConfigError(f"{where} {rid}: dG_RT_offset is only valid beside dG_kJ_mol")
+        k_eq = (
+            None
+            if raw.get("K_eq") is None
+            else _positive(raw["K_eq"], f"{where} {rid}: K_eq")
+        )
+        ln_k = (
+            None
+            if raw.get("ln_K_eq") is None
+            else _potential(raw["ln_K_eq"], f"{where} {rid}: ln_K_eq")
+        )
+        c0 = (
+            None
+            if raw.get("standard_concentration_mM") is None
+            else _positive(
+                raw["standard_concentration_mM"], f"{where} {rid}: standard_concentration_mM"
+            )
+        )
+        tol = (
+            None
+            if raw.get("tolerance_RT") is None
+            else _nonnegative(raw["tolerance_RT"], f"{where} {rid}: tolerance_RT")
+        )
+        temp = (
+            None
+            if raw.get("temperature_K") is None
+            else _positive(raw["temperature_K"], f"{where} {rid}: temperature_K")
+        )
+        ph = None if raw.get("pH") is None else _potential(raw["pH"], f"{where} {rid}: pH")
+        ionic = (
+            None
+            if raw.get("ionic_strength_M") is None
+            else _nonnegative(raw["ionic_strength_M"], f"{where} {rid}: ionic_strength_M")
+        )
+        mg = (
+            None
+            if raw.get("free_mg_mM") is None
+            else _nonnegative(raw["free_mg_mM"], f"{where} {rid}: free_mg_mM")
+        )
+        frame = (
+            None
+            if raw.get("frame") is None
+            else _nonempty_str(raw["frame"], f"{where} {rid}: frame")
+        )
+        transform = (
+            None
+            if raw.get("transform") is None
+            else _nonempty_str(raw["transform"], f"{where} {rid}: transform")
+        )
+        independent = raw.get("independent", False)
+        if type(independent) is not bool:
+            raise ConfigError(f"{where} {rid}: independent must be true or false")
+        notes = (
+            None
+            if raw.get("notes") is None
+            else _nonempty_str(raw["notes"], f"{where} {rid}: notes")
+        )
+        out.append(
+            CitedReaction(
+                id=rid,
+                stoichiometry=tuple(stoich),
+                source=source,
+                dG_RT=dg_rt,
+                dG_kJ_mol=dg_kj,
+                dG_RT_offset=offset,
+                K_eq=k_eq,
+                ln_K_eq=ln_k,
+                standard_concentration_mM=c0,
+                tolerance_RT=tol,
+                temperature_K=temp,
+                pH=ph,
+                ionic_strength_M=ionic,
+                free_mg_mM=mg,
+                frame=frame,
+                transform=transform,
+                independent=independent,
+                notes=notes,
+            )
+        )
+    return tuple(out)
+
+
+def _parse_thermodynamic_references(raw, valid_names):
+    if not isinstance(raw, dict) or not raw:
+        raise ConfigError(f"The model's {THERMO_REFS_KEY} must be a non-empty object")
+    unknown = set(raw) - set(THERMO_REFS_KEYS)
+    if unknown:
+        raise ConfigError(f"The model's {THERMO_REFS_KEY} has unknown keys {sorted(unknown)}")
+    reactions = (
+        ()
+        if raw.get("reactions") is None
+        else _parse_cited_reactions(raw["reactions"], valid_names)
+    )
+    transforms = (
+        () if raw.get("transforms") is None else _parse_transforms(raw["transforms"])
+    )
+    enforce = raw.get("enforce", False)
+    if type(enforce) is not bool:
+        raise ConfigError(f"{THERMO_REFS_KEY}.enforce must be true or false")
+    strict_sources = raw.get("strict_sources", False)
+    if type(strict_sources) is not bool:
+        raise ConfigError(f"{THERMO_REFS_KEY}.strict_sources must be true or false")
+    temp_tol = raw.get("temperature_tolerance_K", 1e-9)
+    temp_tol = _nonnegative(temp_tol, f"{THERMO_REFS_KEY}.temperature_tolerance_K")
+    loop_tol = (
+        None
+        if raw.get("loop_tolerance_RT") is None
+        else _nonnegative(raw["loop_tolerance_RT"], f"{THERMO_REFS_KEY}.loop_tolerance_RT")
+    )
+    return ThermodynamicReferences(
+        reactions=reactions,
+        transforms=transforms,
+        enforce=enforce,
+        strict_sources=strict_sources,
+        temperature_tolerance_K=temp_tol,
+        loop_tolerance_RT=loop_tol,
+    )
+
+
+def _thermo_refs_to_dict(refs):
+    out = {}
+    if refs.reactions:
+        out["reactions"] = []
+        for r in refs.reactions:
+            item = dict(id=r.id, stoichiometry=dict(r.stoichiometry), source=r.source)
+            for key in CITED_VALUE_KEYS:
+                val = getattr(r, key)
+                if val is not None:
+                    item[key] = val
+            if r.dG_RT_offset != 0.0:
+                item["dG_RT_offset"] = r.dG_RT_offset
+            for key in (
+                "standard_concentration_mM",
+                "tolerance_RT",
+                "temperature_K",
+                "pH",
+                "ionic_strength_M",
+                "free_mg_mM",
+                "frame",
+                "transform",
+                "notes",
+            ):
+                val = getattr(r, key)
+                if val is not None:
+                    item[key] = val
+            if r.independent:
+                item["independent"] = True
+            out["reactions"].append(item)
+    if refs.transforms:
+        out["transforms"] = []
+        for t in refs.transforms:
+            item = dict(
+                id=t.id,
+                quantity=t.quantity,
+                from_value=t.from_value,
+                to_value=t.to_value,
+                source=t.source,
+            )
+            if t.notes is not None:
+                item["notes"] = t.notes
+            out["transforms"].append(item)
+    if refs.enforce:
+        out["enforce"] = True
+    if refs.strict_sources:
+        out["strict_sources"] = True
+    if refs.temperature_tolerance_K != 1e-9:
+        out["temperature_tolerance_K"] = refs.temperature_tolerance_K
+    if refs.loop_tolerance_RT is not None:
+        out["loop_tolerance_RT"] = refs.loop_tolerance_RT
+    if not out:
+        out["enforce"] = False
+    return out
 
 
 def _parse_forms(raw_forms, name):
@@ -321,7 +780,7 @@ def _parse_forms(raw_forms, name):
     for raw in raw_forms:
         if not isinstance(raw, dict):
             raise ConfigError(f"{where}: each form is an object")
-        keys = set(FORM_KEYS) | ({"valence"} & set(raw))
+        keys = set(FORM_KEYS) | ({"valence", "potential_provenance"} & set(raw))
         _fields(raw, keys, f"a form of species {name}")
         form_id, counts = raw["id"], raw["counts"]
         if type(form_id) is not str or not form_id:
@@ -341,7 +800,10 @@ def _parse_forms(raw_forms, name):
         if "valence" in raw and not _integer(valence):
             raise ConfigError(f"species {name}'s form {form_id}: its valence is an integer")
         mu = _potential(raw["standard_mu_RT"], f"species {name}'s form {form_id}'s standard_mu_RT")
-        forms.append(Form(form_id, tuple(counts.items()), mu, valence))
+        prov = raw.get("potential_provenance")
+        if prov is not None:
+            prov = _parse_provenance(prov, f"species {name}'s form {form_id}")
+        forms.append(Form(form_id, tuple(counts.items()), mu, valence, prov))
     return tuple(forms)
 
 
@@ -452,10 +914,12 @@ def build(
     moieties=None,
     potential_set=None,
     buffers=None,
+    thermodynamic_references=None,
 ):
     """The registry of entries {id, any of REGISTRY_KEYS}, in the model's species order, at c0
     (mM; required when an entry declares a potential), with the model's moieties, named potential
-    set and proton buffers where it declares them (module docstring)."""
+    set, proton buffers, and optional thermodynamic references where it declares them (module
+    docstring)."""
     entries = []
     for raw in raw_entries:
         name = raw["id"]
@@ -484,7 +948,14 @@ def build(
                 _positive(background["floor_fmol"], f"species {name}'s floor_fmol"),
             )
         forms = () if raw.get("forms") is None else _parse_forms(raw["forms"], name)
-        entries.append(Entry(name, identity, mu, background, protonated, forms))
+        prov = raw.get("potential_provenance")
+        if prov is not None:
+            if mu is None:
+                raise ConfigError(
+                    f"species {name} declares potential_provenance without standard_mu_RT"
+                )
+            prov = _parse_provenance(prov, f"species {name}")
+        entries.append(Entry(name, identity, mu, background, protonated, forms, prov))
     _check_forms(entries)
     if any(e.standard_mu_RT is not None for e in entries):
         if standard_concentration_mM is None:
@@ -505,21 +976,31 @@ def build(
         )
     if buffers is not None:
         buffers = _parse_buffers(buffers, {e.id for e in entries}, potential_set)
+    if thermodynamic_references is not None:
+        valid_names = (
+            {e.id for e in entries}
+            | {f.id for e in entries for f in e.forms}
+            | {f"{e.id}[+H]" for e in entries if e.protonated_standard_mu_RT is not None}
+        )
+        thermodynamic_references = _parse_thermodynamic_references(
+            thermodynamic_references, valid_names
+        )
     return Declared(
         tuple(entries),
         standard_concentration_mM,
         moieties or (),
         potential_set,
         buffers or (),
+        thermodynamic_references,
     )
 
 
 def parse_entries(raw_model):
     """The core parser's hook (docs/INNER_MODEL_V4_DESIGN.md §7.4 (f) 7): pops REGISTRY_KEYS from
     each species entry of raw_model, the parser's deep copy, and the model's
-    standard_concentration_mM, moieties and potential_set, so the strict species parse that
-    follows sees only id and valence. Returns the registry, or None when the model declares none
-    (its fingerprint is unchanged)."""
+    standard_concentration_mM, moieties, potential_set, proton_buffers and thermodynamic_references,
+    so the strict species parse that follows sees only id and valence. Returns the registry, or None
+    when the model declares none (its fingerprint is unchanged)."""
     popped = []
     for raw in raw_model.get("species") or ():
         keys = {k: raw.pop(k) for k in REGISTRY_KEYS if k in raw} if isinstance(raw, dict) else {}
@@ -528,7 +1009,10 @@ def parse_entries(raw_model):
     moieties = raw_model.pop(MOIETIES_KEY, None)
     named = raw_model.pop(SET_KEY, None)
     buffers = raw_model.pop(BUFFERS_KEY, None)
-    if (c0, moieties, named, buffers) == (None,) * 4 and not any(k for _, k in popped):
+    thermo_refs = raw_model.pop(THERMO_REFS_KEY, None)
+    if (c0, moieties, named, buffers, thermo_refs) == (None,) * 5 and not any(
+        k for _, k in popped
+    ):
         return None
     return build(
         [dict(id=raw.get("id") if isinstance(raw, dict) else None, **keys) for raw, keys in popped],
@@ -536,14 +1020,17 @@ def parse_entries(raw_model):
         moieties,
         named,
         buffers,
+        thermo_refs,
     )
 
 
 def _form_to_dict(form):
-    """A Form as declared: its keys in the declared form's order, the valence only when given."""
+    """A Form as declared: its keys in the declared form's order, optional fields only when given."""
     out = dict(id=form.id, counts=dict(form.counts), standard_mu_RT=form.standard_mu_RT)
     if form.valence is not None:
         out["valence"] = form.valence
+    if form.potential_provenance is not None:
+        out["potential_provenance"] = _provenance_to_dict(form.potential_provenance)
     return out
 
 
@@ -567,6 +1054,8 @@ def to_entries(declared_registry):
             keys["background"] = dict(
                 trace_mM=e.background.trace_mM, floor_fmol=e.background.floor_fmol
             )
+        if e.potential_provenance is not None:
+            keys["potential_provenance"] = _provenance_to_dict(e.potential_provenance)
         if keys:
             species[e.id] = keys
     c0 = declared_registry.standard_concentration_mM
@@ -579,6 +1068,8 @@ def to_entries(declared_registry):
         keys[SET_KEY] = declared_registry.potential_set
     if declared_registry.proton_buffers:
         keys[BUFFERS_KEY] = dict(declared_registry.proton_buffers)
+    if declared_registry.thermodynamic_references is not None:
+        keys[THERMO_REFS_KEY] = _thermo_refs_to_dict(declared_registry.thermodynamic_references)
     return species, keys
 
 
@@ -1798,9 +2289,7 @@ def entity_modes(kind, declaration):
         modes = {}
         for row in law_registry.cycle_changes(law):
             role, _, end = row["role"].partition("@")
-            count = row["per_cycle"]
-            if isinstance(count, str):
-                count = (-1 if count.startswith("-") else 1) * binding.parameters[count.lstrip("-")]
+            count = law_registry.resolve_count(row["per_cycle"], binding.parameters)
             species, rows = binding.roles[role], modes.setdefault(row.get("mode", 0), [])
             if end:
                 rows.append((species, binding.ends[end], count))
@@ -2154,6 +2643,17 @@ def check_definition(spec):
     check_amount_reading_routes(spec)
     check_potentials(spec)
     check_free_energies(spec)
+    model = declared(spec)
+    refs = None if model is None else model.thermodynamic_references
+    if refs is not None and refs.enforce:
+        from cells.registry.thermodynamic_consistency import require_thermodynamic_consistency
+
+        require_thermodynamic_consistency(
+            spec,
+            strict_sources=refs.strict_sources,
+            temperature_tolerance_K=refs.temperature_tolerance_K,
+            loop_tolerance_RT=refs.loop_tolerance_RT,
+        )
 
 
 # ------------------------------------------------------------------ moved by the step

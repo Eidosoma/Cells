@@ -83,3 +83,57 @@ def control_values(spec, times):
     if isinstance(first, GraphContactChange):
         return held("open_fractions", x.edge_capacity)
     raise ConfigError(f"No control schedule for {type(first).__name__}")
+
+
+def array_signature(value):
+    """Exact IEEE-754 byte signature of one host array: ``(dtype.str, shape, bytes)``.
+
+    Distinguishes ``-0.0`` from ``+0.0``, every finite float bit pattern, every ``NaN`` bit
+    pattern, shape (including 0-d ``()`` vs 1-d ``(1,)``), and dtype. Never collapses distinct
+    bit patterns, and refuses ``dtype=object`` arrays.
+    """
+    arr = np.asarray(value)
+    if arr.dtype.hasobject:
+        raise TypeError("array_signature requires a non-object numeric or bool array")
+    return (arr.dtype.str, arr.shape, arr.tobytes(order="C"))
+
+
+def control_slice_signature(control, fields):
+    """Exact IEEE-754 byte signature of the named fields of a single control row."""
+    return tuple(array_signature(getattr(control, name)) for name in fields)
+
+
+def unique_control_rows(controls, control_type):
+    """Deduplicate stacked schedule control rows by exact IEEE-754 byte signature.
+
+    Each field of ``controls`` is an array with leading axis ``N`` (one entry per change record).
+    Preserves first-appearance order (row 0 is always first when ``N > 0``) and returns a list of
+    single-row ``control_type`` instances.
+    """
+    arrays = [np.asarray(v) for v in controls]
+    if not arrays:
+        return []
+    for arr in arrays:
+        if arr.dtype.hasobject:
+            raise TypeError("unique_control_rows requires non-object numeric or bool arrays")
+    n = arrays[0].shape[0]
+    if n == 0:
+        return []
+    buffers = []
+    for arr in arrays:
+        meta = (arr.dtype.str, arr.shape[1:])
+        raw = arr.tobytes(order="C")
+        row_bytes = len(raw) // n
+        buffers.append((meta, raw, row_bytes))
+    seen = set()
+    unique = []
+    for i in range(n):
+        key = tuple(
+            meta if rb == 0 else (meta, raw[i * rb : (i + 1) * rb])
+            for meta, raw, rb in buffers
+        )
+        if key not in seen:
+            seen.add(key)
+            unique.append(control_type(*(arr[i] for arr in arrays)))
+    return unique
+
