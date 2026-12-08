@@ -68,6 +68,11 @@
 //     own inks in both themes; on a phone's width, and on a wide window, the bench never reaches the timeline; the
 //     keyboard reaches it. After each of those rows a fault is planted that the row must catch: its line begins
 //     "planted", and passes where the row's own reading then fails;
+//   - on the same package with a stock (--stock: a held quantity of three members on two parts): the bench's list
+//     offers the quantity's members once for each part; added, the member's chart stands with its controls open, and
+//     another member chosen there is charted in its place and spelled in the address; a pair of one series that is
+//     two parts stands refused in words; and the steps stop at the changes of the member the card has chosen, and
+//     follow another chosen there. With a planted fault after each;
 //   - a sheet of cells and a body's surface open from the landing's list and are drawn face by face, a sheet with its
 //     seams; played across a division the sheet is its new epoch's; a press on a face picks it (a cell, or a face by
 //     its epoch and place, with its panel); a face quantity colours each face and a vertex quantity each vertex;
@@ -160,7 +165,11 @@ if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", 
 // total, five parts with states and a gate that opens, 2,049 fast samples a run. Invented numbers, and it says so.
 const BUSY = "busy-parts";
 if (python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, BUSY), path.join(packages, BUSY)).status !== 0) throw new Error("the charts' package could not be written");
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY].sort(); // what the server lists
+// The same with a stock (--stock, 65 fast samples a run): each of the first two parts has a held quantity of three
+// members, part p's member m being (n + 4 p) // (8 (m + 1)) at slow sample n, 1/16 s apart, the same in both runs.
+const STOCK = "busy-stock";
+if (python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures, "--stock", "--samples", "65").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, STOCK), path.join(packages, STOCK)).status !== 0) throw new Error("the charts' package with a stock could not be written");
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -1679,6 +1688,96 @@ try {
   await evaluate(`${VIEWER}.select(null)`);
   await benchRest();
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- a quantity's members on the workbench (the charts' package with a stock, by hand from its rule). "Add a chart"
+  // offers the stock once for each of its two parts, with the member the view has chosen of it, its first, and how
+  // many members there are. The second part's chosen, its chart stands last with its own controls open: its bolts,
+  // (n + 4) // 8, from 0 to 8 over the run's 65 slow samples, in both runs. Its member is chosen there among the
+  // quantity's three, by label: the washers, (n + 4) // 24, are from 0 to 2.
+  const openStock = async (query) => {
+    await open(`${base}?lens=experiments&package=${STOCK}&still=1${query}`);
+    await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+    await benchRest();
+  };
+  await openStock("&charts=line(wheel-level)");
+  await until(`${BENCH}.drawn.length === 1 && !${BENCH}.busy`, 30000);
+  const stockOffers = await evaluate(`[...${BENCH}.box.querySelectorAll(".sp-bench-add optgroup")].map((group) => [group.label, [...group.querySelectorAll("option")].map((option) => option.textContent).filter((label) => label.includes("Stock"))]).filter((group) => group[1].length)`);
+  await evaluate(`(() => { const select = ${BENCH}.box.querySelector(".sp-bench-add"), option = [...select.options].find((item) => item.textContent.startsWith("Stock · Part 2")); select.value = option.value; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${BENCH}.drawn.length === 2 && !${BENCH}.busy`, 20000);
+  await benchRest();
+  /** The bench's second chart as it stands: what the address spells, its head, and its own choice of member. */
+  const memberChart = () =>
+    evaluate(`(() => {
+      const drawn = ${BENCH}.drawn[1], figure = drawn?.figure, select = figure?.querySelector(".sp-bench-member");
+      return {
+        address: new URL(location.href).searchParams.get("charts"), title: drawn?.pic.querySelector(".ch-chart-title")?.textContent || "", lines: drawn?.pic.querySelectorAll("path.ch-line").length ?? 0,
+        open: Boolean(figure?.querySelector(".sp-bench-edit")?.open), shown: Boolean(select) && select.getClientRects().length > 0, says: select?.getAttribute("aria-label") || "",
+        members: select ? [...select.options].map((option) => option.textContent) : [], chosen: select?.value ?? null,
+      };
+    })()`);
+  const withBolts = await memberChart();
+  await picture("spatial-bench-member");
+  await evaluate(`(() => { const select = ${BENCH}.drawn[1].figure.querySelector(".sp-bench-member"); select.value = "washers"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${BENCH}.charts[1]?.series[0].member_id === "washers" && !${BENCH}.busy && (${BENCH}.drawn[1]?.pic.querySelector(".ch-chart-title")?.textContent || "").includes("Washers")`, 20000);
+  await benchRest();
+  const withWashers = await memberChart();
+  const memberChosen = (first, then) =>
+    first.address === "line(wheel-level);line(part-stock@part-1/bolts)" && first.title === "Stock: Bolts · Part 2 · 0 to 8" && first.lines === 2 && first.open && first.shown && first.says === "The member of Stock · Part 2 charted" && same(first.members, ["Bolts", "Nuts", "Washers"]) && first.chosen === "bolts" &&
+    then.address === "line(wheel-level);line(part-stock@part-1/washers)" && then.title === "Stock: Washers · Part 2 · 0 to 2" && then.lines === 2 && then.open && then.shown && then.chosen === "washers";
+  check("the workbench's list offers a quantity's members once for each part; added, the member's chart stands with its own controls open, and another member chosen there, by label, is charted in its place and spelled in the address", same(stockOffers, [["One member of a quantity, chosen under Change", ["Stock · Part 1: Bolts · one of 3 members", "Stock · Part 2: Bolts · one of 3 members"]]]) && memberChosen(withBolts, withWashers), JSON.stringify({ stockOffers, withBolts, withWashers }));
+  planted("a choice of member that left the first member charted is caught", !memberChosen(withBolts, withBolts));
+
+  // A pair takes exactly two series. The stock's bolts with no part named are one series, of two parts: asked for as a
+  // pair by the address, the chart stands refused in the kind's own words, with nothing drawn; with each part named,
+  // the two are a pair, the first across and the second up.
+  const pairChart = () => evaluate(`(() => { const drawn = ${BENCH}.drawn[0]; return { address: new URL(location.href).searchParams.get("charts"), refused: drawn?.built.refused ?? null, plot: Boolean(drawn?.built.plot), words: [...(drawn?.pic.querySelectorAll("text") ?? [])].map((line) => line.textContent).join(" ").replace(/\\s+/g, " "), marks: drawn?.pic.querySelectorAll("path.ch-line, path.ch-dots").length ?? 0 }; })()`);
+  await openStock("&charts=pair(part-stock/bolts)");
+  await until(`${BENCH}.drawn.length === 1 && !${BENCH}.busy`, 30000);
+  const onePair = await pairChart();
+  await openStock("&charts=pair(part-stock@part-0/bolts,part-stock@part-1/bolts)");
+  await until(`${BENCH}.drawn.length === 1 && !${BENCH}.busy`, 30000);
+  const twoPair = await pairChart();
+  const NOT_TWO = "One quantity against another takes exactly two series, the first across and the second up: this chart asks for 1. A series that names no part is every part of its track, and is still one series.";
+  const pairHeld = (one, two) => one.refused === NOT_TWO && !one.plot && one.marks === 0 && one.words.replace(/ /g, "").includes(NOT_TWO.replace(/ /g, "")) && two.refused === null && two.plot && two.marks > 0 && two.words.includes("Stock: Bolts · Part 2 against Stock: Bolts · Part 1");
+  check("a pair asked for with one series that is two parts stands refused in words, with nothing drawn; with each part named the two are drawn one against the other", pairHeld(onePair, twoPair), JSON.stringify({ onePair, twoPair }));
+  planted("a pair drawn of one series is not read as refused", !pairHeld(twoPair, twoPair));
+
+  // The steps to a change of a member's state. The steps' list offers the stock once for each part, with the member
+  // the view has chosen. The second part's bolts change at 0.25 s, 0.75 s and so on, 8 times: a step rests just
+  // before the first and then at it. With the picture coloured by the stock and another member chosen on the card,
+  // its nuts, (n + 4) // 16, which change at 0.75 s, 1.75 s, 2.75 s and 3.75 s, the steps follow that member.
+  await openStock("");
+  const stepsOf = () => evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="The steps stop at"] option')].map((option) => option.textContent).filter((label) => label.includes("Stock"))`);
+  const stepsSaid = () => evaluate(`${VIEWER}.shadowRoot.querySelector(".sp-steps-said")?.textContent || ""`);
+  const fromStart = async (...places) => {
+    await evaluate(`${LENS}.seek(0)`);
+    await atRest();
+    const seen = [];
+    for (const [time, side] of places) {
+      await stepAfter();
+      await until(`${LENS}.player.time === ${time} && ${LENS}.player.side === ${JSON.stringify(side)}`, 10000);
+      await atRest();
+      seen.push(await playhead());
+    }
+    return seen.map((at) => [at.time, at.side]);
+  };
+  const offeredBolts = await stepsOf();
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="The steps stop at"]'); select.value = "part-stock@part-1"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`${BENCH}.steps.choice === "part-stock@part-1"`, 10000);
+  const boltStops = await fromStart([0.25, "before"], [0.25, "at"], [0.75, "before"]);
+  await until(`(${VIEWER}.shadowRoot.querySelector(".sp-steps-said")?.textContent || "").includes("saved")`, 10000);
+  const boltsSaid = await stepsSaid();
+  await colourBy("part-stock");
+  await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label="Colour by the member"]'); select.value = "nuts"; select.dispatchEvent(new Event("change")); })()`);
+  await until(`!${LENS}.reading && ${LENS}.colouring?.member?.member_id === "nuts"`, 20000);
+  await atRest();
+  await until(`(${VIEWER}.shadowRoot.querySelector(".sp-steps-said")?.textContent || "").startsWith("4 ")`, 10000);
+  const offeredNuts = await stepsOf(), nutsSaid = await stepsSaid(), nutStops = await fromStart([0.75, "before"], [0.75, "at"], [1.75, "before"]);
+  const memberStepped = (stops) => same(stops, [[0.75, "before"], [0.75, "at"], [1.75, "before"]]);
+  check("the steps stop at the changes of one member of a held quantity, the member the card has chosen: just before a change and at it, and with another member chosen there the steps follow it", same(offeredBolts, ["Changes of Stock · Part 1: Bolts", "Changes of Stock · Part 2: Bolts"]) && same(boltStops, [[0.25, "before"], [0.25, "at"], [0.75, "before"]]) && boltsSaid === "8 changes are saved. A step rests just before a change, then at it." && same(offeredNuts, ["Changes of Stock · Part 1: Nuts", "Changes of Stock · Part 2: Nuts"]) && nutsSaid === "4 changes are saved. A step rests just before a change, then at it." && memberStepped(nutStops), JSON.stringify({ offeredBolts, boltStops, boltsSaid, offeredNuts, nutsSaid, nutStops }));
+  planted("steps that stayed at the first member's changes are caught", !memberStepped(boltStops));
+  await colourBy("");
+  await evaluate(`${BENCH}.steps.set(null)`);
 
   // ---- surfaces (sheet_geometry@1, surface_quantity@1), by hand from the fixtures' own numbers: the sheet of seven
   // six-sided cells lying flat at z = 0, cell k about c_k, one of which (cell 3, about (-3, 2)) divides at 0.5 s along
