@@ -5,7 +5,7 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "386ba27aa96e9aaa2947b48cf47749ed01968fbe"
+  "revision": "be5d76b46e428594008256caee1eef17ea4f4a76"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
@@ -15,7 +15,6 @@
   "2aa27930a6c88deea279d9dfd3703c97b8e4adda",
   "2b4dd5e49f5707902bea800886bbc0bba5fdd90b",
   "32a1d4394cb50278c43eb13c4b128607eceef4c2",
-  "386ba27aa96e9aaa2947b48cf47749ed01968fbe",
   "3e39bcc55206832d8dbd75aae7079883bf6a21a1",
   "407ba164830d29954882c4040f8a6d422fa8f8f2",
   "4465b48dd36e095b4cd4fdf923a6c767b845b4ae",
@@ -40,6 +39,7 @@
   "abe4ef5c34ed9f7e3dc032df5679e68b5a039274",
   "acd4ead96a3e96af70adc7387ec1a02991dff543",
   "ba8694f87cc2b0831ce45f51eb726235f6d05cc4",
+  "be5d76b46e428594008256caee1eef17ea4f4a76",
   "ca70d4a68456559e37e4c86218203d4c2fe62839",
   "cecfb13dc9b9c037cc1b8d88773674e69d811f86",
   "cfbe7122ede8af49b6362d8ebb122f0b5287844a",
@@ -142,7 +142,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
-   "revision": "386ba27aa96e9aaa2947b48cf47749ed01968fbe",
+   "revision": "be5d76b46e428594008256caee1eef17ea4f4a76",
    "missing": "place"
   },
   {
@@ -158,6 +158,38 @@
    "part": "fr.abundance_to_function",
    "path": "validation/fr7/loop_mapper.py",
    "where": "The composite cells.model.resolved_pump_composite@1 over cells.model.resolved_pump_tissue@3, holding:",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/DECISIONS.md",
+   "where": "D489: FR-83 scheduled buffered held-bath thermodynamics landed (`068dbebb5`, tag `fr83-scheduled-buffered-bath-landed-2026-12-08`)",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/SCHEDULED_BUFFERED_BATH_DESIGN.md",
+   "where": "4. Fail-Closed Admission Boundary & Measured Region",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "file"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/SCHEDULED_BUFFERED_BATH_DESIGN.md",
+   "where": "2.2 Live View Propagation",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "file"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/FEATURE_REQUESTS.md",
+   "where": "FR-83 — Scheduled buffered held-bath thermodynamics",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
    "missing": "place"
   },
@@ -222,7 +254,7 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
-   "revision": "386ba27aa96e9aaa2947b48cf47749ed01968fbe",
+   "revision": "be5d76b46e428594008256caee1eef17ea4f4a76",
    "missing": "place"
   },
   {
@@ -230,7 +262,7 @@
    "part": "exp.conduction",
    "path": "docs/DECISIONS.md",
    "where": "D156, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3",
-   "revision": "386ba27aa96e9aaa2947b48cf47749ed01968fbe",
+   "revision": "be5d76b46e428594008256caee1eef17ea4f4a76",
    "missing": "place"
   },
   {

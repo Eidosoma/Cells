@@ -1323,7 +1323,7 @@
     "cells.binding.rapid_binding@1"
    ],
    "ledgers": null,
-   "line": 1169,
+   "line": 1385,
    "models": [
     "cells.model.resolved_pump_composite@1",
     "cells.model.resolved_pump_tissue@3"
@@ -14814,7 +14814,7 @@
     "bath_dose_free_energy",
     "bath_neutrality"
    ],
-   "line": 629,
+   "line": 971,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -17353,5 +17353,5 @@
    "writes": null
   }
  ],
- "revision": "386ba27aa96e9aaa2947b48cf47749ed01968fbe"
+ "revision": "be5d76b46e428594008256caee1eef17ea4f4a76"
 }
