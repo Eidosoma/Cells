@@ -44,6 +44,32 @@ def _parser() -> argparse.ArgumentParser:
     )
     validate = commands.add_parser("validate", help="validate a definition and its resource bounds")
     validate.add_argument("config", type=Path)
+    audit = commands.add_parser(
+        "audit-thermodynamics",
+        help="audit standard potentials, reference conditions, and thermodynamic loop closure",
+    )
+    audit.add_argument("config", type=Path)
+    audit.add_argument(
+        "--strict-sources",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="require source and reference-condition provenance on every declared standard_mu_RT "
+        "(default: inherit from model thermodynamic_references, else false)",
+    )
+    audit.add_argument(
+        "--temperature-tolerance-K",
+        type=float,
+        default=None,
+        help="maximum unbridged |T_ref - model.temperature_K| in kelvin "
+        "(default: inherit from model thermodynamic_references, else 1e-9)",
+    )
+    audit.add_argument(
+        "--loop-tolerance-RT",
+        type=float,
+        default=None,
+        help="explicit override for closed-loop residual tolerance in RT units "
+        "(default: inherit from model thermodynamic_references, else rounding/law bands)",
+    )
     fresh = commands.add_parser("run", help="run a fresh configured world")
     fresh.add_argument("config", type=Path)
     resume = commands.add_parser("resume", help="continue under a snapshot's unchanged definition")
@@ -246,6 +272,18 @@ def main(argv=None) -> int:
         if args.command == "batch":
             print(json.dumps(_batch_main(args), indent=2))
             return 0
+        if args.command == "audit-thermodynamics":
+            from cells.registry.thermodynamic_consistency import audit_spec
+
+            spec = load_spec(args.config)
+            report = audit_spec(
+                spec,
+                strict_sources=args.strict_sources,
+                temperature_tolerance_K=args.temperature_tolerance_K,
+                loop_tolerance_RT=args.loop_tolerance_RT,
+            )
+            print(json.dumps(report, indent=2))
+            return 0 if report["ok"] else 2
         if args.command == "validate":
             spec = _fixed_step(load_spec(args.config))
             # The scalar runner's grid, which a step-doubled energy check (execution.energy_check,
