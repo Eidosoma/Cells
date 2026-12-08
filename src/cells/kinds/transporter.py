@@ -1052,25 +1052,21 @@ def control_values(spec, declaration, times):
                             for i in range(g)
                             for j in range(i, g)
                         }
-                        for t_i in range(T):
-                            block = np.zeros((g, g), dtype=np.float64)
-                            for i in range(g):
-                                for j in range(i, g):
-                                    v = float(cols_ij[(i, j)][t_i])
-                                    block[i, j] = v
-                                    block[j, i] = v
-                            chol_block = np.linalg.cholesky(block)
-                            for a, wi in enumerate(idx):
-                                for b, wj in enumerate(idx):
-                                    r_mats[t_i, wi, wj] = block[a, b]
-                                    l_mats[t_i, wi, wj] = chol_block[a, b]
+                        blocks = np.zeros((T, g, g), dtype=np.float64)
+                        for (i, j), col in cols_ij.items():
+                            blocks[:, i, j] = col
+                            blocks[:, j, i] = col
+                        if T:
+                            chol_blocks = np.linalg.cholesky(blocks)
+                            idx_arr = np.asarray(idx, dtype=int)
+                            r_mats[:, idx_arr[:, None], idx_arr[None, :]] = blocks
+                            l_mats[:, idx_arr[:, None], idx_arr[None, :]] = chol_blocks
                     else:
                         block = np.asarray(c.resistance_rad, dtype=np.float64)
                         chol_block = np.linalg.cholesky(block)
-                        for a, wi in enumerate(idx):
-                            for b, wj in enumerate(idx):
-                                r_mats[:, wi, wj] = block[a, b]
-                                l_mats[:, wi, wj] = chol_block[a, b]
+                        idx_arr = np.asarray(idx, dtype=int)
+                        r_mats[:, idx_arr[:, None], idx_arr[None, :]] = block
+                        l_mats[:, idx_arr[:, None], idx_arr[None, :]] = chol_block
                 out["rotor_resistance_matrix_ctrl"] = r_mats
                 out["rotor_resistance_chol_ctrl"] = np.swapaxes(l_mats, -2, -1).copy()
             elif declaration.scheduled_drag:

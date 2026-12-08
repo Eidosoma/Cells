@@ -430,3 +430,267 @@ def test_fr79_fast_initial_validation_refusal_and_validity_parity(monkeypatch):
         assert len(view_calls) == 1
         good_row0 = wmodel.CONTROL_TYPE(*(v[0] for v in wcontrols))
         assert bool(wmodel.control_domain_valid(wstate, good_row0, wp, wp.active, xp=np)) is False
+
+
+def test_fr79_fr85_scheduled_rotor_controls_validation_parity():
+    """FR-79 + FR-85: exact host initial-state schedule validation parity for multi-row
+    scheduled rotor direction, scalar drag, and 2D [V, W] coupled SPD viscous resistance on both
+    cells.model.resolved_pump_tissue@3 (_HostInitialValidator) and
+    cells.model.resolved_pump_composite@1 (_check_initial_controls_host)."""
+    import copy
+
+    import numpy as np
+
+    from cells.definitions import surface_pump_v3_spec as v3_spec
+    from cells.execution.schedule import unique_control_rows
+    from cells.kinds import transporter
+    from cells.models import pump_composite, surface_pump_v3
+    from tests.unit import test_cycle_kind as tc
+    from tests.unit import test_rotary_load_runs as rlr
+
+    n = 60
+    dt_pts = [i / n for i in range(n)]
+
+    def add_continuous_channel(raw):
+        raw["experiment"]["end_time"] = 1.0
+        raw["experiment"]["observation_times"] = [0.0, 1.0]
+        raw["model"]["channels"] = [
+            {
+                "id": "kleak_0",
+                "membrane_id": raw["model"]["membranes"][0]["id"],
+                "kinetic_law": v3_spec.KLEAK_LAW_ID,
+                "max_permeability_m_per_s": 1e-12,
+                "abundance": 1.0,
+                "initial_gate": [],
+                "permeant_ions": [{"species_id": "K", "relative_permeability": 1.0}],
+            }
+        ]
+        raw["execution"]["channel_capacity"] = 1
+        raw["experiment"]["channel_controls"] = [
+            {
+                "channel_id": "kleak_0",
+                "schedule": [
+                    {"time": t, "availability": 0.1 + 0.8 * (i / n)} for i, t in enumerate(dt_pts)
+                ],
+            }
+        ]
+        return raw
+
+    # 1. Uncoupled turned + free rotor on composite with multi-row direction + scalar drag.
+    raw_unc = add_continuous_channel(rlr.world_b())
+    patch_id = raw_unc["model"][transporter.MODEL_KEY]["rotors"][0]["host"]
+    raw_unc["model"][transporter.MODEL_KEY]["rotors"].append(
+        tc.shaft("r_free", None, (0.05, "Hz"), 1, host=patch_id)
+    )
+    raw_unc["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [
+        {
+            "rotor_id": "r0",
+            "torque": [{"time": t, "torque_pN_nm": -0.4 - 0.05 * (i % 5)} for i, t in enumerate(dt_pts)],
+            "lock": [{"time": 0.0, "locked": 0}],
+            "direction": [
+                {"time": t, "direction": 1 if (i % 4) < 2 else -1} for i, t in enumerate(dt_pts)
+            ],
+            "drag": [
+                {"time": t, "drag": 0.02 + 0.01 * (i % 3)} for i, t in enumerate(dt_pts)
+            ],
+        },
+        {
+            "rotor_id": "r_free",
+            "torque": [{"time": 0.0, "torque_pN_nm": 0.5}],
+            "drag": [
+                {"time": t, "drag": 0.05 + 0.02 * (i % 2)} for i, t in enumerate(dt_pts)
+            ],
+        },
+    ]
+    spec_unc = parse_spec(raw_unc)
+    assert len(spec_unc.experiment.changes) == n
+    model_unc = pump_composite.model_for(spec_unc.model)
+    small_unc = pump_composite.compact(spec_unc)
+    st_unc, p_unc = model_unc.initial_values(small_unc)
+    ctrl_unc = cs.control_values(small_unc, [c.time for c in small_unc.experiment.changes])
+
+    inner_unc = cs.projection(small_unc)
+    struct_unc = surface_pump_v3.structure(inner_unc.model)
+    ist_unc, ip_unc = surface_pump_v3.initial_values(inner_unc, structure=struct_unc)
+    ictrl_unc = v3_spec.control_values(inner_unc, [c.time for c in inner_unc.experiment.changes])
+    ictype_unc = surface_pump_v3.kind_types(struct_unc).Control
+    bound_unc = surface_pump_v3._kinds(struct_unc)[0]
+    kfields_unc = surface_pump_v3._kind_control_fields(bound_unc, ictype_unc._fields)
+    assert kfields_unc == tuple(bound_unc.control_fields)
+    assert {"rotor_direction", "rotor_drag_gamma"} <= set(kfields_unc)
+
+    val_unc = surface_pump_v3._HostInitialValidator(ist_unc, ip_unc, structure=struct_unc)
+    with np.errstate(all="ignore"):
+        assert model_unc._check_initial_controls_host(st_unc, p_unc, ctrl_unc) is True
+        for idx in (0, 1, 2, 17, n - 1):
+            row = ictype_unc(*(v[idx] for v in ictrl_unc))
+            expected = bool(
+                surface_pump_v3.control_domain_valid(
+                    ist_unc, row, ip_unc, ip_unc.active, xp=np, structure=struct_unc
+                )
+            )
+            assert val_unc.check(row) is expected is True
+
+        # Plant invalid direction and drag at the last row after caches are warm.
+        planted_unc = (
+            ("rotor_direction", 0, 0.0),
+            ("rotor_direction", 0, 2.0),
+            ("rotor_direction", 0, np.nan),
+            ("rotor_direction", 1, -1.0),  # free rotor refuses direction != +1
+            ("rotor_drag_gamma", 0, -1e-3),
+            ("rotor_drag_gamma", 0, np.nan),
+            ("rotor_drag_gamma", 0, np.inf),
+            ("rotor_drag_gamma", 1, 0.0),  # free rotor refuses zero drag
+        )
+        for field_name, col_idx, bad_val in planted_unc:
+            mut = np.array(getattr(ctrl_unc, field_name), copy=True)
+            mut[n - 1, col_idx] = bad_val
+            bad_ctrls = ctrl_unc._replace(**{field_name: mut})
+            assert model_unc._check_initial_controls_host(st_unc, p_unc, bad_ctrls) is False
+            bad_row = model_unc.CONTROL_TYPE(*(v[n - 1] for v in bad_ctrls))
+            assert bool(model_unc.control_domain_valid(st_unc, bad_row, p_unc, p_unc.active, xp=np)) is False
+
+            imut = np.array(getattr(ictrl_unc, field_name), copy=True)
+            imut[n - 1, col_idx] = bad_val
+            ibad_row = ictype_unc(*(v[n - 1] for v in ictrl_unc._replace(**{field_name: imut})))
+            assert val_unc.check(ibad_row) is False
+            assert (
+                bool(
+                    surface_pump_v3.control_domain_valid(
+                        ist_unc, ibad_row, ip_unc, ip_unc.active, xp=np, structure=struct_unc
+                    )
+                )
+                is False
+            )
+
+    # 2. Coupled 2-rotor group + uncoupled free sibling on composite with 2D [N, V, W] scheduled
+    #    SPD resistance, scheduled direction, and scheduled uncoupled drag.
+    raw_coup = add_continuous_channel(rlr.world_b())
+    pop0 = raw_coup["model"][transporter.MODEL_KEY]["populations"][0]
+    pop1 = copy.deepcopy(pop0)
+    pop1["id"] = "m1"
+    raw_coup["model"][transporter.MODEL_KEY]["populations"] = [pop0, pop1]
+    raw_coup["model"][transporter.MODEL_KEY]["rotors"] = [
+        tc.shaft("r0", "m0", (0.15, "rad_per_s"), 1, host=patch_id),
+        tc.shaft("r1", "m1", (0.15, "rad_per_s"), 1, host=patch_id),
+        tc.shaft("r_free", None, (0.20, "rad_per_s"), 1, host=patch_id),
+    ]
+    r_a = [[0.15, -0.02], [-0.02, 0.15]]
+    r_b = [[0.25, -0.04], [-0.04, 0.25]]
+    r_c = [[0.18, 0.015], [0.015, 0.18]]
+    mats = (r_a, r_b, r_c)
+    raw_coup["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+        {
+            "id": "pair_01",
+            "rotors": ["r0", "r1"],
+            "resistance": {"per": "rad_per_s", "matrix": r_a},
+        }
+    ]
+    raw_coup["experiment"][transporter.ROTOR_SCHEDULE_KEY] = [
+        {
+            "rotor_id": "r0",
+            "torque": [{"time": 0.0, "torque_pN_nm": -0.3}],
+            "direction": [
+                {"time": t, "direction": 1 if (i % 6) < 3 else -1} for i, t in enumerate(dt_pts)
+            ],
+        },
+        {
+            "rotor_id": "r_free",
+            "torque": [{"time": 0.0, "torque_pN_nm": 0.2}],
+            "drag": [{"time": t, "drag": 0.20 + 0.05 * (i % 2)} for i, t in enumerate(dt_pts)],
+        },
+    ]
+    raw_coup["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY] = [
+        {
+            "coupling_id": "pair_01",
+            "resistance": [{"time": t, "matrix": mats[i % 3]} for i, t in enumerate(dt_pts)],
+        }
+    ]
+    spec_coup = parse_spec(raw_coup)
+    assert len(spec_coup.experiment.changes) == n
+    model_coup = pump_composite.model_for(spec_coup.model)
+    small_coup = pump_composite.compact(spec_coup)
+    st_coup, p_coup = model_coup.initial_values(small_coup)
+    ctrl_coup = cs.control_values(small_coup, [c.time for c in small_coup.experiment.changes])
+
+    inner_coup = cs.projection(small_coup)
+    struct_coup = surface_pump_v3.structure(inner_coup.model)
+    ist_coup, ip_coup = surface_pump_v3.initial_values(inner_coup, structure=struct_coup)
+    ictrl_coup = v3_spec.control_values(inner_coup, [c.time for c in inner_coup.experiment.changes])
+    ictype_coup = surface_pump_v3.kind_types(struct_coup).Control
+    bound_coup = surface_pump_v3._kinds(struct_coup)[0]
+    kfields_coup = surface_pump_v3._kind_control_fields(bound_coup, ictype_coup._fields)
+    assert kfields_coup == tuple(bound_coup.control_fields)
+    assert {
+        "rotor_direction",
+        "rotor_resistance_matrix_ctrl",
+        "rotor_resistance_chol_ctrl",
+    } <= set(kfields_coup)
+
+    # Verify unique_control_rows preserves 2D [V, W] matrix shapes and deduplicates repeated rows.
+    dup_ictrl = ictype_coup(*(np.concatenate([v[:6], v[:6]], axis=0) for v in ictrl_coup))
+    uniq_dup = unique_control_rows(dup_ictrl, ictype_coup)
+    assert len(uniq_dup) == 6
+    assert all(r.rotor_resistance_matrix_ctrl.shape == (3, 3) for r in uniq_dup)
+    assert all(r.rotor_resistance_chol_ctrl.shape == (3, 3) for r in uniq_dup)
+
+    val_coup = surface_pump_v3._HostInitialValidator(ist_coup, ip_coup, structure=struct_coup)
+    with np.errstate(all="ignore"):
+        assert model_coup._check_initial_controls_host(st_coup, p_coup, ctrl_coup) is True
+        for idx in (0, 1, 2, 3, n - 1):
+            row = ictype_coup(*(v[idx] for v in ictrl_coup))
+            expected = bool(
+                surface_pump_v3.control_domain_valid(
+                    ist_coup, row, ip_coup, ip_coup.active, xp=np, structure=struct_coup
+                )
+            )
+            assert val_coup.check(row) is expected is True
+
+        def mut_coup(field_name, fn):
+            arr = np.array(getattr(ctrl_coup, field_name), copy=True)
+            fn(arr[n - 1])
+            bad_ctrls = ctrl_coup._replace(**{field_name: arr})
+            assert model_coup._check_initial_controls_host(st_coup, p_coup, bad_ctrls) is False
+            bad_row = model_coup.CONTROL_TYPE(*(v[n - 1] for v in bad_ctrls))
+            assert (
+                bool(model_coup.control_domain_valid(st_coup, bad_row, p_coup, p_coup.active, xp=np))
+                is False
+            )
+
+            iarr = np.array(getattr(ictrl_coup, field_name), copy=True)
+            fn(iarr[n - 1])
+            ibad_row = ictype_coup(*(v[n - 1] for v in ictrl_coup._replace(**{field_name: iarr})))
+            assert val_coup.check(ibad_row) is False
+            assert (
+                bool(
+                    surface_pump_v3.control_domain_valid(
+                        ist_coup, ibad_row, ip_coup, ip_coup.active, xp=np, structure=struct_coup
+                    )
+                )
+                is False
+            )
+
+        mut_coup("rotor_direction", lambda r: r.__setitem__(0, 0.0))
+        mut_coup("rotor_direction", lambda r: r.__setitem__(2, -1.0))  # free rotor
+        mut_coup("rotor_resistance_matrix_ctrl", lambda m: m.__setitem__((0, 1), m[0, 1] + 1e-2))  # asymmetric
+        mut_coup("rotor_resistance_matrix_ctrl", lambda m: m.__setitem__((0, 2), 1e-3))  # cross-group
+        mut_coup("rotor_resistance_matrix_ctrl", lambda m: m.__setitem__((0, 0), np.nan))
+        mut_coup("rotor_resistance_chol_ctrl", lambda c: c.__setitem__((1, 0), 1e-3))  # lower triangle
+        mut_coup("rotor_resistance_chol_ctrl", lambda c: c.__setitem__((0, 0), 0.0))  # broken Cholesky
+        mut_coup("rotor_resistance_chol_ctrl", lambda c: c.__setitem__((2, 2), np.nan))
+
+    # 3. End-to-end parse_spec() refusal on the last row (non-SPD matrix and ARGUMENT_BOUND blowup).
+    raw_bad_spd = copy.deepcopy(raw_coup)
+    raw_bad_spd["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY][0]["resistance"][-1]["matrix"] = [
+        [0.15, 0.20],
+        [0.20, 0.15],
+    ]
+    with pytest.raises(ConfigError, match="not symmetric positive definite"):
+        parse_spec(raw_bad_spd)
+
+    raw_bad_arg = copy.deepcopy(raw_coup)
+    raw_bad_arg["experiment"][transporter.ROTOR_SCHEDULE_KEY][0]["torque"] = [
+        {"time": t, "torque_pN_nm": -0.3 if i < n - 1 else 1e6} for i, t in enumerate(dt_pts)
+    ]
+    with pytest.raises(ConfigError, match="domain invalid"):
+        parse_spec(raw_bad_arg)
