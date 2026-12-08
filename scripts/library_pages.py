@@ -164,6 +164,22 @@ def _number(value):
     return repr(value) if isinstance(value, float) else str(value)
 
 
+def _format_count(count):
+    if isinstance(count, str):
+        return _c(count)
+    if isinstance(count, dict) and {"parameter", "scale", "offset"} <= set(count):
+        p, s, o = count["parameter"], count["scale"], count["offset"]
+        term = p if s == 1 else f"-{p}" if s == -1 else f"{s}*{p}"
+        if o == 0:
+            expr = term
+        elif o > 0:
+            expr = f"{term} + {o}"
+        else:
+            expr = f"{term} - {-o}"
+        return _c(expr)
+    return str(count)
+
+
 def _list(items, empty="none"):
     items = list(items)
     if not items:
@@ -348,8 +364,7 @@ class Render:
                 )
                 rows.append(f"| Changes | {what} | Not stated | Not stated |")
             else:
-                count = change["per_cycle"]
-                count = _c(count) if isinstance(count, str) else str(count)
+                count = _format_count(change["per_cycle"])
                 what = f"{_c(change['role'])}: {count} per cycle"
                 rows.append(f"| Changes | {what} | | {self.sign(entry, 'moves')} |")
         gates = entry["fields"].get("gates")

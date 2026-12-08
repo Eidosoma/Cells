@@ -216,8 +216,8 @@ repeat them.
 
 `cells.cycle_law@1`: a membrane cycle, such as a pump.
 - `moves`: the rows moved per forward cycle, by role, inward-positive, also given as `changes`. A
-  count is an integer, or the name of the population's parameter that holds it, negated by a
-  leading `-`;
+  count is an integer, the name of the population's parameter that holds it (negated by a leading
+  `-`), or an integer affine expression `{parameter, scale, offset}` (FR-82);
 - `fuel_kinds`: the fuel kinds it can run on;
 - `stage_term`, its charge slope in the step's stage rule; `material_term`, its material slope
   per stage; `charge_bound` and `material_bound`, its definition-time bounds on a charged and on

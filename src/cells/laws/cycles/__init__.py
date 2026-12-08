@@ -4,7 +4,10 @@ that need no kernel of their own, one module each: na_anion_symport_factored.py,
 na2_anion_symport_diagram.py, sodium_calcium_exchange_symmetric_barrier.py,
 na_k_2anion_symport_reversible_tanh.py and electroneutral_symport_reversible_tanh.py; the rotary
 step that turns a rotor of the kind's rotor axis, ion_rotary_step.py, and the
-two-step serial reversible loaded rotary motor, ion_rotary_serial.py; and the
+two-step serial reversible loaded rotary motor, ion_rotary_serial.py; the general Frame-B
+bioenergetic membrane cycle laws (FR-82): proton_coupled_atp_synthase_stoichiometric.py,
+nadh_quinone_oxidoreductase_nonpumping.py, quinol_oxygen_proton_cycle.py and
+pep_sugar_phosphotransferase.py; and the
 mitochondrion's inner-membrane laws from its appendix
 (mitochondria_source.py, their shared source and conventions): nadh_ubiquinone_proton_cycle.py,
 ubiquinol_cytochrome_c_proton_cycle.py, cytochrome_c_oxygen_proton_cycle.py,

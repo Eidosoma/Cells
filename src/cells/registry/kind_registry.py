@@ -916,12 +916,16 @@ def law_ends(law):
 
 
 def law_count_names(law):
-    """The population parameters a cycle law's change rows name as counts, each without the
-    leading "-" that negates it."""
+    """The population parameters a cycle law's change rows name as counts, whether bare/negated
+    strings or integer Affine(parameter, scale, offset) counts."""
     from cells.registry import laws as law_registry
 
-    counts = [row["per_cycle"] for row in law_registry.cycle_changes(law)]
-    return {c[1:] if c.startswith("-") else c for c in counts if isinstance(c, str)}
+    out = set()
+    for row in law_registry.cycle_changes(law):
+        name = law_registry.count_parameter(row["per_cycle"])
+        if name is not None:
+            out.add(name)
+    return out
 
 
 def kind_role_species(kind, declaration):
