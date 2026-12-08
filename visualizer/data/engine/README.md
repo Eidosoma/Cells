@@ -115,6 +115,14 @@ and refusals are checks made when a world is defined, FR-79 makes the same decis
 FR-68's provenance and audit are optional fields of a definition and a command, so none of them is in
 it. Its rename map is the same as the second 7 December one.
 
+A second refresh on 8 December uses clean main revision `be5d76b46e428594008256caee1eef17ea4f4a76`,
+after FR-83 (D489). Its export lists the same 74 laws, six kinds, 36 operators and 14 active models
+as the first 8 December one. No declaration changed; two pieces' declaration lines moved
+(`cells.kind.rapid_proton_buffer@1` and `cells.operator.scheduled_bath_composition@1`). FR-83's
+admission of a scheduled bath on a buffered held bath is a check made when a world is defined, and
+the buffered variant it runs is the same operator's, under the same ID, so neither is in it. Its
+rename map is the same as the first 8 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
