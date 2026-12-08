@@ -40,10 +40,11 @@ const scratch = mkdtempSync(path.join(ROOT, "out", "spatial-charts-"));
 test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
-// The packages: two conformance fixtures, and the charts' own (2,049 fast samples). Written and packed once, about 1 s.
-assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks").status, 0);
+// The packages: four conformance fixtures (two for a quantity's members and a surface's faces), and the charts' own
+// (2,049 fast samples). Written and packed once, about 1.5 s.
+assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks", "junctions", "surface").status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status, 0);
-for (const name of ["driven-shaft", "two-clocks", "busy-parts"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+for (const name of ["driven-shaft", "two-clocks", "junctions", "surface", "busy-parts"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const BUSY = path.join(packages, "busy-parts");
 
 /** A series written by hand: times, values, and where given which samples are there (1) or missing (0), where segments start, whether held. */
@@ -399,8 +400,9 @@ test("a chart with no kind, or one the viewer has not, is drawn as the default f
   // The heading is the chart's; what is charted keeps its own name and range under it.
   const marks = marksOf(made.items);
   assert.deepEqual([marks.find((item) => item.cls === "ch-chart-label").text, marks.find((item) => item.cls === "ch-chart-title").text, made.title], ["The level, with its one leap", "A level · -1 to 50 pN", "The level, with its one leap"]);
-  // A member of a quantity is asked for in the form, and this reader reads no quantity with members yet: said, not drawn.
-  assert.deepEqual((await specOf(chartOf("line(wheel-level/atp)"), one)).problems, ['A level: a member of a quantity is asked for ("atp"), and this viewer reads no quantity with members yet.']);
+  // A member is asked for of a quantity that lists none: said, not drawn. (A quantity that lists members is charted
+  // one member at a time: the test of a member below.)
+  assert.deepEqual((await specOf(chartOf("line(wheel-level/atp)"), one)).problems, ['A level: a member is asked for ("atp"), and the quantity lists no members.']);
 });
 
 test("the command line writes what the page draws: the same SVG and the same CSV for the same request, in both themes and lined up", async () => {
@@ -616,6 +618,68 @@ test("a series is read whole through the reader: as many samples as were saved, 
   const clocks = await (await openPackage(folderResolver(path.join(packages, "two-clocks")))).openRun("clocks-a");
   assert.deepEqual([...(await kept.read(clocks, "slow-state")).v], [0, 0, 0, 0, 0, 1, 1, 1, 1]);
   assert.deepEqual((await kept.read(clocks, "slow-vector")).note, "Not one number for each part: it is not charted.");
+});
+
+test("one member of a quantity that lists members is charted: that member's own samples of each part, named with its label; what lies on a surface's faces is not charted", async () => {
+  // The fixture's own rule (tools/make_replay_fixtures.py, junctions): four cells, each with an amount of three members
+  // (m0 "First", m1 "Second", m2 "Third"), saved at 0, 0.25, 0.5, 0.75 and 1 s. In cell-k, m1 is k + t and m2 is 10 + k;
+  // m0 of cell-3 is 1, 0.8125, 0.625, 1.4375 and 2.25. Four parts and three members: a member read at another part's
+  // place, or a part at another member's, gives other numbers than these. About 0.2 s; no world is run.
+  const pkg = await openPackage(folderResolver(path.join(packages, "junctions"))), run = await pkg.openRun("junctions-a"), kept = new Series();
+  const read = async (entity, member) => { const found = await kept.read(run, "cell-amount", entity, member); return [found.note, found.member, [...found.t], [...found.v]]; };
+  const T5 = [0, 0.25, 0.5, 0.75, 1];
+  assert.deepEqual(await read("cell-2", "m1"), [null, "m1", T5, [2, 2.25, 2.5, 2.75, 3]]);
+  assert.deepEqual(await read("cell-3", "m0"), [null, "m0", T5, [1, 0.8125, 0.625, 1.4375, 2.25]]);
+  assert.deepEqual(await read("cell-1", "m2"), [null, "m2", T5, [11, 11, 11, 11, 11]]);
+  assert.deepEqual(await read(3, "m1"), [null, "m1", T5, [3, 3.25, 3.5, 3.75, 4]]);
+  // And it is what the reader's own `sample` gives of that member, for every part and member at every saved time.
+  for (const time of T5) await run.prepare(time);
+  for (const entity of run.tracks.get("cell-amount").entities) {
+    for (const member of ["m0", "m1", "m2"]) {
+      const found = await kept.read(run, "cell-amount", entity, member);
+      assert.deepEqual([...found.v], T5.map((time) => run.sample("cell-amount", time, "at", { entity, member }).value), `${entity}/${member}`);
+    }
+  }
+  // Read once for each member: another member is another reading, and what was read is known by its member.
+  assert.equal(await kept.read(run, "cell-amount", "cell-2", "m1"), await kept.read(run, "cell-amount", 2, "m1"));
+  assert.notEqual(await kept.read(run, "cell-amount", "cell-2", "m1"), await kept.read(run, "cell-amount", "cell-2", "m2"));
+  assert.deepEqual([kept.has([run], "cell-amount", "m0"), kept.has([run], "cell-amount", "m9"), kept.has([run], "cell-amount")], [true, false, false]);
+  // What is not one member's series is said in words, and is no numbers.
+  const said = async (...asked) => { const found = await kept.read(run, ...asked); return [found.n, found.note]; };
+  assert.deepEqual(await said("cell-amount", "cell-0"), [0, "It has 3 members (First, Second, Third): one of them is charted, named by its id."]);
+  assert.deepEqual(await said("cell-amount", "cell-0", "m9"), [0, 'This run\'s quantity lists no member "m9".']);
+  assert.deepEqual(await said("bath-level", 0, "m0"), [0, "It lists no members: it is charted whole."]);
+
+  // The sheet, as the page and the command line write it: each row named with its member's label, the request read
+  // back as written, and the table's lines ending with the member's id and label.
+  const sheet = await chartSheet({ pkg, runs: [run], charts: "line(cell-amount@cell-3/m0,cell-amount@cell-2/m1)", size: { width: 720, plotHeight: 110 } });
+  assert.deepEqual(sheet.specs[0].rows.map((row) => [row.label, row.member_id, row.member, row.unit, [...row.parts[0].series.v]]), [
+    [`Amounts in each cell: First · ${run.entities.get("cell-3").label}`, "m0", "First", "amol", [1, 0.8125, 0.625, 1.4375, 2.25]],
+    [`Amounts in each cell: Second · ${run.entities.get("cell-2").label}`, "m1", "Second", "amol", [2, 2.25, 2.5, 2.75, 3]],
+  ]);
+  assert.equal(sheet.charts, "line(cell-amount@cell-3/m0,cell-amount@cell-2/m1)");
+  assert.match(sheet.svg, /Amounts in each cell: First/);
+  const table = sheet.csv().join("").split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.equal(table[0], "run_id,run,track_id,quantity,part_id,part,unit,worked_out,time_s,value,state,member_id,member");
+  assert.deepEqual([table.length - 1, table[2], table[8]], [10, `"junctions-a",${JSON.stringify(run.label)},"cell-amount","Amounts in each cell","cell-3",${JSON.stringify(run.entities.get("cell-3").label)},"amol","",0.25,0.8125,,"m0","First"`, `"junctions-a",${JSON.stringify(run.label)},"cell-amount","Amounts in each cell","cell-2",${JSON.stringify(run.entities.get("cell-2").label)},"amol","",0.5,2.5,,"m1","Second"`]);
+  // A member beside a quantity of one number: the same columns, the member's two empty where there is none.
+  const mixed = (await chartSheet({ pkg, runs: [run], charts: "rows(bath-level,cell-amount@cell-0/m2)", size: { width: 720, plotHeight: 110 } })).csv().join("").split("\n").filter((line) => line && !line.startsWith("#"));
+  assert.deepEqual([mixed[1].split(",").slice(-3), mixed.at(-1).split(",").slice(-3)], [["", "", ""], ["", '"m2"', '"Third"']]);
+  // With no member named, with one the quantity does not list, and with one named of a quantity that lists none: said, and not drawn.
+  const refused = async (charts) => chartSheet({ pkg, runs: [run], charts, size: { width: 720, plotHeight: 110 } }).then(() => null, (error) => error.lines ?? error.says ?? String(error.message));
+  assert.deepEqual(await refused("line(cell-amount@cell-0)"), ["Amounts in each cell has 3 members, and one is charted at a time: name one after the quantity, as cell-amount/m0. Its members: m0 (First), m1 (Second), m2 (Third)."]);
+  assert.deepEqual(await refused("line(cell-amount@cell-0/m9)"), ['Amounts in each cell lists no member "m9". Its members: m0 (First), m1 (Second), m2 (Third).']);
+  assert.deepEqual(await refused("line(bath-level/m0)"), [`${run.tracks.get("bath-level").label}: a member is asked for ("m0"), and the quantity lists no members.`]);
+  // The bench's own lists offer quantities of one number: no quantity with members, by any member.
+  assert.deepEqual(offered([run]).filter((item) => run.tracks.get(item.track_id).members), []);
+
+  // A quantity on a surface's faces or vertices has an entity and one number in its layout, and is no number of that
+  // entity: it is not offered, not read as the entity's column, and refused in words.
+  const faces = await openPackage(folderResolver(path.join(packages, "surface"))), body = await faces.openRun("surface-a");
+  assert.deepEqual([body.tracks.get("face-value").axis, body.tracks.get("face-value").entities.length, body.tracks.get("face-value").layout.value], ["face", 1, 1]);
+  assert.deepEqual(offered([body]).filter((item) => ["face", "vertex"].includes(body.tracks.get(item.track_id).axis)), []);
+  assert.deepEqual(await new Series().read(body, "face-value").then((found) => [found.n, found.note]), [0, "Not one number for each part: it is not charted."]);
+  assert.deepEqual(await chartSheet({ pkg: faces, runs: [body], charts: "line(face-value)", size: { width: 720, plotHeight: 110 } }).then(() => null, (error) => error.lines ?? error.says ?? String(error.message)), [`${body.tracks.get("face-value").label} is not one number for each part: it is not charted.`]);
 });
 
 test("a chart's colours are the page's own, written out, and told apart for every kind of sight; its words are escaped", () => {

@@ -107,7 +107,9 @@ export class SpatialWorkbench {
   toggle(open = !this.open) {
     this.open = Boolean(open);
     if (this.open && !this.charts.length) {
-      const first = this.offered().find((item) => item.track_id === this.view.plot) ?? this.offered()[0];
+      // Of a quantity that lists members the card charts the member chosen, and so does the bench's first chart.
+      const plotted = this.view.arms[0]?.run.tracks.get(this.view.plot), member = plotted?.members ? this.view.memberOf?.(plotted.id) : null;
+      const first = member ? { category: false, series: { track_id: plotted.id, entity_id: null, member_id: member.member_id, worked: null } } : (this.offered().find((item) => item.track_id === this.view.plot) ?? this.offered()[0]);
       if (first) this.charts = readCharts([{ kind: first.category ? "strip" : "line", series: [first.series] }]).charts;
     }
     this.changed({ chrome: true });
@@ -452,9 +454,10 @@ export class SpatialWorkbench {
   tools(spec, index, built) {
     const chart = this.charts[index], items = this.offered(), arms = this.view.arms.length;
     // What the chart charts, each entity named: a series with no entity is every entity of its track.
-    const listed = chart.series.flatMap((one) => (one.entity_id ? [one] : items.filter((item) => item.track_id === one.track_id).map((item) => ({ ...item.series, member_id: one.member_id, worked: one.worked }))));
-    const labelOf = (one) => spec.rows.find((row) => row.track_id === one.track_id && (!one.entity_id || row.entity_id === one.entity_id) && (row.worked ?? null) === (one.worked ?? null))?.label ?? one.track_id;
-    const same = (one, item, worked = null) => one.track_id === item.track_id && (one.entity_id ?? item.entity_id) === item.entity_id && (one.worked ?? null) === worked;
+    // A member of a quantity (asked for by name: the lists here offer quantities of one number) stands as it was asked.
+    const listed = chart.series.flatMap((one) => (one.entity_id || one.member_id ? [one] : items.filter((item) => item.track_id === one.track_id).map((item) => ({ ...item.series, member_id: one.member_id, worked: one.worked }))));
+    const labelOf = (one) => spec.rows.find((row) => row.track_id === one.track_id && (!one.entity_id || row.entity_id === one.entity_id) && (row.member_id ?? null) === (one.member_id ?? null) && (row.worked ?? null) === (one.worked ?? null))?.[one.member_id && !one.entity_id ? "name" : "label"] ?? one.track_id;
+    const same = (one, item, worked = null) => one.track_id === item.track_id && !one.member_id && (one.entity_id ?? item.entity_id) === item.entity_id && (one.worked ?? null) === worked;
     // The kind it is drawn as: the one asked for, or the viewer's default where none, or none the table has, was asked for.
     const kinds = h("select", { class: "run-select sp-bench-kind", "aria-label": "Draw it as", onchange: (event) => this.change(index, { kind: event.target.value }) }, ...KIND_NAMES.map((id) => {
       const why = spec.rows.length ? KINDS[id].refuses(spec.rows, arms) : null;

@@ -530,8 +530,11 @@ package that would say which charts to show first (`PRESENTATION.md`, a proposal
 
 `PRESENTATION.md` has the first four fields and the first three of a series. `worked` and `scale` are this
 section's, and so are the order of a pair's two series and the stretch of time below: they are put to that
-proposal in the builder's report, not written into it. This reader reads no quantity with members yet, so a
-`member_id` is read, carried and answered with a sentence.
+proposal in the builder's report, not written into it. A quantity that lists members (`quantity_members@1`) is
+charted one member at a time, the one its `member_id` names, in a row named with the member's label; such a
+quantity asked for with no member, a member it does not list, and a member asked of a quantity that lists none are
+each answered with a sentence. The workbench's own lists offer quantities of one number: a member is asked for by
+the address, by the command line, or by opening the workbench from the card while it charts one.
 
 The address spells the same charts in its parameter `charts`:
 
