@@ -90,8 +90,11 @@ Where older sections of this document differ, this section applies.
       results gate. A7's summation order then moved ledger and diagnostic arrays at rounding, so
       the round re-ran the registered protocols (G2), with E07-v1's re-run held (D181).
   - **Executable reuse and device-resident checks. Reuse holds today, in a landed test.
-    Device-resident checks hold in part: opt-in for scalar windows on the CPU since 16 November;
-    the vector path and the GPU are targets.**
+    Device-resident checks hold on CPU (opt-in scalar windows since 16 November and vector
+    windows) and on NVIDIA L4 GPU within D482's qualified deterministic scope
+    (`resolved_pump_tissue@1/@2/@3` and `resolved_pump_composite@1` under dense `@2` and FR-17
+    sparse `@1` with `--xla_gpu_deterministic_ops=true`); broader GPU model/solver families and
+    other GPU items remain targets.**
     - For a fixed law set, numerical plan, compatible array shapes, dtypes and device placement,
       parameter-only changes reuse the executable.
     - Production state advancement, step checks and refusal handling remain inside device windows.
@@ -109,8 +112,17 @@ Where older sections of this document differ, this section applies.
       (§5.1, §5.2). Moving the host-side window checks into device windows has begun:
       `WindowPolicy(row_checks="device")` checks scalar windows' rows on the device and hands a
       window back to the host checks on any failure or margin above 1/2
-      ([design](WINDOW_DEVICE_CHECKS_DESIGN.md)). It is refused on a GPU: the one
-      GPU measurement, on the composite, failed its qualification (D330, D336).
+      ([design](WINDOW_DEVICE_CHECKS_DESIGN.md)). After D478's binary `TwoSum` tree compensated
+      global material ledger and D482's pre-registered NVIDIA L4 re-qualification
+      ([qualification record](GPU_DEVICE_CHECKS_QUALIFICATION.md);
+      [design §10.5](WINDOW_DEVICE_CHECKS_DESIGN.md#105-re-qualification-after-d478-compensated-global-material-summation-7-december-2026)),
+      both `row_checks="device"` and `vector_windows` admit GPU execution fail-closed for
+      `cells.model.resolved_pump_tissue@1/@2/@3` and `cells.model.resolved_pump_composite@1` under
+      dense `cells.solver.capacitive_reduction_gauged_damped_newton@2` and FR-17 sparse
+      `cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1` strictly when `XLA_FLAGS`
+      unambiguously sets `--xla_gpu_deterministic_ops=true`; D336's earlier uncompensated failure
+      stays on record, and unqualified GPU paths (missing or conflicting deterministic flag, live
+      retiring operators, other field solvers, and other `DEVICE_CHECKS` models) remain refused.
   - **Adding a mechanism adds no per-cell Python dispatch and no CPU solver to the production loop.
     Target.**
   - **Compile time, host and device memory, and end-to-end time are measured on representative
@@ -118,8 +130,9 @@ Where older sections of this document differ, this section applies.
 - **Methods may differ.** Mechanisms may use different qualified numerical methods. Stiff chemistry
   and fast electrical propagation need not share an update method.
 - **Three capabilities are reported separately:** ensemble throughput, interacting-world size and
-  biological duration. One does not establish another. The L4 evidence stays scoped: Q7 passed only
-  in the declared deterministic mode (D181), and GH200 numbers come when available. **Holds
+  biological duration. One does not establish another. The L4 evidence stays scoped: Q7 (D181) and
+  D482's GPU device row checks and composite vector windows passed only in the declared
+  deterministic mode, and GH200 numbers come when available. **Holds
   today,** as a reporting rule.
 
 ### Scoped composition (door S)
