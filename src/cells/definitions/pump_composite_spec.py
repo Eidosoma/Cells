@@ -160,12 +160,22 @@ def identity(model):
     return out
 
 
+def operator_for(model, law):
+    """The operator instance for ``law`` on ``model`` (FR-83: uses the buffered held-bath variant
+    of ``cells.operator.scheduled_bath_composition@1`` only when a scheduled bath is also held by a
+    stage read, leaving every other world's operator, state, control, and jaxpr unchanged under
+    D148)."""
+    from cells.operators import OPERATORS, bath_schedule
+
+    if law == bath_schedule.LAW_ID and bath_schedule.scheduled_buffered_baths(model):
+        return bath_schedule.BUFFERED_OPERATOR
+    return OPERATORS[law]
+
+
 def entries(spec):
     """(operator, declaration, schedule data) for each declared operator, in order."""
-    from cells.operators import OPERATORS
-
     return tuple(
-        (OPERATORS[d.law], d, s.data)
+        (operator_for(spec.model, d.law), d, s.data)
         for d, s in zip(spec.model.operators, spec.experiment.operators, strict=True)
     )
 
@@ -579,11 +589,9 @@ def control_type(names):
 
 
 def control_fields(model):
-    from cells.operators import OPERATORS
-
     return (
         *inner_control_type(model)._fields,
-        *(k for law in operator_laws(model) for k in OPERATORS[law].CONTROL_FIELDS),
+        *(k for law in operator_laws(model) for k in operator_for(model, law).CONTROL_FIELDS),
     )
 
 

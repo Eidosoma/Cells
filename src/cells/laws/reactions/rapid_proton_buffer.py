@@ -165,6 +165,45 @@ def declared_term_pJ(total_fmol, buffer_fmol, volume_pL, k_mM, mu_proton_RT, mu_
     return g_star - stored, valid
 
 
+def speciation_change_pJ(h0, h1, H0, H1, B0, B1, k_mM, volume, temperature, member, active, *, xp=jnp):
+    """Exact change-scale ΔS_c (pJ) for v1 monoprotic buffers from state 0 to state 1 [node].
+
+    Omits the linear standard-potential baseline on both proton and buffer rows (matching @3's
+    frame and ``rapid_binding.booked_change_pJ``), so ΔF_eq = ΔF_ideal + ΔS_c satisfies
+    ∂F_eq/∂H_eq = 1e-3 RT ln h and ∂F_eq/∂B_tot,k = 1e-3 RT ln b_k to 53-bit precision with zero
+    bulk O(V_b B) cancellation even at large nominal bath volumes. Lives in the kernel (mirroring
+    ``rapid_binding.booked_change_pJ``) so ``kinds/proton_buffer.py`` obeys A7's summation rule.
+    """
+    rt = 1e-3 * R * temperature
+    safe_v = xp.where(active, volume, 1.0)
+    safe_h0 = xp.where(active, h0, 1.0)
+    safe_h1 = xp.where(active, h1, 1.0)
+    safe_H0 = xp.where(active, H0, 1.0)
+    safe_H1 = xp.where(active, H1, 1.0)
+    dn = xp.where(active, safe_H1 - safe_H0, 0.0)
+    d = xp.where(active, xp.log(safe_h1 / safe_h0), 0.0)
+    u0 = xp.where(active, xp.log(safe_h0), 0.0)
+    b0 = xp.where(member, B0, 0.0)
+    b1 = xp.where(member, B1, 0.0)
+    db = b1 - b0
+    k = k_mM[:, None]
+    p0 = safe_h0[None, :] / (safe_h0[None, :] + k)
+    d_log_p = xp.where(
+        xp.abs(d[None, :]) < 0.5,
+        xp.log1p(p0 * xp.expm1(d[None, :])),
+        xp.log((k + safe_h1[None, :]) / (k + safe_h0[None, :])),
+    )
+    log_p0 = xp.log1p(safe_h0[None, :] / k)
+    dual = (
+        safe_h0 * safe_v * xp.expm1(d)
+        - safe_H1 * d
+        + xp.sum(xp.where(member, b1 * d_log_p, 0.0), axis=0)
+    )
+    totals = -dn * u0 + xp.sum(xp.where(member, db * log_p0, 0.0), axis=0)
+    ideal_h = dn * (xp.log(safe_H0 / safe_v) - 1.0) + safe_H1 * xp.log1p(dn / safe_H0)
+    return xp.where(active, -rt * (dual + totals + ideal_h), 0.0)
+
+
 def relaxation_rate(h, buffer_mM, k_mM, k_on_per_mM_s, declared, *, xp=jnp):
     """lambda = min_k k_on,k (h + b_k + K_k) (1/s) over the buffers present at the node.
 

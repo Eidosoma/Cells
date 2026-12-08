@@ -133,7 +133,9 @@ def _checked_above(row, p, active, *, xp):
     return xp.asarray(True)
 
 
-def implementation(inner_model, laws, structure=None, *, midpoint=frozenset()):
+def implementation(
+    inner_model, laws, structure=None, *, midpoint=frozenset(), buffered_bath_schedule=False
+):
     """The composite for one inner identity, ordered operator law tuple and, from a definition,
     the inner model's declared structure (I2: the composite then takes the inner protocol from
     that structure's implementation object; None keeps the module's own, the full catalogue), and
@@ -143,15 +145,21 @@ def implementation(inner_model, laws, structure=None, *, midpoint=frozenset()):
     on the active kind registry, whose kinds its types are built from (schema A, §7.4 (j)), as
     the inner implementation object is; one that declares none shares its composition across
     registries, so a registered but undeclared kind changes nothing. A definition without a
-    self-moved route shares the composition it had before the midpoint existed."""
+    self-moved route shares the composition it had before the midpoint existed. When
+    ``buffered_bath_schedule`` is True (FR-83), ``cells.operator.scheduled_bath_composition@1``
+    uses its buffered-bath variant; False leaves every other world's composition identical."""
     kinds = structure is not None and bool(structure.kinds)
     registry = kind_registry.active() if kinds else None
-    return _implementation(inner_model, laws, structure, registry, frozenset(midpoint))
+    return _implementation(
+        inner_model, laws, structure, registry, frozenset(midpoint), bool(buffered_bath_schedule)
+    )
 
 
 @cache
-def _implementation(inner_model, laws, structure, registry, midpoint):
-    from cells.operators import OPERATORS
+def _implementation(
+    inner_model, laws, structure, registry, midpoint, buffered_bath_schedule=False
+):
+    from cells.operators import OPERATORS, bath_schedule
 
     if inner_model not in INNERS:
         raise ConfigError("Composite inner model must be one of " + ", ".join(INNERS))
@@ -161,10 +169,18 @@ def _implementation(inner_model, laws, structure, registry, midpoint):
     inner = INNERS[inner_model]
     if structure is not None:
         inner = inner.for_structure(structure)
-    return Composition(inner, tuple(OPERATORS[law] for law in laws), midpoint=midpoint)
+    ops = tuple(
+        bath_schedule.BUFFERED_OPERATOR
+        if buffered_bath_schedule and law == bath_schedule.LAW_ID
+        else OPERATORS[law]
+        for law in laws
+    )
+    return Composition(inner, ops, midpoint=midpoint)
 
 
 def model_for(spec_model):
+    from cells.operators import bath_schedule
+
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
     return implementation(
@@ -172,6 +188,7 @@ def model_for(spec_model):
         composite_spec.operator_laws(spec_model),
         structure,
         midpoint=self_moved_targets(spec_model),
+        buffered_bath_schedule=bool(bath_schedule.scheduled_buffered_baths(spec_model)),
     )
 
 
@@ -1513,6 +1530,10 @@ class Composition:
         self.midpoint = frozenset(midpoint)
         if self.midpoint:
             self.structure_key += (("midpoint", tuple(sorted(self.midpoint))),)
+        from cells.operators import bath_schedule
+
+        if any(op is bath_schedule.BUFFERED_OPERATOR for op in operators):
+            self.structure_key += (("buffered_bath_schedule", True),)
         # Declarations contribute nothing to the step (contract.DECLARATION_ONLY): a composition
         # of declarations alone steps as the empty composition does (FR-1 design §1.6, S5).
         self.stepping = tuple(op for op in operators if not op.DECLARATION_ONLY)
@@ -1739,6 +1760,11 @@ class Composition:
         reps = getattr(model, "representations", ())
         if reps:
             sig = (*sig, ("representations", tuple((r.law, r.populations) for r in reps)))
+        from cells.operators import bath_schedule
+
+        sbb = bath_schedule.scheduled_buffered_baths(model)
+        if sbb:
+            sig = (*sig, ("scheduled_buffered_baths", sbb))
         return sig
 
     def working_size(self, spec):

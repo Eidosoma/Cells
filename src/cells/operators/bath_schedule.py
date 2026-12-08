@@ -82,7 +82,7 @@ from cells.numerics import osmotic_water as water_law
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
-from cells.operators.contract import Change, Operator
+from cells.operators.contract import Change, Operator, check_declarations
 
 LAW_ID = "cells.operator.scheduled_bath_composition@1"
 EVENTS_KEY = "bath_composition_events"
@@ -115,6 +115,22 @@ FACE_FREE_MEASURED_POINTS = {
     (NEUTRAL, "up"): ((400.0, 0.02), (100.0, 5.0)),
     (NEUTRAL, "down"): ((1e5, 5.0),),
 }
+# FR-83: closure-changing steps on a face-free buffered held bath (cells.kind.rapid_proton_buffer@1
+# v1 or cells.binding.rapid_binding@1), CPU only, ARS(2,2,2) at dt <= 1 ms, per-cell membrane rate
+# sum(P*A)/V <= MEASURED_BUFFERED_MEMBRANE_RATE (1/s). Closure-held species are measured on their
+# equilibrium free concentration c_free; accompanying monovalent titration counter-ions on total c.
+MEASURED_BUFFERED_MEMBRANE_RATE = 1.0  # 1/s
+BUFFERED_PROTON = "buffered_proton"
+BUFFERED_SPECIES = "buffered_species"
+BUFFERED_COUNTERION = "buffered_counterion"
+BUFFERED_FACE_FREE_MEASURED_POINTS = {
+    (BUFFERED_PROTON, "up"): ((10.0, 1e-2),),
+    (BUFFERED_PROTON, "down"): ((10.0, 1e-2),),
+    (BUFFERED_SPECIES, "up"): ((10.0, 50.0),),
+    (BUFFERED_SPECIES, "down"): ((10.0, 50.0),),
+    (BUFFERED_COUNTERION, "up"): ((1.5, 200.0),),
+    (BUFFERED_COUNTERION, "down"): ((1.5, 200.0),),
+}
 REGION_RTOL = 1e-9  # A step on a measured corner, to representation.
 
 STATE_AXES = {
@@ -127,6 +143,18 @@ STATE_AXES = {
 }
 LAYOUT_FIELDS = ("bath_scheduled",)  # [outside] bool: the scheduled held baths.
 CONTROL_FIELDS = ("bath_target_amount_fmol",)  # [species, outside]: the held content in force.
+# FR-83 (D148 static-absence): appended ONLY when a scheduled held bath is held by a rapid-binding
+# stage read (BufferedScheduledBathComposition); unbuffered bath-schedule worlds and static buffered
+# held-bath worlds never carry these fields or trace their branches.
+BUFFERED_STATE_AXES = STATE_AXES | {
+    "bath_held_free_concentration_mM": ["species", "extracellular_slot"],
+    "bath_held_speciation_energy_pJ": ["extracellular_slot"],
+}
+BUFFERED_CONTROL_FIELDS = (
+    *CONTROL_FIELDS,
+    "bath_target_free_concentration_mM",
+    "bath_target_speciation_energy_pJ",
+)
 LEDGERS = ("bath_dose", "bath_dose_free_energy", "bath_neutrality")
 LEDGER_DIAGNOSTICS = (
     "bath_dose_balance_error_fmol",
@@ -401,6 +429,112 @@ def membrane_rates(spec, bath, s):
     return list(by_cell.values())
 
 
+def scheduled_buffered_baths(model):
+    """Sorted held bath IDs that are both held by a stage read and scheduled by this operator
+    (FR-83). Empty when no buffered held bath is scheduled."""
+    operators = getattr(model, "operators", ())
+    if not operators:
+        return ()
+    from cells.models.surface_pump_v3 import _buffered_held_bath_kinds
+
+    buffered = {bath for _, baths in _buffered_held_bath_kinds(model) for bath in baths}
+    if not buffered:
+        return ()
+    scheduled = set()
+    for decl in operators:
+        if getattr(decl, "law", None) == LAW_ID:
+            scheduled |= set(getattr(decl, "baths", ()))
+    return tuple(sorted(scheduled & buffered))
+
+
+def bath_has_active_face(spec, bath):
+    """Whether `bath` touches any face to a finite outside node with positive diffusivity."""
+    m = spec.model
+    nodes = {c.id: c for c in m.extracellular}
+    for f in (*m.faces, *getattr(m, "forms_faces", ())):
+        if bath not in (f.sender, f.receiver):
+            continue
+        other = nodes[f.receiver if f.sender == bath else f.sender]
+        if other.reservoir:
+            continue
+        if any(d > 0.0 for d in f.diffusivity_m2_per_s):
+            return True
+    return False
+
+
+def bath_has_inward_rectifier(spec, bath):
+    """Whether any membrane patch facing `bath` carries an inward rectifier passive route
+    (unconditional across species; FR-83)."""
+    m = spec.model
+    bath_patches = {p.id for p in m.membranes if p.outside == bath}
+    for kind_id, decl in getattr(m, "kinds", ()):
+        if kind_id != "cells.kind.passive_routes@1":
+            continue
+        routes = decl if isinstance(decl, (tuple, list)) else getattr(decl, "routes", ())
+        for route in routes:
+            if (
+                getattr(route, "host_kind", None) == "patch"
+                and route.host in bath_patches
+                and getattr(route, "law", None)
+                == "cells.route.inward_rectifier_linear_driving_force@1"
+            ):
+                return True
+    return False
+
+
+def buffered_membrane_rates(spec, bath, s):
+    """Per-cell passive membrane rates [1/s] for species row `s` across every membrane patch
+    touching `bath`, summing own patch permeability, cells.kind.passive_routes@1 patch routes, and
+    @3 channel populations (max_permeability * relative_permeability * abundance). Active pumps and
+    cells.kind.transporter@1 / rotary motors are bounded at every IMEX stage by their runtime
+    stage_term and material_term limits."""
+    m = spec.model
+    species_name = m.species_ids[s]
+    cells = {c.id: c for c in m.cells}
+    bath_patches = {p.id for p in m.membranes if p.outside == bath}
+    extra_perm = {}
+    for kind_id, decl in getattr(m, "kinds", ()):
+        if kind_id != "cells.kind.passive_routes@1":
+            continue
+        routes = decl if isinstance(decl, (tuple, list)) else getattr(decl, "routes", ())
+        for route in routes:
+            if (
+                getattr(route, "host_kind", None) == "patch"
+                and route.host in bath_patches
+                and route.species == species_name
+            ):
+                if getattr(route, "law", None) == "cells.route.inward_rectifier_linear_driving_force@1":
+                    continue
+                perm = getattr(route, "permeability", 0.0)
+                if (
+                    not isinstance(perm, bool)
+                    and isinstance(perm, (int, float))
+                    and math.isfinite(perm)
+                    and perm > 0.0
+                ):
+                    extra_perm[route.host] = extra_perm.get(route.host, 0.0) + float(perm)
+    for ch in getattr(m, "channels", ()):
+        if ch.membrane_id not in bath_patches:
+            continue
+        for ion in ch.permeant_ions:
+            if ion.species_id == species_name:
+                perm = (
+                    float(ch.max_permeability_m_per_s)
+                    * float(ion.relative_permeability)
+                    * float(ch.abundance)
+                )
+                if math.isfinite(perm) and perm > 0.0:
+                    extra_perm[ch.membrane_id] = extra_perm.get(ch.membrane_id, 0.0) + perm
+    by_cell = {}
+    for patch in m.membranes:
+        if patch.outside != bath:
+            continue
+        perm = float(patch.permeability_m_per_s[s]) + extra_perm.get(patch.id, 0.0)
+        rate = 1e15 * perm * patch.area_m2 / cells[patch.inside].volume_pL
+        by_cell[patch.inside] = by_cell.get(patch.inside, 0.0) + rate
+    return list(by_cell.values())
+
+
 def admitted(key, direction, ratio, level, *, table=MEASURED_POINTS):
     """Whether a measured point of (key, direction) in `table` dominates (ratio, level)."""
     bound = 1.0 + REGION_RTOL
@@ -410,9 +544,143 @@ def admitted(key, direction, ratio, level, *, table=MEASURED_POINTS):
     )
 
 
+def _check_standard_step(spec, bath, time, species, valence, c, c_new, ids):
+    """Check one unbuffered species step against MEASURED_POINTS and FACE_FREE_MEASURED_POINTS."""
+    key = NEUTRAL if valence == 0 else species
+    direction = "up" if c_new > c else "down"
+    ratio, level = max(c, c_new) / min(c, c_new), max(c, c_new)
+    s_idx = ids.index(species)
+    rates = face_rates(spec, bath, s_idx)
+    fast = [r for r in rates if r > MEASURED_FACE_RATE]
+    if fast:
+        raise ConfigError(
+            f"{LAW_ID}: the step of {species} at bath {bath} at {time} s crosses a face at "
+            f"{max(fast):g}/s beside it; steps are measured only beside faces at "
+            f"kappa/V <= {MEASURED_FACE_RATE:g}/s (the design's §8)"
+        )
+    if admitted(key, direction, ratio, level):
+        return
+    face_free = key == NEUTRAL and not any(r > 0.0 for r in rates)
+    if face_free:
+        mem_rates = membrane_rates(spec, bath, s_idx)
+        fast_mem = [
+            r
+            for r in mem_rates
+            if r > MEASURED_FACE_FREE_MEMBRANE_RATE * (1.0 + REGION_RTOL)
+        ]
+        if fast_mem:
+            raise ConfigError(
+                f"{LAW_ID}: the face-free {direction} step of {species} at bath {bath} at "
+                f"{time} s crosses membrane patches at {max(fast_mem):g}/s on a cell beside "
+                "it; face-free neutral steps beyond the face-attached region are measured "
+                f"only at per-cell membrane rate sum(P*A)/V <= "
+                f"{MEASURED_FACE_FREE_MEMBRANE_RATE:g}/s (the design's §8.4)"
+            )
+        if admitted(key, direction, ratio, level, table=FACE_FREE_MEASURED_POINTS):
+            return
+    points = MEASURED_POINTS.get((key, direction), ())
+    ff_points = FACE_FREE_MEASURED_POINTS.get((key, direction), ()) if face_free else ()
+    all_points = (*points, *ff_points)
+    raise ConfigError(
+        f"{LAW_ID}: the {direction} step of {species} at bath {bath} at {time} s, from "
+        f"{c:g} to {c_new:g} mM (ratio {ratio:g}, level {level:g} mM), lies outside the "
+        f"measured region for ({key}, {direction}): "
+        + (
+            "admitted steps have a ratio and a level both within one of "
+            + ", ".join(f"(ratio {r:g}, level {lv:g} mM)" for r, lv in all_points)
+            if all_points
+            else "no step of that kind is measured"
+        )
+        + ". Dose through stairs inside the region (the design's §7 and §8)"
+    )
+
+
+def _check_buffered_closure_event(spec, bath, bath_slot, time, before, after, proton_name,
+                                  closure_species, all_free_before, all_free_after, ids):
+    """FR-83 admission for a closure-changing event on a buffered held bath:
+    CPU + ARS(2,2,2) at dt <= 1 ms, face-free bath topology, per-cell membrane rate <= 1/s,
+    closure-held rows checked on equilibrium free concentrations against
+    BUFFERED_FACE_FREE_MEASURED_POINTS, and unheld species checked against measured neutral /
+    ion / monovalent counter-ion bounds."""
+    x = spec.execution
+    if x.solver != ARS_LAW or x.dt > MEASURED_DT[ARS_LAW] * (1.0 + REGION_RTOL):
+        raise ConfigError(
+            f"{LAW_ID}: buffered held-bath closure steps are measured only under ARS(2,2,2) at "
+            f"dt <= 1 ms; this definition runs {x.solver} at {x.dt} s (FR-83)"
+        )
+    if bath_has_active_face(spec, bath):
+        raise ConfigError(
+            f"{LAW_ID}: buffered held-bath closure step at bath {bath} at {time} s is attached to "
+            "an active diffusive face; closure-changing steps on buffered held baths are qualified "
+            "only on face-free held baths (FR-83; refused, fail closed)"
+        )
+    if bath_has_inward_rectifier(spec, bath):
+        raise ConfigError(
+            f"{LAW_ID}: buffered held-bath closure step at bath {bath} at {time} s sits beside "
+            "an inward rectifier route, which is unmeasured (FR-83; refused, fail closed)"
+        )
+    m = spec.model
+    v_bath = float(m.extracellular[bath_slot].volume_pL)
+    for s_idx, species in enumerate(ids):
+        in_closure = species in closure_species
+        if in_closure:
+            c_old = float(all_free_before[s_idx, bath_slot])
+            c_new = float(all_free_after[s_idx, bath_slot])
+        else:
+            c_old = float(before[s_idx]) / v_bath
+            c_new = float(after[s_idx]) / v_bath
+        if c_old == c_new:
+            continue
+        direction = "up" if c_new > c_old else "down"
+        ratio = max(c_old, c_new) / min(c_old, c_new)
+        level = max(c_old, c_new)
+        mem_rates = buffered_membrane_rates(spec, bath, s_idx)
+        fast_mem = [
+            r for r in mem_rates if r > MEASURED_BUFFERED_MEMBRANE_RATE * (1.0 + REGION_RTOL)
+        ]
+        if fast_mem:
+            raise ConfigError(
+                f"{LAW_ID}: buffered held-bath {direction} step of {species} at bath {bath} at "
+                f"{time} s crosses membrane patches at {max(fast_mem):g}/s on a cell beside it; "
+                "buffered held-bath closure steps are measured only at per-cell membrane rate "
+                f"sum(P*A)/V <= {MEASURED_BUFFERED_MEMBRANE_RATE:g}/s (FR-83)"
+            )
+        if in_closure:
+            key = BUFFERED_PROTON if species == proton_name else BUFFERED_SPECIES
+            if not admitted(key, direction, ratio, level, table=BUFFERED_FACE_FREE_MEASURED_POINTS):
+                pts = BUFFERED_FACE_FREE_MEASURED_POINTS.get((key, direction), ())
+                raise ConfigError(
+                    f"{LAW_ID}: buffered held-bath equilibrium free {direction} step of {species} "
+                    f"at bath {bath} at {time} s, from {c_old:g} to {c_new:g} mM (ratio {ratio:g}, "
+                    f"level {level:g} mM), lies outside the measured region for ({key}, "
+                    f"{direction}): admitted steps have ratio and level within "
+                    + ", ".join(f"(ratio {r:g}, level {lv:g} mM)" for r, lv in pts)
+                    + ". Step through stairs inside the region (FR-83)"
+                )
+        else:
+            valence = m.valence[s_idx]
+            if valence == 0:
+                if admitted(NEUTRAL, direction, ratio, level, table=MEASURED_POINTS) or admitted(
+                    NEUTRAL, direction, ratio, level, table=FACE_FREE_MEASURED_POINTS
+                ):
+                    continue
+            elif admitted(species, direction, ratio, level, table=MEASURED_POINTS):
+                continue
+            elif abs(valence) == 1 and admitted(
+                BUFFERED_COUNTERION, direction, ratio, level, table=BUFFERED_FACE_FREE_MEASURED_POINTS
+            ):
+                continue
+            raise ConfigError(
+                f"{LAW_ID}: the {direction} step of {species} at buffered held bath {bath} at "
+                f"{time} s, from {c_old:g} to {c_new:g} mM (ratio {ratio:g}, level {level:g} mM), "
+                "lies outside the measured region for a buffered held-bath titration step (FR-83)"
+            )
+
+
 def refuse_unmeasured_steps(spec, declaration, schedule):
-    """Milestone 2's rule (the design's §8) and FR-77's face-free neutral region (§8.4): every step
-    inside its measured region, or refused."""
+    """Milestone 2's rule (the design's §8), FR-77's face-free neutral region (§8.4), and FR-83's
+    face-free buffered held-bath closure region: every step inside its measured region, or
+    refused."""
     found = steps(spec, declaration, schedule)
     if not found:
         return
@@ -422,74 +690,97 @@ def refuse_unmeasured_steps(spec, declaration, schedule):
             f"{LAW_ID}: dose steps are measured only under ARS(2,2,2) at dt <= 1 ms and RK4 at "
             f"dt <= 0.1 ms; this definition runs {x.solver} at {x.dt} s (the design's §8)"
         )
-    ids = list(spec.model.species_ids)
-    for bath, time, species, valence, c, c_new in found:
-        key = NEUTRAL if valence == 0 else species
-        direction = "up" if c_new > c else "down"
-        ratio, level = max(c, c_new) / min(c, c_new), max(c, c_new)
-        s_idx = ids.index(species)
-        rates = face_rates(spec, bath, s_idx)
-        fast = [r for r in rates if r > MEASURED_FACE_RATE]
-        if fast:
-            raise ConfigError(
-                f"{LAW_ID}: the step of {species} at bath {bath} at {time} s crosses a face at "
-                f"{max(fast):g}/s beside it; steps are measured only beside faces at "
-                f"kappa/V <= {MEASURED_FACE_RATE:g}/s (the design's §8)"
-            )
-        if admitted(key, direction, ratio, level):
+    from cells.kinds import proton_buffer
+
+    m = spec.model
+    ids = list(m.species_ids)
+    outside_ids = [c.id for c in m.extracellular]
+    buffered_closure = proton_buffer.held_bath_closure_rows(m)
+    if not (set(declaration.baths) & set(buffered_closure)):
+        for bath, time, species, valence, c, c_new in found:
+            _check_standard_step(spec, bath, time, species, valence, c, c_new, ids)
+        return
+
+    s, o = len(ids), x.extracellular_capacity
+    base_outside = np.zeros((s, o), dtype=float)
+    for j, node in enumerate(m.extracellular):
+        base_outside[:, j] = np.asarray(node.initial_amount_fmol, dtype=float)
+
+    for bath, series in zip(declaration.baths, schedule.held, strict=True):
+        bath_slot = outside_ids.index(bath)
+        v_bath = float(m.extracellular[bath_slot].volume_pL)
+        if bath not in buffered_closure:
+            for (_, before), (time, after) in zip(series[:-1], series[1:], strict=True):
+                for s_idx, (a, b) in enumerate(zip(before, after, strict=True)):
+                    if a != b:
+                        _check_standard_step(
+                            spec, bath, time, ids[s_idx], m.valence[s_idx], a / v_bath, b / v_bath,
+                            ids,
+                        )
             continue
-        face_free = key == NEUTRAL and not any(r > 0.0 for r in rates)
-        if face_free:
-            mem_rates = membrane_rates(spec, bath, s_idx)
-            fast_mem = [
-                r
-                for r in mem_rates
-                if r > MEASURED_FACE_FREE_MEMBRANE_RATE * (1.0 + REGION_RTOL)
-            ]
-            if fast_mem:
-                raise ConfigError(
-                    f"{LAW_ID}: the face-free {direction} step of {species} at bath {bath} at "
-                    f"{time} s crosses membrane patches at {max(fast_mem):g}/s on a cell beside "
-                    "it; face-free neutral steps beyond the face-attached region are measured "
-                    f"only at per-cell membrane rate sum(P*A)/V <= "
-                    f"{MEASURED_FACE_FREE_MEMBRANE_RATE:g}/s (the design's §8.4)"
-                )
-            if admitted(key, direction, ratio, level, table=FACE_FREE_MEASURED_POINTS):
+        proton_name, closure_species = buffered_closure[bath]
+        # Pre-evaluate equilibrium free concentrations for every state in this bath's series.
+        states_outside = []
+        for _, amounts in series:
+            arr = base_outside.copy()
+            arr[:, bath_slot] = np.asarray(amounts, dtype=float)
+            states_outside.append(arr)
+        _, _, _, all_free = proton_buffer.evaluate_held_bath_targets(spec, states_outside)
+        for idx, ((_, before), (time, after)) in enumerate(
+            zip(series[:-1], series[1:], strict=True)
+        ):
+            changed = {ids[s_idx] for s_idx in range(s) if before[s_idx] != after[s_idx]}
+            if not changed:
                 continue
-        points = MEASURED_POINTS.get((key, direction), ())
-        ff_points = FACE_FREE_MEASURED_POINTS.get((key, direction), ()) if face_free else ()
-        all_points = (*points, *ff_points)
-        raise ConfigError(
-            f"{LAW_ID}: the {direction} step of {species} at bath {bath} at {time} s, from "
-            f"{c:g} to {c_new:g} mM (ratio {ratio:g}, level {level:g} mM), lies outside the "
-            f"measured region for ({key}, {direction}): "
-            + (
-                "admitted steps have a ratio and a level both within one of "
-                + ", ".join(f"(ratio {r:g}, level {lv:g} mM)" for r, lv in all_points)
-                if all_points
-                else "no step of that kind is measured"
-            )
-            + ". Dose through stairs inside the region (the design's §7 and §8)"
-        )
+            if changed.isdisjoint(closure_species):
+                for s_idx, (a, b) in enumerate(zip(before, after, strict=True)):
+                    if a != b:
+                        _check_standard_step(
+                            spec, bath, time, ids[s_idx], m.valence[s_idx], a / v_bath, b / v_bath,
+                            ids,
+                        )
+            else:
+                _check_buffered_closure_event(
+                    spec,
+                    bath,
+                    bath_slot,
+                    time,
+                    before,
+                    after,
+                    proton_name,
+                    closure_species,
+                    all_free[idx],
+                    all_free[idx + 1],
+                    ids,
+                )
 
 
 def check_definition(spec, declaration, schedule, model):
-    """The species cap (as every species operator); fail closed on buffered held baths (FR-80);
-    beside water@1, every step is isosmotic (its bath water potential is bound at the definition,
-    models/operators/osmotic_water.bind, so an anisosmotic step would leave water reading the
-    declared bath: the design's door W); then every step inside the measured region (milestone 2,
-    the design's §8)."""
+    """The species cap (as every species operator); buffered held-bath qualification gate (FR-83:
+    only cells.kind.rapid_proton_buffer@1 on CPU; unknown stage reads and non-CPU backends fail
+    closed); beside water@1, every step is isosmotic (door W); then every step inside its measured
+    region (milestone 2, FR-77, and FR-83)."""
     common.check_species_cap(spec, LAW_ID)
+    from cells.kinds import proton_buffer
     from cells.models.surface_pump_v3 import _buffered_held_bath_kinds
 
+    buffered_hit = []
     for kind_id, baths in _buffered_held_bath_kinds(spec.model):
         hit = sorted(set(declaration.baths) & set(baths))
-        if hit:
+        if not hit:
+            continue
+        if kind_id != proton_buffer.KIND_ID:
             raise ConfigError(
                 f"{LAW_ID} schedules held bath {hit[0]}, which is held by the stage read of "
-                f"{kind_id}: scheduling total composition on a buffered held bath changes its "
-                "equilibrium free concentrations and dose/mixing work (FR-80; refused, fail closed)"
+                f"{kind_id}: only {proton_buffer.KIND_ID} is qualified for scheduled buffered "
+                "held baths (FR-83; refused, fail closed)"
             )
+        buffered_hit.extend(hit)
+    if buffered_hit and spec.execution.backend != "cpu":
+        raise ConfigError(
+            f"{LAW_ID}: scheduled buffered held bath {buffered_hit[0]} requires the cpu backend "
+            f"(got {spec.execution.backend!r}; FR-83, refused fail closed)"
+        )
     if any(op.LAW_ID in WATER_LAWS for op in model.operators):
         check_isosmotic(declaration, schedule)
     refuse_unmeasured_steps(spec, declaration, schedule)
@@ -555,21 +846,59 @@ def apply_events(state, control, p, *, xp=jnp):
     t = p.temperature
     energy = adapter.species_chemical_free_energy_pJ(anchor, change, volume, t, xp=xp)
     magnitude = adapter.species_chemical_magnitude_pJ(anchor, change, volume, t, xp=xp)
-    # B: 1e-3 sum_s (mu_old - mu_new) S_s, with mu_old - mu_new = RT ln(n_old / n_new).
-    shift = 1e-3 * R * t * xp.log(anchor / goal) * state.reservoir_supplied
-    charge = CHARGE_PER_FMOL * species_sum(p.valence * change, xp=xp)
-    new = state._replace(
-        bath_held_amount_fmol=xp.where(on, target, held),
-        bath_dose_fmol=state.bath_dose_fmol + change,
-        bath_dose_free_energy_pJ=state.bath_dose_free_energy_pJ
-        + species_sum(_masked(on, energy, 0.0, xp=xp), xp=xp),
-        bath_compensation_charge_C=state.bath_compensation_charge_C - xp.where(due, charge, 0.0),
-        bath_reservoir_work_term_pJ=state.bath_reservoir_work_term_pJ
-        + species_sum(_masked(on, shift, 0.0, xp=xp), xp=xp),
-        bath_energy_magnitude_pJ=state.bath_energy_magnitude_pJ
-        + species_sum(_masked(on, magnitude + xp.abs(shift), 0.0, xp=xp), xp=xp),
-    )
-    valid = xp.all(xp.where(scheduled[None, :], xp.isfinite(target) & (target > 0), True))
+    if hasattr(state, "bath_held_free_concentration_mM"):
+        # FR-83 (static): exact 53-bit precomputed equilibrium free concentrations and ΔS_c.
+        mask = on & p.reservoir_free_mask
+        old_free = _masked(mask, state.bath_held_free_concentration_mM, 1.0, xp=xp)
+        new_free = _masked(mask, control.bath_target_free_concentration_mM, 1.0, xp=xp)
+        ratio = xp.where(mask, old_free / new_free, anchor / goal)
+        shift = 1e-3 * R * t * xp.log(ratio) * state.reservoir_supplied
+        charge = CHARGE_PER_FMOL * species_sum(p.valence * change, xp=xp)
+        target_sc = control.bath_target_speciation_energy_pJ
+        held_sc = state.bath_held_speciation_energy_pJ
+        delta_sc = xp.where(due, target_sc - held_sc, 0.0)
+        sc_mag = xp.where(due, xp.abs(target_sc) + xp.abs(held_sc), 0.0)
+        target_free = control.bath_target_free_concentration_mM
+        new = state._replace(
+            bath_held_amount_fmol=xp.where(on, target, held),
+            bath_dose_fmol=state.bath_dose_fmol + change,
+            bath_dose_free_energy_pJ=state.bath_dose_free_energy_pJ
+            + species_sum(_masked(on, energy, 0.0, xp=xp), xp=xp)
+            + delta_sc,
+            bath_compensation_charge_C=state.bath_compensation_charge_C - xp.where(due, charge, 0.0),
+            bath_reservoir_work_term_pJ=state.bath_reservoir_work_term_pJ
+            + species_sum(_masked(on, shift, 0.0, xp=xp), xp=xp),
+            bath_energy_magnitude_pJ=state.bath_energy_magnitude_pJ
+            + species_sum(_masked(on, magnitude + xp.abs(shift), 0.0, xp=xp), xp=xp)
+            + sc_mag,
+            bath_held_free_concentration_mM=xp.where(
+                on, target_free, state.bath_held_free_concentration_mM
+            ),
+            bath_held_speciation_energy_pJ=xp.where(due, target_sc, held_sc),
+        )
+        valid = (
+            xp.all(xp.where(scheduled[None, :], xp.isfinite(target) & (target > 0), True))
+            & xp.all(
+                xp.where(scheduled[None, :], xp.isfinite(target_free) & (target_free > 0), True)
+            )
+            & xp.all(xp.where(scheduled, xp.isfinite(target_sc), True))
+        )
+    else:
+        # B: 1e-3 sum_s (mu_old - mu_new) S_s, with mu_old - mu_new = RT ln(n_old / n_new).
+        shift = 1e-3 * R * t * xp.log(anchor / goal) * state.reservoir_supplied
+        charge = CHARGE_PER_FMOL * species_sum(p.valence * change, xp=xp)
+        new = state._replace(
+            bath_held_amount_fmol=xp.where(on, target, held),
+            bath_dose_fmol=state.bath_dose_fmol + change,
+            bath_dose_free_energy_pJ=state.bath_dose_free_energy_pJ
+            + species_sum(_masked(on, energy, 0.0, xp=xp), xp=xp),
+            bath_compensation_charge_C=state.bath_compensation_charge_C - xp.where(due, charge, 0.0),
+            bath_reservoir_work_term_pJ=state.bath_reservoir_work_term_pJ
+            + species_sum(_masked(on, shift, 0.0, xp=xp), xp=xp),
+            bath_energy_magnitude_pJ=state.bath_energy_magnitude_pJ
+            + species_sum(_masked(on, magnitude + xp.abs(shift), 0.0, xp=xp), xp=xp),
+        )
+        valid = xp.all(xp.where(scheduled[None, :], xp.isfinite(target) & (target > 0), True))
     flowing = xp.any(due)  # Nothing due: the start state, bitwise.
     selected = type(state)(*(xp.where(flowing, a, b) for a, b in zip(new, state, strict=True)))
     return selected, valid
@@ -584,11 +913,19 @@ def held_view(state, p, *, xp):
 
 
 def reconciliation(row, p, *, xp):
-    """([outside] K, [outside] its magnitude): K = B + 1e-3 sum_s RT ln(n_now / n0) S_s."""
+    """([outside] K, [outside] its magnitude): K = B + 1e-3 sum_s RT ln(c_now / c0) S_s, using
+    equilibrium free concentrations on buffered held-bath rows (FR-83)."""
     on = p.bath_scheduled[None, :]
     now = _masked(on, row.bath_held_amount_fmol, 1.0, xp=xp)
     declared = _masked(on, p.extracellular_amount_reference, 1.0, xp=xp)
-    term = 1e-3 * R * p.temperature * xp.log(now / declared) * row.reservoir_supplied
+    if hasattr(row, "bath_held_free_concentration_mM"):
+        mask = on & p.reservoir_free_mask
+        now_free = _masked(mask, row.bath_held_free_concentration_mM, 1.0, xp=xp)
+        decl_free = _masked(mask, p.reservoir_free_concentration_mM, 1.0, xp=xp)
+        ratio = xp.where(mask, now_free / decl_free, now / declared)
+        term = 1e-3 * R * p.temperature * xp.log(ratio) * row.reservoir_supplied
+    else:
+        term = 1e-3 * R * p.temperature * xp.log(now / declared) * row.reservoir_supplied
     term = _masked(on, term, 0.0, xp=xp)
     k = row.bath_reservoir_work_term_pJ + species_sum(term, xp=xp)
     return k, xp.abs(row.bath_reservoir_work_term_pJ) + species_sum(xp.abs(term), xp=xp)
@@ -609,6 +946,11 @@ def own_valid(state, p, *, xp):
     ):
         value = getattr(state, name)
         valid &= xp.all(xp.isfinite(value)) & xp.all(xp.where(scheduled, True, value == 0))
+    if hasattr(state, "bath_held_free_concentration_mM"):
+        free = state.bath_held_free_concentration_mM
+        valid &= xp.all(xp.where(on, xp.isfinite(free) & (free > 0), free == 0))
+        sc = state.bath_held_speciation_energy_pJ
+        valid &= xp.all(xp.isfinite(sc)) & xp.all(xp.where(scheduled, True, sc == 0))
     return valid & xp.all(state.bath_energy_magnitude_pJ >= 0)
 
 
@@ -733,6 +1075,27 @@ class ScheduledBathComposition(Operator):
     # ------------------------------------------------------------ step parts
 
     def view(self, state, p, q, *, xp):
+        if hasattr(state, "bath_held_free_concentration_mM"):
+            # FR-83 (intentional structural bypass): ``reservoir_free_concentration_mM`` exists in
+            # ``LAYOUT_TYPE`` only when ``structure.buffered_held_baths`` is active, so it is NOT
+            # added to static ``VIEW_FIELDS`` (preserving ``test_run_view.py`` and D148
+            # static-absence on unbuffered worlds). ``pump_composite_adapter._view`` merges the
+            # returned key while this mask scopes the write strictly to
+            # ``bath_scheduled & reservoir_free_mask``, leaving unscheduled buffered baths and
+            # unbuffered rows verbatim.
+            base_free = (
+                p.reservoir_free_concentration_mM
+                if q is None
+                else q.reservoir_free_concentration_mM
+            )
+            return dict(
+                extracellular_amount_reference=held_view(state, p, xp=xp),
+                reservoir_free_concentration_mM=xp.where(
+                    p.bath_scheduled[None, :] & p.reservoir_free_mask,
+                    state.bath_held_free_concentration_mM,
+                    base_free,
+                ),
+            )
         return dict(extracellular_amount_reference=held_view(state, p, xp=xp))
 
     def changed_slots(self, spec, declaration):
@@ -749,7 +1112,13 @@ class ScheduledBathComposition(Operator):
     def control_valid(self, control, p, *, xp):
         target = control.bath_target_amount_fmol
         on = p.bath_scheduled[None, :]
-        return xp.all(xp.where(on, xp.isfinite(target) & (target > 0), True))
+        valid = xp.all(xp.where(on, xp.isfinite(target) & (target > 0), True))
+        if hasattr(control, "bath_target_free_concentration_mM"):
+            target_free = control.bath_target_free_concentration_mM
+            target_sc = control.bath_target_speciation_energy_pJ
+            valid &= xp.all(xp.where(on, xp.isfinite(target_free) & (target_free > 0), True))
+            valid &= xp.all(xp.where(p.bath_scheduled, xp.isfinite(target_sc), True))
+        return valid
 
     def rate_checks(self, state, control, p, valid, *, xp):
         return valid & own_valid(state, p, xp=xp)
@@ -774,7 +1143,8 @@ class ScheduledBathComposition(Operator):
 
     def own_ledgers(self, row, p, *, xp):
         """The dose against the held content, the free-energy record against its endpoint
-        difference (the terms telescope exactly), and the compensating charge against zero."""
+        difference (the terms telescope exactly, including ΔS_c on buffered held baths), and the
+        compensating charge against zero."""
         on = p.bath_scheduled[None, :]
         declared = _masked(on, p.extracellular_amount_reference, 0.0, xp=xp)
         held = row.bath_held_amount_fmol
@@ -784,6 +1154,15 @@ class ScheduledBathComposition(Operator):
         energy = adapter.species_chemical_free_energy_pJ(
             anchor, change, volume, p.temperature, xp=xp
         )
+        if hasattr(row, "bath_held_speciation_energy_pJ"):
+            endpoint = species_sum(_masked(on, energy, 0.0, xp=xp), xp=xp) + xp.where(
+                p.bath_scheduled, row.bath_held_speciation_energy_pJ, 0.0
+            )
+            return dict(
+                bath_dose=held - declared - row.bath_dose_fmol,
+                bath_dose_free_energy=row.bath_dose_free_energy_pJ - endpoint,
+                bath_neutrality=row.bath_compensation_charge_C,
+            )
         return dict(
             bath_dose=held - declared - row.bath_dose_fmol,
             bath_dose_free_energy=row.bath_dose_free_energy_pJ
@@ -800,6 +1179,18 @@ class ScheduledBathComposition(Operator):
         volume = p.extracellular_volume[None, :]
         energy = adapter.species_chemical_magnitude_pJ(anchor, change, volume, p.temperature, xp=xp)
         amounts = xp.abs(held) + xp.abs(declared)
+        if hasattr(row, "bath_held_speciation_energy_pJ"):
+            energy_mag = (
+                xp.abs(row.bath_dose_free_energy_pJ)
+                + species_sum(_masked(on, energy, 0.0, xp=xp), xp=xp)
+                + row.bath_energy_magnitude_pJ
+                + xp.abs(xp.where(p.bath_scheduled, row.bath_held_speciation_energy_pJ, 0.0))
+            )
+            return (
+                amounts + xp.abs(row.bath_dose_fmol),
+                energy_mag,
+                CHARGE_PER_FMOL * species_sum(xp.abs(p.valence) * amounts, xp=xp),
+            )
         return (
             amounts + xp.abs(row.bath_dose_fmol),
             xp.abs(row.bath_dose_free_energy_pJ)
@@ -815,3 +1206,66 @@ class ScheduledBathComposition(Operator):
             ENERGY_FLOOR_PJ + rounding * magnitudes[1],
             CHARGE_FLOOR_C + rounding * magnitudes[2],
         )
+
+
+class BufferedScheduledBathComposition(ScheduledBathComposition):
+    """FR-83 variant of ``cells.operator.scheduled_bath_composition@1`` used statically ONLY when
+    at least one scheduled held bath is held by ``cells.kind.rapid_proton_buffer@1`` (v1 or
+    ``cells.binding.rapid_binding@1``). Precomputes exact 53-bit host equilibrium free
+    concentrations and cumulative ΔS_c per schedule event so ``event``, ``view``,
+    ``reconciliation``, and ``own_ledgers`` run with zero device root-finding loops while
+    preserving strict D148 static-absence on every unbuffered and static buffered world."""
+
+    STATE_AXES = BUFFERED_STATE_AXES
+    CONTROL_FIELDS = BUFFERED_CONTROL_FIELDS
+
+    def working_size(self, spec):
+        x = spec.execution
+        return 8 * (5 * len(spec.model.species_ids) + 7) * x.extracellular_capacity
+
+    def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
+        state, layout = bind(spec, declaration, inner_layout)
+        scheduled = layout["bath_scheduled"]
+        reference = np.asarray(inner_layout.extracellular_amount_reference)
+        outside_active = np.asarray(inner_layout.outside_active, dtype=bool)
+        volume = np.asarray(inner_layout.extracellular_volume)
+        safe_v = np.where(outside_active, volume, 1.0)[None, :]
+        tot_conc = np.where(outside_active[None, :], reference / safe_v, 1.0)
+        free_conc = np.where(
+            np.asarray(inner_layout.reservoir_free_mask),
+            np.asarray(inner_layout.reservoir_free_concentration_mM),
+            tot_conc,
+        )
+        state["bath_held_free_concentration_mM"] = np.where(scheduled[None, :], free_conc, 0.0)
+        state["bath_held_speciation_energy_pJ"] = np.zeros(spec.execution.extracellular_capacity)
+        return state, layout
+
+    def control_values(self, spec, declaration, schedule, records, indices, times):
+        from cells.kinds import proton_buffer
+
+        m, x = spec.model, spec.execution
+        outside = [c.id for c in m.extracellular]
+        slots = [outside.index(b) for b in declaration.baths]
+        s, o = len(m.species_ids), x.extracellular_capacity
+        scheduled = np.zeros(o, dtype=bool)
+        for slot in slots:
+            scheduled[slot] = True
+        values = np.zeros((len(records), s, o), dtype=float)
+        base_outside = np.zeros((s, o), dtype=float)
+        for j, node in enumerate(m.extracellular):
+            base_outside[:, j] = np.asarray(node.initial_amount_fmol, dtype=float)
+        outside_list = []
+        for i, record in enumerate(records):
+            arr = base_outside.copy()
+            for slot, amounts in zip(slots, record, strict=True):
+                amt = np.asarray(amounts, dtype=float)
+                values[i, :, slot] = amt
+                arr[:, slot] = amt
+            outside_list.append(arr)
+        _, free_concs, delta_scs, _ = proton_buffer.evaluate_held_bath_targets(spec, outside_list)
+        free_targets = np.where(scheduled[None, None, :], free_concs, 0.0)
+        sc_targets = np.where(scheduled[None, :], delta_scs, 0.0)
+        return (values[indices], free_targets[indices], sc_targets[indices])
+
+
+BUFFERED_OPERATOR = check_declarations(BufferedScheduledBathComposition)()

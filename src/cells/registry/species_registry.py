@@ -2535,12 +2535,11 @@ def check_stage_read_rows(spec):
                         )
             if op.LAW_ID == bath_schedule_law and buffered_held:
                 hit = sorted(set(getattr(declaration, "baths", ())) & buffered_held)
-                if hit:
+                if hit and kind_id != "cells.kind.rapid_proton_buffer@1":
                     raise ConfigError(
                         f"{op.LAW_ID} schedules held bath {hit[0]}, which is held by the stage "
-                        f"read of {kind_id}: scheduling total composition on a buffered held bath "
-                        "changes its equilibrium free concentrations and dose/mixing work "
-                        "(FR-80; refused, fail closed)"
+                        f"read of {kind_id}: only cells.kind.rapid_proton_buffer@1 is qualified "
+                        "for scheduled buffered held baths (FR-83; refused, fail closed)"
                     )
             named = [item.id for item in operator_identities(op, declaration)]
             if op.PROCESS:
