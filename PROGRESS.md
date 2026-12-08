@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-07 UTC (post-D482).
+Last updated: 2026-12-07 UTC (post-D483).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D482; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D483; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-07 (D482)
+## Active tracks as of 2026-12-07 (D483)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,14 +27,17 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480):**
-  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refreshes through `850707327` (`1314336f7`, D480: `341/341` engine files, `1,197` relations, D475/D476/D478 summaries), Shared state layer return, dynamic `lean/claims.json` reading, and the D474 OL4 Engine-map ruling are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
+- **Spatial replay v2 M0, Recorder `0.2.0` & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`, `622bfd90e`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480, D483):**
+  Revision 1.6 engine/validation/test modules, recorder `0.2.0`, the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refreshes through `850707327` (`1314336f7`, D480), multi-chart workbench, body models, path trails, `1/10` & `1/100` playback speeds, and Spatial Replay v2 revision proposals (`622bfd90e`, D483) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
 - **Lean formal proofs (`603978118`, `ccc92307f`; D471, D480):**
   `lean-ncx-20261207` (`1503eb6a6` → `ccc92307f`, D480) merged: **`145`** verified claims (`+5`: steady site uptake, rotor trapezoid work, both-daughter inventory, reversible electroneutral symport, `3:1` cardiac NCX reversal), refreshed `lean/registry.json`, `lean/COVERAGE.md`, and `lean/README.md`, with paired wet-lab evidence covering `52/145` claims across `77` comparisons.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 7 December 2026
+
+- **`visualizer` `d4be55668` merged (`622bfd90e`; D483):**
+  Merged `visualizer` (`d4be55668` → `622bfd90e`, 61 files strictly under `visualizer/`, contract stays at `1.6`): multi-chart workbench + CLI export (`src/charts/`, `tools/chart_replay.mjs`), species body models (`src/bodies/`, `src/lenses/spatial_body.js`), unthinned trajectory trails (`src/spatial/places.js`, `src/lenses/spatial_path.js`), `1/10` & `1/100` playback steps, deterministic origin press check, and Spatial Replay v2 proposals (`NEXT_REVISION.md`, `FIELDS.md`, `POPULATIONS.md`, `COMPARISONS.md`, `PRESENTATION.md`, `BODY_MODELS.md`, `FOR_THE_LEAD.md`). Checks: viewer `check_all.mjs` `120/120` (`2,934` checks), `npm test` `1,026 pass / 0 fail / 6 skipped`, and [warm Lane B non-`src/` gate](/mnt/workspaces/Cells/gate-visualizer-d4be55668-20261207/out/gate/gate.log) **PASS (`done = 0`, `20.9 min`, tree `cd4360fc4dae` exact match)**: IDs `12,006 → 12,006`, pre-lock `7/7`, Tiers 1+2 `527/527` `0 changed`, cold `0`, privacy `0/0/0/0`.
 
 - **NVIDIA L4 GPU device row checks and composite vector windows qualified and landed (`1e475e0b2`, tag `gpu-l4-device-checks-qualify-2026-12-07`; D482):**
   Merged `gpu-l4-qualify` (`04843cb80` → `1e475e0b2`, 10 files, `0` new test files, `+2` CUDA-only IDs folded in `tests/test_tiers.json`): admits `cells.model.resolved_pump_tissue@1`/`@2`/`@3` and `cells.model.resolved_pump_composite@1` under dense `@2` and FR-17 sparse `@1` on GPU (`row_checks="device"` and `vector_windows`) **strictly** when `XLA_FLAGS` unambiguously sets `--xla_gpu_deterministic_ops=true`, keeping fail-closed refusals for conflicting/missing flags, live retiring operators, unqualified solvers, and unqualified `DEVICE_CHECKS` models (`water@1`/`@2`, `replacement@1`). Evidence: cold L4 run from immutable `snap-bf55274d3` ([qualification_verdict.json](/mnt/workspaces/Cells/gpu-l4-qualify-20261207/out/qualification_verdict.json): **`PASSED`**, `G1` `5/5`, `G2` `"total"` spread `0.0` on `4/5` & `6.94e-18` on `W_GJ_13` with `0` handbacks, `G3` `33/33` CUDA tests + batched `world_id=3` plant, `G4` `20,000` steps `0` handbacks, `G5` `W=64` `3.70 GB <= 12 GiB`, `G6` `5/5` repeats bitwise & unflagged `identical=false`, `G7` scalar `1.50×–4.55×`), 2-round independent review ([REVIEW.md](/mnt/workspaces/Cells/gpu-l4-qualify-20261207/review/REVIEW.md): **`APPROVE`**, closing conflicting `XLA_FLAGS`, fail-open models + Tier 3 `test_continuity_acceptance.py -k gpu` `2/2`, and live retiring ops on GPU), and [warm Lane B full `src/` gate](/mnt/workspaces/Cells/gate-gpu-l4-20261207/out/gate/gate.log) **PASS (`done = 0`, `53.6 min`)**: `ruff` 0, IDs `12,002 → 12,004` (`+2`), pre-lock `10/10`, `crossrev` `11/11` identical, Tiers 1+2 `527/527` `0 changed`, G1 `113/113` equal, cold `0`, privacy `0/0/0/0`.

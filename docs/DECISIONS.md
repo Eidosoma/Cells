@@ -2785,6 +2785,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane B full `src/` gate (`/mnt/workspaces/Cells/gate-gpu-l4-20261207/out/gate/gate.log`):**
   - **PASS (`done = 0`, `53.6 min` total, all 10 merged files incl. folded `tests/test_tiers.json` verified bit-for-bit identical to gated snapshot `snap-m1` / top `11db43be83be`):** `preflight` 0, `ruff` 0 (`7` changed `.py` files), IDs `12,002 → 12,004` (`+2`, `0` missing), pre-lock `10/10` (`1,501 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `219 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`517` ran + `10` reused, `1,245 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `248 s`, cold `0`), privacy scan `0/0/0/0`. Pre-registration tag `gpu-l4-device-checks-qualify-2026-12-07` pushed alongside `main`.
 
+## D483: `visualizer` `d4be55668` merged — charts workbench, body models, path trails, slow playback, spatial replay v2 proposals (`622bfd90e`)
+
+2026-12-07.
+
+- **Merged `visualizer` (`d4be55668` → `622bfd90e`, 61 files strictly under `visualizer/`, 0 changes under `src/cells/` or `visualizer/schema/SPATIAL_REPLAY.md`; contract remains at revision `1.6`):**
+  - **Viewer capabilities:** two slower playback speeds (`1/10` and `1/100` of true speed in `src/replay/player.js`), on-demand multi-chart workbench under one cursor (`src/charts/`, `src/spatial/series.js`, `src/lenses/spatial_workbench*.js`, `tools/chart_replay.mjs`: `line`/`strip`/`rows`/`pair`, long-series pixel-column min/max, SVG/PNG/CSV export, `charts` URL parameter), body models (`src/bodies/`, `src/lenses/spatial_body.js`: species models driven by recorded pose & turning-part phase, illustration vs recorded geometry toggle, `body` parameter), unthinned trajectory trails (`src/spatial/places.js`, `src/lenses/spatial_path.js`, `path` parameter), deterministic origin press check (`tools/check_origin.mjs`), and three synthetic fixtures (`moving-rod`, `schematic-mounts`, `tools/make_chart_fixture.py`).
+  - **Spatial Replay v2 design documents (`visualizer/docs/spatial_replay_v2/`):** `NEXT_REVISION.md`, `FIELDS.md`, `POPULATIONS.md`, `COMPARISONS.md`, `PRESENTATION.md`, `FOR_THE_LEAD.md`, and `BODY_MODELS.md` with lead rulings recorded.
+  - **Viewer-side checks:** `tools/check_all.mjs` `120/120` scenarios (`2,934` checks, GPU browsers), `npm test` `1,032` (`1,026` pass / `0` fail / `6` skipped), privacy scan `0/0/0/0`.
+- **Warm Lane B non-`src/` gate (`/mnt/workspaces/Cells/gate-visualizer-d4be55668-20261207/out/gate/gate.log`):**
+  - **PASS (`done = 0`, `20.9 min` total, merged tree `cd4360fc4dae` verified bit-for-bit identical to gated top `d0a72808e9ba`):** `preflight` 0, IDs `12,006 → 12,006` (`0` changes, `0` missing), pre-lock `7/7` guards (`137 s`, cold `0`), full warm Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,115 s`, cold `0`), privacy scan `0/0/0/0`.
+
+
 
 
 
