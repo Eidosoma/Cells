@@ -1140,6 +1140,75 @@ def test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays(tmp_p
         write(tmp_path / "planted", sheet(offsets=(0, 2, 8)))
     assert {item["code"] for item in refused.value.problems} == {"surface.faces"}
     assert sorted(p.name for p in tmp_path.iterdir()) == ["body", "sheet"]
+    # Malformed untrusted packages on domain tracks must report structured problems, never crash:
+    # (a) categorical surface quantity with validity shape[1] != value shape[1] (shorter, empty, wider),
+    # (b) domain track naming >1 valid entity_ids with a validity mask,
+    # (c) material_frames with zero element count (shape [T, 0, 4]).
+    cat_base = body()
+    cat_fields = {
+        **cat_base.tracks[1].fields,
+        "track_id": "b0-cat",
+        "quantity": {
+            **cat_base.tracks[1].fields["quantity"],
+            "role": "categorical",
+            "categories": {"0": "A", "1": "B"},
+        },
+    }
+    cat_vals = {
+        "e0": np.array([[0, 1], [1, 0]], dtype=np.uint8),
+        "e1": np.array([[0, 1, 0, 1], [1, 0, 1, 0], [0, 0, 1, 1]], dtype=np.uint8),
+    }
+    cat_interp = {"value": "hold"}
+    cat_run = rec.Run(
+        **{
+            **vars(cat_base),
+            "tracks": (
+                cat_base.tracks[0],
+                rec.Track(cat_fields, {"value": cat_vals}, cat_interp, "after"),
+                cat_base.tracks[2],
+            ),
+        }
+    )
+    for bad_width in (0, 1, 3):
+        mut = tmp_path / f"cat-bad-{bad_width}"
+        assert write(mut, cat_run)["problems"] == []
+        sa_path = mut / "runs" / "body" / "source_arrays.json"
+        bin_path = mut / "runs" / "body" / "data" / "arrays.bin"
+        sa = json.loads(sa_path.read_bytes())
+        raw_bin = bin_path.read_bytes()
+        offset = len(raw_bin)
+        raw_bin += bytes([1] * (3 * bad_width))
+        bin_path.write_bytes(raw_bin)
+        d = sa["arrays"]["b0-cat-validity-s0"]
+        res = sa["resources"][d["chunks"][0]["source"]["resource"]]
+        res["byte_length"] = len(raw_bin)
+        res["sha256"] = hashlib.sha256(raw_bin).hexdigest()
+        d["shape"] = [3, bad_width]
+        d["chunks"][0]["source"]["byte_offset"] = offset
+        d["chunks"][0]["source"]["byte_length"] = 3 * bad_width
+        sa_path.write_bytes(json.dumps(sa).encode())
+        codes = {item["code"] for item in V.check(mut)["problems"]}
+        assert "track.epoch" in codes and "resource.digest" not in codes
+    mut_multi = tmp_path / "domain-two-entities"
+    assert write(mut_multi, body())["problems"] == []
+    view_path = mut_multi / "runs" / "body" / "view.json"
+    view_data = json.loads(view_path.read_bytes())
+    view_data["entities"].append({**view_data["entities"][0], "id": "b1", "label": "Second"})
+    for tr in view_data["tracks"]:
+        if tr["track_id"] == "b0-face":
+            tr["entity_ids"] = ["b0", "b1"]
+    view_path.write_bytes(json.dumps(view_data).encode())
+    assert "track.field" in {item["code"] for item in V.check(mut_multi)["problems"]}
+    mut_zero = tmp_path / "frames-zero-points"
+    assert write(mut_zero, filament())["problems"] == []
+    sa_path = mut_zero / "runs" / "filament" / "source_arrays.json"
+    sa = json.loads(sa_path.read_bytes())
+    fd = sa["arrays"]["f0-frames-orientation-s0"]
+    fd["shape"] = [3, 0, 4]
+    fd["index_maps"]["point"] = []
+    fd["chunks"][0]["source"]["byte_length"] = 0
+    sa_path.write_bytes(json.dumps(sa).encode())
+    assert "curve.material" in {item["code"] for item in V.check(mut_zero)["problems"]}
 
 
 # ------------------------------------------------------------------ 10. capabilities

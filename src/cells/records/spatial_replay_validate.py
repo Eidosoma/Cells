@@ -1055,6 +1055,8 @@ INTERPOLATED = ("linear", "slerp", "phase_linear")
 def check_unit_rows(report, values, mask, count, width, key, name, ids, file, where):
     """Every unit row of an array (one for each sample and entity) has norm 1 within the bound for 64-bit numbers; a
     row the mask marks missing is passed over where `mask` is given. Said once, at the first row that is not."""
+    if count == 0:
+        return True
     bound = C.UNIT_NORM_BOUND["float64"]
     for row in range(len(values) // (count * width)):
         for place in range(count):
@@ -1177,6 +1179,8 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
             places = first["shape"][1]
             names = first.get("index_maps", {}).get(base, ids if base == "entity" else list(range(places)))  # the entities, or the elements
             mask = rows.get("validity")
+            if base != "entity" and (places == 0 or (mask is not None and index.arrays[fitted["validity"]]["shape"][1] != places)):
+                continue  # element-count mismatches on domain tracks are reported by check_on_domains
             if TRACKS[kind].get("unit"):
                 role, exempt = TRACKS[kind]["unit"]
                 width = len(C.COMPONENT_AXES[roles[role][0][1]])
@@ -1187,9 +1191,12 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 stray = next((value for n, value in enumerate(rows["value"]) if (mask is None or mask[n]) and value not in known), None)
                 if stray is not None:
                     report.add("quantity.category", f"{file}: the categorical array {fitted['value']!r} of the track {name!r} stores {stray!r}, which its categories ({sorted(known)}) do not name.", file, f"{here}.arrays.value")
-            if base != "entity" and mask is not None:
-                # The lifetime is the domain's entity's: a row counts as a sample of it where any of its elements is unmasked.
-                mask = [1 if any(mask[row * places : (row + 1) * places]) else 0 for row in range(len(times))]
+            if base != "entity":
+                if len(ids) != 1:
+                    continue  # check_lies already reported track.field for non-singleton domain entity_ids
+                if mask is not None:
+                    # The lifetime is the domain's entity's: a row counts as a sample of it where any of its elements is unmasked.
+                    mask = [1 if any(mask[row * places : (row + 1) * places]) else 0 for row in range(len(times))]
             sampled.append({"track": name, "at": here, "ids": ids, "times": times, "left_limit": (track.get("stream_id"), segment) in left_limits, "mask": mask, "role": "validity" if "validity" in rows else next(iter(roles))})
     return tracks, sampled, points
 

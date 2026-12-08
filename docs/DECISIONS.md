@@ -2785,6 +2785,35 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane B full `src/` gate (`/mnt/workspaces/Cells/gate-gpu-l4-20261207/out/gate/gate.log`):**
   - **PASS (`done = 0`, `53.6 min` total, all 10 merged files incl. folded `tests/test_tiers.json` verified bit-for-bit identical to gated snapshot `snap-m1` / top `11db43be83be`):** `preflight` 0, `ruff` 0 (`7` changed `.py` files), IDs `12,002 → 12,004` (`+2`, `0` missing), pre-lock `10/10` (`1,501 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `219 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`517` ran + `10` reused, `1,245 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `248 s`, cold `0`), privacy scan `0/0/0/0`. Pre-registration tag `gpu-l4-device-checks-qualify-2026-12-07` pushed alongside `main`.
 
+## D483: `visualizer` `d4be55668` merged — charts workbench, body models, path trails, slow playback, spatial replay v2 proposals (`622bfd90e`)
+
+2026-12-07.
+
+- **Merged `visualizer` (`d4be55668` → `622bfd90e`, 61 files strictly under `visualizer/`, 0 changes under `src/cells/` or `visualizer/schema/SPATIAL_REPLAY.md`; contract remains at revision `1.6`):**
+  - **Viewer capabilities:** two slower playback speeds (`1/10` and `1/100` of true speed in `src/replay/player.js`), on-demand multi-chart workbench under one cursor (`src/charts/`, `src/spatial/series.js`, `src/lenses/spatial_workbench*.js`, `tools/chart_replay.mjs`: `line`/`strip`/`rows`/`pair`, long-series pixel-column min/max, SVG/PNG/CSV export, `charts` URL parameter), body models (`src/bodies/`, `src/lenses/spatial_body.js`: species models driven by recorded pose & turning-part phase, illustration vs recorded geometry toggle, `body` parameter), unthinned trajectory trails (`src/spatial/places.js`, `src/lenses/spatial_path.js`, `path` parameter), deterministic origin press check (`tools/check_origin.mjs`), and three synthetic fixtures (`moving-rod`, `schematic-mounts`, `tools/make_chart_fixture.py`).
+  - **Spatial Replay v2 design documents (`visualizer/docs/spatial_replay_v2/`):** `NEXT_REVISION.md`, `FIELDS.md`, `POPULATIONS.md`, `COMPARISONS.md`, `PRESENTATION.md`, `FOR_THE_LEAD.md`, and `BODY_MODELS.md` with lead rulings recorded.
+  - **Viewer-side checks:** `tools/check_all.mjs` `120/120` scenarios (`2,934` checks, GPU browsers), `npm test` `1,032` (`1,026` pass / `0` fail / `6` skipped), privacy scan `0/0/0/0`.
+- **Warm Lane B non-`src/` gate (`/mnt/workspaces/Cells/gate-visualizer-d4be55668-20261207/out/gate/gate.log`):**
+  - **PASS (`done = 0`, `20.9 min` total, merged tree `cd4360fc4dae` verified bit-for-bit identical to gated top `d0a72808e9ba`):** `preflight` 0, IDs `12,006 → 12,006` (`0` changes, `0` missing), pre-lock `7/7` guards (`137 s`, cold `0`), full warm Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,115 s`, cold `0`), privacy scan `0/0/0/0`.
+
+## D484: Spatial Replay v2 revision `1.7` contract, recorder `0.3.0`, and validator hardening landed (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`)
+
+2026-12-08.
+
+- **Merged `spatial-replay-recorder-030-v2` (`ff89a21e0` → `076fda0bb`, 4 files strictly under `src/cells/records/` and `tests/unit/test_spatial_replay_recorder.py`; zero engine/JAX/`visualizer/` imports, `SCHEMA_VERSION == "2.0.0"`, all `@2` formats preserved):**
+  - **Contract revision `1.7` promotion (`spatial_replay_contract.py`, `spatial_replay_validate.py`):** promotes all five additive revision `1.7` capabilities (`sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`; 16 capabilities total, `RESERVED_CAPABILITIES = ()`) and adds 4 validator codes (`surface.faces`, `surface.vertices`, `surface.entities`, `junction.ends`; 91 total), keeping `camera_presets` / `camera_presets@1` unpromoted and refused.
+  - **Recorder `0.3.0` (`spatial_replay.py`):** writes static and moving surfaces (`sheet_geometry@1`, `surface_quantity@1`), 6 declared shape forms + `see_through` (`shape_forms@1`), multi-member quantities (`quantity_members@1`), and junction relationships/signed quantities/segments (`junctions@1`), with automatic capability inference and exact byte-for-byte additive parity against `0.2.0` on entity and curve packages (only `"0.2.0" → "0.3.0"` in manifest/evidence).
+  - **Untrusted-input validator hardening (`ff89a21e0`, caught by Round 1 independent review):** fixes three reproducible crashes in `spatial_replay_validate.py` (`check_unit_rows` `count == 0` guard preventing `ZeroDivisionError` on `[T, 0, 4]` `material_frames`; `check_tracks` domain-track `places == 0` and `validity.shape[1] != places` guard preventing `IndexError` & silent misalignment on categorical surface/curve quantities; `len(ids) != 1` guard before `sampled.append` preventing `IndexError` in `check_lives` on multi-entity domain tracks with `validity`).
+  - **Versioning ruling recorded for Spatial Replay v2:** additive revision `1.7` keeps `@2` + `"schema_version": "2.0.0"`; breaking revision `2.0` will advance all five document formats (`experiment_package`, `run_view`, `source_arrays`, `visualizer.replay`, `presentation`) to `@3` + `"schema_version": "3.0.0"`.
+- **Independent 2-round non-builder review (`/mnt/workspaces/Cells/recorder-030-review-20261207/REVIEW.md`, Round 1 `REQUEST_CHANGES` on `9c613d7e2` → Round 2 **`VERDICT: APPROVE`** on `ff89a21e0`):**
+  - Round 1 ran 127 structured adversarial probes + 28,568 JSON type-mutation fuzzer cases and caught B1–B3; Round 2 independently verified all 3 fixes across 43 targeted adversarial probes (0 crashes, 0 false passes), `29/29` cold tests, `test_no_old_spelling_is_left_in_scope`, `ruff --select E9,F,B023` `0`, and privacy `0/0/0/0`.
+- **D224 test-cost note (`+10` added / `-5` retired revision-1.6 refusal IDs in `tests/unit/test_spatial_replay_recorder.py`, `0` new test files):**
+  - Whole file (`26` tests, `0` compiled worlds, host-only stdlib + NumPy) runs in `~2.3 s` (`test_spatial_replay_recorder.py` + `test_spatial_replay_m0.py`: `29` tests, `~10.0 s`).
+- **Warm Lane A full `src/` gate (`/mnt/workspaces/Cells/gate-recorder-030-20261208/out/gate/gate.log`):**
+  - **PASS (`done = 0`, `26.1 min` total, merged tree `c40e5962f6ac` verified bit-for-bit identical to gated top `e500dd6dc829`):** `preflight` 0, `ruff` 0 (`4` changed `.py` files), IDs `12,006 → 12,011` (`+10` / `-5` declared `removed_ok`, `0` missing), pre-lock `8/8` (`103 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `155 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`519` ran + `8` reused, `1,132 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `175 s`, cold `0`), privacy scan `0/0/0/0`. Tag `spatial-replay-recorder-0.3.0-landed-2026-12-08` pushed alongside `main`.
+
+
+
 
 
 
