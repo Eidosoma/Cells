@@ -3,7 +3,7 @@
 
     python3 -I tools/pack_replay.py SOURCE OUT [--target BYTES] [--json]
 
-SOURCE is a source package (cells.experiment_package@2, level "source"). OUT is a folder that does not exist yet, or
+SOURCE is a source package (cells.experiment_package@3, level "source"). OUT is a folder that does not exist yet, or
 is empty: the play package is put there. The source is checked first (tools/check_replay_package.py) and a package
 that cannot be read is refused with its problems, before anything is written. The play package is built beside OUT,
 in .<name of OUT>.packing (which must not be there yet), checked there, and only then moved to OUT. A pack that fails
@@ -22,8 +22,9 @@ What it keeps to (specification, section 3.3):
 Exit status 0: packed; 1: the source or the result cannot be read, or the pack failed (and left nothing); 2: a wrong
 call, among them an OUT that is there and not an empty folder, or a folder beside it from another pack.
 
-The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md.
-Standard library only.
+The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md, with the cut of
+revision 2.0 drafted on this branch (the formats @3, the schema version 3.0.0): a source of revision 1.6 or 1.7 (@2) is
+refused by its check, by its format. Standard library only.
 """
 
 from __future__ import annotations

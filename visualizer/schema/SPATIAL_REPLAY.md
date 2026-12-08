@@ -1,6 +1,13 @@
-# Spatial replay v2: the package (`cells.experiment_package@2`)
+# Spatial replay v2: the package (`cells.experiment_package@3`)
 
 Status: frozen — revision 1.7 (2026-12-07, D484; revision 1.6 of 2026-12-01, D456/D457/D458, with the promoted rows of `SURFACES.md` and `SHAPES.md`: `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`; recorder 0.3.0 landed on `main` at `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`). Additive over revision 1.6 but for the five cases named under "What revision 1.7 holds that revision 1.6 passed over". Changes to the frozen core require a new dated decision and revision bump; camera presets are not part of this contract (they left the run's view on 2026-12-07 and return with the document of hints in a later revision).
+
+**On this branch, 8 December 2026: a draft of revision 2.0, not promoted.** The status line above is the lead's and
+holds for main. This branch, the lane's `spatial-replay-20`, carries a draft of revision 2.0 ahead of the contract,
+and this text describes what the branch reads. It holds so far the breaking cut alone: the four formats are `@3` and
+`schema_version` is `3.0.0` (the lead's ruling on versions, 7 December 2026), and a package of revision 1.6 or 1.7
+(`@2`) is refused by its format and named as one of an earlier revision. Steps 2 to 7 of `NEXT_REVISION.md`, and body
+models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -46,19 +53,19 @@ validators differ" lists what is left between them.
 A package is a folder with `experiment_package.json` at its top. Its `level` is `source` or `play`.
 
 - **A source package** is what a run writes: each run's view, its native arrays (raw little-endian bytes, or members
-  of an `.npz` file) and their index, `cells.source_arrays@2`.
+  of an `.npz` file) and their index, `cells.source_arrays@3`.
 - **A play package** is what `tools/pack_replay.py` makes of a source package: the same views, the arrays cut into
-  binary resources with their index, `cells.visualizer.replay@2`, the length and digest of every JSON document of each
+  binary resources with their index, `cells.visualizer.replay@3`, the length and digest of every JSON document of each
   run in the manifest, and a packaging report.
 
 The folder as the fixtures (`tools/make_replay_fixtures.py`) and the packager write it:
 
 ```
-experiment_package.json             the manifest, cells.experiment_package@2 (both levels)
+experiment_package.json             the manifest, cells.experiment_package@3 (both levels)
 packaging_report.json               what the packager did (play level)
-runs/<run-id>/view.json             the run's view, cells.run_view@2 (both levels)
-runs/<run-id>/source_arrays.json    the run's array index, cells.source_arrays@2 (source level)
-runs/<run-id>/replay.json           the run's array index, cells.visualizer.replay@2 (play level)
+runs/<run-id>/view.json             the run's view, cells.run_view@3 (both levels)
+runs/<run-id>/source_arrays.json    the run's array index, cells.source_arrays@3 (source level)
+runs/<run-id>/replay.json           the run's array index, cells.visualizer.replay@3 (play level)
 runs/<run-id>/data/...              the data files the index names
 runs/<run-id>/events.json           the run's events, where its view names a file for them
 runs/<run-id>/evidence.json         the document the view's provenance names
@@ -103,8 +110,8 @@ one of the contract's, or where it gives no run.
 
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
-| `format` | `cells.experiment_package@2` | required | The format and its major version. A format of the first replay path (`cells.experiment_package@1`) is named as such in the sentence. | `manifest.format` |
-| `schema_version` | `2.x.y` (`^2\.[0-9]+\.[0-9]+$`) | required | The schema's version within the major. | `manifest.version` |
+| `format` | `cells.experiment_package@3` | required | The format and its major version. A format of the first replay path (`cells.experiment_package@1`) is named as such in the sentence, and so is one of an earlier revision of this contract (`cells.experiment_package@2`, revisions 1.6 and 1.7), which this reader no longer reads. | `manifest.format` |
+| `schema_version` | `3.x.y` (`^3\.[0-9]+\.[0-9]+$`) | required | The schema's version within the major. | `manifest.version` |
 | `level` | `source` or `play` | required | Which level the package is. The reader's validator refuses `source`: a viewer plays a play package. | `manifest.level` |
 | `experiment` | object | required | The experiment, in its own words (below). | `manifest.field` |
 | `example` | object | optional | Present where the package's numbers are invented: `says` (words) says so. Nothing else of it is read; every fixture writes `says` as `Invented numbers · no run of Cells' engine` and `made_by` as the tool that wrote it. A package that carries `example` uses no name of the engine's own namespace (rule 12). | `manifest.example` |
@@ -134,9 +141,9 @@ one of the contract's, or where it gives no run.
 | `run_id` | id | required | The run's id: once across `runs` and `refused` together (rule 13). | `run.entry`, `run.twice` |
 | `case_id` | id | required | The case the run is of. | `run.entry` |
 | `label` | words | required | The run's name. | `run.entry` |
-| `view` | path | required | The run's view (`cells.run_view@2`), from the package's top. | `run.entry` |
-| `source_arrays` | path | at the source level | The run's array index, `cells.source_arrays@2`. At the play level it is absent. | `run.entry` |
-| `replay` | path | at the play level | The run's array index, `cells.visualizer.replay@2`. At the source level it is absent. | `run.entry` |
+| `view` | path | required | The run's view (`cells.run_view@3`), from the package's top. | `run.entry` |
+| `source_arrays` | path | at the source level | The run's array index, `cells.source_arrays@3`. At the play level it is absent. | `run.entry` |
+| `replay` | path | at the play level | The run's array index, `cells.visualizer.replay@3`. At the source level it is absent. | `run.entry` |
 | `documents` | object | at the play level | Each JSON document of the run by its path from the package's top: its view, its index, its events file where the view names one, and the document its provenance names. Each is `{byte_length, sha256}` of the file's exact bytes (rule 8). An entry for another path is not read. | `document.missing`, `document.digest` |
 
 Other fields of a run's entry (the fixtures write `parameters`) are not read.
@@ -185,7 +192,7 @@ Invented numbers (the fixture `gaps`):
 {"run_id": "refused", "status": "refused", "reason": "An invented check refused this pick: its invented time step is longer than the check allows."}
 ```
 
-## A run's view (`cells.run_view@2`)
+## A run's view (`cells.run_view@3`)
 
 One JSON object, at most 8 MiB, at the path its run's entry gives. Every section is required, even where it is
 empty. A run whose array index cannot be read is checked no further than its view's sections, `time`,
@@ -193,8 +200,8 @@ empty. A run whose array index cannot be read is checked no further than its vie
 
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
-| `format` | `cells.run_view@2` | required | A format of the first replay path is named as such. | `view.format` |
-| `schema_version` | `2.x.y` | required | | `manifest.version` |
+| `format` | `cells.run_view@3` | required | A format of the first replay path is named as such, and so is one of an earlier revision (`cells.run_view@2`). | `view.format` |
+| `schema_version` | `3.x.y` | required | | `manifest.version` |
 | `run_id` | id | required | The id of the run whose entry names this view. | `view.run` |
 | `time` | object | required | `start_s` and `end_s`, times with `start_s` not after `end_s`, and `origin` (words): the range the run was to cover, and what its zero is. | `view.field`, `view.time` |
 | `completion` | object | required | `status`: `complete`, `partial` or `failed`; `valid_intervals`: a list of `{start_s, end_s}`, each in order and inside `time`. A complete run has exactly one, of the whole `time`, as the same numbers; a partial run at least one; a failed run any number, none included. A partial and a failed run give `reason`, in words: why there is no more. Every segment of the run lies inside one of its valid intervals (rule 25). | `view.field`, `view.completion`, `segment.outside` |
@@ -725,7 +732,7 @@ most 8 MiB, with no path of a machine (`path.form`, `path.missing`, `path.link`,
 Nothing in it is read beyond that. The fixtures write `{run_id, validation, references}` there. At the play level it
 is one of the run's `documents`.
 
-## The array indexes (`cells.source_arrays@2`, `cells.visualizer.replay@2`)
+## The array indexes (`cells.source_arrays@3`, `cells.visualizer.replay@3`)
 
 One JSON object for each run, at most 8 MiB, at the path its run's entry gives: `source_arrays` at the source level,
 `replay` at the play level. A run whose index cannot be read (not an object, of the other level's format, or with no
@@ -733,8 +740,8 @@ One JSON object for each run, at most 8 MiB, at the path its run's entry gives: 
 
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
-| `format` | `cells.source_arrays@2` at the source level, `cells.visualizer.replay@2` at the play level | required | | `index.format` |
-| `schema_version` | `2.x.y` | required | | `manifest.version` |
+| `format` | `cells.source_arrays@3` at the source level, `cells.visualizer.replay@3` at the play level | required | A format of an earlier revision (`cells.source_arrays@2`, `cells.visualizer.replay@2`) is named as such. | `index.format` |
+| `schema_version` | `3.x.y` | required | | `manifest.version` |
 | `run_id` | id | required | The run's id. | `view.run` |
 | `view` | path | at the play level | The run's view, from the index's folder: it names the same file as the run's entry does. | `index.field` |
 | `arrays` | object | required | Each array's descriptor, keyed by its id (below). | `index.field` |
@@ -959,11 +966,14 @@ Each rule is held by both validators unless it says otherwise; each names its co
 `schema/spatial_replay/registry.json` is the whole name table, `names()` of `tools/lib/replay_contract.py`;
 `src/spatial/contract.js` holds the same as `NAMES`, and a test holds the three equal. Its entries:
 
-- **Formats** (`formats`): `cells.experiment_package@2`, `cells.run_view@2`, `cells.source_arrays@2`,
-  `cells.visualizer.replay@2`. The first replay path's (`first_path_formats`: `cells.experiment_package@1`,
+- **Formats** (`formats`): `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3`,
+  `cells.visualizer.replay@3`. The first replay path's (`first_path_formats`: `cells.experiment_package@1`,
   `cells.run_view@1`, `cells.visualizer.replay@1`) are read by no v2 validator, and named as such in the sentence of
-  `manifest.format` and `view.format`.
-- **`schema_version`**: `2.0.0`, as the fixtures and the packager write it; a validator reads any `2.x.y`.
+  `manifest.format` and `view.format`. Those of revisions 1.6 and 1.7 (`earlier_formats`:
+  `cells.experiment_package@2`, `cells.run_view@2`, `cells.source_arrays@2`, `cells.visualizer.replay@2`) are read by
+  no validator of revision 2.0 either, and named as of an earlier revision in the sentence of `manifest.format`,
+  `view.format` and `index.format`; the reader says of such a package that it no longer reads it.
+- **`schema_version`**: `3.0.0`, as the fixtures and the packager write it; a validator reads any `3.x.y`.
 - **Files**: `manifest_file` `experiment_package.json`; `report_file` `packaging_report.json`.
 - **`levels`**: `source`, `play`. **`visibilities`**: `public`, `private`. **`completions`**: `complete`, `partial`,
   `failed`.
@@ -1219,8 +1229,8 @@ makes a package unreadable; a note does not.
 | `size.cap` | problem | A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read. |
 | `json.invalid` | problem | A document is not UTF-8 JSON, or holds NaN or Infinity. |
 | `machine.path` | problem | A package holds a path of a machine. |
-| `manifest.format` | problem | The manifest's format is not cells.experiment_package@2; a file of the first replay path is named as such. |
-| `manifest.version` | problem | A document's schema_version is not 2.x.y. |
+| `manifest.format` | problem | The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such. |
+| `manifest.version` | problem | A document's schema_version is not 3.x.y. |
 | `manifest.level` | problem | The manifest's level is neither source nor play. |
 | `manifest.field` | problem | A required field of the manifest is missing or of the wrong type. |
 | `manifest.judgement` | problem | experiment.judgement does not give `judged` as true or false, or gives an answer without a judgement, or a judgement without its answer, its summary (count, day and tag) and its source. |
@@ -1238,7 +1248,7 @@ makes a package unreadable; a note does not.
 | `refused.file` | problem | A refused pick's file is not a JSON object under the cap with the entry's run id, the status refused and its reason in words. |
 | `document.missing` | problem | A play manifest does not give the length and digest of one of a run's documents. |
 | `document.digest` | problem | A document's bytes are not the length or the SHA-256 the play manifest gives. |
-| `view.format` | problem | A run's view is not cells.run_view@2. |
+| `view.format` | problem | A run's view is not cells.run_view@3; a view of the first replay path, or of an earlier revision of this contract (@2), is named as such. |
 | `view.run` | problem | A document's run_id is not the id of the run that names it. |
 | `view.field` | problem | A required section or field of a view is missing or of the wrong type. |
 | `view.time` | problem | The run's time range is not two finite numbers in order. |
@@ -1291,7 +1301,7 @@ makes a package unreadable; a note does not.
 | `event.interval` | problem | An event known only within an interval is given a track to break: it cannot drive a switch. |
 | `events.file` | problem | A run's events file is not an object with the run's id and a list of events. |
 | `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN. |
-| `index.format` | problem | A run's array index is not cells.source_arrays@2 at the source level or cells.visualizer.replay@2 at the play level. |
+| `index.format` | problem | A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such. |
 | `index.field` | problem | A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view. |
 | `array.descriptor` | problem | An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes. |
 | `chunk.rows` | problem | An array's chunks do not cover its rows once each, in order. |

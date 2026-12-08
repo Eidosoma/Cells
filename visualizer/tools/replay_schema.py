@@ -87,7 +87,7 @@ def common_defs():
         "number_or_null": {"type": ["number", "null"]},
         "count": {"description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.", "type": "integer", "minimum": 0, "maximum": C.WHOLE_LIMIT},
         "digest": {"description": "A SHA-256 as 64 lower-case hexadecimal digits.", "type": "string", "pattern": C.SHA256_PATTERN},
-        "version": {"description": "The schema version: 2.x.y, in ASCII digits.", "type": "string", "pattern": C.VERSION_PATTERN},
+        "version": {"description": "The schema version: 3.x.y, in ASCII digits.", "type": "string", "pattern": C.VERSION_PATTERN},
         "required_capabilities": {"description": "Capabilities a reader must have: each one this contract defines (a reserved one is refused by name).", **array_of({"enum": list(C.CAPABILITIES)})},
         "optional_capabilities": {"description": "Capabilities a reader may lack: each written <name>@<major>; one the contract does not define is a note, and what needs it is left out.", **array_of({"type": "string", "pattern": C.CAPABILITY_PATTERN})},
         "origin": {"description": "Where a track, a frame, a shape or an event comes from.", **obj(["kind"], {"kind": {"enum": list(C.ORIGINS)}})},

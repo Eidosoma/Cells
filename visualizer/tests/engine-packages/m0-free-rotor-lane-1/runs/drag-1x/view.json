@@ -1,6 +1,6 @@
 {
- "format": "cells.run_view@2",
- "schema_version": "2.0.0",
+ "format": "cells.run_view@3",
+ "schema_version": "3.0.0",
  "run_id": "drag-1x",
  "time": {
   "origin": "The run's start, the engine's time zero",

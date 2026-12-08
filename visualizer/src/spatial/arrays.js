@@ -1,4 +1,4 @@
-// The arrays of one run of a play package: its index (cells.visualizer.replay@2), the resources read so far, and
+// The arrays of one run of a play package: its index (cells.visualizer.replay@3), the resources read so far, and
 // typed views of an array's chunks (specification, section 11).
 //
 // A resource is fetched whole, and held to the length and the SHA-256 its index gives before any array is read from

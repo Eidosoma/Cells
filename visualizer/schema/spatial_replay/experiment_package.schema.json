@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "cells.experiment_package@2: the manifest of a spatial replay package, at either level",
+ "title": "cells.experiment_package@3: the manifest of a spatial replay package, at either level",
  "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
  "description": "experiment_package.json at the package's top. The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
  "type": "object",
@@ -20,7 +20,7 @@
  ],
  "properties": {
   "format": {
-   "const": "cells.experiment_package@2"
+   "const": "cells.experiment_package@3"
   },
   "schema_version": {
    "$ref": "#/$defs/version"
@@ -333,9 +333,9 @@
    "maximum": 9007199254740991
   },
   "version": {
-   "description": "The schema version: 2.x.y, in ASCII digits.",
+   "description": "The schema version: 3.x.y, in ASCII digits.",
    "type": "string",
-   "pattern": "^2\\.[0-9]+\\.[0-9]+$"
+   "pattern": "^3\\.[0-9]+\\.[0-9]+$"
   },
   "required_capabilities": {
    "description": "Capabilities a reader must have: each one this contract defines (a reserved one is refused by name).",

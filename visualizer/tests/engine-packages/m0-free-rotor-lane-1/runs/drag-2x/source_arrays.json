@@ -1,6 +1,6 @@
 {
- "format": "cells.source_arrays@2",
- "schema_version": "2.0.0",
+ "format": "cells.source_arrays@3",
+ "schema_version": "3.0.0",
  "run_id": "drag-2x",
  "arrays": {
   "mechanics-time-s0": {

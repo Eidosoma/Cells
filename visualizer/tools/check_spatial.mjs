@@ -2,7 +2,7 @@
 // Checks the spatial replay's view (src/lenses/spatial.js) in a real browser, with real presses through the DevTools
 // protocol, on the page as the local server builds it. The packages are the conformance fixtures, whose numbers are
 // invented (tools/make_replay_fixtures.py), and the engine's real run of Milestone 0, whose source package is committed
-// (tests/engine-packages/m0-free-rotor), all written and packed here in a scratch folder under out/; what the page must
+// (tests/engine-packages/m0-free-rotor-lane-1), all written and packed here in a scratch folder under out/; what the page must
 // show of them is written below by hand from the fixtures' own rule and the run's own parameters (speed = torque /
 // drag), never read back from the page's reader. The pictures it takes go into OUT_DIR (out/check-spatial unless given).
 //
@@ -161,8 +161,9 @@ const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds"];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 // The engine's real run of Milestone 0, packed here from the source package committed beside the tests: no invented
 // numbers, and nothing of it read from out/ but what this check packs there.
-const ROTOR = "m0-free-rotor";
-if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
+// The committed recording (tests/engine-packages/README.md says which is the latest), served under the run's own name.
+const ROTOR = "m0-free-rotor", ROTOR_SOURCE = "m0-free-rotor-lane-1";
+if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
 // The charts' own package (tools/make_chart_fixture.py): two runs of a wheel, a level with one sample that leaps, a
 // total, five parts with states and a gate that opens, 2,049 fast samples a run. Invented numbers, and it says so.
 const BUSY = "busy-parts";
@@ -651,7 +652,7 @@ try {
   shown = await values();
   check("a press on the event goes to it in both runs at once, each at its own recorded time", same(shown["A value"], ["0", "0"]) && same(await evaluate(`${LENS}.arms.map((arm) => ${LENS}.timeOf(arm))`), [0.25, 0.5]), JSON.stringify(shown));
 
-  // ---- the engine's real run: Milestone 0's package (tests/engine-packages/m0-free-rotor), on the server with packages
+  // ---- the engine's real run: Milestone 0's package (tests/engine-packages/m0-free-rotor-lane-1), on the server with packages
   // and no runs of the first path, as on a fresh checkout. Its numbers are the engine's. What the page must show of them
   // is written here by hand from the package's parameters, as tests/spatial_replay.test.mjs derives them: a torque of
   // 8 pN nm from 0 s, -8 from 2 s and 0 from 3 s, on a drag of 0.25 and of 0.5 pN nm s/rad; speed = torque / drag, so

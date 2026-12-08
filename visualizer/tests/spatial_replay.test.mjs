@@ -9,7 +9,7 @@
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
-// source package its recorder wrote (tests/engine-packages/m0-free-rotor), held to numbers derived by hand from its own
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-1), held to numbers derived by hand from its own
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
@@ -336,7 +336,11 @@ const onlyJunctions = (keep) => (b) => {
 };
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
-  { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "3.0.0")) },
+  // A package of revision 1.6 or 1.7 of this contract (its formats @2, its schema version 2.0.0), which a reader of
+  // revision 2.0 no longer reads: refused by its format, in words (held below), and nothing more is read of it.
+  { ...TURNS, name: "a manifest of an earlier revision of this contract", code: "manifest.format", make: (b) => b.manifest((m) => Object.assign(m, { format: "cells.experiment_package@2", schema_version: "2.0.0" })) },
+  // The schema version of the major before (revision 2.0 writes 3.0.0, and reads 3.x.y).
+  { ...TURNS, name: "a schema version of another major", code: "manifest.version", make: (b) => b.manifest((m) => (m.schema_version = "2.0.0")) },
   { ...TURNS, name: "a required capability the contract does not define", code: "capability.unknown", make: (b) => (b.manifest((m) => m.required_capabilities.push("made_up@1")), b.view((v) => v.required_capabilities.push("made_up@1"))) },
   // No capability is reserved since sheet_geometry@1 is defined: a defined name at a major the contract does not define is unknown.
   { ...TURNS, name: "a required capability at a major the contract does not define", code: "capability.unknown", make: (b) => (b.manifest((m) => m.required_capabilities.push("sheet_geometry@2")), b.view((v) => v.required_capabilities.push("sheet_geometry@2"))) },
@@ -761,6 +765,12 @@ test("the two validators pass the sound packages and give the same code for each
   assert.deepEqual([find("segment.support").file, find("segment.support").field], ["runs/turns-a/view.json", "streams[0].segments[0].support.start_s"]);
   assert.match(find("segment.support").says, /support\.start_s as 5e-324, and its time array 'shaft-time' has 0\.0 there/);
   assert.match(find("event.boundary").says, /breaks the track 'shaft-speed' at 2\.0000000000000004, and its stream has no segment that starts there \(the nearest starts at 2\.0\)/);
+  // A package of an earlier revision is named as one by both validators, and the reader says so of the whole package.
+  const earlier = BREACHES.findIndex((breach) => breach.name === "a manifest of an earlier revision of this contract");
+  const older = / That is a format of an earlier revision of the spatial replay \(revision 1\.6 or 1\.7\), which this reader no longer reads\.$/;
+  assert.match(reports[clean + earlier].problems[0].says, older);
+  assert.match((await checkPackage(folderResolver(folders[earlier]))).problems[0].says, older);
+  assert.equal((await openPackage(folderResolver(folders[earlier]))).blocked, "This is a package of an earlier revision of the spatial replay (cells.experiment_package@2, of revision 1.6 or 1.7), which this viewer no longer reads.");
   // A source package is not played: the reader names the packager.
   assert.deepEqual(codesOf(await checkPackage(folderResolver(sources[0]))), ["manifest.level"]);
 });
@@ -2267,8 +2277,9 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // ---------------------------------------------------------------- the engine's real run: Milestone 0's package
 
 // The engine's first real run for the spatial replay (docs/spatial_replay_v2/MILESTONE_0.md): one free overdamped rotor
-// under an outside torque, in two arms, recorded by the engine's recorder from a frozen snapshot and committed byte for
-// byte as its source package. Its numbers are the engine's. What it must read is derived here by hand from its
+// under an outside torque, in two arms, recorded by the engine's recorder and committed byte for byte as its source
+// package (on this branch, the lane's development recording of revision 2.0, from a checkout: tests/engine-packages/
+// README.md). Its numbers are the engine's. What it must read is derived here by hand from its
 // manifest's parameters, never read back from this reader:
 //   - a step of 1/64 s to 3.5 s; an outside torque of 8 pN nm from 0 s, -8 from 2 s and 0 from 3 s; a drag of 0.25
 //     (drag-1x) and 0.5 (drag-2x) pN nm s/rad;
@@ -2294,7 +2305,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor");
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-1"); // the latest recording (its README)
 
 test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
   // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.

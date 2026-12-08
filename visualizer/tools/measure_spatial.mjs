@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Measures the spatial replay's view on Milestone 0's package, the engine's real run (tests/engine-packages/m0-free-rotor),
+// Measures the spatial replay's view on Milestone 0's package, the engine's real run (tests/engine-packages/m0-free-rotor-lane-1),
 // on this machine, as docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md (section 6) asks: the time to the first picture,
 // the time of a seek that needs a fetch and of one that does not, the frame time while playing, and the memory held
 // after many seeks, each repeated to give a median and a spread. It is not a check: it holds no bound, passes and fails
@@ -47,6 +47,8 @@ const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEI
 const FIXTURE = option("--fixture"), RUNS_KEPT = option("--runs") ? Math.max(1, Math.round(Number(option("--runs")))) : null;
 const BODY = option("--body"), FINEST = args.includes("--finest");
 const NAME = FIXTURE ?? "m0-free-rotor";
+// The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
+const ROTOR_SOURCE = "m0-free-rotor-lane-1";
 /** What it is doing, on the standard error: the standard output is the one JSON object. */
 const say = (words) => process.stderr.write(`${new Date().toISOString().slice(11, 19)}  ${words}\n`);
 const loadAtStart = os.loadavg();
@@ -65,7 +67,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "measure-spatial-")); // on disk, never under the machine's memory
 const packages = path.join(scratch, "packages");
 // What is packed: the committed run, or a fixture written here, with only its first runs kept where that is asked.
-const SOURCE = FIXTURE ? path.join(scratch, "fixtures", FIXTURE) : path.join(ROOT, "tests", "engine-packages", NAME);
+const SOURCE = FIXTURE ? path.join(scratch, "fixtures", FIXTURE) : path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE);
 if (FIXTURE) {
   const made = spawnSync("python3", ["-I", path.join(ROOT, "tools", "make_replay_fixtures.py"), path.join(scratch, "fixtures"), "--only", FIXTURE], { encoding: "utf8" });
   if (made.status !== 0) {

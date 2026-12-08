@@ -2167,6 +2167,16 @@ test("a package marked private is played on its own server's page and refused on
   assert.match(refused.failed.words, /^This package is marked private: only a package marked public is staged, and a private one is played through the local server only\.$/);
   assert.equal(refused.arms.length, 0, "nothing of it is read on");
   assert.match(refused.chrome().status, /marked private/);
+  // A package of an earlier revision of the contract (its formats @2: revision 1.6 or 1.7) is said to be one, on any page,
+  // and not only that it cannot be read: this viewer no longer reads it, and nothing of it is read on.
+  const earlier = path.join(scratch, "earlier");
+  cpSync(path.join(packages, "many-turns"), earlier, { recursive: true });
+  writeFileSync(path.join(earlier, MANIFEST_FILE), JSON.stringify({ ...manifest, format: "cells.experiment_package@2", schema_version: "2.0.0" }));
+  const older = await opened(earlier, true);
+  assert.equal(older.failed.words, "This is a package of an earlier revision of the spatial replay (cells.experiment_package@2, of revision 1.6 or 1.7), which this viewer no longer reads.");
+  assert.deepEqual([older.arms.length, older.failed.problems.map((problem) => problem.code)], [0, ["manifest.format"]]);
+  assert.match(older.chrome().status, /earlier revision of the spatial replay/);
+  older.dispose();
   const local = await opened(kept, true);
   assert.deepEqual([local.failed, local.built, local.arms.length], [null, true, 1]);
   const open_ = await opened(path.join(packages, "many-turns"), false); // a public package plays on any page

@@ -3,12 +3,12 @@
 
     python3 -I tools/make_replay_fixtures.py OUT [--only NAME ...] [--list]
 
-Each fixture is one source package (cells.experiment_package@2, level "source") in OUT/NAME, written to the same
+Each fixture is one source package (cells.experiment_package@3, level "source") in OUT/NAME, written to the same
 bytes every time. No engine runs: every number is invented, every package says so (`example`), and nothing in one is
 a result. The fixtures are what the packager (tools/pack_replay.py), the two validators and the reader's tests read.
 
-The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md.
-Standard library only.
+The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md, with the cut of
+revision 2.0 drafted on this branch (the formats @3, the schema version 3.0.0). Standard library only.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def npy_bytes(dtype, shape, raw):
 
 class Arrays:
     """The arrays of one source run: collected as flat lists in C order, then written as one data file with its index
-    (cells.source_arrays@2). The file is raw little-endian values, or an .npz of one member for each array, as a
+    (cells.source_arrays@3). The file is raw little-endian values, or an .npz of one member for each array, as a
     run that saves with NumPy writes."""
 
     def __init__(self, run_id):

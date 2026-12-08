@@ -323,3 +323,26 @@ its capability and is then held to the rules of that name. And a static array is
 material coordinates. The contract's text has the table (`visualizer/schema/SPATIAL_REPLAY.md`, "What revision 1.7
 holds that revision 1.6 passed over"). The recorder wrote none of the five unasked: version 0.2.0 refused each of
 the four names, and it writes every array in one chunk.
+
+## Revision 2.0, drafted on the lane's branch: the cut, 8 December 2026
+
+**A draft, not promoted.** The lead numbered the next steps on 7 December 2026: revision 2.0 is steps 2 to 7 of the
+order in `NEXT_REVISION.md`, with body models, and takes its breaking changes in one cut. Its steps land on main only
+when the whole revision is ready, so that `@3` names one format; until then they stand on the lane's local branch
+`spatial-replay-20`, ahead of the contract, and this section grows with them. Main and the branch `visualizer` stay at
+revision 1.7.
+
+**The cut.** The lead's ruling on versions (7 December 2026, `NEXT_REVISION.md`) moves the four formats and the
+schema version, and nothing else moves with them:
+
+| Settled | Where |
+| --- | --- |
+| The formats are `cells.experiment_package@3`, `cells.run_view@3`, `cells.source_arrays@3` and `cells.visualizer.replay@3`, and `schema_version` is `3.0.0`, held as `3.x.y` | §5.1, §5.5, §12.1 |
+| A document of revision 1.6 or 1.7 (the formats `@2`) is refused by its format, and named as one of an earlier revision of the spatial replay, which this reader no longer reads; a reader of revision 1.7 refuses one of revision 2.0 the same way | §5.1 |
+| No revision number of the contract stands in a package | §5.1 |
+
+No code is new, and none is gone: `manifest.format`, `view.format` and `index.format` say more than they said (a
+document of an earlier revision is named as such) and mean what they meant, and `manifest.version` holds `3.x.y`. The
+name table gains its list of the earlier formats (`earlier_formats`). No backward compatibility is owed (the owner,
+7 December 2026): every fixture was written again by its maker, the same but for those two fields, and the engine's
+Milestone 0 package was recorded again (`visualizer/tests/engine-packages/README.md`).

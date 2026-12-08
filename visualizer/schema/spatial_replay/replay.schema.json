@@ -1,6 +1,6 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
- "title": "cells.visualizer.replay@2: a play run's array index",
+ "title": "cells.visualizer.replay@3: a play run's array index",
  "$comment": "Written by tools/replay_schema.py from the name table (tools/lib/replay_contract.py) and the validator's tables (tools/check_replay_package.py); do not edit by hand. schema/SPATIAL_REPLAY.md is the readable contract.",
  "description": "A play run's array index (the manifest's runs[].replay). The validators (tools/check_replay_package.py at both levels, src/spatial/check.js and src/spatial/package.js at the play level) hold the rest: every rule that needs an array's values or another document, such as an id that is declared, a time that is a boundary, or a length and a digest.",
  "type": "object",
@@ -14,7 +14,7 @@
  ],
  "properties": {
   "format": {
-   "const": "cells.visualizer.replay@2"
+   "const": "cells.visualizer.replay@3"
   },
   "view": {
    "$ref": "#/$defs/path"
@@ -169,9 +169,9 @@
    "pattern": "^[0-9a-f]{64}$"
   },
   "version": {
-   "description": "The schema version: 2.x.y, in ASCII digits.",
+   "description": "The schema version: 3.x.y, in ASCII digits.",
    "type": "string",
-   "pattern": "^2\\.[0-9]+\\.[0-9]+$"
+   "pattern": "^3\\.[0-9]+\\.[0-9]+$"
   },
   "document": {
    "description": "The length and the SHA-256 of one document's exact bytes.",

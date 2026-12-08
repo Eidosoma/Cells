@@ -6,7 +6,7 @@
 **Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
 **Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
 **Scope:** Runs with a physical clock, from future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement. The first replay path stays in the viewer, unchanged, for sheets of cells until v2 can draw them (section 4.2).  
-**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, revision 1.5 the Cells engine lead's answers of 1 December 2026, and revision 1.6 what writing the contract's text against the two validators found; `AMENDMENTS.md` lists each one and where it now stands. The lead agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields, at revision 1.5 (`FOR_THE_LEAD.md`). The lead agreed revision 1.6 as written, for freeze, on 1 December 2026, naming the contract's text at `e1842a1e9:visualizer/schema/SPATIAL_REPLAY.md` (D456 in `docs/DECISIONS.md` on main). The contract was frozen at that revision, and Milestone 0's engine files landed on main on 2 December 2026 (D458 there). `MILESTONE_0.md` says where the build stands. Revision 1.7, of 7 December 2026, is revision 1.6 with what the lead promoted that day written in: surfaces of polygons with quantities on their faces and vertices, six more forms of a shape and a shape seen through, a quantity's members, and junctions (`SURFACES.md`, `SHAPES.md`; sections 4.2, 5.6, 5.7, 6.3, 8.1, 8.3 to 8.5, 10.1, 11.2, 12.6 and 13). It adds to revision 1.6 and takes nothing from it; `AMENDMENTS.md` lists what it settled, and what it holds that revision 1.6 passed over. The lead landed it on main on 8 December 2026, with recorder 0.3.0 (D484 there: merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer.
+**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, revision 1.5 the Cells engine lead's answers of 1 December 2026, and revision 1.6 what writing the contract's text against the two validators found; `AMENDMENTS.md` lists each one and where it now stands. The lead agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields, at revision 1.5 (`FOR_THE_LEAD.md`). The lead agreed revision 1.6 as written, for freeze, on 1 December 2026, naming the contract's text at `e1842a1e9:visualizer/schema/SPATIAL_REPLAY.md` (D456 in `docs/DECISIONS.md` on main). The contract was frozen at that revision, and Milestone 0's engine files landed on main on 2 December 2026 (D458 there). `MILESTONE_0.md` says where the build stands. Revision 1.7, of 7 December 2026, is revision 1.6 with what the lead promoted that day written in: surfaces of polygons with quantities on their faces and vertices, six more forms of a shape and a shape seen through, a quantity's members, and junctions (`SURFACES.md`, `SHAPES.md`; sections 4.2, 5.6, 5.7, 6.3, 8.1, 8.3 to 8.5, 10.1, 11.2, 12.6 and 13). It adds to revision 1.6 and takes nothing from it; `AMENDMENTS.md` lists what it settled, and what it holds that revision 1.6 passed over. The lead landed it on main on 8 December 2026, with recorder 0.3.0 (D484 there: merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer. On the viewer lane's branch `spatial-replay-20` this text carries a draft of revision 2.0, not promoted: its breaking cut (section 5.1: the formats `@3` and `schema_version` `3.0.0`), and the steps of revision 2.0 as they are built; `AMENDMENTS.md` lists each.
 
 ## 1. Goal and delivery boundary
 
@@ -180,16 +180,18 @@ A parser accepting a reserved descriptor is not evidence that the viewer support
 
 Use:
 
-- `cells.experiment_package@2` for the experiment container, at either `source` or `play` level.
-- `cells.run_view@2` for the semantic description of one run.
-- `cells.visualizer.replay@2` for one run's browser resource/array index.
-- `cells.source_arrays@2` for every source run's array index, including native files such as NPZ or raw binary. A fully static run may have an empty array index.
+- `cells.experiment_package@3` for the experiment container, at either `source` or `play` level.
+- `cells.run_view@3` for the semantic description of one run.
+- `cells.visualizer.replay@3` for one run's browser resource/array index.
+- `cells.source_arrays@3` for every source run's array index, including native files such as NPZ or raw binary. A fully static run may have an empty array index.
 
-`cells.run_view@1` and `cells.run_view@2` stand side by side, each read by its own path, until v2 draws sheets of cells (`sheet_geometry@1`); the first is retired after that. Revision 1.7 specifies `sheet_geometry@1`; when the first path is retired is decided on its own.
+`cells.run_view@1` and this contract's view (`cells.run_view@3`; `@2` before revision 2.0) stand side by side, each read by its own path, until v2 draws sheets of cells (`sheet_geometry@1`); the first is retired after that. Revision 1.7 specifies `sheet_geometry@1`; when the first path is retired is decided on its own.
 
-A play index (`cells.visualizer.replay@2`) names its run's view in `view`, by the view's path from the index's own folder, and that is the view the manifest gives the run.
+A play index (`cells.visualizer.replay@3`) names its run's view in `view`, by the view's path from the index's own folder, and that is the view the manifest gives the run.
 
-Each document also carries `schema_version: "2.0.0"`. The format identifies the family and major version; the schema version identifies a compatible minor/patch revision. Major-version mismatches are rejected. Extensions that alter interpretation require an explicit capability and, if incompatible with existing semantics, a new major version.
+Each document also carries `schema_version: "3.0.0"`. The format identifies the family and major version; the schema version identifies a compatible minor/patch revision. Major-version mismatches are rejected. Extensions that alter interpretation require an explicit capability and, if incompatible with existing semantics, a new major version.
+
+Revision 2.0 takes that new major version once, for all its breaking changes (the lead's ruling of 7 December 2026, by this section and D346; `NEXT_REVISION.md` has it in full). Revisions 1.6 and 1.7 wrote the four formats as `@2` and `schema_version` as `2.0.0`; revision 2.0 writes them as `@3` and `3.0.0`, as above. A reader of one major version refuses a document of the other by its format, in words, under the code a wrong format already has (`manifest.format`, `view.format`, `index.format`), and never comes to a field the other revision lacks. No backward compatibility is owed (the owner, 7 December 2026): nothing of revision 2.0 reads `@2`. No revision number of the contract stands in a package: a package binds by its format, its `schema_version` and its capabilities. *On the viewer lane's branch `spatial-replay-20` this is a draft, not promoted: the formats are moved, and the steps of revision 2.0 are written in as they are built.*
 
 The new loading path accepts v2 only. Do not infer schemas from filenames, array names, or familiar-looking v1 fields.
 
@@ -277,21 +279,21 @@ The semantic run view points to array IDs. The source-array or replay index dete
 
 Both indexes require `format`, `schema_version`, `run_id`, `arrays`, and `resources`. The `run_id` MUST agree with the run entry and semantic view. `arrays` is an object keyed by array ID; each descriptor's `array_id` must equal its key. `resources` is an object keyed by the same relative path used by a chunk's resource reference. A resource entry contains `byte_length` and `sha256` for the exact file bytes. Paths are relative to the index file.
 
-A source index uses `format: "cells.source_arrays@2"`. It declares dtype, C-order logical shape, axes, and index maps as in section 11. Source chunk locators are an explicitly tagged union:
+A source index uses `format: "cells.source_arrays@3"`. It declares dtype, C-order logical shape, axes, and index maps as in section 11. Source chunk locators are an explicitly tagged union:
 
 - `source: {kind: "npz_member", resource: "data/native-0000.npz", member: "body_position"}` selects one named NPY member through an NPZ reader. `member` is the exact logical array key used by the producer, without inferring it from a quantity label. Native object/pickle arrays are refused. The member's dtype and shape MUST match the descriptor and chunk row count; no implicit squeeze, transpose, or unit conversion is allowed.
 - `source: {kind: "raw", resource: "data/native-0000.bin", byte_offset: 0, byte_length: 72}` uses the declared little-endian typed encoding. Native data in another byte order must be explicitly converted before this locator is emitted.
 
 Each source chunk also has `row_start` and `row_count`. An array's segment and topology epoch come from the track entry or stream segment that names it (section 9.1), not from its chunks. For a sampled array its decoded shape is `[row_count, ...global_non_time_shape]`. A time-varying array is segment-local as specified in section 11. A static array may use one full-array chunk. Source resources and array members must be inside the source package; external research paths may remain in provenance, but are not storage locators. The first shared source reader supports these two locator kinds only. Other native formats need a producer-side conversion or a future storage capability.
 
-A play index uses `format: "cells.visualizer.replay@2"` and additionally requires `view`, a relative reference to its `cells.run_view@2` document. Play chunks use the direct `resource`, `byte_offset`, and `byte_length` fields shown in section 12.4. They do not contain source `npz_member` locators. The browser never needs to open NPZ files.
+A play index uses `format: "cells.visualizer.replay@3"` and additionally requires `view`, a relative reference to its `cells.run_view@3` document. Play chunks use the direct `resource`, `byte_offset`, and `byte_length` fields shown in section 12.4. They do not contain source `npz_member` locators. The browser never needs to open NPZ files.
 
 Minimal play-index envelope:
 
 ```json
 {
-  "format": "cells.visualizer.replay@2",
-  "schema_version": "2.0.0",
+  "format": "cells.visualizer.replay@3",
+  "schema_version": "3.0.0",
   "run_id": "static-fixture",
   "view": "view.json",
   "arrays": {},
@@ -839,8 +841,8 @@ These are synthetic encoding examples, not biological results. They establish na
 
 ```json
 {
-  "format": "cells.experiment_package@2",
-  "schema_version": "2.0.0",
+  "format": "cells.experiment_package@3",
+  "schema_version": "3.0.0",
   "level": "play",
   "experiment": {
     "id": "future-rotor-example",

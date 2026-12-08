@@ -1,12 +1,12 @@
 # Runs of the engine, committed as their source packages
 
-Each folder here is a source package of the spatial replay (`cells.experiment_package@2`, level `source`) that the
+Each folder here is a source package of the spatial replay (`cells.experiment_package@3`, level `source`) that the
 engine's recorder wrote of a real run, committed byte for byte. Every other package of the viewer's tests is a
 fixture with invented numbers (`tools/make_replay_fixtures.py`). These hold the engine's own.
 
 | Folder | The run | Recorded | Size |
 | --- | --- | --- | --- |
-| `m0-free-rotor` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag. For development only, not judged | By `validation/spatial_replay/m0_rotor.py` with recorder 0.1.0, from the frozen snapshot of revision `abd21c06f`, at the lead's landing of Milestone 0 (D458 in `docs/DECISIONS.md`; tag `spatial-replay-m0-landed-2026-12-02`) | 11 files, 73,689 bytes |
+| `m0-free-rotor-lane-1` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag. For development only, not judged | **The lane's development recording of revision 2.0**, on its branch `spatial-replay-20`, 8 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of the branch at `757c01ea4` (the engine's files as committed there), run out of process as a detached unit. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 73,271 bytes |
 
 ## What reads them
 
@@ -15,7 +15,8 @@ fixture with invented numbers (`tools/make_replay_fixtures.py`). These hold the 
 - `tools/check_spatial.mjs`: the view in a browser.
 - `tools/measure_spatial.mjs`: the measurements of `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`, section 6.
 
-Each of them packs the source package into a scratch folder under `out/`. No play package is committed.
+Each of them packs the source package into a scratch folder under `out/`, under the run's own name, `m0-free-rotor`.
+No play package is committed.
 
 ## The rules for a folder here
 
@@ -24,21 +25,32 @@ Each of them packs the source package into a scratch folder under `out/`. No pla
 - **Byte for byte, and never edited.** A package is committed as the recorder wrote it. A later recording is a new
   folder under a new name.
 - **Named by its own identity.** The manifest's `provenance.source` gives the revision and the snapshot the run was
-  made from. No file here names a path of any machine.
+  made from. No file here names a path of any machine. A development recording from a checkout has no snapshot to
+  name: its manifest says so in words, and this page names the revision it was made at (the row above).
 - **Public and licensed.** Only a package whose manifest says `visibility: public` and states a licence is committed.
 - **Small.** A package here is read by every run of the tests: tens of kilobytes, not megabytes.
-- **Checked as it stands:** `python3 -I tools/check_replay_package.py tests/engine-packages/m0-free-rotor`.
+- **Checked as it stands:** `python3 -I tools/check_replay_package.py tests/engine-packages/m0-free-rotor-lane-1`.
 
 The repository's top `.gitignore` leaves out every folder named `runs/`, which is a package's own layout. This
 folder's packages are excepted in `visualizer/.gitignore`.
 
-## How `m0-free-rotor` was confirmed
+## How `m0-free-rotor-lane-1` was confirmed
 
-- It is the same bytes as the package the lead recorded with the landing (a recursive comparison, 2 December 2026).
-- Its times, angle, work and heat are the bytes of the engine's own saved arrays of the two runs, and its speed is
-  the engine's observed speed, with the row at each change of the torque given to the later segment and the earlier
-  segment's last row masked. Compared element by element on 2 December 2026, by the builder of the test and again
-  by the lane at the merge.
-- A rerun of the driver from a checkout, with recorder 0.2.0, wrote the same bytes in each run's arrays, view, events
-  and array index. The manifest and the evidence differ where they name the recorder's version, the source and the
-  engine's run manifest.
+It takes the place of `m0-free-rotor`, the package the lead recorded with recorder 0.1.0 from the frozen snapshot of
+revision `abd21c06f` at the landing of Milestone 0 (D458 in `docs/DECISIONS.md`; tag
+`spatial-replay-m0-landed-2026-12-02`), which was committed here on 2 December 2026 and is removed: revision 2.0 reads
+no package of the formats `@2`, so no reader of that package is left on this branch. It stays in the history, and on
+main until revision 2.0 lands. Compared with it, file by file:
+
+- **The same bytes:** each run's data file (`data/arrays.bin`, 9,352 bytes each) and its events.
+- **The same but for the format and the version:** each run's view and its array index, whose `format` moved from
+  `@2` to `@3` and whose `schema_version` from `2.0.0` to `3.0.0`, and nothing else.
+- **The manifest and each run's evidence** differ in what names the recording: the manifest's format and version as
+  above, the recorder's version (`0.1.0` to `0.3.0+lane.1`), the source (a frozen snapshot's identity, and now the
+  words of a checkout), `created_utc`, and in the evidence the digest of the engine's own run manifest
+  (`run_manifest_sha256`), whose run was made again. Every other value is the same.
+
+The earlier confirmations of `m0-free-rotor` hold for these arrays, since they are its bytes: its times, angle, work
+and heat were the bytes of the engine's own saved arrays of the two runs, and its speed the engine's observed speed,
+with the row at each change of the torque given to the later segment and the earlier segment's last row masked
+(compared element by element on 2 December 2026, by the builder of the test and again by the lane at the merge).

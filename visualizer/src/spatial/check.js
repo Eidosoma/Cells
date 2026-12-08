@@ -12,8 +12,9 @@
 // read (rule 15 of schema/SPATIAL_REPLAY.md: no track's rows are held to such times), as the tools' validator, which
 // reads the times first, never says it there.
 //
-// It holds the documents and the tracks of the contract as it is frozen (revision 1.7), and names a track of a kind it
-// does not read as a problem.
+// It holds the documents and the tracks of the contract as it is frozen (revision 1.7), with the cut of revision 2.0
+// drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a document of an earlier revision
+// named as such), and names a track of a kind it does not read as a problem.
 
 import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
@@ -252,8 +253,21 @@ function reserved(add, name, registered, example, what, file, field) {
 }
 
 function checkVersion(add, data, file) {
-  if (!(typeof data.schema_version === "string" && VERSION.test(data.schema_version))) add("manifest.version", `${file} gives the schema version ${JSON.stringify(data.schema_version)}: this reader reads 2.x.y.`, file, "schema_version");
+  if (!(typeof data.schema_version === "string" && VERSION.test(data.schema_version))) add("manifest.version", `${file} gives the schema version ${JSON.stringify(data.schema_version)}: this reader reads 3.x.y.`, file, "schema_version");
 }
+
+/**
+ * What a format this reader does not read is, in words, where it is one the contract names: of the first replay path,
+ * or of an earlier revision of this contract (revisions 1.6 and 1.7, the formats @2). Else nothing.
+ */
+export function namedFormat(form) {
+  if (NAMES.first_path_formats.includes(form)) return " That is a format of the first replay path, which this reader does not read.";
+  if (NAMES.earlier_formats.includes(form)) return " That is a format of an earlier revision of the spatial replay (revision 1.6 or 1.7), which this reader no longer reads.";
+  return "";
+}
+
+/** Whether a manifest is one of an earlier revision of this contract (its format @2): a package this reader no longer reads. */
+export const isEarlierRevision = (data) => isObject(data) && NAMES.earlier_formats.includes(data.format);
 
 function checkCapabilities(add, data, file) {
   for (const key of ["required_capabilities", "optional_capabilities"]) {
@@ -280,10 +294,7 @@ function checkCapabilities(add, data, file) {
 export function checkManifest(add, data) {
   const file = MANIFEST_FILE;
   if (!isObject(data)) return add("manifest.field", `${file} is not a JSON object.`, file), null;
-  if (data.format !== FORMATS.package) {
-    const first = NAMES.first_path_formats.includes(data.format) ? " That is a format of the first replay path, which this reader does not read." : "";
-    return add("manifest.format", `${file} gives the format ${JSON.stringify(data.format)}, not ${FORMATS.package}.${first}`, file, "format"), null;
-  }
+  if (data.format !== FORMATS.package) return add("manifest.format", `${file} gives the format ${JSON.stringify(data.format)}, not ${FORMATS.package}.${namedFormat(data.format)}`, file, "format"), null;
   checkVersion(add, data, file);
   if (!NAMES.levels.includes(data.level)) return add("manifest.level", `${file} gives the level ${JSON.stringify(data.level)}: it is source or play.`, file, "level"), null;
   const experiment = isObject(data.experiment) ? data.experiment : (add("manifest.field", `${file}: experiment is not an object.`, file, "experiment"), {});
@@ -361,7 +372,7 @@ export function checkRefusedFile(add, data, entry) {
  */
 export function checkIndex(add, data, file, runId, view = null) {
   if (!isObject(data)) return add("index.field", `${file} is not a JSON object.`, file), null;
-  if (data.format !== FORMATS.replay) return add("index.format", `${file} gives the format ${JSON.stringify(data.format)}: a play package's index is ${FORMATS.replay}.`, file, "format"), null;
+  if (data.format !== FORMATS.replay) return add("index.format", `${file} gives the format ${JSON.stringify(data.format)}: a play package's index is ${FORMATS.replay}.${namedFormat(data.format)}`, file, "format"), null;
   checkVersion(add, data, file);
   if (data.run_id !== runId) add("view.run", `${file} gives the run ${JSON.stringify(data.run_id)}; the manifest names it for ${JSON.stringify(runId)}.`, file, "run_id");
   if (!safePath(data.view)) add("index.field", `${file}: view is not a path to the run's view.`, file, "view");
@@ -856,10 +867,7 @@ const elementsWords = (axis) => (own(ELEMENT_AXES, axis) ? ELEMENT_AXES[axis].sp
  */
 export function checkView(add, view, index, file, runId, { example = false, asked = null } = {}) {
   if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
-  if (view.format !== FORMATS.view) {
-    const first = NAMES.first_path_formats.includes(view.format) ? " That is a format of the first replay path, which this reader does not read." : "";
-    return add("view.format", `${file} gives the format ${JSON.stringify(view.format)}, not ${FORMATS.view}.${first}`, file, "format"), null;
-  }
+  if (view.format !== FORMATS.view) return add("view.format", `${file} gives the format ${JSON.stringify(view.format)}, not ${FORMATS.view}.${namedFormat(view.format)}`, file, "format"), null;
   checkVersion(add, view, file);
   if (view.run_id !== runId) add("view.run", `${file} gives the run ${JSON.stringify(view.run_id)}; the manifest names it for ${JSON.stringify(runId)}.`, file, "run_id");
   const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, domains: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray, detail: isObject };

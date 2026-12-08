@@ -1,6 +1,8 @@
 // The names, limits and small shared rules of the spatial replay contract, v2: the reader's copy.
 //
-// The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md: the
+// The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md, with the
+// breaking cut of revision 2.0 drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a
+// package of revision 1.6 or 1.7, @2, refused by its format, in words): the
 // engine's lead agreed its names, and a name changes in the engine's table first
 // (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
 // reader uses is written here once, so that a renamed format, capability or field is changed in one place, and
@@ -9,17 +11,23 @@
 /** Every name and number shared with the tools (replay_contract.names()). */
 export const NAMES = Object.freeze({
   "formats": {
-    "package": "cells.experiment_package@2",
-    "view": "cells.run_view@2",
-    "source_arrays": "cells.source_arrays@2",
-    "replay": "cells.visualizer.replay@2"
+    "package": "cells.experiment_package@3",
+    "view": "cells.run_view@3",
+    "source_arrays": "cells.source_arrays@3",
+    "replay": "cells.visualizer.replay@3"
   },
   "first_path_formats": [
     "cells.experiment_package@1",
     "cells.run_view@1",
     "cells.visualizer.replay@1"
   ],
-  "schema_version": "2.0.0",
+  "earlier_formats": [
+    "cells.experiment_package@2",
+    "cells.run_view@2",
+    "cells.source_arrays@2",
+    "cells.visualizer.replay@2"
+  ],
+  "schema_version": "3.0.0",
   "manifest_file": "experiment_package.json",
   "report_file": "packaging_report.json",
   "levels": [
@@ -199,7 +207,7 @@ export const NAMES = Object.freeze({
     "path": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
     "sha256": "^[0-9a-f]{64}$",
     "words": "[^ \\t\\n\\r]",
-    "version": "^2\\.[0-9]+\\.[0-9]+$",
+    "version": "^3\\.[0-9]+\\.[0-9]+$",
     "created": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
     "category": "^(0|[1-9][0-9]*)$",
     "machine": "(?<![A-Za-z0-9_.-])/(?:home|mnt|Users|tmp|var|root|opt|srv)/|(?<![A-Za-z0-9])[A-Za-z]:[\\\\/]"

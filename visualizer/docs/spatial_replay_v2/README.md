@@ -104,7 +104,7 @@ the lane's tools, and `visualizer/src/spatial/contract.js`. The conformance fixt
 | Name | Meaning |
 | --- | --- |
 | The first path | Today's replay of sheets of cells: `cells.run_view@1`, `cells.experiment_package@1`, `cells.visualizer.replay@1` |
-| v2 | The contract of this folder: `cells.experiment_package@2`, `cells.run_view@2`, `cells.source_arrays@2`, `cells.visualizer.replay@2` |
+| v2 | The contract of this folder: `cells.experiment_package@2`, `cells.run_view@2`, `cells.source_arrays@2`, `cells.visualizer.replay@2` at revisions 1.6 and 1.7; at revision 2.0 the same four at `@3` (on the lane's branch `spatial-replay-20`, a draft not promoted: `AMENDMENTS.md`) |
 | Source package | What a run writes: its view, its arrays in their own files, its events and its evidence |
 | Play package | What the packager makes of a source package for a browser: the same meaning, in binary resources with an index |
 | Producer | Whoever writes a source package: the engine's own drivers, or a lane with models of its own |
