@@ -273,10 +273,12 @@ ROTOR_ADMITTED = (
 
 
 def rotor_errors(pairs, spec):
-    """FR-61, FR-62, FR-71 and FR-81: one message per operator outside ROTOR_ADMITTED beside a
-    declared rotor (the transporter kind's rotor axis), except passive closed
+    """FR-61, FR-62, FR-71, FR-81 and FR-84: one message per operator outside ROTOR_ADMITTED beside
+    a declared rotor (the transporter kind's rotor axis), except passive closed
     cells.operator.local_species_reactions@1 declarations admitted by
-    buffered_proton_composition; [] without rotors."""
+    buffered_proton_composition and guarded Phase 1
+    cells.operator.continuum_field_exchange@1 declarations; [] without rotors."""
+    from cells.operators import continuum_field_exchange
     from cells.registry import buffered_proton_composition as composition
 
     rotors = [
@@ -295,6 +297,15 @@ def rotor_errors(pairs, spec):
             errors.append(
                 f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
                 f"(FR-61, FR-62, FR-71, D327)"
+            )
+            continue
+        if op.LAW_ID == continuum_field_exchange.LAW_ID and declaration is not None:
+            admitted, reason = continuum_field_exchange.admitted_beside_rotors(spec, declaration)
+            if admitted:
+                continue
+            errors.append(
+                f"{op.LAW_ID} is refused beside the rotor(s) {rotors}: {reason} "
+                f"(FR-84, D327)"
             )
             continue
         errors.append(
