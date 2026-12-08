@@ -515,6 +515,19 @@ def plain(value, where="a document"):
     raise RecordingRefused(f"{where}: a {type(value).__name__} is not JSON (arrays go in tracks)")
 
 
+def check_taxon(value, where="taxon"):
+    """Hold an optional NCBI taxon identifier to a positive Python int (D487): refuses float
+    literals such as ``83333.0``, booleans, non-positive values, and non-integers, while admitting
+    positive ints (and NumPy integer scalars via ``.item()``)."""
+    if isinstance(value, np.generic):
+        value = value.item()
+    if type(value) is not int or not (0 < value <= C.WHOLE_LIMIT):
+        raise RecordingRefused(
+            f"{where}: taxon {value!r} must be a positive integer (type int, not bool or float)"
+        )
+    return value
+
+
 def document(data):
     return C.json_bytes(plain(data))
 
@@ -1062,6 +1075,9 @@ def run_files(run):
             f"the view of {run.run_id!r} gives {sorted(stray)}: the recorder writes them, or the "
             "contract has no such section"
         )
+    for e, entity in enumerate(V.section(view, "entities")):
+        if isinstance(entity, dict) and "taxon" in entity:
+            check_taxon(entity["taxon"], f"entities[{e}].taxon")
     arrays, domains, laid = Arrays(), [], {}
     for domain in run.domains:
         data, epochs = domain_written(domain, view, arrays)
@@ -1175,6 +1191,10 @@ def write(
         raise RecordingRefused(f"{building.name} is there: another recording's, left as it is")
     if not runs:
         raise RecordingRefused("a package holds at least one run")
+    if isinstance(subjects, (list, tuple)):
+        for k, item in enumerate(subjects):
+            if isinstance(item, dict) and "taxon" in item:
+                check_taxon(item["taxon"], f"subjects[{k}].taxon")
     statement = source_statement(source)
     folders, entries, needs = {}, [], []
     for run in runs:
