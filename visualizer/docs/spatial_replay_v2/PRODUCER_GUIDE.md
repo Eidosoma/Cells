@@ -348,6 +348,10 @@ node tools/chart_replay.mjs out/packages/turning-part --charts 'line(speed);line
    - **Nothing is made up.** A held value is drawn as steps and any other as its saved samples joined. The speed
      has no saved value just before the change, and its line stops there. The turns a second are worked out by
      the viewer from the saved angle, and the chart and the CSV say so.
+   - **What the viewer works out depends on what you declare.** A rate is worked out of a cumulative quantity
+     and of an unwrapped angle, and turns a second of the angle. Of a track you keep at its saved samples only
+     (`sample_only`) nothing is worked out: it has no value between two samples, the list offers no rate of it,
+     and a chart that asks for one says why.
    - **It reads the package as the page does,** through the same reader, and refuses what the page refuses. It
      ends with 2 and the reason where what is asked for cannot be drawn, and with 1 where the package cannot be
      read.

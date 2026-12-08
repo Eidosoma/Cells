@@ -74,6 +74,19 @@ function workedExample() {
   assert.ok(block, 'PRESENTATION.md has a block of JSON under "A worked example"');
   return JSON.parse(block[1]);
 }
+/**
+ * The examples of the charts' own section of docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md (section 8), read from the
+ * document itself: { form, fixture, address, commands }, its chart given in the form, the fixture its address names
+ * with the value of that address's `charts`, and what its commands ask for with `--charts`.
+ */
+function sectionExamples() {
+  const text = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "VIEWER_AND_PACKAGER.md"), "utf8");
+  const section = /^## 8\. The charts$([\s\S]*?)^## /m.exec(text)?.[1] ?? "";
+  const form = /^```json\n([\s\S]*?)^```$/m.exec(section), address = /^\?lens=experiments&package=([a-z0-9-]+)&charts=(\S+)$/m.exec(section);
+  const commands = [...section.matchAll(/--charts '([^']+)'/g)].map((found) => found[1]);
+  assert.ok(form && address && commands.length, "section 8 has a chart in the form, an address and a command's request");
+  return { form: JSON.parse(form[1]), fixture: address[1], address: address[2], commands };
+}
 /** Every mark of a chart as built, the marks inside its plots among them, each with the plot it lies in. */
 function marksOf(items, inside = null) {
   return items.flatMap((item) => (item.kind === "view" || item.kind === "group" ? marksOf(item.items, item.kind === "view" ? item : inside) : [{ ...item, inside }]));
@@ -251,6 +264,19 @@ test("several quantities of one unit share an axis, told apart by tone in one ru
   assert.match(drawChart(missing, envOf(one)).says, /No run shown has a track "no-such-track"\./);
   assert.deepEqual(niceTicks(-64, 64, 3), [-50, 0, 50]);
   assert.deepEqual(niceTicks(0, 3.5, 7), [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5]);
+  // The charts' own section of the document is held to its own table of kinds. Its examples (a chart in the form, an
+  // address and the commands' requests, each of the fixture it names) are read from the document itself and drawn
+  // of that fixture: none is refused by its kind, and none names a kind the table has not. (Its chart in the form
+  // once put two units on one line, which the table beside it refuses.)
+  const examples = sectionExamples(), shaft = await openRuns(path.join(packages, examples.fixture)), formed = readCharts([examples.form]);
+  assert.deepEqual([examples.fixture, formed.problems], ["driven-shaft", []]);
+  for (const charts of [formatCharts(formed), examples.address, ...examples.commands]) {
+    const drawn = await chartSheet({ ...shaft, charts }).catch((error) => ({ refused: error.lines ?? String(error) }));
+    assert.deepEqual([drawn.refused ?? null, drawn.notes], [null, []], charts);
+  }
+  // That chart in the form gives a scale, as an address may: asked by a hint it is a breach, and with no scale none.
+  const { scale: itsScale, ...unscaled } = examples.form;
+  assert.deepEqual([Array.isArray(itsScale), readCharts([examples.form], { asks: "hint" }).breaches.length, readCharts([unscaled], { asks: "hint" }).breaches], [true, 1, []]);
 });
 
 test("one quantity against another is drawn at the times both were saved, compared exactly, and says how many those are", async () => {
