@@ -29,7 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatCharts, parseCharts } from "../src/charts/request.js";
 import { THEMES } from "../src/charts/scene.js";
-import { contextOf, csvOf, drawSheet, offered, sheetSvg, specOf } from "../src/charts/sheet.js";
+import { contextOf, csvOf, drawSheet, offered, offeredMembers, sheetSvg, specOf } from "../src/charts/sheet.js";
 import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { openPackage } from "../src/spatial/package.js";
 import { Series } from "../src/spatial/series.js";
@@ -96,6 +96,12 @@ export function listOffered(runs) {
   for (const item of offered(runs)) {
     const series = item.parts > 1 ? `${item.track_id}@${item.entity_id}` : item.track_id;
     lines.push(`${item.category ? "strip" : "line"}(${series})  ${item.label}${item.unit && item.unit !== "1" ? ` (${item.unit})` : ""}${item.category ? ", a category" : item.held ? ", held" : ""}${item.worked.length ? `; worked out by the viewer: ${item.worked.map((worked) => `line(${series}~${worked})`).join(", ")}` : ""}`);
+  }
+  // A quantity that lists members is charted one member at a time: once for each part, with its first member to
+  // write, and the members named (the first six, and how many more).
+  for (const item of offeredMembers(runs)) {
+    const series = item.parts > 1 ? `${item.track_id}@${item.entity_id}` : item.track_id, named = item.members.slice(0, 6).map((member) => `${member.member_id} (${member.label})`).join(", ");
+    lines.push(`line(${series}/${item.members[0].member_id})  ${item.label}${item.unit && item.unit !== "1" ? ` (${item.unit})` : ""}${item.held ? ", held" : ""}; one member at a time, of ${item.members.length}: ${named}${item.members.length > 6 ? `, and ${item.members.length - 6} more` : ""}`);
   }
   for (const choice of lineupsOf(runs)) lines.push(`--lineup ${choice.id}  at ${choice.events.map((event) => `${event.time} s`).join(" and ")}`);
   return lines;

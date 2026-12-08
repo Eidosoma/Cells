@@ -45,7 +45,7 @@ const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "
 // parts with a held quantity of three members, and a second run that keeps its total at its saved samples only. No
 // other package here has a held quantity with members, a cumulative quantity kept at its samples only, or a number
 // of exactly two parts, which the rules of a member's steps, of what is worked out and of a pair are each held on.
-// Written and packed once, about 1.8 s, of which the stock's package is about 0.3.
+// Written and packed once: about 1 s as measured with the stock's package, which is about 0.2 s of it.
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks", "junctions", "surface").status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures, "--stock", "--samples", "65").status, 0);
@@ -625,6 +625,12 @@ test("the command line refuses what the reader refuses, and says what it cannot 
   const { runs } = await openRuns(BUSY);
   assert.deepEqual(listOffered(runs).slice(0, 4), ["Runs: slow-wheel (Three turns a second), fast-wheel (Five turns a second)", "line(wheel-angle)  Shaft angle (rad); worked out by the viewer: line(wheel-angle~rate), line(wheel-angle~turns)", "line(wheel-level)  A level (pN)", "line(wheel-total)  A total (pN nm); worked out by the viewer: line(wheel-total~rate)"]);
   assert.deepEqual(listOffered(runs).filter((line) => line.startsWith("strip(part-state@part-4)") || line.startsWith("--lineup")), ["strip(part-state@part-4)  State · Part 5, a category", "--lineup example.gate_opened#1  at 1.5 s and 2 s", "--lineup example.wheel_quickened#1  at 2 s and 2 s"]);
+  // A quantity that lists members is listed once for each of its parts, with its first member to write and its
+  // members' names; and with its second run alone, the stock's package is offered no rate of the total that run
+  // keeps at its saved samples only.
+  const stock = path.join(packages, "busy-stock"), listed = async (ids) => listOffered((await openRuns(stock, ids)).runs);
+  assert.deepEqual((await listed(null)).filter((line) => line.includes("part-stock")), ["line(part-stock@part-0/bolts)  Stock · Part 1, held; one member at a time, of 3: bolts (Bolts), nuts (Nuts), washers (Washers)", "line(part-stock@part-1/bolts)  Stock · Part 2, held; one member at a time, of 3: bolts (Bolts), nuts (Nuts), washers (Washers)"]);
+  assert.deepEqual([(await listed(null)).find((line) => line.startsWith("line(wheel-total)")), (await listed(["fast-wheel"])).find((line) => line.startsWith("line(wheel-total)"))], ["line(wheel-total)  A total (pN nm); worked out by the viewer: line(wheel-total~rate)", "line(wheel-total)  A total (pN nm)"]);
 });
 
 test("the timeline's steps stop exactly on each change of a state, just before it and at it, and the reader gives another state on each side", async () => {
