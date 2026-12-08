@@ -965,6 +965,17 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
                 "Phase 1 continuum ports admit neutral routes only",
             )
 
+    # Refuse any @3 extracellular face (m.faces or m.forms_faces) touching a continuum port node:
+    # faces can leak charged ions into o_p (distorting V_m) or bypass cellular uptake and isolation.
+    for face in (*getattr(m, "faces", ()), *getattr(m, "forms_faces", ())):
+        if face.sender in port_nodes or face.receiver in port_nodes:
+            touching = face.sender if face.sender in port_nodes else face.receiver
+            raise refusal(
+                UNSUPPORTED_COMP,
+                f"extracellular face {face.id!r} ({face.sender!r} -> {face.receiver!r}) touches "
+                f"continuum port {touching!r}; extracellular faces on continuum ports are refused in Phase 1",
+            )
+
     # Check declared kinds (cells.kind.passive_routes@1, cells.kind.transporter@1) on continuum port patches
     from cells.registry import kind_registry
 

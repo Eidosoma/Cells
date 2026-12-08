@@ -805,6 +805,18 @@ def test_continuum_grid_theorem3_finite_amplitude_uptake_secretion_and_zero_inva
         g_z, q_z, df_st_z, _, ok_z = cg.unstage_ports(grid0, idx, w, n_in, n_in, v_vox, t_K, xp=np)
         assert bool(ok_z) and np.array_equal(g_z, grid0) and float(q_z[0]) == 0.0 and float(df_st_z[0]) == 0.0
 
+    # Cancellation-free accuracy of secretion_jensen_f(u, eta) in tiny-e & tiny-eta corner vs Decimal
+    def _phi_dec(x):
+        return x * x.ln() - x + Decimal(1)
+
+    for u_val in (1.0 + 9e-5, 1.0 - 9e-5):
+        u_d = Decimal.from_float(u_val)
+        for eta_val in (1e-16, 1e-12, 1e-6, 1.0):
+            eta_d = Decimal.from_float(eta_val)
+            want = float(_phi_dec(u_d) - (Decimal(1) + eta_d) * _phi_dec((u_d + eta_d) / (Decimal(1) + eta_d)))
+            got = float(cg.secretion_jensen_f(np.array(u_val), np.array(eta_val), xp=np))
+            assert got >= 0.0 and abs(got - want) <= 1e-14 * want, (u_val, eta_val, got, want)
+
 
 @pytest.mark.parametrize(
     "init_form,extra_fp",
@@ -1149,6 +1161,52 @@ def _fr84_refusal_cases():
         raw = tlr.routed(raw, flows={}, inlet_mM={})
         return raw, f"{cfe.UNSUPPORTED_COMP}|liquid_routing", "parse"
 
+    def _face_on_port(law):
+        raw = _fr84_raw()
+        raw["model"]["extracellular"].append(
+            {
+                "id": "bath",
+                "volume_pL": 1e6,
+                "initial_amount_fmol": {"Na": 145e6, "K": 5e6, "Cl": 150e6, "S": 2e6},
+                "fixed_charge_equivalent_fmol": 0.0,
+                "initial_charge_C": 0.0,
+                "reservoir": True,
+                "boundary_potential_V": 0.0,
+            }
+        )
+        raw["model"]["membranes"].append(
+            {
+                "id": "mem_bath",
+                "inside": "cell_0",
+                "outside": "bath",
+                "area_m2": 1e-10,
+                "capacitance_F": 1e-12,
+                "permeability_m_per_s": {"Na": 0.0, "K": 0.0, "Cl": 0.0, "S": 0.0},
+                "law": "cells.route.constant_field@1",
+                "pump": None,
+                "calcium_pump": None,
+            }
+        )
+        raw["experiment"]["membrane_controls"].append(
+            {"membrane_id": "mem_bath", "schedule": [{"time": 0.0, "availability": 1.0}]}
+        )
+        raw["model"]["closure"]["gauge_reference"] = None
+        raw["model"]["faces"].append(
+            {
+                "id": "face_bath_port",
+                "sender": "bath",
+                "receiver": "port_0",
+                "area_m2": 1e-10,
+                "length_m": 1e-5,
+                "law": law,
+                "diffusivity_m2_per_s": {"Na": 1e-12, "K": 1e-12, "Cl": 1e-12, "S": 1e-12},
+            }
+        )
+        raw["execution"]["extracellular_capacity"] = 2
+        raw["execution"]["membrane_capacity"] = 2
+        raw["execution"]["face_capacity"] = 1
+        return raw, cfe.UNSUPPORTED_COMP, "parse"
+
     return [
         pytest.param(_charged_grid, id="charged_species"),
         pytest.param(_stage_read_grid, id="stage_read_species"),
@@ -1172,6 +1230,18 @@ def _fr84_refusal_cases():
         pytest.param(_osmotic_water_refused, id="osmotic_water_partner"),
         pytest.param(_compartment_port_refused, id="compartment_port"),
         pytest.param(_liquid_routing_refused, id="liquid_routing_partner"),
+        pytest.param(
+            lambda: _face_on_port("cells.route.logmean_electrodiffusion@1"),
+            id="extracellular_face_on_port",
+        ),
+        pytest.param(
+            lambda: (
+                _face_on_port("cells.route.logmean_electrodiffusion_forms@1")[0],
+                f"{cfe.UNSUPPORTED_COMP}|know no forms face",
+                "parse",
+            ),
+            id="forms_face_on_port",
+        ),
     ]
 
 
@@ -1248,4 +1318,19 @@ def test_continuum_field_exchange_runtime_refusals():
     bad_grid[0, 0, 0, 0] = 0.0
     assert not bool(op.domain_valid(state._replace(field_amount_fmol=bad_grid), p, None, xp=np))
     assert not bool(op.domain_valid(state._replace(field_half_phase=np.array([1], dtype=np.int64)), p, None, xp=np))
+
+    # 5. Direct forms_faces guard in _check_port_membranes_and_multi_cell
+    from dataclasses import replace
+
+    from cells.operators import continuum_field_exchange as cfe
+
+    fake_forms_spec = replace(
+        spec,
+        model=replace(
+            spec.model,
+            forms_faces=(SimpleNamespace(id="forms_face_0", sender="bath", receiver="port_0"),),
+        ),
+    )
+    with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_COMP):
+        cfe._check_port_membranes_and_multi_cell(fake_forms_spec, spec.model.operators[0])
 

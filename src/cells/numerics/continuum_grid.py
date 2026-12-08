@@ -141,12 +141,11 @@ def secretion_jensen_f(u, eta, *, xp):
     small_e = xp.abs(e) < ideal_mixing.SERIES_BELOW
     inv = 1.0 / (1.0 + safe_eta)
     inv2 = inv * inv
-    inv3 = inv2 * inv
-    inv4 = inv2 * inv2
-    i2 = safe_eta * inv
-    i3 = 0.5 * (1.0 - inv2)
-    i4 = (1.0 - inv3) / 3.0
-    i5 = 0.25 * (1.0 - inv4)
+    t = safe_eta * inv  # exact 1 - inv, cancellation-free for tiny eta
+    i2 = t
+    i3 = 0.5 * t * (1.0 + inv)
+    i4 = t * (1.0 + inv + inv2) / 3.0
+    i5 = 0.25 * t * (1.0 + inv) * (1.0 + inv2)
     series_e = e * e * (0.5 * i2 - e * (i3 / 3.0 - e * (0.25 * i4 - 0.2 * e * i5)))
 
     small_eta = (~small_e) & (safe_eta < 1e-3 * xp.minimum(1.0, safe_u))
