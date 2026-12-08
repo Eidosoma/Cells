@@ -32,6 +32,9 @@ What the driver does beside the run, and the recorder does not:
 - **The picture.** The model has no geometry and fixes no axis in space: the mount frame, its axis
   and the shapes are illustrative, and the package says that the direction drawn is a convention
   of the picture (SPECIFICATION.md, section 7.4).
+- **What the arms are.** The package declares each run's parameters (the drag, the step and the
+  end; the torque's schedule is its track and its events) and states its two arms as a sweep over
+  the drag, the one parameter they differ in (``comparison``): neither arm is called a control.
 
 Layout under OUT: ``engine/<arm>/``, ``write_run``'s folder for each arm; ``package/``, the source
 package. A run from a checkout says in words that it used no frozen snapshot; the real run of
@@ -525,12 +528,10 @@ def recorded_run(run_id, drag, result, manifest_sha256):
             "says": "A development run: no criterion was set and nothing is judged.",
         },
     }
-    parameters = {
-        "drag_pN_nm_s_per_rad": drag,
-        "torque_pN_nm": [[float(t), v] for t, v in changes],
-        "step_s": step,
-        "end_s": float(times[-1]),
-    }
+    # The run's parameters, each declared in the package (PARAMETERS). The schedule of the torque
+    # is no parameter's value: it is a list, and the package holds it as the torque's track and
+    # its events.
+    parameters = {"drag_pN_nm_s_per_rad": drag, "step_s": step, "end_s": float(times[-1])}
     return rec.Run(
         run_id,
         run_id,
@@ -557,6 +558,35 @@ EXPERIMENT = {
     "judgement": {"judged": False},
 }
 SUBJECTS = [{"id": "free-rotor", "label": "A free overdamped rotor of the engine's model"}]
+# The parameters a run gives (the contract's revision 2.0, step 2: each declared once).
+PARAMETERS = [
+    {"parameter_id": "drag_pN_nm_s_per_rad", "label": "Drag on the rotor", "unit": "pN nm s/rad"},
+    {"parameter_id": "step_s", "label": "Time step", "unit": "s"},
+    {"parameter_id": "end_s", "label": "End of the run", "unit": "s"},
+]
+
+
+def comparison(arms):
+    """What the package says of its arms, from the arms it holds: the same world at one drag and
+    at twice that drag (MILESTONE_0.md: "The second arm: the same world at twice the drag"). Neither
+    arm is called a control there, so they are stated as a sweep over the drag, the one parameter
+    they differ in, and not as a control. With fewer than two arms it states none."""
+    if len(arms) < 2:
+        return []
+    drags = " and ".join(f"{drag:g}" for _, drag, _, _ in arms)
+    return [
+        {
+            "comparison_id": "across-the-drag",
+            "kind": "sweep",
+            "label": "At one drag and at twice that drag",
+            "says": (
+                "The same free rotor under the same schedule of the outside torque, at the drags "
+                f"{drags} pN nm s/rad: with no inertia the speed is the torque over the drag."
+            ),
+            "cases": [run_id for run_id, _, _, _ in arms],
+            "parameter_ids": ["drag_pN_nm_s_per_rad"],
+        }
+    ]
 
 
 def record(out, results, *, created_utc, source=None):
@@ -577,6 +607,8 @@ def record(out, results, *, created_utc, source=None):
         licence=LICENCE,
         visibility=VISIBILITY,
         source=source,
+        parameters=PARAMETERS,
+        comparisons=comparison(results),
     )
 
 

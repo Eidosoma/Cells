@@ -106,6 +106,16 @@ engine's source, and those modules' identities in ``provenance``, in the produce
 ``producer_source`` is for a run in which no Cells engine ran. The evidence document is the
 recorder's: identities only, no path, no argv.
 
+**Parameters and comparisons** (revision 2.0, step 2, on the viewer lane's branch; visualizer/
+docs/spatial_replay_v2/COMPARISONS.md). The package declares the parameters its runs may give
+(``write(parameters=[{parameter_id, label, unit}, ...])``) and states how its runs' cases relate
+(``write(comparisons=[...])``, the contract's own dictionaries: a control, a sweep, or models).
+Each run gives its parameters (``Run.parameters``, an empty object where it gives none) and, where
+its case has more than one run, which repeat it is (``Run.replicate``). Both lists are written as
+given, empty where there are none: the recorder finds no sweep and names no control. What a
+validator would refuse of them (an undeclared parameter, a case that is no run's, a sweep over a
+value that is no number, a change its runs do not hold) is refused before anything is written.
+
 **Finalization.** The package is built beside its destination (``.<name>.recording``), checked
 there by the validator, and moved into place only where it passes. On any failure what was written
 is removed, with any folder above the destination made for it, and nothing that was there before
@@ -137,7 +147,8 @@ from cells.records import spatial_replay_validate as V
 # vertices, a quantity's members and how it is signed, junctions, the six forms and a see-through
 # shape. A run on entities or curves is written as 0.2.0 wrote it, but for this version.
 # 0.3.0+lane.1: main's 0.3.0 on the viewer lane's branch of revision 2.0, not promoted: the breaking
-# cut, the formats @3 and the schema version 3.0.0. A later merge of main's next version makes it
+# cut, the formats @3 and the schema version 3.0.0, and step 2: a package's parameters and its
+# comparisons, and a run's replicate. A later merge of main's next version makes it
 # <that version>+lane.N.
 RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
 LEVEL = "source"
@@ -271,7 +282,11 @@ class Domain:
 class Run:
     """One run: its entry's words, the view's own sections (``view``, without domains, streams,
     tracks and events), its streams and tracks, its events (the contract's dictionaries), the
-    producer's identities for its evidence (``evidence``; no path) and its domains."""
+    producer's identities for its evidence (``evidence``; no path) and its domains. Its
+    ``parameters``: a value for each parameter its case sets, keyed by a parameter the package
+    declares (None: it gives none, written as an empty object); its ``replicate``: which repeat of
+    its case it is, a whole number from 0, where its case has more than one run (None: not
+    written)."""
 
     run_id: str
     case_id: str
@@ -283,6 +298,7 @@ class Run:
     evidence: dict = field(default_factory=dict)
     parameters: dict | None = None
     domains: tuple = ()
+    replicate: int | None = None
 
 
 # ------------------------------------------------------------------ streams, segments and rows
@@ -1162,6 +1178,8 @@ def write(
     example=None,
     required_capabilities=None,
     optional_capabilities=(),
+    parameters=(),
+    comparisons=(),
 ):
     """Write a source package of `runs` at `directory`, which must not exist, and return the
     validator's report of it. `visibility` (public or private), like `licence` and `created_utc`,
@@ -1169,7 +1187,12 @@ def write(
     out. `source`: ``engine_source()`` for a run of the engine (None: a checkout, said in words),
     or ``producer_source(...)`` for a producer that ran no Cells engine. `example`:
     ``{says, made_by}`` for invented numbers only. The experiment's required capabilities are,
-    where none are given, those every run requires."""
+    where none are given, those every run requires. `parameters`: the parameters its runs may
+    give, each ``{parameter_id, label, unit}`` (a unit of ``"1"`` where a value is words, or true
+    or false); `comparisons`: how its runs' cases relate, each the contract's own dictionary
+    (visualizer/docs/spatial_replay_v2/COMPARISONS.md). Both are written as given, empty where
+    there are none; the recorder works nothing out, and refuses what a validator would refuse of
+    them before anything is written."""
     directory = Path(directory)
     if directory.exists() or directory.is_symlink():
         raise RecordingRefused(f"{directory.name} is there already: nothing is written over")
@@ -1179,7 +1202,10 @@ def write(
     if not runs:
         raise RecordingRefused("a package holds at least one run")
     statement = source_statement(source)
-    folders, entries, needs = {}, [], []
+    for name, given in (("parameters", parameters), ("comparisons", comparisons)):
+        if not isinstance(given, (list, tuple)):
+            raise RecordingRefused(f"the package's {name} are a list, empty where there are none")
+    folders, entries, needs, seen = {}, [], [], {}
     for run in runs:
         files, arrays, needed = run_files(run)
         if run.run_id in folders:
@@ -1192,16 +1218,19 @@ def write(
         files["evidence.json"] = document(evidence)
         folders[run.run_id] = (files, arrays)
         needs.append(set(needed))
-        entry = {
-            "run_id": run.run_id,
-            "case_id": run.case_id,
+        # What a comparison is held to across runs: the run's view and its events, as written.
+        events = json.loads(files["events.json"])["events"] if "events.json" in files else []
+        seen[run.run_id] = {"view": json.loads(files["view.json"]), "events": events}
+        entry = {"run_id": run.run_id, "case_id": run.case_id}
+        if run.replicate is not None:
+            entry["replicate"] = run.replicate
+        entry |= {
             "label": run.label,
             "view": f"runs/{run.run_id}/view.json",
             "source_arrays": f"runs/{run.run_id}/source_arrays.json",
+            "parameters": {} if run.parameters is None else run.parameters,
         }
-        if run.parameters is not None:
-            entry["parameters"] = run.parameters
-        entries.append(entry)
+        entries.append(plain(entry, f"the entry of {run.run_id!r}"))
     if required_capabilities is None:
         required_capabilities = sorted(set.intersection(*needs))
     manifest = {
@@ -1211,7 +1240,9 @@ def write(
         "experiment": experiment,
         **({"example": example} if example is not None else {}),
         "subjects": subjects,
+        "parameters": plain(list(parameters), "the parameters"),
         "runs": entries,
+        "comparisons": plain(list(comparisons), "the comparisons"),
         "provenance": {**provenance, "recorder": RECORDER, "source": statement},
         "visibility": visibility,
         "licence": licence,
@@ -1219,6 +1250,15 @@ def write(
         "optional_capabilities": list(optional_capabilities),
         "created_utc": created_utc,
     }
+    # The parameters and the comparisons, held as a validator holds them, before anything is
+    # written.
+    problems = V.comparison_problems(manifest, seen)
+    if problems:
+        said = "; ".join(item["says"] for item in problems[:5])
+        more = f"; and {len(problems) - 5} more" if len(problems) > 5 else ""
+        raise RecordingRefused(
+            f"the package's parameters or comparisons are not sound: {said}{more}"
+        )
     raw_manifest = document(manifest)
     made = []  # The folders above the destination made for it, removed again on a failure.
     try:

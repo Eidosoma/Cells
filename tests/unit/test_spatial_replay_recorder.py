@@ -69,13 +69,25 @@ What revision 1.7 of the contract added, which the recorder writes since 0.3.0:
    relationships, the sign, the segment) and from none of them, and a member count that does not
    fit is refused with nothing written (a row of claim 2).
 
+What revision 2.0's step 2 adds on the viewer lane's branch (COMPARISONS.md), written since
+0.3.0+lane.1:
+12. A package's parameters and its comparisons are written as given: with no comparison stated,
+   both lists are written and each run gives its parameters (an empty object where it gives none);
+   two repeats with their numbers and a third case, with a sweep over a declared parameter,
+   written as given. Planted: the third case at the first's value, which gives the sweep one point
+   twice, refused with nothing written. Four rows of claim 2 refuse what a validator would refuse:
+   an undeclared parameter, a replicate that is true, a comparison of a case no run has, and a
+   sweep over a parameter a run gives words for.
+
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
 placed in tier 1: the lead's measure, at landing, of the ten tests that landed with Milestone 0.
 The tests of what revision 1.7 added (claims 8 to 11, with their rows) take 0.02 to 0.03 s each
 and a row under 0.005 s, and none compiles or runs a world: the whole file, 26 tests, 2.3 s by
-pytest's own count on a shared, loaded machine (7 December 2026).
+pytest's own count on a shared, loaded machine (7 December 2026). Claim 12 and its four rows add
+five ids, 0.03 s for the test and under 0.005 s a row, and none compiles or runs a world: the
+whole file, 31 tests, 1.1 s by pytest's own count (8 December 2026).
 """
 
 import ast
@@ -555,6 +567,18 @@ def joined(*, members=3, keep=("members", "relationships", "directed", "segment"
     return on_domains("joined", entities, (), tracks, **sections)
 
 
+CUT = {"parameter_id": "cut_s", "label": "Where the toy's stream is cut", "unit": "s"}
+GAIN = {"parameter_id": "gain", "label": "The toy's gain", "unit": "1"}
+SWEEP = {
+    "comparison_id": "across",
+    "kind": "sweep",
+    "label": "Across the cut",
+    "says": "The toy at two values.",
+    "cases": ["toy", "b"],
+    "parameter_ids": ["cut_s"],
+}
+
+
 def write(folder, run=None, *, leave_out=(), **changes):
     words = {
         "id": "toy",
@@ -572,6 +596,7 @@ def write(folder, run=None, *, leave_out=(), **changes):
         licence="MIT",
         visibility="public",
         example=EXAMPLE,
+        parameters=[CUT],  # the toy's one parameter, declared (revision 2.0, step 2)
     )
     arguments.update(changes)
     for name in leave_out:
@@ -683,6 +708,20 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=sheet(vertices=5)), "the surface 'sheet-surface': float64 .* vertex_count of 6"),
         # Three members listed, and an array of two handed in.
         (dict(run=joined(members=2)), r"float64 \[5, 2, 2\] .* its quantity lists 3 members"),
+        # Revision 2.0, step 2: what a validator would refuse of a package's parameters and its
+        # comparisons. A parameter the package does not declare; a replicate that is true; a
+        # comparison of a case no run has; a sweep over a parameter one run gives words for.
+        (dict(parameters=[]), "the run 'toy' gives the parameter 'cut_s', which the manifest does"),
+        (dict(run=replace(toy(), replicate=True)), "gives the replicate True: a whole number"),
+        (dict(comparisons=[SWEEP | {"cases": ["toy", "nowhere"]}]), "names the case 'nowhere'"),
+        (
+            dict(
+                runs=[toy(), replace(toy(), run_id="b", case_id="b", parameters={"cut_s": "half"})],
+                parameters=[CUT | {"unit": "1"}],
+                comparisons=[SWEEP | {"cases": ["toy", "b"]}],
+            ),
+            "gives no number for 'cut_s'",
+        ),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -1334,3 +1373,47 @@ def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp
     ]
     assert stored(folder, face0["validity"], "body").tolist() == [[1, 1], [1, 1], [0, 0]]
     assert "quantity_members@1" in entries(folder, "body")[1]["required_capabilities"]
+
+
+# ------------------------------------------------------------------ 12. parameters and comparisons
+
+
+def test_parameters_and_comparisons_are_written_as_given(tmp_path):
+    def manifest_of(name):
+        return json.loads((tmp_path / name / "experiment_package.json").read_bytes())
+
+    # A producer that states no comparison: both lists are written, the comparisons empty, and
+    # each run gives its parameters; a run that gives none an empty object.
+    assert write(tmp_path / "plain")["problems"] == []
+    manifest = manifest_of("plain")
+    assert [manifest["parameters"], manifest["comparisons"]] == [[CUT], []]
+    assert [manifest["runs"][0]["parameters"], "replicate" in manifest["runs"][0]] == [
+        {"cut_s": 0.5},
+        False,
+    ]
+    assert write(tmp_path / "bare", filament(), parameters=[])["problems"] == []
+    assert manifest_of("bare")["runs"][0]["parameters"] == {}
+    # Two repeats of one case and a third case at twice the gain, with a sweep over the gain:
+    # written as given, each repeat with its number, and nothing worked out.
+    given = {"cut_s": 0.5, "gain": 1.0}
+    runs = [replace(toy(), run_id=f"toy-{k}", replicate=k, parameters=given) for k in (0, 1)]
+    doubled = {"run_id": "b", "case_id": "b", "parameters": given | {"gain": 2.0}}
+    sweep = SWEEP | {"label": "Across the gain", "parameter_ids": ["gain"]}
+    arguments = dict(parameters=[CUT, GAIN], comparisons=[sweep])
+    report = write(tmp_path / "sweep", runs=[*runs, replace(toy(), **doubled)], **arguments)
+    assert report["problems"] == []
+    manifest = manifest_of("sweep")
+    assert [manifest["parameters"], manifest["comparisons"]] == [[CUT, GAIN], [sweep]]
+    assert [
+        (e["run_id"], e.get("replicate"), e["parameters"]["gain"]) for e in manifest["runs"]
+    ] == [
+        ("toy-0", 0, 1.0),
+        ("toy-1", 1, 1.0),
+        ("b", None, 2.0),
+    ]
+    # Planted: the third case at the gain of the first, which gives the sweep one point twice.
+    # Refused before anything is written.
+    same = replace(toy(), **doubled | {"parameters": given})
+    with pytest.raises(rec.RecordingRefused, match="gives the same point as another"):
+        write(tmp_path / "twice", runs=[*runs, same], **arguments)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["bare", "plain", "sweep"]

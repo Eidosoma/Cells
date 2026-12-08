@@ -31,7 +31,10 @@ is an entry of a table (SHAPES, its dimensions by their rules). Standard library
 1.6: surfaces (sheet_geometry@1, surface_quantity@1), the six forms and see_through of shape_forms@1, a quantity's
 members (quantity_members@1) and junctions (junctions@1). The breaking cut of revision 2.0, drafted on the viewer
 lane's branch and not promoted, writes the formats as @3 and the schema version as 3.0.0: a document of revision 1.6
-or 1.7 (@2) is refused by its format, and named as of an earlier revision.
+or 1.7 (@2) is refused by its format, and named as of an earlier revision. Its step 2 is drafted too: the manifest's
+parameters and comparisons, and a run's parameters and replicate (visualizer/docs/spatial_replay_v2/COMPARISONS.md),
+held from the manifest alone (check_comparisons) and across the views of the runs they name (check_comparison_runs),
+under six codes of their own.
 """
 
 from __future__ import annotations
@@ -168,6 +171,13 @@ CODES = {
     "refused.file": ("problem", "A refused pick's file is not a JSON object under the cap with the entry's run id, the status refused and its reason in words."),
     "document.missing": ("problem", "A play manifest does not give the length and digest of one of a run's documents."),
     "document.digest": ("problem", "A document's bytes are not the length or the SHA-256 the play manifest gives."),
+    # parameters and comparisons (revision 2.0, step 2: docs/spatial_replay_v2/COMPARISONS.md)
+    "run.parameters": ("problem", "An entry of the manifest's parameters is not a parameter_id of its own with a label and a unit in words; or a run's or a refused pick's parameters are not an object whose every key is a declared parameter and every value a number, words, or true or false; or the runs and refused picks of one case do not give the same parameters; or a parameter that any of them gives words, or true or false, for has another unit than \"1\"; or a replicate is not a whole number from 0, is missing where its case has more than one run or pick, or stands twice in its case."),
+    "comparison.field": ("problem", "A comparison is not an object with an id of its own, a kind of the table with that kind's fields and no other kind's, a label and what it says in words; or same_world is not true or false; or aligned_at is not an event kind and a whole number n from 0, or a run of one of its cases has no more than n exact events of that kind (a case that is a refused pick alone has no run, and is not held to it)."),
+    "comparison.case": ("problem", "A comparison does not name at least two cases, each once, each the case of a run or of a refused pick; or a control's control is not one of them."),
+    "comparison.change": ("problem", "A change of a control is not an object that names one of its cases other than the control and says in words what was changed, with lists of ids where it gives event_ids or track_ids; or a case other than the control has no change; or a change's parameter is not declared, or does not have different values in the case and in its control (a case with no run gives its value in its refused pick's parameters); or a change's events are not events of every run of its case and of no run of the control, or its tracks not tracks of every run of its case (a refused pick has none, and that is no breach)."),
+    "comparison.sweep": ("problem", "A sweep's parameter is not declared; or a run or a refused pick of one of its cases gives no number for it (true and false are none); or two of its cases give the same point."),
+    "comparison.pair": ("problem", "A comparison's pairs are not tracks and entities, each a list of objects that give an id for each of at least two of its cases; or a run of one of those cases does not declare the track or the entity it is given; or paired tracks are not of one kind, or paired quantities not of one unit, word for word, and one role."),
     # a run's view
     "view.format": ("problem", "A run's view is not cells.run_view@3; a view of the first replay path, or of an earlier revision of this contract (@2), is named as such."),
     "view.run": ("problem", "A document's run_id is not the id of the run that names it."),
@@ -226,7 +236,7 @@ CODES = {
     "event.boundary": ("problem", "A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number."),
     "event.interval": ("problem", "An event known only within an interval is given a track to break: it cannot drive a switch."),
     "events.file": ("problem", "A run's events file is not an object with the run's id and a list of events."),
-    "value.finite": ("problem", "An array of numbers holds a value that is not finite: a missing value is masked, never NaN."),
+    "value.finite": ("problem", "An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value is a number of JSON that is not finite (too large for a 64-bit number)."),
     # the array index and the data
     "index.format": ("problem", "A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such."),
     "index.field": ("problem", "A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view."),
@@ -313,6 +323,9 @@ class Package:
         self.parsed = {}  # each JSON document read: its data, or None where it is not JSON (said once)
         self.unparsed = set()  # each JSON document that is not JSON (said once)
         self.level = None
+        # For the comparisons: the entries of runs and of refused that can be read on, as (k, entry), and each run whose
+        # view was read on, by its id: {view, events}.
+        self.sound_runs, self.sound_picks, self.seen = [], [], {}
 
     def unread(self, path):
         """Whether a document could not be had as JSON (its problem is said): it is not there, not a file, over its cap,
@@ -498,6 +511,10 @@ def read_manifest(package):
     check_capabilities(report, data, file)
     if "refused" in data and not isinstance(data["refused"], list):
         report.add("manifest.field", f"{file}: refused is not a list of refused picks.", file, "refused")
+    # Revision 2.0, step 2: the parameters a run may give, and the comparisons, each required and possibly empty.
+    for key, what in (("parameters", "the parameters its runs may give"), ("comparisons", "its comparisons")):
+        if not isinstance(data.get(key), list):
+            report.add("manifest.field", f"{file}: {key} is not a list of {what}, empty where there are none.", file, key)
     runs = data.get("runs")
     if not (isinstance(runs, list) and runs and all(isinstance(run, dict) for run in runs)):
         report.add("manifest.field", f"{file}: runs is not a list of at least one run.", file, "runs")
@@ -2184,6 +2201,7 @@ def check_run(package, manifest, k, run, ids):
         report.add("run.twice", f"{C.MANIFEST_FILE}: the run id {run_id!r} is used twice.", C.MANIFEST_FILE, at)
         return None
     ids.add(run_id)
+    package.sound_runs.append((k, run))
     file = run["view"]
     view = package.json_file(file, C.JSON_LIMIT, field=f"{at}.view")
     index = Index(package, run[mine], level, run_id, view=run["view"])
@@ -2251,6 +2269,7 @@ def check_run(package, manifest, k, run, ids):
     _, named = check_relationships(report, view, entities, file, required)
     check_directed(report, view, tracks, entities, named, file)
     events, events_file = read_events(package, view, file, run_id)
+    package.seen[run_id] = {"view": view, "events": events}  # what the comparisons hold across runs
     # A run with an event needs the reader of events (section 5.6).
     if events and C.EVENTS_CAPABILITY not in required:
         report.add("capability.undeclared", f"{file}: the run has {len(events)} events, which need {C.EVENTS_CAPABILITY}, and the run does not require it.", file, "required_capabilities")
@@ -2331,6 +2350,7 @@ def check_refused(package, manifest, ids):
             report.add("refused.field", f"{file}: the refused pick {run_id!r} names {path}, which another refused pick names.", file, f"{at}.file")
             continue
         named.add(path)
+        package.sound_picks.append((k, entry))
         if level == "play":
             listed = entry.get("documents") if isinstance(entry.get("documents"), dict) else {}
             stated = listed.get(path)
@@ -2345,6 +2365,289 @@ def check_refused(package, manifest, ids):
             report.add("refused.file", f"{path} is not an object with the refused pick's run id ({run_id!r}), the status refused and its reason in words.", path)
 
 
+# ---------------------------------------------------------------- parameters and comparisons (revision 2.0, step 2)
+
+
+def value_kind(value):
+    """What a parameter's value is: "flag" (true or false), "words", "number" (a finite 64-bit number), "infinite" (a
+    number of JSON that is not finite: too large for 64 bits), or None (anything else, blank words among it)."""
+    if isinstance(value, bool):
+        return "flag"
+    if isinstance(value, str):
+        return "words" if is_text(value) else None
+    if isinstance(value, (int, float)):
+        return "number" if C.number(value) else "infinite"
+    return None
+
+
+def same_value(a, b):
+    """Two parameters' values are one: of one kind and equal, numbers as 64-bit numbers (+0 and -0 are one), and two
+    numbers that are not finite where they have one sign. A value of no kind is the same as nothing."""
+    kind = value_kind(a)
+    if kind is None or kind != value_kind(b):
+        return False
+    if kind == "number":
+        return float(a) == float(b)
+    if kind == "infinite":
+        return (a > 0) == (b > 0)
+    return a == b
+
+
+def numeric(value):
+    """A number, finite or not (whether it is finite is value.finite's): never true or false."""
+    return value_kind(value) in ("number", "infinite")
+
+
+def check_comparisons(report, manifest, runs, picks):
+    """The manifest's parameters and comparisons, from the manifest alone (docs/spatial_replay_v2/COMPARISONS.md).
+    `runs` and `picks`: the entries of runs and of refused that can be read on, as (k, entry), in order. Returns what the
+    checks across runs read: the cases (case id -> its members, runs first, each {entry, run, parameters}) and each
+    comparison that is an object, with the cases it names that are cases, its control, its changes and its pairs."""
+    file = C.MANIFEST_FILE
+    declared = {}
+    for k, item in enumerate(section(manifest, "parameters")):
+        at = f"parameters[{k}]"
+        if not (isinstance(item, dict) and is_id(item.get("parameter_id")) and is_text(item.get("label")) and is_text(item.get("unit"))):
+            report.add("run.parameters", f"{file}: the parameter at {at} needs a parameter_id, a label and a unit, each in words.", file, at)
+        elif item["parameter_id"] in declared:
+            report.add("run.parameters", f"{file}: the parameter {item['parameter_id']!r} is declared twice.", file, at)
+        else:
+            declared[item["parameter_id"]] = item
+    cases, members = {}, []
+    for kind, entries in (("run", runs), ("refused pick", picks)):
+        for k, entry in entries:
+            at = f"{'runs' if kind == 'run' else 'refused'}[{k}]"
+            values = entry.get("parameters")
+            member = {"entry": entry, "run": kind == "run", "parameters": values if isinstance(values, dict) else None}
+            if member["parameters"] is None:
+                report.add("run.parameters", f"{file}: the {kind} {entry['run_id']!r} gives no parameters: an object, empty where it gives none.", file, f"{at}.parameters")
+            for key, value in (member["parameters"] or {}).items():
+                if key not in declared:
+                    report.add("run.parameters", f"{file}: the {kind} {entry['run_id']!r} gives the parameter {key!r}, which the manifest does not declare.", file, f"{at}.parameters.{key}")
+                if value_kind(value) == "infinite":
+                    report.add("value.finite", f"{file}: the {kind} {entry['run_id']!r} gives the parameter {key!r} a number that is not finite (too large for a 64-bit number).", file, f"{at}.parameters.{key}")
+                elif value_kind(value) is None:
+                    report.add("run.parameters", f"{file}: the {kind} {entry['run_id']!r} gives the parameter {key!r} a value that is not a number, words, or true or false.", file, f"{at}.parameters.{key}")
+            if "replicate" in entry and not C.count(entry["replicate"]):
+                report.add("run.parameters", f"{file}: the {kind} {entry['run_id']!r} gives the replicate {entry['replicate']!r}: a whole number from 0, never true or false.", file, f"{at}.replicate")
+            member["at"] = at
+            cases.setdefault(entry["case_id"], []).append(member)
+            members.append(member)
+    for case_id, held in cases.items():
+        replicates = set()
+        for member in held:
+            entry = member["entry"]
+            if len(held) > 1 and "replicate" not in entry:
+                report.add("run.parameters", f"{file}: the case {case_id!r} has {len(held)} runs and refused picks, and {entry['run_id']!r} gives no replicate.", file, member["at"])
+            elif "replicate" in entry and C.count(entry["replicate"]):
+                if entry["replicate"] in replicates:
+                    report.add("run.parameters", f"{file}: the replicate {entry['replicate']!r} stands twice in the case {case_id!r}.", file, f"{member['at']}.replicate")
+                replicates.add(entry["replicate"])
+            first = held[0]["parameters"]
+            given = member["parameters"]
+            if member is not held[0] and first is not None and given is not None and not (set(first) == set(given) and all(same_value(first[key], given[key]) for key in first)):
+                report.add("run.parameters", f"{file}: {entry['run_id']!r} does not give the parameters {held[0]['entry']['run_id']!r} gives, and both are of the case {case_id!r}.", file, f"{member['at']}.parameters")
+    for parameter_id, item in declared.items():
+        if item["unit"] != C.NO_UNIT and any(member["parameters"] is not None and value_kind(member["parameters"].get(parameter_id)) in ("words", "flag") for member in members if parameter_id in (member["parameters"] or {})):
+            report.add("run.parameters", f"{file}: the parameter {parameter_id!r} is given words, or true or false, and its unit is {item['unit']!r}, not {C.NO_UNIT!r}.", file, "parameters")
+
+    def value_of(case_id, parameter_id):
+        """The value a case gives a parameter: its first run's, or its refused pick's where it has no run."""
+        given = next((member["parameters"] for member in cases.get(case_id, []) if member["parameters"] is not None), None)
+        return (True, given[parameter_id]) if given is not None and parameter_id in given else (False, None)
+
+    found, named = [], set()
+    for k, item in enumerate(section(manifest, "comparisons")):
+        at = f"comparisons[{k}]"
+        if not isinstance(item, dict):
+            report.add("comparison.field", f"{file}: the comparison at {at} is not an object.", file, at)
+            continue
+        if not is_id(item.get("comparison_id")) or item["comparison_id"] in named:
+            report.add("comparison.field", f"{file}: the comparison at {at} has no id of its own.", file, f"{at}.comparison_id")
+        else:
+            named.add(item["comparison_id"])
+        kind = item["kind"] if isinstance(item.get("kind"), str) and item["kind"] in C.COMPARISON_KINDS else None
+        if kind is None:
+            report.add("comparison.field", f"{file}: the comparison at {at} is of the kind {item.get('kind')!r}, which is not one of {', '.join(C.COMPARISON_KINDS)}.", file, f"{at}.kind")
+        else:
+            for other, spec in C.COMPARISON_KINDS.items():
+                for name in spec["fields"] if other != kind else ():
+                    if name in item:
+                        report.add("comparison.field", f"{file}: the comparison at {at} is a {kind} and gives {name}, a field of a {other}.", file, f"{at}.{name}")
+        if not (is_text(item.get("label")) and is_text(item.get("says"))):
+            report.add("comparison.field", f"{file}: the comparison at {at} does not give its label and what it says, in words.", file, at)
+        if "same_world" in item and not isinstance(item["same_world"], bool):
+            report.add("comparison.field", f"{file}: the comparison at {at} gives same_world as {item['same_world']!r}: true or false.", file, f"{at}.same_world")
+        aligned = item.get("aligned_at")
+        if "aligned_at" in item and not (isinstance(aligned, dict) and isinstance(aligned.get("event_kind"), str) and re.fullmatch(C.NAMESPACED_PATTERN, aligned["event_kind"]) and C.count(aligned.get("n"))):
+            report.add("comparison.field", f"{file}: the comparison at {at} gives aligned_at as no kind of event (<namespace>.<word>) and whole number n from 0.", file, f"{at}.aligned_at")
+            aligned = None
+        listed, held = item.get("cases"), []
+        if not isinstance(listed, list) or len(listed) < 2:
+            report.add("comparison.case", f"{file}: the comparison at {at} names no list of at least two cases.", file, f"{at}.cases")
+        for case_id in listed if isinstance(listed, list) else []:
+            if not is_id(case_id) or case_id in held:
+                report.add("comparison.case", f"{file}: the comparison at {at} names a case that is not an id, or names one twice.", file, f"{at}.cases")
+            elif case_id not in cases:
+                report.add("comparison.case", f"{file}: the comparison at {at} names the case {case_id!r}, which is the case of no run and of no refused pick.", file, f"{at}.cases")
+            else:
+                held.append(case_id)
+        control, changes, pairs = None, [], []
+        if kind == "control":
+            if not is_id(item.get("control")):
+                report.add("comparison.field", f"{file}: the control at {at} names no case as its control.", file, f"{at}.control")
+            elif item["control"] not in held:
+                report.add("comparison.case", f"{file}: the control at {at} is {item['control']!r}, which is not one of its cases.", file, f"{at}.control")
+            else:
+                control = item["control"]
+            if not isinstance(item.get("changes"), list):
+                report.add("comparison.field", f"{file}: the control at {at} gives no list of changes.", file, f"{at}.changes")
+            changed = set()
+            for j, change in enumerate(section(item, "changes")):
+                here = f"{at}.changes[{j}]"
+                if not (isinstance(change, dict) and is_id(change.get("case_id")) and change["case_id"] in held and change["case_id"] != item.get("control") and is_text(change.get("says"))):
+                    report.add("comparison.change", f"{file}: the change at {here} does not name one of the control's cases other than its control, or does not say in words what was changed.", file, here)
+                    continue
+                changed.add(change["case_id"])
+                for key in ("event_ids", "track_ids"):
+                    if key in change and not (isinstance(change[key], list) and all(is_id(value) for value in change[key])):
+                        report.add("comparison.change", f"{file}: the change at {here} gives {key} as no list of ids.", file, f"{here}.{key}")
+                if "parameter_id" in change:
+                    parameter_id = change["parameter_id"]
+                    if not is_id(parameter_id) or parameter_id not in declared:
+                        report.add("comparison.change", f"{file}: the change at {here} names the parameter {parameter_id!r}, which the manifest does not declare.", file, f"{here}.parameter_id")
+                    elif control is not None:
+                        (has_a, a), (has_b, b) = value_of(change["case_id"], parameter_id), value_of(control, parameter_id)
+                        if not (has_a and has_b) or same_value(a, b):
+                            report.add("comparison.change", f"{file}: the change at {here} names the parameter {parameter_id!r}, and the case {change['case_id']!r} and its control {control!r} do not give it two different values.", file, f"{here}.parameter_id")
+                changes.append((here, change))
+            if control is not None:
+                for case_id in held:
+                    if case_id != control and case_id not in changed:
+                        report.add("comparison.change", f"{file}: the control at {at}: its case {case_id!r} has no change.", file, f"{at}.changes")
+        if kind == "sweep":
+            ids = item.get("parameter_ids")
+            if not (isinstance(ids, list) and len(ids) in C.SWEEP_PARAMETERS and all(is_id(value) for value in ids) and len(set(ids)) == len(ids)):
+                report.add("comparison.field", f"{file}: the sweep at {at} gives no list of one or two parameters, each once.", file, f"{at}.parameter_ids")
+            else:
+                for parameter_id in ids:
+                    if parameter_id not in declared:
+                        report.add("comparison.sweep", f"{file}: the sweep at {at} is over {parameter_id!r}, which the manifest does not declare.", file, f"{at}.parameter_ids")
+                points = []
+                for case_id in held:
+                    for member in cases[case_id]:
+                        for parameter_id in ids:
+                            if not numeric((member["parameters"] or {}).get(parameter_id)):
+                                report.add("comparison.sweep", f"{file}: the sweep at {at}: {member['entry']['run_id']!r} gives no number for {parameter_id!r} (true and false are none).", file, f"{member['at']}.parameters")
+                    given = cases[case_id][0]["parameters"] or {}
+                    point = [given.get(parameter_id) for parameter_id in ids]
+                    if all(numeric(value) for value in point):
+                        if any(all(same_value(a, b) for a, b in zip(point, other)) for other in points):
+                            report.add("comparison.sweep", f"{file}: the sweep at {at}: the case {case_id!r} gives the same point as another of its cases.", file, f"{at}.cases")
+                        points.append(point)
+        if kind == "models" and not is_text(item.get("same")):
+            report.add("comparison.field", f"{file}: the models at {at} do not say in words what they were given alike (same).", file, f"{at}.same")
+        if "pairs" in item:
+            given = item["pairs"]
+            if not (isinstance(given, dict) and all(key in C.PAIR_KINDS for key in given)):
+                report.add("comparison.pair", f"{file}: the comparison at {at} gives pairs as no object of {' and '.join(C.PAIR_KINDS)}.", file, f"{at}.pairs")
+            else:
+                for key in C.PAIR_KINDS:
+                    if key not in given:
+                        continue
+                    if not isinstance(given[key], list):
+                        report.add("comparison.pair", f"{file}: the comparison at {at} gives pairs.{key} as no list.", file, f"{at}.pairs.{key}")
+                        continue
+                    for j, pair in enumerate(given[key]):
+                        here = f"{at}.pairs.{key}[{j}]"
+                        if not (isinstance(pair, dict) and len(pair) >= 2 and all(case_id in held and is_id(value) for case_id, value in pair.items())):
+                            report.add("comparison.pair", f"{file}: the pair at {here} does not give an id for each of at least two of the comparison's cases.", file, here)
+                            continue
+                        pairs.append((here, key, pair))
+        found.append({"at": at, "cases": held, "aligned": aligned, "control": control, "changes": changes, "pairs": pairs})
+    return {"cases": cases, "comparisons": found}
+
+
+def check_comparison_runs(report, checked, seen):
+    """What the comparisons say across their runs' views: aligned_at, a change's events and tracks, and pairs. `seen`:
+    each run whose view was read on, by its id, {view, events}. A refused pick has no view and no events, and is held to
+    none of these; nor is a run whose view could not be read on (its problems are said with it)."""
+    file = C.MANIFEST_FILE
+
+    def runs_of(case_id):
+        return [(m["entry"]["run_id"], seen[m["entry"]["run_id"]]) for m in checked["cases"].get(case_id, []) if m["run"] and m["entry"]["run_id"] in seen]
+
+    def tracks_of(view):
+        out = {}
+        for track in section(view, "tracks"):
+            if isinstance(track, dict) and isinstance(track.get("track_id"), str) and track["track_id"] not in out:
+                out[track["track_id"]] = track
+        return out
+
+    def event_ids(events):
+        return {event["event_id"] for event in events if isinstance(event, dict) and isinstance(event.get("event_id"), str)}
+
+    def words_of(track, key):
+        quantity = track.get("quantity") if isinstance(track.get("quantity"), dict) else {}
+        return quantity.get(key)
+
+    def one(a, b):
+        """Two paired tracks are of one kind; two quantities of one unit, word for word, and one role."""
+        alike = lambda x, y: isinstance(x, str) and isinstance(y, str) and x == y  # noqa: E731
+        return alike(a.get("kind"), b.get("kind")) and (a["kind"] != "quantity" or (alike(words_of(a, "unit"), words_of(b, "unit")) and alike(words_of(a, "role"), words_of(b, "role"))))
+
+    for comparison in checked["comparisons"]:
+        at, aligned = comparison["at"], comparison["aligned"]
+        if aligned is not None:
+            for case_id in comparison["cases"]:
+                for run_id, run in runs_of(case_id):
+                    exact = sum(1 for event in run["events"] if isinstance(event, dict) and event.get("kind") == aligned["event_kind"] and isinstance(event.get("timing"), dict) and event["timing"].get("kind") == "exact")
+                    if exact < aligned["n"] + 1:
+                        report.add("comparison.field", f"{file}: the comparison at {at} is aligned at exact event {aligned['n']} of the kind {aligned['event_kind']!r}, and the run {run_id!r} has {exact} of them.", file, f"{at}.aligned_at")
+        for here, change in comparison["changes"]:
+            events = change.get("event_ids") if isinstance(change.get("event_ids"), list) and all(is_id(value) for value in change["event_ids"]) else []
+            tracks = change.get("track_ids") if isinstance(change.get("track_ids"), list) and all(is_id(value) for value in change["track_ids"]) else []
+            for event_id in events:
+                for run_id, run in runs_of(change["case_id"]):
+                    if event_id not in event_ids(run["events"]):
+                        report.add("comparison.change", f"{file}: the change at {here} names the event {event_id!r}, and the run {run_id!r} of its case has none.", file, f"{here}.event_ids")
+                for run_id, run in runs_of(comparison["control"]) if comparison["control"] is not None else []:
+                    if event_id in event_ids(run["events"]):
+                        report.add("comparison.change", f"{file}: the change at {here} names the event {event_id!r}, and the run {run_id!r} of the control has it too.", file, f"{here}.event_ids")
+            for track_id in tracks:
+                for run_id, run in runs_of(change["case_id"]):
+                    if track_id not in tracks_of(run["view"]):
+                        report.add("comparison.change", f"{file}: the change at {here} names the track {track_id!r}, and the run {run_id!r} of its case has none.", file, f"{here}.track_ids")
+        for here, key, pair in comparison["pairs"]:
+            paired = []
+            for case_id, given in pair.items():
+                for run_id, run in runs_of(case_id):
+                    if key == "tracks":
+                        track = tracks_of(run["view"]).get(given)
+                        if track is None:
+                            report.add("comparison.pair", f"{file}: the pair at {here} gives the case {case_id!r} the track {given!r}, which its run {run_id!r} does not declare.", file, here)
+                        else:
+                            paired.append(track)
+                    elif given not in {entity["id"] for entity in section(run["view"], "entities") if isinstance(entity, dict) and isinstance(entity.get("id"), str)}:
+                        report.add("comparison.pair", f"{file}: the pair at {here} gives the case {case_id!r} the entity {given!r}, which its run {run_id!r} does not declare.", file, here)
+            if any(not one(paired[0], track) for track in paired[1:]):
+                report.add("comparison.pair", f"{file}: the pair at {here} pairs tracks that are not of one kind, or quantities not of one unit and one role.", file, here)
+
+
+def comparison_problems(manifest, seen):
+    """The problems of a manifest's parameters and comparisons, as both checks above find them, for a writer that holds
+    the manifest and each run's view and events before it writes anything (the recorder): every run entry and every
+    refused pick is taken as one that can be read on, and `seen` gives each run's {view, events} by its id."""
+    report = Report("manifest")
+    for key in ("parameters", "comparisons"):
+        if not isinstance(manifest.get(key), list):
+            report.add("manifest.field", f"{C.MANIFEST_FILE}: {key} is not a list.", C.MANIFEST_FILE, key)
+    sound = lambda key: [(k, entry) for k, entry in enumerate(section(manifest, key)) if isinstance(entry, dict) and is_id(entry.get("run_id")) and is_id(entry.get("case_id"))]  # noqa: E731
+    checked = check_comparisons(report, manifest, sound("runs"), sound("refused"))
+    check_comparison_runs(report, checked, seen)
+    return report.problems
+
+
 def check(folder):
     """Check one package folder. Returns its report as a dictionary."""
     package = Package(folder)
@@ -2357,6 +2660,9 @@ def check(folder):
             if found:
                 runs.append(found)
         check_refused(package, manifest, ids)
+        # The parameters and the comparisons: from the manifest, then across the runs whose views were read on.
+        checked = check_comparisons(package.report, manifest, package.sound_runs, package.sound_picks)
+        check_comparison_runs(package.report, checked, package.seen)
         if package.level == "play":
             # What the packager says it did, where it is there: a JSON document of the package too.
             package.json_file(C.REPORT_FILE, C.JSON_LIMIT, missing=None)

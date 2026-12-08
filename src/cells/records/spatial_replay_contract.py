@@ -6,6 +6,8 @@ on their faces and vertices, six more forms and a see-through shape, a quantity'
 junctions), with the breaking cut of revision 2.0 drafted on the viewer lane's branch and not
 promoted: the formats are @3 and the schema version 3.0.0 (the lead's ruling on versions,
 7 December 2026), and a document of revision 1.6 or 1.7 (@2) is refused by its format, in words.
+Revision 2.0's step 2 is drafted too: a package's parameters and its comparisons, in the manifest
+(visualizer/docs/spatial_replay_v2/COMPARISONS.md).
 Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
@@ -42,6 +44,25 @@ VISIBILITIES = ("public", "private")
 COMPLETIONS = ("complete", "partial", "failed")
 ORIGINS = ("simulated", "reconstructed", "prescribed", "empirical", "observed", "illustrative")
 INSTANCE_KINDS = ("individual", "aggregate", "context")
+
+# ---------------------------------------------------------------- parameters and comparisons (revision 2.0, step 2)
+
+# A comparison is a statement in the manifest about cases, of a kind from this table (docs/spatial_replay_v2/
+# COMPARISONS.md): the fields each kind adds, and what it says. A later kind is one more line. No capability is needed
+# (answer 17): the manifest's `parameters` and `comparisons` are required in every manifest of revision 2.0, and may be
+# empty. A comparison gives the fields of its own kind and of no other.
+COMPARISON_KINDS = {
+    "control": {"fields": ("control", "changes"), "says": "One case is the control of the others, and each other case has at least one change: what was done to it and not to its control"},
+    "sweep": {"fields": ("parameter_ids",), "says": "Each case is a point: its runs and refused picks give a number for each of one or two parameters, and no two cases give the same point"},
+    "models": {"fields": ("same",), "says": "The cases are models of one thing, and `same` says what they were given alike"},
+}
+# The unit of a parameter that has none: of one that any run or refused pick gives words, or true or false, for (the
+# lane's choice, open to the lead; answer 14 named "" and "1").
+NO_UNIT = "1"
+# What a comparison's `pairs` may pair across its cases, where what corresponds has different ids in different cases.
+PAIR_KINDS = ("tracks", "entities")
+# How many parameters a sweep is over: one or two.
+SWEEP_PARAMETERS = (1, 2)
 
 # ---------------------------------------------------------------- capabilities (specification, section 12.6)
 
@@ -316,4 +337,8 @@ def names():
         "junction_kinds": list(JUNCTION_KINDS),
         "directions": list(DIRECTIONS),
         "relationship_capability": RELATIONSHIP_CAPABILITY,
+        "comparison_kinds": {kind: {"fields": list(spec["fields"]), "says": spec["says"]} for kind, spec in COMPARISON_KINDS.items()},
+        "no_unit": NO_UNIT,
+        "pair_kinds": list(PAIR_KINDS),
+        "sweep_parameters": list(SWEEP_PARAMETERS),
     }
