@@ -1700,6 +1700,24 @@ class ContinuumFieldExchange(Operator):
             },
         }
 
+    def view_events(self, spec, declaration, schedule):
+        """Each declared port trajectory waypoint in time order, at its continuum port."""
+        layer = self.VIEW_LAYERS[0]["id"]
+        events = []
+        for traj in schedule.trajectories:
+            for wp in traj.waypoints:
+                pos = ", ".join(f"{x:.6g}" for x in wp.position_m)
+                events.append(
+                    dict(
+                        time=float(wp.time),
+                        kind="trajectory_waypoint",
+                        layer=layer,
+                        at={"field_port": traj.port_id},
+                        label=f"port {traj.port_id} waypoint ({pos}) m",
+                    )
+                )
+        return tuple(sorted(events, key=lambda e: (e["time"], e["label"])))
+
     # ------------------------------------------------------------ definition
 
     def parse(self, raw, base, inner_model):

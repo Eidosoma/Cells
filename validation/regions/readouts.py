@@ -240,6 +240,8 @@ REFUSED = {
     # Gene regulation's option A (G4): a recorded exception naming the table's owner.
     "cells.operator.templated_polymerisation@1": "makes, degrades and recharges species at its routes' cells; "
     "neither tool reads its counters",
+    "cells.operator.continuum_field_exchange@1": "exchanges neutral solute between finite staging "
+    "ports and a 3D continuum grid; neither tool reads its voxel inventories or restage increments",
 }
 
 
