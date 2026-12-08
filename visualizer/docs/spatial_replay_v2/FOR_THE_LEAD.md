@@ -668,7 +668,8 @@ lead answered all 23 the same day, on `NEXT_REVISION.md` at `dc8391c13`, and the
   ("What the answers add").
 - **The answers are the contract's** (`DECISIONS.md`, decision 9). They enter the contract's text when their
   revision is promoted. Until the lead's dated decision promotes revision 1.7, the contract stays frozen at
-  revision 1.6.
+  revision 1.6. (That decision is D484 of 8 December 2026: revision 1.7 is promoted and on main, as the section
+  "Revision 1.7 and recorder 0.3.0" says at its head.)
 
 ### The numbering of the two revisions
 
@@ -1017,7 +1018,8 @@ The four answers stand once, in full and in the lead's words, each under its que
 - **The hand-over's answer 2 is conditional.** The status line says revision 1.7 when both merges have landed, and
   not before. With the two views merged on the lane's side, the line is written at the head of the contract's
   text as the lead approved it, with the decision's number, the commit and the tag of the landing left for the lead
-  to fill in.
+  to fill in. They are written in since the landing of 8 December 2026: D484, `076fda0bb` and the tag
+  `spatial-replay-recorder-0.3.0-landed-2026-12-08`.
 - **Where an answer left a choice open,** the lane again made the plainest one and marked it "the lane's choice,
   open to the lead":
   - **what a validator reads as "signed"** for the display `beads`: the quantity's `sign`, in words, since
@@ -1043,6 +1045,27 @@ The four answers stand once, in full and in the lead's words, each under its que
   `PRESENTATION.md` and not written into it; and section 5.1 of the specification, which names the formats.
 
 ## Revision 1.7 and recorder 0.3.0, drafted for the lead, 7 December 2026
+
+> Landed, 8 December 2026. The lead landed revision 1.7 and recorder 0.3.0 through the engine gate (merge
+> `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`; D484 in `docs/DECISIONS.md` on main, "Spatial
+> Replay v2 revision `1.7` contract, recorder `0.3.0`, and validator hardening landed"): the two commits of
+> `spatial-replay-recorder-030` as drafted, `238f8b970` and `9c613d7e2`, and one of the lead's own on top,
+> `ff89a21e0`. Main's recorder is version 0.3.0, and the contract is frozen at revision 1.7. What follows is the
+> draft's own record, as it was handed over; the answers to its four questions are written under each, and what
+> the lane did after the landing stands at the section's end.
+>
+> **The lead's commit hardens the validator.** An independent review of the draft, by a reviewer who was not its
+> builder, found three malformed arrays on a domain's tracks on which the draft's validator stopped with an error
+> where it must give a report. D484 names them B1 to B3, and says of the commit:
+>
+> > **Untrusted-input validator hardening (`ff89a21e0`, caught by Round 1 independent review):** fixes three
+> > reproducible crashes in `spatial_replay_validate.py` (`check_unit_rows` `count == 0` guard preventing
+> > `ZeroDivisionError` on `[T, 0, 4]` `material_frames`; `check_tracks` domain-track `places == 0` and
+> > `validity.shape[1] != places` guard preventing `IndexError` & silent misalignment on categorical surface/curve
+> > quantities; `len(ids) != 1` guard before `sampled.append` preventing `IndexError` in `check_lives` on
+> > multi-entity domain tracks with `validity`).
+>
+> The three faults were in the validator as the lane handed it over.
 
 On 7 December 2026 the lead answered the lane's 23 questions on the next revision and gave its numbering. The
 answers are recorded in full above, under "The lead on the next revision, 7 December 2026".
@@ -1138,7 +1161,7 @@ new tests compiles or runs a world.
 **Answered on 7 December 2026.** The lead answered the four questions the same day, and the owner relayed the
 answers late that evening. Each stands under its question, in the lead's words. The status line is written at the
 head of the contract as the lead approved it, with the decision's number, the commit and the tag of the landing left
-for the lead to fill in.
+for the lead to fill in. They are written in since the landing of 8 December 2026 (D484).
 
 **Questions for the lead,** each with what the lane recommends.
 
@@ -1194,3 +1217,49 @@ for the lead to fill in.
 branch `visualizer`: the name table's copy, the reader and its validator, the packager, the fixtures, the schema
 files, the view and the documents. `visualizer` has moved since the surfaces branch last took it in, and two
 builders are at work on the view from it, so that merge is a piece of work of its own.
+
+> Done, 8 December 2026. The lane merged `spatial-surfaces-17` with its branch and with what was built on it
+> since, and then merged main with the landing. The validator and the recorder's test take main's version whole,
+> so the lane's branch differs from main in nothing outside `visualizer/`. The status line names D484, the commit
+> and the tag.
+>
+> **The reader's validator on B1 to B3.** It did not have the three faults. It reads the rows of an entry on a
+> domain's elements only where its epoch and its elements are sound, so it refused each of the three already, and
+> with the code main's validator gives since the hardening. Each is a problem: neither reads the package.
+>
+> | The array | Main's validator before `ff89a21e0` | Main's validator since | The reader's validator, before and since |
+> | --- | --- | --- | --- |
+> | B1. Material frames over no points, `[T, 0, 4]` | Stopped: a division by zero | `curve.material` | `curve.material` |
+> | B2. A mask of fewer places than its category's values, or of none, on a surface's vertices | Stopped: an index out of range | `track.epoch` | `track.epoch` |
+> | B2. The same on a curve's points | Stopped: an index out of range | `curve.material` | `curve.material` |
+> | B3. A track on a surface's faces, or on a curve's points, with a mask, that names two entities | Stopped: an index out of range | `track.field` | `track.field` |
+>
+> Eight rows of the table of breaches that both validators read hold the three, on a curve and on a surface
+> (`tests/spatial_replay.test.mjs`). The validator as it was before `ff89a21e0` stops on five of them; the other
+> three it refused already (a quantity over no faces, a mask over fewer points than its frames, a mask of more
+> places than its category).
+>
+> **The sweeps, run again,** main's validator against the reader's, both from the lane's tree:
+>
+> - Every third of the 156,608 ways of making one value of a play document wrong, on all sixteen fixtures:
+>   52,208 packages. Neither stops, and no verdict and no set of codes differs.
+> - 2,046 packages that the first sweep cannot make: each array of each fixture given another length along each
+>   of its axes (none, one fewer, one more), its chunks made to fit; each entry with no mask given one of another
+>   number of places; each track given no entity, its first twice, and a second one. Neither stops, and no verdict
+>   differs. The codes differed in 90, of two kinds:
+>   - **88, the reader's, and mended.** A segment's times of another length than its tracks' arrays. Such times
+>     cannot be read, and rule 15 of the contract holds no track's rows to them; the reader said `track.array` of
+>     the rows as well. The reader still refuses to play such a track, and its whole check now takes the problem
+>     back where the times cannot be read. One more row of the table holds it. This was so at revision 1.6 too.
+>   - **2, left as they are, and put to the lead** (question 5, below).
+>
+> **Question 5 for the lead, 8 December 2026: an array on a domain's elements of another count than its epoch's,
+> with nothing else wrong.** Material frames over six points where the curve's epoch has five, their ids made to
+> fit, and material coordinates the same. Both validators refuse the package for the count (`curve.material`,
+> `track.epoch`). Main's validator also reads the longer array's rows, on into the bytes that follow it, and says
+> one code more of them: `unit.norm` of the frames, and `curve.material` of coordinates that then do not increase.
+> The reader reads no row of an entry that is not its epoch's. The guards of `ff89a21e0` cover an array over no
+> elements and a mask of another number of places than its values, and not this. The lane recommends that the
+> validator read no row of such an entry, as the commit's own comment has it ("element-count mismatches on domain
+> tracks are reported by check_on_domains"). That is a change under `src/cells/records/`, so it is the lead's. The
+> reader is left as it is, and the contract's text names the difference ("Where the two validators differ").

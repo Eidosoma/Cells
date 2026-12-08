@@ -287,8 +287,9 @@ The lane built two proposals ahead of the contract, on a branch (`DECISIONS.md`,
 with a quantity's members and junctions (`SURFACES.md`), and more shapes (`SHAPES.md`). The lead answered every
 question put on both, on 1 and 2 December. On 7 December 2026 the lead ruled that what was built is promoted as
 revision 1.7, strictly additive over revision 1.6 and with no rework of its fixtures, with recorder 0.3.0, and
-without camera presets (`FOR_THE_LEAD.md`). The two files keep the record of each proposal and its answers. What
-revision 1.7 put into the text:
+without camera presets (`FOR_THE_LEAD.md`). The lead landed it on main on 8 December 2026 as drafted, with a
+hardening of the validator of his own (D484 in `docs/DECISIONS.md` on main: merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). The two
+files keep the record of each proposal and its answers. What revision 1.7 put into the text:
 
 | Settled | Where |
 | --- | --- |

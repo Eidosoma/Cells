@@ -1,6 +1,6 @@
 # Spatial replay v2: the package (`cells.experiment_package@2`)
 
-Status: frozen — revision 1.7 (2026-12-07, D<nnn>; revision 1.6 of 2026-12-01, D456/D457/D458, with the promoted rows of `SURFACES.md` and `SHAPES.md`: `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`; recorder 0.3.0 landed on `main` at `<commit>`, tag `<tag>`; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`). Additive over revision 1.6 but for the five cases named under "What revision 1.7 holds that revision 1.6 passed over". Changes to the frozen core require a new dated decision and revision bump; camera presets are not part of this contract (they left the run's view on 2026-12-07 and return with the document of hints in a later revision).
+Status: frozen — revision 1.7 (2026-12-07, D484; revision 1.6 of 2026-12-01, D456/D457/D458, with the promoted rows of `SURFACES.md` and `SHAPES.md`: `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`; recorder 0.3.0 landed on `main` at `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`). Additive over revision 1.6 but for the five cases named under "What revision 1.7 holds that revision 1.6 passed over". Changes to the frozen core require a new dated decision and revision bump; camera presets are not part of this contract (they left the run's view on 2026-12-07 and return with the document of hints in a later revision).
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -19,7 +19,8 @@ They were proposals (`docs/spatial_replay_v2/SURFACES.md`, `SHAPES.md`) and are 
 each where its field stands. It adds to revision 1.6: every fixture of revision 1.6, and Milestone 0's committed
 package, is read as it was by both validators, and no code changed its meaning. Five things that revision 1.6 passed
 over are held now, and "What revision 1.7 holds that revision 1.6 passed over", near the end, names them. Camera
-presets are not in it: a package declares none (`SHAPES.md` says where they went).
+presets are not in it: a package declares none (`SHAPES.md` says where they went). It is on main since 8 December
+2026, with recorder 0.3.0 (D484 in `docs/DECISIONS.md` on main: merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`).
 
 **What holds it.**
 
@@ -1059,6 +1060,14 @@ These are written in each validator's own code and are not in `registry.json`:
 - **Links and folders.** `path.link` and `path.kind` come, in the reader, from the resolver that reads the files: the
   folder resolver of the tools and tests (`tools/lib/package_folder.mjs`) gives them; the reader's resolvers for a
   page (`src/spatial/resolver.js`, over HTTP and over the files of a chosen folder) cannot see a link or a folder.
+- **The rows of an array on a domain's elements whose count is not its epoch's.** The reader's validator reads the
+  rows of such an entry only where its epoch and its elements are sound. The tools' validator reads them wherever
+  the entry's own arrays fit one another. So an array over one element more than its epoch has, its ids made to
+  fit, is refused by both for its count (`track.epoch` or `curve.material`), and the tools' validator, reading on
+  into the bytes that follow the array, may say one code more of them: seen as `unit.norm` of a curve's material
+  frames and as `curve.material` of material coordinates that then do not increase. Found on 8 December 2026 by
+  giving every array of every fixture another length: 2 of 2,046 such packages. Put to the engine's lead
+  (`docs/spatial_replay_v2/FOR_THE_LEAD.md`).
 - **An integer of more than 4,300 digits.** The tools' validator's JSON reader refuses it (`json.invalid`, Python's
   limit on converting digits to an integer); the reader reads it as a number too large for 64 bits, which its field's
   own code refuses where a number is held, and passes over in a field no validator reads. An integer past 2<sup>53</sup>
@@ -1068,6 +1077,14 @@ These are written in each validator's own code and are not in `registry.json`:
 Otherwise the two give one verdict and one set of codes: on the table of breaches, and on every package of the test
 that makes the values of nine sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may
 differ in their words, and the reader's validator says a problem once for each file and field.
+
+**Held together since 8 December 2026** on three arrays on a domain's elements that once stopped the tools'
+validator, which the engine's lead hardened against them that day (D484 in `docs/DECISIONS.md` on main): an array over no elements, a mask of
+another number of places than its values, and a track on a domain, with a mask, of two entities. The reader's
+validator refused each already, with the code the tools' validator now gives (`curve.material` or `track.epoch`
+for the first two, `track.field` for the third), and rows of the table of breaches hold both to it. One more row
+holds rule 15 in both: where a segment's times cannot be read, neither says anything of the rows of its tracks'
+arrays.
 
 ## What a validator does not hold
 

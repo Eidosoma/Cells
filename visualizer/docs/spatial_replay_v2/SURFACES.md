@@ -12,7 +12,8 @@ the build settled and of the lead's answers. Where the two differ, the contract 
 The engine's lead answered its first five questions on 1 December 2026 and questions 6 to 11 on 2 December ("The
 lead's answers", below). The visualizer lane built its own side on a branch meanwhile ("As built on the lane's
 branch", below). On 7 December 2026 the lead ruled that it is promoted as revision 1.7, with recorder 0.3.0
-(`FOR_THE_LEAD.md`, "The lead on the next revision"; "Promoted at revision 1.7", at the end of this file).
+(`FOR_THE_LEAD.md`, "The lead on the next revision"; "Promoted at revision 1.7", at the end of this file), and
+landed it on main on 8 December 2026 (D484 in `docs/DECISIONS.md` on main).
 
 ## Why one capability
 
@@ -325,7 +326,8 @@ a recorded value. Each is a later capability of its own (specification §4.2).
 ## Promoted at revision 1.7
 
 7 December 2026. The lead ruled that what the lane built is promoted as revision 1.7 of the contract, with
-recorder 0.3.0. From this file that is:
+recorder 0.3.0. It is on main since 8 December 2026 (D484 in `docs/DECISIONS.md` on main:
+merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). From this file that is:
 
 | What | Its capability | New in the contract's text |
 | --- | --- | --- |

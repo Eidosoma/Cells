@@ -9,7 +9,7 @@ capture from a run. This guide says how to hand it over.
 
 ## Where each part stands
 
-7 December 2026.
+8 December 2026.
 
 | What you record | The contract | The recorder that writes it |
 | --- | --- | --- |
@@ -27,12 +27,12 @@ revision, in a document of hints (`SHAPES.md` says where they went). The recorde
 Where the tools are:
 
 - **The recorder** (`src/cells/records/spatial_replay.py`) and the Python validator beside it are the engine's.
-  Version 0.2.0 is on main. Version 0.3.0 is prepared for the engine's lead to land (`FOR_THE_LEAD.md`), and is on
-  main once it has landed.
+  Version 0.3.0 is on main since 8 December 2026 (D484 in `docs/DECISIONS.md`; tag
+  `spatial-replay-recorder-0.3.0-landed-2026-12-08`). Version 0.2.0 was there from 2 December.
 - **The packager, the reader and the view** (`visualizer/`) are on main since 3 December 2026, as of the lead's
   last merge of the branch `visualizer`. That branch is where they are built and has their newest state; it has
-  main merged in, so a checkout of either has everything the first two rows need, and the third row's once
-  revision 1.7 is merged there.
+  main merged in. The viewer's side of revision 1.7 is with this guide since 8 December 2026, so a checkout that
+  has the guide as it stands here has everything all three rows need.
 
 ## What the recorder does
 

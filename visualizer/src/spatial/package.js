@@ -25,7 +25,7 @@
 // a 64-bit number with no slack. Each kind of domain is read by a class of its own (DomainReader, and one class for each
 // kind, named in READERS); the values on a domain's elements come from one typed kernel (DomainReader.elementsAt).
 //
-// DRAFT, as the contract is: it reads the tracks and the domains built so far (check.js, TRACKS and DOMAINS).
+// It reads the tracks and the domains of the contract as it is frozen, revision 1.7 (check.js, TRACKS and DOMAINS).
 
 import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, liesOn, membersOf, membersWrong } from "./check.js";

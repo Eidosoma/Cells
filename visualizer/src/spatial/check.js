@@ -12,8 +12,8 @@
 // read (rule 15 of schema/SPATIAL_REPLAY.md: no track's rows are held to such times), as the tools' validator, which
 // reads the times first, never says it there.
 //
-// DRAFT, as the contract is: it holds the documents and the tracks built so far, and names a track of a kind it does
-// not read yet as a problem.
+// It holds the documents and the tracks of the contract as it is frozen (revision 1.7), and names a track of a kind it
+// does not read as a problem.
 
 import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";

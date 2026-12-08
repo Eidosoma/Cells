@@ -1,9 +1,10 @@
 // The names, limits and small shared rules of the spatial replay contract, v2: the reader's copy.
 //
-// DRAFT. The contract is docs/spatial_replay_v2/SPECIFICATION.md; its source side (sections 5 to 11) and every name
-// below still await the engine lead's agreement. Every name the reader uses is written here once, so that a renamed
-// format, capability or field is changed in one place. tools/lib/replay_contract.py is the tools' copy, and
-// tests/spatial_replay.test.mjs holds the two equal.
+// The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md: the
+// engine's lead agreed its names, and a name changes in the engine's table first
+// (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
+// reader uses is written here once, so that a renamed format, capability or field is changed in one place, and
+// tests/spatial_replay.test.mjs holds this copy equal to the engine's table.
 
 /** Every name and number shared with the tools (replay_contract.names()). */
 export const NAMES = Object.freeze({

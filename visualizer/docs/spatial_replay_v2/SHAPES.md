@@ -11,7 +11,8 @@ surfaces, ahead of the lead's answers (`DECISIONS.md`, decision 11). Its contrac
 lane's branch", below), and the lead agreed all five questions as built on 1 December 2026 ("The lead's answers").
 It came after the freeze: revision 1.6 and Milestone 0 stayed as they were. On 7 December 2026 the lead ruled that
 it is promoted as revision 1.7, with recorder 0.3.0, without camera presets (`FOR_THE_LEAD.md`, "The lead on the
-next revision"). The six forms and `see_through` are in the contract's text under `shape_forms@1`.
+next revision"), and landed it on main on 8 December 2026 (D484 in `docs/DECISIONS.md` on main). The six forms and
+`see_through` are in the contract's text under `shape_forms@1`.
 
 ## Why
 

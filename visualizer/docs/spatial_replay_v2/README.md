@@ -4,7 +4,7 @@ A saved experiment, played back in three dimensions: bodies that move and turn, 
 bend, with the quantities the run recorded beside them. Everything that moves comes from what the run saved. This
 folder holds the specification and what has been decided about it.
 
-## Status, 7 December 2026
+## Status, 8 December 2026
 
 - **The contract was frozen at revision 1.6.** The engine's lead agreed revision 1.6 as written on 1 December
   2026. The lead's status line stands at the head of the contract's text (`visualizer/schema/SPATIAL_REPLAY.md`).
@@ -24,6 +24,12 @@ folder holds the specification and what has been decided about it.
   presets, which come in a later revision. It adds to revision 1.6: every fixture of revision 1.6, and Milestone
   0's package, is read as it was. `FOR_THE_LEAD.md` has the hand-over, and `AMENDMENTS.md` what the revision put
   into the text and the five things it holds that revision 1.6 passed over.
+- **Revision 1.7 and recorder 0.3.0 are on main since 8 December 2026.** The lead landed the engine's side as the
+  lane drafted it, through the engine gate, with one commit of his own that hardens the validator against three
+  malformed arrays an independent review found (merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`;
+  D484 in `docs/DECISIONS.md` on main). The contract is frozen at revision 1.7, and the status line at the head
+  of its text says so. The reader's validator agrees with the hardened one on the three, and rows of the table of
+  breaches hold both there (`FOR_THE_LEAD.md`).
 - **A producer's guide is written** (`PRODUCER_GUIDE.md`): how a finished run is recorded, checked, packed and
   played, with examples that a test runs.
 - **The recorder's follow-up is on main, as version 0.2.0:** curves, a `visibility` that must be stated, and a
@@ -67,7 +73,8 @@ Read them in this order.
 - **What is agreed.** The engine's lead agreed sections 5 to 11 of the specification, and its names, on 1 December
   2026, at revision 1.5, and revision 1.6 as written the same day. The contract was frozen at revision 1.6. A later
   change is agreed with the lead again, by a new dated decision, and the specification's revision number is raised:
-  revision 1.7, of 7 December 2026, is the first such.
+  revision 1.7, ruled on 7 December 2026 and landed on 8 December (D484 on main), is the first such, and the contract
+  is frozen at it.
 - **`AMENDMENTS.md` is a record,** not a second text. Where it and the specification differ, the specification is
   right.
 - **`FOR_THE_LEAD.md`, `MILESTONE_0.md`, `VIEWER_AND_PACKAGER.md` and `PRODUCER_GUIDE.md`** are questions, plans and
