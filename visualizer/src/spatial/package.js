@@ -169,7 +169,13 @@ export class ReplayPackage {
     const entry = this.runs.find((run) => run.run_id === runId);
     if (!entry) throw new ReplayProblem("run.entry", `${MANIFEST_FILE} has no readable run ${JSON.stringify(runId)}.`, MANIFEST_FILE, "runs");
     const problems = [], notes = [];
-    const add = (code, says, file = null, field = null) => (code === "capability.optional" ? notes : problems).push({ code, file, field, says });
+    // A problem said of a track's rows against its segment's declared times is kept by that segment (check.js, its head).
+    const rowsHeld = new Map();
+    const add = (code, says, file = null, field = null, more = null) => {
+      const item = { code, file, field, says };
+      (code === "capability.optional" ? notes : problems).push(item);
+      if (more?.rowsOf) rowsHeld.set(item, more.rowsOf);
+    };
     const at = `runs[${this.manifest.runs.indexOf(entry)}]`;
     const listed = isObject(entry.documents) ? entry.documents : {};
     const held = async (path) => {
@@ -218,7 +224,7 @@ export class ReplayPackage {
     if (read && events.length && !required.includes(NAMES.events_capability)) add("capability.undeclared", `${entry.view}: the run has ${events.length} events, which need ${NAMES.events_capability}, and the run does not require it.`, entry.view, "required_capabilities");
     const sound = read ? checkEvents(add, events, eventsFile, view, read) : [];
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
-    return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, events: { all: events, sound, file: eventsFile } });
+    return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, rowsHeld, events: { all: events, sound, file: eventsFile } });
   }
 }
 
@@ -647,7 +653,7 @@ if (JSON.stringify(Object.keys(READERS).sort()) !== JSON.stringify(Object.keys(D
 
 /** One run, opened. */
 export class RunView {
-  constructor({ pkg, entry, view, index, read, store, problems, notes, events = { all: [], sound: [], file: null } }) {
+  constructor({ pkg, entry, view, index, read, store, problems, notes, rowsHeld = new Map(), events = { all: [], sound: [], file: null } }) {
     this.package = pkg;
     this.read = read;
     /** The index as `checkIndex` holds it: its sound resources among the rest. */
@@ -669,6 +675,8 @@ export class RunView {
     this.store = store;
     this.problems = problems;
     this.notes = notes;
+    /** The problems said of a track's rows against its segment's declared times, each by its "<stream>\n<segment>". */
+    this.rowsHeld = rowsHeld;
     this.start = view?.time?.start_s ?? 0;
     this.end = view?.time?.end_s ?? 0;
     this.seek = 0;
@@ -1422,6 +1430,12 @@ export class RunView {
           }
         }
       }
+    }
+    // No track's rows are held to times that cannot themselves be read (rule 15): what was said of a track's rows
+    // against such a segment's declared times is taken back, as the tools' validator never says it there.
+    for (let k = this.problems.length - 1; k >= 0; k -= 1) {
+      const held = this.rowsHeld.get(this.problems[k]);
+      if (held !== undefined && !timesOf.has(held)) this.problems.splice(k, 1);
     }
     // Each domain's static arrays, read whole and held by its kind (a surface: what joins what).
     for (const domain of this.domains.values()) domain.verify();

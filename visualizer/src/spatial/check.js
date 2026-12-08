@@ -6,6 +6,12 @@
 // (times in order, a support's ends, a chunk's time bounds, unit quaternions and directions, samples inside a life)
 // is checked when the chunk or the row is read, and by the whole check (package.js, RunView.verify).
 //
+// One thing said here waits on the values: a track's array that fits its role but for its number of rows, which is not
+// its segment's times' as the index declares them. It is said with a fifth argument, `{ rowsOf: "<stream>\n<segment>" }`,
+// and a reader does not play such a track. The whole check drops it again where that segment's times themselves cannot be
+// read (rule 15 of schema/SPATIAL_REPLAY.md: no track's rows are held to such times), as the tools' validator, which
+// reads the times first, never says it there.
+//
 // DRAFT, as the contract is: it holds the documents and the tracks built so far, and names a track of a kind it does
 // not read yet as a problem.
 
@@ -1035,17 +1041,20 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         const components = NAMES.component_axes;
         // The number of a curve's points is its epoch's, held with the epochs (below): null here.
         const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => axisLength(axis, track, ids))];
-        let shaped = want.dtypes.includes(d.dtype) && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && counts.every((count, k) => count === null || count === d.shape[k]);
-        // A component axis lists its components by name, in the contract's order: x, y, z (and w); an element axis lists
-        // the ids of its elements where the arrays list them (a curve's points), and is not mapped where its epoch lists
-        // them; a member axis is not mapped, as its quantity lists its members.
-        shaped = shaped && want.axes.every((axis) => !own(components, axis) || JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]));
-        shaped = shaped && want.axes.every((axis) => !own(ELEMENT_AXES, axis) || (ELEMENT_AXES[axis].spec.ids === null ? Array.isArray(ownValue(d.index_maps, axis)) : !own(d.index_maps, axis)));
-        shaped = shaped && want.axes.every((axis) => axis !== MEMBER_AXIS || !own(d.index_maps, axis));
-        if (!shaped) {
+        // Whether the array fits its role with `rows` samples.
+        const shapedWith = (rows) => {
+          let shaped = want.dtypes.includes(d.dtype) && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && [rows, ...counts.slice(1)].every((count, k) => count === null || count === d.shape[k]);
+          // A component axis lists its components by name, in the contract's order: x, y, z (and w); an element axis lists
+          // the ids of its elements where the arrays list them (a curve's points), and is not mapped where its epoch lists
+          // them; a member axis is not mapped, as its quantity lists its members.
+          shaped = shaped && want.axes.every((axis) => !own(components, axis) || JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]));
+          shaped = shaped && want.axes.every((axis) => !own(ELEMENT_AXES, axis) || (ELEMENT_AXES[axis].spec.ids === null ? Array.isArray(ownValue(d.index_maps, axis)) : !own(d.index_maps, axis)));
+          return shaped && want.axes.every((axis) => axis !== MEMBER_AXIS || !own(d.index_maps, axis));
+        };
+        if (!shapedWith(counts[0])) {
           const wide = d.dtype === "float32" && !want.dtypes.includes("float32") ? " 32-bit coordinates are not read yet: they need a stated error budget." : "";
           const named = want.axes.filter((axis) => own(components, axis)).map((axis) => `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}`).join("") + want.axes.filter((axis) => own(ELEMENT_AXES, axis)).map((axis) => (ELEMENT_AXES[axis].spec.ids === null ? `, its ${axis} axis mapped to the ids of ${elementsWords(axis)}` : `, its ${axis} axis not mapped (its epoch lists their ids)`)).join("") + (want.axes.includes(MEMBER_AXIS) ? `, its ${MEMBER_AXIS} axis not mapped (its quantity lists its members)` : "");
-          add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtypes.join(" or ")} over sample, ${want.axes.join(", ")} with ${counts[0]} samples${named}.${wide}`, file, where);
+          add("track.array", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)}; the ${role} of the ${kind} track ${JSON.stringify(name)} in ${JSON.stringify(segment)} is ${want.dtypes.join(" or ")} over sample, ${want.axes.join(", ")} with ${counts[0]} samples${named}.${wide}`, file, where, samples !== null && shapedWith(d.shape[0]) ? { rowsOf: `${track.stream_id}\n${segment}` } : null);
           fits = false;
           continue;
         }

@@ -295,6 +295,28 @@ const dropped = (name) => (b) => [b.manifest, b.view].forEach((change) => change
 const JOINED = { of: "junctions", run: "junctions-a" }, FLAT_BODY = { of: "junctions", run: "members-b" };
 const FLAT_EPOCHS = { of: "flat-epochs", run: "flat-a" };
 const membersOf = (view, id) => trackOf(view, id).quantity.members;
+/** Another declared entity, for a track that is given two. */
+const ANOTHER = { label: "Another", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } };
+/**
+ * A mask of ones for the first entry of a track on a domain's elements, of `places` places a row, in bytes added to the
+ * end of its values' resource: declared as its values are (their rows, their element axis, their time bounds), and named
+ * by the entry. With as many places as the values have, the package is sound.
+ */
+const maskAdded = (b, id, places) => {
+  let named;
+  b.view((v) => {
+    const entry = trackOf(v, id).segments[0];
+    named = entry.arrays.value;
+    entry.arrays.validity = `${id}-valid`;
+  });
+  b.index((i) => {
+    const d = i.arrays[named], [chunk] = d.chunks, file = b.data(path.basename(chunk.resource)), raw = readFileSync(file);
+    const more = Buffer.concat([raw, Buffer.alloc(d.shape[0] * places, 1)]);
+    writeFileSync(file, more);
+    i.resources[chunk.resource] = { byte_length: more.length, sha256: digest(more) };
+    i.arrays[`${id}-valid`] = { ...structuredClone(d), array_id: `${id}-valid`, dtype: "uint8", shape: [d.shape[0], places], axes: d.axes.slice(0, 2), index_maps: {}, chunks: [{ ...chunk, byte_offset: raw.length, byte_length: d.shape[0] * places }] };
+  });
+};
 /** A junction's relationship of a kind (junction_from or junction_to). */
 const endOf = (view, junction, kind) => view.relationships.find((relation) => relation.from === junction && relation.kind === kind);
 /** A view that lists one member on its track `id`, and requires quantity_members@1 for it. */
@@ -344,6 +366,10 @@ const BREACHES = [
   { ...TURNS, name: "a support that starts one step of a 64-bit number late", code: "segment.support", make: (b) => b.view((v) => (v.streams[0].segments[0].support.start_s = Number.MIN_VALUE)) },
   { ...TURNS, name: "a chunk whose time bound is not its last row's time", code: "chunk.time", make: (b) => b.index((i) => (i.arrays["shaft-phase-values"].chunks[0].time_max_s = 1.171875 + 2 ** -40)) },
   { ...TURNS, name: "times that do not increase", code: "time.increasing", make: (b) => b.array("shaft-time", (t) => (t[600] = t[599])) },
+  // The segment's times declared one row shorter (1,200 of the 1,201), their chunk made to fit: its last row's time is
+  // then not the chunk's bound. That is all that is said: the track's 1,201 rows are not held to times that cannot be
+  // read (rule 15), by either validator.
+  { ...TURNS, name: "a segment's times one row shorter than its track's values", code: "chunk.time", make: (b) => b.index((i) => (Object.assign(i.arrays["shaft-time"], { shape: [1200] }), Object.assign(i.arrays["shaft-time"].chunks[0], { row_count: 1200, byte_length: 9600 }))) },
   { ...TURNS, name: "a value that is not a number", code: "value.finite", make: (b) => b.array("shaft-phase-values", (p) => (p[7] = Number.NaN)) },
   { ...TURNS, name: "a phase in turns", code: "track.field", make: (b) => b.view((v) => (v.tracks[0].unit = "turn")) },
   { ...TURNS, name: "a track with a support of its own", code: "track.field", make: (b) => b.view((v) => (v.tracks[0].segments[0].support = { start_s: 0, end_s: 1, end_inclusive: true })) },
@@ -474,6 +500,16 @@ const BREACHES = [
   { ...CURVE, name: "a static array with time bounds", code: "chunk.time", make: (b) => b.index((i) => Object.assign(i.arrays["material-s0"].chunks[0], { time_min_s: 0, time_max_s: 0.5 })) },
   // Row 0, point p0: the identity, its w made 1.001.
   { ...CURVE, name: "a material frame that is not a unit quaternion", code: "unit.norm", make: (b) => b.array("frames-s0", (q) => (q[3] *= 1.001)) },
+  // Arrays on a domain's elements that the tools' validator once stopped on (main's D484, 8 December 2026: its B1, B2 and
+  // B3). Each is refused by its one code, by both validators, and neither stops: an array over no elements; a mask of
+  // another number of places than its values; a track on a domain's elements, with a mask, that names two entities. The
+  // rows on a surface are further down.
+  // B1. The frames of the first epoch over no points, [5, 0, 4], their point axis mapped to no ids: not the curve's five.
+  { ...CURVE, name: "material frames over no points", code: "curve.material", make: (b) => b.index((i) => (Object.assign(i.arrays["frames-s0"], { shape: [5, 0, 4], index_maps: { ...i.arrays["frames-s0"].index_maps, point: [] } }), (i.arrays["frames-s0"].chunks[0].byte_length = 0))) },
+  // B2. The mask of the second epoch's frames over its first four points, [5, 4] in 20 bytes, where the frames have nine.
+  { ...CURVE, name: "a mask of material frames over fewer points than the frames", code: "curve.material", make: (b) => b.index((i) => (Object.assign(i.arrays["frames-valid-s1"], { shape: [5, 4], index_maps: { point: ["q0", "q1", "q2", "q3"] } }), (i.arrays["frames-valid-s1"].chunks[0].byte_length = 20))) },
+  // B3. The frames, which have a mask in the second epoch, given a second declared entity: a track on a curve's points is of its curve's one.
+  { ...CURVE, name: "material frames, with a mask, of two entities", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ ...ANOTHER, id: "curve-1" }), (trackOf(v, "curve-0-frames").entity_ids = ["curve-0", "curve-1"]))) },
   { ...CURVE, name: "material frames of a curve that is not there", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "curve-0-frames").curve_track_id = "another")) },
   { ...CURVE, name: "a reference arc length with no unit", code: "track.field", make: (b) => b.view((v) => delete trackOf(v, "curve-0-centerline").material.unit) },
   { ...CURVE, name: "a quantity on points and no curve_quantity@1", code: "capability.undeclared", make: (b) => [b.manifest, b.view].forEach((change) => change((d) => (d.required_capabilities = d.required_capabilities.filter((name) => name !== "curve_quantity@1")))) },
@@ -526,6 +562,14 @@ const BREACHES = [
   // At 1/4 s (row 1) v2 is "rim", stored 0: stored 7 instead, which the categories do not name. Place 1 * 7 + 2.
   { ...BODY_SURFACE, name: "a stored category on a surface's vertices with no name", code: "quantity.category", make: (b) => b.array("vertex-state", (c) => (c[9] = 7)) },
   { ...BODY_SURFACE, name: "a mask of a quantity on a surface's faces that holds a 2", code: "mask.values", make: (b) => b.array("face-valid", (m) => (m[0] = 2)) },
+  // The same three on a surface (main's D484, its B1 to B3; the rows on a curve are above).
+  // B1. The value on the faces over no faces, [5, 0], its mask left over the epoch's six.
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces over no faces", code: "track.epoch", make: (b) => b.index((i) => (Object.assign(i.arrays["face-values"], { shape: [5, 0] }), (i.arrays["face-values"].chunks[0].byte_length = 0))) },
+  // B2. The category on the epoch's seven vertices given a mask of ones of fewer places, of none and of more (with seven
+  // the package is sound): no stored number is then lined up with a place of the mask that is not its own.
+  ...[3, 0, 9].map((places) => ({ ...BODY_SURFACE, name: `a mask of ${places} places on a category of a surface's seven vertices`, code: "track.epoch", make: (b) => maskAdded(b, "vertex-state", places) })),
+  // B3. The value on the faces, which has a mask, given a second declared entity: a track on a surface's faces is of its surface's one.
+  { ...BODY_SURFACE, name: "a quantity on a surface's faces, with a mask, of two entities", code: "track.field", make: (b) => b.view((v) => (v.entities.push({ ...ANOTHER, id: "body-1" }), (trackOf(v, "face-value").entity_ids = ["body-0", "body-1"]))) },
   // A surface that moves (the growing body: its vertices on the track body-0-vertices, [sample, vertex, xyz], linear).
   // Both ways at once: the epoch's own static array as well, declared over the first sample's 7 vertices of the track's bytes.
   { ...GROWING, name: "an epoch of a surface with static vertices and a track of them", code: "surface.vertices", make: (b) => (b.index((i) => { const chunk = i.arrays["body-vertices-s0"].chunks[0]; i.arrays["e0-rest"] = { array_id: "e0-rest", dtype: "float64", byte_order: "little", order: "C", shape: [7, 3], axes: ["vertex", "xyz"], index_maps: { xyz: ["x", "y", "z"] }, chunks: [{ resource: chunk.resource, row_start: 0, row_count: 7, byte_offset: chunk.byte_offset, byte_length: 168 }] }; }), b.view((v) => (epochOf(v).arrays.vertices = "e0-rest"))) },
