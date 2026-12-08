@@ -2843,6 +2843,23 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane A full `src/` gate (`/mnt/workspaces/Cells/stack-fr79-fr81-fr82-20261208/out/restack/restack/gate/gate.log`):**
   - **PASS (`done = 0`, `23.9 min` total, merged tree `ef2469bf01fc` verified bit-for-bit identical to gated top `daecbbbb0d85`):** `preflight` 0, `ruff` 0 (`7` changed `.py` files), IDs `12,014 → 12,019` (`+5` additions only, `0` missing), pre-lock `11/11` (`194 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `102 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`516` ran + `11` reused, `987 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `151 s`, cold `0`), privacy scan `0/0/0/0`. Tag `fr81-rotor-exchange-composition-landed-2026-12-08` pushed alongside `main`.
 
+## D487: `visualizer` `d1be41e8b` merged — Spatial Replay v2 revision `1.7` viewer, B1–B3 breach rows, Engine map refresh (`65f08d4cf`)
+
+2026-12-08.
+
+- **Merged `origin/visualizer` (`d1be41e8b` → `65f08d4cf`, 83 files strictly under `visualizer/`, 0 changes outside `visualizer/`):**
+  - **Spatial Replay v2 revision `1.7` viewer side (paired with D484 `076fda0bb` / `spatial-replay-recorder-0.3.0-landed-2026-12-08`):** updates the JS reader, validator, packager, schemas, fixtures, and scene views (`spatial_surface.js`, `spatial_junctions.js`, `spatial_kinds.js`, `spatial_edges.js`) for surfaces, face/vertex quantities, quantity members, junctions, six shape forms, and `see_through`; removes camera presets; updates `visualizer/schema/SPATIAL_REPLAY.md` status line to revision `1.7` naming D484, `076fda0bb`, and tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`.
+  - **Cross-validator parity (B1–B3):** adds 8 breach rows shared by both Python and JS validators (`visualizer/tests/spatial_replay.test.mjs`) holding B1–B3 together; sweeps of `52,208` and `2,046` broken packages produced zero verdict differences.
+  - **Engine map, Laws library, cards & charts refresh:** refreshes declarations/map/cards through `c7765550a` (D479–D482: 70 laws incl. `cells.cycle.ion_rotary_serial@1`, FR-77 scheduled bath range, D482 GPU scope in words, Lean at `145` claims); records second set of lead rulings in `BODY_MODELS.md`, `PRESENTATION.md` (`cells.presentation@3`), `NEXT_REVISION.md`, and `FOR_THE_LEAD.md`; brings charts level with answer 22 (exact pair count, unjoined samples-only tracks, explicit population track entity, no scale-setting hints, quantity members charted).
+  - **Viewer-side checks:** `tools/check_all.mjs` `120/120` scenarios (`2,986` checks, GPU browsers), `npm test` `1,055` (`1,049` pass / `0` fail / `6` skipped), privacy scan `0/0/0/0`.
+- **Lead rulings recorded on the 4 viewer questions:**
+  1. Engine map keeps `"GPU-native execution"` and vector windows at `"landed"` with D482's qualified scope in words (broader parts remain wider than D482's scope).
+  2. Agreed to align Python validator's oversized-curve-array check in `src/cells/records/spatial_replay_validate.py` (`FOR_THE_LEAD.md` 1.7 Q5) in the next `src/cells/records/` pass.
+  3. Approved JS validator rule 15 omission of redundant `track.array` when segment times themselves cannot be read (package remains refused by its time error, matching Python validator).
+  4. Refuse float taxon literals such as `83333.0` in the Python recorder while accepting whole-number values in JSON/JS reader validation.
+- **Warm Lane A non-`src/` gate (`/mnt/workspaces/Cells/gate-visualizer-d1be41e8b-20261208/out/gate/gate.log`):**
+  - **PASS (`done = 0`, `18.8 min` total, merged tree `1cd62af94bc7` verified bit-for-bit identical to gated top `ab05e7853547`):** `preflight` 0, IDs `12,019 → 12,019` (`0` changes, `0` missing), pre-lock `7/7` guards (`105 s`, cold `0`), full warm Tiers 1+2 **`527/527` `0 changed`** (`520` ran + `7` reused, `1,025 s`, cold `0`), privacy scan `0/0/0/0`.
+
 
 
 

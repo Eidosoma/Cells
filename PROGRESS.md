@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-08 UTC (post-D486).
+Last updated: 2026-12-08 UTC (post-D487).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D486; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D487; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-08 (D486)
+## Active tracks as of 2026-12-08 (D487)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -27,14 +27,17 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A1:** Complete (+25–26 GiB initially freed, 119 finished worktrees removed, `agent-work/` verified & removed, `git gc`).
   - **A2/A3:** Landed (`d9615afe0`, `a2-r4-cost-stack-landed-2026-12-01`); warm full gates measured `1,525–3,267 s` (`1,877 s` on D466).
   - **A4:** Landed (`6b82af179`).
-- **Spatial replay v2 M0, Recorder `0.3.0` (rev `1.7`) & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`, `622bfd90e`, `076fda0bb`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480, D483, D484):**
-  Revision `1.7` engine/contract/validator/recorder `0.3.0` (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`, D484: `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`, B1–B3 validator hardening), the full `visualizer` Spatial Replay v2 viewer/packager/reader (`49bd9e5a8`, D465), declarations/laws/cards refreshes (`1314336f7`, D480), multi-chart workbench, body models, path trails, `1/10` & `1/100` playback speeds, and Spatial Replay v2 revision proposals (`622bfd90e`, D483) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
+- **Spatial replay v2 M0, Recorder `0.3.0` (rev `1.7`) & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`, `622bfd90e`, `076fda0bb`, `65f08d4cf`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480, D483, D484, D487):**
+  Revision `1.7` engine/contract/validator/recorder `0.3.0` (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`, D484) and the paired `visualizer` revision `1.7` viewer, B1–B3 breach rows, charts workbench, body models, path trails, and Engine map refresh through D482 (`65f08d4cf`, D487) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
 - **Lean formal proofs (`603978118`, `ccc92307f`; D471, D480):**
   `lean-ncx-20261207` (`1503eb6a6` → `ccc92307f`, D480) merged: **`145`** verified claims (`+5`: steady site uptake, rotor trapezoid work, both-daughter inventory, reversible electroneutral symport, `3:1` cardiac NCX reversal), refreshed `lean/registry.json`, `lean/COVERAGE.md`, and `lean/README.md`, with paired wet-lab evidence covering `52/145` claims across `77` comparisons.
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 8 December 2026
+
+- **`visualizer` `d1be41e8b` merged (`65f08d4cf`; D487):**
+  Merged `origin/visualizer` (`d1be41e8b` → `65f08d4cf`, 83 files strictly under `visualizer/`, 0 outside): completes Spatial Replay v2 revision `1.7` on the viewer side (surfaces, face/vertex quantities, quantity members, junctions, six shape forms, `see_through`, camera presets removed, status line citing D484/`076fda0bb`/tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`), adds 8 B1–B3 cross-validator breach rows (`52,208` and `2,046` broken-package sweeps `0` verdict diffs), refreshes the Engine map, Laws library (70 laws), cards, and Lean (`145` claims) through `c7765550a` (D479–D482), updates `BODY_MODELS.md`/`PRESENTATION.md` (`cells.presentation@3`)/`NEXT_REVISION.md`/`FOR_THE_LEAD.md`, and aligns charts with answer 22. Checks: `check_all.mjs` `120/120` (`2,986` checks), `npm test` `1,049 pass / 0 fail / 6 skipped`, and [warm Lane A non-`src/` gate](/mnt/workspaces/Cells/gate-visualizer-d1be41e8b-20261208/out/gate/gate.log) **PASS (`done = 0`, `18.8 min`, tree `1cd62af94bc7` exact match)**: IDs `12,019 → 12,019`, pre-lock `7/7`, full warm Tiers 1+2 `527/527` `0 changed`, cold `0`, privacy `0/0/0/0`.
 
 - **FR-81 rotor composition with scheduled bath and liquid routing landed (`12d0da14b`, tag `fr81-rotor-exchange-composition-landed-2026-12-08`; D486):**
   Merged `fr81-rotor-exchange-composition` (`e958a6ec8` → `12d0da14b`, 8 files, `0` new test files, `+5` IDs balanced across `test_rotary_load_runs.py` `93.5 s`, `test_bath_schedule_runs.py` `114.2 s`, `test_liquid_routing_runs.py` `82.8 s` [Tier 2], and `test_rotary_load_restart.py` `151.4 s` [Tier 3]): widens `pump_composite.ROTOR_ADMITTED` to admit `cells.operator.scheduled_bath_composition@1` and `cells.operator.liquid_routing@1` beside declared rotors (`ion_rotary_step@1`, `ion_rotary_serial@1`, FR-78 coupled shafts, FR-71 buffers & passive closed reactions, FR-72 `trapezoid_nonnegative@1`, FR-50) while refusing `liquid_routing@1` targeting buffered finite nodes, preserving FR-80's buffered held-bath refusal, keeping all other composite operators refused by name, and producing `0` D148 jaxpr diffs. Evidence: Round 1 independent review ([REVIEW.md](/mnt/workspaces/Cells/fr81-review-20261208/REVIEW.md): **`APPROVE`**) and [warm Lane A full `src/` gate](/mnt/workspaces/Cells/stack-fr79-fr81-fr82-20261208/out/restack/restack/gate/gate.log) **PASS (`done = 0`, `23.9 min`, tree `ef2469bf01fc` exact match)**: `ruff` 0, IDs `12,014 → 12,019`, pre-lock `11/11`, `crossrev` `11/11` identical, Tiers 1+2 `527/527` `0 changed`, G1 `113/113` equal, cold `0`, privacy `0/0/0/0`.
