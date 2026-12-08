@@ -318,6 +318,10 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .key-ring { width: 12px; height: 12px; margin-left: 4px; border: 2px solid var(--fg); border-radius: 50%; }
 .key-mark::before { content: ""; position: absolute; left: 9px; top: -1px; bottom: -1px; width: 2px; background: var(--fg); }
 .legend-note-plain { grid-template-columns: 1fr; }
+/* A list of notes: each on a line of its own, and those past the first few behind one disclosure. */
+.legend-note-lines { display: grid; gap: 5px; align-content: start; line-height: 1.38; }
+.legend-note-more > summary { cursor: pointer; padding: 1px 0; color: var(--fg); }
+.legend-note-more[open] > summary { margin-bottom: 5px; }
 /* A note that carries an example's words (legend.js) stays at the foot of the legend's view while the keys above it scroll:
    the example's mark is never below the fold, whatever the window's height, the font that has arrived or the keys' words. */
 .legend-note.is-marked { position: sticky; bottom: -6px; z-index: 1; background: var(--bg-raised); margin-bottom: -6px; padding-bottom: 10px; }
@@ -633,7 +637,7 @@ cells-trace { display: grid; gap: 4px; }
   .seg button, .layer-seg button { min-height: 44px; }
   .icon-button { width: 44px; height: 44px; margin: -8px -8px 0 0; }
   .species-state { display: inline-flex; align-items: center; }
-  .panel-body summary, .legend-keys summary, .legend-fold > summary, .view details summary { min-height: 44px; padding-block: 12px; }
+  .panel-body summary, .legend-keys summary, .legend-fold > summary, .legend-note-more > summary, .view details summary { min-height: 44px; padding-block: 12px; }
   .panel-body .link-button, .layer-more .link-button { min-height: 44px; align-items: center; }
   /* A door into another view is a button of its own, its words wrapping inside it. */
   .panel-door .link-button { display: flex; width: 100%; padding: 8px 12px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; text-wrap: pretty; }

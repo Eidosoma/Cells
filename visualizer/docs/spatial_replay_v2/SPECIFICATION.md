@@ -1,12 +1,12 @@
 # Cells Spatial Replay v2
 ## Implementation specification for future biological experiments
 
-**Document revision:** 1.6  
-**Date:** 2026-12-01  
+**Document revision:** 1.7  
+**Date:** 2026-12-07  
 **Audience:** Cells visualization agent, Cells engine lead, and experiment-lane producers  
 **Decision:** Extend the existing Cells experiment, run-view, and browser-replay architecture (Option A).  
 **Scope:** Runs with a physical clock, from future experiments only. The new pipeline has no v1 compatibility, migration, or historical replay requirement. The first replay path stays in the viewer, unchanged, for sheets of cells until v2 can draw them (section 4.2).  
-**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, revision 1.5 the Cells engine lead's answers of 1 December 2026, and revision 1.6 what writing the contract's text against the two validators found; `AMENDMENTS.md` lists each one and where it now stands. The lead agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields, at revision 1.5 (`FOR_THE_LEAD.md`). The lead agreed revision 1.6 as written, for freeze, on 1 December 2026, naming the contract's text at `e1842a1e9:visualizer/schema/SPATIAL_REPLAY.md` (D456 in `docs/DECISIONS.md` on main). The contract is frozen at this revision, and Milestone 0's engine files landed on main on 2 December 2026 (D458 there). `MILESTONE_0.md` says where the build stands. The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer.
+**Status:** Implementation specification reflecting the owner's decisions (`DECISIONS.md`). Revision 1.1 has the review's fixes written into the text, revisions 1.2 to 1.4 what building it settled, revision 1.5 the Cells engine lead's answers of 1 December 2026, and revision 1.6 what writing the contract's text against the two validators found; `AMENDMENTS.md` lists each one and where it now stands. The lead agreed sections 5 to 11, the source contract, and the names of the formats, capabilities, event kinds, and manifest fields, at revision 1.5 (`FOR_THE_LEAD.md`). The lead agreed revision 1.6 as written, for freeze, on 1 December 2026, naming the contract's text at `e1842a1e9:visualizer/schema/SPATIAL_REPLAY.md` (D456 in `docs/DECISIONS.md` on main). The contract was frozen at that revision, and Milestone 0's engine files landed on main on 2 December 2026 (D458 there). `MILESTONE_0.md` says where the build stands. Revision 1.7, of 7 December 2026, is revision 1.6 with what the lead promoted that day written in: surfaces of polygons with quantities on their faces and vertices, six more forms of a shape and a shape seen through, a quantity's members, and junctions (`SURFACES.md`, `SHAPES.md`; sections 4.2, 5.6, 5.7, 6.3, 8.1, 8.3 to 8.5, 10.1, 11.2, 12.6 and 13). It adds to revision 1.6 and takes nothing from it; `AMENDMENTS.md` lists what it settled, and what it holds that revision 1.6 passed over. The lead landed it on main on 8 December 2026, with recorder 0.3.0 (D484 there: merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). The version identifiers and field names below are the v2 contract to implement and keep consistent across producers and the viewer.
 
 ## 1. Goal and delivery boundary
 
@@ -157,8 +157,8 @@ An individual producer implements only the capabilities its experiment needs. An
 
 | Capability family | Required semantic preparation | Later implementation |
 | --- | --- | --- |
-| Sheets of cells | Static polygons for a set of entities, and links between pairs of entities, as `cells.run_view@1` states them today | The first capability after Milestone 1 (working name `sheet_geometry@1`), specified when it is built. The first replay path is retired when it lands |
-| Deforming surfaces | Domain, reference geometry, current geometry, vertex association, topology epoch | Mesh deformation renderer and field coloring |
+| Sheets of cells | Static polygons for a set of entities, and links between pairs of entities, as `cells.run_view@1` states them today | Specified and built at revision 1.7: a surface whose faces are entities (`sheet_geometry@1`, sections 8.3 to 8.5), and junctions between pairs of entities (`junctions@1`, section 6.3). A sheet too large for a view's JSON waits for a compact form. The first replay path is retired after that, by a decision of its own |
+| Deforming surfaces | Domain, reference geometry, current geometry, vertex association, topology epoch | In part at revision 1.7: a surface whose vertices move within a topology epoch, with quantities on its faces and vertices (`sheet_geometry@1`, `surface_quantity@1`). A reference geometry and a mapping from it are later |
 | Regular-grid fields | Shape, spacing/origin or explicit coordinates, field basis, association, units | Slices, volume rendering, streamlines from supplied fields |
 | Unstructured fields | Mesh type, connectivity, node/element association, reference/current configuration | Tissue/organ finite-element and fluid rendering |
 | Biological population changes | Stable IDs, lifetimes, lineage and event vocabulary | Efficient large population indexing and sparse updates |
@@ -185,7 +185,7 @@ Use:
 - `cells.visualizer.replay@2` for one run's browser resource/array index.
 - `cells.source_arrays@2` for every source run's array index, including native files such as NPZ or raw binary. A fully static run may have an empty array index.
 
-`cells.run_view@1` and `cells.run_view@2` stand side by side, each read by its own path, until v2 draws sheets of cells (`sheet_geometry@1`); the first is retired after that.
+`cells.run_view@1` and `cells.run_view@2` stand side by side, each read by its own path, until v2 draws sheets of cells (`sheet_geometry@1`); the first is retired after that. Revision 1.7 specifies `sheet_geometry@1`; when the first path is retired is decided on its own.
 
 A play index (`cells.visualizer.replay@2`) names its run's view in `view`, by the view's path from the index's own folder, and that is the view the manifest gives the run.
 
@@ -305,7 +305,7 @@ This empty envelope is valid only for a complete semantic view whose supported s
 
 Experiment-level `required_capabilities` gate the whole package's playback. Run-level `required_capabilities` gate only that run. A manifest must not promote the union of run-specific requirements to experiment-level requirements unless every run depends on them. A validator holds that: a capability the manifest requires is required by every one of its runs.
 
-A run requires what it holds. Besides the capability of each kind of track (section 12.6): a run with at least one event requires `events@1`, and a run whose index holds at least one array requires `raw_binary@1`, at both levels, since the play view is the source view carried over.
+A run requires what it holds. Besides the capability of each kind of track (section 12.6): a run with at least one event requires `events@1`, and a run whose index holds at least one array requires `raw_binary@1`, at both levels, since the play view is the source view carried over. Since revision 1.7: a run with a domain of the kind `surface` requires `sheet_geometry@1`; one with a shape of the six forms, or a shape that says `see_through`, requires `shape_forms@1`; one with a quantity that lists `members` requires `quantity_members@1`; and one with a relationship of a junction's two kinds, a quantity that says `directed`, or a `segment` requires `junctions@1`. Where a field needs a capability, its presence decides, whatever it holds.
 
 Each optional representation/layer may declare `requires_capabilities`. If those are unavailable, that representation is disabled with its reason while other supported representations remain usable. A capability necessary to understand the run's authoritative spatial behavior belongs in that run's required list, not solely in an optional representation.
 
@@ -322,7 +322,7 @@ A reader, a validator, and the packager treat every package as input they do not
 - **Documents are covered by digests too.** At play level each run entry of the manifest has `documents`: an object keyed by the path of each JSON document of that run (its `view`, its `replay`, and every JSON document the view names, such as its events file and its evidence), each with `byte_length` and `sha256` of the exact file bytes, as the replay index gives for binary resources (section 11.3). A reader reads no JSON document of a run that is not listed. Valid array bytes can then not be read under a description that was swapped. A refused pick's entry gives `documents` for its file in the same form.
 - **No path of a machine.** No JSON document of a package holds a path of a machine, at either level: the manifest, a run's view, its array index, its events file, the document its provenance names, a refused pick's file, and a play package's packaging report where it has one. A document that a view names is there, at both levels, and is JSON. A validator reads every string of each for one, an object's keys as well as its values: a path from a file system's root in a known place, such as `/home/` or `/mnt/`, or one with a drive letter. A run is known by identities and never by where its files lay (section 14). The recorder refuses one at finalization, so the packager meets none.
 - **Numbers and words are read one way by every reader.** A whole number is a JSON number whose value is an integer no larger in size than 2^53 - 1, however it is written: `1` and `1.0` are one number, since a reader in a browser cannot tell them apart. `true` and `false` are never numbers. Every number is finite and fits a 64-bit float. An integer too large to be a whole number is read exactly by one reader and rounded by another, so a producer does not rely on its last digits. Words are a string with at least one character that is not a space, a tab, or a line end. The digits of a version and of a time are the ten ASCII digits. A document does not begin with a byte order mark.
-- **A field this contract does not name is passed over,** except where it says that an object holds nothing else. A reader draws nothing from one.
+- **A field this contract does not name is passed over,** except where it says that an object holds nothing else. A reader draws nothing from one. A later revision may name such a field and ask a capability for it, so that no reader passes its meaning over in silence. Revision 1.7 did so for a shape's `see_through`, a quantity's `members` and `directed`, and a relationship of the kinds `junction_from` and `junction_to`: a view that gives one requires its capability (section 5.6), and one that carried the name unread under revision 1.6 is refused until it does.
 
 ## 6. Identity, relationships, and lifetimes
 
@@ -368,6 +368,8 @@ Keep these separate:
 | Frame parent | A motor's local coordinates move with the body's coordinates |
 
 Biological relationships may be graphs. The coordinate-frame hierarchy is a separate acyclic tree rooted at world. Crossing a tissue boundary does not automatically change a cell's transform parent.
+
+A relationship's kind is words, and a validator holds it to no list, but for two (`junctions@1`, revision 1.7). **A junction** is an entity of its own that joins two others, such as two cells of a sheet, or a cell and a bath. It has two relationships: one of the kind `junction_from`, from the junction to its first end, and one of the kind `junction_to`, to its second. So which end is which is never in doubt, and a signed quantity of the junction keeps its sign (section 10.1). A junction has exactly one of each, over the same intervals, to two different entities, neither of them itself. A view with a relationship of either kind requires `junctions@1`. A junction's values are an entity's quantities, and it is drawn on the edge its two ends share on a surface, or, where they share none, as the straight line the run gives for it (section 8.1).
 
 Relationships that change MUST have indexed validity intervals in the play package. Each interval uses `[start_s, end_s)`, with a null end extending through the run's final time. Events may also describe the change, but are annotations rather than the only source of relationship state. A producer that records relationship changes as events must materialize the intervals during finalization. Their timing follows section 9. A seek can therefore determine relationships directly without applying their earlier event history.
 
@@ -475,6 +477,17 @@ The dimensions of the initial shapes, in the run's length unit and in the frame 
 - A shape that follows a track names a track of the right kind, which records the shape's entity and is expressed in the shape's frame.
 - Frame axes have a `length`.
 
+Revision 1.7 adds six forms, each given by its dimensions in its shape's frame and centred on the shape's position as a capsule is (`shape_forms@1`), so that a package can say what its picture is of where a model has no geometry of its own:
+
+- An ellipsoid has three `radii`, and a box three sizes (`size`), along the frame's x, y, and z.
+- A cylinder has a unit `axis`, a `length`, and a `radius`; its ends are flat, and a disc is a short one. A cone has the same three: its axis runs from its base to its tip, and its radius is its base's.
+- A ring has a unit `axis`, a `radius` to the middle of its tube, and a `tube_radius` less than that radius.
+- A helix has a unit `axis`, a `radius`, a `pitch`, a `length`, a `tube_radius` less than its radius, a `hand` (`right` or `left`), and a unit `start`: the way from its axis to the helix at its low end, at a right angle to the axis, so that every reader draws it the same way round. The dot product of `start` and `axis` is at most 1e-9 in size, the bound of section 7.2 on a unit vector's norm. A helix is a declared form and never a recorded curve: no quantity lies along it.
+
+A shape that has an inside (a sphere, a capsule, a tube, a surface, and the six forms) may say `see_through`, `true` or `false`: it is then drawn so that what lies inside it can be seen. That is the one word of appearance a package may say. It changes the drawing only: what is inside what is said by a relationship, never by the picture. Colours, finishes, lights, and shaders stay the viewer's.
+
+A shape of the kind `surface` draws a surface (section 8.3): it names the surface's domain, of its own entity, in its own frame. A shape of the kind `segment` is a straight line between two places in its frame that are not one place, with no position of its own: the seam of a junction whose two ends share no edge (`junctions@1`, section 6.3).
+
 Detailed existing meshes may be reused through a supported asset adapter. External mesh formats are optional capabilities; GLB support is not a prerequisite for the first physical replay.
 
 Every representation states the source of its dimensions and whether it is physical geometry, a reconstruction, or illustrative context. An artistic enlargement is a presentation transform with a visible scale indication; it must not alter coordinates, quantities, picking measurements, or scientific geometry.
@@ -518,9 +531,11 @@ A domain identifies where geometry and quantities live. Its descriptor includes:
 - Current geometry track or reference-to-current mapping where applicable.
 - Physical extent and boundary description where relevant.
 
-Initial domain kinds are entity sets and material curves. Reserved kinds include surfaces, regular grids, unstructured volumes, and networks. As built so far, a view's `domains` lists material curves only: an entity set needs no domain of its own, since a track's entities and their ids say where its values live.
+Initial domain kinds are entity sets and material curves, and, since revision 1.7, surfaces. Reserved kinds include regular grids, unstructured volumes, and networks. As built so far, a view's `domains` lists material curves and surfaces: an entity set needs no domain of its own, since a track's entities and their ids say where its values live.
 
 A material curve's domain names its entity, its frame, and its topology epochs in time order. An epoch is `[start_s, end_s)` with its number of points, at least two. Each epoch starts exactly where the one before it ends, as the same float64 number; only the last may have no end, which means the run's end; and all lie inside the run's time. A track segment's support lies inside the epoch it names, and may end exactly at the epoch's end where the segment excludes its own end. A change of epoch needs no event.
+
+A surface's domain (`sheet_geometry@1`) is polygons that share vertices: a sheet of cells, or the surface of one body. It names its frame, the one entity it belongs to, and its topology epochs, as a curve's does. An epoch gives its numbers of vertices (at least three) and of faces (at least one), and, as static arrays, what joins what: each face's vertices by their places among the epoch's, as one array of offsets and one of vertex places, since polygons differ in size. What joins what is data a reader indexes with, so it is held as any untrusted input: every place is a vertex of the epoch, every face has at least three vertices and none twice, and every vertex is on a face, so that no count stands that the data read does not back. Which way round a face's vertices go is not held, and a reader draws both sides. An epoch may list the ids of its vertices and of its faces; where its faces are entities, as the cells of a sheet are, it names one entity for each face, each alive throughout the epoch. Its vertices are positions in the surface's frame, given exactly one way in each epoch: once, as a static array, where the surface does not move, or on a stream, as a track of the kind `surface`, where it does. A surface whose every vertex has one height may say that it is flat, and is then held to it.
 
 ### 8.4 Fields and association
 
@@ -541,7 +556,7 @@ Every quantity with spatial extent declares:
 
 For a later tissue example, a voltage attached to tissue nodes uses material attachment and current geometry to follow those material nodes as the tissue deforms. Its attachment, displayed geometry configuration, and component basis are independent declarations: a material-node velocity may still use a world-coordinate basis. A pressure on fluid elements or a velocity on a fixed grid uses a different association. A nonrigid deformation is not an ordinary rigid frame transform. Future tensor fields must identify the actual physical tensor measure, including symmetry and reference/current meaning where applicable; a label such as stress plus nine components and pressure units is insufficient.
 
-For the first release, validate the common descriptor and implement entity/material-curve associations. An unsupported grid or mesh field must be capability-gated.
+For the first release, validate the common descriptor and implement entity/material-curve associations. Revision 1.7 implements two more: a quantity on the faces or on the vertices of a surface (`association` of `face` or `vertex`, `surface_quantity@1`), which names its surface and, in each segment, its epoch, and is masked as a quantity on a curve's points is. A value of a sheet's cell is an entity's quantity, and needs neither. An unsupported grid or mesh field must be capability-gated.
 
 ### 8.5 Topology epochs
 
@@ -552,6 +567,8 @@ On remeshing, reordering, splitting, or another change of numerical corresponden
 Interpolation across epochs is forbidden unless a later supported correspondence capability explicitly permits it. The first release supports a constant epoch per geometry and explicit switches between independently described epochs where the renderer supports both; it does not implement remeshing transfer.
 
 Biological division/death and numerical remeshing are different event types.
+
+A surface (revision 1.7) follows these rules as a curve does. Movement and growth with the same faces are sampled vertices within one epoch. A division, a death, an exchange of neighbours, or a new mesh is a new epoch, with new arrays and new ids for what is new, and nothing is interpolated across the change. Within one surface a face's id keeps its meaning from one epoch to the next: where two epochs both list their faces' ids and their faces' entities, an id that stands in both names the same entity in both.
 
 ## 9. Physical time, sampling, events, and validity
 
@@ -689,6 +706,10 @@ Distinguish amount from concentration, rate from cumulative total, signed work f
 
 A quantity of three components says so (`components` of `x`, `y`, `z`) with the frame they are expressed in (`basis_frame_id`), and holds its values over `[sample, entity, xyz]`. A category names each of its whole numbers in `categories`, written without leading zeros; a stored number with no name is refused unless it is masked, and a category is shown by its word, never as a number.
 
+A quantity of numbers may hold several named kinds of one thing (`quantity_members@1`, revision 1.7). It lists its `members`, each with an id and a label, and its values then have one more axis, last, named `member`: `[sample, entity, member]`, or over a curve's points or a surface's faces or vertices in the entity's place. The track lists its members once, and no array lists them again. Unit, role, origin, and policy are one for all members, and a mask has one place for each entity: an entity's members are given or missing together. A quantity of one number stays as it is.
+
+A quantity every one of whose entities is a junction (section 6.3) may say how it is signed (`directed`, `junctions@1`, revision 1.7): `from_to` for a flow counted positive from the junction's first end to its second, `to_minus_from` or `from_minus_to` for a difference between the two ends. A quantity that does not say has no direction. A category and a vector never say it.
+
 For `kBT` quantities, retain the temperature and definition used, or a temperature track when necessary. Unit display conversions must be reversible and documented. Unknown units can be shown literally but cannot be silently converted.
 
 The plot/inspector must distinguish saved samples from interpolated values. Any displayed derivative from a cumulative quantity is a declared derived readout with its method and support.
@@ -775,7 +796,7 @@ A chunk descriptor includes:
 
 For initial dense time tracks, axis zero is sample. Each array ID belongs to one semantic segment/topology epoch and has an immutable non-time shape, component order, and index mapping. It belongs to that segment through the one track entry, or the one stream segment, that names it: an array named by two is refused, and a chunk descriptor carries no `segment_id`. Chunks partition its sample axis without overlapping global rows. Every array participating in a sampled record has compatible sample/entity/component dimensions. Ordered track `entity_ids`, `frame_ids`, and array `index_maps` MUST agree in identity and order, not merely length. The ids an index map lists are words, each of them once. A new epoch, entity membership mapping, or point ordering that changes these meanings MUST use new array IDs referenced by the applicable track segment. Do not reinterpret one global array's columns through per-chunk entity maps. A population may instead keep an immutable all-entities table and use lifetimes/masks to represent its active subset.
 
-Static arrays may be one chunk. Large static spatial tiling is reserved.
+A static array is one chunk (revision 1.7): a curve's material coordinates, and the arrays of a surface's epoch. Large static spatial tiling is reserved. A surface's vertex and face axes are not mapped to ids, since its epoch lists them, and neither is a quantity's member axis, since the quantity lists its members.
 
 ### 11.3 Resource identity and integrity
 
@@ -1052,7 +1073,17 @@ Capabilities use `name@major` identifiers, a name of lower-case letters, digits,
 | `curve_quantity@1` | Quantities at the points of a curve |
 | `lifetimes@1` | Entities that are born or retired within the run |
 
-Reserved, with no reader: sheets of cells, then the other families of section 4.2. A package that requires one is refused with its name.
+Revision 1.7 adds five:
+
+| Capability | A package that requires it holds |
+| --- | --- |
+| `sheet_geometry@1` | A surface of polygons with topology epochs, its vertices static or sampled |
+| `surface_quantity@1` | Quantities on the faces or the vertices of a surface |
+| `shape_forms@1` | Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen |
+| `quantity_members@1` | Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together |
+| `junctions@1` | Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge |
+
+Reserved, with no reader: the other families of section 4.2. No name is reserved at revision 1.7: revision 1.6 reserved `sheet_geometry@1`, which is now defined. A package that requires a capability the contract does not define is refused with its name.
 
 The same registry lists the engine's own entity types and event kinds, the names that begin with `cells.` (sections 6.1 and 9.3). A validator refuses one it does not list. The first two:
 
@@ -1113,7 +1144,7 @@ Load the manifest and capability requirements first. Show the experiment questio
 
 If required capabilities are missing, identify them by name and explain which view is unavailable. Optional omissions remain inspectable. Do not replace unsupported spatial motion with an invented sheet layout.
 
-The package supplies the experiment description, case names, units, quantity labels, citations, and available camera presets. The viewer supplies interaction and generic rendering. It shows a package's text as text and offers only the links section 5.7 allows.
+The package supplies the experiment description, case names, units, quantity labels, and citations. The viewer supplies interaction and generic rendering, and its opening view is its own: a package declares no camera preset at this revision. Presets are how a package is first shown and not what a run recorded, so they come in a later revision, in a document of hints that a reader may ignore (`SHAPES.md`, "Camera presets: where they went"). It shows a package's text as text and offers only the links section 5.7 allows.
 
 ### 13.2 Shared controls
 
@@ -1127,7 +1158,7 @@ Support:
 - Physical scale bar.
 - Quantity selection, legend, picking, and linked plot cursor.
 - Recorded-sample inspection.
-- Reset to an optional declared camera preset.
+- Reset to the opening view. (A declared camera preset comes with the document of hints, in a later revision.)
 
 The displayed physical time must remain visible during slow motion. Camera movement and display magnification must not alter simulation coordinates.
 

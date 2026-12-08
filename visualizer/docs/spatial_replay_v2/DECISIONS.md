@@ -167,6 +167,9 @@ capability for a sheet of cells and for values on one body's surface, as the cap
   the lead has agreed.
 - **The first release is not held up by it.** Its contract is frozen as it stands, at the lead's reading.
 
+> 7 December 2026. The engine's lead promoted surfaces, with a quantity's members and junctions, as revision 1.7
+> of the contract (`SURFACES.md`, "Promoted at revision 1.7").
+
 ## 11. More shapes follow surfaces, built the same way
 
 **Decided** (1 December 2026). The owner agreed that the visualizer lane builds the proposal for more shapes
@@ -179,6 +182,10 @@ capability for a sheet of cells and for values on one body's surface, as the cap
 - **What it takes in** (put to the owner later on 1 December 2026, who let it stand): camera presets, which are the
   proposal's fourth question, are built on the branch with the forms; a helix states where it starts round its
   axis, so that every viewer draws it the same way round; and `see_through` is for a shape that has an inside.
+
+> 7 December 2026. The engine's lead promoted the forms and `see_through` as revision 1.7 of the contract, and
+> moved camera presets out of the run's view, into a document of hints in a later revision. They were taken off the
+> branch that day (`SHAPES.md`, "Camera presets: where they went").
 
 ## 12. A flat sheet is drawn as a thin slab, and the lane builds on the lead's surface answers
 

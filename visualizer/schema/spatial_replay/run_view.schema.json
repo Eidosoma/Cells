@@ -386,7 +386,8 @@
      },
      "kind": {
       "enum": [
-       "material_curve"
+       "material_curve",
+       "surface"
       ]
      },
      "entity_id": {
@@ -402,8 +403,7 @@
        "required": [
         "epoch_id",
         "start_s",
-        "end_s",
-        "point_count"
+        "end_s"
        ],
        "properties": {
         "epoch_id": {
@@ -414,22 +414,145 @@
         },
         "end_s": {
          "$ref": "#/$defs/number_or_null"
-        },
-        "point_count": {
-         "allOf": [
-          {
-           "$ref": "#/$defs/count"
-          },
-          {
-           "minimum": 2
-          }
-         ]
         }
        }
       },
       "minItems": 1
      }
-    }
+    },
+    "allOf": [
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "material_curve"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "epochs": {
+         "items": {
+          "required": [
+           "point_count"
+          ],
+          "properties": {
+           "point_count": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 2
+             }
+            ]
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "surface"
+        }
+       }
+      },
+      "then": {
+       "properties": {
+        "flat": {
+         "description": "Optional: true or false (flat).",
+         "type": "boolean"
+        },
+        "epochs": {
+         "items": {
+          "required": [
+           "vertex_count",
+           "face_count",
+           "arrays"
+          ],
+          "properties": {
+           "vertex_count": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 3
+             }
+            ]
+           },
+           "vertex_ids": {
+            "description": "The ids of the epoch's elements, one for each, each once, in their order.",
+            "type": "array",
+            "items": {
+             "$ref": "#/$defs/words"
+            },
+            "uniqueItems": true
+           },
+           "face_count": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 1
+             }
+            ]
+           },
+           "face_ids": {
+            "description": "The ids of the epoch's elements, one for each, each once, in their order.",
+            "type": "array",
+            "items": {
+             "$ref": "#/$defs/words"
+            },
+            "uniqueItems": true
+           },
+           "arrays": {
+            "type": "object",
+            "required": [
+             "face_offsets",
+             "face_vertices"
+            ],
+            "properties": {
+             "face_offsets": {
+              "description": "The id of the epoch's face offsets: a static uint32 array over ['face_bound'].",
+              "type": "string"
+             },
+             "face_vertices": {
+              "description": "The id of the epoch's face vertices: a static uint32 array over ['face_vertex'].",
+              "type": "string"
+             },
+             "vertices": {
+              "description": "The id of the epoch's vertices: a static float64 array over ['vertex', 'xyz'].",
+              "type": "string"
+             }
+            }
+           },
+           "face_entity_ids": {
+            "description": "One declared entity for each face, each once, each alive throughout the epoch (the validators hold the entities and their lives).",
+            "type": "array",
+            "items": {
+             "type": "string"
+            },
+            "uniqueItems": true
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
    }
   },
   "streams": {
@@ -838,7 +961,12 @@
      "curve_geometry@1",
      "material_frames@1",
      "curve_quantity@1",
-     "lifetimes@1"
+     "sheet_geometry@1",
+     "surface_quantity@1",
+     "lifetimes@1",
+     "shape_forms@1",
+     "quantity_members@1",
+     "junctions@1"
     ]
    }
   },
@@ -923,7 +1051,8 @@
       "direction",
       "quantity",
       "curve",
-      "material_frames"
+      "material_frames",
+      "surface"
      ]
     },
     "entity_ids": {
@@ -1146,6 +1275,34 @@
            "y",
            "z"
           ]
+         },
+         "members": {
+          "description": "The quantity's members, one more axis of its values, last (member): each an id once and a label (needs quantity_members@1).",
+          "type": "array",
+          "items": {
+           "type": "object",
+           "required": [
+            "member_id",
+            "label"
+           ],
+           "properties": {
+            "member_id": {
+             "$ref": "#/$defs/id"
+            },
+            "label": {
+             "$ref": "#/$defs/words"
+            }
+           }
+          },
+          "minItems": 1
+         },
+         "directed": {
+          "description": "How a quantity of junctions is signed (needs junctions@1); that every entity of its track is a junction is the validators'.",
+          "enum": [
+           "from_to",
+           "to_minus_from",
+           "from_minus_to"
+          ]
          }
         },
         "allOf": [
@@ -1175,7 +1332,9 @@
               "$ref": "#/$defs/words"
              }
             },
-            "components": false
+            "components": false,
+            "members": false,
+            "directed": false
            }
           }
          },
@@ -1192,7 +1351,9 @@
            "properties": {
             "basis_frame_id": {
              "$ref": "#/$defs/id"
-            }
+            },
+            "members": false,
+            "directed": false
            }
           }
          }
@@ -1201,7 +1362,9 @@
        "association": {
         "enum": [
          "entity",
-         "material_point"
+         "material_point",
+         "face",
+         "vertex"
         ]
        }
       },
@@ -1363,6 +1526,80 @@
            "maxItems": 1
           },
           "curve_track_id": {
+           "$ref": "#/$defs/id"
+          },
+          "segments": {
+           "items": {
+            "required": [
+             "topology_epoch"
+            ],
+            "properties": {
+             "topology_epoch": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "association"
+         ],
+         "properties": {
+          "association": {
+           "const": "face"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "domain_id"
+         ],
+         "properties": {
+          "entity_ids": {
+           "maxItems": 1
+          },
+          "domain_id": {
+           "$ref": "#/$defs/id"
+          },
+          "segments": {
+           "items": {
+            "required": [
+             "topology_epoch"
+            ],
+            "properties": {
+             "topology_epoch": {
+              "type": "string"
+             }
+            }
+           }
+          }
+         }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "association"
+         ],
+         "properties": {
+          "association": {
+           "const": "vertex"
+          }
+         }
+        },
+        "then": {
+         "required": [
+          "domain_id"
+         ],
+         "properties": {
+          "entity_ids": {
+           "maxItems": 1
+          },
+          "domain_id": {
            "$ref": "#/$defs/id"
           },
           "segments": {
@@ -1965,6 +2202,124 @@
        }
       ]
      }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "surface"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "domain_id"
+      ],
+      "properties": {
+       "entity_ids": {
+        "maxItems": 1
+       },
+       "domain_id": {
+        "$ref": "#/$defs/id"
+       },
+       "segments": {
+        "items": {
+         "required": [
+          "topology_epoch"
+         ],
+         "properties": {
+          "topology_epoch": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation",
+            "topology_epoch"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "vertices"
+             ],
+             "properties": {
+              "vertices": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "vertices"
+             ],
+             "properties": {
+              "vertices": {
+               "enum": [
+                "linear",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "vertices"
+                ],
+                "properties": {
+                 "vertices": {
+                  "enum": [
+                   "linear"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            },
+            "topology_epoch": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
     }
    ]
   },
@@ -1995,7 +2350,15 @@
       "axes",
       "heading_glyph",
       "polyline",
-      "tube"
+      "tube",
+      "surface",
+      "ellipsoid",
+      "cylinder",
+      "ring",
+      "cone",
+      "box",
+      "helix",
+      "segment"
      ]
     },
     "origin": {
@@ -2022,6 +2385,9 @@
        "radius": {
         "type": "number",
         "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
        }
       }
      }
@@ -2054,6 +2420,9 @@
        "radius": {
         "type": "number",
         "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
        }
       }
      }
@@ -2072,6 +2441,7 @@
      "then": {
       "required": [],
       "properties": {
+       "see_through": false,
        "position": {
         "$ref": "#/$defs/triple"
        },
@@ -2112,7 +2482,8 @@
        "length": {
         "type": "number",
         "exclusiveMinimum": 0
-       }
+       },
+       "see_through": false
       }
      }
     },
@@ -2142,6 +2513,7 @@
         "type": "number",
         "exclusiveMinimum": 0
        },
+       "see_through": false,
        "position": {
         "$ref": "#/$defs/triple"
        },
@@ -2182,6 +2554,7 @@
        "curve_track_id"
       ],
       "properties": {
+       "see_through": false,
        "curve_track_id": {
         "$ref": "#/$defs/id"
        }
@@ -2209,9 +2582,289 @@
         "type": "number",
         "exclusiveMinimum": 0
        },
+       "see_through": {
+        "type": "boolean"
+       },
        "curve_track_id": {
         "$ref": "#/$defs/id"
        }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "surface"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "domain_id"
+      ],
+      "properties": {
+       "see_through": {
+        "type": "boolean"
+       },
+       "domain_id": {
+        "$ref": "#/$defs/id"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "ellipsoid"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "radii"
+      ],
+      "properties": {
+       "radii": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "cylinder"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "length",
+       "radius"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "ring"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "radius",
+       "tube_radius"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "tube_radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "cone"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "length",
+       "radius"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "box"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "size"
+      ],
+      "properties": {
+       "size": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        },
+        "minItems": 3,
+        "maxItems": 3
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "helix"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "axis",
+       "radius",
+       "pitch",
+       "length",
+       "tube_radius",
+       "hand",
+       "start"
+      ],
+      "properties": {
+       "axis": {
+        "$ref": "#/$defs/triple"
+       },
+       "radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "pitch": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "length": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "tube_radius": {
+        "type": "number",
+        "exclusiveMinimum": 0
+       },
+       "hand": {
+        "enum": [
+         "right",
+         "left"
+        ]
+       },
+       "start": {
+        "$ref": "#/$defs/triple"
+       },
+       "see_through": {
+        "type": "boolean"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "segment"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "ends"
+      ],
+      "properties": {
+       "ends": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/triple"
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "see_through": false,
+       "position": false
       }
      }
     }

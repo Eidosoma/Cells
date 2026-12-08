@@ -5,7 +5,8 @@
 //   const kept = new Series();                       // the series read so far, each once
 //   const one = await kept.read(run, "track-id", 0); // { t, v, ok, segs, limits, held, n, note }
 //   trace(one, { from, to, columns, ... })           // what a chart draws of it: its samples joined, or, where they
-//                                                    // outnumber the pixel columns, each column's least and greatest
+//                                                    // outnumber the pixel columns, each column's least and greatest;
+//                                                    // of a series kept at its samples only, each sample as a mark
 //   rateOf(one)                                      // the difference between saved samples that follow one another
 //   changeRows(one)                                  // the rows whose value is not the row's before
 //   matchesOf(a, b)                                  // the rows of two series saved at one time
@@ -57,12 +58,12 @@ export class Series {
    * or by its id). Resolves to a series, never rejects: what could not be read is said in its `note`, and it then has
    * no sample.
    */
-  read(run, trackId, entity = 0) {
-    const key = this.keyOf(run, trackId, entity);
+  read(run, trackId, entity = 0, member = null) {
+    const key = this.keyOf(run, trackId, entity, member);
     if (!this.cache.has(key)) {
       this.cache.set(
         key,
-        this.whole(run, trackId, entity).catch((error) => {
+        this.whole(run, trackId, entity, member).catch((error) => {
           if (error?.name === "AbortError") this.cache.delete(key); // cut short: read again when asked
           return emptySeries(run, trackId, entity, String(error?.says || error?.message || error));
         })
@@ -72,14 +73,14 @@ export class Series {
   }
 
   /** What a reading is kept under: the run, the track, and the entity's place in the track's list, however the entity was named. */
-  keyOf(run, trackId, entity) {
+  keyOf(run, trackId, entity, member = null) {
     const place = typeof entity === "string" ? (run.tracks.get(trackId)?.entities.indexOf(entity) ?? -1) : entity;
-    return `${run.id}\n${trackId}\n${place >= 0 ? place : entity}`;
+    return `${run.id}\n${trackId}\n${place >= 0 ? place : entity}${member === null ? "" : `\n${member}`}`;
   }
 
   /** Whether a track's first entity has been read, or is being read, in each of some runs that have the track: charting it again fetches nothing. */
-  has(runs, trackId) {
-    return runs.every((run) => !run.tracks.has(trackId) || this.cache.has(this.keyOf(run, trackId, 0)));
+  has(runs, trackId, member = null) {
+    return runs.every((run) => !run.tracks.has(trackId) || this.cache.has(this.keyOf(run, trackId, 0, member)));
   }
 
   /** The times of a stream's segments, one after another: read once for every track that has those segments. */
@@ -101,10 +102,18 @@ export class Series {
     return this.times.get(key);
   }
 
-  async whole(run, trackId, entity) {
+  async whole(run, trackId, entity, member = null) {
     const track = run.tracks.get(trackId), store = run.store;
     if (!track || !store) return emptySeries(run, trackId, entity, "This run did not save it.");
-    if (track.onPoints || !(track.layout?.value === 1 && Object.keys(track.layout).length === 1)) return emptySeries(run, trackId, entity, "Not one number for each part: it is not charted.");
+    // A quantity that lists members (quantity_members@1) has one number for each member of each part: one member's is a
+    // series as any other, read at the member's place among the part's numbers. With no member named it has none.
+    const members = track.kind === "quantity" && !track.onPoints && track.members ? track.members : null, each = members ? members.length : 1;
+    const which = members ? members.findIndex((item) => item.member_id === member) : 0;
+    if (members && member === null) return emptySeries(run, trackId, entity, `It has ${members.length} members (${members.map((item) => item.label).join(", ")}): one of them is charted, named by its id.`);
+    if (members && which < 0) return emptySeries(run, trackId, entity, `This run's quantity lists no member ${JSON.stringify(member)}.`);
+    if (!members && member !== null) return emptySeries(run, trackId, entity, "It lists no members: it is charted whole.");
+    // What lies on a surface's faces or vertices has no number for a part, whatever its arrays' shape.
+    if (track.onPoints || (track.axis ?? "entity") !== "entity" || !(Object.keys(track.layout ?? {}).length === 1 && track.layout.value === each)) return emptySeries(run, trackId, entity, "Not one number for each part: it is not charted.");
     const place = typeof entity === "string" ? track.entities.indexOf(entity) : entity;
     if (!(Number.isInteger(place) && place >= 0 && place < track.entities.length)) return emptySeries(run, trackId, entity, `The track records no part ${JSON.stringify(entity)}.`);
     const segments = (run.streams.get(track.stream)?.segments ?? []).filter((segment) => track.entries.get(segment.id));
@@ -120,7 +129,7 @@ export class Series {
       segs[g] = at;
       limits[g] = segment.leftLimit ? 1 : 0;
       policies.push(entry.policy.value);
-      await copyColumn(store, entry.arrays.value, place, v, at);
+      await copyColumn(store, entry.arrays.value, place * each + which, v, at);
       if (entry.arrays.validity) await copyColumn(store, entry.arrays.validity, place, ok, at);
       at += segment.rows;
     }
@@ -140,7 +149,7 @@ export class Series {
         throw new ReplayProblem("quantity.category", `${run.entry.view}: the categorical track ${JSON.stringify(trackId)} stores ${v[row]}, which its categories (${Object.keys(track.categories).join(", ")}) do not name.`, run.entry.view, `tracks.${trackId}`);
       }
     }
-    return { runId: run.id, trackId, entity: entityId, place, n, t, v, ok, segs, limits, policies, held: policies.length > 0 && policies.every((policy) => policy === "hold"), sampleOnly: policies.includes("sample_only"), note: null };
+    return { runId: run.id, trackId, entity: entityId, member: members ? member : null, place, n, t, v, ok, segs, limits, policies, held: policies.length > 0 && policies.every((policy) => policy === "hold"), sampleOnly: policies.includes("sample_only"), note: null };
   }
 }
 
@@ -247,7 +256,8 @@ function columnsOf(series, first, end, { from, shift, perColumn, columns, yAt, y
 }
 
 /**
- * What a chart draws of a series over a stretch of time, in pixels: { lines, dots, dense, samples, columns }.
+ * What a chart draws of a series over a stretch of time, in pixels:
+ * { lines, dots, dense, sampled, partly, samples, columns }.
  *
  *   x = (time + shift - from) * width / (to - from)          `shift` puts a run's own time on the chart's (a lineup)
  *   y = yAt + yPer * value                                    the chart's own scale
@@ -259,16 +269,50 @@ function columnsOf(series, first, end, { from, shift, perColumn, columns, yAt, y
  * missing sample and a boundary between two segments break the line, and a sample with a break on both its sides is a
  * dot (`dots`, x and y of each). One sample beyond each end of the stretch is joined to, so that a line that leaves
  * the picture is drawn to its edge.
+ *
+ * A series kept at its saved samples only (`series.sampleOnly`: any of its segments says `sample_only`) has no value
+ * between two samples, so a line between them would be made up. It is drawn as its samples and nothing else
+ * (`sampled`): each saved sample in the stretch is a dot at its time, joined to none, in the stretch or beyond it.
+ * Where the samples outnumber the columns, each column that holds samples is one upright mark from the least to the
+ * greatest saved value in it (`lines`, two points each), or a dot where they are one value, and no column is joined
+ * to the next. `partly` says that some segment of the series is not kept so: its samples are marks too, which draws
+ * less than that segment declares and nothing it does not.
  */
 export function trace(series, { from, to, width, shift = 0, yAt, yPer, held = series.held }) {
   const { t, v, ok, n, segs } = series, columns = Math.max(1, Math.floor(width));
   const pen = new Pen(), dots = [];
-  const out = { lines: pen.lines, dots: null, dense: false, samples: 0, columns };
+  const out = { lines: pen.lines, dots: null, dense: false, sampled: false, partly: false, samples: 0, columns };
   if (!n || !(to > from)) return (out.dots = new Float64Array(0)), out;
   const per = width / (to - from), xOf = (row) => (t[row] + shift - from) * per, yOf = (row) => yAt + yPer * v[row];
   const first = lowerBound(t, from - shift), last = lowerBound(t, to - shift, first); // rows [first, last) lie in [from, to)
   let end = last;
   while (end < n && t[end] + shift === to) end += 1; // the stretch's own end is in the picture
+  if (series.sampleOnly) {
+    // Kept at its saved samples only: its samples as marks, each where it is, and nothing joined.
+    out.sampled = true;
+    out.partly = series.policies.some((policy) => policy !== "sample_only");
+    out.samples = end - first;
+    if (out.samples <= columns) {
+      for (let row = first; row < end; row += 1) if (!ok || ok[row] === 1) dots.push(xOf(row), yOf(row));
+    } else {
+      // More samples than columns: what each column holds (`columnsOf`), as one upright mark, or a dot of one value.
+      out.dense = true;
+      const wide = width / columns, found = columnsOf(series, first, end, { from, shift, perColumn: per / wide, columns, yAt, yPer, broken: true });
+      for (let column = 0; column < columns; column += 1) {
+        if (!found.seen[column]) continue;
+        const x = (column + 0.5) * wide;
+        if (found.low[column] === found.high[column]) dots.push(x, found.low[column]);
+        else {
+          pen.move(x, found.low[column]);
+          pen.line(x, found.high[column]);
+        }
+      }
+      pen.end();
+    }
+    out.lines = pen.lines;
+    out.dots = Float64Array.from(dots);
+    return out;
+  }
   // Whether a row is the first of a segment after the first: a boundary breaks the line. Asked of rows in their order.
   const segments = segs.length - 1;
   let g = 1;
@@ -402,9 +446,11 @@ export function strip(series, { from, to, width, shift = 0, held = series.held }
  * earlier), over `per` (2π for turns from an angle in radians). It is a series of its own, held from the earlier
  * sample to the later, with no value where either sample is missing or a boundary lies between them. `closes` marks
  * the rows that only close the last step of a stretch: they repeat the rate before them and are no difference of
- * their own.
+ * their own. Of a series kept at its saved samples only (any of its segments says `sample_only`) there is no rate: it
+ * has no value between two samples, so the series returned has no sample, and its `note` says why.
  */
 export function rateOf(series, { per = 1 } = {}) {
+  if (series.sampleOnly) return { ...series, n: 0, t: new Float64Array(0), v: new Float64Array(0), ok: null, closes: new Uint8Array(0), segs: new Int32Array([0]), limits: new Uint8Array(0), policies: [], held: false, note: "It is kept at its saved samples only: nothing is worked out between them.", rate: { per } };
   const { t, v, ok, n, segs } = series;
   const rate = new Float64Array(n), has = new Uint8Array(n), closes = new Uint8Array(n);
   const good = (row) => !ok || ok[row] === 1;

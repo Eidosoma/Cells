@@ -22,7 +22,7 @@ What it keeps to (specification, section 3.3):
 Exit status 0: packed; 1: the source or the result cannot be read, or the pack failed (and left nothing); 2: a wrong
 call, among them an OUT that is there and not an empty folder, or a folder beside it from another pack.
 
-The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.6 of docs/spatial_replay_v2/SPECIFICATION.md.
+The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md.
 Standard library only.
 """
 
@@ -59,7 +59,8 @@ def little(values):
 def segment_groups(view, index):
     """The sampled arrays of each segment of each stream, in the view's order: [(label, time array, [the tracks' arrays])].
     A static array a track names (a curve's material coordinates) has no sample axis and is not cut by rows: it goes with
-    the run's static arrays."""
+    the run's static arrays, as does every array no segment names (a domain's epoch's own: what joins what on a surface,
+    and its static vertices)."""
     groups = []
     for stream in view.get("streams", []):
         for segment in stream["segments"]:

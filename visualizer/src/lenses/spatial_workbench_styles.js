@@ -62,6 +62,8 @@ export const WORKBENCH_STYLES = `
 .sp-bench-fields .run-select{width:100%}
 .sp-bench-series{margin:3px 0 5px;padding:0;list-style:none;display:grid;gap:3px}
 .sp-bench-series li{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sp-bench-series li>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.sp-bench-series .sp-bench-member{flex:0 1 auto;width:auto;max-width:50%}
 .sp-bench-scale{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;align-items:end}
 .sp-bench-scale input{width:100%;box-sizing:border-box;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);font:inherit;font-size:12px}
 .sp-bench-axis{flex:none;position:sticky;bottom:0;background:var(--bg-raised);border-top:1px solid var(--line);padding-top:2px}
@@ -69,6 +71,8 @@ export const WORKBENCH_STYLES = `
 .sp-bench-axis svg{display:block;width:100%;height:auto}
 .sp-dots{stroke-width:3;stroke-linecap:round}
 .sp-dots.sp-arm-0{stroke:var(--sp-arm-0)}.sp-dots.sp-arm-1{stroke:var(--sp-arm-1)}
+.sp-marks{stroke-linecap:round}
+.sp-marks.sp-arm-0{stroke:var(--sp-arm-0)}.sp-marks.sp-arm-1{stroke:var(--sp-arm-1)}
 .sp-state-mixed{opacity:.45}
 .sp-chart-said{margin:2px 0 0;font-size:11px;line-height:1.35;color:var(--muted)}
 .sp-chart-ask{margin-top:4px;border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 7px;font:inherit;font-size:11.5px;cursor:pointer}

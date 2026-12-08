@@ -90,6 +90,18 @@ lines moved. The kind contract's new `trapezoid_companion_fields` (D475) and the
 `produced_compensation` (D478) are not in it, since a kind's entry holds neither. Its rename map
 is the same as the 6 December one.
 
+A second refresh on 7 December uses clean main revision
+`c7765550a0cbc0c60c930ea65ae5be353a00c2ea`, after FR-76 and FR-77 (D479), FR-78 (D481) and the
+qualification of device row checks and vector windows on the L4 (D482). Its export lists 70 laws,
+six kinds, 36 operators and 14 active models: one law is new, `cells.cycle.ion_rotary_serial@1`,
+and `cells.kind.transporter@1` lists it among the 19 laws it hosts (18 before). Every cycle
+law's general form gained a key, `serial_loaded`: it holds the new law's form, of the fifth
+kinetics of that name, and is null on the 19 other cycle laws that carry a general form. Two
+pieces' declaration lines moved. FR-78's couplings between rotors are a world's own declaration
+and D482's admissions on a GPU are rules of the execution paths, so neither is in it; nor is
+FR-77's wider range of bath steps, which an operator's entry does not hold. Its rename map is the
+same as the first 7 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

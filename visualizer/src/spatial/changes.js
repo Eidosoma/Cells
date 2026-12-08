@@ -41,7 +41,10 @@ export async function sidesAt(run, series, time) {
     run.touch(series.trackId, time, "at", needs, keep);
     run.touch(series.trackId, time, "before", needs, keep);
     for (const name of needs) await run.store.read(name);
-    const at = run.sample(series.trackId, time, "at", { entity: series.place }), before = run.sample(series.trackId, time, "before", { entity: series.place });
+    // A series of one member of a quantity that lists members is asked of that member; a member is named to the
+    // reader only of such a quantity, which gives no value of another track asked with one.
+    const of = series.member == null ? { entity: series.place } : { entity: series.place, member: series.member };
+    const at = run.sample(series.trackId, time, "at", of), before = run.sample(series.trackId, time, "before", of);
     if (at.status === "loading" || before.status === "loading") continue; // let go of meanwhile: read again
     return { before, at, differ: stateOf(before) !== stateOf(at) };
   }

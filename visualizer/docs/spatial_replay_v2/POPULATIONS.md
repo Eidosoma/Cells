@@ -6,12 +6,13 @@ From the visualizer lane, 7 December 2026. **A proposal, not part of the frozen 
 the answers add to it. Each answer stands under its question ("Questions for the lead, with the answers"), what they
 add is listed ("What the answers add"), and each addition is written into the text where it belongs, so that this
 document reads as what is agreed. The lead also gave the number: this proposal is for revision 2.0 of the contract,
-which takes its breaking changes in one cut. Nothing of it is built, and it stays outside the frozen contract until it
-is promoted. The owner said on 7 December 2026 that no backward compatibility is owed at this stage, so this
-proposal changes revision 1.6 where that is cleaner, and says where. It also designs what the lead's answer 11 on
-surfaces left for later: the cells and junctions of a large sheet as typed arrays (`SURFACES.md`, "The lead's
-answers"). The lead answered that this is the compact form that answer meant (answer 10). `NEXT_REVISION.md` places
-it among the others.
+which takes its breaking changes in one cut. A package of revision 2.0 writes its formats as `@3` and its
+`schema_version` as `3.0.0` (the lead's ruling on versions, 7 December 2026; `NEXT_REVISION.md` has it in full).
+Nothing of it is built, and it stays outside the frozen contract until it is promoted. The owner said on 7 December
+2026 that no backward compatibility is owed at this stage, so this proposal changes revision 1.6 where that is
+cleaner, and says where. It also designs what the lead's answer 11 on surfaces left for later: the cells and
+junctions of a large sheet as typed arrays (`SURFACES.md`, "The lead's answers"). The lead answered that this is the
+compact form that answer meant (answer 10). `NEXT_REVISION.md` places it among the others.
 
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
 proposal's six questions are 7 to 12 there, and "answer 7" to "answer 12" in this text are the lead's on them. An
@@ -340,6 +341,12 @@ resource they lie in, with no copy. One pass blends them into the buffer the car
 track, so a chart of a member is offered where that fits the reader's budget, and for the followed few, whose own
 tracks are small.
 
+**A chart of a population's track names its member.** The one form in which a chart is asked for, by a package's
+hint or by an address, lets a series leave `entity_id` out, and that means every entity of a track that lists its
+entities. A population's track lists none. On it a series gives `entity_id`, a member's id: a series that gives
+none is never spread over the members, of which there may be twenty thousand and more (`PRESENTATION.md`, answer
+22, item 4, and "A series" there, with how such a series is met).
+
 ### The sizes, for three cases
 
 Invented cases. Each member has a place and a heading at 64 bits (24 bytes each), a number at 32 bits, a category
@@ -397,7 +404,11 @@ of 5 to 12 MiB.
   places, joined only where its policy joins them.
 - **The list of parts** has one line for a population, with its count, and finds a member by its number.
 - **A followed member** is drawn from its own tracks, in the detail they give.
-- **A recorded summary** stands on the card and charts under the population's name, with its origin.
+- **A recorded summary** stands on the card and charts under the population's name, with its origin. It is a
+  quantity of the population's own entity, on a track that lists that one entity, so a chart's series of it needs
+  no `entity_id`.
+- **A chart of a member's quantity** names the member. A series on a population's track that names none is left
+  out and said, never spread over the members (`PRESENTATION.md`, answer 22, item 4).
 - **The viewer's own working out.** The number alive at the playhead's time, read from the recorded lives, and the
   least, the most and a histogram of a quantity at the saved time shown. Each is visibly labelled as worked out by
   the viewer from the saved rows only (answer 11), drawn apart from recorded series, and never over more than the
@@ -436,7 +447,8 @@ of 5 to 12 MiB.
   track already names its entities once, and the part of rule 14 that holds the two lists equal is there only
   because the list is written twice. A population's arrays would otherwise be the one case with no map.
 - **Section 11.2's table of all entities** becomes this mechanism with one epoch.
-- **On the lane's branch,** not in 1.6: `face_entity_ids` and a junction's two relationships stay for a small sheet,
+- **In revision 1.7** (on the lane's branch when this was written, and not in 1.6): `face_entity_ids` and a
+  junction's two relationships stay for a small sheet,
   and a large one names populations. The code `surface.entities` gains the check of a surface's epoch against the
   population's epoch it names (answer 10).
 
@@ -538,6 +550,14 @@ above, in the place named.
 - **From answers on `FIELDS.md`:** a population's track is never of kind `field` (answer 1 there), and the arrays of
   an epoch's table give no least and most (answer 4 there). In "A track of a population" and under the epoch's
   table.
+- **From the lead's second set, later on 7 December 2026:**
+  - **A chart's series on a population's track names its `entity_id`** (answer 22 on `PRESENTATION.md`, item 4).
+    In "What the reader keeps, and what it fetches" and in "How the view would draw it". Which of the three ways
+    the item names is taken, and how a series that lacks it is met, is the lane's choice in `PRESENTATION.md`.
+  - **A package of revision 2.0 writes its formats as `@3` and `schema_version` as `3.0.0`** (the ruling on
+    versions). In "Where it stands". The index that loses `index_maps.entity` is then a `cells.source_arrays@3` or
+    a `cells.visualizer.replay@3`, and a reader of revision 1.6 or 1.7 refuses it by its format. No name of this
+    proposal changes.
 
 **The lane's choices, open to the lead,** gathered: the names `from_entity_id` and `to_entity_id`; and the codes of
 the checks for which an answer names none (`population.table` for a junction's ends, `surface.entities` for a

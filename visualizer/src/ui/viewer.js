@@ -7,7 +7,7 @@
 // Events: "cells-ready" once drawn; "cells-selected" with { id } when the selection changes.
 
 import { css } from "./styles.js";
-import { h, formatDate, svg } from "./dom.js";
+import { h, barLength, formatDate, svg } from "./dom.js";
 import "./legend.js";
 import "./index.js";
 import { item as listed } from "./panel.js";
@@ -2005,11 +2005,9 @@ class CellsViewer extends HTMLElement {
     if (info?.micronsPerUnit) {
       const { camera, rig, height } = this.stage;
       const pixelsPerMicron = height / (2 * rig.distance * Math.tan((camera.fov * Math.PI) / 360)) / info.micronsPerUnit;
-      const most = 150 / pixelsPerMicron; // the longest bar we would draw, in micrometres
-      const power = Math.pow(10, Math.floor(Math.log10(most)));
-      const length = [5, 2, 1].map((step) => step * power).find((value) => value <= most) ?? power;
+      // The longest bar we would draw is 150 pixels: its length and its words by one rule at every zoom (barLength).
+      const { microns: length, words: size } = barLength(150 / pixelsPerMicron);
       width = Math.round(length * pixelsPerMicron);
-      const size = length >= 10000 ? `${length / 10000} cm` : length >= 1000 ? `${length / 1000} mm` : length >= 1 ? `${length} µm` : `${Math.round(length * 1000)} nm`;
       text = info.note ? `${size} · ${info.note}` : size;
       key = `${width}|${text}`;
     } else if (info?.note) {

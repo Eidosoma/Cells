@@ -338,7 +338,17 @@ test("what the manifest has not exercised yet is said as the format page says it
   assert.equal(later.items.get("Kinetics"), "chemiosmotic: a kinetic form these words do not know yet");
   assert.equal(later.items.get("Its chemiosmotic"), "2 keys");
   assert.equal(later.items.get("phase"), "3 entries");
-  for (const detail of [...monomial.items.values(), ...later.items.values()]) assert.doesNotMatch(detail, /[{}"]/, "no data poured");
+  // The fifth kinetics, serial_loaded (FR-78, at main c7765550a), on the law that declares it: said in the module's words, its
+  // data as a sentence of what each field is (forms.py's SerialLoadedForm).
+  const serialSaid = describe(library, "laws:cells.cycle.ion_rotary_serial@1");
+  const serial = { summary: new Map(serialSaid.facts).get("Its general form"), items: new Map(serialSaid.sections.find((section) => section.title === "Its general form").items.map((item) => [item.label, item.detail])) };
+  assert.match(serial.summary, /^serial loaded kinetics, 1 mode, 1 role and 3 parameters/);
+  assert.match(serial.items.get("Kinetics"), /^serial loaded: a reversible loaded motor of two steps in series/);
+  assert.equal(serial.items.get("Its serial loaded"), "the intermediate state's energy is the parameter intermediate_energy_kT; the drive is split 0.5 across the chemical step; ion at N inhibits the attempt rate, by the parameter inhibition_k_mM");
+  assert.ok(!serial.items.has("serial_loaded") && !serial.items.has("Its monomial"), "its data is said once, and another kinetics' null data says nothing");
+  // On every other cycle law the new key is null and says nothing.
+  assert.ok(!new Map(describe(library, "laws:cells.cycle.ion_rotary_step@1").sections.find((section) => section.title === "Its general form").items.map((item) => [item.label, item.detail])).has("serial_loaded"));
+  for (const detail of [...monomial.items.values(), ...later.items.values(), ...serial.items.values()]) assert.doesNotMatch(detail, /[{}"]/, "no data poured");
 });
 
 // ------------------------------------------------------------ the law-port inventory's table

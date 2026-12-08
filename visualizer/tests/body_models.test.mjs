@@ -24,9 +24,11 @@ import { RodBacterium } from "../src/bodies/rod_bacterium.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { BodyChoice, BodyScene, ILLUSTRATION } from "../src/lenses/spatial_body.js";
 import { CATEGORY, sequenceStops } from "../src/lenses/spatial_colour.js";
+import { StoodFor } from "../src/lenses/spatial_kinds.js";
 import { ArmScene } from "../src/lenses/spatial_scene.js";
 import { openPackage } from "../src/spatial/package.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
+import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
@@ -37,6 +39,8 @@ const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "
 const PACKED = ["moving-rod", "schematic-mounts", "body-with-part", "driven-shaft", "heading"];
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status, 0);
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+// And the checks' own package of the moving rod among shapes of every kind (tools/lib/spatial_test_packages.py), about 0.3 s.
+writeTestPackages(ROOT, ["rod-among-kinds"], fixtures, packages);
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const json = (file) => JSON.parse(readFileSync(path.join(ROOT, file), "utf8"));
 const SCENE = json("data/architecture/architecture.scene.json"), FILE = json("data/species/ecoli.json");
@@ -531,7 +535,7 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   assert.ok(legend.note.more.startsWith("The viewer's model of E. coli, a rod-shaped bacterium with flagella: the cell its Scope view draws, whole and to scale. The run records"), legend.note.more);
   assert.ok(!/schematic/.test(JSON.stringify(legend)), "its mounts are recorded: nothing is said of schematic ones");
   assert.match(legend.note.more, /The run records where the rod is and how it is turned, and the angle and the state of each of its 5 turning parts: each thread is turned by its part's angle, by the amount recorded and no more\. The rod's length and width are the run's too: its declared capsule\. The rest is the model's: its other sizes are the species' file's, from \d+ sources \(Volkmer and Heinemann 2011; Urich and others 2008; and others\), which a part's panel lists with the picture's own choices\./);
-  assert.match(legend.note.more, /Each thread takes the tone of its turning part's recorded state: the key gives each tone its word\. The runs are side by side at equal time from each run's own start\. Light and shadow are the picture's own\.$/);
+  assert.match(legend.note.more, /Each thread takes the tone of its turning part's recorded state: the key gives each tone its word\. The runs are side by side at equal time from each run's start\. Light and shadow are the picture's own\.$/);
   assert.equal(legend.example, "Invented numbers · no run of Cells' engine");
   assert.deepEqual([legend.scale.label, legend.scale.steps], ["Turning state, on each thread", [{ colour: CATEGORY.light[0], text: "forward" }, { colour: CATEGORY.light[1], text: "reverse" }]]);
   assert.ok(!/A mark that turns|Matte, with fine rings|smooth and glossy/.test(JSON.stringify(legend.items)), "no key of the declared shapes the model stands in place of");
@@ -646,4 +650,93 @@ test("in the view: “Drawn as” offers a model that fits and says why another 
   const bare = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "moving-rod")), document: null }));
   assert.deepEqual(bare.bodies.choices(), []);
   bare.dispose();
+});
+
+test("a model among shapes of every kind: it stands in place of its own entity's shapes and of no other's; glass, a form and a surface are drawn with it; the member chosen of a quantity colours its envelope and its path by the scene's one rule", async () => {
+  // The checks' own package (tools/lib/spatial_test_packages.py, rod-among-kinds): the moving rod, and lying still in
+  // the world a see-through shell it starts inside, a block and a plate (a surface with a value on each face, f + 4t);
+  // one more shape of the rod's own, a ring; and two amounts of the rod as one quantity's members, a = 1 + t and
+  // b = 8 - 2t amol in both runs, saved every 1/2 s and linear between. About 0.7 s; no world is run.
+  const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "rod-among-kinds")), document: null, species: SCENE.species }));
+  const settle = async () => { for (let n = 0; n < 800 && lens.pending; n += 1) await new Promise((resolve) => setTimeout(resolve, 10)); };
+  const scene = () => lens.arms[0].scene, at = (id) => scene().shapeIndex.get(id);
+  const drawnWith = (id) => [...scene().forms.values()].flatMap((form) => form.parts).filter((item) => item.si === at(id)).length;
+  const bound = new Set(["rod-0", "part-0", "part-1", "part-2", "part-3", "part-4"]);
+  // With the run's own shapes every shape is of its own kind and is drawn: the ring on the rod, the glass in two passes.
+  assert.ok(scene().kinds.every((kind) => !(kind instanceof StoodFor)) && !scene().modelled.some(Boolean));
+  assert.deepEqual(["rod-shape", "rod-band", "shell-shape", "block-shape"].map(drawnWith), [3, 1, 2, 1]);
+  assert.deepEqual([scene().surfaces.length, scene().lent.length], [1, 0]);
+
+  // "Drawn as" the model: every shape of the rod and of its turning parts stands for nothing drawn, the ring among
+  // them, whatever its kind; no shape of another entity does, and each of those is drawn as it was.
+  lens.setBody(ID);
+  lens.show(true);
+  scene().shapes.forEach((shape, i) => assert.equal(scene().kinds[i] instanceof StoodFor, bound.has(shape.entity_id), shape.representation_id));
+  assert.deepEqual(scene().shapes.map((shape, i) => [shape.representation_id, scene().modelled[i]]).filter(([id]) => !/^part-/.test(id)), [["rod-shape", 1], ["rod-mark", 1], ["shell-shape", 0], ["block-shape", 0], ["rod-band", 1], ["plate-faces", 0]]);
+  assert.deepEqual(["rod-shape", "rod-band", "shell-shape", "block-shape"].map(drawnWith), [0, 0, 2, 1]);
+  assert.deepEqual([scene().surfaces.length, scene().drawings.length, scene().lent.length, scene().lent[0] === scene().body, scene().unplaced], [1, 1, 1, true, 0]);
+  // The places of the shapes stood for are still read: the rod is kept in the middle, and the ring stands where it does.
+  assert.deepEqual([lens.follow, scene().shown[at("rod-band")], scene().shown[at("rod-shape")]], ["rod-0", 1, 1]);
+  near(scene().at[at("rod-band")].toArray(), scene().at[at("rod-shape")].toArray(), 1e-12);
+  // The panels: the rod's names the run's own shapes the model stands in place of, the ring among them; the shell's is as it was.
+  const fact = (id, name) => lens.describe(`spatial:rates-1:${id}`).facts.find(([label]) => label === name)?.[1];
+  assert.equal(fact("rod-0", "Drawn as"), "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration, not a run. The run's own shapes (capsule, marker (an illustration), ring (an illustration)) are a press away, under “Drawn as” on the card.");
+  assert.equal(fact("shell-0", "Drawn as"), "ellipsoid (an illustration)");
+  // The legend keeps the keys of what is still drawn of the run beside the model's: a shape that is no illustration
+  // (the plate), an illustration (the shell, the block), the surface and the glass.
+  assert.deepEqual(lens.chrome().legend.items.map((item) => item.swatch), ["sp-model", "sp-simulated", "sp-context", "sp-surface", "sp-see"]);
+
+  // Colour by one member of the rod's amounts. b is 8 - 2t in both runs: the scale runs from 4 to 8, and at 0.5 s it
+  // is 7, three quarters of the way: the ramp's fourth stop on the model's envelope. Then a, 1 + t: from 1 to 3, and
+  // 1.5 at 0.5 s, a quarter of the way: the second stop. One rule with the scene's shapes: the member chosen is asked.
+  const stops = sequenceStops(null, false), skin = () => `#${scene().body.model.skin.material.color.getHexString(T.SRGBColorSpace)}`;
+  await Promise.all(lens.arms.map((arm) => arm.run.prepare(0.5)));
+  lens.seek(0.5);
+  await lens.setColour("rod-amounts", "b");
+  lens.show(true);
+  assert.deepEqual([lens.colouring.member.member_id, lens.colouring.scale.low, lens.colouring.scale.high, scene().colouring.memberAt, scene().colouring.ask("rod-0")], ["b", 4, 8, 1, { entity: "rod-0", member: 1 }]);
+  assert.deepEqual([scene().body.model.carrier, skin()], ["body", stops[3]]);
+  await lens.setMember("rod-amounts", "a");
+  lens.show(true);
+  assert.deepEqual([lens.colouring.scale.low, lens.colouring.scale.high, scene().colouring.memberAt, scene().body.model.carrier, skin()], [1, 3, 0, "body", stops[1]]);
+  // The path of the rod takes the same member's colour at each saved place: a is 1 + n/128 at step n, so the ramp's
+  // five stops stand at steps 0, 64, 128, 192 and 256; and b's, 8 - n/64, stand there in the other order.
+  lens.setPath("whole");
+  await settle();
+  const trail = lens.paths.of(lens.arms[0]);
+  assert.deepEqual([scene().lent.length, scene().lent.includes(trail), trail.valued.key], [2, true, "rod-amounts\na"]);
+  near([0, 64, 128, 192, 256].map((n) => trail.valued.values[n]), [1, 1.5, 2, 2.5, 3], 1e-12);
+  assert.deepEqual([0, 64, 128, 192, 256].map((n) => trail.colourAt(n)), stops);
+  await lens.setMember("rod-amounts", "b");
+  await settle();
+  const again = lens.paths.of(lens.arms[0]);
+  assert.equal(again.valued.key, "rod-amounts\nb");
+  near([0, 64, 128, 192, 256].map((n) => again.valued.values[n]), [8, 7, 6, 5, 4], 1e-12);
+  assert.deepEqual([0, 64, 128, 192, 256].map((n) => again.colourAt(n)), [...stops].reverse());
+  // The legend names the member with the quantity, on its scale and in the path's words.
+  const coloured = lens.chrome().legend;
+  assert.equal(coloured.scale.label, "Two amounts of the rod: Beta");
+  assert.ok(coloured.note.text.includes("Its colour is the recorded Two amounts of the rod: Beta where the body then was."), coloured.note.text);
+
+  // Colour by the value on the plate's faces: the plate's faces take it, by their own kind; it is no quantity of the
+  // rod, so the model carries none of it and is faint, and the path keeps its own ink.
+  await lens.setColour("plate-face-value");
+  await settle();
+  lens.show(true);
+  assert.equal(placeOf(scene().body.binding, lens.arms[0].run.tracks.get("plate-face-value")), null);
+  assert.deepEqual([scene().shapes.filter((shape, i) => scene().covered[i]).map((shape) => shape.representation_id), scene().body.model.carrier, lens.paths.of(lens.arms[0]).valued], [["plate-faces"], "other", null]);
+  // Opened from the card while the card charts a member, the workbench starts with that member: the address spells
+  // it, and its one row is Beta's own samples, 8 - 2t at 0, 0.5, 1, 1.5 and 2 s, in both runs.
+  lens.setPlot("rod-amounts");
+  await lens.setMember("rod-amounts", "b");
+  lens.workbench.toggle(true);
+  assert.deepEqual([lens.workbench.address(), lens.address().charts], ["line(rod-amounts/b)", "line(rod-amounts/b)"]);
+  await lens.workbench.refresh();
+  assert.deepEqual(lens.workbench.specs.map((spec) => [spec.kind, spec.problems, spec.rows.map((row) => [row.label, row.member_id, row.parts.map((part) => [...part.series.v])])]), [["line", [], [["Two amounts of the rod: Beta", "b", [[8, 7, 6, 5, 4], [8, 7, 6, 5, 4]]]]]]);
+  lens.workbench.toggle(false);
+  // And the run's own shapes are a press away: every shape of its own kind again, the ring drawn.
+  lens.setBody(null);
+  assert.ok(scene().kinds.every((kind) => !(kind instanceof StoodFor)));
+  assert.equal(drawnWith("rod-band"), 1);
+  lens.dispose();
 });
