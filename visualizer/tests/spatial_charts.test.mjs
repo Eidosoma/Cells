@@ -487,6 +487,22 @@ test("a chart with no kind, or one the viewer has not, is drawn as the default f
   // A member is asked for of a quantity that lists none: said, not drawn. (A quantity that lists members is charted
   // one member at a time: the test of a member below.)
   assert.deepEqual((await specOf(chartOf("line(wheel-level/atp)"), one)).problems, ['A level: a member is asked for ("atp"), and the quantity lists no members.']);
+  // A population's track names its population in place of its entities (docs/spatial_replay_v2/POPULATIONS.md), and
+  // a population may have twenty thousand members and more. No reader reads one yet (the reader's check refuses such
+  // a package today), so the track here is made by hand, as its declaration would give it. A series of it that names
+  // no member is never spread over the population: it is said, and is no row. One that names a member is said not
+  // to be read yet. And the lists do not offer a population's members one by one.
+  const crowd = { id: "crowd", label: "A crowd", entities: new Map(), tracks: new Map([["body-speed", { id: "body-speed", kind: "quantity", label: "Speed of each body", unit: "um/s", stream: "steps", declared: { population_id: "bodies", quantity: { role: "state" } }, layout: { value: 1 }, axis: "entity", onPoints: false, members: null, categories: null, entries: new Map() }]]) };
+  const ofCrowd = async (text) => {
+    const asked = await specOf(chartOf(text), { runs: [crowd], arms: [{ label: "A crowd" }], shifts: [0], series: new Series() });
+    return [asked.rows.length, asked.problems];
+  };
+  assert.deepEqual(await ofCrowd("line(body-speed)"), [0, ['Speed of each body is a track of the population "bodies": a series of it names one member of the population, by the member\'s id after the track\'s (body-speed@…). It is never spread over a population\'s members.']]);
+  assert.deepEqual(await ofCrowd("line(body-speed@bodies:17)"), [0, ['Speed of each body is a track of the population "bodies", and this viewer reads no population\'s members yet: "bodies:17" is not charted.']]);
+  assert.deepEqual(offered([crowd]), []);
+  // The same track with its entities listed is spread over them, as any track is: the rule is of a population alone.
+  const listed = { ...crowd, tracks: new Map([["body-speed", { ...crowd.tracks.get("body-speed"), declared: { quantity: { role: "state" } }, entities: ["body-0", "body-1"] }]]) };
+  assert.deepEqual(offered([listed]).map((item) => item.entity_id), ["body-0", "body-1"]);
 });
 
 test("the command line writes what the page draws: the same SVG and the same CSV for the same request, in both themes and lined up", async () => {

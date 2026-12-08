@@ -70,6 +70,13 @@ export const samplesOnly = (track) => [...(track.entries?.values() ?? [])].some(
  * time between them says how the value went from one to the other, and such a track has no value between them.
  */
 export const workedOf = (track) => (samplesOnly(track) ? [] : worksOf(track));
+/**
+ * The population a track is of, by the population's id, or null for a track that lists its entities. A track of a
+ * population names it in place of its entities (docs/spatial_replay_v2/POPULATIONS.md: `population_id`), and may have
+ * twenty thousand members and more. No reader reads a population yet, so this looks at the track's own declaration;
+ * when the reader has a word of its own for such a track, this is the one place that asks it.
+ */
+export const populationOf = (track) => track.declared?.population_id ?? null;
 /** How many of a quantity's members a refusal names before it says how many more there are. */
 const MEMBERS_SAID = 6;
 const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId)) ?? null;
@@ -79,12 +86,13 @@ const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId))
  * for each entity of each track of one number that any of the runs saved. `label` is the track's own, with the
  * entity's where the track has several; `worked` what the viewer can work out of it; `parts` how many entities its
  * track has. `series` is the same as a series of the form (request.js), naming the entity only where there are several.
+ * A population's track is not among them: its members are never listed one by one.
  */
 export function offered(runs) {
   const found = [], seen = new Set();
   for (const run of runs) {
     for (const track of run.tracks.values()) {
-      if (!oneNumber(track)) continue;
+      if (!oneNumber(track) || populationOf(track)) continue; // a population's members are not listed one by one
       for (const entity of track.entities) {
         const key = `${track.id}\n${entity}`;
         if (seen.has(key)) continue;
@@ -100,9 +108,12 @@ export function offered(runs) {
  * One chart asked for (request.js: the form) made ready to draw: { chart_id, label, kind, rows, asked, scale,
  * problems, notes }. Each series asked for is a row (every entity of its track where none is named), read whole in
  * each run shown; a row's `of` is the place of the series it is a row of, and `asked` how many series were asked for,
- * which a kind that counts series is given (kinds.js: a pair takes exactly two). What cannot be charted is said in `problems`, in words, and is no row: a track no run shown has, an entity
- * its track does not record, a rate of what is neither a cumulative quantity nor an angle, a quantity that lists
- * members asked for with none named, and a member its quantity does not list. A quantity that lists members
+ * which a kind that counts series is given (kinds.js: a pair takes exactly two). What cannot be charted is said in
+ * `problems`, in words, and is no row: a track no run shown has, an entity its track does not record, a rate of what
+ * is neither a cumulative quantity nor an angle or of what every run shown keeps at its saved samples only, a series
+ * on a population's track (never spread over the population's members), a quantity that lists members asked for
+ * with none named, and a member its quantity does not list. A run that keeps at its samples only what another run
+ * joins is left out of the row of what is worked out, and named in the row's `lacking`. A quantity that lists members
  * (quantity_members@1) is charted one member at a time, the one a series names (`member_id`): its row is named with the
  * member's label and carries `member_id` and `member`. `kind` is the kind asked for where the table has it, else the
  * viewer's default for the rows (kinds.js: defaultKind), and `notes` then says that the word asked for is not one.
@@ -136,6 +147,13 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
     }
     // What the quantity is called in a row: with the member's label, where one member of it is charted.
     const said = member ? `${track.label}: ${member.label}` : track.label;
+    // A series is never spread over a population: on a population's track it names one member, by the member's id.
+    // (With one named there is still no row: no reader reads a population's members yet.)
+    const population = populationOf(track);
+    if (population) {
+      problems.push(asked.entity_id ? `${track.label} is a track of the population ${JSON.stringify(population)}, and this viewer reads no population's members yet: ${JSON.stringify(asked.entity_id)} is not charted.` : `${track.label} is a track of the population ${JSON.stringify(population)}: a series of it names one member of the population, by the member's id after the track's (${track.id}@…). It is never spread over a population's members.`);
+      continue;
+    }
     if (asked.entity_id && !track.entities.includes(asked.entity_id)) {
       problems.push(`${track.label} records no part ${JSON.stringify(asked.entity_id)}.`);
       continue;
