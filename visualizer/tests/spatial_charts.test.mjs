@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { KINDS, ARM_WIDTHS, GUTTER, PAD, niceTicks } from "../src/charts/kinds.js";
+import { KINDS, ARM_WIDTHS, GUTTER, MARK_RADII, PAD, defaultKind, markRadius, niceTicks } from "../src/charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../src/charts/request.js";
 import { DASHES, THEMES, svgOf, treeOf, wrap, writeSvg } from "../src/charts/scene.js";
 import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
@@ -121,6 +121,36 @@ test("a number over time: saved samples joined, a held value as steps, and a lin
   // A run's own times moved onto the chart's (two runs lined up at an event): half a second later, 5 pixels on.
   assert.deepEqual(lines(trace(series([0, 1, 2, 3], [0, 2, 1, 3]), { ...scale, shift: 0.5 }))[0].slice(0, 4), [5, 10, 15, 8]);
   assert.deepEqual(extentOf(series([0, 1, 2, 3], [0, 2, 1, 3], { ok: [1, 0, 1, 0] })), { low: 0, high: 1, count: 2 });
+
+  // Kept at its saved samples only (sample_only), a series has no value between two samples: a line between them
+  // would be made up. Each saved sample is a mark at its time, and nothing joins two of them. The same four samples:
+  // marks at (0, 10), (10, 8), (20, 9) and (30, 7), and no line.
+  let only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { sampled: [0] }), scale);
+  assert.deepEqual([lines(only), [...only.dots], only.sampled, only.partly, only.dense, only.samples], [[], [0, 10, 10, 8, 20, 9, 30, 7], true, false, false, 4]);
+  // A series that joins or holds its samples says that it is not drawn so.
+  assert.deepEqual([trace(series([0, 1, 2, 3], [0, 2, 1, 3]), scale).sampled, trace(series([0, 1, 2, 3], [0, 2, 1, 3], { held: true }), scale).sampled], [false, false]);
+  // A missing sample is no mark, and takes no other mark with it.
+  only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { ok: [1, 1, 0, 1], sampled: [0] }), scale);
+  assert.deepEqual([lines(only), [...only.dots]], [[], [0, 10, 10, 8, 30, 7]]);
+  // One segment kept so is enough (a track is kept at its samples only where any of its entries says so): the samples
+  // of the segment that joins its own are marks too. That draws less than the track declares, and nothing it does
+  // not; and the trace says that the series is kept so in part.
+  only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { segs: [0, 2], sampled: [1] }), scale);
+  assert.deepEqual([lines(only), [...only.dots], only.sampled, only.partly], [[], [0, 10, 10, 8, 20, 9, 30, 7], true, true]);
+  // A stretch of time from 1 s to 2 s shows the two samples in it, each at its place, and is joined to none beyond it.
+  only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { sampled: [0] }), { from: 1, to: 2, width: 10, yAt: 10, yPer: -1 });
+  assert.deepEqual([lines(only), [...only.dots]], [[], [0, 8, 10, 9]]);
+  // A stretch with no sample in it shows nothing: no value is held or joined across it.
+  only = trace(series([0, 1, 2, 3], [0, 2, 1, 3], { sampled: [0] }), { from: 1.25, to: 1.75, width: 10, yAt: 10, yPer: -1 });
+  assert.deepEqual([lines(only), [...only.dots], only.samples], [[], [], 0]);
+  // Where the samples outnumber the pixel columns, a column that holds samples is one upright mark from the least to
+  // the greatest saved value in it, a dot where they are one value, and no column is joined to the next. Eight
+  // samples half a second apart on two columns of a pixel each: 1, 3, 2 and 2 in the first, a mark at its middle
+  // (0.5) from y = 10 - 3 = 7 to y = 10 - 1 = 9; four fives in the second, a dot at (1.5, 5).
+  only = trace(series([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], [1, 3, 2, 2, 5, 5, 5, 5], { sampled: [0] }), { from: 0, to: 4, width: 2, yAt: 10, yPer: -1 });
+  assert.deepEqual([lines(only), [...only.dots], only.sampled, only.dense, only.samples, only.columns], [[[0.5, 7, 0.5, 9]], [1.5, 5], true, true, 8, 2]);
+  // The same samples joined by their policy are one line through both columns, the second entered from the first.
+  assert.equal(lines(trace(series([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], [1, 3, 2, 2, 5, 5, 5, 5]), { from: 0, to: 4, width: 2, yAt: 10, yPer: -1 })).length, 1);
 });
 
 test("where samples outnumber the pixels, each column draws its least and its greatest saved value: a spike of one sample is drawn, and the chart says so", () => {
@@ -277,6 +307,54 @@ test("several quantities of one unit share an axis, told apart by tone in one ru
   // That chart in the form gives a scale, as an address may: asked by a hint it is a breach, and with no scale none.
   const { scale: itsScale, ...unscaled } = examples.form;
   assert.deepEqual([Array.isArray(itsScale), readCharts([examples.form], { asks: "hint" }).breaches.length, readCharts([unscaled], { asks: "hint" }).breaches], [true, 1, []]);
+
+  // A quantity kept at its saved samples only is drawn as its samples, and the chart says so under itself. The
+  // stock's package: its second run keeps the total so, 65 samples a sixteenth of a second apart, sample n being
+  // n / 2 pN nm. With that run alone, on 640 pixels (10 a sample) and a scale from 0 to 32 over 90 of the plot's 100
+  // pixels: 65 marks and no line, sample 16 at (160, 95 - 8 * 90 / 32) and the last at (640, 5).
+  const kept = await contextFor("busy-stock", ["fast-wheel"]), ofKept = async (context, text = "line(wheel-total)") => { const made = drawChart(await specOf(chartOf(text), context), envOf(context)); return { made, marks: marksOf(made.items) }; };
+  const joinedOf = (marks, arm) => marks.filter((item) => item.kind === "path" && item.cls === `ch-line ch-arm-${arm}`).flatMap((item) => item.lines), marksIn = (marks, kind, arm) => marks.filter((item) => item.kind === kind && item.cls === `${kind === "dots" ? "ch-dots" : "ch-marks"} ch-sampled ch-arm-${arm}`);
+  const alone = await ofKept(kept), spots = marksIn(alone.marks, "dots", 0);
+  assert.deepEqual([joinedOf(alone.marks, 0), marksIn(alone.marks, "path", 0), spots.length, spots[0].points.length / 2, [...spots[0].points.slice(32, 34)], [...spots[0].points.slice(-2)], spots[0].r, alone.made.refused], [[], [], 1, 65, [160, 72.5], [640, 5], 2.2, null]);
+  const KEPT = "kept at its saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them.";
+  assert.ok(alone.made.notes.includes(`A total is ${KEPT}`), alone.made.notes.join(" | "));
+  // With both runs shown, the first run's total, which its policy joins, is a line, and the second run's is marks,
+  // the smaller of the two sizes; the chart says which run's.
+  const both = await ofKept(await contextFor("busy-stock"));
+  assert.deepEqual([joinedOf(both.marks, 0).length, joinedOf(both.marks, 1), marksIn(both.marks, "dots", 0), marksIn(both.marks, "dots", 1).map((item) => [item.points.length / 2, item.r])], [1, [], [], [[65, 1.4]]]);
+  assert.ok(both.made.notes.includes(`A total (Five turns a second) is ${KEPT}`), both.made.notes.join(" | "));
+  // On 32 pixels the 65 samples outnumber the columns: column c holds samples 2 c and 2 c + 1 (the last also the
+  // 65th), and is one upright mark from its least to its greatest, c to c + 1/2 pN nm; no column is joined to the next.
+  const narrow = await ofKept(await contextFor("busy-stock", ["fast-wheel"], { width: GUTTER + PAD + 32 })), upright = marksIn(narrow.marks, "path", 0);
+  assert.deepEqual([joinedOf(narrow.marks, 0), marksIn(narrow.marks, "dots", 0), upright.length, upright[0].lines.length, [...upright[0].lines[0]], [...upright[0].lines[31]]], [[], [], 1, 32, [0.5, 95 - 0.5 * (90 / 32), 0.5, 95], [31.5, 5, 31.5, 95 - 31 * (90 / 32)]]);
+  assert.ok(narrow.made.notes.includes(`A total is ${KEPT} More saved samples than pixel columns (up to 65 in 32): each column that holds samples draws one upright mark from the least to the greatest saved value in it, so no extreme is lost, and no column is joined to the next.`), narrow.made.notes.join(" | "));
+  // As a row among rows it is marks too, and says so.
+  const asRow = await ofKept(kept, "rows(wheel-total,wheel-level)");
+  assert.deepEqual([joinedOf(asRow.marks, 0).length, marksIn(asRow.marks, "dots", 0).map((item) => item.points.length / 2), asRow.made.notes.includes(`A total is ${KEPT}`)], [1, [65], true]);
+  // A mark's size: the first run's the larger, under the second's, so that where two runs' samples are at one place
+  // both are seen; and smaller where the samples stand close, a pixel left between two (six across 30 pixels are 5
+  // apart: a radius of 2), and never finer than the run's own line, 2.6 and 1.4 pixels wide.
+  assert.deepEqual([markRadius(0, 640, 65), markRadius(1, 640, 65), markRadius(0, 30, 6), markRadius(0, 30, 10), markRadius(0, 30, 30), markRadius(1, 30, 30), MARK_RADII[0] > MARK_RADII[1]], [2.2, 1.4, 2, 1.3, 1.3, 0.7, true]);
+  // Where the marks then stand less than a pixel apart, they run together to the eye, and the chart says so: ten
+  // samples a second apart across 30 pixels, 3 apart, each 2.6 across.
+  const ten = series([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [0, 2, 1, 3, 0, 2, 1, 3, 0, 2], { sampled: [0] });
+  const crowded = new KINDS.line({ kind: "line", label: null, asked: 1, scale: null, rows: [{ of: 0, name: "A value", label: "A value", unit: "1", categories: null, said: null, lacking: [], parts: [{ arm: 0, series: ten, shift: 0, extent: extentOf(ten) }] }] }).build(envOf({ arms: [{ label: "One" }], start: 0, end: 9, width: GUTTER + PAD + 30, theme: THEMES.light }));
+  assert.deepEqual([marksOf(crowded.items).filter((item) => item.kind === "dots").map((item) => [item.r, item.points.length / 2]), crowded.notes], [[[1.3, 10]], ["A value is kept at its saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them. The marks stand less than a pixel apart here (up to 10 across 30 pixels) and run together to the eye: a shorter stretch of time shows each of them."]]);
+  // By hand, two runs with the same four samples kept so: the first run's marks are drawn first and larger, the
+  // second's over them and smaller, at the same places.
+  const same4 = series([0, 1, 2, 3], [0, 2, 1, 3], { sampled: [0] }), twoRuns = { ...envOf({ arms: [{ label: "One" }, { label: "Two" }], start: 0, end: 3, width: GUTTER + PAD + 30, theme: THEMES.light }) };
+  const twice = new KINDS.line({ kind: "line", label: null, asked: 1, scale: null, rows: [{ of: 0, name: "A value", label: "A value", unit: "1", categories: null, said: null, lacking: [], parts: [0, 1].map((arm) => ({ arm, series: same4, shift: 0, extent: extentOf(same4) })) }] }).build(twoRuns);
+  const twiceDots = marksOf(twice.items).filter((item) => item.kind === "dots");
+  assert.deepEqual(twiceDots.map((item) => [item.cls, item.r, [...item.points].filter((_, k) => k % 2 === 0)]), [["ch-dots ch-sampled ch-arm-0", 2.2, [0, 10, 20, 30]], ["ch-dots ch-sampled ch-arm-1", 1.4, [0, 10, 20, 30]]]);
+  assert.ok(twice.notes.includes(`A value (One); A value (Two) are kept at their saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them.`), twice.notes.join(" | "));
+  // A track kept so in part is said to be: its joined segment's samples are marks too.
+  const partly = series([0, 1, 2, 3], [0, 2, 1, 3], { segs: [0, 2], sampled: [1] });
+  const inPart = new KINDS.line({ kind: "line", label: null, asked: 1, scale: null, rows: [{ of: 0, name: "A value", label: "A value", unit: "1", categories: null, said: null, lacking: [], parts: [{ arm: 0, series: partly, shift: 0, extent: extentOf(partly) }] }] }).build({ ...twoRuns, arms: [{ label: "One" }] });
+  assert.ok(inPart.notes.includes("A value, in part of the run and drawn so throughout, is kept at its saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them."), inPart.notes.join(" | "));
+  // A mark carries no dash. With two runs, where the tone is the run's, one quantity drawn as marks among lines is
+  // told by that; two are not, and are drawn as rows. In one run each has its own tone.
+  const markedRow = { unit: "pN", categories: null, parts: [{ series: same4 }] }, joinedRow = { unit: "pN", categories: null, parts: [{ series: series([0, 1], [0, 1]) }] };
+  assert.deepEqual([KINDS.line.refuses([markedRow, markedRow], 2), KINDS.line.refuses([markedRow, joinedRow], 2), KINDS.line.refuses([markedRow, markedRow], 1), defaultKind([markedRow, markedRow], 2)], ["2 quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. They are drawn as rows.", null, null, "rows"]);
 });
 
 test("one quantity against another is drawn at the times both were saved, compared exactly, and says how many those are", async () => {
@@ -335,6 +413,15 @@ test("one quantity against another is drawn at the times both were saved, compar
   // The table of a pair refused is no table of pairs: every saved sample of each row, the load's 65 and the total's 2,049.
   const loose = csvOf([await specOf(chartOf("pair(part-load,no-such-track,wheel-total)"), one)], one).join("").split("\n").filter((line) => line && !line.startsWith("#"));
   assert.equal(loose.length - 1, 65 + 2049);
+  // Where either of the two is kept at its saved samples only, it has no value between two samples, so no pair is
+  // joined to the next: each is a mark of its own, and the chart says so. The stock's package: the load against the
+  // total, 65 pairs in each run. The first run joins its total, and its pairs are one line; the second keeps it at
+  // its samples only, and its pairs are 65 marks with no line.
+  const pairsOf = async (id) => {
+    const context = await contextFor("busy-stock", [id]), drawn = drawChart(await specOf(chartOf("pair(part-load,wheel-total)"), context), envOf(context)), marks = marksOf(drawn.items);
+    return [marks.filter((item) => item.kind === "path" && item.cls?.startsWith("ch-line")).flatMap((item) => item.lines).map((line) => line.length / 2), marks.filter((item) => item.kind === "dots").map((item) => item.points.length / 2), drawn.notes[0].endsWith(" A total is kept at its saved samples only: each pair is a mark of its own, and none is joined to the next.")];
+  };
+  assert.deepEqual([await pairsOf("slow-wheel"), await pairsOf("fast-wheel")], [[[65], [], false], [[], [65], true]]);
 });
 
 test("a rate is the difference between saved samples that follow one another, by hand, and is said to be the viewer's", async () => {

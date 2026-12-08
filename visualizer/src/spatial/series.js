@@ -5,7 +5,8 @@
 //   const kept = new Series();                       // the series read so far, each once
 //   const one = await kept.read(run, "track-id", 0); // { t, v, ok, segs, limits, held, n, note }
 //   trace(one, { from, to, columns, ... })           // what a chart draws of it: its samples joined, or, where they
-//                                                    // outnumber the pixel columns, each column's least and greatest
+//                                                    // outnumber the pixel columns, each column's least and greatest;
+//                                                    // of a series kept at its samples only, each sample as a mark
 //   rateOf(one)                                      // the difference between saved samples that follow one another
 //   changeRows(one)                                  // the rows whose value is not the row's before
 //   matchesOf(a, b)                                  // the rows of two series saved at one time
@@ -255,7 +256,8 @@ function columnsOf(series, first, end, { from, shift, perColumn, columns, yAt, y
 }
 
 /**
- * What a chart draws of a series over a stretch of time, in pixels: { lines, dots, dense, samples, columns }.
+ * What a chart draws of a series over a stretch of time, in pixels:
+ * { lines, dots, dense, sampled, partly, samples, columns }.
  *
  *   x = (time + shift - from) * width / (to - from)          `shift` puts a run's own time on the chart's (a lineup)
  *   y = yAt + yPer * value                                    the chart's own scale
@@ -267,16 +269,50 @@ function columnsOf(series, first, end, { from, shift, perColumn, columns, yAt, y
  * missing sample and a boundary between two segments break the line, and a sample with a break on both its sides is a
  * dot (`dots`, x and y of each). One sample beyond each end of the stretch is joined to, so that a line that leaves
  * the picture is drawn to its edge.
+ *
+ * A series kept at its saved samples only (`series.sampleOnly`: any of its segments says `sample_only`) has no value
+ * between two samples, so a line between them would be made up. It is drawn as its samples and nothing else
+ * (`sampled`): each saved sample in the stretch is a dot at its time, joined to none, in the stretch or beyond it.
+ * Where the samples outnumber the columns, each column that holds samples is one upright mark from the least to the
+ * greatest saved value in it (`lines`, two points each), or a dot where they are one value, and no column is joined
+ * to the next. `partly` says that some segment of the series is not kept so: its samples are marks too, which draws
+ * less than that segment declares and nothing it does not.
  */
 export function trace(series, { from, to, width, shift = 0, yAt, yPer, held = series.held }) {
   const { t, v, ok, n, segs } = series, columns = Math.max(1, Math.floor(width));
   const pen = new Pen(), dots = [];
-  const out = { lines: pen.lines, dots: null, dense: false, samples: 0, columns };
+  const out = { lines: pen.lines, dots: null, dense: false, sampled: false, partly: false, samples: 0, columns };
   if (!n || !(to > from)) return (out.dots = new Float64Array(0)), out;
   const per = width / (to - from), xOf = (row) => (t[row] + shift - from) * per, yOf = (row) => yAt + yPer * v[row];
   const first = lowerBound(t, from - shift), last = lowerBound(t, to - shift, first); // rows [first, last) lie in [from, to)
   let end = last;
   while (end < n && t[end] + shift === to) end += 1; // the stretch's own end is in the picture
+  if (series.sampleOnly) {
+    // Kept at its saved samples only: its samples as marks, each where it is, and nothing joined.
+    out.sampled = true;
+    out.partly = series.policies.some((policy) => policy !== "sample_only");
+    out.samples = end - first;
+    if (out.samples <= columns) {
+      for (let row = first; row < end; row += 1) if (!ok || ok[row] === 1) dots.push(xOf(row), yOf(row));
+    } else {
+      // More samples than columns: what each column holds (`columnsOf`), as one upright mark, or a dot of one value.
+      out.dense = true;
+      const wide = width / columns, found = columnsOf(series, first, end, { from, shift, perColumn: per / wide, columns, yAt, yPer, broken: true });
+      for (let column = 0; column < columns; column += 1) {
+        if (!found.seen[column]) continue;
+        const x = (column + 0.5) * wide;
+        if (found.low[column] === found.high[column]) dots.push(x, found.low[column]);
+        else {
+          pen.move(x, found.low[column]);
+          pen.line(x, found.high[column]);
+        }
+      }
+      pen.end();
+    }
+    out.lines = pen.lines;
+    out.dots = Float64Array.from(dots);
+    return out;
+  }
   // Whether a row is the first of a segment after the first: a boundary breaks the line. Asked of rows in their order.
   const segments = segs.length - 1;
   let g = 1;

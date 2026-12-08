@@ -5,7 +5,8 @@
 //                frame of a plot on the sheet's time axis with the run's events, and its notes, which say what the
 //                chart did that a reader cannot see (least and greatest in a column, a rate worked out, a run that
 //                did not save it)
-//   LineChart    numbers over time, on one axis: a held value as steps, any other as its saved samples joined
+//   LineChart    numbers over time, on one axis: a held value as steps, a value its policy joins as its saved samples
+//                joined, and a value kept at its saved samples only as a mark at each sample, with nothing between
 //   StripChart   categories over time: each a strip of its states, under the package's own names
 //   RowsChart    several quantities as rows under one another, each row on its own scale: a number as a small line,
 //                a category as a strip
@@ -51,6 +52,8 @@ export function niceTicks(low, high, most = 4) {
 }
 
 const unitOf = (unit) => (unit && unit !== "1" ? ` ${unit}` : "");
+/** Whether a row is kept at its saved samples only in a run shown, and so drawn there as marks (a row made by hand may have no parts). */
+const sampledRow = (row) => Boolean(row.parts?.some((part) => part.series?.sampleOnly));
 const rangeWords = (low, high, unit) => (low === high ? `${number(low)}${unitOf(unit)}` : `${number(low)} to ${number(high)}${unitOf(unit)}`);
 /** The least and the greatest of the saved samples of some parts: { low, high, count }. */
 function extentOver(parts) {
@@ -153,27 +156,66 @@ export class Chart {
     return { yAt, yPer, marks };
   }
 
-  /** A row's traces, one for each run that saved it: the marks, and what was drawn of each ({ dense, samples, columns }). */
+  /**
+   * A row's traces, one for each run that saved it: the marks, and what was drawn of each ({ dense, sampled, samples,
+   * columns }, with the row's `label` and the run's `arm`). A series kept at its saved samples only (the trace's
+   * `sampled`) is drawn as its samples and never as a line: a dot at each, or where the samples outnumber the columns
+   * a column's upright mark. A mark carries no dash.
+   */
   traces(env, row, { yAt, yPer, colour, dash = null }) {
-    const marks = [], drawn = [];
+    const marks = [], drawn = [], width = env.width - GUTTER - PAD;
     for (const part of row.parts) {
-      const found = trace(part.series, { from: env.from, to: env.to, width: env.width - GUTTER - PAD, shift: part.shift, yAt, yPer });
+      const found = trace(part.series, { from: env.from, to: env.to, width, shift: part.shift, yAt, yPer });
       const stroke = colour(part.arm);
-      marks.push(path(found.lines, stroke, { dash, width: ARM_WIDTHS[part.arm] ?? 2, cls: `ch-line ch-arm-${part.arm}` }));
-      if (found.dots.length) marks.push(dots(found.dots, stroke, { cls: `ch-dots ch-arm-${part.arm}` }));
-      drawn.push(found);
+      if (found.sampled) {
+        // A column's dot, where the samples outnumber the columns, is as wide as a column's upright mark.
+        const r = found.dense ? (ARM_WIDTHS[part.arm] ?? 2) / 2 : markRadius(part.arm, width, found.samples);
+        // Whether the marks stand less than a pixel apart, and so run together to the eye: the chart then says so.
+        found.close = !found.dense && found.samples > 0 && width / found.samples - 2 * r < 1 - 1e-9;
+        if (found.lines.length) marks.push(path(found.lines, stroke, { width: ARM_WIDTHS[part.arm] ?? 2, cls: `ch-marks ch-sampled ch-arm-${part.arm}` }));
+        if (found.dots.length) marks.push(dots(found.dots, stroke, { r, cls: `ch-dots ch-sampled ch-arm-${part.arm}` }));
+      } else {
+        marks.push(path(found.lines, stroke, { dash, width: ARM_WIDTHS[part.arm] ?? 2, cls: `ch-line ch-arm-${part.arm}` }));
+        if (found.dots.length) marks.push(dots(found.dots, stroke, { cls: `ch-dots ch-arm-${part.arm}` }));
+      }
+      drawn.push(Object.assign(found, { label: row.label, arm: part.arm }));
     }
     return { marks, drawn };
   }
 
-  /** What a chart says where samples outnumbered its pixel columns, of the traces drawn. */
+  /** What a chart says where samples outnumbered its pixel columns, of the traces it drew as lines. */
   denseNote(drawn) {
-    const dense = drawn.filter((found) => found.dense);
+    const dense = drawn.filter((found) => found.dense && !found.sampled);
     if (!dense.length) return null;
     const most = Math.max(...dense.map((found) => found.samples));
     return `More saved samples than pixel columns (up to ${most.toLocaleString("en-US")} in ${dense[0].columns.toLocaleString("en-US")}): each column draws the least and the greatest saved value in it, so no extreme is lost.`;
   }
+
+  /**
+   * What a chart says of the traces it drew as marks: which quantity is kept at its saved samples only (and in which
+   * run, where two are shown), that each saved sample is a mark with nothing between, and what the picture cannot
+   * show of that: that the marks run together where they stand less than a pixel apart, and, where the samples
+   * outnumbered the pixel columns, what a column then shows.
+   */
+  sampledNote(drawn, env) {
+    const kept = drawn.filter((found) => found.sampled && found.samples > 0);
+    if (!kept.length) return null;
+    const names = [...new Set(kept.map((found) => `${found.label}${env.arms.length > 1 ? ` (${env.arms[found.arm].label})` : ""}${found.partly ? ", in part of the run and drawn so throughout," : ""}`))], many = names.length > 1;
+    const dense = kept.filter((found) => found.dense), most = Math.max(0, ...dense.map((found) => found.samples));
+    const close = kept.filter((found) => found.close), closest = Math.max(0, ...close.map((found) => found.samples));
+    return `${names.join("; ")} ${many ? "are" : "is"} kept at ${many ? "their" : "its"} saved samples only: each saved sample is drawn as a mark at its time, and nothing is drawn between two of them.${close.length ? ` The marks stand less than a pixel apart here (up to ${closest.toLocaleString("en-US")} across ${close[0].columns.toLocaleString("en-US")} pixels) and run together to the eye: a shorter stretch of time shows each of them.` : ""}${dense.length ? ` More saved samples than pixel columns (up to ${most.toLocaleString("en-US")} in ${dense[0].columns.toLocaleString("en-US")}): each column that holds samples draws one upright mark from the least to the greatest saved value in it, so no extreme is lost, and no column is joined to the next.` : ""}`;
+  }
 }
+
+/**
+ * How large a mark of a saved sample is drawn (its radius): the first run's the larger, under the second's, so that
+ * where two runs' samples are at one place both are seen; and smaller where the samples stand close (`samples` of
+ * them across `width` pixels), a pixel left between two while the picture has the room. It is never finer than the
+ * run's own line (ARM_WIDTHS), so that it stays legible: where the room is less than that, the marks touch, and the
+ * chart says that they run together.
+ */
+export const MARK_RADII = Object.freeze([2.2, 1.4]);
+export const markRadius = (arm, width, samples) => Math.max((ARM_WIDTHS[arm] ?? 2) / 2, Math.min(MARK_RADII[arm] ?? 1.5, (width / Math.max(1, samples) - 1) / 2));
 
 /** Numbers over time on one axis. */
 export class LineChart extends Chart {
@@ -186,6 +228,10 @@ export class LineChart extends Chart {
     if (units.length > 1) return `Of different units (${units.join(", ")}): they stand in charts of their own under the one time axis, or as rows.`;
     const most = arms > 1 ? DASHES.length : 5;
     if (rows.length > most) return `${rows.length} quantities on one axis${arms > 1 ? " of two runs" : ""} cannot be told apart: no more than ${most} are overlaid. They are drawn as rows.`;
+    // With two runs the tone is the run's and a quantity is told by its dash. A quantity kept at its saved samples
+    // only is drawn as marks, which carry no dash: one such among lines is told by that, two are not.
+    const marked = rows.filter(sampledRow).length;
+    if (arms > 1 && marked > 1) return `${marked} quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. They are drawn as rows.`;
     return null;
   }
 
@@ -207,7 +253,9 @@ export class LineChart extends Chart {
       for (const [s, row] of rows.entries()) {
         const words = row.label, wide = 26 + widthOf(words, SMALL) + 12;
         if (x > GUTTER && x + wide > env.width - PAD) (x = GUTTER), (y += 14);
-        items.push(path([[x, y - 4, x + 20, y - 4]], two ? theme.ink : theme.tones[s], { dash: two ? DASHES[s] : null, cls: "ch-key" }), text(x + 26, y, words, theme.muted, { size: SMALL, cls: "ch-key-words" }));
+        // The key of a quantity drawn as marks in every run is three marks, not a line.
+        const key = sampledRow(row) && row.parts.every((part) => part.series.sampleOnly) ? dots([x + 3, y - 4, x + 10, y - 4, x + 17, y - 4], two ? theme.ink : theme.tones[s], { cls: "ch-key" }) : path([[x, y - 4, x + 20, y - 4]], two ? theme.ink : theme.tones[s], { dash: two ? DASHES[s] : null, cls: "ch-key" });
+        items.push(key, text(x + 26, y, words, theme.muted, { size: SMALL, cls: "ch-key-words" }));
         x += wide;
       }
       y += 4;
@@ -219,7 +267,7 @@ export class LineChart extends Chart {
       drawn.push(...made.drawn);
     }
     items.push(view(GUTTER, y, w, height, marks, { cls: "ch-plot" }));
-    return { y: y + height, plot: { x: GUTTER, y, w, h: height }, notes: [this.denseNote(drawn)].filter(Boolean), dense: drawn.some((found) => found.dense) };
+    return { y: y + height, plot: { x: GUTTER, y, w, h: height }, notes: [this.denseNote(drawn), this.sampledNote(drawn, env)].filter(Boolean), dense: drawn.some((found) => found.dense) };
   }
 }
 
@@ -288,6 +336,8 @@ class Rows extends Chart {
     if (past) notes.push(`More than ${theme.tones.length} states: the ones past the fifth share one grey, each with its word where it fits.`);
     const dense = this.denseNote(drawn.filter((found) => "dense" in found));
     if (dense) notes.push(dense);
+    const sampled = this.sampledNote(drawn.filter((found) => "dense" in found), env);
+    if (sampled) notes.push(sampled);
     return { y, plot: first === null ? null : { x: GUTTER, y: first, w, h: Math.max(1, last - first - 3) }, notes, dense: Boolean(dense), mixed };
   }
 }
@@ -348,6 +398,9 @@ export class PairChart extends Chart {
       const other = up.parts.find((item) => item.arm === part.arm);
       if (!other) continue;
       const pairs = matchesOf(part.series, other.series), a = part.series, b = other.series;
+      // Where either of the two is kept at its saved samples only, it has no value between two samples, so no pair is
+      // joined to the next: each is a mark of its own.
+      const apart = Boolean(a.sampleOnly || b.sampleOnly);
       // Only the pairs whose time lies in the stretch of time shown.
       const rows = [];
       for (let k = 0; k < pairs.a.length; k += 1) if (a.t[pairs.a[k]] + part.shift >= env.from && a.t[pairs.a[k]] + part.shift <= env.to) rows.push(k);
@@ -366,7 +419,7 @@ export class PairChart extends Chart {
         let now = null, before = -2;
         for (const k of rows) {
           const x = xAt + xPer * a.v[pairs.a[k]], y = scale.yAt + scale.yPer * b.v[pairs.b[k]];
-          const follows = now && k === before + 1 && pairs.a[k] - pairs.a[k - 1] <= 1 && pairs.b[k] - pairs.b[k - 1] <= 1;
+          const follows = !apart && now && k === before + 1 && pairs.a[k] - pairs.a[k - 1] <= 1 && pairs.b[k] - pairs.b[k - 1] <= 1;
           if (!follows) {
             if (now?.length === 2) points.push(now[0], now[1]);
             if (now?.length > 2) lines.push(now);
@@ -383,7 +436,7 @@ export class PairChart extends Chart {
       if (points.length) marks.push(dots(points, stroke, { r: many ? 1 : 1.5, cls: `ch-dots ch-arm-${part.arm}` }));
       found.push({ arm: part.arm, shift: part.shift, pairs, rows, a, b, many });
       const name = env.arms.length > 1 ? `${env.arms[part.arm].label}: ` : "";
-      notes.push(`${name}${pairs.a.length.toLocaleString("en-US")} times are saved in both (${across.label} has ${pairs.ofA.toLocaleString("en-US")} saved samples, ${up.label} ${pairs.ofB.toLocaleString("en-US")}), compared exactly${rows.length < pairs.a.length ? `; ${rows.length.toLocaleString("en-US")} of them lie in the stretch of time shown` : ""}. A sample with no sample of the other at its own time is not drawn, and nothing is read between samples.${many ? " More pairs than the plot can join: each pixel that holds one is marked once." : ""}`);
+      notes.push(`${name}${pairs.a.length.toLocaleString("en-US")} times are saved in both (${across.label} has ${pairs.ofA.toLocaleString("en-US")} saved samples, ${up.label} ${pairs.ofB.toLocaleString("en-US")}), compared exactly${rows.length < pairs.a.length ? `; ${rows.length.toLocaleString("en-US")} of them lie in the stretch of time shown` : ""}. A sample with no sample of the other at its own time is not drawn, and nothing is read between samples.${many ? " More pairs than the plot can join: each pixel that holds one is marked once." : ""}${apart ? ` ${[a.sampleOnly ? across.label : null, b.sampleOnly ? up.label : null].filter(Boolean).join(" and ")} ${a.sampleOnly && b.sampleOnly ? "are" : "is"} kept at ${a.sampleOnly && b.sampleOnly ? "their" : "its"} saved samples only: each pair is a mark of its own, and none is joined to the next.` : ""}`);
     }
     items.push(view(GUTTER, top, w, height, marks, { cls: "ch-plot" }));
     items.push(text(GUTTER + w / 2, top + height + 27, `${across.label}${across.unit && across.unit !== "1" ? ` (${across.unit})` : ""}`, theme.muted, { size: SMALL, anchor: "middle", cls: "ch-axis-name" }));

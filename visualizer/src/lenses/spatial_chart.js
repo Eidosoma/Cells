@@ -7,8 +7,9 @@
 //   SpatialChart  one small chart on the card: its figure, made once, and its cursor moved at each time
 //   domOf         a chart's marks (src/charts/scene.js) as elements of the page
 //
-// A held value is drawn as steps, any other as its saved samples joined, which is what they are; a category as a strip
-// of its states; a masked sample and a boundary between segments break the line. Nothing between samples is made up.
+// A held value is drawn as steps; a value its policy joins as its saved samples joined; a value kept at its saved
+// samples only as a mark at each sample, with nothing between; a category as a strip of its states. A masked sample
+// and a boundary between segments break a line. Nothing between samples is made up.
 // A series of any length is charted: where its samples outnumber the chart's pixel columns, each column draws the
 // least and the greatest saved value in it, and the chart says so.
 //
@@ -24,6 +25,8 @@ export { Series };
 
 /** The samples of one run past which the card's chart is drawn when asked for, and not as the card is built. */
 export const EAGER = 200_000;
+/** How wide the card's chart draws a line (its stylesheet's `.sp-line`), and so a column's mark of saved samples. */
+const LINE = 1.8;
 
 /** A tree of SVG elements (src/charts/scene.js: treeOf, elementOf) as elements of the page. No markup is parsed: each element is made, and each word put in as text. */
 export function domOf(tree) {
@@ -86,11 +89,23 @@ export class SpatialChart {
         if (mixed) notes.push("A pixel column that holds more than one state is drawn in grey.");
       } else {
         const yPer = -(H - 2 * PAD) / (high - low || 1), yAt = H - PAD - yPer * low;
+        const kept = [];
         all.forEach((found, k) => {
           const drawn = trace(found, { ...stretch, shift: at(k, 0), yAt, yPer });
+          if (drawn.sampled) {
+            // Kept at its saved samples only: a mark at each sample (smaller where they stand close, a pixel left
+            // between two while there is room, and never finer than the card's line), or a column's upright mark
+            // where they outnumber the columns. No line.
+            const r = drawn.dense ? LINE / 2 : Math.max(LINE / 2, Math.min(1.5, (stretch.width / Math.max(1, drawn.samples) - 1) / 2));
+            drawn.close = !drawn.dense && drawn.samples > 0 && stretch.width / drawn.samples - 2 * r < 1 - 1e-9;
+            put(...(drawn.lines.length ? [path(drawn.lines, "currentColor", { width: LINE, cls: `sp-marks sp-arm-${k}` })] : []), ...(drawn.dots.length ? [dots(drawn.dots, "currentColor", { r, cls: `sp-marks sp-arm-${k}` })] : []));
+            if (drawn.samples) kept.push(drawn);
+            return;
+          }
           put(path(drawn.lines, "currentColor", { cls: `sp-line sp-arm-${k}` }), ...(drawn.dots.length ? [dots(drawn.dots, "currentColor", { cls: `sp-dots sp-arm-${k}` })] : []));
           if (drawn.dense && !notes.length) notes.push(`More saved samples than pixel columns: each column draws the least and the greatest saved value in it.`);
         });
+        if (kept.length) notes.push(`${kept.length < extents.length ? "One run keeps it" : "It is kept"} at its saved samples only: each saved sample is drawn as a mark at its time, and nothing between two of them.${kept.some((drawn) => drawn.close) ? " The marks stand less than a pixel apart here and run together to the eye." : ""}${kept.some((drawn) => drawn.dense) ? " Its samples outnumber the pixel columns: each column that holds samples is one upright mark from the least to the greatest saved value in it, and no column is joined to the next." : ""}`);
         caption.textContent = `${name} · ${number(low)}${low === high ? "" : ` to ${number(high)}`}${track.unit && track.unit !== "1" ? ` ${track.unit}` : ""}`;
       }
       const lacking = all.find((found) => found.note && found.n === 0 && runs.length > 1)?.note;
