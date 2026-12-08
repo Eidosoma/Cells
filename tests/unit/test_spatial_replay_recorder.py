@@ -32,9 +32,9 @@ claim is tested once, with a planted error it must catch (D187):
    by hand, a clean run with a patch, a clean that is not true or false, and a statement of none
    of the three forms.
 5. The same input gives the same bytes; the validator passes what the recorder wrote and refuses
-   a planted breach of it (one byte of its data). The recorder's version, 0.3.0, is one word of
-   provenance in the manifest and the evidence and nowhere else: the toy, on entities alone,
-   written with 0.2.0 in its place differs from it in that word only.
+   a planted breach of it (one byte of its data). The recorder's version, 0.3.0+lane.1, is one
+   word of provenance in the manifest and the evidence and nowhere else: the toy, on entities
+   alone, written with 0.3.0 in its place differs from it in that word only.
 6. The recorder imports no model, kind, operator, registry or execution code and no JAX, and the
    validator, its table and its NPY reader the standard library alone: by an AST scan of full
    module names (planted: `import jax`, `from cells.models import x`, `from cells.records import
@@ -837,17 +837,19 @@ def test_the_same_input_gives_the_same_bytes_and_the_validator_holds_them(tmp_pa
     # The recorder's version is one word of provenance, in the manifest and in the evidence, and
     # in nothing else. 0.3.0 writes what revision 1.7 added; a run on entities alone, as this toy,
     # is written as 0.2.0 wrote it but for that word (held against 0.2.0's own recorder when it was
-    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's).
-    recorder = {"module": "cells.records.spatial_replay", "version": "0.3.0"}
+    # raised, on runs on entities and on a curve, as 0.2.0 was against 0.1.0's). 0.3.0+lane.1, on
+    # the viewer lane's branch of revision 2.0, writes the formats @3 and the schema version 3.0.0
+    # where 0.3.0 wrote @2 and 2.0.0 (held against 0.3.0's own recorder, as the lane's record says).
+    recorder = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
     manifest = json.loads(made["experiment_package.json"])
     assert manifest["provenance"]["recorder"] == recorder
     assert json.loads(made["runs/toy/evidence.json"])["recorder"] == recorder
-    monkeypatch.setattr(rec, "RECORDER", {**recorder, "version": "0.2.0"})
+    monkeypatch.setattr(rec, "RECORDER", {**recorder, "version": "0.3.0"})
     write(tmp_path / "older")
     older = files_of(tmp_path / "older")
     changed = sorted(name for name in made if older[name] != made[name])
     assert changed == ["experiment_package.json", "runs/toy/evidence.json"]
-    assert all(older[name] == made[name].replace(b'"0.3.0"', b'"0.2.0"') for name in changed)
+    assert all(older[name] == made[name].replace(b'"0.3.0+lane.1"', b'"0.3.0"') for name in changed)
     data = tmp_path / "a" / "runs" / "toy" / "data" / "arrays.bin"
     raw = bytearray(data.read_bytes())
     raw[-1] ^= 1  # Planted: one bit of the data file.

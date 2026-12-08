@@ -3,7 +3,10 @@
 Contract specification: visualizer/docs/spatial_replay_v2/SPECIFICATION.md (revision 1.7: revision
 1.6, agreed 1 December 2026, with the rows promoted on 7 December 2026: surfaces and quantities
 on their faces and vertices, six more forms and a see-through shape, a quantity's members, and
-junctions). Canonical Python definitions live here under ``src/cells/records/`` so that
+junctions), with the breaking cut of revision 2.0 drafted on the viewer lane's branch and not
+promoted: the formats are @3 and the schema version 3.0.0 (the lead's ruling on versions,
+7 December 2026), and a document of revision 1.6 or 1.7 (@2) is refused by its format, in words.
+Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
 
@@ -21,13 +24,16 @@ import re
 
 # ---------------------------------------------------------------- formats and files
 
-PACKAGE_FORMAT = "cells.experiment_package@2"
-VIEW_FORMAT = "cells.run_view@2"
-SOURCE_ARRAYS_FORMAT = "cells.source_arrays@2"
-REPLAY_FORMAT = "cells.visualizer.replay@2"
-SCHEMA_VERSION = "2.0.0"
+PACKAGE_FORMAT = "cells.experiment_package@3"
+VIEW_FORMAT = "cells.run_view@3"
+SOURCE_ARRAYS_FORMAT = "cells.source_arrays@3"
+REPLAY_FORMAT = "cells.visualizer.replay@3"
+SCHEMA_VERSION = "3.0.0"
 # The formats of the first replay path: a v2 reader names them and reads none of them.
 FIRST_PATH_FORMATS = ("cells.experiment_package@1", "cells.run_view@1", "cells.visualizer.replay@1")
+# The formats of revisions 1.6 and 1.7 of this contract, before the cut of revision 2.0: a reader names them as a
+# package of an earlier revision and reads none of them (no backward compatibility is owed, 7 December 2026).
+EARLIER_FORMATS = ("cells.experiment_package@2", "cells.run_view@2", "cells.source_arrays@2", "cells.visualizer.replay@2")
 
 MANIFEST_FILE = "experiment_package.json"
 REPORT_FILE = "packaging_report.json"  # at the top of a play package: what the packager did
@@ -170,7 +176,7 @@ SHA256_PATTERN = r"^[0-9a-f]{64}$"
 # Words: a string with at least one character other than space, tab, line feed and carriage return.
 WORDS_PATTERN = r"[^ \t\n\r]"
 # A schema version within the major, and the time a source package was made; digits are ASCII digits.
-VERSION_PATTERN = r"^2\.[0-9]+\.[0-9]+$"
+VERSION_PATTERN = r"^3\.[0-9]+\.[0-9]+$"
 CREATED_PATTERN = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
 # A category's number, written as a JSON object's key: whole, with no leading zero.
 CATEGORY_PATTERN = r"^(0|[1-9][0-9]*)$"
@@ -263,6 +269,7 @@ def names():
     return {
         "formats": {"package": PACKAGE_FORMAT, "view": VIEW_FORMAT, "source_arrays": SOURCE_ARRAYS_FORMAT, "replay": REPLAY_FORMAT},
         "first_path_formats": list(FIRST_PATH_FORMATS),
+        "earlier_formats": list(EARLIER_FORMATS),
         "schema_version": SCHEMA_VERSION,
         "manifest_file": MANIFEST_FILE,
         "report_file": REPORT_FILE,

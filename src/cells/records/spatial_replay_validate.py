@@ -4,7 +4,7 @@
     python3 -I src/cells/records/spatial_replay_validate.py FOLDER [FOLDER ...] [--json]
     python3 -I src/cells/records/spatial_replay_validate.py --codes
 
-FOLDER holds experiment_package.json (cells.experiment_package@2) at its top: a source package, as a run writes it,
+FOLDER holds experiment_package.json (cells.experiment_package@3) at its top: a source package, as a run writes it,
 or a play package, as visualizer/tools/pack_replay.py makes it.
 
 Exit status 0: every package can be read; 1: one cannot, with every problem found, each a code and one sentence that
@@ -29,7 +29,9 @@ vertices, and events), its array index and its data. A track of a kind it does n
 in silence. Each kind of domain is a class (Domain, and one class for each kind, named in DOMAINS); each kind of shape
 is an entry of a table (SHAPES, its dimensions by their rules). Standard library only. Revision 1.7 added to revision
 1.6: surfaces (sheet_geometry@1, surface_quantity@1), the six forms and see_through of shape_forms@1, a quantity's
-members (quantity_members@1) and junctions (junctions@1).
+members (quantity_members@1) and junctions (junctions@1). The breaking cut of revision 2.0, drafted on the viewer
+lane's branch and not promoted, writes the formats as @3 and the schema version as 3.0.0: a document of revision 1.6
+or 1.7 (@2) is refused by its format, and named as of an earlier revision.
 """
 
 from __future__ import annotations
@@ -147,8 +149,8 @@ CODES = {
     "json.invalid": ("problem", "A document is not UTF-8 JSON, or holds NaN or Infinity."),
     "machine.path": ("problem", "A package holds a path of a machine."),
     # the manifest
-    "manifest.format": ("problem", "The manifest's format is not cells.experiment_package@2; a file of the first replay path is named as such."),
-    "manifest.version": ("problem", "A document's schema_version is not 2.x.y."),
+    "manifest.format": ("problem", "The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such."),
+    "manifest.version": ("problem", "A document's schema_version is not 3.x.y."),
     "manifest.level": ("problem", "The manifest's level is neither source nor play."),
     "manifest.field": ("problem", "A required field of the manifest is missing or of the wrong type."),
     "manifest.judgement": ("problem", "experiment.judgement does not give `judged` as true or false, or gives an answer without a judgement, or a judgement without its answer, its summary (count, day and tag) and its source."),
@@ -167,7 +169,7 @@ CODES = {
     "document.missing": ("problem", "A play manifest does not give the length and digest of one of a run's documents."),
     "document.digest": ("problem", "A document's bytes are not the length or the SHA-256 the play manifest gives."),
     # a run's view
-    "view.format": ("problem", "A run's view is not cells.run_view@2."),
+    "view.format": ("problem", "A run's view is not cells.run_view@3; a view of the first replay path, or of an earlier revision of this contract (@2), is named as such."),
     "view.run": ("problem", "A document's run_id is not the id of the run that names it."),
     "view.field": ("problem", "A required section or field of a view is missing or of the wrong type."),
     "view.time": ("problem", "The run's time range is not two finite numbers in order."),
@@ -226,7 +228,7 @@ CODES = {
     "events.file": ("problem", "A run's events file is not an object with the run's id and a list of events."),
     "value.finite": ("problem", "An array of numbers holds a value that is not finite: a missing value is masked, never NaN."),
     # the array index and the data
-    "index.format": ("problem", "A run's array index is not cells.source_arrays@2 at the source level or cells.visualizer.replay@2 at the play level."),
+    "index.format": ("problem", "A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such."),
     "index.field": ("problem", "A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view."),
     "array.descriptor": ("problem", "An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes."),
     "chunk.rows": ("problem", "An array's chunks do not cover its rows once each, in order."),
@@ -402,10 +404,20 @@ class Package:
 # ---------------------------------------------------------------- the manifest
 
 
+def named_format(form):
+    """What a format this reader does not read is, in words, where it is one the contract names: of the first replay
+    path, or of an earlier revision of this contract (revisions 1.6 and 1.7, the formats @2). Else nothing."""
+    if form in C.FIRST_PATH_FORMATS:
+        return " That is a format of the first replay path, which this reader does not read."
+    if form in C.EARLIER_FORMATS:
+        return " That is a format of an earlier revision of the spatial replay (revision 1.6 or 1.7), which this reader no longer reads."
+    return ""
+
+
 def check_version(report, data, file):
     version = data.get("schema_version")
     if not (isinstance(version, str) and re.fullmatch(C.VERSION_PATTERN, version)):
-        report.add("manifest.version", f"{file} gives the schema version {version!r}: this reader reads 2.x.y.", file, "schema_version")
+        report.add("manifest.version", f"{file} gives the schema version {version!r}: this reader reads 3.x.y.", file, "schema_version")
 
 
 def check_capabilities(report, data, file):
@@ -439,8 +451,7 @@ def read_manifest(package):
         return None
     form = data.get("format")
     if form != C.PACKAGE_FORMAT:
-        first = " That is a format of the first replay path, which this reader does not read." if form in C.FIRST_PATH_FORMATS else ""
-        report.add("manifest.format", f"{file} gives the format {form!r}, not {C.PACKAGE_FORMAT}.{first}", file, "format")
+        report.add("manifest.format", f"{file} gives the format {form!r}, not {C.PACKAGE_FORMAT}.{named_format(form)}", file, "format")
         return None
     check_version(report, data, file)
     level = data.get("level")
@@ -519,7 +530,7 @@ class Index:
             return
         want = C.SOURCE_ARRAYS_FORMAT if level == "source" else C.REPLAY_FORMAT
         if self.data.get("format") != want:
-            report.add("index.format", f"{file} gives the format {self.data.get('format')!r}: a {level} package's index is {want}.", file, "format")
+            report.add("index.format", f"{file} gives the format {self.data.get('format')!r}: a {level} package's index is {want}.{named_format(self.data.get('format'))}", file, "format")
             self.data = None
             return
         check_version(report, self.data, file)
@@ -2185,8 +2196,7 @@ def check_run(package, manifest, k, run, ids):
             report.add("view.field", f"{file} is not a JSON object.", file)
         return {"run": run_id, "tracks": 0}
     if view.get("format") != C.VIEW_FORMAT:
-        first = " That is a format of the first replay path, which this reader does not read." if view.get("format") in C.FIRST_PATH_FORMATS else ""
-        report.add("view.format", f"{file} gives the format {view.get('format')!r}, not {C.VIEW_FORMAT}.{first}", file, "format")
+        report.add("view.format", f"{file} gives the format {view.get('format')!r}, not {C.VIEW_FORMAT}.{named_format(view.get('format'))}", file, "format")
         return {"run": run_id, "tracks": 0}
     check_version(report, view, file)
     if view.get("run_id") != run_id:

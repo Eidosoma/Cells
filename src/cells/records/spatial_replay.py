@@ -1,4 +1,4 @@
-"""Spatial replay source packages (``cells.experiment_package@2``, level ``source``) of runs.
+"""Spatial replay source packages (``cells.experiment_package@3``, level ``source``) of runs.
 
 The recorder of the spatial replay contract, v2 (visualizer/docs/spatial_replay_v2/SPECIFICATION.md,
 sections 3.2, 5, 8, 9, 11 and 17). A producer hands it a finished run's arrays, on the host, with
@@ -136,7 +136,10 @@ from cells.records import spatial_replay_validate as V
 # 0.3.0: what revision 1.7 of the contract promoted: surfaces and quantities on their faces and
 # vertices, a quantity's members and how it is signed, junctions, the six forms and a see-through
 # shape. A run on entities or curves is written as 0.2.0 wrote it, but for this version.
-RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0"}
+# 0.3.0+lane.1: main's 0.3.0 on the viewer lane's branch of revision 2.0, not promoted: the breaking
+# cut, the formats @3 and the schema version 3.0.0. A later merge of main's next version makes it
+# <that version>+lane.N.
+RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
 LEVEL = "source"
 DATA_FILE = "data/arrays.bin"
 AT_BOUNDARY = ("same", "after", "before")
