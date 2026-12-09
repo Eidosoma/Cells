@@ -5728,7 +5728,7 @@ def test_four_bioenergetic_cycle_laws_meet_thermodynamics_and_each_plant_misses(
             if label == "synthesis":
                 assert float(pr.modes.j[0, 0]) > 0.0
             elif label == "stall":
-                assert abs(float(pr.modes.j[0, 0])) <= 1e-13 * float(pr.modes.j_plus[0, 0])
+                assert abs(float(pr.modes.j[0, 0])) <= 1e-14 * float(pr.modes.j_plus[0, 0])
             else:
                 assert float(pr.modes.j[0, 0]) < 0.0
             assert st_cond > 0.0
@@ -6791,8 +6791,8 @@ def test_multi_atp_synthase_compiled_world_held_and_finite_water_closes_ledgers(
     Verifies signed extent, charge, water material supply, heat, zero metabolic work (unheld) vs
     exact -n_ATP * J * mu_Water boundary work (held), FR-50 one-way records, row_checks='device',
     bitwise checkpoint restart, and closure of all material/charge/energy/work ledgers."""
-    from cells.records.io import load_snapshot, write_snapshot
     from cells.laws.cycles import proton_coupled_multi_atp_synthase as multi_atp
+    from cells.records.io import load_snapshot, write_snapshot
     from tests.window_row_check_fixtures import windows
 
     T_K = 310.15
