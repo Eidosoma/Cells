@@ -909,8 +909,15 @@ def field_value(field, place, time, side="at"):
     one evaluation of a rule (the name table's field_value), of a Field carrier as the recorder
     writes it or of a field's declaration as a view gives it. A producer may ask it for its rule's
     value at a body's place, so that what it records as `sampled_from` can be held against the rule
-    it states; the recorder itself holds no recorded value to the rule, as no validator does."""
+    it states; the recorder itself holds no recorded value to the rule, as no validator does. A
+    place may be a NumPy array of three float64 numbers, as a run saves it (never converted)."""
     declared = field_written(field) if isinstance(field, Field) else field
+    if isinstance(place, np.ndarray):
+        if place.dtype != np.float64 or place.shape != (3,):
+            raise ValueError(
+                f"the place is {place.dtype} {list(place.shape)}: float64 [3] is asked"
+            )
+        place = place.tolist()
     return C.field_value(declared, place, time, side)
 
 

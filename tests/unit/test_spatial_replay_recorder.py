@@ -1508,12 +1508,16 @@ def test_a_field_given_by_a_rule_is_written_as_given_and_evaluated_to_the_bit(tm
     assert write(folder, medium())["problems"] == []
     tracks, view = entries(folder)
     [field] = view["fields"]
-    # Asked of the field as written, and of the Field carrier the producer handed in, alike.
+    # Asked of the field as written, and of the Field carrier the producer handed in, at a place
+    # given as a list and as the run's own float64 array, alike; a place of 32 bits is refused.
     carrier = medium().fields[0]
     for t, wanted in zip(TIMES, MET[:, 0], strict=True):
-        for given in (field, carrier):
-            found = rec.field_value(given, [4.0 * t - 2.0, 0.0, 0.0], float(t))
+        place = np.array([4.0 * t - 2.0, 0.0, 0.0])
+        for given, where in ((field, place.tolist()), (carrier, place)):
+            found = rec.field_value(given, where, t)
             assert (found["status"], bits(found["value"])) == ("stated", bits(wanted)), t
+    with pytest.raises(ValueError, match="float32 \\[3\\]"):
+        rec.field_value(carrier, place.astype(np.float32), 0.0)
     before = rec.field_value(field, [0.0, 0.0, 0.0], 0.5, "before")
     assert [before["epoch_id"], before["form"], bits(before["value"])] == [
         "rising",
