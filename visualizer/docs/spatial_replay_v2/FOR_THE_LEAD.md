@@ -1358,3 +1358,28 @@ The lane states it in the round that builds the exchange.
   `FIELDS.md` and `POPULATIONS.md`, and gain the answer and its date, in the round that builds the exchange.
 - The choices of the building that the lane did not put on 9 December keep their mark in those sections. They go to
   the lead with the commits of each step.
+
+### The merge of main, and the exchange read against the engine's design: the lead's second answers, 9 December 2026
+
+The lane merged main at `4331d97c2` and then at `8cd57e352` (D492) into its branch, and sent the lead the merge
+commit `60a94f92e` and the engine's commit after it, `afebf8391`, with the sweeps' counts: both validators on
+every altered package, no verdict and no set of codes differing, over 2,799 packages of shapes, masks and
+entities (the two differences on a curve's oversized array, listed since 8 December, gone), 84,793 of every third
+value of all 21 fixtures, and 31,385 of every value of the grid fixture's documents. The lead read
+`f4e496df6..afebf8391` over the engine's files and found it clean.
+
+| What the lane built or read | The lead |
+| --- | --- |
+| No row of a population's or a field's entry is read once an array of it is unsound or its policy is wrong (`held_entry_rows`), so a 2 in such an entry's mask is not said. Tracks on entities keep main's behaviour. | Agreed: it "matches D490 cleanly". |
+| An exchange of a field with members: `amount` gains a last axis `member`, in the field's member order, and `cell` has none. | Agreed: `[sample, entity, slot, member]`, and `cell` stays `[sample, entity, slot]`. |
+| A body that exchanges at more than one place of its own: each place is an entity, a part of the body, and an exchange's entities are those. | Agreed. |
+| A row holds what moved since the row saved before, so a run saved less often than it exchanges does not keep each interval's bounds. | Agreed: a run that wants them records its exchange on a stream at the exchange interval. |
+| A quantity `sampled_from` a field is the run's own sample; no validator holds it equal to the field's value at the place. | Agreed. |
+
+The engine's design cites `FIELDS.md` by line; those lines have moved, and the lead brings the references level at
+the next edit of that document.
+
+**A taxon, for step 8.** Neither validator reads a taxon today. The lead ruled: once `body_model@1` is built, both
+validators hold it by its value, "finite positive whole number 1 <= taxon <= WHOLE_LIMIT, rejecting booleans,
+strings, and fractional floats; accepting 83333.0 by value in the validators to keep Python/JS parity, while the
+Python recorder keeps requiring an exact int".
