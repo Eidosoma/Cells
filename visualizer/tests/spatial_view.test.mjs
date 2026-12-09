@@ -1896,6 +1896,11 @@ test("the playhead has a side, steps along saved samples through an event's left
   const stopped = timelineRun([await (await openPackage(folderResolver(path.join(packages, "gaps")))).openRun("stopped")]);
   assert.deepEqual([stopped.start, stopped.end], [0, 1]);
   assert.deepEqual([0.25, 0.5, 0.75].map((time) => stopped.isValid(stopped.indexAt(time))), [true, true, false]);
+  // The same run as the second arm, beside a whole one: the stretch where it has no state is hatched all the same (a
+  // control's changed case stands second), and a partial arm is never shown whole.
+  const gapsPackage = await openPackage(folderResolver(path.join(packages, "gaps")));
+  const beside = timelineRun([await gapsPackage.openRun("masked"), await gapsPackage.openRun("stopped")]);
+  assert.deepEqual([beside.start, beside.end, [0.25, 0.5, 0.75].map((time) => beside.isValid(beside.indexAt(time)))], [0, 1, [true, true, false]]);
   // A run that failed at its start, with no valid interval: its whole time, 0 s to 1 s, is without state.
   const none = timelineRun([await (await openPackage(folderResolver(path.join(packages, "gaps")))).openRun("no-state")]);
   assert.deepEqual([none.start, none.end, none.validity, [0, 0.5, 1].map((time) => none.isValid(none.indexAt(time)))], [0, 1, [false, false], [false, false, false]]);

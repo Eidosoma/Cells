@@ -104,7 +104,7 @@
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
@@ -116,6 +116,7 @@ import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
 import { DEFAULT_RUNS, readReplays } from "./lib/build_page.mjs";
 import { writeTestPackages } from "./lib/spatial_test_packages.mjs";
+import { writeComparisonPackages } from "./lib/spatial_compare_packages.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -172,7 +173,18 @@ if (python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status !
 // members, part p's member m being (n + 4 p) // (8 (m + 1)) at slow sample n, 1/16 s apart, the same in both runs.
 const STOCK = "busy-stock";
 if (python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures, "--stock", "--samples", "65").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, STOCK), path.join(packages, STOCK)).status !== 0) throw new Error("the charts' package with a stock could not be written");
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK].sort(); // what the server lists
+// The fixture `comparisons` (revision 2.0, step 2: a control, a sweep with a refused point, repeats, two models) and
+// four packages made from it (tools/lib/spatial_compare_packages.mjs): neither arm of the opening a run; the first
+// comparison of no kind; as-set's runs 12 nm along x; and as-set's lengths in um. And a package of an earlier revision
+// of the contract (the driven shaft's manifest written as @2), which this viewer no longer reads.
+const COMPARED = "comparisons", COMPARED_VARIANTS = ["neither", "unread", "apart", "in-um"];
+if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", COMPARED).status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, COMPARED), path.join(packages, COMPARED)).status !== 0) throw new Error("the comparisons could not be packed");
+writeComparisonPackages(path.join(packages, COMPARED), path.join(scratch, "compared"), COMPARED_VARIANTS);
+for (const name of COMPARED_VARIANTS) cpSync(path.join(scratch, "compared", name), path.join(packages, `${COMPARED}-${name}`), { recursive: true });
+const EARLIER = "earlier-revision";
+cpSync(path.join(packages, "driven-shaft"), path.join(packages, EARLIER), { recursive: true });
+writeFileSync(path.join(packages, EARLIER, "experiment_package.json"), JSON.stringify({ ...JSON.parse(readFileSync(path.join(packages, "driven-shaft", "experiment_package.json"), "utf8")), format: "cells.experiment_package@2", schema_version: "2.0.0" }));
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), EARLIER].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -2260,6 +2272,192 @@ try {
   // (The chart's words are wrapped to its width, line by line: they are read with the breaks taken out.)
   const noMember = await evaluate(`(${VIEWER}.shadowRoot.querySelector(".sp-bench")?.textContent || "").replace(/\\s+/g, "")`);
   check("a quantity that lists members asked for with no member is not charted, and the workbench says which members it has and how one is named", noMember.includes("Two amounts of the rod has 2 members, and one is charted at a time: name one after the quantity, as rod-amounts/a. Its members: a (Alpha), b (Beta).".replace(/\s+/g, "")), noMember.slice(0, 500));
+
+  // ---- comparisons (revision 2.0, step 2; docs/spatial_replay_v2/COMPARISONS.md, "How the view would draw it" and "What
+  // the view must never draw"), on the fixture `comparisons` and the packages made from it. What the page must show is
+  // written here by hand from the fixture's rule: the speed is the setting over the drag, 8 pN nm to 0.5 s and -4 after
+  // it (but in setting-held, 8 throughout), every quarter second to 1 s; so at 0.75 s setting-held turns at 32 rad/s,
+  // as-set (drag 0.25) at -16 and drag-doubled (0.5) at -8. Each row is followed by a planted fault it must catch.
+  // A package opened by its address, at rest: where no run is open (or it cannot be read) there is no picture to wait for.
+  const openCompared = async (query) => {
+    await open(`${base}?lens=experiments&package=${query}&still=1`);
+    await until(`${LENS}.id === "spatial" && (${LENS}.built || Boolean(${LENS}.idle) || Boolean(${LENS}.failed))`, 60000);
+    if (await evaluate(`${LENS}.built`)) await atRest();
+    else await settled({ moving: "auto" });
+  };
+  const ROOT_ = `${VIEWER}.shadowRoot`;
+  const cardText = (selector) => evaluate(`[...${ROOT_}.querySelectorAll(${JSON.stringify(selector)})].map((item) => item.textContent)`);
+  const armsShown = () => evaluate(`${LENS}.arms.map((arm) => arm.run.id)`);
+  // The opening: the package's first comparison, a control: the control, then the first repeat of the other case.
+  await openCompared(`${COMPARED}&time=0.75`);
+  const openingRead = async () => same(await armsShown(), ["setting-held", "as-set-0"]) && same((await values())["Angular speed"], ["32 rad/s", "-16 rad/s"]) && same(await cardText(".sp-opening"), ["Opened on the package's first comparison, “The setting held, and the setting changed” (a control): “The setting never changed”, and “As set up, first repeat”."]);
+  check("comparisons: the package opens on its first comparison, a control: the control beside the first repeat of the changed case, with their own numbers, and the card says what it opened on", await openingRead(), JSON.stringify({ arms: await armsShown(), values: (await values())["Angular speed"], opening: await cardText(".sp-opening") }));
+  planted("the opening read with its two arms the other way round", !(await (async () => { await evaluate(`${LENS}.setArms(["as-set-0", "setting-held"])`); await atRest(); return openingRead(); })()));
+  await openCompared(`${COMPARED}&time=0.75`);
+  await picture("spatial-compare-opening");
+  // 1. The comparisons listed on the card by their labels with their kind; one chosen sets its arms, and the address carries it.
+  const listedComparisons = await evaluate(`[...${ROOT_}.querySelectorAll('select[aria-label="Comparison"] option')].map((option) => [option.value, option.textContent, option.selected])`);
+  await chooseOn("Comparison", "across-drag");
+  await until(`${LENS}.built && ${LENS}.arms.map((arm) => arm.run.id).join() === "as-set-0,drag-doubled"`, 20000);
+  await atRest();
+  const chosenRead = async () => same(await armsShown(), ["as-set-0", "drag-doubled"]) && (await evaluate(`${LENS}.lining.choice?.id`)) === "example.setting_changed#1" && new URL(await evaluate("location.href")).searchParams.get("compare") === "across-drag";
+  check("comparisons: the card lists the comparisons by their labels with their kind; one chosen shows its first two points, lined up at its aligned_at, and the address carries it", same(listedComparisons, [["held-against-changed", "The setting held, and the setting changed · a control", true], ["across-drag", "Across the drag · a sweep", false], ["two-models", "With no inertia, and with inertia · two models", false]]) && (await chosenRead()), JSON.stringify({ listedComparisons, arms: await armsShown(), address: await evaluate("location.search") }));
+  const address = await evaluate("location.search");
+  await open(`${base}${address}`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  const reopened = await chosenRead();
+  await open(`${base}${address.replace(/&?compare=[^&]*/, "")}`);
+  await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
+  await atRest();
+  check("comparisons: a link opens on the comparison it names; the same address with its compare= taken away opens on the first (the planted fault)", reopened && !(await chosenRead()) && same(await armsShown(), ["setting-held", "as-set-0"]), JSON.stringify({ reopened, arms: await armsShown() }));
+  // 2. What was changed: the package's words, the parameter's two values and its unit, its event marked on the timeline,
+  // its track charted first.
+  await openCompared(`${COMPARED}&time=0.75`);
+  const changeRead = async () => {
+    const said = await evaluate(`({ lines: [...${ROOT_}.querySelectorAll(".sp-compare-line")].map((line) => line.textContent), marked: [...${ROOT_}.querySelectorAll("cells-timeline .tl-stop.is-marked")].map((stop) => [stop.dataset.time, stop.title]), chart: ${ROOT_}.querySelector(".sp-chart:not(.sp-sweep):not(.sp-difference) figcaption")?.textContent || "" })`);
+    return { said, ok: said.lines.includes("What was changed in As set up, first repeat (as-set), in the package's words: “At 0.5 s the drive's setting goes from 8 to -4 pN nm.”") && said.lines.includes("The drive's setting held all through: false here, true in the control (no unit).") && said.lines.includes("Its event, marked on the timeline: The setting changes at 0.5 s, of As set up, first repeat (as-set)'s run.") && same(said.marked, [["0.5", "The setting changes: in As set up, first repeat, a change the package names: At 0.5 s the drive's setting goes from 8 to -4 pN nm"]]) && said.chart.startsWith("The drive's setting · -4 to 8 pN nm") };
+  };
+  check("comparisons: what was changed stands on the card in the package's words, with the parameter's two values and its unit; its event is marked on the timeline, and its track is charted first", (await changeRead()).ok, JSON.stringify((await changeRead()).said));
+  await caught("the change's event read with its mark on the timeline taken off", async () => (await changeRead()).ok, `${ROOT_}.querySelector("cells-timeline .tl-stop.is-marked").classList.remove("is-marked")`, `${ROOT_}.querySelector('cells-timeline .tl-stop[data-time="0.5"]').classList.add("is-marked")`);
+  // No cause and no verdict: the card's words of the comparison, outside the package's own (quoted), say neither.
+  const claims = async () => {
+    const said = (await cardText(".sp-compare")).join(" ").replace(/“[^”]*”/g, "");
+    return !/\b(because|due to|leads? to|led to|results? in|caus(es|ed|ing)|effect of|explains?)\b/i.test(said) && !/\b(passed|better|worse|wins?|correct|verdict|confirms?|proves?|succeeded)\b/i.test(said);
+  };
+  check("comparisons: the card's own words of the comparison claim no cause and give no verdict", await claims(), (await cardText(".sp-compare")).join(" ").slice(0, 300));
+  await caught("a sentence of the view's own that the change caused what followed", claims, `${ROOT_}.querySelector(".sp-compare-claims").append(" The change caused the speed to fall.")`, `${ROOT_}.querySelector(".sp-compare-claims").textContent = "What was changed is the package's statement: the view repeats it, and concludes nothing from it."`);
+  // 3. Repeats: one in space at a time, the other a press away; on the card's chart every repeat a line in its case's tone.
+  await evaluate(`${LENS}.setPlot("speed")`);
+  await atRest();
+  const repeatsRead = async (inSpace) => {
+    const found = await evaluate(`({ arms: ${LENS}.arms.map((arm) => arm.run.id), pressed: [...${ROOT_}.querySelectorAll(".sp-repeat")].map((button) => [button.textContent, button.getAttribute("aria-pressed")]), lines: [...${ROOT_}.querySelectorAll(".sp-chart:not(.sp-difference):not(.sp-sweep) path.sp-line")].map((line) => line.getAttribute("class")) })`);
+    return { found, ok: same(found.arms, ["setting-held", inSpace]) && same(found.pressed, [["Repeat 0", String(inSpace === "as-set-0")], ["Repeat 1", String(inSpace === "as-set-1")]]) && same(found.lines.map((cls) => cls.replace("sp-line ", "")).sort(), ["sp-arm-0", "sp-arm-1", "sp-arm-1 sp-repeat-line"]) };
+  };
+  const firstRepeat = await repeatsRead("as-set-0");
+  await press('.sp-repeat[aria-pressed="false"]');
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "as-set-1"`, 20000);
+  await atRest();
+  check("comparisons: a case's repeats: one in space at a time, the other a press away, and every repeat a line in its case's tone on the card's chart, the one in space the wider", firstRepeat.ok && (await repeatsRead("as-set-1")).ok, JSON.stringify({ first: firstRepeat.found, then: (await repeatsRead("as-set-1")).found }));
+  await caught("the card's chart with a repeat's line taken away", async () => (await repeatsRead("as-set-1")).ok, `${ROOT_}.querySelector(".sp-chart path.sp-repeat-line").setAttribute("class", "sp-line-gone")`, `${ROOT_}.querySelector(".sp-chart path.sp-line-gone").setAttribute("class", "sp-line sp-arm-1 sp-repeat-line")`);
+  await picture("spatial-compare-repeats");
+  // 4. The difference, worked out by the viewer and said so: as-set less setting-held, every quarter second: 0, 0, -48, -48, -48.
+  const differenceRead = async () => {
+    const found = await evaluate(`(() => { const figure = ${ROOT_}.querySelector(".sp-difference"); return figure ? { caption: figure.querySelector("figcaption").textContent, said: figure.querySelector(".sp-difference-said").textContent, filled: (figure.querySelector("path.ch-difference:not(.ch-blended)")?.getAttribute("d").match(/M/g) ?? []).length, rings: figure.querySelectorAll("path.ch-blended").length } : null; })()`);
+    return { found, ok: Boolean(found) && found.caption === "Worked out by the viewer: As set up, second repeat less The setting never changed, Angular speed · -48 to 0 rad/s" && found.filled === 5 && found.rings === 0 && found.said.startsWith("5 points: 5 where both runs saved a sample at one time (a filled mark), 0 where only one did") && found.said.includes("it is the viewer's") };
+  };
+  await until(`Boolean(${ROOT_}.querySelector(".sp-difference path.ch-difference"))`, 20000);
+  check("comparisons: the difference of the charted track between the arms is drawn under the card's chart as the viewer's own working out, a mark at each time both runs saved a sample, nothing joined", (await differenceRead()).ok, JSON.stringify((await differenceRead()).found));
+  await caught("the difference with the words that the viewer worked it out taken away, as if it were recorded", async () => (await differenceRead()).ok, `${ROOT_}.querySelector(".sp-difference figcaption").textContent = "As set up, second repeat less The setting never changed, Angular speed · -48 to 0 rad/s"`, `${ROOT_}.querySelector(".sp-difference figcaption").textContent = "Worked out by the viewer: As set up, second repeat less The setting never changed, Angular speed · -48 to 0 rad/s"`);
+  // 6. In one space, where the comparison says same_world: both arms about one origin, each in its tone, named in the legend.
+  await press('.sp-space[aria-pressed="false"]');
+  await until(`${LENS}.built && ${LENS}.comparing.overlaid`, 20000);
+  await atRest();
+  const oneSpaceRead = async () => {
+    const found = await evaluate(`({ offsets: ${LENS}.arms.map((arm) => arm.scene.group.position.x), tones: ${LENS}.arms.map((arm) => "#" + arm.scene.colours.simulated.getHexString()), legend: [...${ROOT_}.querySelectorAll("cells-legend .legend-label")].map((item) => item.textContent.trim()).filter(Boolean), address: new URL(location.href).searchParams.get("space"), why: ${ROOT_}.querySelector(".sp-compare-space-why")?.textContent || "" })`);
+    return { found, ok: same(found.offsets, [0, 0]) && found.tones[0] !== found.tones[1] && found.tones[1] === "#c5771f" && found.legend.some((text) => text.includes("The setting never changed: its tone")) && found.legend.some((text) => text.includes("As set up, second repeat: its tone")) && found.address === "one" && found.why.startsWith("The package says that these runs share their coordinates (same_world): both are drawn about one origin, each in its own tone.") };
+  };
+  check("comparisons: in one space where the package says the runs share their coordinates: both arms about one origin, each in a tone of its own that the legend names, and the address carries it", (await oneSpaceRead()).ok, JSON.stringify((await oneSpaceRead()).found));
+  await picture("spatial-compare-one-space");
+  // A press picks from either: the second arm's mark, at its own place, is the second run's part.
+  await evaluate(`${LENS}.seek(0.25)`);
+  await atRest();
+  const pickAt = await evaluate(`(() => { const lens = ${LENS}, stage = ${VIEWER}.stage, arm = lens.arms[1], at = arm.scene.placeOf("shaft-shape"); if (!at) return null; const world = at.clone().applyMatrix4(arm.scene.group.matrixWorld).project(stage.camera), box = stage.canvas.getBoundingClientRect(); return { x: box.left + ((world.x + 1) / 2) * box.width, y: box.top + ((1 - world.y) / 2) * box.height }; })()`);
+  if (pickAt) for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: pickAt.x, y: pickAt.y, button: "left", buttons: 1, clickCount: 1, ...extra });
+  await atRest();
+  const pickedInOne = await evaluate(`${VIEWER}.state.selected`);
+  check("comparisons: in one space a press picks from either run: the shaft pressed is one run's own part", /^spatial:(as-set-1|setting-held):shaft-0$/.test(pickedInOne ?? ""), String(pickedInOne));
+  await evaluate(`${VIEWER}.select(null)`);
+  // Two models, which do not say they share coordinates: side by side, and the card says why.
+  await chooseOn("Comparison", "two-models");
+  await until(`${LENS}.built && ${LENS}.arms.map((arm) => arm.run.id).join() === "as-set-0,with-inertia"`, 20000);
+  await atRest();
+  const apartRead = async () => {
+    const found = await evaluate(`({ offsets: ${LENS}.arms.map((arm) => arm.scene.group.position.x), why: ${ROOT_}.querySelector(".sp-compare-space-why")?.textContent || "" })`);
+    return { found, ok: found.offsets[0] !== found.offsets[1] && found.why === "The package does not say that these runs share their coordinates: they are drawn side by side." };
+  };
+  check("comparisons: two runs whose package does not say they share their coordinates are drawn side by side, and the card says so", (await apartRead()).ok, JSON.stringify((await apartRead()).found));
+  await caught("two runs drawn in one space where the package does not say they share their coordinates", async () => (await apartRead()).ok, `(() => { const lens = ${LENS}; lens.comparing.overlayable = () => ({ ok: true, factor: 1, units: ["nm", "nm"] }); lens.comparing.space = "one"; lens.build(lens.arms.map((arm) => arm.surveyed)); })()`, `(() => { const lens = ${LENS}; delete lens.comparing.overlayable; lens.comparing.space = "side"; lens.build(lens.arms.map((arm) => arm.surveyed)); })()`);
+  // 7. Two models: each run's model in its own view's words, what they were given alike, and the pairs deciding what is charted against what.
+  await evaluate(`${LENS}.setPlot("speed")`);
+  await atRest();
+  const modelsRead = async () => {
+    const found = await evaluate(`({ lines: [...${ROOT_}.querySelectorAll(".sp-model, .sp-model-same, .sp-model-pairs")].map((line) => line.textContent), lines2: [...${ROOT_}.querySelectorAll(".sp-chart:not(.sp-difference):not(.sp-sweep) path.sp-line")].length, caption: ${ROOT_}.querySelector(".sp-chart:not(.sp-sweep):not(.sp-difference) figcaption")?.textContent || "", diff: ${ROOT_}.querySelector(".sp-difference figcaption")?.textContent || "" })`);
+    return { found, ok: found.lines.length === 4 && found.lines[0].startsWith("As set up, first repeat: its own view says of its model “Invented numbers: no model was solved.") && found.lines[2] === "What they were given alike, in the package's words: “The same drag and the same schedule of the drive's setting.”" && found.lines[3].startsWith("Charted against each other, as the package pairs them: speed with spin.") && found.lines2 === 3 && found.caption === "Angular speed · -16 to 32 rad/s" && found.diff.startsWith("Worked out by the viewer: Another model: with inertia less As set up, first repeat, Angular speed") };
+  };
+  await until(`Boolean(${ROOT_}.querySelector(".sp-difference path.ch-difference"))`, 20000);
+  check("comparisons: two models, each named from its own view, with what they were given alike; the pairs chart spin against speed, each run's own, and the difference is of those", (await modelsRead()).ok, JSON.stringify((await modelsRead()).found));
+  await caught("two models charted with the package's pairs taken away", async () => (await modelsRead()).ok, `(() => { const lens = ${LENS}, shown = lens.comparing.shown(); shown.kept = shown.comparison.pairs; shown.comparison.pairs = { tracks: [] }; lens.onChrome(); })()`, `(() => { const lens = ${LENS}, shown = lens.comparing.shown(); shown.comparison.pairs = shown.kept; lens.onChrome(); })()`);
+  // 5. A sweep's chart: the speed against the drag at the playhead, a mark for each run, the refused point at its place.
+  await chooseOn("Comparison", "across-drag");
+  await until(`${LENS}.built && ${LENS}.arms.map((arm) => arm.run.id).join() === "as-set-0,drag-doubled"`, 20000);
+  await evaluate(`${LENS}.seek(0.75)`);
+  await atRest();
+  await until(`[...${ROOT_}.querySelectorAll(".sp-sweep circle.sp-sweep-mark")].every((mark) => mark.dataset.value)`, 20000);
+  const sweepRead = async () => {
+    const found = await evaluate(`({ values: [...${ROOT_}.querySelectorAll(".sp-sweep circle.sp-sweep-mark")].map((mark) => [mark.querySelector("title").textContent, mark.dataset.value, Number(mark.getAttribute("cx"))]), refused: [...${ROOT_}.querySelectorAll(".sp-sweep path.sp-sweep-refused")].map((mark) => mark.querySelector("title").textContent), notes: [...${ROOT_}.querySelectorAll(".sp-sweep .sp-chart-said")].map((note) => note.textContent).join(" "), head: ${ROOT_}.querySelector(".sp-sweep figcaption")?.textContent || "" })`);
+    const [a, b, c] = found.values;
+    return { found, ok: found.values.length === 3 && same([a[1], b[1], c[1]], ["-16", "-16", "-8"]) && a[2] === b[2] && c[2] > a[2] && same(found.refused, ["drag-quadrupled: refused before it ran (An invented check refused this pick: four times the drag is past the range it allows)"]) && found.notes.includes("drag-quadrupled, at 1: a pick a check refused before it ran (An invented check refused this pick: four times the drag is past the range it allows). It keeps its place, as a cross, and nothing of it is a value.") && found.head === "Angular speed (rad/s) against Drag on the part (pN nm s), at the playhead" };
+  };
+  check("comparisons: a sweep's chart: each run's own speed at the playhead against its drag, two repeats at one place, and the refused point at its own place as a cross, with its reason", (await sweepRead()).ok, JSON.stringify((await sweepRead()).found));
+  await caught("the sweep's marks read at another time of the playhead", async () => (await sweepRead()).ok, `${LENS}.seek(0.25)`, `${LENS}.seek(0.75)`);
+  await picture("spatial-compare-sweep");
+  // 8. Neither arm of the opening is a run: the visitor is told so and chooses among the runs; each refused pick keeps
+  // its place in the card's words with its reason, and is no run to choose.
+  await openCompared(`${COMPARED}-neither`);
+  const neitherRead = async () => {
+    const found = await evaluate(`({ arms: ${LENS}.arms.length, built: ${LENS}.built, idle: ${ROOT_}.querySelector(".sp-idle")?.textContent || "", options: [...${ROOT_}.querySelectorAll('select[aria-label="Run"] option')].map((option) => [option.value, option.disabled]), refused: [...${ROOT_}.querySelectorAll(".sp-refused:not(.sp-idle)")].map((line) => line.textContent.split(" (")[0]) })`);
+    return { found, ok: found.arms === 0 && !found.built && found.idle.startsWith("Neither arm of “Two models, both refused” is a run (drag-quadrupled, a pick a check refused before it ran") && found.idle.endsWith("so no run is open: choose the runs to show.") && same(found.options, [["", true], ["as-set-0", false], ["as-set-1", false], ["drag-doubled", false], ["setting-held", false], ["with-inertia", false]]) && same(found.refused, ["drag-quadrupled: a check refused this pick before it ran", "with-friction: a check refused this pick before it ran"]) };
+  };
+  check("comparisons: where neither arm of the opening is a run, no run is open, the card says why, every run stands in the list to choose from, and each refused pick in the card's words with its reason", (await neitherRead()).ok, JSON.stringify((await neitherRead()).found));
+  await evaluate(`${LENS}.arms.push({ run: { id: "drag-quadrupled" }, k: 0 })`);
+  const withFault = (await neitherRead()).ok;
+  await evaluate(`${LENS}.arms.length = 0`);
+  check("a planted fault is caught: a refused pick shown in an arm as an empty run", !withFault && (await neitherRead()).ok, JSON.stringify({ failedWithTheFault: !withFault }));
+  await picture("spatial-compare-neither");
+  await chooseOn("Run", "with-inertia");
+  await until(`${LENS}.built`, 20000);
+  await atRest();
+  check("comparisons: a run chosen there is drawn", same(await armsShown(), ["with-inertia"]) && (await evaluate(`${LENS}.arms[0].scene.forms.size > 0`)), JSON.stringify(await armsShown()));
+  // The first comparison of a kind the table has not: no run is open, and the reader's problem is said.
+  await openCompared(`${COMPARED}-unread`);
+  const unreadRead = async () => {
+    const found = await evaluate(`({ arms: ${LENS}.arms.length, idle: ${ROOT_}.querySelector(".sp-idle")?.textContent || "", problems: [...${ROOT_}.querySelectorAll(".sp-problems code")].map((code) => code.textContent) })`);
+    return { found, ok: found.arms === 0 && found.idle === "The package's first comparison cannot be read as one (the reader's problems below say why), so it opens on no run: choose the runs to show." && same(found.problems, ["comparison.field"]) };
+  };
+  check("comparisons: a package whose first comparison cannot be read opens on no run and says why, with the reader's problem, never on two runs as if it stated none", (await unreadRead()).ok, JSON.stringify((await unreadRead()).found));
+  // The page of a package of an earlier revision of the contract: it says so, and nothing of it is read on.
+  const earlierRead = async () => {
+    const found = await evaluate(`({ failed: ${ROOT_}.querySelector(".sp-failed")?.textContent || "", arms: ${LENS}.arms.length })`);
+    return { found, ok: found.arms === 0 && found.failed === "This is a package of an earlier revision of the spatial replay (cells.experiment_package@2, of revision 1.6 or 1.7), which this viewer no longer reads." };
+  };
+  await openCompared(EARLIER);
+  const earlierOk = (await earlierRead()).ok, earlierFound = (await earlierRead()).found;
+  await openCompared("driven-shaft");
+  check("comparisons: the page of a package of an earlier revision says that it is of one, which this viewer no longer reads; the same reading of a package of this revision fails (the planted fault)", earlierOk && !(await earlierRead()).ok, JSON.stringify(earlierFound));
+  await openCompared(EARLIER);
+  await picture("spatial-earlier-revision");
+  // On a phone's window, in the dark theme: the card's comparison, its change, and in one space the legend's keys.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+  await openCompared(`${COMPARED}&time=0.75&space=one`);
+  await press(".view-toggle");
+  await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+  await atRest();
+  const narrowCompare = await evaluate(`(() => { const root = ${ROOT_}, seen = (selector) => { const found = root.querySelector(selector); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; }; return { choice: seen('select[aria-label="Comparison"]'), change: seen(".sp-change-says"), space: seen(".sp-space-choice"), overlaid: ${LENS}.comparing.overlaid, dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+  await picture("spatial-compare-narrow-dark");
+  await press(".legend-toggle");
+  await until(`${ROOT_}.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  const narrowKeys = await evaluate(`[...${ROOT_}.querySelectorAll("cells-legend .legend-label")].map((item) => item.textContent.trim()).filter((text) => text.endsWith("its tone"))`);
+  await picture("spatial-compare-legend-narrow-dark");
+  check("comparisons: on a phone's window in the dark theme, the card's comparison, its change and the choice of space are each in the window, and in one space the legend names each run's tone", narrowCompare.choice && narrowCompare.change && narrowCompare.space && narrowCompare.overlaid && narrowCompare.dark && narrowCompare.wide && same(narrowKeys, ["The setting never changed: its tone", "As set up, first repeat: its tone"]), JSON.stringify({ narrowCompare, narrowKeys }));
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await openCompared(`${COMPARED}-neither`);
+  await press(".view-toggle");
+  await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+  const narrowNeither = await evaluate(`(() => { const found = ${ROOT_}.querySelector(".sp-idle"); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
+  check("comparisons: on a phone's window, where neither arm is a run, the card's words of why stand in the window", narrowNeither);
+  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

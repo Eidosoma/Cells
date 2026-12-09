@@ -95,13 +95,13 @@ export class SpatialCard {
 
   /**
    * Which runs are shown, where the package has more than two, or where no run is open: the first, and the one beside
-   * it, or none. Any run may be put beside any other. A pick a check refused keeps its place in the lists, with its
-   * reason, and cannot be chosen: it is no run (COMPARISONS.md, "What the view must never draw").
+   * it, or none. Any run may be put beside any other. A pick a check refused is no run, and is not offered as one: it
+   * keeps its place in the card's words with its reason (refusedWords), in the comparison's lists of its cases and on a
+   * sweep's axis (COMPARISONS.md, "What the view must never draw").
    */
   armChoice() {
     const view = this.view;
     if (view.runs.length <= 2 && !view.idle) return null;
-    const picks = () => (view.refusals ?? []).map((pick) => h("option", { value: "", disabled: true, class: "sp-pick-option", title: pick.reason ?? pick.unread ?? "" }, `${pick.run_id}: refused before it ran${pick.reason ? ` (${pick.reason.replace(/\.$/, "")})` : ""}`));
     const choose = (k, id) => {
       const ids = view.arms.map((arm) => arm.run.id);
       ids[k] = id;
@@ -120,8 +120,7 @@ export class SpatialCard {
             "select",
             { class: "run-select", "aria-label": k ? "Beside it" : "Run", onchange: (event) => choose(k, event.target.value) },
             ...(k ? [h("option", { value: "", selected: !view.arms[1] }, "Nothing")] : view.arms[0] ? [] : [h("option", { value: "", selected: true, disabled: true }, "Choose a run to show")]),
-            ...view.runs.map((item) => h("option", { value: item.id, selected: view.arms[k]?.run === item }, item.label)),
-            ...picks()
+            ...view.runs.map((item) => h("option", { value: item.id, selected: view.arms[k]?.run === item }, item.label))
           )
         )
       )
