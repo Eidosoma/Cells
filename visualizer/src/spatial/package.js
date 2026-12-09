@@ -2312,6 +2312,12 @@ export class RunView {
     if (!store) return;
     const check = (this.check = { state: "checking", done: 0, total: fieldCells(this), longest: 0, held: new Map(), problems: this.problems });
     const pacer = new Pacer({ slice, pause, signal, onStep: (done) => onProgress?.({ done: (check.done = done), total: check.total }) });
+    // A problem said refuses the run from that moment: a page stops drawing it, and says why once the check ends.
+    const step = pacer.step.bind(pacer);
+    pacer.step = (work, at) => {
+      if (check.state === "checking" && this.problems.length) check.state = "refused";
+      return step(work, at);
+    };
     store.budget = Infinity; // the run's other arrays are held while it is checked; a field's rows are read and let go
     const rowsOnly = fieldRowResources(this);
     // Every data file the index lists with a sound entry, named by a chunk or not (an entry that is not sound is said
