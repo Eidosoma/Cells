@@ -738,7 +738,8 @@ const BREACHES = [
   // the same as its control's.
   { ...COMPARED, name: "a change of a case of a refused pick alone whose parameter its control gives alike", code: "comparison.change", make: (b) => b.manifest((m) => m.comparisons.push({ comparison_id: "quadrupled", kind: "control", label: "Four times the drag", says: "The same schedule at four times the drag.", cases: ["as-set", "drag-quadrupled"], control: "as-set", changes: [{ case_id: "drag-quadrupled", says: "Four times the drag.", parameter_id: "model" }] })) },
   { ...COMPARED, name: "two cases of a sweep at one point", code: "comparison.sweep", make: (b) => b.manifest((m) => (m.runs[2].parameters.drag = 0.25)) },
-  { ...COMPARED, name: "true or false as a sweep's number", code: "comparison.sweep", make: (b) => b.manifest((m) => (m.comparisons[1].parameter_ids = ["setting_held"])) },
+  // The sweep over setting_held, which drag-doubled is given as true and the other two cases as false: none is a number.
+  { ...COMPARED, name: "true or false as a sweep's number", code: "comparison.sweep", make: (b) => b.manifest((m) => ((m.comparisons[1].parameter_ids = ["setting_held"]), (m.runs[2].parameters.setting_held = true))) },
   { ...COMPARED, name: "a sweep over a parameter that is not declared", code: "comparison.sweep", make: (b) => b.manifest((m) => (m.comparisons[1].parameter_ids = ["mass"])) },
   { ...COMPARED, name: "a pair of a track that a run of its case does not declare", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons[2].pairs.tracks[0]["with-inertia"] = "speed")) },
   { ...COMPARED_INERTIA, name: "paired quantities of two units", code: "comparison.pair", make: (b) => b.view((v) => (trackOf(v, "spin").quantity.unit = "rad/min")) },

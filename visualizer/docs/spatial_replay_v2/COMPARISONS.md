@@ -39,8 +39,24 @@ text below is as it was agreed, and "Where it stands" above speaks of the day it
   `MILESTONE_0.md`, so the kind the words support is a sweep, and it is flagged for the lead.
 - **The choices open to the lead** are built as this document makes them, each still marked so: `"1"` as the unit of
   a parameter given words or `true` or `false`; the opening, arm by arm and repeat by repeat; the codes of the checks
-  no answer names. **One more is the lane's, open to the lead:** a comparison may give the fields of its own kind
-  only, and another kind's field is `comparison.field`; and a pair names at least two cases.
+  no answer names. **More choices were made in the building, each the lane's, open to the lead:**
+  - a comparison gives the fields of its own kind only, and another kind's field is `comparison.field`;
+  - an entry of `pairs` names at least two cases;
+  - a manifest whose `parameters` or `comparisons` is missing, or is not a list, is `manifest.field`, as any other
+    required field of the manifest; the entries of `parameters` are held under `run.parameters`;
+  - a run's or a refused pick's `parameters` that is missing or not an object is `run.parameters`, not `run.entry`,
+    and the run is read on;
+  - a number that is not finite is a number to a sweep: it is `value.finite` alone, and not `comparison.sweep` too;
+  - `aligned_at.event_kind` is held to the form of an event's kind, `<namespace>.<word>`;
+  - the value a case gives a parameter, for a change or a sweep's point, is its first run's, or its refused pick's
+    where it has no run (the case's runs and picks giving the same is held on its own);
+  - a package whose first comparison cannot be read as one opens on its first two runs, and where neither arm of the
+    first comparison is a run, the view opens no run and says so in words;
+  - in the fixtures: the refused pick of `gaps` gives the parameters of its case, invented to fit its reason (a time
+    step of 0.5 s); the fixture `comparisons` goes beyond the worked example with a parameter of words (`model`), one
+    of `true` or `false` (`setting_held`, the parameter of the control's change) and a third comparison, two models;
+  - Milestone 0's torque schedule, a list, left the run's parameters (see below); and the packager keeps its version,
+    0.2.0, since the bytes it writes for a given source do not change.
 - **Still undecided, by this document's own words** ("What an answer asks of a text this document does not hold"):
   which code holds a number in JSON that is not finite or too large. It is built as answer 14 names it, `value.finite`
   for a parameter's number, and every other such number keeps its field's own code. The question is the lead's.
