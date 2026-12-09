@@ -4939,8 +4939,8 @@ def body_model_wrong(entry, kind, frames, tracks, entities, shapes, bound):
             if "state_track_id" in part:
                 track = track_at(part["state_track_id"])
                 quantity = track.get("quantity") if isinstance(track, dict) else None
-                records = isinstance(track, dict)
-                records = records and part["entity_id"] in (track.get("entity_ids") or [])
+                ids = track.get("entity_ids") if isinstance(track, dict) else None
+                records = isinstance(ids, list) and part["entity_id"] in ids
                 good = records and track.get("kind") == "quantity" and isinstance(quantity, dict)
                 if not (good and "categories" in quantity):
                     said = f"gives the state {part['state_track_id']!r}, which is not a quantity"
@@ -4964,7 +4964,8 @@ def body_model_wrong(entry, kind, frames, tracks, entities, shapes, bound):
             track = track_at(item["track_id"])
             quantity = track.get("quantity") if isinstance(track, dict) else None
             whose = {body} if place["of"] == "body" else parts
-            records = isinstance(track, dict) and bool(set(track.get("entity_ids") or []) & whose)
+            ids = track.get("entity_ids") if isinstance(track, dict) else None
+            records = isinstance(ids, list) and any(isinstance(i, str) and i in whose for i in ids)
             if not (records and track.get("kind") == "quantity" and isinstance(quantity, dict)):
                 of = "the body" if place["of"] == "body" else "a bound turning part"
                 said = f"shows {item['track_id']!r}, which is not a quantity that records {of}"
@@ -5033,7 +5034,7 @@ def check_body_models(report, view, entities, frames, tracks, file, required):
             report.add("body.model", f"{file}: {what} {said}.", file, f"{at}.entity_id")
             continue
         bodies.add(body)
-        if entry["kind"] not in C.BODY_KINDS:
+        if not (isinstance(entry["kind"], str) and entry["kind"] in C.BODY_KINDS):
             said = f"is of the kind {entry['kind']!r}, which the registry does not name"
             said += f" ({', '.join(C.BODY_KINDS)})"
             report.add("body.model", f"{file}: {what} {said}.", file, f"{at}.kind")
