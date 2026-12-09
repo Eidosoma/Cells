@@ -26,7 +26,7 @@ import { LEVELS, NOSE, unitForm } from "../src/lenses/spatial_forms.js";
 import { EpochMesh, SLAB, SlabMesh, cutFaces, sheetDepth } from "../src/lenses/spatial_surface.js";
 import { BLANK, SEE_ORDER } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
-import { rangeOf } from "../src/spatial/range.js";
+import { BOUNDED, RANGE_LIMIT, rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { armsOf, casesOf, openingOf, pairedTrack } from "../src/spatial/comparisons.js";
@@ -1278,16 +1278,20 @@ test("colour by value: the quantities offered, the range of each over both runs,
   // drag 1 is 64 for samples 0 to 128, -64 for 128 to 192 and 0 for 192 to 224 (1/64 s apart); the last sample of each of
   // the first two segments is masked: 128 + 64 + 33 = 225 values, from -64 to 64. Drag 2's is half of it. The work done
   // rises from 0 to 64 x 64 x 2 = 8192 at 2 s, then by 64 x 64 x 1 to 12288 at 3 s, and stands there; drag 2's to 6144.
+  // A quantity of one number has its range from the run's index (revision 2.0, step 4): no value is read, and its count
+  // of values read is 0.
   const speed1 = await rangeOf(drag1, "shaft-speed"), speed2 = await rangeOf(drag2, "shaft-speed");
-  assert.deepEqual([speed1.low, speed1.high, speed1.count, speed2.low, speed2.high, speed2.count], [-64, 64, 225, -32, 32, 225]);
-  // A range that would need more bytes than it may read is not read, and says so: the view then does not colour by it.
-  assert.deepEqual(await rangeOf(drag1, "shaft-speed", { limit: 0 }).then((range) => [range.count, range.note]), [0, "Too many samples to read its range here yet."]);
+  assert.deepEqual([speed1.low, speed1.high, speed1.count, speed2.low, speed2.high, speed2.count], [-64, 64, 0, -32, 32, 0]);
+  // One member's own range is read from the arrays, at most a limit of bytes: past it, the range is its quantity's from
+  // the index, which holds the member's values, and a note says so, which the legend gives (the flat body's two amounts,
+  // m0 from 0 to 9 and m1 from 6 to 15, below: 0 to 15 together).
+  assert.deepEqual(await rangeOf(await open("junctions", "members-b"), "face-amount", { member: 0, limit: 0 }).then((range) => [range.low, range.high, range.count, range.note]), [0, 15, 0, BOUNDED]);
   const work = [await rangeOf(drag1, "shaft-work"), await rangeOf(drag2, "shaft-work")];
   assert.deepEqual(work.map((range) => [range.low, range.high]), [[0, 12288], [0, 6144]]);
   // The curve's value is i + 8 t on the five first points (t from 0 to 0.5) and j + 8 (t - 0.5) on the nine later ones
-  // (t from 0.5 to 1): from 0 to 8 + 4 = 12, over 5 x 5 + 5 x 9 = 70 values. The slow state stores 0 and 1.
+  // (t from 0.5 to 1): from 0 to 8 + 4 = 12, from the index (no value read). The slow state names 0 and 1.
   const along = await rangeOf(curve, "curve-0-value"), state = await rangeOf(clocks, "slow-state");
-  assert.deepEqual([along.low, along.high, along.count, [...state.codes].sort()], [0, 12, 70, [0, 1]]);
+  assert.deepEqual([along.low, along.high, along.count, [...state.codes].sort()], [0, 12, 0, [0, 1]]);
 
   // The scales. Two arms share one: the speed is of both signs, so it is centred on zero and reaches 64 each way, the
   // larger end; its colours are the viewer's diverging tones, strong at the ends. The work is a level from 0 to 12288,
@@ -1390,10 +1394,10 @@ test("colour by value on a surface: a face by a value on faces, a vertex by a va
   const pkg = await openPackage(folderResolver(path.join(packages, "surface"))), rest = await pkg.openRun("surface-a"), grow = await pkg.openRun("surface-b");
   const arms = [{ run: rest, label: "At rest" }, { run: grow, label: "Growing" }], stops = sequenceStops(null, false), stop = (k) => new T.Color(stops[k]).toArray();
   // On the faces, f + 4t, on one scale both runs share: from 0 (face 0 at 0 s) to 15 (face 11 of the growing run's
-  // second epoch at 1 s), over every saved sample but face 2's at 0.5 s in the run at rest: 6 x 5 - 1 = 29 values, and
-  // 6 x 3 + 12 x 3 = 54.
+  // second epoch at 1 s), over every saved sample but face 2's at 0.5 s in the run at rest; read from the index, so that
+  // no value is read (a count of 0).
   const ranges = [await rangeOf(rest, "face-value"), await rangeOf(grow, "face-value")];
-  assert.deepEqual(ranges.map((range) => [range.low, range.high, range.count]), [[0, 9, 29], [0, 15, 54]]);
+  assert.deepEqual(ranges.map((range) => [range.low, range.high, range.count]), [[0, 9, 0], [0, 15, 0]]);
   const onFaces = scaleOf(rest.tracks.get("face-value"), ranges, { arms });
   assert.deepEqual([onFaces.kind, onFaces.low, onFaces.high], ["sequential", 0, 15]);
   // At 0.625 s, half way between the samples at 0.5 s and 0.75 s, face 5 holds 5 + 2.5 = 7.5, half way up the scale, on
@@ -1442,11 +1446,11 @@ test("colour by value on a surface: a face by a value on faces, a vertex by a va
   scene.dispose();
 
   // A value of each cell of a sheet, k + t, colours the cell's face: from 0 (cell 0 at 0 s) to 9 (cell 8 at 1 s), over
-  // each sample of each cell alive then: 7 x 3 before the division (its left limit at 0.5 s among them) and 8 x 3 from it.
+  // each sample of each cell alive then, read from the index (no value read, a count of 0).
   // At 0.5 s cell 4, face 3 of the second epoch, holds 4.5, the scale's middle; cell 7, face 6, holds 7.5, a third of
   // the way from the fourth stop to the fifth (#184f95 to #0d366b).
   const sheet = await open("sheet", "sheet-a"), cells = await rangeOf(sheet, "cell-value");
-  assert.deepEqual([cells.low, cells.high, cells.count], [0, 9, 45]);
+  assert.deepEqual([cells.low, cells.high, cells.count], [0, 9, 0]);
   scene = new ArmScene(sheet, { scale: 1, colours: COLOURS, colouring: { trackId: "cell-value", scale: scaleOf(sheet.tracks.get("cell-value"), [cells], { arms: [{ run: sheet, label: "a" }] }) } });
   await sheet.prepare(0.5);
   scene.place(0.5);
@@ -1620,6 +1624,15 @@ test("a quantity's members: offered with a choice of member, each member's own r
   const panel = lens.describe("spatial:members-a:body-0"), facts = Object.fromEntries(panel.facts);
   assert.equal(facts["Eight amounts"], "Member 3: 3 amol · Member 1: 1 amol · Member 2: 2 amol · Member 4: 4 amol · and 4 more · simulated");
   assert.deepEqual(panel.disclosures, [{ title: "Eight amounts: all 8 members", lines: ["Member 3: 3 amol", "Member 1: 1 amol", "Member 2: 2 amol", "Member 4: 4 amol", "Member 5: 5 amol", "Member 6: 6 amol", "Member 7: 7 amol", "Member 8: 8 amol"] }]);
+  // Past the reader's limit of bytes (0 here), a member's range is its quantity's from the index, every member together
+  // (k + 4t for k from 0 to 7: 0 to 11): the picture is coloured on it, never refused, and the legend gives the note.
+  lens.rangeLimit = 0;
+  await lens.setColour("body-amounts", "m2");
+  assert.deepEqual([lens.colourRefusal, lens.colouring?.member.member_id, lens.colouring?.scale.low, lens.colouring?.scale.high], [null, "m2", 0, 11]);
+  assert.ok(lens.colouring.scale.legend.said.includes(BOUNDED), lens.colouring.scale.legend.said);
+  lens.rangeLimit = RANGE_LIMIT;
+  await lens.setColour("body-amounts", "m2");
+  assert.deepEqual([lens.colouring.scale.low, lens.colouring.scale.high, lens.colouring.scale.legend.said.includes(BOUNDED)], [2, 6, false]);
   lens.dispose();
 });
 

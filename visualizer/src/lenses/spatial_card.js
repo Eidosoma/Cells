@@ -15,6 +15,7 @@ import { MEMBERS_LONG, charts, eventName, lineupWords, number, seconds, valueWor
 import { MOST_TURN } from "./spatial_field.js";
 import { sampledFrom, sampledName } from "../spatial/fields.js";
 import { SpatialChart } from "./spatial_chart.js";
+import { hasEnds } from "../spatial/range.js";
 
 /**
  * The side on which a run has state at the end of a stretch: "at" where a segment of one of its streams holds that time
@@ -287,7 +288,7 @@ export class SpatialCard {
           slider("Turn", "sp-field-turn", { min: -MOST_TURN, max: MOST_TURN, step: 1, value: fields.turn, words: (value) => `${value}°`, set: (value, settled) => view.moveSlice({ turn: value }, settled) }),
         ]
       : [];
-    const ends = fields.found?.count ? [fields.found.low, fields.found.high] : null, scale = fields.ends ?? ends;
+    const ends = hasEnds(fields.found) ? [fields.found.low, fields.found.high] : null, scale = fields.ends ?? ends;
     const level = fields.drawn.has("level") && scale
       ? [slider("Level", "sp-field-value", { min: scale[0], max: scale[1], step: (scale[1] - scale[0]) / 400 || 1, value: Math.min(scale[1], Math.max(scale[0], fields.value ?? fields.middle())), words: (value) => `${number(value)}${item.unit && item.unit !== "1" ? ` ${item.unit}` : ""}`, set: (value, settled) => view.setFieldValue(value, settled) }), ...this.fieldLines.map(({ level: line }) => line)]
       : [];

@@ -27,7 +27,8 @@ import { apply } from "../src/spatial/math.js";
 import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js";
 import { brickPlace } from "../src/spatial/arrays.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
-import { rangeOf } from "../src/spatial/range.js";
+import { BOUNDED, hasEnds, rangeOf } from "../src/spatial/range.js";
+import { scaleOf } from "../src/lenses/spatial_colour.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1856,36 +1857,41 @@ test("a seek to any time gives what a seek through every resource gives, and an 
 //
 // Each chunk of a quantity's values that are numbers gives the least and the most of its values read
 // (docs/spatial_replay_v2/FIELDS.md, "Storage"; the lead's answer 4), which the fixtures' tool, the recorder and the
-// packager write and both validators hold, and the reader's colour scale (src/spatial/range.js) is read from them and
-// from no resource. Held here against the values themselves, read whole through the reader's store and worked out here,
-// apart from every writer and validator: on every fixture's play package, and on the moving rod packed again into
-// resources of 2,048 bytes, so that each of its segments is cut into several chunks with a pair each. A masked value is
-// no value read; with members, the pair is over the whole chunk, so a member's scale is its quantity's. Its seconds: about
-// one (one pack and two openings of every run of nineteen packages). Its reason: the one claim of point 2 of the step,
-// that the scale's ends are the values' own and that nothing is fetched to find them, which no other test reaches.
-test("each chunk's least and most are those of its values read, and a scale is read from them alone: nothing fetched, its ends the values' own", async () => {
+// packager write and both validators hold. The reader's colour scale (src/spatial/range.js) reads a quantity of one
+// number's from them, and from no resource; one member's own range it reads from the arrays, since the pair is
+// chunk-wide. Held here against the values themselves, read whole through the reader's store and worked out here, apart
+// from every writer and validator: on every fixture's play package, and on the moving rod packed again into resources of
+// 2,048 bytes, so that each of its segments is cut into several chunks with a pair each. A masked value is no value read;
+// with members, the pair is over the whole chunk, and each member's scale is its own. Its seconds: about one (one pack
+// and three openings of every run of nineteen packages). Its reason: the one claim of point 2 of the step, that the
+// scale's ends are the values' own and that nothing is fetched to find those of a quantity of one number.
+test("each chunk's least and most are those of its values read, and a scale of one number is read from them alone; a member's is its own", async () => {
   const cut = tool("pack_replay.py", path.join(fixtures, "moving-rod"), path.join(play, "moving-rod-cut"), "--target", "2048");
   assert.equal(cut.status, 0, cut.stdout + cut.stderr);
   assert.deepEqual(await checkPackage(folderResolver(path.join(play, "moving-rod-cut"))), { readable: true, problems: [], notes: [] });
-  let chunks = 0, cutUp = 0, scales = 0;
+  let chunks = 0, cutUp = 0, scales = 0, members = 0;
   const wrong = [];
   for (const name of [...FIXTURES, "moving-rod-cut"]) {
     const pkg = await openPackage(folderResolver(path.join(play, name)));
     for (const entry of pkg.runs) {
-      // The scales first, of a run that has read nothing: they fetch nothing.
+      // The scales of quantities of one number first, of a run that has read nothing: they fetch nothing.
       const fresh = await pkg.openRun(entry.run_id), numbers = (run) => [...run.tracks.values()].filter((track) => track.kind === "quantity" && !track.categories && !track.declared.quantity.components);
       const ranges = new Map();
-      for (const track of numbers(fresh)) ranges.set(track.id, await rangeOf(fresh, track.id, { member: (track.members?.length ?? 1) - 1 }));
-      assert.equal(fresh.store.held().fetched, 0, `${name}, ${entry.run_id}: a scale fetched a resource`);
-      // Then the values whole, through the store of another opening, and their least and most worked out here.
+      for (const track of numbers(fresh).filter((one) => !one.members)) ranges.set(track.id, await rangeOf(fresh, track.id));
+      assert.equal(fresh.store.held().fetched, 0, `${name}, ${entry.run_id}: a scale of one number fetched a resource`);
+      // Each member's own, read from the arrays of another opening.
+      const reading = await pkg.openRun(entry.run_id);
+      for (const track of numbers(reading).filter((one) => one.members)) for (const [k] of track.members.entries()) ranges.set(`${track.id}, member ${k}`, await rangeOf(reading, track.id, { member: k }));
+      // Then the values whole, through the store of a third opening, and their least and most worked out here.
       const run = await pkg.openRun(entry.run_id);
       for (const resource of Object.keys(run.store.index.resources)) await run.store.read(resource);
       for (const track of numbers(run)) {
+        const per = track.members?.length ?? 1, own = Array.from({ length: per }, () => ({ low: Infinity, high: -Infinity, count: 0 }));
         let low = Infinity, high = -Infinity;
         for (const segment of run.streams.get(track.stream).segments) {
           const found = track.entries.get(segment.id);
           if (!found) continue;
-          const id = found.arrays.value, mask = found.arrays.validity, d = run.store.descriptor(id), places = d.shape[1], per = d.shape.slice(2).reduce((product, n) => product * n, 1);
+          const id = found.arrays.value, mask = found.arrays.validity, d = run.store.descriptor(id), places = d.shape[1];
           if (d.chunks.length > 1) cutUp += 1;
           for (const [k, chunk] of d.chunks.entries()) {
             let least = Infinity, most = -Infinity;
@@ -1894,8 +1900,12 @@ test("each chunk's least and most are those of its values read, and a scale is r
               for (let place = 0; place < places; place += 1) {
                 if (flags && flags.values[flags.offset + place] === 0) continue;
                 for (let m = 0; m < per; m += 1) {
-                  least = Math.min(least, at.values[at.offset + place * per + m]);
-                  most = Math.max(most, at.values[at.offset + place * per + m]);
+                  const value = at.values[at.offset + place * per + m];
+                  least = Math.min(least, value);
+                  most = Math.max(most, value);
+                  own[m].low = Math.min(own[m].low, value);
+                  own[m].high = Math.max(own[m].high, value);
+                  own[m].count += 1;
                 }
               }
             }
@@ -1907,17 +1917,56 @@ test("each chunk's least and most are those of its values read, and a scale is r
             high = Math.max(high, most);
           }
         }
-        const range = ranges.get(track.id);
-        if (!(range.low === low && range.high === high && range.count > 0 === (low !== Infinity) && range.note === null)) wrong.push(`${name}, ${entry.run_id}: the scale of ${track.id} is ${range.low} to ${range.high} (${range.count} chunks), and its values read run from ${low} to ${high}`);
-        scales += 1;
+        // One number: the chunks' ends, and no value read. A member: its own ends, and its values read.
+        const wanted = track.members ? own.map((item, k) => [`${track.id}, member ${k}`, item]) : [[track.id, { low, high, count: 0 }]];
+        for (const [key, item] of wanted) {
+          const range = ranges.get(key);
+          if (!(range.low === item.low && range.high === item.high && range.count === item.count && range.note === null)) wrong.push(`${name}, ${entry.run_id}: the scale of ${key} is ${range.low} to ${range.high} (${range.count} read), and its values run from ${item.low} to ${item.high} (${item.count})`);
+          scales += 1;
+        }
+        members += track.members ? 1 : 0;
       }
     }
   }
   assert.deepEqual(wrong, []);
-  assert.ok(chunks > 150 && cutUp >= 3 && scales > 60, `${chunks} chunks, ${cutUp} arrays of several chunks, ${scales} scales`);
+  assert.ok(chunks > 150 && cutUp >= 3 && scales > 60 && members >= 4, `${chunks} chunks, ${cutUp} arrays of several chunks, ${scales} scales, ${members} quantities of members`);
   // A category's scale is its named numbers, and a vector has none; neither is fetched for either.
   const clocks = await open("two-clocks", "clocks-a"), state = await rangeOf(clocks, "slow-state"), vector = await rangeOf(clocks, "slow-vector");
-  assert.deepEqual([[...state.codes].sort(), state.count > 0, vector.count, vector.note, clocks.store.held().fetched], [[0, 1], true, 0, "Its values are not one number, and no scale is read of them.", 0]);
+  assert.deepEqual([[...state.codes].sort(), hasEnds(state), vector.count, vector.note, clocks.store.held().fetched], [[0, 1], true, 0, "Its values are not one number, and no scale is read of them.", 0]);
+});
+
+// One member's scale is its own, as at revision 1.7: a visitor who colours by one member sees that member's own range,
+// which the chunk-wide pair cannot give (answer 4). The junctions' amounts once more, made here: the third member,
+// 10 + k in cell-k, made a thousandfold, 1000 (10 + k), so that the members differ a thousandfold; the chunk's pair is
+// then 0 to 13,000, and both validators pass it. By hand: the second member, k + t over four cells and five samples,
+// runs from 0 to 4, twenty values read; the third from 10,000 to 13,000; the flow through the junctions, a quantity of
+// one number, from -2 to 2, read from the index with nothing fetched. Past the limit of bytes (0 here) a member's range
+// is its quantity's, 0 to 13,000, from the index, and its note says so, which the scale's legend gives. Its seconds:
+// under one. Its reason: the member's own path, which the sweep of the fixtures above reaches only on members of one size.
+test("a member's scale is its own, read from the arrays; past the limit its quantity's from the index, with a note the legend gives", async () => {
+  const folder = path.join(play, "junctions-thousandfold");
+  cpSync(path.join(play, "junctions"), folder, { recursive: true });
+  const b = breaker(folder, "junctions-a");
+  b.array("cell-amount-values", (v) => {
+    for (let n = 2; n < v.length; n += 3) v[n] *= 1000;
+  });
+  b.index((i) => (i.arrays["cell-amount-values"].chunks[0].value_max = 13000));
+  restamp(folder);
+  const checked = await checkPackage(folderResolver(folder));
+  assert.deepEqual([checked.readable, checked.problems], [true, []]);
+  const python = tool("check_replay_package.py", folder);
+  assert.equal(python.status, 0, python.stdout + python.stderr);
+  const run = await (await openPackage(folderResolver(folder))).openRun("junctions-a");
+  const flow = await rangeOf(run, "junction-flow");
+  assert.deepEqual([flow.low, flow.high, flow.count, flow.note, run.store.held().fetched], [-2, 2, 0, null, 0]);
+  const second = await rangeOf(run, "cell-amount", { member: 1 }), third = await rangeOf(run, "cell-amount", { member: 2 });
+  assert.deepEqual([second, third].map((range) => [range.low, range.high, range.count, range.note]), [[0, 4, 20, null], [10000, 13000, 20, null]]);
+  assert.ok(run.store.held().fetched > 0);
+  const bounded = await rangeOf(run, "cell-amount", { member: 1, limit: 0 });
+  assert.deepEqual([bounded.low, bounded.high, bounded.count, bounded.note, hasEnds(bounded)], [0, 13000, 0, BOUNDED, true]);
+  const track = run.tracks.get("cell-amount"), scale = scaleOf(track, [bounded], { arms: [{ run, label: "Thousandfold" }], member: track.members[1] });
+  assert.deepEqual([scale.kind, scale.low, scale.high], ["sequential", 0, 13000]);
+  assert.ok(scale.legend.said.includes(`Thousandfold: ${BOUNDED}`), scale.legend.said);
 });
 
 // Bricks are a field's on a grid (step 6): no array of step 4 may give them, so their layout is built as functions step 6

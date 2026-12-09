@@ -92,7 +92,7 @@ import { openPackage } from "../spatial/package.js";
 import { stagingRefusal } from "../spatial/staging.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead.js";
 import { Lineup, lineupsOf } from "../spatial/lineup.js";
-import { rangeOf } from "../spatial/range.js";
+import { RANGE_LIMIT, hasEnds, rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
 import { BodyChoice } from "./spatial_body.js";
 import { PathChoice, parsePath } from "./spatial_path.js";
@@ -178,6 +178,7 @@ export class SpatialLens {
     this.colourToken = 0;
     this.reading = false;
     this.colourRefusal = null; // why the quantity last chosen cannot colour the picture, where it cannot
+    this.rangeLimit = RANGE_LIMIT; // the bytes one member's own range is read from at most (src/spatial/range.js)
     // The anchor of the words that the numbers are invented, and where they stand on the screen in the opening view.
     this.noteAt = null;
     this.noteScreen = null;
@@ -603,15 +604,19 @@ export class SpatialLens {
     this.onChrome?.();
     const arms = this.arms, member = this.memberOf(id);
     this.colourRefusal = null;
-    // Each arm's range of the member chosen, at its place in that arm's own list; an arm whose quantity does not list it has none.
+    // Each arm's range (src/spatial/range.js): of a quantity of one number from the index, of the member chosen its own,
+    // at its place in that arm's own list, and past the reader's limit its quantity's, with a note the legend gives; an
+    // arm whose quantity does not list the member has none.
     const place = (track) => (member ? (track.members?.findIndex((item) => item.member_id === member.member_id) ?? -1) : 0);
     const none = { count: 0, low: Infinity, high: -Infinity, codes: new Set(), note: null };
-    return Promise.all(arms.map((arm) => { const track = arm.run.tracks.get(id), at = track ? place(track) : -1; return at >= 0 ? rangeOf(arm.run, id, { member: at }) : none; })).then((ranges) => {
+    return Promise.all(arms.map((arm) => { const track = arm.run.tracks.get(id), at = track ? place(track) : -1; return at >= 0 ? rangeOf(arm.run, id, { member: at, limit: this.rangeLimit }) : none; })).then((ranges) => {
       if (token !== this.colourToken || arms !== this.arms) return; // another choice, or other arms, came meanwhile
       this.reading = false;
       const track = arms.map((arm) => arm.run.tracks.get(id)).find(Boolean);
-      // A range that could not be read is no range: the picture is not coloured on a scale its values may lie outside.
-      const unread = ranges.map((range, k) => (range.note ? `${arms[k].label}: ${range.note.replace(/\.$/, "")}` : null)).filter(Boolean);
+      // A range that could not be read is no range: the picture is not coloured on a scale its values may lie outside. A
+      // range with ends and a note (a member's, past the reader's limit: its quantity's, which holds the member's values)
+      // colours the picture, and the legend gives its note.
+      const unread = ranges.map((range, k) => (range.note && !hasEnds(range) ? `${arms[k].label}: ${range.note.replace(/\.$/, "")}` : null)).filter(Boolean);
       if (unread.length) {
         this.colourChoice = null;
         this.colourRefusal = `${track.label} cannot colour the picture here: its range was not read (${unread.join("; ")}).`;

@@ -49,6 +49,7 @@ import * as T from "../three.js";
 import { epochAt, sampledFrom, sampledName } from "../spatial/fields.js";
 import { BLANK } from "./spatial_finish.js";
 import { scaleOf } from "./spatial_colour.js";
+import { hasEnds } from "../spatial/range.js";
 import { fieldId as probeId } from "./spatial_ids.js";
 import { number, stopped } from "./spatial_words.js";
 
@@ -726,7 +727,9 @@ export class FieldChoice {
       low = Math.min(low, ends.low);
       high = Math.max(high, ends.high);
     }
-    const colouring = view.colouring, sampled = colouring && this.shares(colouring.track) ? colouring.ranges.filter((range) => range.count > 0) : [];
+    // A sampled quantity's range counts where it has ends: one of one number is read from the run's index, whose `count` of
+    // values read is 0 (src/spatial/range.js), so what was found is told by its ends, never by its count.
+    const colouring = view.colouring, sampled = colouring && this.shares(colouring.track) ? colouring.ranges.filter(hasEnds) : [];
     const rule = { low, high, count };
     for (const range of sampled) (low = Math.min(low, range.low)), (high = Math.max(high, range.high)), (count += range.count);
     this.found = { rule, low, high, count, sampled: sampled.length ? colouring.track : null };
@@ -748,7 +751,7 @@ export class FieldChoice {
 
   /** The middle of the scale: where a level surface is drawn until the visitor chooses its value. */
   middle() {
-    const ends = this.ends ?? (this.found?.count ? [this.found.low, this.found.high] : null);
+    const ends = this.ends ?? (hasEnds(this.found) ? [this.found.low, this.found.high] : null);
     return ends ? Number(((ends[0] + ends[1]) / 2).toPrecision(6)) : 0;
   }
 
@@ -799,7 +802,7 @@ export class FieldChoice {
     const found = this.found, unit = this.scale?.unit ? ` ${this.scale.unit}` : "", arms = this.view.arms.length > 1 ? "of both runs" : "of the run";
     const precision = "The picture's colours are worked out by the graphics card in 32 bits; every number the view gives is the reader's own, in 64.";
     if (this.ends) return `Set by hand: ${number(this.ends[0])} to ${number(this.ends[1])}${unit}; a value past an end takes that end's colour. ${precision}`;
-    if (!found?.count) return `The rule gives no value over the region in sight: it is drawn in the look of no value. ${precision}`;
+    if (!hasEnds(found)) return `The rule gives no value over the region in sight: it is drawn in the look of no value. ${precision}`;
     const sampled = found.sampled ? ` and the recorded ${found.sampled.label}` : "";
     return `From the least to the most the rule gives over the region in sight, in every epoch ${arms}${sampled}: ${number(found.low)} to ${number(found.high)}${unit}, read at the corners of each box by the reader's own call. ${precision}`;
   }
