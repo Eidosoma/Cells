@@ -6,7 +6,7 @@
 // nothing, and tools/check_all.mjs does not run it. It prints one JSON object, and writes it to FILE where --out names one.
 //
 //   node tools/measure_spatial.mjs [--out FILE] [--repeats N] [--seeks N] [--fixture NAME [--runs N]] [--body ID [--finest]]
-//                                  [--compare ID [--space one]] [--own NAME] [--field WORDS [--grid]]
+//                                  [--compare ID [--space one]] [--own NAME] [--field WORDS [--grid]] [--outline]
 //
 // --repeats: openings, rounds of seeks and plays of each kind (5 unless given, at least 3); --seeks: seeks a round (40).
 // --fixture: measure a conformance fixture, whose numbers are invented (tools/make_replay_fixtures.py), in place of the
@@ -42,6 +42,12 @@
 //
 // --population, --forms, --packed and --sheet were added for step 5 of revision 2.0
 // (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 13).
+//
+// --outline: what the outline of the part under the pointer costs (MODELLED_PARTS.md; src/lenses/spatial_outline.js;
+// section 15): the first part a press would choose (an entity's shape, or a population's first member) outlined as the
+// pointer over it would; 60 still frames with the camera turned a little at each, without the outline and with it; the
+// time to find what to outline; the time a press takes to open the part's card (the page's select, which makes the
+// panel: its words and its lead), 20 times; and then the seeks and the plays with the outline on.
 //
 // --grid: with --field, what a field given on a grid costs (revision 2.0, step 6; src/lenses/spatial_field_grid.js;
 // section 14): at the opening's time, each arm's grid drawn (its level, its box, the rows on the card), the bytes its two
@@ -94,6 +100,8 @@ const PACKED = option("--packed") ? path.resolve(option("--packed")) : null, POP
 const SHEET = args.includes("--sheet");
 // --grid: a field given on a grid's own costs (with --field).
 const GRID = args.includes("--grid");
+// --outline: the outline's own costs, and opening a part's card.
+const OUTLINE = args.includes("--outline");
 const NAME = PACKED ? path.basename(PACKED) : (FIXTURE ?? "m0-free-rotor");
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-4";
@@ -472,6 +480,55 @@ try {
       })()`)
     : null;
   if (GRID && !gridShown?.drawn.length) throw new Error("no field on a grid is drawn in this package");
+  // The outline (--outline): a part outlined as the pointer over it would be, its still frames without and with it, and
+  // a press's card; the outline then stays on for the seeks and the plays.
+  const outlineShown = OUTLINE
+    ? await evaluate(`(async () => {
+        const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext();
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        // The first part a press would choose: an entity's shape, or a population's first member.
+        let id = null;
+        for (const arm of lens.arms) arm.scene?.group.traverse((node) => {
+          if (id || !node.isMesh || typeof node.userData.pick !== "function" || node.userData.unpickable) return;
+          try { id = node.userData.pick({ object: node, instanceId: 0 }) || null; } catch { id = null; }
+        });
+        const rig = stage.rig, from = { target: rig.target.clone(), distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar }, pixel = new Uint8Array(4);
+        const still = async () => {
+          const ms = [];
+          for (let k = 0; k < 60; k += 1) {
+            rig.setView({ ...from, target: from.target.clone(), azimuth: from.azimuth + (k + 1) * 0.0035 });
+            const began = performance.now();
+            lens.watch();
+            stage.draw();
+            stage.renderer.setRenderTarget(null);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            ms.push(performance.now() - began);
+            await frame();
+          }
+          rig.setView({ ...from, target: from.target.clone() });
+          lens.watch();
+          return ms;
+        };
+        lens.setHover(null);
+        const without = await still();
+        const t0 = performance.now();
+        lens.setHover(id);
+        const found = performance.now() - t0;
+        const withIt = await still();
+        // A press's card: the page's select, which makes its words and its lead and draws the panel.
+        const card = [];
+        for (let k = 0; k < 20; k += 1) {
+          const began = performance.now();
+          v.select(id);
+          card.push(performance.now() - began);
+          v.select(null);
+          await frame();
+        }
+        lens.setHover(id);
+        return { id, found_ms: found, without_ms: without, with_ms: withIt, card_ms: card, state: lens.outline?.state() ?? null };
+      })()`)
+    : null;
+  if (OUTLINE && !outlineShown?.id) throw new Error("nothing in this package can be pressed, so nothing is outlined");
   // A body model drawn: which, at which level of detail, and how much the stage then draws. With --near the camera is
   // first brought to where the first arm's model shows its finest level, that arm's body in the middle of the picture.
   const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
@@ -590,6 +647,15 @@ try {
           picks_on_a_cell: sheetShown.picks.filter((item) => /:cells:\d+$/.test(item.id ?? "")).length,
           picks_on_a_junction: sheetShown.picks.filter((item) => /:across-[xy]:\d+$|:joins:\d+$/.test(item.id ?? "")).length,
           picks: undefined,
+        }
+      : null,
+    outline: outlineShown
+      ? {
+          how: "The outline (--outline; src/lenses/spatial_outline.js): id, the first part a press would choose, outlined as the pointer over it would be, and found_ms the time to find what draws it and set its hulls; still: 60 frames with the camera turned a little at each, nothing read, each drawn and waited for by reading one pixel of it back, without the outline (without_ms) and with it (with_ms); card_ms, the time a press takes to open the part's card (the page's select: its words, its lead and the panel drawn), 20 times; state, what the outline draws. The outline stays on for the seeks and the plays that follow.",
+          ...outlineShown,
+          without_ms: spread(outlineShown.without_ms),
+          with_ms: spread(outlineShown.with_ms),
+          card_ms: spread(outlineShown.card_ms),
         }
       : null,
     grid: gridShown

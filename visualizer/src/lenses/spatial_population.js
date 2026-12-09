@@ -476,6 +476,7 @@ export class CrowdDrawing {
       this.mesh.receiveShadow = this.finish !== "faded";
       this.mesh.userData.pick = (hit) => this.pickOf(hit);
       this.mesh.raycast = (caster, out) => this.raycast(this.mesh, 0, caster, out);
+      this.mesh.userData.crowdDrawing = this; // outlined by its own rows (spatial_outline.js)
       this.group.add(this.mesh);
     }
     // The flat marks: a disc of two triangles each.

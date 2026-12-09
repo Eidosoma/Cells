@@ -46,6 +46,10 @@ class CellsPanel extends HTMLElement {
 
     const body = h("div", { class: "panel-body" });
     if (entity.plain) body.append(h("p", { class: "panel-plain" }, entity.plain));
+    // What a view says first of a part, as an element of its own, made only as the panel is drawn (the spatial replay:
+    // how the part is modelled, as the run says it).
+    const lead = typeof entity.lead === "function" ? entity.lead() : null;
+    if (lead?.nodeType === 1) body.append(lead);
     if (entity.note) body.append(h("p", { class: "panel-note" }, entity.note));
     if (entity.detail) body.append(h("p", { class: "panel-detail" }, entity.detail));
     // What one species' atlas found for this unit (the protein atlas, on a species other than the inventory's).

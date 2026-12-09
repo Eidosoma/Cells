@@ -330,6 +330,67 @@ def rod_among_kinds(out):
     return folder
 
 
+def rods_many(out, count=32, spacing=3000.0):
+    """The fixture tool's moving rod (`moving_rod`: two runs, 2 s, in nanometres) written `count` times in each run, side
+    by side: rod b moves as the fixture's rod does, `spacing` b further along the world's +y, with its five turning
+    parts turning as the fixture's do. Rod 0 and its parts keep the fixture's ids (rod-0, part-0 to part-4); rod b's are
+    rod-b and rod-b-part-k, each with frames of its own. The rods' pose is one track of all of them, and so is each of
+    their quantities (its speed, its distance, its level, its reading) and their parts' state: two rods' series of one
+    quantity are two parts of one track. Each part's angle is a track of its own, as the fixture's is. For the card of a
+    body among many: its charts, a second body added to a chart, and the next and the one before among its type."""
+    folder = out / "rods-many"
+    write_run = F.write_run
+
+    def many(target, run_id, view, arrays, **more):
+        items = {item["array_id"]: item for item in arrays.items}
+        rows = items["rod-position"]["shape"][0]
+        position, orientation = items["rod-position"]["values"], items["rod-orientation"]["values"]
+        items["rod-position"].update(shape=[rows, count, 3], values=[v for n in range(rows) for b in range(count) for v in (position[3 * n], position[3 * n + 1] + spacing * b, position[3 * n + 2])])
+        items["rod-orientation"].update(shape=[rows, count, 4], values=[v for n in range(rows) for b in range(count) for v in orientation[4 * n : 4 * n + 4]])
+        for name in ("rod-speed-values", "rod-path-values", "rod-level-values", "rod-reading-values", "rod-reading-valid"):
+            item = items[name]
+            item.update(shape=[item["shape"][0], count], values=[v for v in item["values"] for _ in range(count)])
+        state = items["part-state-values"]
+        changes = state["shape"][0]
+        state.update(shape=[changes, 5 * count], values=[state["values"][5 * i + k] for i in range(changes) for b in range(count) for k in range(5)])
+        rods = ["rod-0", *(f"rod-{b}" for b in range(1, count))]
+        parts = [[f"part-{k}" if b == 0 else f"rod-{b}-part-{k}" for k in range(5)] for b in range(count)]
+        for k in range(5):
+            base = items[f"part-{k}-phase-values"]
+            for b in range(1, count):
+                arrays.add(f"rod-{b}-part-{k}-phase-values", base["dtype"], base["axes"], base["shape"], list(base["values"]), times=base["times"])
+        frames = {frame["frame_id"]: frame for frame in view["frames"]}
+        entities = {entity["id"]: entity for entity in view["entities"]}
+        shapes = [shape for shape in view["representations"]]
+        tracks = {track["track_id"]: track for track in view["tracks"]}
+        rename = lambda b, words: words if b == 0 else words.replace("rod-frame", f"rod-{b}-frame").replace("part-", f"rod-{b}-part-").replace("rod-0", f"rod-{b}").replace("rod-shape", f"rod-{b}-shape").replace("rod-mark", f"rod-{b}-mark")  # noqa: E731
+        for b in range(1, count):
+            view["frames"].append({**frames["rod-frame"], "frame_id": f"rod-{b}-frame"})
+            view["entities"].append({**entities["rod-0"], "id": f"rod-{b}", "label": f"Rod {b + 1}", "frame_id": f"rod-{b}-frame"})
+            for k in range(5):
+                frame = frames[f"part-{k}-frame"]
+                view["frames"].append({**frame, "frame_id": f"rod-{b}-part-{k}-frame", "parent_frame_id": f"rod-{b}-frame", "phase_attachment": {**frame["phase_attachment"], "track_id": f"rod-{b}-part-{k}-phase"}})
+                view["entities"].append({**entities[f"part-{k}"], "id": parts[b][k], "label": f"Turning part {k + 1} of rod {b + 1}", "frame_id": f"rod-{b}-part-{k}-frame"})
+                phase = tracks[f"part-{k}-phase"]
+                view["tracks"].append({**phase, "track_id": f"rod-{b}-part-{k}-phase", "label": f"Angle of turning part {k + 1} of rod {b + 1}", "entity_ids": [parts[b][k]], "segments": [{**phase["segments"][0], "arrays": {"value": f"rod-{b}-part-{k}-phase-values"}}]})
+            for shape in shapes:
+                view["representations"].append({**shape, "representation_id": rename(b, shape["representation_id"]), "entity_id": rename(b, shape["entity_id"]), "frame_id": rename(b, shape["frame_id"])})
+            view["relationships"] += [{"kind": "part_of", "from": parts[b][k], "to": f"rod-{b}", "intervals": [{"start_s": 0.0, "end_s": None}]} for k in range(5)]
+        entities["rod-0"]["label"] = "Rod 1"
+        tracks["rod-pose"].update(entity_ids=rods, frame_ids=["rod-frame", *(f"rod-{b}-frame" for b in range(1, count))])
+        for name in ("rod-speed", "rod-path", "rod-level", "rod-reading"):
+            tracks[name]["entity_ids"] = rods
+        tracks["part-state"]["entity_ids"] = [part for row in parts for part in row]
+        return write_run(target, run_id, view, arrays, **more)
+
+    F.write_run = many
+    try:
+        made = F.moving_rod(out / "rods-many-source")
+    finally:
+        F.write_run = write_run
+    return renamed(made, folder, f"{count} rods, each with five turning parts (a check's own package)")
+
+
 # What the rod among the kinds asks of a reader beyond the moving rod's own.
 CAPABILITIES = ("shape_forms@1", "sheet_geometry@1", "surface_quantity@1", "quantity_members@1")
 
@@ -562,7 +623,7 @@ def junctions_recorded(out):
     return folder
 
 
-PACKAGES = {"sheet-renumbered": sheet_renumbered, "junctions-recorded": junctions_recorded, "lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many, "bodies-in-medium": bodies_in_medium}
+PACKAGES = {"sheet-renumbered": sheet_renumbered, "junctions-recorded": junctions_recorded, "lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many, "bodies-in-medium": bodies_in_medium, "rods-many": rods_many}
 
 
 def main(argv):
