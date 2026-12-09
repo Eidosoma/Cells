@@ -1881,9 +1881,11 @@ viewer", a chart of the card's own under the field.
   `sample_only` field the saved row before, kept on the screen and said with its time. The view asks the reader what
   they need (`fieldNeeds`), reads it (`prepareField`, awaited, never cancelled by a seek), and the lens waits for it as
   it waits for shapes (`waiting`, `pending`). Each row is then read whole for the box drawn (`fieldBox`), copied once to
-  32 bits with a value no field has (-3e38) where `valid` is 0, and given to the card as a 3D texture; the two textures
-  carry the key of what they hold (the epoch, the level, the box, the member, the segment and the rows). A frame
-  between the same two saved times changes one number, the weight. A key that is not the playhead's is never drawn: the
+  32 bits with a value no field has (-3e38) where `valid` is 0, and given to the card as a 3D texture; each of the two
+  textures carries the key of the row it holds (the epoch, the level, the box, the member, the segment and the row), so
+  that a new pair of saved times reads only the row the card lacks (as play moves on, the later row of the pair before
+  is kept, now the earlier). A frame between the same two saved times changes one number, the weight. What is drawn
+  carries the key of the pair; a key that is not the playhead's is never drawn: the
   slice has the look of loading (hatched in the tones of no value) and the volume and the level surface draw nothing
   until the playhead's rows are read; the legend keys "Being read".
 - **One rule for a value at a place** (`spGrid`), in the shader and on the processor (`gridRule`, for the probe's march
