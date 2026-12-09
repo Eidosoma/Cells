@@ -79,6 +79,19 @@ What revision 2.0's step 2 adds on the viewer lane's branch (COMPARISONS.md), wr
    an undeclared parameter, a replicate that is true, a comparison of a case no run has, and a
    sweep over a parameter a run gives words for.
 
+What revision 2.0's step 3 adds on the viewer lane's branch (FIELDS.md), written since 0.3.0+lane.1:
+13. A field given by a rule is written as given, its epochs in order, each with its rule, the run
+   requiring field_rule@1, and a quantity sampled_from it passes as declared (its row at a change
+   of the rule masked as its at_boundary says); a run with no field writes the section, empty. The
+   engine's one evaluation of a rule (field_value) gives, as bits, the values written down by hand:
+   what a body met on its path, the limit from the left at the change, a step's sum of -0.0 above
+   its plane and the smallest number below 0 below it, a gradient's terms added strictly from the
+   left, a uniform -0.0, a box's face in it and one step past it out, and an epoch's first instant
+   and end on both sides. Five rows of claim 2 refuse, with nothing written: by name, a field given
+   on a grid (a later step's) and a time of 32 bits; and what a validator would refuse, a rule's
+   number that is not finite, a box whose low is not below its high, and a quantity sampled_from
+   a field the run has not.
+
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
@@ -87,12 +100,15 @@ The tests of what revision 1.7 added (claims 8 to 11, with their rows) take 0.02
 and a row under 0.005 s, and none compiles or runs a world: the whole file, 26 tests, 2.3 s by
 pytest's own count on a shared, loaded machine (7 December 2026). Claim 12 and its four rows add
 five ids, 0.03 s for the test and under 0.005 s a row, and none compiles or runs a world: the
-whole file, 31 tests, 1.1 s by pytest's own count (8 December 2026).
+whole file, 31 tests, 1.1 s by pytest's own count (8 December 2026). Claim 13 and its five rows
+add six ids, the test and each row under 0.01 s, and none compiles or runs a world: the whole
+file, 37 tests (9 December 2026).
 """
 
 import ast
 import hashlib
 import json
+import struct
 import subprocess
 import sys
 from dataclasses import replace
@@ -579,6 +595,49 @@ SWEEP = {
 }
 
 
+# ------------------------------------------------------------------ a field given by a rule (13)
+
+MEDIUM = {"id": "medium", "label": "A medium", "type": "example.medium", "instance_kind": "context"}
+MEDIUM["lifetime"] = {"birth_s": None, "death_s": None}
+BOX = {"kind": "box", "low": [-4.0, -4.0, -4.0], "high": [4.0, 4.0, 4.0]}
+RISING = {"form": "gradient", "value": 2.0, "at": [0.0, 0.0, 0.0], "gradient": [0.5, 0.0, 0.0]}
+STEP = {
+    "form": "step",
+    "below": 1.0,
+    "above": 3.0,
+    "at": [1.0, 0.0, 0.0],
+    "normal": [1.0, 0.0, 0.0],
+}
+STEP |= {"region": {"kind": "everywhere"}, "origin": SET}
+# What e0 meets on its path (4 t - 2, 0, 0), by hand: 2 + (4 t - 2) / 2 in the box until 0.5 s; then
+# 1 below the step's plane x = 1 and 3 on it and above (a sum of 0.0 is not below it).
+MET = np.array([[1.0], [1.5], [1.0], [3.0], [3.0]])
+LEVELS = {"meaning": "The medium's level", "unit": "1", "role": "state"}
+HOLD = {"value": "hold"}
+
+
+def medium(*, rising=RISING, box=BOX, sampled="level", grid=None, epochs=None):
+    """The toy with a medium whose level a rule gives (revision 2.0, step 3): a gradient in a box
+    until 0.5 s, 2 at the origin and rising 1/2 a nm along x; then a step across x = 1, 1 below
+    and 3 above, everywhere. e0 records the level it met (`met`, sampled_from the field), its row
+    saved at 0.5 s the later epoch's (`after`)."""
+    base = toy()
+    level = rec.Field(
+        {"field_id": "level", "label": "The level", "entity_id": "medium", "frame_id": "world"}
+        | {"quantity": LEVELS},
+        rule={"rising": {**rising, "region": box, "origin": SET}, "step": STEP},
+        epochs=epochs or (("rising", 0.0, 0.5), ("step", 0.5, None)),
+        grid=grid,
+    )
+    said = {**LEVELS, "meaning": "The level where e0 is", "sampled_from": {"field_id": sampled}}
+    declared = {"track_id": "met", "kind": "quantity", "entity_ids": ["e0"], "stream_id": "mech"}
+    met = rec.Track(
+        {**declared, "quantity": said, "origin": INVENTED}, {"value": MET}, HOLD, "after"
+    )
+    view = {**base.view, "entities": [*base.view["entities"], MEDIUM]}
+    return replace(base, view=view, tracks=(*base.tracks, met), fields=(level,))
+
+
 def write(folder, run=None, *, leave_out=(), **changes):
     words = {
         "id": "toy",
@@ -722,6 +781,20 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
             ),
             "gives no number for 'cut_s'",
         ),
+        # Revision 2.0, step 3: by name, a field given on a grid (a later step's) and a time of 32
+        # bits; and what a validator would refuse of a field: a rule's number that is not finite, a
+        # box whose low is not below its high, a quantity sampled_from a field the run has not.
+        (dict(run=medium(grid={"shape": [2, 2, 2]})), "given on a grid, which is a later step"),
+        (
+            dict(run=medium(epochs=(("rising", np.float32(0.0), 0.5), ("step", 0.5, None)))),
+            "gives a time as a float32 number",
+        ),
+        (dict(run=medium(rising=RISING | {"value": float("inf")})), "inf is not a number of JSON"),
+        (
+            dict(run=medium(box=BOX | {"low": [4.0, -4.0, -4.0]})),
+            "has a box whose low is not below its high",
+        ),
+        (dict(run=medium(sampled="nowhere")), "which names no declared field"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -1417,3 +1490,73 @@ def test_parameters_and_comparisons_are_written_as_given(tmp_path):
     with pytest.raises(rec.RecordingRefused, match="gives the same point as another"):
         write(tmp_path / "twice", runs=[*runs, same], **arguments)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["bare", "plain", "sweep"]
+
+
+# ------------------------------------------------------------------ 13. a field given by a rule
+
+
+def bits(value):
+    """A 64-bit number's bits, as 16 hexadecimal digits, the sign first: -0.0 is not 0.0."""
+    return struct.pack(">d", value).hex()
+
+
+def test_a_field_given_by_a_rule_is_written_as_given_and_evaluated_to_the_bit(tmp_path):
+    # The rule's value at e0's place, from the engine's one evaluation (field_value), is what was
+    # written down by hand (MET), as bits; at 0.5 s the later epoch's, and its limit from the left
+    # the gradient's, 2 + 0 / 2.
+    folder = tmp_path / "medium"
+    assert write(folder, medium())["problems"] == []
+    tracks, view = entries(folder)
+    [field] = view["fields"]
+    for t, wanted in zip(TIMES, MET[:, 0], strict=True):
+        found = rec.field_value(field, [4.0 * t - 2.0, 0.0, 0.0], float(t))
+        assert (found["status"], bits(found["value"])) == ("stated", bits(wanted)), t
+    before = rec.field_value(field, [0.0, 0.0, 0.0], 0.5, "before")
+    assert [before["epoch_id"], before["form"], bits(before["value"])] == [
+        "rising",
+        "gradient",
+        bits(2.0),
+    ]
+    # Written as given: its declaration, its epochs in order, each with its rule; the run requires
+    # field_rule@1; the quantity sampled from it passes as declared, its row at 0.5 s masked.
+    rising = {**RISING, "region": BOX, "origin": SET}
+    assert field["epochs"] == [
+        {"epoch_id": "rising", "start_s": 0.0, "end_s": 0.5, "rule": rising},
+        {"epoch_id": "step", "start_s": 0.5, "end_s": None, "rule": STEP},
+    ]
+    assert [field["field_id"], field["entity_id"], field["quantity"]] == ["level", "medium", LEVELS]
+    assert "field_rule@1" in view["required_capabilities"]
+    s0, s1 = (entry["arrays"] for entry in tracks["met"])
+    assert [stored(folder, s0["value"]).tolist(), stored(folder, s0["validity"]).tolist()] == [
+        [[1.0], [1.5], [0.0]],
+        [[1], [1], [0]],
+    ]
+    assert stored(folder, s1["value"]).tolist() == [[1.0], [3.0], [3.0]]
+    # A run with no field writes the section all the same, empty.
+    assert (
+        write(tmp_path / "toy")["problems"] == [] and entries(tmp_path / "toy")[1]["fields"] == []
+    )
+
+    # The arithmetic as stated, by hand, as bits. A step's sum of -0.0 is not below its plane, and
+    # the smallest number below 0 is; a box holds its faces and not one step past them; the
+    # gradient's terms add strictly from the left: ((1 + 1e16) - 1e16) + 1 is 1, never 2 or 0.
+    def at(rule, place, time=0.0, side="at", end=None):
+        one = {"epochs": [{"epoch_id": "e", "start_s": 0.0, "end_s": end, "rule": rule}]}
+        return rec.field_value(one, place, time, side)
+
+    everywhere, step = {"kind": "everywhere"}, STEP | {"at": [0.0, 0.0, 0.0]}
+    assert bits(at(step, [-0.0, -0.0, -0.0])["value"]) == "4008000000000000"  # 3.0
+    assert bits(at(step, [-5e-324, 0.0, 0.0])["value"]) == "3ff0000000000000"  # 1.0
+    cancel = {"form": "gradient", "value": 1.0, "at": [0, 0, 0], "gradient": [1, 1, 1]}
+    cancel |= {"region": everywhere}
+    assert bits(at(cancel, [1e16, -1e16, 1.0])["value"]) == "3ff0000000000000"  # 1.0
+    negative = {"form": "uniform", "value": -0.0, "region": everywhere}
+    assert bits(at(negative, [0.0, 0.0, 0.0])["value"]) == "8000000000000000"  # -0.0
+    boxed = negative | {"region": BOX}
+    face, past = [4.0, -4.0, 0.0], [float(np.nextafter(4.0, 5.0)), 0.0, 0.0]
+    assert [at(boxed, face)["status"], at(boxed, past)["why"]] == ["stated", "outside_region"]
+    # An epoch holds its first instant and not its end; on the side `before`, its end and not its
+    # first instant.
+    asked = ((0.0, "at"), (0.5, "at"), (0.5, "before"), (0.0, "before"))
+    held = [at(negative, [0, 0, 0], time, side, 0.5)["status"] for time, side in asked]
+    assert held == ["stated", "unavailable", "stated", "unavailable"]

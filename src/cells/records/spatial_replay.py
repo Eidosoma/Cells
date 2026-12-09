@@ -116,6 +116,16 @@ given, empty where there are none: the recorder finds no sweep and names no cont
 validator would refuse of them (an undeclared parameter, a case that is no run's, a sweep over a
 value that is no number, a change its runs do not hold) is refused before anything is written.
 
+**A field given by a rule** (revision 2.0, step 3, on the viewer lane's branch; visualizer/docs/
+spatial_replay_v2/FIELDS.md). A run gives its fields as Field carriers (``Run(..., fields=
+(Field(...),))``): each its declaration, its epochs and each epoch's rule, written in the view's
+``fields`` as given (an empty list where a run has none), with field_rule@1 among the run's
+capabilities. A quantity of an entity may say ``sampled_from`` a field, which passes as declared.
+What a validator would refuse of them is refused before anything is written, and a field given on a
+grid, a later step's, by name. The engine's one evaluation of a rule is ``field_value`` (the name
+table's), which a producer may ask for its rule's value at a body's place; the recorder holds no
+recorded value to the rule.
+
 **Finalization.** The package is built beside its destination (``.<name>.recording``), checked
 there by the validator, and moved into place only where it passes. On any failure what was written
 is removed, with any folder above the destination made for it, and nothing that was there before
@@ -148,7 +158,8 @@ from cells.records import spatial_replay_validate as V
 # shape. A run on entities or curves is written as 0.2.0 wrote it, but for this version.
 # 0.3.0+lane.1: main's 0.3.0 on the viewer lane's branch of revision 2.0, not promoted: the breaking
 # cut, the formats @3 and the schema version 3.0.0, and step 2: a package's parameters and its
-# comparisons, and a run's replicate. A later merge of main's next version makes it
+# comparisons, and a run's replicate; and step 3: a field given by a rule, in the view's `fields`
+# (written, empty, in every view). A later merge of main's next version makes it
 # <that version>+lane.N.
 RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
 LEVEL = "source"
@@ -171,6 +182,7 @@ VIEW_SECTIONS = (
     "relationships",
     "representations",
     "domains",
+    "fields",
     "streams",
     "tracks",
     "events",
@@ -180,7 +192,7 @@ VIEW_SECTIONS = (
     "optional_capabilities",
     "detail",
 )
-RECORDED = ("domains", "streams", "tracks", "events")
+RECORDED = ("domains", "fields", "streams", "tracks", "events")
 VIEW_OPTIONAL = ("laws", "constants", "unstated")  # Shown by a reader, drawn from by none.
 # Fields revision 1.7 does not have, which its reader would pass over in silence, by the kind of
 # domain that gives them: a curve said to be flat (a surface may say it). Refused by name. A
@@ -279,6 +291,21 @@ class Domain:
 
 
 @dataclass(frozen=True)
+class Field:
+    """A field given by a rule (revision 2.0, step 3; FIELDS.md, "What a producer would write"):
+    the contract's fields of it without ``epochs`` (``fields``: field_id, label, entity_id,
+    frame_id and quantity), each epoch's rule by the epoch's id (``rule``: the contract's own
+    dictionary, its form, the form's fields, its region and its origin), and its epochs in time
+    order (``epochs``: (epoch_id, start_s, end_s), end_s None for the run's end, the last's only).
+    A field given on a grid (``grid``) is a later step's of revision 2.0: refused by name."""
+
+    fields: dict
+    rule: dict = field(default_factory=dict)
+    epochs: tuple = ()
+    grid: dict | None = None
+
+
+@dataclass(frozen=True)
 class Run:
     """One run: its entry's words, the view's own sections (``view``, without domains, streams,
     tracks and events), its streams and tracks, its events (the contract's dictionaries), the
@@ -286,7 +313,7 @@ class Run:
     ``parameters``: a value for each parameter its case sets, keyed by a parameter the package
     declares (None: it gives none, written as an empty object); its ``replicate``: which repeat of
     its case it is, a whole number from 0, where its case has more than one run (None: not
-    written)."""
+    written); its ``fields``: Field carriers, written in the view's ``fields`` (none: empty)."""
 
     run_id: str
     case_id: str
@@ -299,6 +326,7 @@ class Run:
     parameters: dict | None = None
     domains: tuple = ()
     replicate: int | None = None
+    fields: tuple = ()
 
 
 # ------------------------------------------------------------------ streams, segments and rows
@@ -873,6 +901,64 @@ def epoch_ids(epoch, given, what, axes):
     return listed
 
 
+# ------------------------------------------------------------------ fields given by a rule
+
+# The engine's one evaluation of a rule (the name table's): the value a field gives at a place of
+# its frame and a time, and how it was got. A producer may ask it for its rule's value at a body's
+# place, so that what it records as `sampled_from` can be held against the rule it states; the
+# recorder itself holds no recorded value to the rule, as no validator does.
+field_value = C.field_value
+
+
+def field_written(given):
+    """One field as its view writes it (revision 2.0, step 3): its declaration with its epochs in
+    the order given, each with its rule as given. Refused by name, before anything is written: a
+    field given on a grid (a later step's), epochs given among its fields (the recorder writes
+    them), an epoch that is not (epoch_id, start_s, end_s), a time that is a 32-bit number, an
+    epoch with no rule and a rule of no epoch. What else a validator would refuse of a field is
+    refused with its view, before anything is written (V.field_problems)."""
+    if not (isinstance(given, Field) and isinstance(given.fields, dict)):
+        raise RecordingRefused("a run's fields are Field carriers of the contract's fields")
+    name = given.fields.get("field_id")
+    if given.grid is not None:
+        raise RecordingRefused(
+            f"the field {name!r} is given on a grid, which is a later step of revision 2.0 of the "
+            "contract (field_grid@1) and which this recorder does not write: it writes a field "
+            "given by a rule"
+        )
+    if "epochs" in given.fields:
+        raise RecordingRefused(
+            f"the field {name!r} gives epochs among its fields: the recorder writes them, from "
+            "Field.epochs and Field.rule"
+        )
+    if not isinstance(given.rule, dict):
+        raise RecordingRefused(f"the field {name!r} gives its rules (Field.rule) by epoch id")
+    written = []
+    for item in given.epochs:
+        if not (isinstance(item, (list, tuple)) and len(item) == 3 and isinstance(item[0], str)):
+            raise RecordingRefused(
+                f"the field {name!r} gives each epoch as (epoch_id, start_s, end_s), not {item!r}"
+            )
+        epoch_id, start, end = item
+        wide = [t for t in (start, end) if isinstance(t, np.floating) and t.dtype != np.float64]
+        if wide:
+            raise RecordingRefused(
+                f"the epoch {epoch_id!r} of the field {name!r} gives a time as a "
+                f"{wide[0].dtype} number: a time is 64 bits, and is never converted"
+            )
+        if epoch_id not in given.rule:
+            raise RecordingRefused(
+                f"the epoch {epoch_id!r} of the field {name!r} has no rule (Field.rule): a field "
+                "given on a grid is a later step's"
+            )
+        written.append({"epoch_id": epoch_id, "start_s": start, "end_s": end})
+        written[-1]["rule"] = given.rule[epoch_id]
+    stray = sorted(set(given.rule) - {epoch["epoch_id"] for epoch in written}, key=str)
+    if stray:
+        raise RecordingRefused(f"the field {name!r} gives rules of no epoch of it: {stray}")
+    return plain({**given.fields, "epochs": written}, f"the field {name!r}")
+
+
 def lies_on(fields):
     """Where a track's values lie: on its entities ({"axis": "entity"}), or on a domain's
     elements, with the field that says where (``by``): a curve its domain, its material frames and
@@ -1048,11 +1134,12 @@ def track_arrays(arrays, track, stream, epochs=None):
     return entries
 
 
-def capabilities_of(view, tracks, events, arrays, domains):
+def capabilities_of(view, tracks, events, arrays, domains, fields=()):
     """The capabilities a run needs of its reader, from what it holds (if its view gives none), by
     the validator's and the name table's own entries. A curve's domain needs none of its own: its
-    curve track does; a surface's needs its kind's."""
+    curve track does; a surface's needs its kind's; a field given by a rule, field_rule@1."""
     needed = {need for track in tracks for need in V.track_needs(track)}
+    needed |= {need for item in fields for need in V.field_needs(item)}
     needed |= V.relationship_needs(view)
     needed |= {V.DOMAINS[domain["kind"]].CAPABILITY for domain in domains} - {None}
     shapes = V.section(view, "representations")
@@ -1088,6 +1175,7 @@ def run_files(run):
             raise RecordingRefused(f"the domain {epochs.domain_id!r} is given twice")
         domains.append(data)
         laid[epochs.domain_id] = epochs
+    fields = [field_written(item) for item in run.fields]
     streams, of_stream = [], {}
     for stream in run.streams:
         if stream.stream_id in of_stream:
@@ -1134,6 +1222,7 @@ def run_files(run):
     events = plain(list(run.events), "the events")
     recorded = {
         "domains": domains,
+        "fields": fields,
         "streams": streams,
         "tracks": tracks,
         "events": "events.json" if events else [],
@@ -1151,10 +1240,17 @@ def run_files(run):
         elif key in view:
             written[key] = view[key]
         elif key == "required_capabilities":
-            written[key] = capabilities_of(view, tracks, events, arrays, domains)
+            written[key] = capabilities_of(view, tracks, events, arrays, domains, fields)
         elif key == "optional_capabilities":
             written[key] = []  # Nothing optional unless it is said.
     written.update({key: view[key] for key in VIEW_OPTIONAL if key in view})
+    # The fields, and each quantity sampled from one, held as a validator holds them, before
+    # anything is written.
+    problems = V.field_problems(written)
+    if problems:
+        said = "; ".join(item["says"] for item in problems[:5])
+        more = f"; and {len(problems) - 5} more" if len(problems) > 5 else ""
+        raise RecordingRefused(f"the fields of {run.run_id!r} are not sound: {said}{more}")
     files = {"view.json": document(written)}
     if events:
         files["events.json"] = document({"run_id": run.run_id, "events": events})

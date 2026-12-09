@@ -34,7 +34,10 @@ lane's branch and not promoted, writes the formats as @3 and the schema version 
 or 1.7 (@2) is refused by its format, and named as of an earlier revision. Its step 2 is drafted too: the manifest's
 parameters and comparisons, and a run's parameters and replicate (visualizer/docs/spatial_replay_v2/COMPARISONS.md),
 held from the manifest alone (check_comparisons) and across the views of the runs they name (check_comparison_runs),
-under six codes of their own.
+under six codes of their own. So is its step 3: a field given by a rule, a view's `fields`
+(visualizer/docs/spatial_replay_v2/FIELDS.md), held by check_fields under three codes of its own
+(field.field, field.epoch, field.rule) and value.finite, unit.norm, origin.kind, quantity.field and
+capability.undeclared; and a quantity's sampled_from, by check_sampled.
 """
 
 from __future__ import annotations
@@ -163,7 +166,7 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
@@ -230,13 +233,37 @@ CODES = {
     "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
     "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch; or a surface that says it is flat has a vertex, static or sampled and not masked, at another height (z in its frame, as a 64-bit number) than the others."),
     "surface.entities": ("problem", "A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch; or a face id that two of its epochs both list names another entity in the later one."),
+    # fields given by a rule (revision 2.0, step 3: docs/spatial_replay_v2/FIELDS.md)
+    "field.field": (
+        "problem",
+        "A field has no id of its own among the view's fields, no label in words, or an entity or a"
+        " frame that is not declared; or its quantity gives what a field given by a rule has not"
+        " (components, members, a sign, sampled_from, or the role of a category); or a quantity's"
+        " sampled_from does not name a declared field of the same unit, word for word, or stands on"
+        " a quantity that is not one number on each of its track's entities.",
+    ),
+    "field.epoch": (
+        "problem",
+        "A field's epochs are not a list of at least one, in time order inside the run with no gap"
+        " and no overlap, each with an id of its own, its start_s and its end_s (null: the run's"
+        " end, the last only), as a domain's are; or an epoch does not give exactly one of rule and"
+        " grid; or it gives a grid, which is a later step's and which this reader does not read"
+        " yet.",
+    ),
+    "field.rule": (
+        "problem",
+        "An epoch's rule is not an object of a form of the table (uniform, gradient, step) with"
+        " that form's fields, each a number or three numbers, and no field of another form; or its"
+        " region is not everywhere, or a box with three numbers in its low and its high, its low"
+        " below its high in every part, and no field of another kind.",
+    ),
     # events
     "event.field": ("problem", "An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared."),
     "event.timing": ("problem", "An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run."),
     "event.boundary": ("problem", "A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number."),
     "event.interval": ("problem", "An event known only within an interval is given a track to break: it cannot drive a switch."),
     "events.file": ("problem", "A run's events file is not an object with the run's id and a list of events."),
-    "value.finite": ("problem", "An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value is a number of JSON that is not finite (too large for a 64-bit number)."),
+    "value.finite": ("problem", "An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value, or a number of a field's rule or of its box, is a number of JSON that is not finite (too large for a 64-bit number)."),
     # the array index and the data
     "index.format": ("problem", "A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such."),
     "index.field": ("problem", "A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view."),
@@ -914,22 +941,36 @@ def quantity_of(track):
     return quantity if isinstance(quantity, dict) else {}
 
 
-def members_of(track):
-    """The ids of a quantity's members where it lists them as the contract does: a list of at least one object, each of a
-    member_id of the id form, once in the list, and a label in words. None where it lists none, or lists them otherwise
-    (said by the quantity's check). Their number is the length of the list read, never a number a package declares."""
-    members = quantity_of(track).get("members")
+def listed_members(quantity):
+    """The ids of a quantity object's members where it lists them as the contract does: a list of
+    at least one object, each of a member_id of the id form, once in the list, and a label in
+    words. None where it lists none, or lists them otherwise (said by the quantity's check). Their
+    number is the length of the list read, never a number a package declares."""
+    members = quantity.get("members") if isinstance(quantity, dict) else None
     if not (isinstance(members, list) and members and all(isinstance(member, dict) and is_id(member.get("member_id")) and is_text(member.get("label")) for member in members)):
         return None
     ids = [member["member_id"] for member in members]
     return ids if len(set(ids)) == len(ids) else None
 
 
+def members_of(track):
+    """The ids of a quantity track's members, where it lists them as the contract does."""
+    return listed_members(quantity_of(track))
+
+
+def wrong_members(quantity):
+    """Whether a quantity object gives members it cannot have: a list that is not the contract's,
+    or members of a vector or of a category (only a quantity of numbers has them)."""
+    if not (isinstance(quantity, dict) and "members" in quantity):
+        return False
+    vector, category = "components" in quantity, quantity.get("role") == "categorical"
+    return listed_members(quantity) is None or category or vector
+
+
 def members_wrong(track):
-    """Whether a quantity gives members it cannot have: a list that is not the contract's, or members of a vector or of a
-    category (only a quantity of numbers has them). Its rows are not read: neither validator reads them on."""
-    quantity = quantity_of(track)
-    return "members" in quantity and (members_of(track) is None or quantity.get("role") == "categorical" or "components" in quantity)
+    """Whether a quantity track gives members it cannot have (wrong_members). Its rows are not
+    read: neither validator reads them on."""
+    return wrong_members(quantity_of(track))
 
 
 def axis_length(axis, track, ids):
@@ -946,8 +987,12 @@ def axis_length(axis, track, ids):
     return None
 
 
-def check_quantity(report, track, at, file):
-    quantity = track.get("quantity")
+def quantity_sound(quantity):
+    """Whether a quantity object is the contract's: its meaning and its unit in words and a role of
+    the table; a category's names of its numbers; a vector's components and basis frame; a quantity
+    of numbers' members where it lists them; and how it is signed where it says. Held by one code
+    for a quantity track's object and a field's (FIELDS.md: "held by the same code"); what is wrong
+    is said as quantity.field by the one that holds it."""
     good = isinstance(quantity, dict) and is_text(quantity.get("meaning")) and is_text(quantity.get("unit")) and quantity.get("role") in C.QUANTITY_ROLES
     if good and quantity["role"] == "categorical":
         names = quantity.get("categories")
@@ -955,13 +1000,29 @@ def check_quantity(report, track, at, file):
     # A vector names its components, x, y and z, and the frame they are in (whether it is declared is held with the frames).
     good = good and ("components" not in quantity or (quantity["components"] == list(C.COMPONENT_AXES["xyz"]) and is_id(quantity.get("basis_frame_id")) and quantity["role"] != "categorical"))
     # A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
-    good = good and not members_wrong(track)
+    good = good and not wrong_members(quantity)
     # How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships):
     # a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
     # names, nor on a vector, whose components say its direction in its basis frame already.
     good = good and ("directed" not in quantity or (quantity["directed"] in C.DIRECTIONS and quantity["role"] != "categorical" and "components" not in quantity))
+    return bool(good)
+
+
+# What a quantity object gives, in words: quantity.field's sentence of a field's quantity.
+QUANTITY_WORDS = (
+    f"gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)}; a category"
+    f" names each of its numbers, and a vector (not a category) its components"
+    f" {list(C.COMPONENT_AXES['xyz'])} and its basis frame; a quantity of numbers its members,"
+    " where it lists them, as a list of at least one, each a member_id once and a label in words;"
+    f" and how it is signed, where it says, as one of {', '.join(C.DIRECTIONS)}, on a quantity of"
+    " numbers (not a category or a vector)"
+)
+
+
+def check_quantity(report, track, at, file):
     said = track.get("association", "entity")
-    good = good and isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS
+    placed = isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS
+    good = quantity_sound(track.get("quantity")) and placed
     if not good:
         report.add("quantity.field", f"{file}: the quantity of the track {track.get('track_id')!r} gives its meaning and its unit in words, a role of {', '.join(C.QUANTITY_ROLES)} and where it lies ({' or '.join(C.QUANTITY_ASSOCIATIONS)}); a category names each of its numbers, and a vector (not a category) its components {list(C.COMPONENT_AXES['xyz'])} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of {', '.join(C.DIRECTIONS)}, on a quantity of numbers (not a category or a vector).", file, f"{at}.quantity")
     check_lies(report, track, at, file)
@@ -1479,6 +1540,34 @@ def static_array(report, index, key, used, where, file, *, dtype, axes, rows=Non
     return d
 
 
+def epochs_in_order(epochs, start, end, more=lambda epoch: True):
+    """Whether a list of epochs is as the contract holds a domain's topology epochs (section 8.5),
+    and a field's (FIELDS.md, held as a domain's): at least one, in time order inside the run with
+    no gap and no overlap, each starting where the one before ends as the same number, each with an
+    id of its own, a start_s and an end_s after it or null (the run's end, the last's only), and
+    each giving what `more` asks of it. `start` and `end` are the run's time, None where it cannot
+    be read."""
+    if not (isinstance(epochs, list) and epochs):
+        return False
+    names = set()
+    for k, epoch in enumerate(epochs):
+        good = isinstance(epoch, dict) and is_id(epoch.get("epoch_id"))
+        good = good and epoch["epoch_id"] not in names
+        good = good and C.number(epoch.get("start_s")) and "end_s" in epoch
+        last = good and epoch["end_s"] is None
+        good = good and (last or (C.number(epoch["end_s"]) and epoch["start_s"] < epoch["end_s"]))
+        good = good and more(epoch)
+        # In order with no gap and no overlap: each starts where the one before ends, as one number.
+        good = good and (k == 0 or C.same_time(epoch["start_s"], epochs[k - 1]["end_s"]))
+        good = good and (not last or k == len(epochs) - 1)
+        good = good and (start is None or start <= epoch["start_s"])
+        good = good and (start is None or last or epoch["end_s"] <= end)
+        if not good:
+            return False
+        names.add(epoch["epoch_id"])
+    return True
+
+
 class Domain:
     """One domain of a view, of a kind this reader reads (section 8.3): where the elements a track's values lie on are,
     and its topology epochs (section 8.5), over which the number and the meaning of its elements stay fixed: each
@@ -1518,21 +1607,17 @@ class Domain:
         """Whether a declaration of the kind is sound: its entity and frame declared, and its epochs in time order inside
         the run with no gap and no overlap, each with an id of its own, its start and end, its counts and what else the
         kind asks. `start` and `end` are the run's time, None where it cannot be read."""
-        epochs, names = data.get("epochs"), set()
         good = isinstance(data.get("entity_id"), str) and data["entity_id"] in entities and isinstance(data.get("frame_id"), str) and (data["frame_id"] == "world" or data["frame_id"] in frames)
         good = good and all(key not in data or isinstance(data[key], bool) for key in cls.FLAGS)
-        good = good and isinstance(epochs, list) and len(epochs) > 0
-        for k, epoch in enumerate(epochs if good else []):
-            good = isinstance(epoch, dict) and is_id(epoch.get("epoch_id")) and epoch["epoch_id"] not in names and C.number(epoch.get("start_s")) and "end_s" in epoch
-            good = good and (epoch["end_s"] is None or (C.number(epoch["end_s"]) and epoch["start_s"] < epoch["end_s"]))
-            good = good and all(C.whole(epoch.get(spec["count"])) and epoch[spec["count"]] >= spec["least"] for spec in cls.ELEMENTS.values()) and cls.epoch_fields(epoch)
-            # In order with no gap and no overlap: each starts where the one before ends, as the same number.
-            good = good and (k == 0 or C.same_time(epoch["start_s"], epochs[k - 1]["end_s"])) and (epoch["end_s"] is not None or k == len(epochs) - 1)
-            good = good and (start is None or (start <= epoch["start_s"] and (epoch["end_s"] is None or epoch["end_s"] <= end)))
-            if not good:
-                break
-            names.add(epoch["epoch_id"])
-        return good
+
+        def counted(epoch):
+            """Its counts, each whole and at least its least, and what else its kind asks."""
+            specs = cls.ELEMENTS.values()
+            whole = all(C.whole(epoch.get(spec["count"])) for spec in specs)
+            least = whole and all(epoch[spec["count"]] >= spec["least"] for spec in specs)
+            return least and cls.epoch_fields(epoch)
+
+        return good and epochs_in_order(data.get("epochs"), start, end, counted)
 
     @classmethod
     def epoch_fields(cls, epoch):
@@ -1871,6 +1956,227 @@ def check_domains(report, view, index, entities, lives, frames, file, start, end
         domains[domain.id] = domain
         domain.check_epochs(entities, lives, end)
     return domains
+
+
+# ------------------------------------------------- fields given by a rule (revision 2.0, step 3)
+
+
+def field_needs(field):
+    """The capabilities a field needs of its reader, decided by its declaration alone, sound or not:
+    field_rule@1 wherever one of its epochs gives the key `rule`, whatever it gives."""
+    epochs = field.get("epochs") if isinstance(field, dict) else None
+    ruled = isinstance(epochs, list) and any(isinstance(e, dict) and "rule" in e for e in epochs)
+    return {C.FIELD_RULE_CAPABILITY} if ruled else set()
+
+
+def number_kind(value):
+    """What a rule's value is as a number: "finite" (a finite 64-bit number), "infinite" (a number
+    of JSON that is not finite: too large for 64 bits), or None (no number: true and false none)."""
+    if C.number(value):
+        return "finite"
+    return "infinite" if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+# Every field of a rule's forms, and of its region's kinds, in the table's order: a field of
+# another form, or of another kind, is no field of this one.
+RULE_FIELDS = tuple(dict.fromkeys(key for spec in C.RULE_FORMS.values() for key in spec["fields"]))
+REGION_FIELDS = tuple(dict.fromkeys(name for names in C.REGION_KINDS.values() for name in names))
+# What the quantity of a field given by a rule does not give: a rule's value is one number at a
+# place, in the quantity's unit. A vector field is field_vector@1's, a later step's; members and a
+# sign are not a field's; sampled_from is said of a quantity of an entity. Nor is a field of a
+# category.
+FIELD_NOT = ("components", "members", "directed", "sampled_from")
+
+
+def numbers_wrong(value, kind, what):
+    """What is wrong with a rule's number, or its three numbers (`kind`: "number", "triple" or
+    "unit"), as (code, words), or None: not a number, or not three (field.rule); a number of JSON
+    that is not finite (value.finite, and nothing more); three that are not a unit vector, within
+    rule 7's bound (unit.norm)."""
+    if kind == "number":
+        found = number_kind(value)
+        if found is None:
+            return ("field.rule", f"its {what} is not a number")
+        return ("value.finite", f"its {what} is not finite") if found == "infinite" else None
+    if not (isinstance(value, list) and len(value) == 3 and all(map(number_kind, value))):
+        return ("field.rule", f"its {what} is not three numbers")
+    if any(number_kind(item) == "infinite" for item in value):
+        return ("value.finite", f"its {what} holds a number that is not finite")
+    bound, norm = C.UNIT_NORM_BOUND["json"], norm_of(value)
+    if kind == "unit" and abs(norm - 1.0) > bound:
+        return ("unit.norm", f"its {what} has the norm {norm!r}, further from 1 than {bound}")
+    return None
+
+
+def rule_problems(rule):
+    """What is wrong with an epoch's rule, each (code, words), in this order: its form, a field of
+    another form, each of its form's fields; its region's kind, a field of another kind, each corner
+    of a box, and a box whose low is not below its high in every part (held only where its six
+    numbers are finite). Its origin is its caller's (origin.kind). The reader's validator holds the
+    same, in the same order (src/spatial/check.js, ruleProblems)."""
+    if not isinstance(rule, dict):
+        return [("field.rule", "is not an object")]
+    out = []
+    form = rule.get("form")
+    spec = C.RULE_FORMS.get(form) if isinstance(form, str) else None
+    if spec is None:
+        out.append(("field.rule", f"is of the form {form!r}, not one of {', '.join(C.RULE_FORMS)}"))
+    else:
+        stray = [name for name in RULE_FIELDS if name in rule and name not in spec["fields"]]
+        if stray:
+            out.append(("field.rule", f"is a {form} and gives {', '.join(stray)}, of another form"))
+        for name, kind in spec["fields"].items():
+            wrong = numbers_wrong(rule.get(name), kind, name)
+            if wrong:
+                out.append(wrong)
+    region = rule.get("region")
+    kind = region.get("kind") if isinstance(region, dict) else None
+    if not (isinstance(kind, str) and kind in C.REGION_KINDS):
+        out.append(("field.rule", f"has no region of the kind {' or '.join(C.REGION_KINDS)}"))
+        return out
+    stray = [name for name in REGION_FIELDS if name in region and name not in C.REGION_KINDS[kind]]
+    if stray:
+        out.append(("field.rule", f"has a region {kind} that gives {', '.join(stray)}"))
+    corners = []
+    for name in C.REGION_KINDS[kind]:
+        wrong = numbers_wrong(region.get(name), "triple", f"region's {name}")
+        if wrong:
+            out.append(wrong)
+        corners.append(None if wrong else [float(item) for item in region[name]])
+    if corners and all(corners) and not all(a < b for a, b in zip(*corners, strict=True)):
+        out.append(("field.rule", "has a box whose low is not below its high in every part"))
+    return out
+
+
+def check_fields(report, view, entities, frames, file, start, end, required):
+    """The fields of a view (FIELDS.md), each in this order: the capability it needs, decided by its
+    declaration alone (capability.undeclared); its id, label, entity and frame (field.field); its
+    quantity, held by the code that holds a quantity track's (quantity_sound: quantity.field), and
+    what a field given by a rule does not give (field.field); its epochs, held as a domain's are
+    (epochs_in_order), each giving exactly one of rule and grid, a grid not read yet (field.epoch);
+    and the rule of each epoch that gives a rule alone (rule_problems; its origin, origin.kind).
+    Returns (declared, sound): each field with an id of its own, by id (a quantity's sampled_from
+    names one of them); and the ids of those with nothing wrong, which a reader evaluates."""
+    declared, sound = {}, set()
+    for f, field in enumerate(section(view, "fields")):
+        at = f"fields[{f}]"
+        for need in sorted(field_needs(field) - required):
+            says = f"{file}: the field at {at} has an epoch given by a rule, which needs {need}"
+            says += ", and the run does not require it."
+            report.add("capability.undeclared", says, file, at)
+        named = field.get("field_id") if isinstance(field, dict) else None
+        if not (is_id(named) and named not in declared):
+            says = "has no id of its own among the view's fields"
+            report.add("field.field", f"{file}: the field at {at} {says}.", file, at)
+            continue
+        name, good = named, True
+        declared[name] = field
+        placed = isinstance(field.get("entity_id"), str) and field["entity_id"] in entities
+        placed = placed and isinstance(field.get("frame_id"), str)
+        placed = placed and (field["frame_id"] == "world" or field["frame_id"] in frames)
+        if not (is_text(field.get("label")) and placed):
+            says = "needs a label in words, a declared entity (its medium), and a declared frame"
+            report.add("field.field", f"{file}: the field {name!r} {says} or world.", file, at)
+            good = False
+        quantity = field.get("quantity")
+        if not quantity_sound(quantity):
+            says = f"{file}: the quantity of the field {name!r} {QUANTITY_WORDS}."
+            report.add("quantity.field", says, file, f"{at}.quantity")
+            good = False
+        given = [key for key in FIELD_NOT if isinstance(quantity, dict) and key in quantity]
+        if isinstance(quantity, dict) and quantity.get("role") == "categorical":
+            given.append("the role categorical")
+        if given:
+            says = "a field given by a rule is one number at a place, in its quantity's unit"
+            words = f"{file}: the quantity of the field {name!r} gives {', '.join(given)}: {says}."
+            report.add("field.field", words, file, f"{at}.quantity")
+            good = False
+        epochs = field.get("epochs")
+        if not epochs_in_order(epochs, start, end):
+            says = "are not a list of at least one in time order inside the run with no gap and no"
+            says += " overlap, each with an id of its own, start_s and end_s (null: the run's end,"
+            says += " the last only), as a domain's are"
+            words = f"{file}: the epochs of the field {name!r} {says}."
+            report.add("field.epoch", words, file, f"{at}.epochs")
+            good = False
+        for k, epoch in enumerate(epochs if isinstance(epochs, list) else []):
+            here = f"{at}.epochs[{k}]"
+            if not isinstance(epoch, dict):
+                continue  # said of the epochs, above
+            ways = [way for way in C.FIELD_WAYS if way in epoch]
+            if ways != ["rule"]:
+                says = f"gives {'both' if ways else 'neither'} of rule and grid: exactly one"
+                if ways == ["grid"]:
+                    says = "gives its values on a grid, which is a later step's and is not read yet"
+                report.add("field.epoch", f"{file}: the epoch at {here} {says}.", file, here)
+                good = False
+                continue
+            rule = epoch["rule"]
+            for code, words in rule_problems(rule):
+                says = f"{file}: the rule of the epoch at {here} {words}."
+                report.add(code, says, file, f"{here}.rule")
+                good = False
+            if isinstance(rule, dict):
+                stated = rule.get("origin")
+                origin(report, stated, file, f"{here}.rule.origin")
+                good = good and isinstance(stated, dict) and stated.get("kind") in C.ORIGINS
+        if good:
+            sound.add(name)
+    return declared, sound
+
+
+def check_sampled(report, view, tracks, fields, file):
+    """Each quantity's sampled_from (FIELDS.md, "The field as a body met it"): an object whose
+    field_id names a declared field (`fields`, by id) whose quantity's unit is the quantity's, word
+    for word; on a quantity that is one number on each of its track's entities (no category, no
+    vector, no members). Said as field.field. Whether the values recorded are the field's is held
+    by neither validator."""
+    for t, track in enumerate(section(view, "tracks")):
+        mine = isinstance(track, dict) and isinstance(track.get("track_id"), str)
+        quantity = quantity_of(track) if mine and tracks.get(track["track_id"]) is track else {}
+        if "sampled_from" not in quantity:
+            continue
+        at, given = f"tracks[{t}].quantity.sampled_from", quantity["sampled_from"]
+        of = f"{file}: the quantity of the track {track['track_id']!r}"
+        named = given.get("field_id") if isinstance(given, dict) else None
+        field = fields.get(named) if isinstance(named, str) else None
+        if field is None:
+            says = f"is sampled_from {given!r}, which names no declared field (field_id)"
+            report.add("field.field", f"{of} {says}.", file, at)
+            continue
+        one = track.get("association", "entity") == "entity"
+        one = one and quantity.get("role") != "categorical"
+        if not (one and "components" not in quantity and "members" not in quantity):
+            says = "is sampled_from a field, and is not one number on each of its track's entities"
+            report.add("field.field", f"{of} {says}.", file, at)
+        theirs = field["quantity"].get("unit") if isinstance(field.get("quantity"), dict) else None
+        if is_text(quantity.get("unit")) and is_text(theirs) and quantity["unit"] != theirs:
+            says = f"is in {quantity['unit']!r}, and the field {named!r} in {theirs!r}"
+            report.add("field.field", f"{of} {says}.", file, at)
+
+
+def field_problems(view):
+    """The problems of a view's fields and of its quantities' sampled_from, as check_fields and
+    check_sampled find them, for a writer that holds the view before it writes anything (the
+    recorder): its entities and frames are those it declares, its time its own, and every
+    capability is taken as required (the writer works out the capabilities itself)."""
+    report, file = Report("view"), "view.json"
+
+    def ids(key, field):
+        found = {}
+        for item in section(view, key):
+            if isinstance(item, dict) and isinstance(item.get(field), str):
+                found.setdefault(item[field], item)
+        return found
+
+    entities, frames = ids("entities", "id"), ids("frames", "frame_id")
+    tracks = ids("tracks", "track_id")
+    time = view.get("time") if isinstance(view.get("time"), dict) else {}
+    start, end = time.get("start_s"), time.get("end_s")
+    span = (start, end) if C.number(start) and C.number(end) and start <= end else (None, None)
+    declared, _ = check_fields(report, view, entities, frames, file, *span, set(C.CAPABILITIES))
+    check_sampled(report, view, tracks, declared, file)
+    return report.problems
 
 
 def check_on_domains(report, view, index, tracks, placed, domains, file, used):
@@ -2219,7 +2525,7 @@ def check_run(package, manifest, k, run, ids):
     check_version(report, view, file)
     if view.get("run_id") != run_id:
         report.add("view.run", f"{file} gives the run {view.get('run_id')!r}; the manifest names it for {run_id!r}.", file, "run_id")
-    for key, kind in (("time", dict), ("completion", dict), ("coordinates", dict), ("frames", list), ("entities", list), ("relationships", list), ("representations", list), ("domains", list), ("streams", list), ("tracks", list), ("events", (list, str)), ("provenance", dict), ("unavailable", list), ("detail", dict)):
+    for key, kind in (("time", dict), ("completion", dict), ("coordinates", dict), ("frames", list), ("entities", list), ("relationships", list), ("representations", list), ("domains", list), ("fields", list), ("streams", list), ("tracks", list), ("events", (list, str)), ("provenance", dict), ("unavailable", list), ("detail", dict)):
         if not isinstance(view.get(key), kind):
             report.add("view.field", f"{file}: the section {key} is missing or of the wrong type.", file, key)
     check_capabilities(report, view, file)
@@ -2264,6 +2570,10 @@ def check_run(package, manifest, k, run, ids):
     entities, lives = check_entities(report, view, frames, file, required, example)
     domains = check_domains(report, view, index, entities, lives, frames, file, start if timed else None, end if timed else None, used, required)
     check_on_domains(report, view, index, tracks, points, domains, file, used)
+    # Revision 2.0, step 3: the fields given by a rule, and each quantity sampled from one.
+    span = (start, end) if timed else (None, None)
+    fields, _ = check_fields(report, view, entities, frames, file, *span, required)
+    check_sampled(report, view, tracks, fields, file)
     check_lives(report, sampled, lives, file)
     check_shapes(report, view, entities, frames, tracks, domains, file, required)
     _, named = check_relationships(report, view, entities, file, required)

@@ -7,7 +7,9 @@ junctions), with the breaking cut of revision 2.0 drafted on the viewer lane's b
 promoted: the formats are @3 and the schema version 3.0.0 (the lead's ruling on versions,
 7 December 2026), and a document of revision 1.6 or 1.7 (@2) is refused by its format, in words.
 Revision 2.0's step 2 is drafted too: a package's parameters and its comparisons, in the manifest
-(visualizer/docs/spatial_replay_v2/COMPARISONS.md).
+(visualizer/docs/spatial_replay_v2/COMPARISONS.md); and its step 3: a field given by a rule, a
+view's `fields` (visualizer/docs/spatial_replay_v2/FIELDS.md), with the one evaluation of a rule
+in Python, field_value, which the reader's src/spatial/fields.js gives to the same 64 bits.
 Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
@@ -83,6 +85,10 @@ CAPABILITIES = {
     "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
     "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
     "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
+    "field_rule@1": (
+        "A quantity in space, a field, given in an epoch by a rule of the contract's table"
+        " (a uniform value, a gradient or a step), everywhere or in a box"
+    ),
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
 RESERVED_CAPABILITIES = ()
@@ -98,6 +104,39 @@ JUNCTION_KINDS = ("junction_from", "junction_to")
 DIRECTIONS = ("from_to", "to_minus_from", "from_minus_to")
 # What a run requires where any of its relationships is of one of these kinds, whatever else it gives.
 RELATIONSHIP_CAPABILITY = {kind: JUNCTIONS_CAPABILITY for kind in JUNCTION_KINDS}
+
+# ------------------------------------------------- fields given by a rule (revision 2.0, step 3)
+
+# A field is a quantity in space: what it means, the frame it is given in, the entity it belongs
+# to (its medium), and its epochs, each of which gives the field's values one way
+# (visualizer/docs/spatial_replay_v2/FIELDS.md): by a rule it states, or on a grid, which is a
+# later step's and is not read yet. A run requires field_rule@1 wherever an epoch of a field gives
+# the key `rule`, whatever it gives.
+FIELD_RULE_CAPABILITY = "field_rule@1"
+# The keys of an epoch that give a field's values: exactly one of them.
+FIELD_WAYS = ("rule", "grid")
+# The forms of a rule: each one's fields, by what each is ("number": a number; "triple": three
+# numbers; "unit": three numbers that are a unit vector, rule 7), and its value at a place p of the
+# field's frame. Each is worked out in scalar 64-bit arithmetic, one operation at a time, strictly
+# from the left as the brackets show, with no product and sum fused into one operation
+# (field_value; src/spatial/fields.js in the reader). A form that needs another function waits for
+# a declared error bound (answer 3). A later form is one entry here and one branch of each
+# evaluator.
+RULE_FORMS = {
+    "uniform": {"fields": {"value": "number"}, "says": "value"},
+    "gradient": {
+        "fields": {"value": "number", "at": "triple", "gradient": "triple"},
+        "says": "(((value + gx*(px-ax)) + gy*(py-ay)) + gz*(pz-az))",
+    },
+    "step": {
+        "fields": {"below": "number", "above": "number", "at": "triple", "normal": "unit"},
+        "says": "above where ((nx*(px-ax) + ny*(py-ay)) + nz*(pz-az)) >= 0.0; else below",
+    },
+}
+# Where a rule holds, by its kind, with the fields each gives (three numbers each): everywhere, or
+# a box from `low` to `high`, `low` below `high` in every part, its faces in it (the lane's
+# choice). Outside its region a field has no value.
+REGION_KINDS = {"everywhere": (), "box": ("low", "high")}
 
 # ---------------------------------------------------------------- shapes (section 8.1)
 
@@ -270,6 +309,123 @@ def same_time(a, b):
     return number(a) and number(b) and float(a) == float(b)
 
 
+# ------------------------------------------------- the value of a field given by a rule (step 3)
+
+
+def rule_number(value, what):
+    """A rule's number as a 64-bit number, whatever its JSON form (an integer is the 64-bit number
+    it rounds to); ValueError where it is not a finite number (true and false are none)."""
+    if not number(value):
+        raise ValueError(f"{what} is not a finite number")
+    return float(value)
+
+
+def rule_triple(value, what):
+    """Three numbers of a rule or a place, as 64-bit numbers; ValueError where they are not three
+    finite numbers."""
+    if not (isinstance(value, (list, tuple)) and len(value) == 3):
+        raise ValueError(f"{what} is not three numbers")
+    return tuple(rule_number(item, f"{what}[{k}]") for k, item in enumerate(value))
+
+
+def rule_value(rule, place):
+    """The value a rule gives at a place of its field's frame (three 64-bit numbers), or None
+    outside its region (a box is closed: a place on a face is in it). Its form's arithmetic is
+    exactly RULE_FORMS's: scalar 64-bit numbers, one operation at a time, strictly from the left as
+    the brackets show, each difference, product and sum rounded on its own, and the step's sum
+    compared with `>= 0.0`, so that a sum of -0.0 gives `above`. ValueError where the rule is not
+    of the table's form."""
+    if not isinstance(rule, dict):
+        raise ValueError("the rule is not an object")
+    form = rule.get("form")
+    if not (isinstance(form, str) and form in RULE_FORMS):
+        raise ValueError(f"the rule's form is {form!r}, not one of {', '.join(RULE_FORMS)}")
+    px, py, pz = place
+    region = rule.get("region")
+    kind = region.get("kind") if isinstance(region, dict) else None
+    if kind == "box":
+        lx, ly, lz = rule_triple(region.get("low"), "the box's low")
+        hx, hy, hz = rule_triple(region.get("high"), "the box's high")
+        if not (lx <= px <= hx and ly <= py <= hy and lz <= pz <= hz):
+            return None
+    elif kind != "everywhere":
+        raise ValueError(f"the rule's region is of the kind {kind!r}, not everywhere or box")
+    if form == "uniform":
+        return rule_number(rule.get("value"), "the value")
+    if form == "gradient":
+        value = rule_number(rule.get("value"), "the value")
+        ax, ay, az = rule_triple(rule.get("at"), "at")
+        gx, gy, gz = rule_triple(rule.get("gradient"), "the gradient")
+        return ((value + gx * (px - ax)) + gy * (py - ay)) + gz * (pz - az)
+    if form == "step":
+        below = rule_number(rule.get("below"), "below")
+        above = rule_number(rule.get("above"), "above")
+        ax, ay, az = rule_triple(rule.get("at"), "at")
+        nx, ny, nz = rule_triple(rule.get("normal"), "the normal")
+        total = (nx * (px - ax) + ny * (py - ay)) + nz * (pz - az)
+        return above if total >= 0.0 else below
+    raise AssertionError(f"RULE_FORMS has {form!r}, and the evaluator has no branch for it")
+
+
+def epoch_at(epochs, time, side="at"):
+    """The epoch of a list that holds a time, compared as 64-bit numbers: on the side `at`, the
+    first whose [start_s, end_s) holds it; on the side `before`, the first whose (start_s, end_s]
+    holds it, the limit from the left. A null end_s is open here: it is the run's end, which the
+    caller holds. None where no epoch holds the time."""
+    for epoch in epochs:
+        start, end = float(epoch["start_s"]), epoch["end_s"]
+        end = math.inf if end is None else float(end)
+        if (start < time <= end) if side == "before" else (start <= time < end):
+            return epoch
+    return None
+
+
+OUTSIDE_EPOCHS = "No epoch of the field holds this time."
+OUTSIDE_REGION = "The place is outside the region of the epoch's rule: the field has none there."
+ON_A_GRID = "The field is given on a grid in this epoch, which this reader does not read yet."
+
+
+def field_value(field, place, time, side="at"):
+    """The value of a field given by a rule at a place of its frame and a time, and how it was got:
+    the engine's one evaluation of a rule, the same 64 bits as the reader's (src/spatial/fields.js,
+    valueAt). A producer may ask it for the value its rule gives at a body's place, to hold what it
+    records as `sampled_from` against the rule it states.
+
+    `place`: three finite numbers in the field's frame; `time`: a finite number; `side`: "at", or
+    "before" for the limit from the left. Returns {"status": "stated", "value", "epoch_id", "form",
+    "origin"}, or {"status": "unavailable", "why", "reason"}, with the "epoch_id" that holds the
+    time where one does: why is "outside_epochs" (no epoch holds the time), "outside_region" (the
+    place is outside the epoch's region) or "grid" (the epoch gives its values on a grid, a later
+    step's). A null end of the last epoch is the run's end: a time past the run is the caller's to
+    refuse. ValueError where the field, the place, the time or the side is not of the contract's
+    form."""
+    if side not in ("at", "before"):
+        raise ValueError(f"the side is {side!r}, not at or before")
+    place = rule_triple(place, "the place")
+    time = rule_number(time, "the time")
+    epochs = field.get("epochs") if isinstance(field, dict) else None
+    good = isinstance(epochs, list) and all(isinstance(epoch, dict) for epoch in epochs)
+    good = good and all(number(e.get("start_s")) for e in epochs)
+    good = good and all("end_s" in e and (e["end_s"] is None or number(e["end_s"])) for e in epochs)
+    if not good:
+        raise ValueError("the field gives no epochs, each with its start_s and its end_s")
+    epoch = epoch_at(epochs, time, side)
+    if epoch is None:
+        return {"status": "unavailable", "why": "outside_epochs", "reason": OUTSIDE_EPOCHS}
+    eid = epoch.get("epoch_id")
+    if ("rule" in epoch) == ("grid" in epoch):
+        raise ValueError(f"the epoch {eid!r} gives both or neither of rule and grid")
+    if "grid" in epoch:
+        return {"status": "unavailable", "why": "grid", "epoch_id": eid, "reason": ON_A_GRID}
+    rule = epoch["rule"]
+    value = rule_value(rule, place)
+    if value is None:
+        out = {"status": "unavailable", "why": "outside_region", "epoch_id": eid}
+        return {**out, "reason": OUTSIDE_REGION}
+    out = {"status": "stated", "value": value, "epoch_id": eid, "form": rule["form"]}
+    return {**out, "origin": rule.get("origin")}
+
+
 def sha256(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -341,4 +497,11 @@ def names():
         "no_unit": NO_UNIT,
         "pair_kinds": list(PAIR_KINDS),
         "sweep_parameters": list(SWEEP_PARAMETERS),
+        "field_rule_capability": FIELD_RULE_CAPABILITY,
+        "field_ways": list(FIELD_WAYS),
+        "rule_forms": {
+            form: {"fields": dict(spec["fields"]), "says": spec["says"]}
+            for form, spec in RULE_FORMS.items()
+        },
+        "region_kinds": {kind: list(fields) for kind, fields in REGION_KINDS.items()},
     }
