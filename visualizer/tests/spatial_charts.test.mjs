@@ -46,10 +46,10 @@ const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "
 // other package here has a held quantity with members, a cumulative quantity kept at its samples only, or a number
 // of exactly two parts, which the rules of a member's steps, of what is worked out and of a pair are each held on.
 // Written and packed once: about 1 s as measured with the stock's package, which is about 0.2 s of it.
-assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks", "junctions", "surface").status, 0);
+assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", "driven-shaft", "two-clocks", "junctions", "surface", "field-rule").status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures).status, 0);
 assert.equal(python(path.join(ROOT, "tools", "make_chart_fixture.py"), fixtures, "--stock", "--samples", "65").status, 0);
-for (const name of ["driven-shaft", "two-clocks", "junctions", "surface", "busy-parts", "busy-stock"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
+for (const name of ["driven-shaft", "two-clocks", "junctions", "surface", "field-rule", "busy-parts", "busy-stock"]) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 const BUSY = path.join(packages, "busy-parts");
 
 /** A series written by hand: times, values, and where given which samples are there (1) or missing (0), where segments start, whether held, and which segments (by place) are kept at their samples only. */
@@ -354,7 +354,7 @@ test("several quantities of one unit share an axis, told apart by tone in one ru
   // A mark carries no dash. With two runs, where the tone is the run's, one quantity drawn as marks among lines is
   // told by that; two are not, and are drawn as rows. In one run each has its own tone.
   const markedRow = { unit: "pN", categories: null, parts: [{ series: same4 }] }, joinedRow = { unit: "pN", categories: null, parts: [{ series: series([0, 1], [0, 1]) }] };
-  assert.deepEqual([KINDS.line.refuses([markedRow, markedRow], 2), KINDS.line.refuses([markedRow, joinedRow], 2), KINDS.line.refuses([markedRow, markedRow], 1), defaultKind([markedRow, markedRow], 2)], ["2 quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. They are drawn as rows.", null, null, "rows"]);
+  assert.deepEqual([KINDS.line.refuses([markedRow, markedRow], 2), KINDS.line.refuses([markedRow, joinedRow], 2), KINDS.line.refuses([markedRow, markedRow], 1), defaultKind([markedRow, markedRow], 2)], ["2 quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. Chart them as rows, or in charts of their own.", null, null, "rows"]);
 });
 
 test("one quantity against another is drawn at the times both were saved, compared exactly, and says how many those are", async () => {
@@ -643,8 +643,8 @@ test("the command line writes what the page draws: the same SVG and the same CSV
   // The page's way: the view, the charts its address asks for, and the sheet its "Save all" hands on.
   const lens = await built(new SpatialLens(null, null, { resolver: folderResolver(BUSY), document: null }));
   lens.setCharts(CHARTS);
-  // The view's address carries its charts, and under keys of their own the body model its runs are drawn with and a path: neither here.
-  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, path: null, charts: CHARTS }]);
+  // The view's address carries its charts, and under keys of their own the body model its runs are drawn with, a path and a field: none here.
+  assert.deepEqual([lens.workbench.open, lens.address()], [true, { body: null, path: null, field: null, charts: CHARTS }]);
   // The command line's way: the package's folder, the runs it opens by itself (the first two, as the page), the same text.
   const { pkg, runs } = await openRuns(BUSY);
   for (const [theme, width, plotHeight] of [["light", 720, 110], ["dark", 390, 80]]) {
@@ -726,7 +726,18 @@ test("the command line refuses what the reader refuses, and says what it cannot 
   // A rate of a total that the one run shown keeps at its saved samples only (the stock's package, its second run).
   ran = run(path.join(packages, "busy-stock"), "--charts", "line(wheel-total~rate)", "--runs", "fast-wheel", "--out", out);
   assert.deepEqual([ran.status, ran.stderr], [2, "A rate is never worked out of a quantity kept at its saved samples only: A total has no value between two of them.\n"]);
+  // The level three bodies met in a field, in two runs, as one line: in the rising run it is kept at its saved samples
+  // only once the level steps (a body's level jumps where it crosses the step's plane), so each is drawn as marks,
+  // which no dash tells apart. Refused in words that say what to ask for, never that something was drawn; as rows, it
+  // is drawn, each row named with the field it was sampled from.
+  const met = "level-met@body-0,level-met@body-1,level-met@body-2";
+  ran = run(path.join(packages, "field-rule"), "--charts", `line(${met})`, "--runs", "rising,level", "--out", out);
+  assert.deepEqual([ran.status, ran.stderr], [2, "3 quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. Chart them as rows, or in charts of their own.\n"]);
   assert.throws(() => readFileSync(out));
+  const rowsOut = path.join(scratch, "refused", "met-rows.svg");
+  ran = run(path.join(packages, "field-rule"), "--charts", `rows(${met})`, "--runs", "rising,level", "--out", rowsOut);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.equal(readFileSync(rowsOut, "utf8").match(/The level each body met, sampled from The level of the medium · Body [0-2]/g)?.length >= 3, true);
   // A folder that holds no package, and a package whose data is not the bytes its index gives: the reader's own
   // refusals, in the reader's own words, and the command ended with 1.
   ran = run(path.join(scratch, "no-such-folder"), "--charts", "line(wheel-level)", "--out", out);

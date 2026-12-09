@@ -227,11 +227,14 @@ export class LineChart extends Chart {
     const units = [...new Set(rows.map((row) => row.unit || "1"))];
     if (units.length > 1) return `Of different units (${units.join(", ")}): they stand in charts of their own under the one time axis, or as rows.`;
     const most = arms > 1 ? DASHES.length : 5;
-    if (rows.length > most) return `${rows.length} quantities on one axis${arms > 1 ? " of two runs" : ""} cannot be told apart: no more than ${most} are overlaid. They are drawn as rows.`;
+    // Said where a line is asked for (the chart stands refused in these words, and the command line writes nothing) and
+    // where it is offered among the kinds (a choice not open, with why): so they say what to ask for, never that the
+    // rows were drawn. Asked for no kind, they are drawn as rows (defaultKind).
+    if (rows.length > most) return `${rows.length} quantities on one axis${arms > 1 ? " of two runs" : ""} cannot be told apart: no more than ${most} are overlaid. Chart them as rows, or in charts of their own.`;
     // With two runs the tone is the run's and a quantity is told by its dash. A quantity kept at its saved samples
     // only is drawn as marks, which carry no dash: one such among lines is told by that, two are not.
     const marked = rows.filter(sampledRow).length;
-    if (arms > 1 && marked > 1) return `${marked} quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. They are drawn as rows.`;
+    if (arms > 1 && marked > 1) return `${marked} quantities kept at their saved samples only are drawn as marks, which carry no dash to tell them apart on one axis of two runs. Chart them as rows, or in charts of their own.`;
     return null;
   }
 
