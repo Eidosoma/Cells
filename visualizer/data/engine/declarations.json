@@ -1617,7 +1617,7 @@
     "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
    ],
    "ledgers": null,
-   "line": 5441,
+   "line": 5547,
    "models": [
     "cells.model.resolved_pump_composite@1",
     "cells.model.resolved_pump_tissue@3"
@@ -17915,5 +17915,5 @@
    "writes": null
   }
  ],
- "revision": "4255323d73618aa2f6504c9ed8791661eb272329"
+ "revision": "ccd7edcf0deede10b47fc0160ba15d05709e1a85"
 }

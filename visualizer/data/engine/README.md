@@ -170,6 +170,13 @@ exchange's second-phase variant, which a world selects by declaring the volume-p
 mode, and its three added state fields are not in it: the export lists the operator's first-phase
 declaration. Its rename map is the same as the third 9 December one.
 
+A fifth refresh on 9 December uses clean main revision `ccd7edcf0deede10b47fc0160ba15d05709e1a85`,
+after FR-87's live motor control (D495). Its export is the fourth one's but for the revision it
+states and one line: `cells.kind.transporter@1`'s declaration moved, and no declaration changed. The
+live motor control is an execution module, `src/cells/execution/live_session.py`, and not a declared
+piece; the kind's helpers that it shares are host functions and declare nothing. Its rename map is the
+same as the fourth one's.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
