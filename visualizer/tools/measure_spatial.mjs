@@ -29,7 +29,13 @@
 // opening's time, each arm's members drawn whole and as flat marks, the stage's draw calls and triangles; a still
 // frame's cost, the camera turned a little at each of 60 frames, so that each member's detail is judged again and no
 // run is read; a press's time, at 40 places across the picture; and the bytes its buffers hold on the processor, with
-// what the graphics card is given of them (each buffer whole, as the card holds it, and the form's triangles).
+// what the graphics card is given of them (each buffer whole, as the card holds it, and the form's triangles). --forms:
+// with --population, every member drawn whole for the frames, seeks and plays that follow the openings (each drawing's
+// detail held by this tool, as the page never holds it), so that the most a population's forms cost is measured.
+// Each play also says which of its frames showed a new state (`new_states`), and the longest stretch without one.
+//
+// --population, --forms and --packed were added for step 5 of revision 2.0 (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md,
+// section 13).
 //
 // It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
 // (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
@@ -66,8 +72,9 @@ const BODY = option("--body"), FINEST = args.includes("--finest");
 const COMPARE = option("--compare"), SPACE = option("--space") === "one" ? "one" : null;
 // --field: a field the runs give by a rule, shown as the address's `field=` words say (src/lenses/spatial_field.js).
 const FIELD = option("--field");
-// --packed: a play package packed already, served from its own folder; --population: a population's own costs.
-const PACKED = option("--packed") ? path.resolve(option("--packed")) : null, POPULATION = args.includes("--population");
+// --packed: a play package packed already, served from its own folder; --population: a population's own costs; --forms:
+// every member drawn whole, never as a flat mark (each drawing's detail held so by this tool, from the opening's end on).
+const PACKED = option("--packed") ? path.resolve(option("--packed")) : null, POPULATION = args.includes("--population"), FORMS = args.includes("--forms");
 const NAME = PACKED ? path.basename(PACKED) : (FIXTURE ?? "m0-free-rotor");
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-4";
@@ -193,10 +200,18 @@ const SEEK = (list) => `(async () => {
 // else. With its cost: also the stage's whole frame (every tick and the draw) and its draw alone, finished.
 const PLAY = (cost) => `(async () => {
   const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext();
-  const drawnAt = [], frameMs = [], drawMs = [];
+  const drawnAt = [], frameMs = [], drawMs = [], shownAt = [];
   lens.seek(0);
   await new Promise((resolve) => requestAnimationFrame(resolve));
-  const watch = () => lens.player.playing && drawnAt.push(performance.now());
+  // Each frame drawn while it plays, and each that showed a new state (the view placed at another time): a frame drawn
+  // while what a time needs is still read (the view waiting) shows the state before.
+  let shown = null;
+  const watch = () => {
+    if (!lens.player.playing) return;
+    const now = performance.now();
+    drawnAt.push(now);
+    if (lens.shown.time !== shown) (shown = lens.shown.time), shownAt.push(now);
+  };
   stage.afterRender.add(watch);
   const frame0 = stage.frame, draw0 = stage.draw;
   if (${cost}) {
@@ -214,7 +229,7 @@ const PLAY = (cost) => `(async () => {
   if (!done) lens.player.pause();
   stage.afterRender.delete(watch);
   if (${cost}) (delete stage.draw, delete stage.frame);
-  return { done, seconds, reached, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, frameMs, drawMs };
+  return { done, seconds, reached, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, states: shownAt.length, stateIntervals: shownAt.slice(1).map((at, k) => at - shownAt[k]), frameMs, drawMs };
 })()`;
 // The stage's look as it stands: it gives up some of its effects, for good, where frames are slow while the picture
 // moves (src/core/look.js), so the picture measured can change during a measurement; each reading says when it did.
@@ -275,6 +290,11 @@ try {
     ? await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { asked: ${JSON.stringify(FIELD)}, shown: lens.fields.address(), arms: lens.arms.map((arm) => { const drawn = arm.scene.field?.drawn(); return { run: arm.run.id, bodies: arm.run.entities.size - 1, epoch: drawn?.epoch ?? null, slice_places: drawn?.slice?.length ?? null, level: drawn?.level?.kind ?? null }; }), scale: lens.fields.scale ? [lens.fields.scale.low, lens.fields.scale.high] : null, drawn: { calls: info.calls, triangles: info.triangles } }; })()`)
     : null;
   if (FIELD && !fieldShown.shown) throw new Error(`the field ${FIELD} is not shown: ${await evaluate(`${LENS}.fields.refusal`)}`);
+  // Every member drawn whole (--forms): held so by this tool for what follows, the seeks and the plays among it.
+  if (FORMS) {
+    await evaluate(`(() => { const lens = ${LENS}; for (const arm of lens.arms) for (const drawing of arm.scene?.crowds ?? []) drawing.detailPixels = 0; lens.show(true); ${VIEWER}.stage.invalidate(); })()`);
+    await settled();
+  }
   // A population's drawing (--population): what it draws at the opening's time, its still frames, a press's ray, and its bytes.
   const populationShown = POPULATION
     ? await evaluate(`(async () => {
@@ -384,7 +404,7 @@ try {
   for (let k = 0; k < REPEATS; k += 1) costed.push(await evaluate(PLAY(true)));
   looks.after_plays_with_cost = await evaluate(LOOK);
   say(`${REPEATS} plays with each frame's cost`);
-  const plays = (list) => ({ plays: list.length, ended: list.filter((item) => item.done).length, seconds: spread(list.map((item) => item.seconds)), reached_s: spread(list.map((item) => item.reached)), frames: spread(list.map((item) => item.frames)), interval_ms: spread(list.flatMap((item) => item.intervals)), interval_ms_median_of_each_play: list.map((item) => spread(item.intervals)?.median ?? null) });
+  const plays = (list) => ({ plays: list.length, ended: list.filter((item) => item.done).length, seconds: spread(list.map((item) => item.seconds)), reached_s: spread(list.map((item) => item.reached)), frames: spread(list.map((item) => item.frames)), interval_ms: spread(list.flatMap((item) => item.intervals)), interval_ms_median_of_each_play: list.map((item) => spread(item.intervals)?.median ?? null), new_states: spread(list.map((item) => item.states)), new_state_interval_ms: spread(list.flatMap((item) => item.stateIntervals)), longest_without_new_state_ms: spread(list.map((item) => Math.max(0, ...item.stateIntervals))) });
 
   // ---- a comparison shown: which, its arms, whether they stand in one space, and, of a sweep, the card's chart: the
   // time to place its marks for a time of the playhead (its `move`, at each move while it plays), once every run it
@@ -421,6 +441,7 @@ try {
     field: fieldShown ? { how: "The field shown (`field=` in the address, revision 2.0, step 3): what each arm draws of it at the opening's time (its epoch, the places of its slice's polygon, the kind of its level surface), the scale's ends, and what the stage drew in a frame then.", ...fieldShown } : null,
     population: populationShown
       ? {
+          forms_held: FORMS,
           how: "A population's drawing (--population; src/lenses/spatial_population.js), at the opening's time: each arm's shape of a population, its members drawn whole (forms) and as flat marks, the tessellation level of its form and that form's triangles; the stage's draw calls and triangles in one frame then; processor_bytes, what its buffers hold (two of seven 32-bit numbers a member, for the population's largest epoch, and a number a member beside each), card_bytes, what the graphics card is given (each buffer whole, every level of the form's triangles built, the marks' two triangles, the scale's table), store_bytes, what the reader's stores hold. still: 60 frames with the camera turned a little at each, each member's detail judged again with no run read (detail_ms), then drawn and finished (draw_ms; frame_ms the two). picks: a press's ray at 40 places across the picture, cast as the stage's pick casts it, and the member each met.",
           ...populationShown,
           still_frame_ms: spread(populationShown.still_frame_ms),

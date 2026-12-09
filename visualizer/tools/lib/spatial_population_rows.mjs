@@ -86,6 +86,26 @@ export async function populationRows(t) {
       }
       return null;
     })()`);
+  /** A member's place in the buffers, in the drawing's own coordinates (the picture's, about the arm's origin). */
+  const localOf = (number) => evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.crowds[0]; for (const set of drawing.sets) for (let m = 0; m < set.count; m += 1) if (set.numbers[m] === ${number}) return Array.from(set.array.subarray(7 * m, 7 * m + 3)); return null; })()`);
+  /**
+   * The pixel of the picture where a point of the first arm's population drawing (its own coordinates) is drawn, read
+   * after a frame drawn: [r, g, b]; `hide`: with the drawing hidden, what stands there without it.
+   */
+  const pixelAt = (point, hide = false) =>
+    evaluate(`(() => {
+      const lens = ${LENS}, stage = lens.stage, drawing = lens.arms[0].scene.crowds[0], shown = drawing.group.visible;
+      if (${hide}) drawing.group.visible = false;
+      stage.scene.updateMatrixWorld(true);
+      const p = new (lens.root.position.constructor)(${point[0]}, ${point[1]}, ${point[2]}).applyMatrix4(drawing.group.matrixWorld).project(stage.camera);
+      const gl = stage.renderer.getContext(), x = Math.round(((p.x + 1) / 2) * gl.drawingBufferWidth), y = Math.round(((p.y + 1) / 2) * gl.drawingBufferHeight), out = new Uint8Array(4);
+      stage.draw();
+      stage.renderer.setRenderTarget(null);
+      gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+      drawing.group.visible = shown;
+      stage.invalidate?.();
+      return [out[0], out[1], out[2]];
+    })()`);
   const pressAt = async (at) => {
     for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
     await atRest();
@@ -127,6 +147,12 @@ export async function populationRows(t) {
     `(() => { const run = ${LENS}.arms[0].run; run.keptRows = run.entitiesAt; run.entitiesAt = function (...args) { const found = run.keptRows.apply(this, args); if (found.valid) found.valid.fill(1); return found; }; ${LENS}.show(true); })()`,
     `(() => { const run = ${LENS}.arms[0].run; run.entitiesAt = run.keptRows; ${LENS}.show(true); })()`
   );
+
+  // Read off the picture: body 10 is drawn where its buffer places it (the pixel there changes with the population's
+  // drawing hidden), and nothing is drawn 2 nm beside it, where no body is (the pixel there does not change).
+  const at10 = await localOf(10), unit = first.scale, beside10 = [at10[0], at10[1] + 2 * unit, at10[2]];
+  const onIt = [await pixelAt(at10), await pixelAt(at10, true)], besideIt = [await pixelAt(beside10), await pixelAt(beside10, true)];
+  check("populations: 1. read off the picture, a body is drawn where its buffer places it, and nothing 2 nm beside it", !same(onIt[0], onIt[1]) && same(besideIt[0], besideIt[1]), JSON.stringify({ onIt, besideIt }));
 
   // ---- 3. Only what is recorded: a division, no process. Just before 0.5 s body 6 is drawn and its daughters are not;
   // at 0.5 s its daughters are there from their first sample, where it was (4, 2, 0), and it is not; nothing grows.
@@ -204,6 +230,27 @@ export async function populationRows(t) {
   const scale = await evaluate(`(() => { const scale = ${LENS}.colouring.scale; return { kind: scale.kind, low: scale.low, high: scale.high, a: scale.map.a, b: scale.map.b }; })()`);
   check("populations: 4. colour by a body's quantity: each body drawn takes its recorded value's place on the scale both arms share, by the scale's own map", coloured.mode === 1 && coloured.members.every((item) => Math.abs(item.value - Math.min(1, Math.max(0, scale.a * sizeOf(item.n, 0.75) + scale.b))) < 1e-6), JSON.stringify({ scale, values: coloured.members.map((item) => [item.n, item.value]) }));
   await picture("spatial-population-coloured");
+  // Read off the picture: each body held a flat mark by this check (the page's own threshold is a few pixels), body 10's
+  // disc at its middle is the scale's colour of its recorded size, 4.75 nm, lit as a bead is there (0.887 of it: the disc's
+  // light from the upper left, at its middle); with its size given no value, it is one of the two greys of no value.
+  await evaluate(`(() => { const lens = ${LENS}; lens.arms[0].scene.crowds[0].detailPixels = 1e9; lens.show(true); })()`);
+  await atRest();
+  const middleOf10 = await localOf(10);
+  const markWanted = await evaluate(`(() => {
+    const lens = ${LENS}, scale = lens.colouring.scale, Color = lens.arms[0].scene.crowds[0].uniforms.uSpTone.value.constructor, out = [0, 0, 0], shade = 0.62 + 0.38 * (0.7 / Math.hypot(0.45, 0.55, 0.7));
+    const bytes = (colour) => [(colour.getHex() >> 16) & 255, (colour.getHex() >> 8) & 255, colour.getHex() & 255];
+    scale.linear(${sizeOf(10, 0.75)}, out, 0);
+    const mark = new Color().setRGB(out[0] * shade, out[1] * shade, out[2] * shade);
+    const blank = ${JSON.stringify(["#5f666d", "#8e959c"])}.map((hex) => { const grey = new Color(hex); return bytes(grey.setRGB(grey.r * shade, grey.g * shade, grey.b * shade)); });
+    return { mark: bytes(mark), blank };
+  })()`);
+  const markPixel = await pixelAt(middleOf10);
+  await evaluate(`(() => { const run = ${LENS}.arms[0].run; run.keptRows = run.entitiesAt; run.entitiesAt = function (...args) { const found = run.keptRows.apply(this, args); if (found.valid && args[0] === "sizes") found.valid.fill(0); return found; }; ${LENS}.show(true); })()`);
+  const blankPixel = await pixelAt(middleOf10);
+  await evaluate(`(() => { const lens = ${LENS}, run = lens.arms[0].run; run.entitiesAt = run.keptRows; lens.arms[0].scene.crowds[0].detailPixels = 3; lens.show(true); })()`);
+  await atRest();
+  const close4 = (a, b) => Boolean(a && b) && a.every((value, n) => Math.abs(value - b[n]) <= 4);
+  check("populations: 4. read off the picture, a body's flat mark is the scale's colour of its recorded value, and where it has none one of the two greys of no value", close4(markPixel, markWanted.mark) && markWanted.blank.some((grey) => close4(blankPixel, grey)), JSON.stringify({ markPixel, markWanted, blankPixel }));
   await chooseOn("Colour by", "");
 
   // ---- 5. A press picks a body: its panel gives its id, its life, its parent and its daughters, each a press away, and

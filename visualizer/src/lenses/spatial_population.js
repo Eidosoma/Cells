@@ -141,6 +141,31 @@ export function histogramOf(values, valid, count, width = 1, member = 0, bins = 
 
 const COUNTS = new Int32Array(2); // the members a kernel wrote as forms and as flat marks: made once
 
+/** Whether entry k of a buffer lies within a squared distance `most` of `eye`, in the picture. */
+function nearEye(array, k, eye, most) {
+  const o = k * STRIDE, dx = array[o] - eye.x, dy = array[o + 1] - eye.y, dz = array[o + 2] - eye.z;
+  return dx * dx + dy * dy + dz * dz < most;
+}
+
+/** Move entry k of one of a drawing's sets to the end of the other; the last entry of the first takes its place. */
+function moveMember(from, to, k) {
+  const o = k * STRIDE, t = to.count * STRIDE, last = (from.count - 1) * STRIDE;
+  for (let n = 0; n < STRIDE; n += 1) to.array[t + n] = from.array[o + n];
+  to.numbers[to.count] = from.numbers[k];
+  to.count += 1;
+  for (let n = 0; n < STRIDE; n += 1) from.array[o + n] = from.array[last + n];
+  from.numbers[k] = from.numbers[from.count - 1];
+  from.count -= 1;
+}
+
+/** A place of a frame (x, y, z) in the picture, about `origin`, at the scale `s`, written into `out` from `o`: 64 bits, narrowed as written. */
+function writePlace(q, p, origin, s, x, y, z, out, o) {
+  const ux = 2 * (q[1] * z - q[2] * y), uy = 2 * (q[2] * x - q[0] * z), uz = 2 * (q[0] * y - q[1] * x);
+  out[o] = (x + q[3] * ux + (q[1] * uz - q[2] * uy) + p[0] - origin[0]) * s;
+  out[o + 1] = (y + q[3] * uy + (q[2] * ux - q[0] * uz) + p[1] - origin[1]) * s;
+  out[o + 2] = (z + q[3] * uz + (q[0] * uy - q[1] * ux) + p[2] - origin[2]) * s;
+}
+
 /**
  * Write every member given into the two buffers: the forms' where it lies within `near2` (a squared distance from `eye`,
  * in the picture; -1: none, every member a flat mark), else the flat marks'. `place` and `head` are the reader's typed
@@ -331,6 +356,9 @@ export class CrowdDrawing {
     this.found = { place: null, head: null, colour: null, memberAt: 0 };
     this.epoch = null; // the epoch of the members placed (its id)
     this.drawn = 0; // members drawn at the time placed, forms and marks
+    // The pixels under which a member is a flat mark (FLAT_PIXELS). The measuring tool sets it to 0 to time every member
+    // drawn whole (tools/measure_spatial.mjs, --forms); nothing of the page changes it.
+    this.detailPixels = FLAT_PIXELS;
     this.level = 0;
     this.geometries = [];
     this.uniforms = {
@@ -531,7 +559,7 @@ export class CrowdDrawing {
       // Which members are drawn whole: the camera in the arm's own coordinates, and the pixels one picture unit covers
       // one unit away (spatial_scene.js, pixelsPerUnit, at a distance of one).
       const view = scene.view, eye = this.eyeOf(scene), focal = view ? view.height / (2 * Math.tan((view.camera.fov * Math.PI) / 360)) : 0, reach = this.recipe.reach * s;
-      const whole = this.recipe.mark ? null : view ? (reach * focal) / FLAT_PIXELS : Infinity; // within this distance a member is a form
+      const whole = this.recipe.mark ? null : view ? (reach * focal) / this.detailPixels : Infinity; // within this distance a member is a form
       // Each member's value as it is written (its place on the scale's table, its category's place, or -1 for none),
       // first, into scratch of its own; then every member's place, heading and value, by one kernel (writeMembers).
       const values = mapping ? this.valuesOf(mapping, colour, place.count) : null;
@@ -598,31 +626,16 @@ export class CrowdDrawing {
   resplit(scene) {
     if (this.recipe.mark || !scene.view) return false;
     const [forms, marks] = this.sets, eye = this.eyeOf(scene), view = scene.view;
-    const focal = view.height / (2 * Math.tan((view.camera.fov * Math.PI) / 360)), whole = (this.recipe.reach * scene.scale * focal) / FLAT_PIXELS, most = whole * whole;
-    const near = (array, k) => {
-      const o = k * STRIDE, dx = array[o] - eye.x, dy = array[o + 1] - eye.y, dz = array[o + 2] - eye.z;
-      return dx * dx + dy * dy + dz * dz < most;
-    };
-    const move = (from, to, k) => {
-      const o = k * STRIDE, t = to.count * STRIDE;
-      for (let n = 0; n < STRIDE; n += 1) to.array[t + n] = from.array[o + n];
-      to.numbers[to.count] = from.numbers[k];
-      to.count += 1;
-      // The last entry of `from` takes the place of the one that moved.
-      const last = (from.count - 1) * STRIDE;
-      for (let n = 0; n < STRIDE; n += 1) from.array[o + n] = from.array[last + n];
-      from.numbers[k] = from.numbers[from.count - 1];
-      from.count -= 1;
-    };
+    const focal = view.height / (2 * Math.tan((view.camera.fov * Math.PI) / 360)), whole = (this.recipe.reach * scene.scale * focal) / this.detailPixels, most = whole * whole;
     let moved = false;
     const kept = marks.count; // the marks before: those that came from the forms are not looked at again
     for (let k = 0; k < forms.count; ) {
-      if (near(forms.array, k)) k += 1;
-      else (move(forms, marks, k), (moved = true));
+      if (nearEye(forms.array, k, eye, most)) k += 1;
+      else (moveMember(forms, marks, k), (moved = true));
     }
     for (let k = 0; k < Math.min(kept, marks.count); ) {
-      if (!near(marks.array, k)) k += 1;
-      else (move(marks, forms, k), (moved = true));
+      if (!nearEye(marks.array, k, eye, most)) k += 1;
+      else (moveMember(marks, forms, k), (moved = true));
     }
     if (moved) this.upload();
     return moved;
@@ -685,6 +698,10 @@ export class CrowdDrawing {
     const inverse = (this.inverse ??= new T.Matrix4()).copy(mesh.matrixWorld).invert();
     const ray = (this.ray ??= new T.Ray()).copy(caster.ray).applyMatrix4(inverse);
     const o = ray.origin, d = ray.direction, array = set.array;
+    // The caster's own stretch of its ray (a press through a see-through shape is cast between where it enters the shape
+    // and where it leaves it: spatial_scene.js, takesShell), in the meshes' coordinates: their size in the world is one
+    // number each way (the arm's zoom).
+    const e = mesh.matrixWorld.elements, unit = Math.hypot(e[0], e[1], e[2]) || 1, nearest = caster.near / unit, farthest = caster.far / unit;
     const half = this.recipe.half * this.scale, round = this.recipe.round * this.scale, reach = this.recipe.reach * this.scale;
     // A flat mark's radius in the picture at a distance along the ray: its pixels there (as the card draws it, at least
     // FLAT_FLOOR, or a marker's own), which is `along / focal` of the picture's units each.
@@ -714,6 +731,7 @@ export class CrowdDrawing {
       }
       if (distanceSq > radius * radius) continue;
       const enter = along - Math.sqrt(Math.max(0, radius * radius - distanceSq));
+      if (enter < nearest || enter > farthest) continue;
       if (enter < best) (best = enter), (found = k);
     }
     if (found < 0) return;
@@ -875,6 +893,7 @@ export class LineageDrawing {
     this.last = new Float64Array(most * 3); // each row's parent's last place, in the world
     this.state = new Uint8Array(most); // 0: no parent; 1: its parent's last place read; 2: not read yet; 3: past the times read
     this.times = new Float64Array(most); // scratch: the parents' deaths, in order, each once
+    this.needs = new Set(); // scratch: what a parent's last row would need read (it is never fetched)
     this.epoch = null;
     this.geometry = new T.BufferGeometry();
     this.attribute = new T.BufferAttribute(this.points, 3).setUsage(T.DynamicDrawUsage);
@@ -920,8 +939,10 @@ export class LineageDrawing {
       this.times[at] = death;
       distinct += 1;
     }
+    const needs = this.needs;
     for (let n = 0; n < distinct; n += 1) {
-      const death = this.times[n], needs = new Set(), before = run.entitiesAt(track, death, "before", { needs });
+      needs.clear();
+      const death = this.times[n], before = run.entitiesAt(track, death, "before", { needs });
       if (needs.size || !before.values) continue; // not read: nothing is fetched for lineage
       for (let k = 0; k < count; k += 1) {
         if (state[k] !== 2 || deathOf(reader, population.parent[k]) !== death) continue;
@@ -937,7 +958,10 @@ export class LineageDrawing {
     for (let k = 0; k < count; k += 1) {
       if (state[k] !== 2) continue;
       const death = deathOf(reader, population.parent[k]);
-      if (!Number.isNaN(death) && !this.times.subarray(0, distinct).includes(death)) state[k] = 3;
+      if (Number.isNaN(death)) continue;
+      let read = false;
+      for (let n = 0; n < distinct && !read; n += 1) read = this.times[n] === death;
+      if (!read) state[k] = 3;
     }
   }
 
@@ -951,20 +975,14 @@ export class LineageDrawing {
     if (population.status === "read" && population.has_parent && at && at.epoch === population.epoch && scene.shown[drawing.index]) {
       this.learn(run, population);
       const frame = scene.frameAt[drawing.index], q = frame.orientation, p = frame.position, s = scene.scale, points = this.points, last = this.last;
-      const write = (x, y, z, o) => {
-        const ux = 2 * (q[1] * z - q[2] * y), uy = 2 * (q[2] * x - q[0] * z), uz = 2 * (q[0] * y - q[1] * x);
-        points[o] = (x + q[3] * ux + (q[1] * uz - q[2] * uy) + p[0] - origin[0]) * s;
-        points[o + 1] = (y + q[3] * uy + (q[2] * ux - q[0] * uz) + p[1] - origin[1]) * s;
-        points[o + 2] = (z + q[3] * uz + (q[0] * uy - q[1] * ux) + p[2] - origin[2]) * s;
-      };
       const values = at.values;
       for (let k = 0; k < population.count; k += 1) {
         if (!this.state[k] || !at.valid[k]) continue;
         if (this.state[k] === 2) unread += 1;
         if (this.state[k] === 3) past += 1;
         if (this.state[k] !== 1) continue;
-        write(last[3 * k], last[3 * k + 1], last[3 * k + 2], 6 * n);
-        write(values[3 * k], values[3 * k + 1], values[3 * k + 2], 6 * n + 3);
+        writePlace(q, p, origin, s, last[3 * k], last[3 * k + 1], last[3 * k + 2], points, 6 * n);
+        writePlace(q, p, origin, s, values[3 * k], values[3 * k + 1], values[3 * k + 2], points, 6 * n + 3);
         n += 1;
       }
     }

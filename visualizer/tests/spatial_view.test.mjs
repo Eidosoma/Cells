@@ -3036,8 +3036,15 @@ test("a press picks a body, its panel names its life, its parent and its daughte
   scene.group.updateMatrixWorld(true);
   const caster = new T.Raycaster();
   caster.setFromCamera(new T.Vector2(0, 0), camera);
-  const hit = caster.intersectObject(scene.group, true).find((item) => item.object.userData.pick && item.object.parent?.userData.crowd);
+  const crowdHit = () => caster.intersectObject(scene.group, true).find((item) => item.object.userData.pick && item.object.parent?.userData.crowd);
+  const hit = crowdHit();
   assert.equal(hit?.object.userData.pick(hit), "spatial:bodies-a:bodies:10");
+  // Only within the caster's own stretch of its ray (a press through glass is cast from where it enters to where it leaves).
+  [caster.near, caster.far] = [hit.distance + 0.5, Infinity];
+  assert.equal(crowdHit(), undefined);
+  [caster.near, caster.far] = [0, hit.distance - 0.5];
+  assert.equal(crowdHit(), undefined);
+  [caster.near, caster.far] = [0, Infinity];
   // A chosen body's path: its saved places on its population's places, each where it was saved, joined straight.
   lens.selected = "spatial:bodies-a:bodies:15";
   assert.deepEqual(lens.chosenMember()?.member, "bodies:15");

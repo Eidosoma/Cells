@@ -1202,16 +1202,22 @@ class CrowdKind extends ShapeKind {
   spots(run, frame, anchor, time, out) {
     const found = run.entitiesAt(this.shape.position_track_id, time, "at");
     if (!found.values) return;
-    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], q = frame.orientation, p = frame.position;
+    const q = frame.orientation, p = frame.position;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let k = 0; k < found.count; k += 1) {
       if (!found.valid[k]) continue;
       const x = found.values[3 * k], y = found.values[3 * k + 1], z = found.values[3 * k + 2];
       const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x);
-      const w = [x + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0], y + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1], z + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2]];
-      for (let n = 0; n < 3; n += 1) (low[n] = Math.min(low[n], w[n])), (high[n] = Math.max(high[n], w[n]));
+      const wx = x + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0], wy = y + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1], wz = z + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2];
+      if (wx < x0) x0 = wx;
+      if (wx > x1) x1 = wx;
+      if (wy < y0) y0 = wy;
+      if (wy > y1) y1 = wy;
+      if (wz < z0) z0 = wz;
+      if (wz > z1) z1 = wz;
     }
-    if (!(low[0] <= high[0])) return;
-    out.push(low[0], low[1], low[2], this.reach(), high[0], high[1], high[2], this.reach());
+    if (!(x0 <= x1)) return;
+    out.push(x0, y0, z0, this.reach(), x1, y1, z1, this.reach());
   }
 
   swept() {

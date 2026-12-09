@@ -211,7 +211,6 @@ export class SpatialLens {
     this.fields = new FieldChoice(this);
     // What the visitor chose of the populations shown: lineage drawn, and the quantity of the viewer's own histogram (spatial_population.js).
     this.crowd = new PopulationChoice(this);
-    this.sectionsByWords = true; // the list of parts finds a member of a population by the number typed (sections)
     mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
@@ -1098,6 +1097,14 @@ export class SpatialLens {
 
   entities() {
     return this.sections().flatMap((section) => section.entities);
+  }
+
+  /**
+   * Whether the list of parts is asked again with the words typed in it (src/ui/viewer.js): only where a run shown has a
+   * population, whose members it finds by their numbers; any other package's list is filtered by the list itself.
+   */
+  get sectionsByWords() {
+    return this.arms.some((arm) => arm.run.populations?.size > 0);
   }
 
   /** The list of parts (spatial_inspector.js); `query`, the words typed in it, finds a member of a population by its number. */
