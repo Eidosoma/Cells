@@ -57,11 +57,12 @@ function chunksIn(store, id, row, box) {
 /**
  * One array's numbers at a row over a box of cells ([low, high) along z, y and x), one member's, as a typed array of
  * `Typed` in C order over the box, copied run by run along x from each chunk that holds them: by its bricks, or its row.
- * A chunk not read yet has its resource put in `needs`, and the numbers are not filled.
+ * Written into `into` where it is given (a typed array the caller keeps, at least as long as the box), and no array is
+ * made. A chunk not read yet has its resource put in `needs`, and the numbers are not filled.
  */
-function boxOf(store, id, row, box, member, Typed, needs) {
+function boxOf(store, id, row, box, member, Typed, needs, into = null) {
   const d = store.descriptor(id), layout = brickedShape(d.axes, d.shape), per = layout.per, [nz, ny, nx] = layout.grid;
-  const [[z0, z1], [y0, y1], [x0, x1]] = box, sy = y1 - y0, sx = x1 - x0, out = new Typed(Math.max(0, (z1 - z0) * sy * sx));
+  const [[z0, z1], [y0, y1], [x0, x1]] = box, sy = y1 - y0, sx = x1 - x0, out = into ?? new Typed(Math.max(0, (z1 - z0) * sy * sx));
   const bricks = Array.isArray(d.bricks) ? d.bricks : null;
   for (const k of chunksIn(store, id, row, box)) {
     const chunk = d.chunks[k];
@@ -175,13 +176,18 @@ export class GridField {
   }
 
   /**
-   * What a time and a box at a level need: { status: "grid", resources, bytes, held } (each resource named once, and the
-   * bytes of those not read yet), the time's own rows' chunks of the values and the mask, and the present mask's bricks.
+   * What a time and a box at a level need: { status: "grid", resources, bytes, total, held } (each resource named once,
+   * the bytes of those not read yet, and of all of them, held or not), the time's own rows' chunks of the values and the
+   * mask, and the present mask's bricks.
    * Or the result that says why there is none ({ status: "loading" } while the times themselves are not read).
    */
   needs(epoch, time, side, { level = 0, box = null } = {}) {
     const store = this.run.store, times = new Set(), found = this.when(time, side, times, null);
-    if (found.result) return found.result.status === "loading" ? { status: "loading", resources: [...times], bytes: [...times].reduce((sum, name) => sum + (store.index.resources[name]?.byte_length ?? 0), 0) } : found.result;
+    if (found.result) {
+      if (found.result.status !== "loading") return found.result;
+      const bytes = [...times].reduce((sum, name) => sum + (store.index.resources[name]?.byte_length ?? 0), 0);
+      return { status: "loading", resources: [...times], bytes, total: bytes };
+    }
     if (found.entry.epoch !== epoch.epoch_id) return unavailable("unsaved", UNSAVED);
     const read = this.levelOf(found.entry, level);
     if (!read) return unavailable("no_level", `The field has no level ${level} in this segment.`);
@@ -189,7 +195,8 @@ export class GridField {
     for (const row of found.rows) for (const id of [read.value, read.validity].filter(Boolean)) for (const k of chunksIn(store, id, row, region)) names.add(store.resourceOf(id, k));
     if (read.present) for (const k of chunksIn(store, read.present, 0, region)) names.add(store.resourceOf(read.present, k));
     const bytes = [...names].filter((name) => !store.isRead(name)).reduce((sum, name) => sum + store.index.resources[name].byte_length, 0);
-    return { status: "grid", resources: [...names], bytes, held: [...names].filter((name) => store.isRead(name)).length };
+    const total = [...names].reduce((sum, name) => sum + store.index.resources[name].byte_length, 0);
+    return { status: "grid", resources: [...names], bytes, total, held: [...names].filter((name) => store.isRead(name)).length };
   }
 
   /**
@@ -252,27 +259,83 @@ export class GridField {
   }
 
   /**
-   * The saved rows a box needs at a time, and the weight between them, for a drawing that blends them itself (in a
-   * shader): { status, first, second, weight, valid, size, low, epoch_id, level, how, sampleTime, nextTime, dtype }.
-   * `first` and `second` are typed arrays over [z, y, x] of the box in C order in the dtype the package holds (a
-   * Float32Array of 32-bit values: no 64-bit copy is made), `second` null where one row serves (saved or held); `weight`
-   * is u of lerp(first, second, u), 0 where one row serves; `valid` 1 where the value is given at both (present, unmasked).
-   * One member's, for a field that lists members. No object is made for a cell. { status: "loading" } while a resource
-   * it needs is not read.
+   * Keep exactly `keep` (resources' names) of what this field asked to keep, and let go of the rest: the store's budget is
+   * left as it is, and it evicts what is over it, never what is kept.
    */
-  rows(epoch, time, side, { level = 0, box = null, member = 0 } = {}) {
-    const found = this.when(time, side, null, null);
-    if (found.result) return found.result;
+  keepOnly(keep) {
+    this.held = new Set(keep);
+    this.run.store.evict(this.held);
+  }
+
+  /** What this field keeps now: { resources, bytes } (the bytes of those of them the store holds). */
+  holding() {
+    const store = this.run.store, resources = [...this.held];
+    return { resources, bytes: resources.filter((name) => store.isRead(name)).reduce((sum, name) => sum + store.index.resources[name].byte_length, 0) };
+  }
+
+  /** Each level of the field (0 the saved grid) as the first entry declares it: [{ level, factor, shape }], the shape along x, y and z. */
+  levels() {
+    const entry = this.entries.values().next().value;
+    if (!entry) return [];
+    return [{ level: 0, factor: 1, shape: [...entry.cells].reverse() }, ...entry.levels.map((found, k) => ({ level: k + 1, factor: found.factor, shape: [...found.shape].reverse() }))];
+  }
+
+  /**
+   * The field's saved times: { status: "times", times, segments } with `times` a Float64Array of every saved row of the
+   * field's entries, segment after segment, and `segments` [{ segment, rows, leftLimit }] in the same order; or { status:
+   * "loading", resources } while a chunk of the times is not read.
+   */
+  times() {
+    const run = this.run, store = run.store, segments = (run.streams.get(this.track.stream_id)?.segments ?? []).filter((segment) => this.entries.has(segment.id));
+    const needs = new Set();
+    for (const segment of segments) for (const chunk of store.descriptor(segment.timeId).chunks) if (!store.isRead(chunk.resource)) needs.add(chunk.resource);
+    if (needs.size) return { status: "loading", resources: [...needs] };
+    const times = new Float64Array(segments.reduce((sum, segment) => sum + segment.rows, 0));
+    let at = 0;
+    for (const segment of segments) {
+      for (const [k, chunk] of store.descriptor(segment.timeId).chunks.entries()) times.set(store.chunk(segment.timeId, k).subarray(0, chunk.row_count), at + chunk.row_start);
+      at += segment.rows;
+    }
+    return { status: "times", times, segments: segments.map((segment) => ({ segment: segment.id, rows: segment.rows, leftLimit: segment.leftLimit })) };
+  }
+
+  /**
+   * The saved rows about a time, from the stream's times alone, and the weight between them: { status: "grid", epoch_id,
+   * segment, rows: [r0] or [r0, r1], how: "saved" | "held" | "interpolated", u, sampleTime, nextTime } (u 0 where one row
+   * serves); { status: "loading", resources } while those times are not read; or { status: "unavailable", why, reason,
+   * sampleTime, nextTime }: "between_samples" (with the saved time before), "gap", "unsaved".
+   */
+  rowsAt(epoch, time, side) {
+    const needs = new Set(), found = this.when(time, side, needs, null);
+    if (found.result) return found.result.status === "loading" ? { status: "loading", resources: [...needs] } : found.result;
     if (found.entry.epoch !== epoch.epoch_id) return unavailable("unsaved", UNSAVED);
-    const read = this.levelOf(found.entry, level);
+    const out = { status: "grid", epoch_id: epoch.epoch_id, segment: found.segment.id, rows: found.rows, how: found.how, u: found.rows.length > 1 ? found.u : 0, sampleTime: found.sampleTime };
+    return found.nextTime === undefined ? out : { ...out, nextTime: found.nextTime };
+  }
+
+  /**
+   * One saved row of an entry (`segment`, `row`) at a level, over a box, written into `into`, a Float32Array the caller
+   * keeps, in C order over the box (x fastest): the 32-bit values themselves where the package holds 32 bits, and no box
+   * of 64 bits is made; `none` where a value is not given (not present, or masked). One member's, for a field that lists
+   * members. Gives { status: "read", size, low, level, sampleTime } (`size` the box's cells along x, y and z, `low` its
+   * first cell, `level` the factor); { status: "loading", resources } while a resource it needs is not read; or why none
+   * ("no_segment", "no_level", "no_row", "target": `into` is not a Float32Array as long as the box).
+   */
+  rowInto(segment, row, { level = 0, box = null, member = 0, into = null, none = NaN } = {}) {
+    const entry = this.entries.get(segment);
+    if (!entry) return unavailable("no_segment", `The field's samples have no segment ${JSON.stringify(segment)}.`);
+    const read = this.levelOf(entry, level);
     if (!read) return unavailable("no_level", `The field has no level ${level} in this segment.`);
-    const store = this.run.store, needs = new Set(), region = this.boxOf(read, box), dtype = store.descriptor(read.value).dtype;
-    const [[z0, z1], [y0, y1], [x0, x1]] = region, size = [x1 - x0, y1 - y0, z1 - z0], count = Math.max(0, product(size));
-    let first, second, masks, present;
+    const store = this.run.store, rows = store.descriptor(read.value).shape[0];
+    if (!(Number.isInteger(row) && row >= 0 && row < rows)) return unavailable("no_row", `The segment ${JSON.stringify(segment)} has no saved row ${row}.`);
+    const region = this.boxOf(read, box), [[z0, z1], [y0, y1], [x0, x1]] = region, size = [x1 - x0, y1 - y0, z1 - z0], count = Math.max(0, product(size));
+    if (!(into instanceof Float32Array && into.length >= count)) return unavailable("target", `The values are written into a Float32Array of at least ${count} numbers.`);
+    const needs = new Set(), segmentAt = this.run.streams.get(this.track.stream_id)?.segments.find((one) => one.id === segment), times = segmentAt ? store.row(segmentAt.timeId, row) : null;
+    if (segmentAt && !times) needs.add(store.resourceOf(segmentAt.timeId, store.chunkOf(segmentAt.timeId, row)));
+    let masks, present;
     try {
-      first = boxOf(store, read.value, found.rows[0], region, member, TYPED[dtype], needs);
-      second = found.rows.length > 1 ? boxOf(store, read.value, found.rows[1], region, member, TYPED[dtype], needs) : null;
-      masks = read.validity ? found.rows.map((row) => boxOf(store, read.validity, row, region, 0, Uint8Array, needs)) : [];
+      boxOf(store, read.value, row, region, member, Float32Array, needs, into);
+      masks = read.validity ? boxOf(store, read.validity, row, region, 0, Uint8Array, needs) : null;
       present = read.present ? boxOf(store, read.present, 0, region, 0, Uint8Array, needs) : null;
     } catch (error) {
       if (!(error instanceof ReplayProblem)) throw error;
@@ -280,10 +343,8 @@ export class GridField {
       return unavailable("unread", `The field's samples cannot be read: ${error.says}`);
     }
     if (needs.size) return { status: "loading", resources: [...needs] };
-    const valid = new Uint8Array(count).fill(1);
-    for (let n = 0; n < count; n += 1) if ((present && !present[n]) || masks.some((mask) => !mask[n])) valid[n] = 0;
-    const out = { status: found.how, first, second, weight: second ? found.u : 0, valid, size, low: [x0, y0, z0], epoch_id: epoch.epoch_id, level: read.factor, how: found.how, sampleTime: found.sampleTime, dtype };
-    return found.nextTime === undefined ? out : { ...out, nextTime: found.nextTime };
+    for (let n = 0; n < count; n += 1) if ((present && !present[n]) || (masks && !masks[n])) into[n] = none;
+    return { status: "read", size, low: [x0, y0, z0], level: read.factor, sampleTime: times ? times.values[times.offset] : null };
   }
 
   /**

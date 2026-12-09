@@ -89,6 +89,9 @@ export class ArrayStore {
     this.bytes = 0;
     this.tick = 0;
     this.fetched = 0; // resources fetched so far (a re-fetch after eviction counts again)
+    // A test's hook to slow the store's reads (VIEWER_AND_PACKAGER.md, section 13.1): a function of a resource's name,
+    // awaited once its bytes are read and checked and before they are held. Null: none.
+    this.delay = null;
   }
 
   descriptor(id) {
@@ -174,6 +177,7 @@ export class ArrayStore {
         const buffer = await this.resolver.read(path, { limit: entry.byte_length, signal: controller.signal });
         if (buffer.byteLength !== entry.byte_length) throw new ReplayProblem("resource.length", `${path} is ${buffer.byteLength.toLocaleString("en-US")} bytes; ${this.file} gives ${entry.byte_length.toLocaleString("en-US")}.`, path, `resources.${name}`);
         if ((await sha256(buffer)) !== entry.sha256) throw new ReplayProblem("resource.digest", `${path} does not have the SHA-256 that ${this.file} gives.`, path, `resources.${name}`);
+        if (this.delay) await this.delay(name);
         if (controller.signal.aborted) throw controller.signal.reason ?? new DOMException("aborted", "AbortError");
         this.resources.set(name, { buffer, used: ++this.tick });
         this.bytes += buffer.byteLength;

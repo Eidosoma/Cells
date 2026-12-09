@@ -410,9 +410,16 @@ into it. Nothing is drawn. What is built:
 - **What the views asked of the reader** (`VIEWER_AND_PACKAGER.md`, section 13.1), each added beside the calls as they
   stood, with none of their forms changed: `run.entitiesAt` on a population's pose track (`positions` and
   `orientations`, as an entity track's); `run.memberRows(memberId, trackId)` and `run.lifeOf(memberId)`; a member's id
-  taken by `placeSource`, `keyOf` and `emptySeries`; `run.fieldRows(fieldId, time, {side, level, box, member})`, a box's
-  two saved rows about a time and the weight between them in one answer, the values 32-bit where the package holds
-  32-bit, with no 64-bit copy; and a signal that cancels `prepareField`, whose late reads are dropped.
+  taken by `placeSource`, `keyOf` and `emptySeries`; and for a grid's drawing, in the spelling the view wrote down
+  (`VIEWER_AND_PACKAGER.md` on the integration branch, "What the view still needs of the reader"):
+  `run.fieldRows(fieldId, time, side)`, the saved rows about a time and the weight `u` between them, from the stream's
+  times alone; `run.fieldRow(fieldId, segment, row, {level, box, member, into, none})`, one saved row written into the
+  view's own `Float32Array`, the package's 32 bits themselves and `none` where no value is given, no 64-bit box made;
+  a signal that cancels `prepareField`, whose late reads are not kept; `run.fieldLevels(fieldId)`; `total` beside
+  `bytes` in `fieldNeeds`; `run.releaseField(fieldId, {keep})`, keeping exactly those and leaving the store's budget
+  alone; `run.fieldTimes(fieldId)`; `run.fieldHeld(fieldId)`; and `store.delay`, a hook that slows the store's reads
+  for a test. The maker's `--grid` packages now give one body with a shape, so that a viewer offers the field, and blend
+  within the largest gap between their saved times.
 - **A seam's frame** (`POPULATIONS.md`, "A large sheet"): the surface's own, agreed by the lead on 9 December 2026, with
   the origin a seam's numbers carry, `seam_origin` on the population that gives them (the lane's choice, open to the
   lead), held in both validators, the frame once every surface's faces are held, whatever the order of the domains; six

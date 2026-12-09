@@ -2058,7 +2058,9 @@ def field_grid(out, size=None, saved=3):
     0.5 s and the grid's from then on.
 
     `size` (the maker's --grid option, never committed) writes the run `solved` alone, its level on a grid of size by
-    size by size cells, saved at `saved` times (3 unless said), for measuring.
+    size by size cells, saved at `saved` times (3 unless said), for measuring: its samples blend within the largest gap
+    between its saved times, and one body with a shape, body-0 at (-4 nx + 8 nx t, 0, 0) through the grid's middle along
+    x, records the level it met, so that a viewer offers the field.
     """
     size = [size] * 3 if isinstance(size, int) else size  # the cells along x, y and z
     folder = out / ("field-grid" if size is None else f"field-grid-{'x'.join(map(str, size))}")
@@ -2101,6 +2103,8 @@ def field_grid(out, size=None, saved=3):
     segments, times_of = cut_stream(arrays, "medium-steps", [list(range(len(times)))], times[1] if size else slow)
     grid = {"shape": shape, "low": [-5.0 * nx, -5.0 * ny, -5.0 * nz], "spacing": [10.0, 10.0, 10.0], "values_at": "cell", "arrays": {"present": arrays.add("solved-level-present", "uint8", list(C.GRID_AXES), [nz, ny, nx], present)}}
     solved = {"field_id": "solved-level", "label": "The level that is solved", "entity_id": "medium", "frame_id": "world", "quantity": level_q, "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": None, "grid": grid}]}
+    # The largest gap its samples blend within: 1/4 s as saved, and for measuring the largest between its saved times.
+    linear = {**linear, "max_gap_s": max(b - a for a, b in zip(times, times[1:]))} if size else linear
     named = {"value": arrays.add("solved-level-s0", "float32", ["sample", *C.GRID_AXES], [len(times), nz, ny, nx], values, times=times)}
     if valid is not None:
         named["validity"] = arrays.add("solved-level-valid-s0", "uint8", ["sample", *C.GRID_AXES], [len(times), nz, ny, nx], valid, times=times)
@@ -2118,11 +2122,13 @@ def field_grid(out, size=None, saved=3):
     tracks, shapes, entities = list(field_tracks), [], [medium]
     if size is None:
         place = {"body-0": lambda t: [-45.0 + 90.0 * t, 2.0, 3.0], "body-1": lambda t: [20.0 + 25.0 * t, 10.0 + 20.0 * t, -10.0], "body-2": lambda t: [50.0 - 40.0 * t, -35.0 + 10.0 * t, -25.0 + 5.0 * t]}
-        b_segments, b_tracks, shapes, b_entities = bodies_run(arrays, place, solved, grid, values, valid, present, times, linear, list(range(9)))
-        streams.append({"stream_id": "bodies", "label": "The bodies, every 1/8 s", "segments": b_segments})
-        tracks += b_tracks
-        entities += b_entities
-    capabilities = ["raw_binary@1", C.FIELD_GRID_CAPABILITY, *([] if size else ["position@1", "entity_quantity@1"])]
+    else:
+        place = {"body-0": lambda t: [-4.0 * nx + 8.0 * nx * t, 0.0, 0.0]}
+    b_segments, b_tracks, shapes, b_entities = bodies_run(arrays, place, solved, grid, values, valid, present, times, linear, list(range(9)))
+    streams.append({"stream_id": "bodies", "label": "The bodies, every 1/8 s", "segments": b_segments})
+    tracks += b_tracks
+    entities += b_entities
+    capabilities = ["raw_binary@1", C.FIELD_GRID_CAPABILITY, "position@1", "entity_quantity@1"]
     view = view_of(run_id, 0.0, 1.0, capabilities=capabilities, detail=invented("Each cell's level, and each node's, follows the rule given in words; the level each body met is the grid's own value at its place."), entities=entities, shapes=shapes, fields=fields, streams=streams, tracks=tracks)
     write_run(folder, run_id, view, arrays)
     runs.append(run_entry(run_id, run_id, "A level solved on a grid of cells, and two at nodes", {}))

@@ -3899,8 +3899,8 @@ test("an exchange is read over a stretch of time as typed arrays: each cell's su
   assert.deepEqual([[...three.cells], [...three.amounts]], [[113, 183], [0.625, 3.75]]);
 });
 
-test("what the views asked of the reader: a population's poses at once, a member's rows, life, places and series, and a grid's two rows with a cancellable prepare", async () => {
-  // Its seconds: about 0.3 (three fixtures opened). Its reason: the reader's calls the views asked for (VIEWER_AND_PACKAGER.md,
+test("what the views asked of the reader: a population's poses at once, a member's rows, life, places and series, and a grid's calls in the view's spelling, a read a seek cancels among them", async () => {
+  // Its seconds: about 0.3 (four runs opened). Its reason: the reader's calls the views asked for (VIEWER_AND_PACKAGER.md,
   // section 13.1, and step 6's first half), which no other test reaches. By hand: in the fixture field-exchange's run
   // crowd, member n stands at (-15 + 10 (n mod 4) + t, -10 + 10 (n mod 3), -5), not turned; at 3/16 s, between its rows at
   // 1/8 and 1/4 s, its place is blended: member 0 at x = -15 + 0.1875.
@@ -3920,14 +3920,42 @@ test("what the views asked of the reader: a population's poses at once, a member
   assert.deepEqual([places.n, [...places.ok], [0, 1, 2, 3, 4].map((row) => places.xyz[3 * row])], [10, [1, 1, 1, 1, 1, 0, 0, 0, 0, 0], [-4, -2, 0, 2, 4]]);
   const kept = new Series(), sizes = await kept.read(bodies, "sizes", "bodies:6");
   assert.deepEqual([sizes.note, [...sizes.ok], [...sizes.v.subarray(0, 5)], kept.keyOf(bodies, "sizes", "bodies:6").endsWith("bodies:6")], [null, [1, 1, 1, 1, 1, 0, 0, 0, 0, 0], [3, 3.125, 3.25, 3.375, 3.5], true]);
-  // A grid's two saved rows about a time and the weight between them, in the package's 32 bits (field-grid's level, cell
-  // (i, j, k) at t holding 1 + 0.1 i + 0.01 j + 0.001 k + 0.25 t): at 1/8 s, between 0 and 1/4 s, the cell (0, 0, 0)
-  // holds 1 and 1.0625, the weight 0.5; on the slice z = 0 the cell (8, 5, 0), place 58, is where the medium is not.
+  // A grid's calls in the view's spelling (VIEWER_AND_PACKAGER.md, "What the view still needs of the reader"), by hand from
+  // field-grid's level, cell (i, j, k) at t holding 1 + 0.1 i + 0.01 j + 0.001 k + 0.25 t, saved every 1/4 s (32 bits),
+  // the medium not where i >= 8 and j >= 5: at 1/8 s the rows 0 and 1 of its segment, the weight 0.5; row 1 of the slice
+  // z = 0 written into the view's own Float32Array, its cell (0, 0, 0) 1.0625 and the cell (8, 5, 0), place 58, `none`.
   const grid = await open("field-grid", "solved"), box = { low: [0, 0, 0], high: [10, 7, 1] };
+  const loadingRows = grid.fieldRows("solved-level", 0.125, "at");
+  assert.deepEqual([loadingRows.status, loadingRows.resources.length > 0], ["loading", true]);
   const cut = new AbortController();
   cut.abort();
   assert.equal((await grid.prepareField("solved-level", 0.125, { box, signal: cut.signal })).status, "cancelled");
   assert.equal((await grid.prepareField("solved-level", 0.125, { box })).status, "read");
-  const rows = grid.fieldRows("solved-level", 0.125, { box });
-  assert.deepEqual([rows.status, rows.dtype, rows.first instanceof Float32Array, rows.second instanceof Float32Array, rows.first[0], rows.second[0], rows.weight, rows.valid[58], rows.valid[57], rows.size], ["interpolated", "float32", true, true, 1, 1.0625, 0.5, 0, 1, [10, 7, 1]]);
+  const need = grid.fieldNeeds("solved-level", 0.125, { box }); // all held: nothing more to fetch, and what it all is
+  assert.deepEqual([need.status, need.bytes, need.total > 0], ["grid", 0, true]);
+  const rows = grid.fieldRows("solved-level", 0.125, "at");
+  assert.deepEqual([rows.status, rows.epoch_id, rows.rows, rows.how, rows.u, rows.sampleTime, rows.nextTime, typeof rows.segment], ["grid", "g0", [0, 1], "interpolated", 0.5, 0, 0.25, "string"]);
+  assert.deepEqual([grid.fieldRows("solved-level", 0.25, "at").rows, grid.fieldRows("solved-level", 0.25, "at").u], [[1], 0]);
+  const into = new Float32Array(70).fill(-1), wrote = grid.fieldRow("solved-level", rows.segment, 1, { box, into, none: -9 });
+  assert.deepEqual([wrote.status, wrote.size, wrote.low, wrote.level, wrote.sampleTime, into[0], into[58], into[57]], ["read", [10, 7, 1], [0, 0, 0], 1, 0.25, 1.0625, -9, Math.fround(1 + 0.1 * 7 + 0.01 * 5 + 0.001 * 0 + 0.25 * 0.25)]);
+  assert.equal(grid.fieldRow("solved-level", rows.segment, 1, { box, into: new Float64Array(70) }).why, "target");
+  assert.deepEqual(grid.fieldLevels("solved-level"), [{ level: 0, factor: 1, shape: [10, 7, 5] }, { level: 1, factor: 2, shape: [5, 4, 3] }, { level: 2, factor: 4, shape: [3, 2, 2] }]);
+  const times = grid.fieldTimes("solved-level");
+  assert.deepEqual([times.status, [...times.times], times.segments.map((one) => one.rows)], ["times", [0, 0.25, 0.5, 0.75, 1], [5]]);
+  // What the field keeps, kept exactly as asked with the store's budget left alone; and a read slowed by the store's own
+  // hook, cancelled while it is out: it resolves cancelled and its late reads are not kept.
+  const holding = grid.fieldHeld("solved-level"), budget = grid.store.budget;
+  assert.ok(holding.resources.length > 0 && holding.bytes > 0);
+  grid.releaseField("solved-level", { keep: holding.resources.slice(0, 1) });
+  assert.deepEqual([grid.fieldHeld("solved-level").resources, grid.store.budget], [holding.resources.slice(0, 1), budget]);
+  const slow = await open("field-grid", "solved"), late = new AbortController();
+  let open_, asked = 0;
+  const gate = new Promise((resolve) => (open_ = resolve));
+  slow.store.delay = () => ((asked += 1), gate);
+  const pending = slow.prepareField("solved-level", 0.75, { box, signal: late.signal });
+  while (!asked) await new Promise((resolve) => setTimeout(resolve, 1));
+  late.abort();
+  slow.store.delay = null;
+  open_();
+  assert.deepEqual([(await pending).status, slow.fieldHeld("solved-level").resources], ["cancelled", []]);
 });

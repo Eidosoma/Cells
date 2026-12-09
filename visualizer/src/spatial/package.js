@@ -1688,8 +1688,9 @@ export class RunView {
 
   /**
    * What a field given on a grid needs at a time, at a level, over a box of cells ({ low, high } along x, y and z, high
-   * not included; the whole grid where none is given): { status: "grid", resources, bytes, held }, the resources by name
-   * and the bytes of those not read yet; { status: "rule" } where the epoch is a rule's (nothing to fetch); or why none.
+   * not included; the whole grid where none is given): { status: "grid", resources, bytes, total, held }, the resources
+   * by name, the bytes of those not read yet and of all of them (`total`, held or not); { status: "rule" } where the
+   * epoch is a rule's (nothing to fetch); or why none.
    */
   fieldNeeds(fieldId, time, { side = "at", level = 0, box = null } = {}) {
     const at = this.gridAt(fieldId, time, side);
@@ -1715,9 +1716,34 @@ export class RunView {
     return this.grids.get(fieldId)?.range(level) ?? null;
   }
 
-  /** Let go of what a field given on a grid asked to keep: the store's own budget again (64 MiB unless said). */
-  releaseField(fieldId, { budget = 64 << 20 } = {}) {
-    this.grids.get(fieldId)?.release(budget);
+  /**
+   * Let go of what a field given on a grid asked to keep: the store's own budget again (64 MiB unless said). With `keep`
+   * (resources' names), the field keeps exactly those and lets go of the rest, and the store's budget is left as it is
+   * (revision 2.0, step 6: the view's ask).
+   */
+  releaseField(fieldId, { budget = 64 << 20, keep = null } = {}) {
+    const grid = this.grids.get(fieldId);
+    if (keep) grid?.keepOnly(keep);
+    else grid?.release(budget);
+  }
+
+  /** What a field given on a grid keeps now: { resources, bytes }; null where the run has no readable samples of it. */
+  fieldHeld(fieldId) {
+    return this.grids.get(fieldId)?.holding() ?? null;
+  }
+
+  /** Each level of a field given on a grid: [{ level, factor, shape }], 0 the saved grid, the shape along x, y and z. */
+  fieldLevels(fieldId) {
+    return this.grids.get(fieldId)?.levels() ?? [];
+  }
+
+  /**
+   * A field's saved times on a grid: { status: "times", times: Float64Array, segments: [{ segment, rows, leftLimit }] },
+   * every saved row segment after segment; { status: "loading", resources } while they are not read; or why none.
+   */
+  fieldTimes(fieldId) {
+    const grid = this.grids.get(fieldId);
+    return grid ? grid.times() : { status: "unavailable", why: "no_field", reason: `The run has no readable samples of a field ${JSON.stringify(fieldId)}.` };
   }
 
   /**
@@ -1730,16 +1756,26 @@ export class RunView {
   }
 
   /**
-   * The saved rows a box of a field given on a grid needs at a time, and the weight between them, in one answer, for a
-   * drawing that blends them itself (revision 2.0, step 6: the views' ask; GridField.rows): { status, first, second,
-   * weight, valid, size, low, epoch_id, level, how, sampleTime, nextTime, dtype }. `first` and `second` hold the box's
-   * values at the two saved times (`second` null where one row serves), in the dtype the package holds (a Float32Array of
-   * a 32-bit field: no 64-bit copy is made); `weight` is u of lerp(first, second, u), 0 where one row serves; `valid` 1
-   * where a value is given at both. { status: "loading" } while a resource it needs is not read.
+   * The saved rows of a field given on a grid about a time, and the weight between them, from the stream's times alone
+   * (revision 2.0, step 6: the view's ask; GridField.rowsAt): { status: "grid", epoch_id, segment, rows: [r0] or [r0,
+   * r1], how: "saved" | "held" | "interpolated", u, sampleTime, nextTime }; { status: "loading", resources } while those
+   * times are not read; or { status: "unavailable", why, reason, sampleTime, nextTime } ("between_samples", "gap",
+   * "unsaved", and those of a time outside the field's epochs).
    */
-  fieldRows(fieldId, time, { side = "at", level = 0, box = null, member = 0 } = {}) {
+  fieldRows(fieldId, time, side = "at") {
     const at = this.gridAt(fieldId, time, side);
-    return at.result ?? at.grid.rows(at.epoch, time, side, { level, box, member });
+    return at.result ?? at.grid.rowsAt(at.epoch, time, side);
+  }
+
+  /**
+   * One saved row of a field given on a grid (its segment and its row in it) over a box at a level, written into `into`,
+   * a Float32Array the view keeps: the package's own 32 bits where it holds 32, and `none` where a value is not given
+   * (GridField.rowInto). { status: "read", size, low, level, sampleTime }; { status: "loading", resources }; or why none.
+   */
+  fieldRow(fieldId, segment, row, { level = 0, box = null, member = 0, into = null, none = NaN } = {}) {
+    const grid = this.grids.get(fieldId);
+    if (!grid) return { status: "unavailable", why: "no_field", reason: `The run has no readable samples of a field ${JSON.stringify(fieldId)}.` };
+    return grid.rowInto(segment, row, { level, box, member, into, none });
   }
 
   /** The reader of an exchange, or the answer that says why there is none. */
