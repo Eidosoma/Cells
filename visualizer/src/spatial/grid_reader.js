@@ -383,7 +383,10 @@ export function verifyGrids(run, touch, timesOf) {
   const read = run.read, grids = read?.grids, store = run.store, file = run.entry.view;
   if (!grids) return;
   const note = (code, says, at, where = file) => run.note(new ReplayProblem(code, says, where, at));
+  // An array whose chunks are not all located (said where it is declared) is not read, as the tools' validator reads it
+  // not (Index.read).
   const whole = (id) => {
+    if (!run.index?.sound?.has(id)) return null;
     const parts = touch(id);
     if (!parts) return null;
     const d = store.descriptor(id);
