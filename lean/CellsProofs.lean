@@ -83,6 +83,7 @@ import CellsProofs.Transport.LabelDiffusion
 import CellsProofs.Transport.LabelMixingPower
 import CellsProofs.Transport.LogMeanFace
 import CellsProofs.Transport.LoadedRotor
+import CellsProofs.Transport.SerialRotor
 import CellsProofs.Transport.MixedMembrane
 import CellsProofs.Transport.NeutralPermeation
 import CellsProofs.Transport.OsmoticWater
