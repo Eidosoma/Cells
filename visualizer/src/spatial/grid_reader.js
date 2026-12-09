@@ -660,11 +660,7 @@ function rowReader(store, id, pacer, fetched) {
       const line = extent[2] * per, cellsIn = extent[0] * extent[1] * extent[2];
       let from = (row - chunk.row_start) * cellsIn * per;
       for (let z = 0; z < extent[0]; z += 1) {
-        for (let y = 0; y < extent[1]; y += 1) {
-          const to = (((low[0] + z) * grid[1] + low[1] + y) * grid[2] + low[2]) * per;
-          for (let n = 0; n < line; n += 1) out[to + n] = values[from + n];
-          from += line;
-        }
+        for (let y = 0; y < extent[1]; y += 1, from += line) out.set(values.subarray(from, from + line), (((low[0] + z) * grid[1] + low[1] + y) * grid[2] + low[2]) * per);
       }
       await pacer.step(cellsIn, "a brick read");
     }
