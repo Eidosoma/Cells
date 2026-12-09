@@ -45,6 +45,7 @@ import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, is
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
 import { GridField, verifyGrids } from "./grid_reader.js";
+import { bodyModelOf, declarationsOf, entitiesOfType, entriesOf, modelledBy, pairedEntries, physicalOf, sourceOf } from "./modelled.js";
 import { IDENTITY, arc, arcInto, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. A field given by
@@ -52,7 +53,7 @@ import { IDENTITY, arc, arcInto, compose, norm, phaseAttachment, slerp } from ".
  *  arrays, bricked or not (array_bricks@1: RunView.field, fieldNeeds, prepareField, fieldBox, releaseField), and a
  *  population (populations@1) is read, its members' tables and the state of its tracks (RunView.population,
  *  RunView.entitiesAt, RunView.member); what draws any of them is the view's. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1", "field_exchange@1"]);
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1", "field_exchange@1", "body_model@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
@@ -219,6 +220,32 @@ export class ReplayPackage {
   }
 
   /** Open one run: read and check its view and its index, held to the digests the manifest gives. No array is read. */
+  /**
+   * What made the package (revision 2.0, step 8; MODELLED_PARTS.md, answer 5), where the manifest's provenance.source has
+   * one of the recorder's three forms: { form: "snapshot" | "checkout" | "producer", ... } (modelled.js, sourceOf), or null.
+   */
+  source() {
+    return sourceOf(this.manifest);
+  }
+
+  /**
+   * Two runs of a comparison of the kind `models`, their physical approximations of one id paired and the ones only one
+   * run has (MODELLED_PARTS.md, answer 10; modelled.js, pairedEntries): { comparison, cases: [a, b], runs: [a, b],
+   * paired, only }, the first run of each case opened. `cases` names two of the comparison's cases, in the order to set
+   * them; absent, its first two. Null where the package names no comparison of that kind by the id, where `cases` are not
+   * two of its own, or where one of them has no run (a case that is a refused pick alone).
+   */
+  async modelPairs(comparisonId, cases = null) {
+    const comparison = (Array.isArray(this.manifest?.comparisons) ? this.manifest.comparisons : []).find((item) => isObject(item) && item.comparison_id === comparisonId);
+    if (!(comparison && comparison.kind === "models" && Array.isArray(comparison.cases))) return null;
+    const chosen = cases ?? comparison.cases.slice(0, 2);
+    if (!(Array.isArray(chosen) && chosen.length === 2 && chosen[0] !== chosen[1] && chosen.every((id) => comparison.cases.includes(id)))) return null;
+    const entries = chosen.map((caseId) => this.runs.find((run) => run.case_id === caseId));
+    if (entries.some((entry) => !entry)) return null;
+    const [a, b] = await Promise.all(entries.map((entry) => this.openRun(entry.run_id)));
+    return { comparison: comparisonId, cases: [...chosen], runs: [a.id, b.id], ...pairedEntries(a.view, b.view) };
+  }
+
   openRun(runId) {
     if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId));
     return this.opened.get(runId);
@@ -251,7 +278,8 @@ export class ReplayPackage {
     const view = viewRaw ? parse(viewRaw, entry.view, add, `${at}.view`, this.infinite) : undefined;
     const indexData = indexRaw ? parse(indexRaw, entry.replay, add, null, this.infinite) : undefined;
     const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId, entry.view);
-    const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: own(this.manifest, "example"), asked: this.manifest.required_capabilities });
+    const parameterIds = new Set((Array.isArray(this.manifest.parameters) ? this.manifest.parameters : []).filter((item) => isObject(item) && typeof item.parameter_id === "string").map((item) => item.parameter_id));
+    const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: own(this.manifest, "example"), asked: this.manifest.required_capabilities, parameterIds, given: ownValue(entry, "parameters") ?? null });
     // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed.
     const beside = new Map();
     for (const name of namedDocuments(view)) {
@@ -1776,6 +1804,54 @@ export class RunView {
     const grid = this.grids.get(fieldId);
     if (!grid) return { status: "unavailable", why: "no_field", reason: `The run has no readable samples of a field ${JSON.stringify(fieldId)}.` };
     return grid.rowInto(segment, row, { level, box, member, into, none });
+  }
+
+  // ---- what models a part, and a body's model (revision 2.0, step 8: modelled.js)
+
+  /**
+   * The run's physical approximations in the order written, each as the reader keeps it: { id, label, applies, says,
+   * entry, pieces, parameters (each with the manifest's declaration), reads, sets } (modelled.js, physicalOf).
+   */
+  physical() {
+    const declarations = declarationsOf(this.package?.manifest);
+    return entriesOf(this.view).map((entry) => physicalOf(entry, declarations));
+  }
+
+  /**
+   * The physical approximations that apply to an entity, to one of its tracks or to one of its shapes, each with which:
+   * [{ entry, run, entity, tracks, shapes }] (modelled.js, modelledBy), in the run's order.
+   */
+  modelledBy(entityId) {
+    return modelledBy(this.view, entityId);
+  }
+
+  /**
+   * One physical approximation by its id, as physical() keeps it, or null. (The card's `run.entry(id)`: a run's `entry`
+   * is its manifest entry already.)
+   */
+  modelledEntry(id) {
+    return this.physical().find((item) => item.id === id) ?? null;
+  }
+
+  /** The manifest's declaration of a parameter ({ parameter_id, label, unit }), or null. */
+  parameterOf(parameterId) {
+    return declarationsOf(this.package?.manifest).get(parameterId) ?? null;
+  }
+
+  /** The declared entities of a type, their ids in the run's order. */
+  entitiesOfType(type) {
+    return entitiesOfType(this.view, type);
+  }
+
+  /** A body's model (body_model@1) as the view's binding needs it, or null where the run declares none (modelled.js, bodyModelOf). */
+  bodyModel(entityId) {
+    return bodyModelOf(this.view, entityId);
+  }
+
+  /** Every body model of the run, in the order written, each as bodyModel gives it. */
+  bodyModels() {
+    const list = Array.isArray(this.view?.body_models) ? this.view.body_models : [];
+    return list.filter((model) => isObject(model) && typeof model.entity_id === "string").map((model) => bodyModelOf(this.view, model.entity_id));
   }
 
   /** The reader of an exchange, or the answer that says why there is none. */

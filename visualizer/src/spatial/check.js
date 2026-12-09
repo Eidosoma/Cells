@@ -343,6 +343,16 @@ function reserved(add, name, registered, example, what, file, field) {
   else if (!registered.includes(name)) add("name.reserved", `${file}: the ${what} ${JSON.stringify(name)} is in the engine's own namespace, and the engine has registered no such name (${registered.join(", ")}).`, file, field);
 }
 
+/**
+ * What is wrong with a taxon (an identifier of the NCBI Taxonomy), in words, or null: the lead's ruling of 9 December 2026,
+ * a whole number from 1 to the whole-number limit judged by its value (83333.0 is 83333); never true or false, words or a
+ * number with a fraction part. No validator looks it up. The tools' validator holds the same (taxon_wrong).
+ */
+export function taxonWrong(value) {
+  if (!(isWhole(value) && value >= 1)) return `gives the taxon ${typeof value === "string" ? `'${value}'` : JSON.stringify(value)}: a whole number from 1 to ${NAMES.limits.whole.toLocaleString("en-US")}, never true or false, words or a number with a fraction part`;
+  return null;
+}
+
 function checkVersion(add, data, file) {
   if (!(typeof data.schema_version === "string" && VERSION.test(data.schema_version))) add("manifest.version", `${file} gives the schema version ${JSON.stringify(data.schema_version)}: this reader reads 3.x.y.`, file, "schema_version");
 }
@@ -405,6 +415,13 @@ export function checkManifest(add, data) {
   } else if (ownValue(judgement, "answer") != null) add("manifest.judgement", `${file}: the experiment is not judged, yet gives an answer.`, file, "experiment.judgement.answer");
   if (own(data, "example") && !(isObject(data.example) && isText(data.example.says))) add("manifest.example", `${file}: example must say in words that the numbers are invented.`, file, "example");
   if (!(Array.isArray(data.subjects) && data.subjects.every((item) => isObject(item) && isId(item.id) && isText(item.label)))) add("manifest.field", `${file}: subjects is not a list of entries, each with an id and a label.`, file, "subjects");
+  else {
+    // A subject's taxon, where given, by its value (revision 2.0, step 8).
+    for (const [k, item] of data.subjects.entries()) {
+      const wrong = own(item, "taxon") ? taxonWrong(item.taxon) : null;
+      if (wrong) add("manifest.field", `${file}: the subject ${JSON.stringify(item.id)} ${wrong}.`, file, `subjects[${k}].taxon`);
+    }
+  }
   if (!isObject(data.provenance)) add("manifest.field", `${file}: provenance is not an object.`, file, "provenance");
   if (!NAMES.visibilities.includes(data.visibility)) add("manifest.visibility", `${file} gives the visibility ${JSON.stringify(data.visibility)}: it is public or private.`, file, "visibility");
   if (!isText(data.licence)) add("manifest.licence", `${file} states no licence.`, file, "licence");
@@ -1041,6 +1058,9 @@ function detailEntry(entry, name, seen) {
   for (const key of named.words) if (own(entry, key) && !isText(entry[key])) return `gives ${key} that is not words`;
   for (const key of named.lists) if (own(entry, key) && !(Array.isArray(entry[key]) && entry[key].every(isText))) return `gives ${key} that is not a list of words`;
   for (const key of named.flags) if (own(entry, key) && typeof entry[key] !== "boolean") return `gives ${key} that is not true or false`;
+  // Revision 2.0, step 8: what models a part is a physical approximation's alone.
+  const stray = name === "physical_approximation" ? undefined : NAMES.detail_physical_only.find((key) => own(entry, key));
+  if (stray) return `gives ${stray}, which only a physical approximation gives`;
   if (own(entry, "stage")) {
     if (name !== "recording_reduction") return "gives a stage, which only a recording reduction has";
     if (!NAMES.detail_stages.includes(entry.stage)) return `gives the stage ${JSON.stringify(entry.stage)}, which is not one of ${NAMES.detail_stages.join(", ")}`;
@@ -1048,11 +1068,116 @@ function detailEntry(entry, name, seen) {
   return null;
 }
 
+const PIECE = new RegExp(NAMES.piece_pattern);
+const show = (value) => (typeof value === "string" ? `'${value}'` : JSON.stringify(value));
+
+/**
+ * An entry's pieces (MODELLED_PARTS.md, answers 1 to 3): a list, not empty, each an object of id and role and nothing more,
+ * its id of the piece's form and once in the entry, its role one of the four; in a package that carries example none in
+ * the engine's namespace (rule 12, name.reserved). No piece is looked up. [words, the field] where it is wrong
+ * (detail.field), or null. The tools' validator holds the same (pieces_wrong).
+ */
+function piecesWrong(add, entry, at, file, example) {
+  const pieces = entry.pieces, seen = new Set();
+  if (!(Array.isArray(pieces) && pieces.length)) return ["gives pieces that are not a list of one or more", "pieces"];
+  for (const [p, piece] of pieces.entries()) {
+    const where = `pieces[${p}]`;
+    if (!(isObject(piece) && Object.keys(piece).length === NAMES.piece_keys.length && NAMES.piece_keys.every((key) => own(piece, key)))) return [`gives a piece at ${where} that is not an object of ${NAMES.piece_keys.join(" and ")} and nothing more`, where];
+    const named = piece.id;
+    if (!(typeof named === "string" && PIECE.test(named))) return [`gives a piece whose id ${show(named)} is not words joined by dots (each but the last [a-z][a-z0-9_]*, the last [a-z][A-Za-z0-9_]*, two at least), then @ and a whole number from 0 with no leading zero`, `${where}.id`];
+    if (!NAMES.piece_roles.includes(piece.role)) return [`gives the piece ${show(named)} the role ${show(piece.role)}: one of ${NAMES.piece_roles.join(", ")}`, `${where}.role`];
+    if (seen.has(named)) return [`names the piece ${show(named)} twice`, `${where}.id`];
+    seen.add(named);
+    if (example && named.split(".")[0] === NAMES.engine_namespace) add("name.reserved", `${file}: the entry ${show(entry.id)} names the piece ${show(named)}, in the engine's own namespace, and the package's numbers are invented: an example never speaks for the engine.`, file, `${at}.${where}.id`);
+  }
+  return null;
+}
+
+/**
+ * An entry's numbers as it ran (MODELLED_PARTS.md, answer 4): a list, not empty, each an object of parameter_id, value and
+ * source and nothing more (detail.field); the parameter declared by the manifest and its value of a kind a run's parameter
+ * may have, under the codes a run's parameter gives (run.parameters, value.finite); once in the entry, its source in words
+ * (detail.field); where the run gives it too, the two equal, the kind judged before the value (sameValue; detail.field).
+ * The tools' validator holds the same (parameters_held).
+ */
+function parametersHeld(add, entry, at, file, known) {
+  const values = entry.parameters, seen = new Set(), name = show(entry.id);
+  if (!(Array.isArray(values) && values.length)) return add("detail.field", `${file}: the entry ${name} gives parameters that are not a list of one or more.`, file, `${at}.parameters`);
+  for (const [p, item] of values.entries()) {
+    const where = `${at}.parameters[${p}]`, keys = NAMES.detail_parameter_keys;
+    if (!(isObject(item) && Object.keys(item).length === keys.length && keys.every((key) => own(item, key)))) {
+      add("detail.field", `${file}: the entry ${name} gives a parameter that is not an object of ${keys.join(", ")} and nothing more.`, file, where);
+      continue;
+    }
+    const named = item.parameter_id, value = item.value;
+    if (!(typeof named === "string" && known.declared.has(named))) {
+      add("run.parameters", `${file}: the entry ${name} gives the parameter ${show(named)}, which the manifest does not declare.`, file, `${where}.parameter_id`);
+      continue;
+    }
+    if (seen.has(named)) {
+      add("detail.field", `${file}: the entry ${name} gives the parameter ${show(named)} twice.`, file, `${where}.parameter_id`);
+      continue;
+    }
+    seen.add(named);
+    const kind = valueKind(value);
+    if (kind === "infinite") {
+      add("value.finite", `${file}: the entry ${name} gives the parameter ${show(named)} a number that is not finite.`, file, `${where}.value`);
+      continue;
+    }
+    if (kind === null) {
+      add("run.parameters", `${file}: the entry ${name} gives the parameter ${show(named)} a value that is not a number, words, or true or false.`, file, `${where}.value`);
+      continue;
+    }
+    if (!isText(item.source)) add("detail.field", `${file}: the entry ${name} gives the parameter ${show(named)} no source in words.`, file, `${where}.source`);
+    const theirs = isObject(known.given) ? ownValue(known.given, named) : undefined;
+    if (theirs !== undefined && ["flag", "words", "number"].includes(valueKind(theirs)) && !sameValue(theirs, value)) add("detail.field", `${file}: the entry ${name} gives the parameter ${show(named)} the value ${JSON.stringify(value)}, and its run gives ${JSON.stringify(theirs)}: one value, of one kind (true is not 1, false is not 0).`, file, `${where}.value`);
+  }
+}
+
+/**
+ * What a component reads and what it sets (MODELLED_PARTS.md, answer 9): where given, an object of one or both of its keys
+ * and no other; each list not empty, of ids each once, each a track or a field the view declares, or a kind of event in an
+ * event's form (rule 12 holds for one in cells). Nothing else. detail.field. The tools' validator holds the same
+ * (flows_held).
+ */
+function flowsHeld(add, entry, at, file, known) {
+  const name = show(entry.id);
+  for (const [key, keys] of [["reads", NAMES.reads_keys], ["sets", NAMES.sets_keys]]) {
+    if (!own(entry, key)) continue;
+    const given = entry[key];
+    if (!(isObject(given) && Object.keys(given).length > 0 && Object.keys(given).every((part) => keys.includes(part)))) {
+      add("detail.field", `${file}: the entry ${name} gives ${key} that is not an object of one or both of ${keys.join(" and ")}, and no other.`, file, `${at}.${key}`);
+      continue;
+    }
+    for (const [part, items] of Object.entries(given)) {
+      const where = `${at}.${key}.${part}`;
+      if (!(Array.isArray(items) && items.length > 0 && items.every((item) => typeof item === "string") && new Set(items).size === items.length)) {
+        add("detail.field", `${file}: the entry ${name} gives ${key}.${part} that is not a list, not empty, of ids each once.`, file, where);
+        continue;
+      }
+      if (part === "event_kinds") {
+        const bad = items.find((item) => !isNamespaced(item));
+        if (bad !== undefined) {
+          add("detail.field", `${file}: the entry ${name} sets the kind of event ${show(bad)}, which is not written <namespace>.<word>.`, file, where);
+          continue;
+        }
+        for (const item of items) reserved(add, item, NAMES.cells_event_kinds, known.example, "kind of event", file, where);
+        continue;
+      }
+      const [pool, what] = part === "tracks" ? [known.tracks, "track"] : [known.fields, "field"];
+      const stray = items.find((item) => !pool.has(item));
+      if (stray !== undefined) add("detail.field", `${file}: the entry ${name} names in ${key}.${part} the ${what} ${show(stray)}, which the view does not declare.`, file, where);
+    }
+  }
+}
+
 /**
  * A view's three declarations of detail (section 10.3): each entry's form, what it applies to among the view's own
- * tracks, entities and shapes, and a physical approximation wherever a track is simulated or reconstructed.
+ * tracks, entities and shapes, and a physical approximation wherever a track is simulated or reconstructed. Revision 2.0,
+ * step 8 (MODELLED_PARTS.md): a physical approximation's pieces, its numbers as it ran (against the manifest's declared
+ * parameters, `declared`, and the run's own, `given`), and what a component reads and sets.
  */
-function checkDetail(add, view, file) {
+function checkDetail(add, view, file, { example = false, declared: params = new Set(), given = null } = {}) {
   const detail = view.detail, names = Object.keys(NAMES.detail);
   if (!isObject(detail)) return; // a required section, said with the others
   if (Object.keys(detail).length !== names.length || !names.every((name) => Array.isArray(detail[name]))) return add("detail.field", `${file}: detail holds exactly the three lists ${names.join(", ")}, each a list (it may be empty).`, file, "detail");
@@ -1060,6 +1185,7 @@ function checkDetail(add, view, file) {
   const declared = { tracks: listed("tracks", "track_id"), entities: listed("entities", "id"), representations: listed("representations", "representation_id") };
   const words = { tracks: "track", entities: "entity", representations: "shape" };
   const seen = new Set(), populations = declaredPopulations(view);
+  const known = { tracks: declared.tracks, fields: listed("fields", "field_id"), example, declared: params, given };
   for (const name of names) {
     for (const [k, entry] of detail[name].entries()) {
       const at = `detail.${name}[${k}]`, wrong = detailEntry(entry, name, seen);
@@ -1068,6 +1194,12 @@ function checkDetail(add, view, file) {
         continue;
       }
       seen.add(entry.id);
+      if (name === "physical_approximation") {
+        const piecesBad = own(entry, "pieces") ? piecesWrong(add, entry, at, file, example) : null;
+        if (piecesBad) add("detail.field", `${file}: the entry ${show(entry.id)} ${piecesBad[0]}.`, file, `${at}.${piecesBad[1]}`);
+        if (own(entry, "parameters")) parametersHeld(add, entry, at, file, known);
+        flowsHeld(add, entry, at, file, known);
+      }
       if (entry.applies_to === "run") continue;
       // A member of a population the view declares is taken by its form (memberIdsWrong holds its number).
       const stray = Object.entries(entry.applies_to).flatMap(([key, items]) => items.filter((item) => !declared[key].has(item) && !(key === "entities" && populationOf(item, populations))).map((item) => [key, item]))[0];
@@ -1076,6 +1208,130 @@ function checkDetail(add, view, file) {
   }
   const physical = (Array.isArray(view.tracks) ? view.tracks : []).filter((track) => isObject(track) && isObject(track.origin) && NAMES.detail_physical_origins.includes(track.origin.kind));
   if (physical.length && detail.physical_approximation.length === 0) add("detail.physical", `${file}: the track ${JSON.stringify(physical[0].track_id)} is ${NAMES.detail_physical_origins.join(" or ")}, and the view declares no physical approximation.`, file, "detail.physical_approximation");
+}
+
+// ---------------------------------------------------------------- body models (body_model@1; revision 2.0, step 8)
+
+/**
+ * What is wrong with one body model's ports against its kind of the registry (BODY_MODELS.md, "What a validator would
+ * hold"): [words, the field] or null. `bound` gains each frame a turning part binds; a frame is bound once. The tools'
+ * validator holds the same (body_model_wrong).
+ */
+function bodyModelWrong(entry, kind, frames, tracks, entities, shapes, bound) {
+  const spec = NAMES.body_kinds[kind], ports = entry.ports, body = entry.entity_id;
+  if (!(isObject(ports) && Object.keys(ports).every((port) => NAMES.body_ports.includes(port)))) return [`gives the ports ${isObject(ports) ? JSON.stringify(Object.keys(ports).sort()) : JSON.stringify(ports)}: of ${NAMES.body_ports.join(", ")}, and no other`, "ports"];
+  const left = spec.required.find((port) => !own(ports, port));
+  if (left !== undefined) return [`leaves out the port '${left}', which the kind '${kind}' requires`, "ports"];
+  for (const [port, keys] of Object.entries(NAMES.body_port_keys)) {
+    if (own(ports, port) && !(isObject(ports[port]) && Object.keys(ports[port]).length === keys.length && keys.every((key) => own(ports[port], key)))) return [`gives the port ${port} that is not an object of ${keys.join(", ")}`, `ports.${port}`];
+  }
+  const entity = typeof body === "string" ? entities.get(body) : undefined;
+  const frameOf = isObject(entity) ? ownValue(entity, "frame_id") : undefined;
+  const pose = own(ports, "pose") ? ports.pose.frame_id : undefined;
+  const frameAt = (id) => (typeof id === "string" ? frames.get(id)?.frame : undefined);
+  if (own(ports, "pose")) {
+    const frame = frameAt(pose), track = isObject(frame) && typeof frame.pose_track_id === "string" ? tracks.get(frame.pose_track_id)?.track : undefined;
+    if (!(pose === frameOf && frameOf !== undefined && isObject(track) && track.kind === "rigid_pose")) return [`binds to its pose the frame ${show(pose)}, which is not the frame of ${show(body)} that a track of kind rigid_pose moves`, "ports.pose.frame_id"];
+  }
+  if (own(ports, "shape")) {
+    const named = ports.shape.representation_id, stands = ports.shape.stands_for, shape = typeof named === "string" ? shapes.get(named) : undefined;
+    if (!(isObject(shape) && shape.entity_id === body && shape.frame_id === (pose ?? frameOf) && spec.shapes.includes(shape.kind))) return [`binds to its shape ${show(named)}, which is not a shape of ${show(body)} in its frame of the form ${spec.shapes.join(" or ")}`, "ports.shape.representation_id"];
+    if (!spec.surfaces.includes(stands)) return [`says its shape stands for ${show(stands)}: one of ${spec.surfaces.join(", ")}`, "ports.shape.stands_for"];
+  }
+  const parts = new Set();
+  if (own(ports, "turning")) {
+    const given = ports.turning;
+    if (!(Array.isArray(given) && given.length)) return ["gives turning parts that are not a list of one or more", "ports.turning"];
+    for (const [k, part] of given.entries()) {
+      const where = `ports.turning[${k}]`;
+      if (!(isObject(part) && NAMES.turning_required.every((key) => own(part, key)) && Object.keys(part).every((key) => NAMES.turning_keys.includes(key)))) return [`gives a turning part that is not an object of ${NAMES.turning_required.join(", ")} and state_track_id`, where];
+      const frame = frameAt(part.frame_id);
+      if (!(isObject(frame) && frame.parent_frame_id === (pose ?? frameOf) && isObject(frame.phase_attachment))) return [`binds the frame ${show(part.frame_id)}, which does not hang from the body's frame by a phase`, `${where}.frame_id`];
+      if (bound.has(part.frame_id)) return [`binds the frame ${show(part.frame_id)} twice`, `${where}.frame_id`];
+      bound.add(part.frame_id);
+      const owner = typeof part.entity_id === "string" ? entities.get(part.entity_id) : undefined;
+      if (!(isObject(owner) && ownValue(owner, "frame_id") === part.frame_id)) return [`binds the entity ${show(part.entity_id)} to the frame ${show(part.frame_id)}, which is not that entity's`, `${where}.entity_id`];
+      parts.add(part.entity_id);
+      for (const [key, allowed] of [["role", spec.roles], ["leaves", NAMES.leaves], ["foot", NAMES.feet]]) {
+        if (!allowed.includes(part[key])) return [`gives a turning part the ${key} ${show(part[key])}: one of ${allowed.join(", ")}`, `${where}.${key}`];
+      }
+      const drawn = isObject(frame.origin) && frame.origin.kind === "illustrative";
+      if (part.foot === "mount" && drawn) return [`stands the part ${show(part.entity_id)} on its mount, and the run declares its frame an illustration: its foot is placed`, `${where}.foot`];
+      if (own(part, "state_track_id")) {
+        const track = typeof part.state_track_id === "string" ? tracks.get(part.state_track_id)?.track : undefined, quantity = isObject(track) ? track.quantity : undefined;
+        const records = isObject(track) && Array.isArray(track.entity_ids) && track.entity_ids.includes(part.entity_id);
+        if (!(isObject(track) && track.kind === "quantity" && isObject(quantity) && own(quantity, "categories") && records)) return [`gives the state ${show(part.state_track_id)}, which is not a quantity with categories that records ${show(part.entity_id)}`, `${where}.state_track_id`];
+      }
+    }
+  }
+  if (own(ports, "places")) {
+    const given = ports.places;
+    if (!(Array.isArray(given) && given.length)) return ["gives places that are not a list of one or more", "ports.places"];
+    for (const [k, item] of given.entries()) {
+      const where = `ports.places[${k}]`;
+      if (!(isObject(item) && Object.keys(item).length === NAMES.place_keys.length && NAMES.place_keys.every((key) => own(item, key)))) return [`gives a place that is not an object of ${NAMES.place_keys.join(", ")}`, where];
+      const place = typeof item.place === "string" ? ownValue(spec.places, item.place) : undefined;
+      if (place === undefined) return [`gives the place ${show(item.place)}: one of ${Object.keys(spec.places).join(", ")}`, `${where}.place`];
+      if (!place.displays.includes(item.display)) return [`shows a quantity at ${show(item.place)} as ${show(item.display)}: it takes ${place.displays.join(", ")}`, `${where}.display`];
+      const track = typeof item.track_id === "string" ? tracks.get(item.track_id)?.track : undefined, quantity = isObject(track) ? track.quantity : undefined;
+      const whose = place.of === "body" ? new Set([body]) : parts;
+      const records = isObject(track) && Array.isArray(track.entity_ids) && track.entity_ids.some((id) => whose.has(id));
+      if (!(isObject(track) && track.kind === "quantity" && isObject(quantity) && records)) return [`shows ${show(item.track_id)}, which is not a quantity that records ${place.of === "body" ? "the body" : "a bound turning part"}`, `${where}.track_id`];
+      const display = NAMES.body_displays[item.display], single = !own(quantity, "components") && !own(quantity, "members");
+      if (!(display.roles.includes(quantity.role) && single)) return [`shows ${show(item.track_id)} as ${show(item.display)}, which takes a quantity of one number of the role ${display.roles.join(" or ")}`, `${where}.display`];
+      if (display.signed && (!(isText(quantity.sign) || quantity.directed === true) || own(quantity, "categories"))) return [`shows ${show(item.track_id)} as beads, which takes a quantity that is signed (its sign in words) or directed, and no category`, `${where}.display`];
+    }
+  }
+  return null;
+}
+
+/**
+ * A view's body models (revision 2.0, step 8; BODY_MODELS.md): an optional list; where it lists any, the run requires
+ * body_model@1 (capability.undeclared). Each entry: its fields and no other, an id of its own; an entity the view declares
+ * that no other entry names; a kind the registry names; its ports against the kind (bodyModelWrong); an origin
+ * (origin.kind) of the kind illustrative; a taxon, where given, a whole number from 1 (taxonWrong). Each body.model. The
+ * tools' validator holds the same (check_body_models).
+ */
+function checkBodyModels(add, view, entities, frames, tracks, file, required) {
+  if (!own(view, "body_models")) return;
+  const given = view.body_models;
+  if (!Array.isArray(given)) return add("body.model", `${file}: body_models is not a list.`, file, "body_models");
+  if (given.length && !required.has(NAMES.body_model_capability)) add("capability.undeclared", `${file}: the view lists ${given.length} body models, which need ${NAMES.body_model_capability}, and the run does not require it.`, file, "required_capabilities");
+  const shapes = new Map((Array.isArray(view.representations) ? view.representations : []).filter((shape) => isObject(shape) && typeof shape.representation_id === "string").map((shape) => [shape.representation_id, shape]).reverse());
+  const seen = new Set(), bodies = new Set(), bound = new Set();
+  for (const [m, entry] of given.entries()) {
+    const at = `body_models[${m}]`;
+    if (!(isObject(entry) && NAMES.body_model_required.every((key) => own(entry, key)) && Object.keys(entry).every((key) => NAMES.body_model_keys.includes(key)))) {
+      add("body.model", `${file}: the body model at ${at} is not an object of ${NAMES.body_model_required.join(", ")}, and taxon, and nothing more.`, file, at);
+      continue;
+    }
+    const name = entry.body_model_id;
+    if (!isId(name) || seen.has(name)) {
+      add("body.model", `${file}: the body model at ${at} has no id of its own.`, file, `${at}.body_model_id`);
+      continue;
+    }
+    seen.add(name);
+    const what = `the body model ${show(name)}`, body = entry.entity_id;
+    if (!(typeof body === "string" && isObject(entities.get(body)))) {
+      add("body.model", `${file}: ${what} names the entity ${show(body)}, which the view does not declare.`, file, `${at}.entity_id`);
+      continue;
+    }
+    if (bodies.has(body)) {
+      add("body.model", `${file}: ${what} names the entity ${show(body)}, which another body model names: one model an entity.`, file, `${at}.entity_id`);
+      continue;
+    }
+    bodies.add(body);
+    if (!(typeof entry.kind === "string" && own(NAMES.body_kinds, entry.kind))) {
+      add("body.model", `${file}: ${what} is of the kind ${show(entry.kind)}, which the registry does not name (${Object.keys(NAMES.body_kinds).join(", ")}).`, file, `${at}.kind`);
+      continue;
+    }
+    origin(add, entry.origin, file, `${at}.origin`);
+    if (isObject(entry.origin) && NAMES.origins.includes(entry.origin.kind) && entry.origin.kind !== NAMES.body_origin) add("body.model", `${file}: ${what} gives the origin ${show(entry.origin.kind)}: a model is always ${NAMES.body_origin}.`, file, `${at}.origin.kind`);
+    const wrongTaxon = own(entry, "taxon") ? taxonWrong(entry.taxon) : null;
+    if (wrongTaxon) add("body.model", `${file}: ${what} ${wrongTaxon}.`, file, `${at}.taxon`);
+    const wrong = bodyModelWrong(entry, entry.kind, frames, tracks, entities, shapes, bound);
+    if (wrong) add("body.model", `${file}: ${what} ${wrong[0]}.`, file, `${at}.${wrong[1]}`);
+  }
 }
 
 // ---------------------------------------------------------------- domains (sections 8.2, 8.3 and 8.5)
@@ -2422,7 +2678,7 @@ function checkOnExchanges({ add, index, file }, view, tracks, exchanges, declare
  *   lives: entity id -> its lifetime { birth_s, death_s }, for each entity that is sound
  *   fields: field id -> its declaration, for each field given by a rule with nothing wrong (revision 2.0, step 3)
  */
-export function checkView(add, view, index, file, runId, { example = false, asked = null } = {}) {
+export function checkView(add, view, index, file, runId, { example = false, asked = null, parameterIds = new Set(), given = null } = {}) {
   if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
   if (view.format !== FORMATS.view) return add("view.format", `${file} gives the format ${JSON.stringify(view.format)}, not ${FORMATS.view}.${namedFormat(view.format)}`, file, "format"), null;
   checkVersion(add, view, file);
@@ -2449,7 +2705,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   const outside = (support) => timed && good && !(time.start_s <= support.start_s && support.end_s <= time.end_s && spans.some((span) => span.start_s <= support.start_s && support.end_s <= span.end_s));
   const coordinates = isObject(view.coordinates) ? view.coordinates : {};
   if (coordinates.handedness !== "right" || !NAMES.length_units.includes(coordinates.length_unit) || coordinates.quaternion_order !== NAMES.quaternion_order) add("view.coordinates", `${file}: coordinates are right-handed, in one of ${NAMES.length_units.join(", ")}, with quaternions as ${NAMES.quaternion_order}.`, file, "coordinates");
-  checkDetail(add, view, file);
+  checkDetail(add, view, file, { example, declared: parameterIds, given });
   if (!index) return null;
 
   const used = new Map();
@@ -2765,6 +3021,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       continue;
     }
     reserved(add, entity.type, NAMES.cells_entity_types, example, "entity type", file, `${at}.type`);
+    const wrongTaxon = own(entity, "taxon") ? taxonWrong(entity.taxon) : null;
+    if (wrongTaxon) add("entity.field", `${file}: the entity ${JSON.stringify(entity.id)} ${wrongTaxon}.`, file, `${at}.taxon`);
     lives.set(entity.id, life);
     // An entity born or retired within the run needs the reader of lifetimes (section 6.2).
     if ((life.birth_s !== null || life.death_s !== null) && !required.has(NAMES.lifetime_capability)) add("capability.undeclared", `${file}: the entity ${JSON.stringify(entity.id)} has the lifetime [${life.birth_s}, ${life.death_s}), which needs ${NAMES.lifetime_capability}, and the run does not require it.`, file, `${at}.lifetime`);
@@ -2976,6 +3234,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (units.every(Boolean) && spec.across !== null && !ACROSS[spec.across].holds(shape)) add("representation.field", `${file}: the ${shape.kind} ${JSON.stringify(name)} at ${at} needs ${ACROSS[spec.across].words}.`, file, at);
     origin(add, shape.origin, file, `${at}.origin`);
   }
+
+  // ---- body models (revision 2.0, step 8): each bound to a kind of the registry
+  checkBodyModels(add, view, entities, frames, tracks, file, required);
 
   // ---- relationships (section 6): each one's kind in words, its two declared entities and its intervals
   // (relationship.field); the capability their kinds need (capability.undeclared, once); and each junction's two

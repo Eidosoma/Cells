@@ -241,6 +241,8 @@ VIEW_SECTIONS = (
 )
 RECORDED = ("domains", "fields", "streams", "tracks", "events")
 VIEW_OPTIONAL = ("laws", "constants", "unstated")  # Shown by a reader, drawn from by none.
+# A view's optional sections the contract reads (revision 2.0, step 8): its body models.
+VIEW_READ = ("body_models",)
 # Fields revision 1.7 does not have, which its reader would pass over in silence, by the kind of
 # domain that gives them: a curve said to be flat (a surface may say it). Refused by name. A
 # quantity's members and directed, a shape's see_through and a junction's two kinds of relationship
@@ -649,6 +651,35 @@ def plain(value, where="a document"):
             raise RecordingRefused(f"{where}: {value!r} is not a number of JSON")
         return value
     raise RecordingRefused(f"{where}: a {type(value).__name__} is not JSON (arrays go in tracks)")
+
+
+def physical_approximation(
+    entry_id, applies_to, says, *, pieces=(), parameters=(), label=None, reads=None, sets=None,
+    **words,
+):
+    """An entry of a view's detail.physical_approximation (section 10.3; revision 2.0, step 8,
+    MODELLED_PARTS.md, "What a producer would write"): its id, what it applies to ("run", or an
+    object of tracks, entities and representations) and what it says, with the named fields of
+    the list as keywords (model, equations, validity, evidence, resolved, eliminated, assumptions);
+    the pieces that compute it as (id, role) pairs, its numbers as it ran as (parameter_id, value,
+    source) triples, a short `label`, and what it `reads` and `sets` (objects of lists of ids),
+    each optional. What a validator would refuse is refused when the package is written."""
+    entry = {"id": entry_id, "applies_to": applies_to, "says": says}
+    if label is not None:
+        entry["label"] = label
+    entry.update(words)
+    if pieces:
+        entry["pieces"] = [{"id": piece, "role": role} for piece, role in pieces]
+    if parameters:
+        entry["parameters"] = [
+            {"parameter_id": name, "value": value, "source": source}
+            for name, value, source in parameters
+        ]
+    if reads is not None:
+        entry["reads"] = reads
+    if sets is not None:
+        entry["sets"] = sets
+    return entry
 
 
 def check_taxon(value, where="taxon"):
@@ -1805,6 +1836,7 @@ def capabilities_of(view, tracks, events, arrays, domains, fields=(), population
     needed |= {need for shape in shapes for need in V.shape_needs(shape)}
     needed |= {C.ARRAYS_CAPABILITY} if arrays.items else set()
     needed |= {C.EVENTS_CAPABILITY} if events else set()
+    needed |= {C.BODY_MODEL_CAPABILITY} if view.get("body_models") else set()
     lives = [
         entity.get("lifetime") or {}
         for entity in view.get("entities") or []
@@ -1826,7 +1858,7 @@ def run_files(run):
     if not (isinstance(run.run_id, str) and re.fullmatch(C.ID_PATTERN, run.run_id)):
         raise RecordingRefused(f"the run id {run.run_id!r} is not an id of the contract")
     view = dict(run.view)
-    stray = set(view) - (set(VIEW_SECTIONS) - set(RECORDED)) - set(VIEW_OPTIONAL)
+    stray = set(view) - (set(VIEW_SECTIONS) - set(RECORDED)) - set(VIEW_OPTIONAL) - set(VIEW_READ)
     if stray:
         raise RecordingRefused(
             f"the view of {run.run_id!r} gives {sorted(stray)}: the recorder writes them, or the "
@@ -1835,6 +1867,11 @@ def run_files(run):
     for e, entity in enumerate(V.section(view, "entities")):
         if isinstance(entity, dict) and "taxon" in entity:
             check_taxon(entity["taxon"], f"entities[{e}].taxon")
+    # A body model's taxon too (revision 2.0, step 8): an exact int, as the lead ruled (D487).
+    models = view.get("body_models")
+    for m, model in enumerate(models if isinstance(models, list) else []):
+        if isinstance(model, dict) and "taxon" in model:
+            check_taxon(model["taxon"], f"body_models[{m}].taxon")
     arrays, domains, laid = Arrays(), [], {}
     # The run's populations (revision 2.0, step 5), whose members' ids an entity's place takes.
     given = [domain.fields for domain in run.domains if isinstance(domain, Domain)]
@@ -1955,6 +1992,9 @@ def run_files(run):
         elif key == "optional_capabilities":
             written[key] = []  # Nothing optional unless it is said.
     written.update({key: view[key] for key in VIEW_OPTIONAL if key in view})
+    for key in VIEW_READ:
+        if key in view:
+            written[key] = plain(view[key], "a view's body models")
     # The fields, and each quantity sampled from one, held as a validator holds them, before
     # anything is written.
     problems = V.field_problems(written)
@@ -1962,6 +2002,13 @@ def run_files(run):
         said = "; ".join(item["says"] for item in problems[:5])
         more = f"; and {len(problems) - 5} more" if len(problems) > 5 else ""
         raise RecordingRefused(f"the fields of {run.run_id!r} are not sound: {said}{more}")
+    # The body models (revision 2.0, step 8), held as a validator holds them against the view and
+    # the capabilities worked out, before anything is written.
+    problems = V.body_model_problems(written, written.get("required_capabilities"))
+    if problems:
+        said = "; ".join(item["says"] for item in problems[:5])
+        more = f"; and {len(problems) - 5} more" if len(problems) > 5 else ""
+        raise RecordingRefused(f"the body models of {run.run_id!r} are not sound: {said}{more}")
     # A population's shapes and the ids of its members, held as a validator holds them, before
     # anything is written (revision 2.0, step 5).
     problems = V.population_problems(written)
@@ -2034,6 +2081,16 @@ def write(
             raise RecordingRefused(f"the evidence of {run.run_id!r} gives {taken}: the recorder's")
         evidence.update(plain(run.evidence, "the evidence"))
         files["evidence.json"] = document(evidence)
+        # The run's detail against the package's parameters and the run's own (revision 2.0, step
+        # 8): a physical approximation's pieces, its numbers as it ran and what it reads and sets.
+        held = {"parameters": list(parameters)}
+        held |= {"example": example} if example is not None else {}
+        given = {"parameters": {} if run.parameters is None else run.parameters}
+        problems = V.detail_problems(json.loads(files["view.json"]), held, given)
+        if problems:
+            said = "; ".join(item["says"] for item in problems[:5])
+            more = f"; and {len(problems) - 5} more" if len(problems) > 5 else ""
+            raise RecordingRefused(f"the detail of {run.run_id!r} is not sound: {said}{more}")
         folders[run.run_id] = (files, arrays)
         needs.append(set(needed))
         # What a comparison is held to across runs: the run's view and its events, as written.

@@ -477,8 +477,8 @@ the answers of 9 December 2026), drafted on the branch `spatial-replay-20-exchan
 | What a row's slots hold (agreed by the lead on 9 December 2026): the number of slots is the track's own, one or more; a row's slots name every cell the body exchanged with since the row saved before; slots on one cell add, signed; two bodies on one cell in one row each give their own share, the cell's total their sum; a slot not used gives the amount exactly 0 and names a cell of the grid, so that every cell of every slot is in range; the mask is the body's row's, and a row whose mask is 0 says nothing of that body; a segment's first row is masked; no amount read and not 0 on a cell where `present` is 0 | §8.4 |
 | A field with members: the amount's last axis `member`, in the field's order, and none on `cell` (agreed by the lead on 9 December 2026) | §8.4 |
 | A body that exchanges at more than one place gives each place as an entity, a part of it (agreed by the lead on 9 December 2026); a run that wants each interval's bounds saves its exchange on a stream at that interval | §8.4 |
-| An exchange of a population's members: `population_id` in place of `entity_ids`, each entry naming its population's epoch in `population_epoch` (the lane's choice) | §8.4 |
-| Each chunk's least and most of an exchange's amounts, over every slot and member of the bodies whose rows are read | §11.2 |
+| An exchange of a population's members: `population_id` in place of `entity_ids`, each entry naming its population's epoch in `population_epoch` (the lane's choice, agreed by the lead on 9 December 2026) | §8.4 |
+| Each chunk's least and most of an exchange's amounts, over every slot and member of the bodies whose rows are read (agreed by the lead on 9 December 2026) | §11.2 |
 | A large sheet's seams in the frame of the surface whose faces are the members joined (agreed by the lead on 9 December 2026), carrying the origin `seam_origin` their population states where its tables give `seam`, and only there | §8.3 |
 | `value.finite` wherever a number of JSON is checked for being finite (agreed by the lead on 9 December 2026): a problem said of a place where such a number stands, or of a field that holds one, takes that code | §5.6 |
 
@@ -489,3 +489,27 @@ One code is new: `field.exchange`. `track.array`, `track.epoch`, `chunk.range`, 
 and `junction_fields` `seam_origin`. One more fixture, `field-exchange`, and the
 fixture `junctions-compact` states its seams' origin; no other fixture changes, and Milestone 0's package is not
 recorded again: nothing it writes is new or required.
+
+**Step 8, body models and what models a part** (`BODY_MODELS.md`, with the lead's answers 1 to 6 and the ruling on a
+taxon; `MODELLED_PARTS.md`, with the lead's answers 1 to 10), drafted on the branch `spatial-replay-20-body-models`,
+9 December 2026, to be merged into `spatial-replay-20`:
+
+| Settled | Where |
+| --- | --- |
+| A view's `body_models`, optional: each `{body_model_id, entity_id, kind, origin, ports}` and an optional `taxon`, an entity once, a kind of the registry, an origin of the kind `illustrative`, the ports `pose`, `shape`, `turning` and `places` held against the kind; `body_model@1` required by presence | §8.1, §12.6 |
+| The registry of kinds of body (`body_kinds`, with `body_displays`) in the contract's one name table, read by the engine's table, the registry file and the reader's copy; the first kind `rod_bacterium` | §12.6 |
+| A taxon, on a body model, an entity or a subject: a whole number from 1, judged by its value (`83333.0` is 83333), never `true` or `false`; looked up by no validator; the recorder takes an exact `int` alone | §4, §6.1 |
+| A press on a part a viewer draws by a body model answers with the entity its port binds; what no port binds is the picture's own, and says so | §8.1 |
+| A physical approximation's `label`, `pieces` (`{id, role}`, the id of the name table's `piece_pattern`, the role one of `model`, `kind`, `law`, `operator`), `parameters` (`{parameter_id, value, source}`, declared, of a run's parameter's kinds, equal to the run's where it gives one, the kind judged first), `reads` and `sets`; each refused on the other two lists | §10.2, §10.3 |
+| No piece is looked up, by a validator or by the recorder; in a package that carries `example`, no piece in `cells` (rule 12) | §10.3 |
+| Two runs of a comparison of the kind `models`: entries of one id correspond, with no entry in `pairs` | §10.3 |
+
+One code is new: `body.model`. `capability.undeclared` names a view that lists body models; `entity.field` and
+`manifest.field` a taxon; `detail.field` the five fields of what models a part; `name.reserved` a piece of an example
+in `cells` and a kind of event a physical approximation sets; `run.parameters` a parameter of an entry. The name table
+gains `body_model@1`, the kinds of body and their displays, a body model's keys, its ports and their keys, the two
+ways a part leaves and stands (`leaves`, `feet`), the keys and roles of a piece, its pattern, and the keys of a
+parameter, of `reads` and of `sets`. One more fixture, `bodies-in-medium`, is the whole picture: 32 bodies in one run
+that share one field on a grid, each with a model and five turning parts, what each met, held and exchanged, and four
+physical approximations that apply to all of them. Milestone 0's package was recorded again, its rotor naming its
+pieces and its drag (`m0-free-rotor-lane-5`).

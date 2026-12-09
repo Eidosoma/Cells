@@ -312,7 +312,7 @@ the explicit form holds, and nothing where it holds nothing:
 - **A seam's axes:** `["entity", "end", "xyz"]`, its two places of three numbers after its rows, the end axis not
   mapped (place 0 the first end's side). Its places are in the frame of the surface whose faces are the members joined:
   the surface's own frame, agreed by the lead on 9 December 2026, and held since step 6's second half, with the origin
-  the population states once, `seam_origin` (the lane's choice, open to the lead).
+  the population states once, `seam_origin`, required where a seam's columns are and only there (agreed by the lead on 9 December 2026).
 - **What is held only where the tables are read:** an end against the population it joins needs both held; a face's
   member's life needs its population held. In the reader's validator these are its whole check's.
 - **A summary's code for a number that is not finite** is `value.finite`, as a rule's and a parameter's are.

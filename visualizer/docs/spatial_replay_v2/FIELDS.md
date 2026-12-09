@@ -426,8 +426,8 @@ into it. Nothing is drawn. What is built:
   for a test. The maker's `--grid` packages now give one body with a shape, so that a viewer offers the field, and blend
   within the largest gap between their saved times.
 - **A seam's frame** (`POPULATIONS.md`, "A large sheet"): the surface's own, agreed by the lead on 9 December 2026, with
-  the origin a seam's numbers carry, `seam_origin` on the population that gives them (the lane's choice, open to the
-  lead), held in both validators, the frame once every surface's faces are held, whatever the order of the domains; six
+  the origin a seam's numbers carry, `seam_origin` on the population that gives them, required where a seam's columns
+  are and only there (agreed by the lead on 9 December 2026), held in both validators, the frame once every surface's faces are held, whatever the order of the domains; six
   rows of the table, among them a sound surface whose faces are another population.
 - **`value.finite` wherever a number of JSON is checked** (agreed by the lead on 9 December 2026): both validators record
   where a number of JSON that is not finite stands as they parse a document, and a problem said of that place takes
@@ -482,6 +482,9 @@ validators, and a first slice across z opened by the reader; 32-bit values; on t
   the Large case), so the 4 GiB a run's fields may hold is a limit the drawing can meet; the reader's whole check does
   not, today, above about a gigabyte. The limit can stay provisional at 4 GiB with the whole check reworked as above,
   or come down while it is not. Nothing is changed here.
+- **The lead's answer, 9 December 2026:** the limit stays at 4 GiB, marked provisional, with the ceiling measured here
+  documented: about 1 GiB passes end to end today ("The limits proposed", below). The lead's condition, as given:
+  "Before promotion to @3, either complete and measure the post-step-8 streaming packager + off-thread per-row reader check up to 4 GiB, or set the promoted @3 limit to the largest size that actually passes end-to-end without OOM or UI lockup (no unverified 4 GiB ceiling at promotion)." No limit in the code changed.
 - **The timings' conditions:** the machine was shared with others' work throughout (a load of 17 to 24), so the
   seconds are indications; what stands is the share of the check the page waits through and what it holds. The
   quarter of the limit was packed, checked and opened with this round's sweeps running on three of the lane's four
@@ -499,19 +502,24 @@ section 3.3 and Phase 3), for the lead, with the contract left as built:
   row saved before, and keeps no other bounds. Agreed: a run that wants each interval's bounds saves its exchange on a
   stream at that interval.
 - Its species come first (`[sample, S_g, ...]`, of a field's values and of its debits); the contract puts a field's
-  members last, of its values and of an exchange's amounts, so an exporter of several species transposes.
+  members last, of its values and of an exchange's amounts, so an exporter of several species transposes: it puts the
+  species' axis last (agreed by the lead on 9 December 2026).
 - Its ports are `P` of a cell; in the contract each port is an entity, a part of the body (agreed).
 - Its sampled concentration is a footprint's weighted mean at the interval's start, held over the interval; the
   contract's `sampled_from` reads as the field's value at the entity's place. No validator holds the two equal
   (agreed): the words of the quantity's meaning say which it is.
 - An exporter writes a masked first row in each segment, and a mask of 1 elsewhere; the engine's arrays have no mask.
+  An exporter masks each segment's first row (agreed by the lead on 9 December 2026).
 - Its section 3.3 cites lines of this document (126, 204, 213, 222) that have moved; the sections it names stand.
 
-**Still the lane's, open to the lead:** `population_epoch` as the key of a population's epoch on an exchange's entry;
-the recorder's arrays of a population's exchange by the pair (grid epoch, population epoch); a `cell` on a grid of
-nodes naming a node; a stretch `(from, to]` of the saved rows whose times lie in it, and none over two grid epochs; an
-exchange's least and most over every slot and member of the bodies whose rows are read; a body's life held on its rows
-read; `seam_origin` as the key of a seam's origin, and a seam's frame said only where every surface's faces are held;
+**Agreed by the lead on 9 December 2026,** five of the choices this round made, each "open to the lead" until then:
+`population_epoch` as the key of a population's epoch on an exchange's entry, beside its grid epoch; `seam_origin` as
+the key of a seam's origin, required where a seam's columns are and only there; a `cell` on a grid of nodes naming a
+node; a stretch `(from, to]` of the saved rows whose times lie in it, with no answer across two grid epochs; and a
+chunk's least and most of an exchange's amounts over every slot and member of the bodies whose rows are read.
+
+**Still the lane's, open to the lead:** the recorder's arrays of a population's exchange by the pair (grid epoch,
+population epoch); a body's life held on its rows read; a seam's frame said only where every surface's faces are held;
 and the generic substitution of `value.finite` for any problem said of a place, or an ancestor of a place, where a
 number of JSON that is not finite stands.
 
@@ -947,7 +955,7 @@ Revision 1.6's own example of a play chunk is 142 to 155. No real index has been
 | --- | --- | --- |
 | A grid has fewer than 2<sup>32</sup> values | A cell's number fits the 32-bit whole numbers of an exchange and of the card | None: it is a matter of form |
 | A brick is at most 4 MiB | A brick is fetched whole and checked whole; 4 MiB is the size a play resource aims at | A seek that needs a fetch has never been timed (`VIEWER_AND_PACKAGER.md`, section 6): time one of 1 MiB and one of 4 MiB, with its digest |
-| All levels of a run's fields are at most 4 GiB together | About 4,100 bricks: their descriptors are a tenth of the index's cap, and a validator reads them all | The tools' validator timed over 1 GiB of 32-bit values |
+| All levels of a run's fields are at most 4 GiB together (provisional; about 1 GiB measured to pass end to end, below) | About 4,100 bricks: their descriptors are a tenth of the index's cap, and a validator reads them all | The tools' validator timed over 1 GiB of 32-bit values |
 | The reader holds at most 256 MiB of a run's bricks while a field is shown | Four times today's budget: two saved times at the larger working volume are 128 MiB, and as much again is read ahead while playing | The page's memory on a device that is not the lane's own |
 | The working volume on the card is 128 values an axis, and 256 where the device takes it | 8 MiB, or 64 MiB, for each saved time shown. 256 an axis is the least every WebGL2 device must take | The frame's time for a slice and for a volume at both sizes, on the lane's card and on a laptop's |
 
@@ -955,6 +963,15 @@ The middling case passes every limit. The large case does not, by design: it wai
 
 The lead took the limit of 4 GiB across all levels of a run's fields as proposed (answer 6): provisional, until
 compressed or typed-array chunk storage is designed and benchmarked.
+
+**The ceiling measured, 9 December 2026** ("Built", the second half of step 6, "Measured: a quarter of the limit and the
+Large case"). Two play packages were recorded, packed, checked whole by both validators and opened: 384 MB (the Large
+case, one saved time at 512 × 512 × 256) and 1.20 GB (a quarter of the limit, 256 an axis, 12 saved times). The
+reader's whole check held the page, answering nothing, for 20 s and 52 s, and held 1.0 GB and 2.5 GB; the packager held
+an entry's values whole, 5.0 GB and 5.5 GB at most under a cap of 8 GiB, and an entry of three saved times of the Large
+case passed the cap and was stopped. So about 1 GiB passes end to end today, with the page blocked for the whole check;
+the 4 GiB limit itself was not run. The lead's ruling the same day: keep 4 GiB, marked provisional, with this ceiling
+documented here; and "Before promotion to @3, either complete and measure the post-step-8 streaming packager + off-thread per-row reader check up to 4 GiB, or set the promoted @3 limit to the largest size that actually passes end-to-end without OOM or UI lockup (no unverified 4 GiB ceiling at promotion)." No limit in the code changed.
 
 ## How the view would draw it
 

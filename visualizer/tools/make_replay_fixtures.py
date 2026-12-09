@@ -157,6 +157,7 @@ PARAMETERS = {
     "rise": ("The rise of the medium's level along x while it is a gradient", "1/nm"),
     "members_most": ("The most members an epoch of the population holds", "1"),
     "cells": ("The cells of the sheet", "1"),
+    "speed_nm_s": ("The bodies' speed along x", "nm/s"),
 }
 
 
@@ -370,9 +371,16 @@ def many_turns(out):
     return folder
 
 
-def driven_detail(dt):
+def driven_detail(dt, drag=1.0, torque=64.0):
     """The driven shaft's three declarations of detail, each list filled: what its invented numbers follow, how they
-    were kept, and how they are drawn. Between them they apply to the run, to tracks, to an entity and to shapes."""
+    were kept, and how they are drawn. Between them they apply to the run, to tracks, to an entity and to shapes.
+
+    Revision 2.0, step 8 (MODELLED_PARTS.md): the rule names its pieces, in the invented namespace `example` (a package
+    that carries example names none in `cells`), and its numbers as it ran, each with where it comes from; and the run's
+    own entry is a component with no shape, the drive: it has a label, reads the shaft's angle, sets the torque and the
+    work it does, and says each change of the torque as an event of the kind example.torque_set. The rule reads the
+    torque the drive sets, so a card joins the two. (The drive is the run's own entry, not one of its own, so that the
+    list of what the run models is the one the view's checks hold.)"""
     rule = {
         "id": "speed-rule",
         "applies_to": {"tracks": ["shaft-speed", "shaft-work", "shaft-heat"]},
@@ -383,6 +391,20 @@ def driven_detail(dt):
         "eliminated": ["The shaft's inertia"],
         "assumptions": ["The drag is the same throughout a run", "The torque changes only where an event says so"],
         "validity": "These invented numbers only",
+        "pieces": [{"id": "example.model.driven_shaft@1", "role": "model"}, {"id": "example.law.linearDrag@2", "role": "law"}],
+        "parameters": [
+            {"parameter_id": "drag_pN_nm_s_per_rad", "value": drag, "source": "Invented: the arm's own setting, as its run's parameters give it"},
+            {"parameter_id": "torque_pN_nm", "value": torque, "source": "Invented: the size of the torque the drive sets, as a measurement's reference would be given"},
+        ],
+        "reads": {"tracks": ["shaft-torque"]},
+        "sets": {"tracks": ["shaft-speed", "shaft-heat"]},
+    }
+    drive = {
+        "label": "The invented drive",
+        "reads": {"tracks": ["shaft-phase"]},
+        "sets": {"tracks": ["shaft-torque", "shaft-work"], "event_kinds": ["example.torque_set"]},
+        "pieces": [{"id": "example.operator.stepped_drive@1", "role": "operator"}],
+        "parameters": [{"parameter_id": "torque_pN_nm", "value": torque, "source": "Invented: set by the example"}],
     }
     kept = [
         {
@@ -407,7 +429,9 @@ def driven_detail(dt):
         {"id": "body-drawn", "applies_to": {"representations": ["body-shape"]}, "says": "The body is a sphere drawn for context: no state of a model is behind it.", "primitive": "A sphere", "magnification": "None: drawn in the run's nanometres", "context_only": True},
         {"id": "shaft-drawn", "applies_to": {"representations": ["shaft-shape", "shaft-mark"]}, "says": "The shaft is drawn as a capsule with a mark on it, turned by its recorded angle; their sizes are the picture's choice.", "primitive": "A capsule and a marker", "tessellation": "The picture's own", "context_only": False},
     ]
-    return invented("The speed is the torque over the drag; the angle, the work and the heat follow from it.", recording=kept, rendering=drawn, physical=[rule])
+    detail = invented("The speed is the torque over the drag; the angle, the work and the heat follow from it.", recording=kept, rendering=drawn, physical=[rule])
+    detail["physical_approximation"][0].update(drive)
+    return detail
 
 
 def driven_shaft(out):
@@ -472,7 +496,7 @@ def driven_shaft(out):
             0.0,
             end,
             capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1"],
-            detail=driven_detail(dt),
+            detail=driven_detail(dt, drag, torque),
             frames=frames,
             entities=entities,
             shapes=shapes,
@@ -1031,7 +1055,23 @@ def moving_rod(out, schematic=False):
     times = [n * dt for n in range(steps + 1)]
     changes = [0, 96, 128, 192, 224, 256]
     parts = [f"part-{k}" for k in range(5)]
-    capabilities = ["raw_binary@1", "rigid_pose@1", "phase_attachment@1", "entity_quantity@1", "events@1"]
+    capabilities = ["raw_binary@1", "rigid_pose@1", "phase_attachment@1", "entity_quantity@1", "events@1", C.BODY_MODEL_CAPABILITY]
+    # The model of a body the run declares (revision 2.0, step 8; BODY_MODELS.md, its example): the rod may be drawn as a
+    # rod-shaped bacterium, its capsule the cell membrane, its five parts flagella that leave along +axis, each standing
+    # on its mount (or, where the run declares the mounts an illustration, placed by the kind's rule), its level shown on
+    # the envelope and the parts' state on the filaments. It names no organism: no taxon.
+    model = {
+        "body_model_id": "rod-0-model",
+        "entity_id": "rod-0",
+        "kind": "rod_bacterium",
+        "origin": {"kind": "illustrative", "says": "Invented numbers: the rod is drawn as a rod-shaped bacterium for context."},
+        "ports": {
+            "pose": {"frame_id": "rod-frame"},
+            "shape": {"representation_id": "rod-shape", "stands_for": "cell_membrane"},
+            "turning": [{"entity_id": part, "frame_id": f"{part}-frame", "role": "flagellum", "leaves": "+axis", "foot": "placed" if schematic else "mount", "state_track_id": "part-state"} for part in parts],
+            "places": [{"track_id": "rod-level", "place": "envelope", "display": "tint"}, {"track_id": "part-state", "place": "filament", "display": "tint"}],
+        },
+    }
 
     def reversed_at(k, n):
         """Whether part k turns in reverse through the step that starts at n."""
@@ -1158,6 +1198,7 @@ def moving_rod(out, schematic=False):
             tracks=tracks,
             events="events.json",
         )
+        view["body_models"] = [model]
         write_run(folder, run_id, view, arrays, events=events)
         runs.append(run_entry(run_id, case_id, label, {"rate": rate, "sample_interval_s": dt, "move_per_step_nm": step}))
     experiment = {"id": "fixture-moving-rod", "title": "A moving rod (conformance fixture)", "question": "Is a body with turning parts placed by its recorded pose, and each part turned by its recorded angle and no more?", "description": "An invented rod moves along a path fifteen of its lengths long, turning twice, with five parts that each turn about a hundred times a second and reverse a few times, at the full rates and at three quarters of them. Nothing here is a result."}
@@ -1794,6 +1835,28 @@ def flat_epochs(out):
     return folder
 
 
+def shaft_models(inertia):
+    """How each model of the shaft in the fixture comparisons is modelled (revision 2.0, step 8; MODELLED_PARTS.md, "Two runs
+    that model one thing at different detail"): an entry of one id, `shaft-model`, in every run, each saying its own
+    model, so that two runs of the comparison of the kind models pair them; and an entry the model with inertia alone has,
+    `inertia`, which pairs with none. They give no numbers as it ran: the rows of the table change the runs' own."""
+    entry = {
+        "id": "shaft-model",
+        "label": "How the shaft turns",
+        "applies_to": {"entities": ["shaft-0"], "tracks": ["angle", "spin" if inertia else "speed"]},
+        "says": "The shaft's speed eases to the setting over the drag over one sample." if inertia else "The shaft turns with no inertia: its speed is the setting over the drag at once.",
+        "resolved": ["The shaft's angle", "Its speed", *(["Its inertia"] if inertia else [])],
+        "eliminated": ["Thermal motion", *([] if inertia else ["The shaft's inertia"])],
+        "reads": {"tracks": ["setting"]},
+        "sets": {"tracks": ["spin" if inertia else "speed", "angle"]},
+        "pieces": [{"id": "example.model.shaft_with_inertia@1" if inertia else "example.model.shaft@1", "role": "model"}],
+    }
+    if not inertia:
+        return [entry]
+    eases = {"id": "inertia", "applies_to": {"tracks": ["spin"]}, "says": "Invented: the shaft's inertia makes its speed ease to the setting over one sample.", "resolved": ["The shaft's inertia"]}
+    return [entry, eases]
+
+
 def comparisons(out):
     """The worked example of docs/spatial_replay_v2/COMPARISONS.md: a driven shaft in five runs and a refused pick.
 
@@ -1863,7 +1926,7 @@ def comparisons(out):
             0.0,
             1.0,
             capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1", *(["events@1"] if events else [])],
-            detail=invented("The speed is the setting over the drag, or eases to it over one sample in the model with inertia; the angle follows from it."),
+            detail=invented("The speed is the setting over the drag, or eases to it over one sample in the model with inertia; the angle follows from it.", physical=shaft_models(inertia)),
             frames=frames,
             entities=entities,
             shapes=shapes,
@@ -2750,7 +2813,213 @@ def large_sheet(out, cells):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations, "junctions-compact": junctions_compact, "field-grid": field_grid, "field-exchange": field_exchange}
+def bodies_in_medium(out, count=32, cells=(16, 8, 4)):
+    """The whole picture (revision 2.0, step 8): `count` bodies in one run that share one field on a grid. All numbers are
+    invented, and the level's fall is said to be; lengths in nm, times in s, amounts in amol.
+
+    The run `swimming`, from 0 to 2 s. The bodies are saved every 1/16 s on the stream `bodies` (33 rows); the medium every
+    1/4 s on the stream `medium` (9 rows); the drives' settings at each change on the stream `control`.
+      * The medium: `level`, a grid of 16 by 8 by 4 cells (x, y, z) of 2,000 nm from (-16,000, -8,000, -4,000), 32-bit
+        values: 2 everywhere at 0 s, falling by 0.01 for each amol the bodies take from a cell (invented, and said to be).
+        No present mask: the medium is everywhere. Packed with bricks of 4 cells, a brick is 8,000 nm along each axis.
+      * The bodies: body-0 to body-31, side by side in 8 rows along y and 4 layers along z, 2,000 nm apart, each starting
+        at x = -12,000 and moving along +x at 6,000 nm/s, so that each crosses from one brick of the grid into the next
+        (x = -8,000) by 2/3 s; each rolls about its own long axis half a turn a second. A body is a capsule 2,500 long and
+        1,000 across (between its ends' centres 1,500, radius 500), along its own +x: its declared shape.
+      * Its five turning parts, body-b-part-0 to body-b-part-4, each on a frame hung from the body's by a phase, on the
+        moving rod's mounts; part k turns 4 + k turns a second, in reverse while its body's drive is set to reverse. Each
+        part's angle is a track of its own, unwrapped. Their state (forward or reverse) is one categorical track of all of
+        them, held, sampled at each change.
+      * Each body's drive is set to reverse at 0.5 + (b mod 4)/8 s and forward again at 1.25 + (b mod 4)/8 s (a
+        categorical track of all the bodies, `drive-setting`); each change is an exact event of the kind
+        example.drive_set naming every body that changes then: eight events.
+      * Each body records `level-met`, the level at its place (sampled_from the field: the grid's own value at a saved
+        time, the straight line between two saved times), `stock`, what it holds (the amount it has taken), and
+        `uptake`, an exchange of eight slots with the field, positive from_field: each row after the first it takes
+        0.125 amol from each of the 2 by 2 by 2 cells nearest it.
+      * Each has a body model (body_model@1): a rod_bacterium, its capsule the cell membrane, its parts flagella that
+        leave along +axis standing on their mounts, its level met on the envelope and its parts' state on the filaments.
+      * The physical approximations: `swimming`, how the bodies move (pieces in the invented namespace example, and the
+        speed and the count as it ran); `response`, a component with no shape that reads the level met and sets the
+        drive's setting and the kind of event (a label, reads, sets); `turning-parts`, which reads that setting and sets
+        the parts' state; and `uptake`, which reads the field and sets the exchange, the level and the stock.
+    One track of each quantity holds every body (a pose of all the bodies and their 32 frames, a level met, a stock, a
+    setting, an exchange), so that each entry applies to all of them at once: four entries, not one for each body.
+
+    `count` and `cells` (the maker's --medium-bodies option, never committed) write it with more bodies on a larger grid
+    for measuring: 256 bodies in 16 rows and 16 layers on a grid of 128 an axis.
+    """
+    dt, slow, steps, spacing = 1.0 / 16.0, 0.25, 32, 2000.0
+    nx, ny, nz = cells
+    folder = out / ("bodies-in-medium" if count == 32 and tuple(cells) == (16, 8, 4) else f"bodies-in-medium-{count}-{nx}")
+    rows_y, rows_z = (8, 4) if count == 32 else (16, max(1, count // 16))
+    if rows_y * rows_z != count:
+        raise ValueError(f"{count} bodies do not fill {rows_y} rows by {rows_z} layers")
+    speed, roll_rate, radius, between = 6000.0, math.pi, 500.0, 1500.0
+    low = [-nx * spacing / 2.0, -ny * spacing / 2.0, -nz * spacing / 2.0]
+    grid = {"shape": [nx, ny, nz], "low": low, "spacing": [spacing] * 3, "values_at": "cell"}
+    bodies = [f"body-{b}" for b in range(count)]
+    parts = [[f"body-{b}-part-{k}" for k in range(5)] for b in range(count)]
+    times = [n * dt for n in range(steps + 1)]
+    slow_times = [n * slow for n in range(9)]
+    reverse_at = {body: 0.5 + (b % 4) / 8.0 for b, body in enumerate(bodies)}
+    forward_at = {body: 1.25 + (b % 4) / 8.0 for b, body in enumerate(bodies)}
+    changes = sorted({0.0, 2.0, *reverse_at.values(), *forward_at.values()})
+
+    def start(b):
+        row, layer = b % rows_y, b // rows_y
+        return [low[0] + 2.0 * spacing, (row - (rows_y - 1) / 2.0) * ny * spacing / rows_y, (layer - (rows_z - 1) / 2.0) * nz * spacing / rows_z]
+
+    def place(b, t):
+        x, y, z = start(b)
+        return [x + speed * t, y, z]
+
+    def reversed_at(body, t):
+        return reverse_at[body] <= t < forward_at[body]
+
+    # The parts' mounts, as the moving rod's (moving_rod): part 0 at the rear end along -x, the others on its side.
+    back = math.pi / 4.0
+    mounts = [(None, 0.0), (-500.0, 0.0), (-250.0, 2.0 * math.pi / 3.0), (250.0, 4.0 * math.pi / 3.0), (500.0, math.pi)]
+
+    def mount_of(k):
+        along, around = mounts[k]
+        if along is None:
+            return [-(between / 2.0 + radius), 0.0, 0.0], [0.0, -S, 0.0, S]
+        normal = (0.0, math.cos(around), math.sin(around))
+        axis = (-math.sin(back), normal[1] * math.cos(back), normal[2] * math.cos(back))
+        cross = (-axis[1], axis[0], 0.0)
+        size = math.hypot(*cross)
+        half = math.acos(axis[2]) / 2.0
+        return [along, radius * normal[1], radius * normal[2]], [cross[0] / size * math.sin(half), cross[1] / size * math.sin(half), 0.0, math.cos(half)]
+
+    arrays = Arrays("swimming")
+    whole = {"start_s": 0.0, "end_s": 2.0, "end_inclusive": True}
+    arrays.add("bodies-time", "float64", ["sample"], [len(times)], times, times=times)
+    arrays.add("medium-time", "float64", ["sample"], [len(slow_times)], slow_times, times=slow_times)
+    arrays.add("control-time", "float64", ["sample"], [len(changes)], changes, times=changes)
+    position = [v for t in times for b in range(count) for v in place(b, t)]
+    orientation = [v for t in times for _ in range(count) for v in (math.sin(roll_rate * t / 2.0), 0.0, 0.0, math.cos(roll_rate * t / 2.0))]
+    arrays.add("body-position", "float64", ["sample", "entity", "xyz"], [len(times), count, 3], position, index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+    arrays.add("body-orientation", "float64", ["sample", "entity", "xyzw"], [len(times), count, 4], orientation, index_maps={"xyzw": list(C.COMPONENT_AXES["xyzw"])}, times=times)
+    # What each body took: 0.125 amol from each cell of its block in each row after the first.
+    taken_each = 0.125
+
+    def met(body, t0, t1):
+        return [(cell, taken_each) for cell in block_of(place(bodies.index(body), t1), grid)]
+
+    cells_flat, amounts, mask = exchange_rows(times, bodies, 8, met, lambda body, t: True, lambda body: 0)
+    arrays.add("uptake-cell", "uint32", ["sample", "entity", "slot"], [len(times), count, 8], cells_flat, times=times)
+    arrays.add("uptake-amount", "float64", ["sample", "entity", "slot"], [len(times), count, 8], amounts, times=times)
+    arrays.add("uptake-valid", "uint8", ["sample", "entity"], [len(times), count], mask, times=times)
+    # The level falls by 0.01 for each amol taken from a cell, up to each saved time of the medium (invented).
+    taken = {}  # cell -> [(time, amount)]
+    for row, t in enumerate(times):
+        for b in range(count):
+            if not mask[row * count + b]:
+                continue
+            for slot in range(8):
+                n = (row * count + b) * 8 + slot
+                taken.setdefault(cells_flat[n], []).append((t, amounts[n]))
+    falls = {cell: [sum(a for time, a in got if time <= s) for s in slow_times] for cell, got in taken.items()}
+    width = nx * ny * nz
+    level_values = list(array("f", [2.0 - 0.01 * falls[c][row] if c in falls else 2.0 for row in range(len(slow_times)) for c in range(width)]))
+    arrays.add("level-values", "float32", ["sample", *C.GRID_AXES], [len(slow_times), nz, ny, nx], level_values, times=slow_times)
+    policy = {"value": "linear", "max_gap_s": slow, "basis": "Invented: each cell's level changes at a constant rate between saved times"}
+    field = {"field_id": "level", "label": "The level of the medium", "entity_id": "medium", "frame_id": "world", "quantity": {"meaning": "The level of a substance in the medium, the mean over each cell", "unit": "uM", "role": "state"}, "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": None, "grid": grid}]}
+    met_values = [grid_met(field, grid, level_values, None, None, slow_times, policy, place(b, t), t) for t in times for b in range(count)]
+    arrays.add("level-met-values", "float64", ["sample", "entity"], [len(times), count], met_values, times=times)
+    held = [taken_each * 8 * row for row in range(len(times)) for _ in range(count)]
+    arrays.add("stock-values", "float64", ["sample", "entity"], [len(times), count], held, times=times)
+    arrays.add("drive-setting-values", "uint8", ["sample", "entity"], [len(changes), count], [1 if reversed_at(body, s) else 0 for s in changes for body in bodies], times=changes)
+    arrays.add("part-state-values", "uint8", ["sample", "entity"], [len(changes), 5 * count], [1 if reversed_at(body, s) else 0 for s in changes for body in bodies for _ in range(5)], times=changes)
+    frames = [{"frame_id": f"{body}-frame", "parent_frame_id": "world", "pose_track_id": "body-pose", "origin": INVENTED} for body in bodies]
+    entities = [{"id": "medium", "label": "The medium", "type": "example.medium", "instance_kind": "context", "lifetime": ALWAYS}]
+    entities += [{"id": body, "label": f"Body {b + 1}", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": f"{body}-frame"} for b, body in enumerate(bodies)]
+    sized = {**INVENTED, "says": "Invented numbers: the body's length and width, as a model that has a body would state them."}
+    shapes = [{"representation_id": f"{body}-shape", "entity_id": body, "frame_id": f"{body}-frame", "kind": "capsule", "axis": [1.0, 0.0, 0.0], "length": between, "radius": radius, "origin": sized} for body in bodies]
+    smooth = "Invented: a constant rate between samples"
+    tracks = [
+        {"track_id": "body-pose", "kind": "rigid_pose", "label": "Where each body is", "entity_ids": bodies, "frame_ids": [f"{body}-frame" for body in bodies], "parent_frame_id": "world", "stream_id": "bodies", "segments": [{"segment_id": "s0", "arrays": {"position": "body-position", "orientation": "body-orientation"}, "interpolation": {"position": "linear", "orientation": "slerp", "max_gap_s": dt, "basis": "Invented: a constant velocity and a constant roll"}}], "origin": INVENTED},
+    ]
+    relationships, models = [], []
+    for b, body in enumerate(bodies):
+        for k, part in enumerate(parts[b]):
+            mount, turn = mount_of(k)
+            frames.append({"frame_id": f"{part}-frame", "parent_frame_id": f"{body}-frame", "phase_attachment": {"track_id": f"{part}-phase", "axis_in_mount": [0.0, 0.0, 1.0], "mount": {"position": mount, "orientation": turn}, "rest": dict(IDENTITY)}, "origin": {**INVENTED, "says": "Invented numbers: the mount and its axis, as a model that has them would state them."}})
+            entities.append({"id": part, "label": f"Turning part {k + 1} of body {b + 1}", "type": "example.turning_part", "instance_kind": "individual", "lifetime": ALWAYS, "frame_id": f"{part}-frame"})
+            rate, angle, phase = 2.0 * math.pi * (4 + k), 0.0, []
+            for n, time in enumerate(times):
+                phase.append(angle)
+                angle += (-rate if reversed_at(body, time) else rate) * dt
+            arrays.add(f"{part}-phase-values", "float64", ["sample", "entity"], [len(times), 1], phase, times=times)
+            tracks.append({"track_id": f"{part}-phase", "kind": "phase", "label": f"Angle of turning part {k + 1} of body {b + 1}", "entity_ids": [part], "unit": "rad", "unwrapped": True, "stream_id": "bodies", "direction_words": WORDS, "zero_definition": "The part's angle at the first sample", "segments": [{"segment_id": "s0", "arrays": {"value": f"{part}-phase-values"}, "interpolation": {"value": "phase_linear", "max_gap_s": dt, "basis": smooth}}], "origin": INVENTED})
+            relationships.append({"kind": "part_of", "from": part, "to": body, "intervals": [{"start_s": 0.0, "end_s": None}]})
+        models.append({
+            "body_model_id": f"{body}-model", "entity_id": body, "kind": "rod_bacterium",
+            "origin": {"kind": "illustrative", "says": "Invented numbers: the body is drawn as a rod-shaped bacterium for context."},
+            "ports": {
+                "pose": {"frame_id": f"{body}-frame"},
+                "shape": {"representation_id": f"{body}-shape", "stands_for": "cell_membrane"},
+                "turning": [{"entity_id": part, "frame_id": f"{part}-frame", "role": "flagellum", "leaves": "+axis", "foot": "mount", "state_track_id": "part-state"} for part in parts[b]],
+                "places": [{"track_id": "level-met", "place": "envelope", "display": "tint"}, {"track_id": "part-state", "place": "filament", "display": "tint"}],
+            },
+        })
+    every_part = [part for row in parts for part in row]
+    tracks += [
+        {"track_id": "level-samples", "kind": "field", "label": "The level, saved", "field_id": "level", "entity_ids": ["medium"], "stream_id": "medium", "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": {"value": "level-values"}, "interpolation": policy}], "origin": INVENTED},
+        {"track_id": "level-met", "kind": "quantity", "label": "The level each body met", "entity_ids": bodies, "stream_id": "bodies", "quantity": {"meaning": "The level of the medium at the body's place", "unit": "uM", "role": "state", "sampled_from": {"field_id": "level"}}, "segments": [{"segment_id": "s0", "arrays": {"value": "level-met-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": smooth}}], "origin": INVENTED},
+        {"track_id": "stock", "kind": "quantity", "label": "What each body holds", "entity_ids": bodies, "stream_id": "bodies", "quantity": {"meaning": "The amount of the substance each body has taken from the medium", "unit": "amol", "role": "state"}, "segments": [{"segment_id": "s0", "arrays": {"value": "stock-values"}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": smooth}}], "origin": INVENTED},
+        {"track_id": "uptake", "kind": "exchange", "label": "What each body took from the level", "field_id": "level", "entity_ids": bodies, "stream_id": "bodies", "amount": {"meaning": "The amount of the substance moved between a body and a cell", "unit": "amol", "positive": "from_field"}, "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": {"cell": "uptake-cell", "amount": "uptake-amount", "validity": "uptake-valid"}, "interpolation": {"cell": "sample_only", "amount": "sample_only"}}], "origin": INVENTED},
+        {"track_id": "drive-setting", "kind": "quantity", "label": "Each body's drive", "entity_ids": bodies, "stream_id": "control", "quantity": {"meaning": "Which way each body's drive is set to turn its parts", "unit": "1", "role": "categorical", "categories": {"0": "forward", "1": "reverse"}}, "segments": [{"segment_id": "s0", "arrays": {"value": "drive-setting-values"}, "interpolation": {"value": "hold"}}], "origin": SET},
+        {"track_id": "part-state", "kind": "quantity", "label": "Turning state", "entity_ids": every_part, "stream_id": "control", "quantity": {"meaning": "Which way each turning part is set to turn", "unit": "1", "role": "categorical", "categories": {"0": "forward", "1": "reverse"}}, "segments": [{"segment_id": "s0", "arrays": {"value": "part-state-values"}, "interpolation": {"value": "hold"}}], "origin": SET},
+    ]
+    events = []
+    for n, s in enumerate(changes[1:-1]):
+        reversing = [body for body in bodies if reverse_at[body] == s]
+        changing = reversing or [body for body in bodies if forward_at[body] == s]
+        broken = [{"track_id": "drive-setting", "continuous": False}, {"track_id": "part-state", "continuous": False}]
+        words = ("forward", "reverse") if reversing else ("reverse", "forward")
+        events.append({"event_id": f"drive-set-{n}", "kind": "example.drive_set", "label": f"{len(changing)} bodies set their drives to {words[1]}", "timing": {"kind": "exact", "time_s": s, "sequence": 0}, "entity_ids": changing, "origin": SET, "state_change": {"from": words[0], "to": words[1]}, "continuity": broken, "source_resolution_s": dt})
+    phases = [f"{part}-phase" for part in every_part]
+    physical = [
+        {"id": "swimming", "label": "How each body moves", "applies_to": {"entities": bodies, "tracks": ["body-pose"]}, "says": "Invented: each body moves along +x at a set speed and rolls about its own long axis half a turn a second.", "resolved": ["Each body's place and turn"], "eliminated": ["What drives a body forward", "Its thermal motion"],
+         "pieces": [{"id": "example.model.swimmers@1", "role": "model"}, {"id": "example.law.constantSpeed@1", "role": "law"}],
+         "parameters": [{"parameter_id": "speed_nm_s", "value": speed, "source": "Invented: the speed every body is set to"}, {"parameter_id": "bodies", "value": count, "source": "Invented: the bodies in the picture"}]},
+        {"id": "response", "label": "The response to the level met", "applies_to": {"entities": bodies, "tracks": ["drive-setting"]}, "says": "Invented: each body sets its drive to reverse for three quarters of a second, at a time set by its row, and says each change as an event; said to answer the level it met, which no rule here works out.", "resolved": ["The drive's setting"], "eliminated": ["The chain of reactions a response stands for"],
+         "reads": {"tracks": ["level-met"]}, "sets": {"tracks": ["drive-setting"], "event_kinds": ["example.drive_set"]}, "pieces": [{"id": "example.law.levelResponse@1", "role": "law"}]},
+        {"id": "turning-parts", "label": "The turning parts", "applies_to": {"entities": every_part, "tracks": [*phases, "part-state"]}, "says": "Invented: each turning part turns at its own rate, in reverse while its body's drive is set so.", "resolved": ["Each part's angle and state"],
+         "reads": {"tracks": ["drive-setting"]}, "sets": {"tracks": ["part-state"]}, "pieces": [{"id": "example.kind.turningPart@1", "role": "kind"}]},
+        {"id": "uptake", "label": "What the bodies take", "applies_to": {"tracks": ["uptake", "level-samples", "stock"]}, "says": "Invented: each body takes 0.125 amol from each of the cells nearest it each sixteenth of a second, and the level of a cell falls by 0.01 for each amol taken from it (said to, not solved).", "resolved": ["What each body takes", "The level of each cell"], "eliminated": ["How the substance spreads in the medium"],
+         "reads": {"fields": ["level"]}, "sets": {"tracks": ["uptake", "level-samples", "stock"]}, "pieces": [{"id": "example.operator.uptake@1", "role": "operator"}]},
+    ]
+    capabilities = ["raw_binary@1", "rigid_pose@1", "phase_attachment@1", "entity_quantity@1", "events@1", C.FIELD_GRID_CAPABILITY, C.FIELD_EXCHANGE_CAPABILITY, C.BODY_MODEL_CAPABILITY]
+    view = view_of(
+        "swimming", 0.0, 2.0, capabilities=capabilities,
+        detail=invented("The bodies move at a set speed, turn their parts, and take from a medium whose level falls where they take from it.", physical=physical),
+        frames=frames, entities=entities, shapes=shapes, relationships=relationships, fields=[field],
+        streams=[
+            {"stream_id": "bodies", "label": "The bodies, every 1/16 s", "segments": [{"segment_id": "s0", "support": whole, "time": "bodies-time"}]},
+            {"stream_id": "medium", "label": "The medium, every 1/4 s", "segments": [{"segment_id": "s0", "support": whole, "time": "medium-time"}]},
+            {"stream_id": "control", "label": "The drives' settings, at each change", "segments": [{"segment_id": "s0", "support": whole, "time": "control-time"}]},
+        ],
+        tracks=tracks, events="events.json",
+    )
+    view["body_models"] = models
+    write_run(folder, "swimming", view, arrays, events=events)
+    runs = [run_entry("swimming", "swimming", f"{count} bodies in a medium", {"bodies": count, "speed_nm_s": speed, "sample_interval_s": dt})]
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-bodies-in-medium", "title": "Bodies in a medium (conformance fixture)", "question": "Does a package hold the whole picture: many bodies, each with its parts, its model and what it takes from a medium they share?", "description": "Invented bodies move through an invented medium, turn their parts, set their drives and take from the medium, whose level falls where they take from it."},
+            [{"id": "subject-0", "label": "Invented bodies in an invented medium"}],
+            runs,
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations, "junctions-compact": junctions_compact, "field-grid": field_grid, "field-exchange": field_exchange, "bodies-in-medium": bodies_in_medium}
 
 
 def main(argv=None):
@@ -2762,6 +3031,7 @@ def main(argv=None):
     parser.add_argument("--grid", help="write the run solved of the fixture field-grid alone, its level on a grid of this many cells along each axis (128 or 256), or along x, y and z (128x128x64), into OUT/field-grid-<cells>, for measuring; never committed")
     parser.add_argument("--saved", type=int, default=3, help="with --grid: the saved times (at least 2)")
     parser.add_argument("--cells", type=int, help="write a large sheet stated as tables alone, about this many cells (a square; 20000, or 524288 for the limit), into OUT/sheet-compact-<cells>, for measuring: it is never committed")
+    parser.add_argument("--medium-bodies", type=int, help="write the fixture bodies-in-medium alone with this many bodies (a multiple of 16) on a grid of 128 cells an axis, into OUT/bodies-in-medium-<bodies>-128, for measuring: it is never committed")
     parser.add_argument("--bodies", type=int, help="write the run taken of the fixture field-exchange alone, its exchange of this many bodies of 8 slots each (32768 for 2**15), into OUT/field-exchange-<bodies>, for measuring: it is never committed")
     args = parser.parse_args(argv)
     if args.list:
@@ -2782,6 +3052,11 @@ def main(argv=None):
         if args.only or args.members is not None or args.cells is not None or len(cells) != 3 or min(cells) < 2 or args.saved < 2:
             parser.error("--grid writes the run solved of field-grid alone, of at least 2 cells along each axis (N, or NXxNYxNZ) and 2 saved times")
         print(json.dumps({"out": out.name, "fixtures": {"field-grid": field_grid(out, cells, args.saved).name}}))
+        return 0
+    if args.medium_bodies is not None:
+        if args.only or args.members is not None or args.grid is not None or args.cells is not None or args.bodies is not None or args.medium_bodies < 16 or args.medium_bodies % 16:
+            parser.error("--medium-bodies writes bodies-in-medium alone, of a multiple of 16 bodies")
+        print(json.dumps({"out": out.name, "fixtures": {"bodies-in-medium": bodies_in_medium(out, args.medium_bodies, (128, 128, 128)).name}}))
         return 0
     if args.bodies is not None:
         if args.only or args.members is not None or args.grid is not None or args.cells is not None or args.bodies < 1:

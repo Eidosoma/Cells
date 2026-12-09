@@ -1,0 +1,25 @@
+{
+ "run_id": "drag-2x",
+ "recorder": {
+  "module": "cells.records.spatial_replay",
+  "version": "0.3.0+lane.1"
+ },
+ "source": {
+  "frozen_snapshot": false,
+  "says": "Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only."
+ },
+ "identities": {
+  "model": "cells.model.resolved_pump_tissue@3",
+  "kind": "cells.kind.transporter@1",
+  "definition_sha256": "e55c1180c90ca252d50186904588b7b31720042e4261069d2dc89c52d003c560",
+  "run_manifest_sha256": "68861dc9c6758214a8369f5092ffa23ebd8644982ccb64f90c7428672e4c2886",
+  "solver": "cells.solver.imex_ars222_face_electromigration@1",
+  "precision": "float64",
+  "backend": "cpu",
+  "jit": true
+ },
+ "validation": {
+  "judged": false,
+  "says": "A development run: no criterion was set and nothing is judged."
+ }
+}

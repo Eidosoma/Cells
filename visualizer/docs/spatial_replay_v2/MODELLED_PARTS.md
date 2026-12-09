@@ -2,7 +2,7 @@
 
 Proposed by the lane on 9 December 2026, at the owner's request, and answered by the lead the same day: it enters
 revision 2.0 with step 8 (body models), before the formats `@3` land on main ("Questions for the lead, with the
-answers"). The view's side that needs no change to the contract is built ("Built", below, and `VIEWER_AND_PACKAGER.md`, section 15); the fields it adds are not. It adds optional fields to a view's physical approximations and one sentence
+answers"). The view's side that needs no change to the contract is built ("Built", below, and `VIEWER_AND_PACKAGER.md`, section 15); the fields it adds are built as data with step 8, on the lane's branch and not promoted ("Built", its second part). It adds optional fields to a view's physical approximations and one sentence
 to body models. A second part, "A component with nothing to press", was added after the answers; the lead approved
 its three questions the same day, for revision 2.0 with step 8 too. The numbers and names in its examples are
 invented.
@@ -160,7 +160,9 @@ Both validators, with one verdict and the same codes. No new code is needed.
   `source` is words (`detail.field`).
 - Where a run's `parameters` and an entry of its view give one parameter, the values are equal (`detail.field`).
 - `pieces` and `parameters` stand on a physical approximation only; on an entry of the other two lists they are
-  refused, as any field of another list is (`detail.field`).
+  refused (`detail.field`), by name, as `stage` is on a list not its own. (Written at first "as any field of another
+  list is", which was not so: a named field of another list is passed over, `stage` alone being refused. Corrected
+  with step 8, "Built".)
 
 Neither needs a capability. A reader that passes both over shows the entry's words as it does today and misreads
 nothing.
@@ -338,6 +340,50 @@ revision 2.0 alongside step 8."
 ## Built
 
 **Built, 9 December 2026, on the branch `spatial-replay-20-part-card` made from the lane's integration branch at `ab7c99d46`, and not promoted: the view's side that needs no change to the contract.** `VIEWER_AND_PACKAGER.md`, section 15, has what is built, the address's words and what is owed. A part's card leads with how it is modelled, as the run says it: an illustration said before anything, then each entry of `detail.physical_approximation` that applies to the part (to the whole run, to the entity, to one of its tracks or to one of its shapes), by its id and why it applies, with every field it gives under its own name as the run wrote it, or that the package states nothing of how the part is modelled; then how it was recorded and how it is drawn, its state at the time shown and what is drawn for context. An entry has a card of its own, which marks in the scene what it applies to and, in two runs, sets each run's entry of that id side by side under its run's name, an entry one run alone states said to be that run's. The run's card lists what the runs model and says what made the package where `provenance.source` has one of the recorder's three forms. What can be pressed is outlined under the pointer, and so is what is chosen. A body's card charts its quantities, adds it to a chart of another body's, and steps to the next and the one before of its type. The legend's scale and a chart's series open the entry of their quantity. No field this proposal adds is read: the card keeps a place for the pieces, the numbers as it ran and what a component reads and sets, each empty. Each "never draw" is held by a check with a fault planted. Not built: a press on an event's mark on the timeline, the outline of a face of a sheet and of a point of a curve, and a model of the viewer's on each of many posed bodies (the binding convention binds one).
+
+**Built as data, 9 December 2026, on the branch `spatial-replay-20-body-models` made from `spatial-replay-20` at
+`090400216`, with step 8, and not promoted: the fields this proposal adds, as the lead answered them.** The
+contract's text has every field and rule (`visualizer/schema/SPATIAL_REPLAY.md`, "Detail", "What models a part"), the
+specification sections 10.2 and 10.3.
+
+- **The fields.** `label`, `pieces` (answers 1 to 3), `parameters` (answer 4), `reads` and `sets` (answer 9), on an
+  entry of `physical_approximation` only. A piece's id is held to the name table's `piece_pattern`, ASCII alone, with
+  the lead's fix of answer 1; its role to the four; each once in its entry; in a package that carries `example`, none
+  in `cells` (`name.reserved`). No piece is looked up anywhere (answer 2). A parameter is one the manifest declares
+  (`run.parameters`), its value of a kind a run's parameter may have (`run.parameters`, and `value.finite` for a
+  number that is not finite), its source words; where the run gives the same parameter, the two are of one kind and
+  one value, the kind judged first (answer 4). `reads` and `sets` hold ids the view declares and kinds of event in an
+  event's form, rule 12 holding for one in `cells`; an empty object and an unknown key are refused (answer 9). No new
+  code: `detail.field` for every other breach. Both validators give one verdict and the same codes on every row and
+  every value of the step's sweeps.
+- **The five fields are refused on the other two lists** (`detail.field`). "What the validators would hold" said they
+  would be refused "as any field of another list is"; that was not so: of the named fields, only `stage` was refused
+  on a list not its own, and every other named field of another list was passed over. The five are refused by name,
+  as `stage` is; the sentence is corrected where it stands.
+- **The recorder** takes them as keywords of `physical_approximation(entry_id, applies_to, says, *, pieces=(),
+  parameters=(), label=None, reads=None, sets=None, **words)`, pieces as (id, role) pairs and parameters as (id, value,
+  source) triples, and refuses with `RecordingRefused` and the validators' words what they would refuse ("the detail of
+  ... is not sound: ..."). It imports no registry of the engine (answer 2).
+- **The reader** keeps them, in the spelling the view's card asks for (`VIEWER_AND_PACKAGER.md`, section 15;
+  `src/spatial/modelled.js`): `pkg.source()` the recorder's three forms of `provenance.source` or null (answer 5);
+  `run.modelledBy(entityId)` the entries that apply to an entity, its tracks or its shapes, each with which;
+  `run.modelledEntry(id)` one entry (the card's `run.entry`, a name a run's manifest entry holds already);
+  `run.entitiesOfType(type)`; `run.physical()` every entry in the run's order with its pieces, its numbers (each with
+  the manifest's declaration), what it reads and what it sets; `run.parameterOf(id)`; and `pkg.modelPairs(id, cases)`,
+  two of a comparison's cases (its first two where none are named), their entries of one id paired and those only one
+  run has (answer 10).
+- **Milestone 0's driver** names its rotor's pieces, the model and the kind its sentence names
+  (`cells.model.resolved_pump_tissue@3`, `cells.kind.transporter@1`), and no law, since its sources name no law of the
+  rotor's own; and gives the drag as it ran, the run's own, with its source (answer 6). Drafted by the lane in a commit
+  of the engine's files alone, for the lead's review; recorded again as
+  `visualizer/tests/engine-packages/m0-free-rotor-lane-5`.
+- **The fixtures.** `driven-shaft`'s rule names two pieces (a model and a law, in the invented namespace) and its two
+  numbers as it ran, reads the torque and sets the speed and the heat; its run-wide entry is a component with no shape,
+  the drive, with a label, which reads the angle, sets the torque and the work, and says the kind of event
+  `example.torque_set`. `comparisons` gives an entry of one id, `shaft-model`, in every run, and one, `inertia`, in
+  the run with inertia alone, so that two models pair. `bodies-in-medium` gives four that apply to all its bodies,
+  among them a component with no shape that reads the level each body met and sets its drive. Each sentence has a
+  breach row in the suite, both ways where the kind is judged before the value.
 
 ## Not in this proposal
 

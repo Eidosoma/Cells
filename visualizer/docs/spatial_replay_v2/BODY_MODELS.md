@@ -2,7 +2,8 @@
 
 From the visualizer lane, 7 December 2026. **A proposal, not part of the contract.** The contract stays frozen at
 revision 1.6: nothing here is in the specification's text, in `visualizer/schema/SPATIAL_REPLAY.md`, in the
-fixtures' contract or under `src/cells/`.
+fixtures' contract or under `src/cells/`. (So it was when this was written. Since 9 December 2026 it is in all four on
+the lane's branch of revision 2.0, step 8, not promoted: "Built", below.)
 
 **Where it stands.** The owner decided on 7 December 2026 that a replay's body may be drawn with one of the
 viewer's species models (`DECISIONS.md`, decision 15). The viewer's side of that is built on the lane's branch
@@ -16,7 +17,11 @@ the answers add"), and each tightening is written into the text where it belongs
 what is agreed. "Answer 1" to "answer 6" in this text are the lead's on these six questions. The lead also placed
 it: it is for revision 2.0 of the contract, the breaking one, whose packages write their formats as `@3` and
 `schema_version` as `3.0.0`, and it lands after populations, step 5 of the order in `NEXT_REVISION.md`. What a
-package would declare is not built, and it stays outside the contract until it is promoted.
+package would declare was not built then, and it stays outside the frozen contract until it is promoted.
+
+**Built as data, 9 December 2026** (step 8 of revision 2.0, on the lane's branch, not promoted): what a package
+declares, both validators, the registry of kinds, the recorder, the packager and the reader ("Built", below). The view
+still binds by its convention.
 
 ## Why
 
@@ -181,7 +186,9 @@ for the taxon, that the declared shape's size is one the file's organism can hav
 is `mount` stands on the declared shape's surface. Where it has no model of the kind, or no file for the taxon, it
 says so and draws the declared shapes (answer 1). Where it draws the model, it says on the page which sizes are
 the run's and which are the species file's, marks each part the run did not record as an illustration, and keeps
-the run's declared shapes one press away (answer 4).
+the run's declared shapes one press away (answer 4). **A part the viewer draws answers a press with the entity its port
+binds, and what the model draws that no port binds is the picture's own and says so** (`MODELLED_PARTS.md`, answer
+7). It needs no field.
 
 ## What the convention could not know
 
@@ -372,6 +379,62 @@ what no validator holds. The sentence now says so.
   (`VIEWER_AND_PACKAGER.md`, section 9).
 
 None of those is changed here.
+
+## Built
+
+**Built as data, 9 December 2026, on the branch `spatial-replay-20-body-models` made from the lane's integration branch
+`spatial-replay-20` at `090400216`, and not promoted: step 8 of revision 2.0.** What a package declares is in the
+contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models"), in the specification (sections 4, 6.1, 8.1 and
+12.6) and in the name table; the view's drawing from it is not built yet, and the convention still binds.
+
+- **The contract.** A view's `body_models`, optional; a view that lists any requires `body_model@1`
+  (`capability.undeclared`); every other breach is `body.model`, but an origin of no kind (`origin.kind`) and a number
+  past 64 bits (`value.finite`). Both validators hold one verdict and the same codes on every row of the suite and on
+  every value of the step's sweeps.
+- **The registry of kinds** is in the contract's one name table (answer 6): `body_kinds`, each kind with the ports it
+  requires, the forms its shape may take, the surfaces it may stand for, its parts' roles and its places, each place
+  of the body or of its parts with the displays it takes; and `body_displays`, each display with the roles of a
+  quantity it takes and whether it asks for a signed one. The engine's table (`spatial_replay_contract.py`), the
+  registry file (`visualizer/schema/spatial_replay/registry.json`) and the reader's copy (`src/spatial/contract.js`)
+  are held equal. The first kind is `rod_bacterium`, as the table of ports above has it; **the display each place takes
+  is the lane's choice, open to the lead:** `envelope` and `filament` a `tint`, `cytoplasm` a `level`, `motor`
+  `beads`, as the viewer's library draws each place (`src/bodies/rod_bacterium.js`). A `tint` takes a level or a
+  category (`state`, `categorical`); `level` a level; `beads` a rate that is signed (its `sign` in words) or
+  `directed`, and no category.
+- **A taxon, held by its value** (the lead's ruling of 8 December 2026, and the brief of step 8): a whole number from
+  1 to the whole-number limit, `83333.0` and `1e0` read as 83333 and 1 by both validators; `true`, `false`, words, a
+  fraction, 0 and a negative number refused. It is held where it stands on a body model (`body.model`), and also on
+  an entity (`entity.field`) and on a subject (`manifest.field`): the contract read neither before, and the recorder
+  already held both to an exact `int` (D487). That the validators hold the two is **the lane's choice, open to the
+  lead**: a validator that passed them over would let a package say `"taxon": true` of an entity where the
+  recorder refuses it. The recorder keeps `check_taxon`, an exact `int`, on all three.
+- **The recorder** writes a view's `body_models` as the producer gives them, works out `body_model@1` itself, and
+  refuses, with `RecordingRefused` and the validators' words, a body model they would refuse ("the body models of
+  ... are not sound: ..."). The packager carries them unchanged into the play view.
+- **The reader** keeps a body's model as the view's binding needs it: `run.bodyModel(entityId)` and
+  `run.bodyModels()` (`src/spatial/modelled.js`). Each binding answers one of the convention's guesses ("What the
+  convention could not know"): `entity` the one entity a recorded pose moves (1); `pose.frame` the frame a rigid pose
+  moves from the world; `shape.representation` the first capsule of the entity in its frame, and so which declared
+  shapes the model hides (7); `shape.standsFor` the cell membrane taken (2); `taxon` the factor of two (3);
+  `turning[].role` every frame hung by a phase taken as a flagellum (4); `turning[].leaves` the end that faces away at
+  the mount (5); `turning[].foot` the mount read from the frame's origin (10); `places[]` any quantity of the body on
+  the envelope and any of the parts on the threads (6, `placeOf`); and `turning[].state` an eleventh, not in the ten:
+  the first quantity with categories that records the part. A thread's form (8) and a state's words (9) are answered by
+  no field. A test holds the moving rod's model to what the convention works out where both answer.
+- **The fixtures.** `moving-rod` declares its rod's model with every part standing on its mount (`foot: "mount"`),
+  and `schematic-mounts` with every part placed (`foot: "placed"`), its mounts being illustrations; each sentence of
+  the validators' list above has a breach row in the suite. `bodies-in-medium` declares a model of each of its 32
+  bodies.
+- **A press on a part the viewer draws** answers with the entity its port binds, and what the model draws that no
+  port binds says that it is the picture's own (`MODELLED_PARTS.md`, answer 7): in the list of what a viewer holds,
+  above, and in the contract's text.
+- **What the merge must do on the view's side.** The page refuses a run that requires a capability its own list
+  (`DRAWS`, `src/lenses/spatial.js`) does not hold, so until the view adds `body_model@1` there it refuses
+  `moving-rod`, `schematic-mounts`, `bodies-in-medium` and the view's own `rods-many`, all of which now require it.
+  The reader's list (`SUPPORTED`) holds it. Adding it is honest once the binding reads the declared model
+  (`run.bodyModel`) before the convention, which can then go. `bodies-in-medium` requires `field_exchange@1` too,
+  which `DRAWS` does not hold yet (the view draws no exchange): the page opens it only once the view draws an
+  exchange, or lists the capability as one it shows in words.
 
 ## Not in this proposal
 

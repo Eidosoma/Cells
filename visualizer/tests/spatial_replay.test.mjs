@@ -9,7 +9,7 @@
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
-// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-4), held to numbers derived by hand from its own
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-5), held to numbers derived by hand from its own
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
@@ -50,13 +50,14 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid", "field-exchange"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid", "field-exchange", "bodies-in-medium"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
 // The field on a grid is packed with bricks of 4 cells along each axis, so that every axis of it ends in a partial brick
-// and it has levels (revision 2.0, step 6: make_replay_fixtures.py, field_grid).
-const PACKED_WITH = { "field-grid": ["--brick", "4"] };
+// and it has levels (revision 2.0, step 6: make_replay_fixtures.py, field_grid); so is the medium of bodies-in-medium, so
+// that its bodies' paths cross from one brick into the next (step 8).
+const PACKED_WITH = { "field-grid": ["--brick", "4"], "bodies-in-medium": ["--brick", "4"] };
 for (const name of FIXTURES) {
   const packed = tool("pack_replay.py", path.join(fixtures, name), path.join(play, name), ...(PACKED_WITH[name] ?? []));
   assert.equal(packed.status, 0, packed.stdout + packed.stderr);
@@ -431,6 +432,15 @@ const onlyJunctions = (keep) => (b) => {
     }
   });
 };
+// Body models (revision 2.0, step 8; BODY_MODELS.md): the moving rod's model (foot mount) and the schematic mounts'
+// (foot placed), each rod-0 drawn as a rod_bacterium, its five parts flagella, rod-level on the envelope and part-state
+// on the filaments. What models a part (MODELLED_PARTS.md): the driven shaft's speed-rule and drive, and the comparisons'
+// shaft-model in each run.
+const ROD = { of: "moving-rod", run: "rates-1" }, PLACED = { of: "schematic-mounts", run: "rates-1" };
+const modelOf = (view) => view.body_models[0];
+const entryOf = (view, id) => view.detail.physical_approximation.find((entry) => entry.id === id);
+/** A value written into a document as text where JSON.stringify cannot write it (a number too large for 64 bits). */
+const asText = (file, text) => writeFileSync(file, readFileSync(file, "utf8").replace('"BIG"', text));
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   // A package of revision 1.6 or 1.7 of this contract (its formats @2, its schema version 2.0.0), which a reader of
@@ -1236,6 +1246,88 @@ const BREACHES = [
     });
   } },
   { ...COMPACT, name: "a seam_origin on a population that joins none", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "cells").seam_origin = { kind: "simulated", says: "Invented." })) },
+  // Body models (revision 2.0, step 8; BODY_MODELS.md, "What a validator would hold"), each under one code.
+  { ...ROD, name: "body models in a run that does not require body_model@1", code: "capability.undeclared", make: dropped("body_model@1") },
+  { ...ROD, name: "body models that are not a list", code: "body.model", make: (b) => b.view((v) => (v.body_models = { model: modelOf(v) })) },
+  { ...ROD, name: "a body model with a field of no body model", code: "body.model", make: (b) => b.view((v) => (modelOf(v).colour = "red")) },
+  { ...ROD, name: "a body model with no origin", code: "body.model", make: (b) => b.view((v) => delete modelOf(v).origin) },
+  { ...ROD, name: "a body model of an entity the view does not declare", code: "body.model", make: (b) => b.view((v) => (modelOf(v).entity_id = "rod-9")) },
+  { ...ROD, name: "two body models of one entity", code: "body.model", make: (b) => b.view((v) => v.body_models.push({ ...structuredClone(modelOf(v)), body_model_id: "rod-0-again" })) },
+  { ...ROD, name: "a body model of a kind the registry does not name", code: "body.model", make: (b) => b.view((v) => (modelOf(v).kind = "coccus")) },
+  // Found by step 8's sweeps, where the tools' validator stopped with a TypeError: a kind that is a list (a lookup in the
+  // registry by an unhashable key), and a place's or a state's track whose entities are not a list of ids.
+  { ...ROD, name: "a body model whose kind is a list", code: "body.model", make: (b) => b.view((v) => (modelOf(v).kind = ["rod_bacterium"])) },
+  { ...ROD, name: "a place's track whose entities are not a list", code: "body.model", also: ["track.array", "track.entity"], make: (b) => b.view((v) => (v.tracks.find((track) => track.track_id === "rod-level").entity_ids = 7)) },
+  { ...ROD, name: "a state's track whose entities are an object", code: "body.model", also: ["track.array", "track.entity"], make: (b) => b.view((v) => (v.tracks.find((track) => track.track_id === "part-state").entity_ids = { x: 1 })) },
+  { ...ROD, name: "a body model with a port its kind does not have (centreline)", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.centreline = { track_id: "rod-path" })) },
+  { ...ROD, name: "a body model with no shape, which every kind requires", code: "body.model", make: (b) => b.view((v) => delete modelOf(v).ports.shape) },
+  { ...ROD, name: "a body model with no pose, which its kind requires", code: "body.model", make: (b) => b.view((v) => delete modelOf(v).ports.pose) },
+  { ...ROD, name: "a pose bound to a frame that is not the body's", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.pose.frame_id = "part-0-frame")) },
+  { ...ROD, name: "a shape bound to a shape of another entity", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.shape.representation_id = "part-0-pointer")) },
+  { ...ROD, name: "a shape bound to a form the kind does not accept", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.shape.representation_id = "rod-mark")) },
+  { ...ROD, name: "a shape that stands for a surface the kind does not list", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.shape.stands_for = "cell_wall")) },
+  { ...ROD, name: "a turning part bound to a frame that does not hang from the body's by a phase", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].frame_id = "rod-frame")) },
+  { ...ROD, name: "a turning part bound to an entity that is not its frame's", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].entity_id = "part-1")) },
+  { ...ROD, name: "a turning part of a role the kind does not name", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].role = "pilus")) },
+  { ...ROD, name: "a turning part that leaves by neither end of its axis", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].leaves = "sideways")) },
+  { ...ROD, name: "a turning part with a foot of no kind", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].foot = "floating")) },
+  { ...PLACED, name: "a foot on a mount the run declares an illustration", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].foot = "mount")) },
+  { ...ROD, name: "a turning part's state that is no quantity with categories", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].state_track_id = "rod-level")) },
+  { ...ROD, name: "one frame bound twice", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[1] = { ...modelOf(v).ports.turning[0] })) },
+  { ...ROD, name: "a place of the body shown with a quantity of the turning parts", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.places[0].track_id = "part-state")) },
+  { ...ROD, name: "a place the kind does not name", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.places[0].place = "flagellum")) },
+  { ...ROD, name: "a display the place does not take", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.places[0].display = "beads")) },
+  { ...ROD, name: "a tint of a quantity of a role a tint does not take (a rate)", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.places[0].track_id = "rod-speed")) },
+  { ...ROD, name: "beads of a rate that is neither signed nor directed", code: "body.model", make: (b) => b.view((v) => {
+    // The rod's speed, a rate with no sign, made a quantity of part 0, at the motor of the parts.
+    trackOf(v, "rod-speed").entity_ids = ["part-0"];
+    modelOf(v).ports.places = [{ track_id: "rod-speed", place: "motor", display: "beads" }];
+  }) },
+  { ...ROD, name: "a body model whose origin is not illustrative", code: "body.model", make: (b) => b.view((v) => (modelOf(v).origin.kind = "simulated")) },
+  { ...ROD, name: "a body model whose origin is of no kind of the contract", code: "origin.kind", make: (b) => b.view((v) => (modelOf(v).origin.kind = "guessed")) },
+  { ...ROD, name: "a body model's taxon that is true", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = true)) },
+  { ...ROD, name: "a body model's taxon in words", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = "83333")) },
+  { ...ROD, name: "a body model's taxon with a fraction part", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = 83333.5)) },
+  { ...ROD, name: "a body model's taxon of 0", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = 0)) },
+  { ...ROD, name: "a body model's taxon too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (modelOf(v).taxon = "BIG")), asText(b.viewFile(), "1e400")) },
+  { ...ROD, name: "an entity's taxon that is true", code: "entity.field", make: (b) => b.view((v) => (v.entities[0].taxon = true)) },
+  { ...ROD, name: "a subject's taxon in words", code: "manifest.field", make: (b) => b.manifest((m) => (m.subjects[0].taxon = "83333")) },
+  // What models a part (revision 2.0, step 8; MODELLED_PARTS.md, "What the validators would hold" and the component's).
+  { ...SHAFT, name: "pieces on a recording reduction", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction[0].pieces = [{ id: "example.model.driven_shaft@1", role: "model" }])) },
+  { ...SHAFT, name: "a label on a rendering representation", code: "detail.field", make: (b) => b.view((v) => (v.detail.rendering_representation[0].label = "The body")) },
+  { ...SHAFT, name: "reads on a recording reduction", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction[0].reads = { tracks: ["shaft-phase"] })) },
+  { ...SHAFT, name: "pieces that are an empty list", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces = [])) },
+  { ...SHAFT, name: "a piece with a field of no piece", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].link = "https://example.org/")) },
+  { ...SHAFT, name: "a piece whose id has no @", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "example.model.driven_shaft")) },
+  { ...SHAFT, name: "a piece whose namespace has a capital", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "Example.model.driven_shaft@1")) },
+  { ...SHAFT, name: "a piece whose version has a leading zero", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "example.model.driven_shaft@01")) },
+  { ...SHAFT, name: "a piece whose id is one word alone", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "driven_shaft@1")) },
+  { ...SHAFT, name: "a piece of a role there is not", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].role = "solver")) },
+  { ...SHAFT, name: "one piece named twice in an entry", code: "detail.field", make: (b) => b.view((v) => entryOf(v, "speed-rule").pieces.push({ ...entryOf(v, "speed-rule").pieces[0] })) },
+  { ...SHAFT, name: "a piece in the engine's namespace in a package of invented numbers", code: "name.reserved", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "cells.model.resolved_pump_tissue@3")) },
+  { ...SHAFT, name: "numbers as it ran that are an empty list", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters = [])) },
+  { ...SHAFT, name: "a number as it ran with no source", code: "detail.field", make: (b) => b.view((v) => delete entryOf(v, "speed-rule").parameters[0].source) },
+  { ...SHAFT, name: "a number as it ran of a parameter the manifest does not declare", code: "run.parameters", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[0].parameter_id = "stiffness")) },
+  { ...SHAFT, name: "one parameter given twice in an entry", code: "detail.field", make: (b) => b.view((v) => entryOf(v, "speed-rule").parameters.push({ ...entryOf(v, "speed-rule").parameters[0] })) },
+  { ...SHAFT, name: "a number as it ran of no kind a parameter may have", code: "run.parameters", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[1].value = null)) },
+  { ...SHAFT, name: "a number as it ran too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (entryOf(v, "speed-rule").parameters[1].value = "BIG")), asText(b.viewFile(), "1e400")) },
+  { ...SHAFT, name: "a number as it ran whose source is no words", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[0].source = " ")) },
+  { ...SHAFT, name: "a number as it ran other than its run's", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[0].value = 2)) },
+  // The kind before the value (answer 4), both ways: true is not the run's 1 (drag-1's drag), and 0 is not the run's false.
+  { ...SHAFT, name: "a number as it ran that is true where its run gives 1", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[0].value = true)) },
+  { ...COMPARED, name: "a number as it ran that is 0 where its run gives false", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "shaft-model").parameters = [{ parameter_id: "setting_held", value: 0, source: "Invented" }])) },
+  { ...SHAFT, name: "a label that is empty", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").label = "")) },
+  { ...SHAFT, name: "a label that is not words", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").label = 7)) },
+  { ...SHAFT, name: "reads that is an empty object", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads = {})) },
+  { ...SHAFT, name: "reads with a key it does not have", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.event_kinds = ["example.torque_set"])) },
+  { ...SHAFT, name: "sets with a key it does not have", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").sets.fields = ["level"])) },
+  { ...SHAFT, name: "reads of an empty list of tracks", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.tracks = [])) },
+  { ...SHAFT, name: "reads of a track the view does not declare", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.tracks = ["shaft-pressure"])) },
+  { ...SHAFT, name: "reads of one track twice", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.tracks = ["shaft-phase", "shaft-phase"])) },
+  { ...SHAFT, name: "reads of a field the view does not declare", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.fields = ["level"])) },
+  { ...SHAFT, name: "sets of a track the view does not declare", code: "detail.field", make: (b) => b.view((v) => entryOf(v, "invented").sets.tracks.push("shaft-pressure")) },
+  { ...SHAFT, name: "sets of a kind of event not written <namespace>.<word>", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").sets.event_kinds = ["torque set"])) },
+  { ...SHAFT, name: "sets of a kind of event in the engine's namespace in a package of invented numbers", code: "name.reserved", make: (b) => b.view((v) => (entryOf(v, "invented").sets.event_kinds = ["cells.control_set"])) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -3439,7 +3531,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-4"); // the latest recording (its README)
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"); // the latest recording (its README)
 
 test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
   // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.
@@ -3500,6 +3592,9 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
     const run = await pkg.openRun(id), speed = TORQUE / drag, power = TORQUE * speed; // 32 or 16 rad/s; 256 or 128 pN nm a second
     assert.equal(run.blocked, null);
     assert.deepEqual([run.start, run.end, run.entities.get("rotor").type], [0, 3.5, "cells.rotor"]);
+    // What models the rotor (revision 2.0, step 8): the model and the kind its sentence names, no law, and its drag as it
+    // ran, the run's own parameter, with the manifest's unit.
+    assert.deepEqual(run.physical().map((item) => [item.id, item.pieces, item.parameters.map((p) => [p.parameter_id, p.value, p.declaration?.unit])]), [["overdamped-rotor", [{ id: "cells.model.resolved_pump_tissue@3", role: "model" }, { id: "cells.kind.transporter@1", role: "kind" }], [["drag_pN_nm_s_per_rad", drag, "pN nm s/rad"]]]]);
     // It states no field (revision 2.0, step 3): its view's fields are there, and empty.
     assert.deepEqual([run.view.fields, run.fields.size], [[], 0]);
     // Its shapes, and the frame they turn in, are drawn for the picture: the model has no geometry.
@@ -3541,7 +3636,8 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 // (version 0.1.0); curves (it gives a domain: version 0.2.0); what revision 1.7 added (it gives a surface: version
 // 0.3.0); or a field given by a rule (it gives a Field: revision 2.0's step 3, on the lane's branch). What this tree's
 // recorder has is read from its source: curves where it has the class `Domain`, surfaces where the contract's module
-// lists `surface` among its kinds of domain, fields where it has the class `Field`. Which ran is held, by name, and on
+// lists `surface` among its kinds of domain, fields where it has the class `Field`; and a body model (it gives
+// body_models: revision 2.0's step 8) where the recorder reads a view's body_models. Which ran is held, by name, and on
 // this branch that is every one: none is left out. Three things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
@@ -3551,12 +3647,15 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 //     gradient's 2 just before and the step's 1 after it, the origin being before the plane x = 1; and the level each
 //     body met: body A 2 at 0.25 s (x = 0), none just before 0.5 s (its saved row is the step's: `after`) and 3 at it
 //     (x = 2, past the plane); body B none at 0.25 s, where it has left the box (x = 5).
-// Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 2 to 4 s
-// with all nine (the recorder nine times, the packager nine times, on packages of a few hundred bytes).
+//   - the rod drawn by a model (step 8): its model's bindings as handed in, and what models its parts, with the drag
+//     as it ran, the run's own.
+// Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 6.8 s with
+// all ten in the whole suite, the test files running side by side (the recorder ten times, the packager ten times, on
+// packages of a few hundred bytes).
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 9, "the guide prints a shared part and nine examples");
+  assert.equal(examples.length, 10, "the guide prints a shared part and ten examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
   const kinds = /^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? "";
   const has = {
@@ -3567,8 +3666,9 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     grids: /^def field_track_written\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     exchanges: /^class Exchange\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     populations: /"population"/.test(kinds),
+    bodies: /^VIEW_READ = \("body_models",\)/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
   };
-  const needs = (example) => (/\brec\.Exchange\(/.test(example) ? "exchanges" : /\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/\bbody_models=/.test(example) ? "bodies" : /\brec\.Exchange\(/.test(example) ? "exchanges" : /\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -3595,7 +3695,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "exchange-example": "exchanges", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "exchange-example": "exchanges", "many-bodies-example": "populations", "sheet-tables-example": "populations", "rod-model-example": "bodies" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -3665,6 +3765,13 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   await tabled.prepare(0.5);
   const sheet = tabled.surface("sheet-surface", 0.5), wall = tabled.member("walls:2", 0.5);
   assert.deepEqual([sheet.facePopulation, Array.from(sheet.faceNumbers), wall.from, wall.to, tabled.sample("amounts", 0.5, "at", { entity: "cells:3" }).value, tabled.sample("mean-amount", 0.5).value, tabled.tracks.get("mean-amount").summary.of_track_id], [{ population: "cells", epoch: "c0" }, [0, 1, 2, 3], "cells:0", "cells:2", 3.5, 2, "amounts"]);
+  // The rod drawn by a model, by hand (revision 2.0, step 8): the model binds the rod and its two parts as handed in, each
+  // part standing on its mount with its state, and three places, the cytoplasm of the body and the filaments and motors of
+  // the parts; the parts' entry names a model and a law, and the drag as it ran, the run's own 0.25, with its unit.
+  const swimming = opened.get("rod-model-example").get("swimming");
+  const rodModel = swimming.bodyModel("rod"), parts = swimming.modelledEntry("parts-turning");
+  assert.deepEqual([swimming.view.required_capabilities.includes("body_model@1"), rodModel.kind, rodModel.taxon, rodModel.turning.map((p) => [p.entity, p.frame, p.foot, p.state]), rodModel.places.map((p) => [p.track, p.place, p.of, p.display])], [true, "rod_bacterium", null, [["part-0", "part-0-frame", "mount", "turning-way"], ["part-1", "part-1-frame", "mount", "turning-way"]], [["level", "cytoplasm", "body", "level"], ["turning-way", "filament", "turning", "tint"], ["part-speed", "motor", "turning", "beads"]]]);
+  assert.deepEqual([parts.label, parts.pieces.map((p) => p.role), parts.parameters.map((p) => [p.parameter_id, p.value, p.declaration.unit]), parts.reads, swimming.modelledBy("part-1").map((item) => [item.entry.id, item.entity])], ["The turning parts", ["model", "law"], [["drag", 0.25, "pN nm s/rad"]], { tracks: ["turning-way"], fields: [] }, [["invented", false], ["parts-turning", true]]]);
 });
 
 // ---------------------------------------------------------------- a field given on a grid (revision 2.0, step 6)
@@ -3898,6 +4005,61 @@ test("an exchange is read over a stretch of time as typed arrays: each cell's su
   await masked.prepareExchange("level-exchange", 0, 1);
   const three = masked.exchangeCells("level-exchange", 0, 1, { entity: "body-3" });
   assert.deepEqual([[...three.cells], [...three.amounts]], [[113, 183], [0.625, 3.75]]);
+});
+
+test("a body's model and what models a part, as the reader keeps them: the convention's guesses each answered by a binding, a part's entries and numbers, the source, and two models paired", async () => {
+  // Its seconds: 0.15 in the whole suite (five runs opened, Milestone 0's recording packed once). Its reason: the reader's calls of revision 2.0's step 8 (modelled.js),
+  // which no other test reaches. By hand from the makers' words: the moving rod's model binds rod-0 and its five parts as
+  // flagella standing on their mounts, rod-level on the envelope and part-state on the filaments; the schematic mounts'
+  // stand placed. Each binding is held to what the view's convention (src/bodies/binding.js) works out where it guesses.
+  const { bindByConvention } = await import(pathToFileURL(path.join(ROOT, "src", "bodies", "binding.js")).href);
+  const rod = await open("moving-rod", "rates-1"), placed = await open("schematic-mounts", "rates-1");
+  const model = rod.bodyModel("rod-0"), parts = [0, 1, 2, 3, 4].map((k) => `part-${k}`);
+  assert.deepEqual([model.kind, model.taxon, model.pose, model.shape, model.turning.map((part) => [part.entity, part.frame, part.role, part.leaves, part.foot, part.state]), model.places], ["rod_bacterium", null, { frame: "rod-frame" }, { representation: "rod-shape", standsFor: "cell_membrane" }, parts.map((part) => [part, `${part}-frame`, "flagellum", "+axis", "mount", "part-state"]), [{ track: "rod-level", place: "envelope", of: "body", display: "tint" }, { track: "part-state", place: "filament", of: "turning", display: "tint" }]]);
+  const convention = bindByConvention(rod);
+  assert.deepEqual([convention.body.entity, convention.body.frame, convention.body.capsule.representation_id, convention.turning.map((part) => [part.entity, part.frame, part.state, part.schematic])], [model.entity, model.pose.frame, model.shape.representation, model.turning.map((part) => [part.entity, part.frame, part.state, part.foot === "placed"])]);
+  assert.deepEqual([placed.bodyModel("rod-0").turning.map((part) => part.foot), bindByConvention(placed).turning.map((part) => part.schematic)], [Array(5).fill("placed"), Array(5).fill(true)]);
+  assert.deepEqual([rod.bodyModel("part-0"), rod.bodyModels().length, rod.entitiesOfType("example.turning_part")], [null, 1, parts]);
+  // What models a part: the driven shaft's rule names its pieces and its numbers as it ran, each with its declaration;
+  // its run-wide entry, the drive, reads the angle and sets the torque the rule reads.
+  const shaft = await open("driven-shaft", "drag-1");
+  const rule = shaft.modelledEntry("speed-rule"), drive = shaft.modelledEntry("invented");
+  assert.deepEqual([rule.pieces, rule.parameters.map((item) => [item.parameter_id, item.value, item.declaration?.unit]), rule.reads, rule.sets], [[{ id: "example.model.driven_shaft@1", role: "model" }, { id: "example.law.linearDrag@2", role: "law" }], [["drag_pN_nm_s_per_rad", 1, "pN nm s/rad"], ["torque_pN_nm", 64, "pN nm"]], { tracks: ["shaft-torque"], fields: [] }, { tracks: ["shaft-speed", "shaft-heat"], event_kinds: [] }]);
+  assert.deepEqual([drive.label, drive.reads.tracks, drive.sets, shaft.physical().map((item) => item.id), shaft.modelledEntry("nothing")], ["The invented drive", ["shaft-phase"], { tracks: ["shaft-torque", "shaft-work"], event_kinds: ["example.torque_set"] }, ["invented", "speed-rule"], null]);
+  assert.deepEqual(shaft.modelledBy("shaft-0").map((item) => [item.entry.id, item.run, item.entity, item.tracks, item.shapes]), [["invented", true, false, [], []], ["speed-rule", false, false, ["shaft-speed", "shaft-work", "shaft-heat"], []]]);
+  assert.deepEqual([shaft.modelledBy("body-0").map((item) => item.entry.id), shaft.parameterOf("torque_pN_nm")?.label], [["invented"], "The size of the torque set"]);
+  // Held equal to what the view's card works out from the same run (src/lenses/spatial_modelled.js, applying), for every
+  // entity of the driven shaft and of the moving rod: the same entries, in the same order, for the same reasons.
+  const card = await import(pathToFileURL(path.join(ROOT, "src", "lenses", "spatial_modelled.js")).href);
+  for (const run of [shaft, rod]) {
+    for (const entity of run.view.entities.map((item) => item.id)) {
+      const part = { entityId: entity, trackIds: run.view.tracks.filter((track) => track.entity_ids?.includes(entity)).map((track) => track.track_id), shapeIds: run.view.representations.filter((shape) => shape.entity_id === entity).map((shape) => shape.representation_id) };
+      const theirs = card.applying(run, part).map(({ entry, why }) => [entry.id, why.run, why.run ? false : why.entity, why.run ? [] : why.tracks, why.run ? [] : why.shapes]);
+      assert.deepEqual(run.modelledBy(entity).map((item) => [item.entry.id, item.run, item.entity, item.tracks, item.shapes]), theirs, `${run.id}: ${entity}`);
+    }
+  }
+  // The source: the fixtures' package names none of the recorder's three forms; a snapshot's, a checkout's and a
+  // producer's, set in a copy, are answered by their fields, and anything else is passed over.
+  const pkg = await openPackage(folderResolver(path.join(play, "driven-shaft")));
+  const sourced = (source) => Object.assign(Object.create(Object.getPrototypeOf(pkg)), pkg, { manifest: { ...pkg.manifest, provenance: { source } } }).source();
+  const sha = "0".repeat(64), revision = "a".repeat(40);
+  const lane5Play = path.join(scratch, "reader-m0", "m0-free-rotor"), lane5Pack = tool("pack_replay.py", path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"), lane5Play);
+  assert.equal(lane5Pack.status, 0, lane5Pack.stdout + lane5Pack.stderr);
+  const lane5 = await openPackage(folderResolver(lane5Play));
+  assert.deepEqual([lane5.source()?.form, card.sourceOf(lane5.manifest)?.form], ["checkout", "checkout"]);
+  for (const source of [{ frozen_snapshot: false, says: "A checkout." }, { engine: false, name: "a tool", revision: "1", clean: true }, { frozen_snapshot: true }]) assert.equal(sourced(source)?.form ?? null, card.sourceOf({ provenance: { source } })?.form ?? null);
+  assert.deepEqual([pkg.source(), sourced({ frozen_snapshot: false, says: "A checkout." }), sourced({ frozen_snapshot: true, git_revision: revision, clean: true, patch_sha256: sha, snapshot_manifest_sha256: sha, snapshot_name: "one" }).form, sourced({ engine: false, name: "a tool", revision: "1", clean: false, says: "Made elsewhere." }).name, sourced({ frozen_snapshot: true })], [null, { form: "checkout", says: "A checkout." }, "snapshot", "a tool", null]);
+  // Two models paired: the comparison two-models pairs the entries of one id of its two cases' first runs (as-set-0 and
+  // with-inertia), and says which only one run has.
+  const compared = await openPackage(folderResolver(path.join(play, "comparisons")));
+  const pairs = await compared.modelPairs("two-models");
+  assert.deepEqual([pairs.runs, pairs.paired.map((item) => [item.id, item.a.pieces?.[0]?.id ?? null, item.b.pieces?.[0]?.id ?? null]), pairs.only.map((item) => [item.id, item.run])], [["as-set-0", "with-inertia"], [["invented", null, null], ["shaft-model", "example.model.shaft@1", "example.model.shaft_with_inertia@1"]], [["inertia", "b"]]]);
+  assert.equal(await compared.modelPairs("held-against-changed"), null);
+  // The two cases named, the other way round: the entry only the run with inertia has is the first run's; a case named
+  // twice, or one not of the comparison, has no pairing.
+  const [first, second] = compared.manifest.comparisons.find((item) => item.comparison_id === "two-models").cases;
+  const turned = await compared.modelPairs("two-models", [second, first]);
+  assert.deepEqual([turned.cases, turned.runs, turned.only.map((item) => [item.id, item.run]), await compared.modelPairs("two-models", [first, first]), await compared.modelPairs("two-models", [first, "nothing"])], [[second, first], ["with-inertia", "as-set-0"], [["inertia", "a"]], null, null]);
 });
 
 test("what the views asked of the reader: a population's poses at once, a member's rows, life, places and series, and a grid's calls in the view's spelling, a read a seek cancels among them", async () => {
