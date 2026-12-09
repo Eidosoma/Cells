@@ -1918,10 +1918,6 @@ class CellsViewer extends HTMLElement {
    */
   fitCard() {
     const card = this.viewCard;
-    // A replay's card keeps its head in view above the legend: the experiment's name, its parts and its run chooser (many runs),
-    // so that the runs are in sight.
-    const list = card.classList.contains("run-card") ? card.querySelector("#cells-run") : null;
-    const least = Math.max(150, list ? list.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop + 14 : 0);
     this.placeFoot();
     if (this.clientWidth < 760) {
       // On a phone the cards keep their own heights (styles.js); the legend opens upward from where it stands, as far as the bar.
@@ -1934,6 +1930,17 @@ class CellsViewer extends HTMLElement {
       this.legend.style.maxHeight = "";
       return;
     }
+    // A replay's card keeps its head in view above the legend: the experiment's name, its parts and its run chooser (many runs),
+    // so that the runs are in sight.
+    const list = card.classList.contains("run-card") ? card.querySelector("#cells-run") : null;
+    // The Cell view's own card (its switches and the line on the size mode shown, the only card that is neither a view's card nor
+    // a run's) keeps the whole of what it holds: with the page's own font that is under the least height, but where the font has
+    // not arrived (a slow network) its words run longer, and a card held to the least height then scrolled and cut its line.
+    // The legend, which scrolls already, gives way instead (9 December 2026; the species check's row on a bacterium's line).
+    // Measured to the last thing's bottom, rounded up, since a line's height is fractional and the card's scroll height is not.
+    const last = card.classList.contains("view-card") ? null : card.lastElementChild;
+    const whole = last ? Math.ceil(last.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop + parseFloat(getComputedStyle(card).paddingBottom || "0")) : 0;
+    const least = Math.max(150, whole, list ? list.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop + 14 : 0);
     this.legend.style.maxHeight = `${Math.max(120, this.clientHeight - card.offsetTop - least - 12 - 16)}px`;
     const legend = this.legend.hidden ? 0 : this.legend.offsetHeight + 16;
     card.style.maxHeight = `${Math.max(least, this.clientHeight - card.offsetTop - legend - 12)}px`;
