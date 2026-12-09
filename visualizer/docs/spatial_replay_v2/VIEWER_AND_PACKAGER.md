@@ -1982,7 +1982,66 @@ check's rows that begin "grids:"), each with a fault planted that the check must
 
 **What it costs: measured, 9 December 2026**
 
-MEASURED
+**Every timing below is void** and must be taken again on a quiet machine: in every run other builders' work pinned to
+the measuring processors ran beside it (validators, packers, test suites and readers on 12 to 15 and 28 to 31; the
+chain's log names them at each run's start and end), at a load average of 31 to 54 over 32 processors. The graphics card
+held no other browser while any run below ran. Three earlier chains are void for a worse cause and not given: the first
+with the browser on processor 12, which a job of the user's held pinned (12 and 13); the second under another builder's
+load generator on the same processors; the third on a 256 package with no value between its saved times (below). What
+the runs count rather than time (levels, boxes, resources, bytes on the card and the processor, what was fetched) does
+not depend on the machine and stands. With `tools/measure_spatial.mjs` (section 6), which now takes `--grid` with
+`--field`, each run one browser on processors 14 and 30 (`CELLS_BROWSER_CPU`), the tool on 14, 15, 30 and 31, a window
+of 1440 by 900, on the graphics card (the page reported the L4 through Vulkan in every run), revision `941414755` with
+nothing uncommitted.
+
+The packages: the fixture `field-grid` (10 by 7 by 5 cells, five saved times 1/4 s apart, packed with bricks of 4
+cells, three levels), five openings, 200 seeks and ten plays each; and the maker's `--grid` at 128 an axis with nine
+saved times (1/8 s apart; two levels, the packager's bricks of 64) and at 256 with four (1/3 s apart; three levels),
+three openings, 60 or 30 seeks and six plays each. The maker's `--grid` writes no shape, and a run with no shape offers no
+field (section 12), so each was measured with one sphere added for context; and it gives a largest gap of 0.25 s
+whatever the saved times, so that at four saved times 1/3 s apart the 256 grid has no value between them; it was
+measured with a largest gap of 0.5 s. Both changes are of the measuring copies alone, made in scratch, and change
+nothing that is read of the field.
+
+| | Level read: box on the card | What it needs at a saved time (resources, bytes) | On the card (and its copy on the processor), each saved row | First picture (fetched while opening) | Seek that fetches / that does not, median | Between frames while playing, median (95 in 100 under) | New states a play, longest stretch without one | A still frame, median | Held by the reader after the seeks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Fixture, slice | 0: 10 by 7 by 1 | 2, 2.1 KiB | 280 B | 1.89 s (12 files, 83 KiB) | 32 ms / 20 ms | 20.7 ms (28) | 46, 33 ms | 5.0 ms | 10 KiB |
+| Fixture, level surface | 0: 10 by 7 by 5 | 2, 2.1 KiB | 1.4 KiB | 2.02 s | 70 ms / 43 ms | 56.1 ms (78) | 17, 80 ms | 5.3 ms | 10 KiB |
+| Fixture, volume | 0: 10 by 7 by 5 | 2, 2.1 KiB | 1.4 KiB | 2.23 s | 32 ms / 20 ms | 21.8 ms (39) | 44, 41 ms | 5.6 ms | 10 KiB |
+| 128, slice | 0: 128 by 128 by 1 | 2, 6 MiB | 64 KiB | 2.29 s (7 files, 6 MiB) | 100 ms / 19 ms | 18.9 ms (26) | 52, 30 ms | 8.2 ms | 38 MiB |
+| 128, level surface | 0: 128 cubed | 3, 10 MiB | 8 MiB | 2.46 s (10 MiB) | 308 ms / 175 ms | 292 ms (420) | 4, 409 ms | 8.1 ms | 74 MiB |
+| 128, volume | 0: 128 cubed | 3, 10 MiB | 8 MiB | 2.85 s (10 MiB) | 446 ms / 165 ms | 156 ms (418) | 7, 360 ms | 8.0 ms | 74 MiB |
+| 128, volume at level 1 | 1: 64 cubed | 1, 1.3 MiB | 1 MiB | 2.34 s (1.3 MiB) | 129 ms / 28 ms | 19.0 ms (33) | 49, 37 ms | 8.1 ms | 11 MiB |
+| 256, slice | 0: 256 by 256 by 1 | 5, 32 MiB | 256 KiB | 2.52 s (10 files, 32 MiB) | 302 ms / 19 ms | 19.0 ms (24) | 50, 28 ms | 7.9 ms | 80 MiB |
+| 256, level surface | 0: 256 cubed | 17, 80 MiB | 64 MiB | 4.93 s (22 files, 80 MiB) | 1.91 s / 11 ms | 63 ms (113) | 1: none after the first | 8.3 ms | 252 MiB |
+| 256, volume | 0: 256 cubed | 17, 80 MiB | 64 MiB | 8.86 s (80 MiB) | 2.55 s / 23 ms | 83 ms (1,142) | 4, 1.8 s | 9.0 ms | 252 MiB |
+| 256, volume at level 1 | 1: 128 cubed | 3, 10 MiB | 8 MiB | 3.13 s (10 MiB) | 468 ms / 27 ms | 31.4 ms (169) | 20, 180 ms | 9.2 ms | 40 MiB |
+| 256, volume at level 2 | 2: 64 cubed | 1, 1.3 MiB | 1 MiB | 2.28 s (1.4 MiB) | 151 ms / 24 ms | 20.6 ms (36) | 44, 54 ms | 9.0 ms | 5 MiB |
+
+Between two saved times the card holds two rows (twice the column "on the card"). The level read by the picture's size
+was level 0 in each run that did not ask for one: a 1440 by 900 window draws every grid here at about one value a pixel
+or more. No run went over the budget, and no page error was seen. The heap after each round of seeks stayed at 15 to 17
+MB: the rows are typed arrays made and let go at each new pair of saved times, not kept.
+
+- **Where playing stops being smooth, and why** (counted; the timings that show it are void): what a frame between the
+  same two saved times costs is the draw alone, 1 to 3 ms for a slice or a volume of every size here and 12 ms for the
+  level surface's march at 128 cubed (none of it is read from the reader). What costs is each new pair of saved times:
+  the view reads the new row whole for the box drawn (`fieldBox`, which makes a 64-bit array of the box and an array of
+  its validity: 16 MiB and 2 MiB at 128 cubed, 128 MiB and 16 MiB at 256 cubed), copies it to 32 bits and gives it to
+  the card (8 MiB, 64 MiB), and, where its bricks are not held, fetches them first (10 MiB, 80 MiB). A box of 64 cubed
+  (128 at level 1, 256 at level 2) played with a new state at nearly every frame in these runs; 128 cubed (128 at level
+  0, 256 at level 1) every 150 to 400 ms; 256 cubed at level 0 four states in a play, the longest stretch 1.8 s: it
+  only seeks. So a volume of 256 an axis plays at level 2 and seeks at level 0, and the view's own choice by size reads
+  level 0 in this window; the visitor's "Level read" plays it. Each seek of 256 cubed that fetches took about 2.5 s here
+  (the data side measured the read alone at 625 ms in Node). Those are indications from void runs, to be taken again.
+- **What would move it**, none built: a reader call that writes a row into the view's 32-bit buffer (section 14's last
+  list), so that no 64-bit box is made and no copy is done; reading the next pair's row ahead of the playhead while it
+  plays; and the level chosen by size counting a play's cadence as well as the pixels.
+- **A probe** on a slice or a level surface took a median of 0.1 to 3.4 ms (at most 4.4 ms) where level 0's bricks were held (the reader's call, and for
+  the level surface the march on the processor), in each run with presses that met the field; none was asked where
+  they were not held. Nothing is probed in a volume: no press of the 40 met one.
+- **Not measured:** a grid in a frame of its own; two arms each with a large grid; a field with members at 128 or more;
+  anything in software; a laptop's card.
 
 **What the view still needs of the reader** (asked of the data's builder, with the view's workarounds kept until then):
 
