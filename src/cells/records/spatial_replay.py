@@ -995,7 +995,7 @@ def large_sheet(domains, laid, view):
                     "joins another population of the run"
                 )
             for key in (key for key in C.JUNCTION_ENDS.values() if key in data):
-                if data[key] not in declared:
+                if not isinstance(data[key], str) or data[key] not in declared:
                     raise RecordingRefused(
                         f"the population {name!r} gives {key} {data[key]!r}, which is no declared "
                         "entity: a constant end of its junctions is one declared entity"
