@@ -1383,3 +1383,28 @@ the next edit of that document.
 validators hold it by its value, "finite positive whole number 1 <= taxon <= WHOLE_LIMIT, rejecting booleans,
 strings, and fractional floats; accepting 83333.0 by value in the validators to keep Python/JS parity, while the
 Python recorder keeps requiring an exact int".
+
+### What models a part (`MODELLED_PARTS.md`): the lead's answers, 9 December 2026
+
+At the owner's request the lane proposed that a physical approximation may name the pieces of code that compute a
+part (`pieces`: an id and a role) and the part's numbers as it ran (`parameters`: a declared parameter, its value
+and where the number comes from), so that a press on a part can open what models it. The lead reviewed the
+proposal at `c5a1c3899` and approved it for revision 2.0, built with step 8, before `@3` lands: "Carrying IDs only
+(no links, no copied text), no new capability, and no new failure code is the right design." The seven answers are
+in the proposal's own table ("Questions for the lead, with the answers"). Two of them change what was proposed:
+
+- **A piece's id:** the last word before `@` may hold capitals (`[a-z][A-Za-z0-9_]*`), as the engine's ids are
+  formed; the words before it stay lower case, and the version is a whole number from 0 with no leading zero.
+- **Equal values of one parameter:** where a run and an entry both give it, `true` never passes as 1 nor `false` as
+  0; both validators judge the kind apart from the value.
+
+And five confirm it: the recorder holds an id's form and rule 12 only, as the validators do, and imports no
+registry of the engine; the roles are `model`, `kind`, `law` and `operator` and no other; a parameter's `source` is
+free words, not empty; the validators read no field of `provenance`, and the reader reads `provenance.source` where
+it has one of the recorder's three forms; the lane drafts the change to Milestone 0's driver on
+`spatial-replay-20`, for the lead to review with revision 2.0; and a drawn part of a body model answers a press
+with the entity its port binds, a part no port binds saying that it is the picture's own.
+
+**Added after the answers, and open:** a component with nothing to press (the proposal's section of that name): an
+optional `label` on an entry, optional `reads` and `sets`, and entries of equal `id` corresponding across the
+cases of a comparison of the kind `models` (questions 8 to 10).

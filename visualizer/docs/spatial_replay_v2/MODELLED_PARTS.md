@@ -1,9 +1,10 @@
 # Spatial replay v2: what models a part, a proposal
 
-Proposed by the lane on 9 December 2026, at the owner's request. Nothing of it is built. It would add two optional
-fields to a view's physical approximations and one sentence to body models, in revision 2.0, before the formats
-`@3` land on main. Whether it enters revision 2.0, and where in the approved order, is the lead's to say (question
-1). The numbers and names in its examples are invented.
+Proposed by the lane on 9 December 2026, at the owner's request, and answered by the lead the same day: it enters
+revision 2.0 with step 8 (body models), before the formats `@3` land on main ("Questions for the lead, with the
+answers"). Nothing of it is built yet. It adds optional fields to a view's physical approximations and one sentence
+to body models. A second part, "A component with nothing to press", was added after the answers and has three
+questions of its own, still open. The numbers and names in its examples are invented.
 
 ## Why
 
@@ -61,7 +62,7 @@ An entry of `detail.physical_approximation` may give `pieces`:
 | Field | Type | Required | What it means |
 | --- | --- | --- | --- |
 | `pieces` | list of objects | optional; where given, not empty | The named pieces of code that compute what the entry applies to. |
-| `pieces[].id` | namespaced id with a version | required | `<namespace>.<name>@<major>`: lower-case words joined by dots, then `@` and a whole number from 0. Once within its entry. |
+| `pieces[].id` | namespaced id with a version | required | Words joined by dots, then `@` and a whole number from 0 written with no leading zero. Each word but the last is `[a-z][a-z0-9_]*`; the last, the piece's own name, is `[a-z][A-Za-z0-9_]*` and may hold capitals, as the engine's ids do (answer 1). There are at least two words: a namespace and a name. Once within its entry. |
 | `pieces[].role` | `model`, `kind`, `law` or `operator` | required | What the piece is among the code that computes the part: the whole composed model, a kind of thing with state, a law a kind or model applies, an operator that acts on a schedule. |
 
 - **The entry still says it in words.** `says` stays required, and `model` stays allowed: a reader that knows no
@@ -71,8 +72,9 @@ An entry of `detail.physical_approximation` may give `pieces`:
 - **Whether a named piece exists is not a validator's to hold.** Three rules the contract has already decide it:
   both validators give one verdict, and one of them runs in a browser; the contract's module imports the standard
   library only; and the published registry equals the engine's name table, which is fixed for a revision, while
-  the engine's pieces change at every landing. So both validators hold an id's form, and nothing more. *Question
-  2* asks whether the recorder, which runs beside the engine, should refuse a piece the engine has not registered.
+  the engine's pieces change at every landing. So both validators hold an id's form, and nothing more. The
+  recorder holds the same and no more (answer 2): it imports no registry of the engine, and may package a run made
+  at an older revision or name a piece the engine's manifest does not list.
 - **`provider_ref` stays words that are not read.** A producer that wrote a piece's id there writes it in `pieces`
   as well.
 
@@ -85,15 +87,18 @@ An entry of `detail.physical_approximation` may give `parameters`:
 | `parameters` | list of objects | optional; where given, not empty | The numbers the pieces ran with, for what the entry applies to. |
 | `parameters[].parameter_id` | id | required | A parameter the manifest declares (`parameters[]`: its `label` and `unit`). Once within its entry. |
 | `parameters[].value` | a number, words, or `true` or `false` | required | As a run's parameter is: a number is finite (`value.finite`). |
-| `parameters[].source` | words | required | Where the number comes from: a measurement and its reference, a fit and what it was fitted to, a setting of the experiment, an assumption. |
+| `parameters[].source` | words, not empty | required | Where the number comes from: a measurement and its reference, a fit and what it was fitted to, a setting of the experiment, an assumption. Free words, held to no list (answer 4). |
 
 - **One declaration, two places a value may stand.** The manifest declares a parameter once. A run gives a value
   where the cases of a comparison differ by it; an entry gives a value where it belongs to a part. Where a run and
   an entry of that run give the same parameter, the two values are equal. Two entries may give one parameter
   different values, each for its own parts.
+- **Equal is of one kind.** `true` is not the number 1 and `false` is not 0: a value that is `true` or `false`
+  equals only the same word, a number only a number, words only the same words. The lead asks that both validators
+  judge the kind before the value, so that no language's own notion of equality lets the two differ (answer 4).
 - **`source` is words, and no list.** The engine's own registry of species states where a standard potential
   comes from as a source in words, with its reference conditions. A list of kinds here would be the lane's
-  invention. *Question 4* asks whether the lead wants one.
+  invention, and the lead keeps it free words (answer 4).
 - **What changes in time is not a parameter.** A setting that is switched during a run is a track of origin
   `prescribed`, with its events, as today.
 
@@ -102,14 +107,14 @@ An entry of `detail.physical_approximation` may give `parameters`:
 Nothing new. The recorder already writes `provenance.source` in one of its three forms. The reader would read it
 where it has one of those forms and pass over anything else, so that the page can say "made from a frozen snapshot
 of revision …", "made from a checkout: the engine's source is not named" or "made by … at revision …". The
-validators stay as they are and read no field of `provenance` (question 5).
+validators stay as they are and read no field of `provenance` (answer 5).
 
 ### A press on a part of a body model
 
 `BODY_MODELS.md` binds a body's entity, and each of its turning parts' entities, to the ports of a viewer's model.
 One sentence is missing, and this proposal adds it to step 8: **a part the viewer draws answers a press with the
 entity its port binds, and what the model draws that no port binds is the picture's own and says so.** It needs no
-new field.
+new field (answer 7).
 
 ### An example, with invented numbers
 
@@ -209,7 +214,8 @@ what can be pressed. That part is the view's alone.
 
 ## What it changes or removes in revision 2.0
 
-- Two optional fields on an entry of `detail.physical_approximation`: `pieces` and `parameters`.
+- Two optional fields on an entry of `detail.physical_approximation`: `pieces` and `parameters`; and, if
+  questions 8 and 9 are agreed, three more: `label`, `reads` and `sets`.
 - In the name table: the roles of a piece, and the form of a piece's id.
 - Rule 12 gains pieces.
 - `BODY_MODELS.md` gains the sentence on a press (step 8).
@@ -220,27 +226,115 @@ what can be pressed. That part is the view's alone.
 `pieces`, with `id` and `role`; the roles `model`, `kind`, `law`, `operator`; `parameters` on an entry, with
 `parameter_id`, `value` and `source`.
 
-## Questions for the lead
+## Questions for the lead, with the answers
 
-1. **Its place.** May this enter revision 2.0, built with step 8 (body models), before `@3` lands? It changes what
-   a package may hold, so it is cheaper before the formats land than after.
-2. **Whether a piece exists.** The proposal has both validators hold an id's form only, for the three reasons
-   above. Should the recorder, which runs beside the engine's registry, refuse a piece in `cells` that the engine
-   has not registered at the time of recording?
-3. **The roles.** Are `model`, `kind`, `law` and `operator` the right four, as the engine's own classes of
-   declared pieces?
-4. **Where a number comes from.** `source` as words, with no list of kinds: or does the lead want a list?
-5. **The source's revision.** The reader reads `provenance.source` where it has one of the recorder's three forms,
-   and the validators stay as they are: or should the validators hold its form?
-6. **Milestone 0's package.** Its driver would name the pieces of its rotor and give its drag with its source, in
-   place of the model's id in words. That file is the lead's; the lane would draft the change.
-7. **A press on a part of a body model:** the sentence above, in step 8.
+The lead reviewed the proposal as it stood at `c5a1c3899` and answered on 9 December 2026: "reviewed and approved
+for revision 2.0, with one ID-grammar fix and one validator detail".
+
+| | The question | The lead's answer |
+| --- | --- | --- |
+| 1 | May this enter revision 2.0, built with step 8 (body models), before `@3` lands? | Yes. "Carrying IDs only (no links, no copied text), no new capability, and no new failure code is the right design." **One fix to the id's form:** the last word before `@` may hold capitals (`[a-z][A-Za-z0-9_]*`, as the engine's own ids are formed), since a live law of the engine has capitals in its name; the words before it stay `[a-z][a-z0-9_]*`, and the version is a whole number from 0 with no leading zero. |
+| 2 | Should the recorder refuse a piece in `cells` that the engine has not registered at recording time? | No. The recorder holds the id's form and rule 12 only, as both validators do. Loading the engine's manifest of declarations imports every law and operator, which the recorder's module deliberately does not; and a recorder "may package saved outputs from an older revision or name a piece outside" that manifest. A driver or a test of the engine may hold its own ids against the registry. |
+| 3 | Are `model`, `kind`, `law` and `operator` the right four roles? | Yes: they are the four classes of the engine's manifest of declarations, and match the Laws library and the Engine map one to one. "Keep it to those four." |
+| 4 | A parameter's `source` as words with no list of kinds? | Yes: free words, not empty. **A detail for the validators:** where a run and an entry give one parameter, `true` must not pass as equal to 1 nor `false` to 0; judge the kind apart from the value, so that the two validators do not differ. |
+| 5 | The reader reads `provenance.source` in the recorder's three forms, and the validators stay as they are? | Yes: the validators read no field of `provenance`; the reader reads it where it has one of the three forms and passes over anything else. |
+| 6 | Milestone 0's driver names its rotor's pieces and gives its drag with its source? | Yes: the lane drafts the change on `spatial-replay-20`, and the lead reviews it with the rest of revision 2.0 before promotion. |
+| 7 | A drawn part of a body model answers a press with the entity its port binds? | Agreed: and a part of the picture that no port binds says that it is the picture's own. No new field. |
+
+## A component with nothing to press
+
+Added on 9 December 2026, after the answers above, from the owner's question: some of what a run models has no
+shape. A rule that turns what a body met into what it does next may be two numbers held for each body. Nothing of
+it can be pressed in the scene, and two runs may model the same thing at different detail, one with such a rule
+and one with the chemistry the rule stands for. The proposal answers with three things. The first is the view's
+alone; the other two are optional fields, and questions 8 to 10 put them to the lead.
+
+### Three ways to reach it, and a list (the view's alone)
+
+- **From what it belongs to.** A press on a body opens its card, and the card lists every entry that applies to
+  the body, with or without a shape of its own.
+- **From what it gives.** Where a track or an event that an entry applies to is shown (a colour's legend, a
+  chart's series, an event's mark on the timeline), a press there opens that entry.
+- **From a list of what the run models.** The run's card lists every physical approximation of the run. Choosing
+  one opens it and marks in the scene what it applies to.
+
+### A short name for an entry
+
+| Field | Type | Required | What it means |
+| --- | --- | --- | --- |
+| `label` | words | optional, on an entry of `detail.physical_approximation` | A short name for the list of what a run models. Absent, the view shows the entry's `id`. |
+
+### What a component reads and what it sets
+
+| Field | Type | Required | What it means |
+| --- | --- | --- | --- |
+| `reads` | object | optional | What the component takes in: one or both of `tracks` and `fields`, each a list, not empty, of ids the view declares, each once. |
+| `sets` | object | optional | What the component determines: one or both of `tracks`, a list of ids the view declares, and `event_kinds`, a list of kinds of event in an event's form (`<namespace>.<word>`; rule 12 holds for a kind in `cells`), each list not empty and each entry once. |
+
+- **They say which way.** `applies_to` says what an entry speaks of, and no direction. `reads` and `sets` say what
+  goes in and what comes out, so that a card can draw the component between the two, and can join one entry to the
+  next where a track one sets is a track the other reads.
+- **Every value on such a picture is a recorded one.** What is read and what is set are tracks, fields and events
+  of the run, so the picture at the time shown carries their saved values, or values between saved times by each
+  track's own policy.
+- **Nothing else is held.** A component may read what it sets (a state it carries from step to step), and two
+  entries may set one track (two contributions to one sum). The validators hold that each id is declared and
+  stands once in its list, and no more (`detail.field`).
+
+A rule of two numbers, in invented numbers, in a package that carries `example`:
+
+```json
+{"id": "response", "label": "Response to the level met",
+ "applies_to": {"entities": ["body-0"], "tracks": ["level-met", "quick", "slow", "drive-setting"]},
+ "says": "The body compares the level it met just now with the level it met over the last seconds, and sets its drive by the difference.",
+ "resolved": ["A quick average of the level met", "A slow average of it", "The drive's setting"],
+ "eliminated": ["The chain of reactions the two averages stand for", "What that chain would cost the body"],
+ "reads": {"tracks": ["level-met"]},
+ "sets": {"tracks": ["quick", "slow", "drive-setting"], "event_kinds": ["example.setting_changed"]},
+ "pieces": [{"id": "example.law.two_average_response@1", "role": "law"}],
+ "parameters": [{"parameter_id": "quick_time", "value": 0.25, "source": "Invented: set by the example"},
+                {"parameter_id": "slow_time", "value": 8.0, "source": "Invented: set by the example"}]}
+```
+
+### Two runs that model one thing at different detail
+
+The contract keeps three kinds of detail apart (section 10.3): how a thing is modelled, how it was recorded and how
+it is drawn. Only the last may change with the zoom. So how finely a thing is modelled is stated by each run, in
+its entry's `resolved` and `eliminated`, and is never switched by the view.
+
+Two such runs are a comparison of the kind `models` (`COMPARISONS.md`). **Entries of the two runs that have the
+same `id` correspond,** as tracks and entities of equal ids do, and the view sets the two beside each other: what
+each resolves, what each eliminates, the pieces of each, the parameters of each. An entry that only one run has is
+shown as that run's alone.
+
+### How the view would draw it, and what it must never draw
+
+- The list of what the run models, by each entry's label, with what it applies to and its pieces.
+- For an entry with `reads` or `sets`: the component between what it reads and what it sets, each with its value
+  at the time shown, saved or interpolated; and the next component where a track this one sets is one that reads.
+- **No arrow that the package does not state.** An arrow stands only for a `reads` or a `sets`, or for a track
+  that one entry sets and another reads. None is inferred from `equations`, from words or from names.
+- **A picture of what is read and set is no account of cause.** The card says that the package states what the
+  component reads and sets, and nothing of how much one moved the other.
+- **Two runs side by side are two statements.** The view never says which model is the better, and never fills
+  what one run eliminates with the other run's values.
+
+### Questions 8 to 10, open
+
+8. **`label`** on an entry of `detail.physical_approximation`, optional: agreed?
+9. **`reads` and `sets`,** optional, held only to declared ids: agreed, and are `tracks`, `fields` and
+   `event_kinds` the right three things to name?
+10. **Entries of equal `id` correspond** across the cases of a comparison of the kind `models`, with no entry in
+    `pairs` for them: agreed?
 
 ## Not in this proposal
 
-- **What a part is coupled to,** as kinds of relationship held to a list, so that a card could draw what goes in
-  and what comes out. A relationship's kind is free words today, but for a junction's two.
+- **What a part is coupled to, as kinds of relationship between entities** held to a list. A relationship's kind
+  is free words today, but for a junction's two. What a component reads and sets ("A component with nothing to
+  press") covers what goes in and what comes out without it.
 - **Which declared variable of a piece a track records,** so that a value could stand beside the piece's own sign
   and meaning.
+- **A drawn stand-in to press** for a component with no shape: a patch on a body that opens the component's card.
+  It would draw a structure the run does not have, and is left out.
 - **Equations in a typeset form.** They stay words; the library's page of a piece holds its mathematics.
 - **A status of evidence for each part** (section 10.4's three). `evidence` stays words.
