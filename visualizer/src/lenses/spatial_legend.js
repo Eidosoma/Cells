@@ -148,8 +148,8 @@ export function legendOf(view) {
   // A field shown takes the picture's one scale, which a quantity sampled from it shares (spatial.js, shareScale).
   const legend = { title: "Reading the picture", items, note: model || path ? withBody(said) : { text: said }, example: picture.example };
   // How the quantity that colours is modelled, as the first run that states an entry of it says (its card sets the runs
-  // side by side): a press in the scale's head opens that entry's card (MODELLED_PARTS.md, "Three ways to reach it": from
-  // what it gives). In the head, so that the legend takes no more room.
+  // side by side): a press at the end of the scale's words opens that entry's card (MODELLED_PARTS.md, "Three ways to reach
+  // it": from what it gives), there so that the legend takes no more room.
   const modelledBy = colouring ? arms.map((arm) => ({ arm, entry: entriesOf(arm.run).find((one) => Array.isArray(one.applies_to?.tracks) && one.applies_to.tracks.includes(colouring.track.id)) })).find((item) => item.entry) : null;
   const colourScale = colouring ? { ...colouring.scale.legend, ...(modelledBy ? { select: entryCardId(modelledBy.arm.run.id, modelledBy.entry.id), selectWords: "How it is modelled" } : {}) } : null;
   return field ? { ...legend, scale: view.fields.scale.legend } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
@@ -186,7 +186,7 @@ export const LEGEND_STYLES = `
 .swatch-sp-mark-form{background:radial-gradient(circle at 35% 32%,#fff 0 14%,var(--muted) 56%);border-radius:50%}
 .swatch-sp-surface{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 70%,#fff) 0 50%,var(--accent) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .swatch-sp-surface-form{background:linear-gradient(135deg,var(--plate-edge) 0 50%,var(--muted) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
-.legend-scale-more{margin-left:8px;font-size:11.5px}
+.legend-scale-more{font-size:11.5px}
 .swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 .swatch-sp-model{background:radial-gradient(circle at 36% 32%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 30%,#fff) 0 20%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 55%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bio-membrane,var(--accent)) 80%,transparent);border-radius:40%}
