@@ -1934,11 +1934,14 @@ class CellsViewer extends HTMLElement {
     // so that the runs are in sight.
     const list = card.classList.contains("run-card") ? card.querySelector("#cells-run") : null;
     // The Cell view's own card (its switches and the line on the size mode shown, the only card that is neither a view's card nor
-    // a run's) keeps the whole of what it holds: with the page's own font that is under the least height, but where the font has
-    // not arrived (a slow network) its words run longer, and a card held to the least height then scrolled and cut its line.
+    // a run's) keeps the whole of what it holds: with the page's own font that is over the least height in some cells to scale and
+    // in a machine's closer view, and where the font has not arrived (a slow network) its words run longer; a card held to the
+    // least height then scrolled and cut its line.
     // The legend, which scrolls already, gives way instead (9 December 2026; the species check's row on a bacterium's line).
-    // Measured to the last thing's bottom, rounded up, since a line's height is fractional and the card's scroll height is not.
+    // Measured to the last thing's bottom, rounded up, since a line's height is fractional and the card's scroll height is not; and
+    // measured uncapped, since under the last fit's cap a scrollbar narrows the card and its words wrap onto more lines.
     const last = card.classList.contains("view-card") ? null : card.lastElementChild;
+    if (last) card.style.maxHeight = "";
     const whole = last ? Math.ceil(last.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop + parseFloat(getComputedStyle(card).paddingBottom || "0")) : 0;
     const least = Math.max(150, whole, list ? list.getBoundingClientRect().bottom - card.getBoundingClientRect().top + card.scrollTop + 14 : 0);
     this.legend.style.maxHeight = `${Math.max(120, this.clientHeight - card.offsetTop - least - 12 - 16)}px`;
