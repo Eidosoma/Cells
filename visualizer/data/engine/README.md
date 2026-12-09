@@ -158,6 +158,18 @@ such count and its share the first such share. One piece's declaration line move
 hardening changed no declaration, so neither is in it. Its rename map is the same as the second
 9 December one.
 
+A fourth refresh on 9 December uses clean main revision `4255323d73618aa2f6504c9ed8791661eb272329`,
+after the first part of FR-84's second phase and three merges of the Lean proofs (D494). Its export
+lists 75 laws, six kinds, 37 operators and 14 active models, as the third one did. Three signs of
+`cells.operator.continuum_field_exchange@1` changed: `field_debited_fmol`,
+`field_interval_uptake_fmol` and `field_last_interval_uptake_fmol` now end at the cell, positive for
+uptake into it (the second from the staging node, the other two from the field), and agree with
+their words. Three pieces' declaration lines moved (`cells.operator.cell_owned_compartments@1`,
+`cells.operator.continuum_field_exchange@1` and `cells.operator.local_species_reactions@1`). The
+exchange's second-phase variant, which a world selects by declaring the volume-partitioned overlap
+mode, and its three added state fields are not in it: the export lists the operator's first-phase
+declaration. Its rename map is the same as the third 9 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.

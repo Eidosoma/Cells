@@ -12800,7 +12800,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 759,
+   "line": 771,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -12965,7 +12965,7 @@
     "field_debit_sync",
     "field_grid_energy"
    ],
-   "line": 1633,
+   "line": 2044,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -13080,18 +13080,18 @@
    "signs": {
     "field_debited_fmol": {
      "from": "field",
-     "says": "cumulative signed net solute debited from the continuum footprint into the staging node",
-     "to": "staging"
+     "says": "positive for cumulative signed net solute uptake from the staging node into the cell (and debited from the continuum field footprint)",
+     "to": "cell"
     },
     "field_interval_uptake_fmol": {
-     "from": "field",
-     "says": "pending mid-interval uptake from the staging node into the cell",
-     "to": "staging"
+     "from": "staging",
+     "says": "positive for pending mid-interval signed net solute uptake from the staging node into the cell (to be debited from the continuum field footprint at interval end)",
+     "to": "cell"
     },
     "field_last_interval_uptake_fmol": {
      "from": "field",
-     "says": "signed net transfer committed over the most recently completed exchange interval",
-     "to": "staging"
+     "says": "positive for signed net solute uptake from the staging node into the cell (and debited from the continuum field footprint) over the most recently completed exchange interval",
+     "to": "cell"
     }
    },
    "status": null,
@@ -14363,7 +14363,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 1866,
+   "line": 1895,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -17915,5 +17915,5 @@
    "writes": null
   }
  ],
- "revision": "d7788d4c49531ba38e75a44a677da11012ef2531"
+ "revision": "4255323d73618aa2f6504c9ed8791661eb272329"
 }
