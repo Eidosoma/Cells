@@ -152,7 +152,7 @@ none for a uniform field); a press probes the reader's own value; the timeline m
 from the field is charted as recorded, named with its field; and in a comparison both arms share one scale, and in one
 space one arm's field is drawn at a time. The view's capability list now holds `field_rule@1`: until this, the view
 refused a package that requires it, by name (the brief of this step said that the view opened such a package and drew
-no field; the page did not open it). A field given on a grid is not drawn: an epoch on a grid has the look of no value.
+no field; the page did not open it). A field given on a grid was not drawn then: an epoch on a grid had the look of no value (superseded below, "Built, 9 December 2026 ... the drawing of a field given on a grid").
 
 **The scale's ends for a rule, the lane's choice, open to the lead.** "The colour scale" takes a grid's ends from its
 chunks' least and most; a rule has no chunks. A rule's ends are the least and the most it gives over the region in
@@ -194,14 +194,15 @@ scale is set; a value past an end takes that end's colour, as on every scale of 
   events (a change to the page's shared timeline).
 - **A quantity sampled from a field** is named "<its label>, sampled from <the field's label>" on a chart and in its
   title on the card.
-- **What is not built:** the view's own working out of the level along a body's path where a run recorded none (point 8
-  of the step's brief, a "may"), and any volume: no fog is drawn, so none can pass for an amount.
+- **What was not built then:** the view's own working out of the level along a body's path where a run recorded none (point 8
+  of the step's brief, a "may"), and any volume; both are built for a field given on a grid (below, "Built ... the drawing of a field given on a
+  grid"), and a rule is still never drawn as a volume.
 
 **Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the first half of step 6, a field
 given on a grid, as data.** Built as this document holds it, with answers 1, 4 and 6 and what they add, on the branch
 `spatial-replay-20-field-grid`, made from the lane's integration branch `spatial-replay-20` at `a9270950a` and to be
 merged into it. An exchange between bodies and a field (`field_exchange@1`) is the second half's; a vector field
-(`field_vector@1`) is refused by its name; nothing is drawn. What is built:
+(`field_vector@1`) is refused by its name; nothing was drawn by this half (the drawing is built below, "Built ... the drawing of a field given on a grid"). What is built:
 
 - **The contract's data, in both validators** (`src/cells/records/spatial_replay_validate.py`, `src/spatial/check.js`
   with `src/spatial/grid_reader.js`), one verdict and the same codes on every package: an epoch given on a `grid`
@@ -325,6 +326,8 @@ lead on 9 December 2026). Given by no row:
 `size.cap` for 4 GiB of a run's fields and the packager's refusal of it, which need a grid too large for the suite;
 both were exercised once outside it with the limit lowered (`schema/SPATIAL_REPLAY.md`, "Where the two validators
 differ").
+
+**Built, 9 December 2026, on the branch `spatial-replay-20-grid-view` made from the lane's integration branch at `1be16510b`, and not promoted: the drawing of a field given on a grid.** "How the view would draw it" and "What the view must never draw" are built for a field with epochs on a grid, but an exchange's marks and a vector field (`VIEWER_AND_PACKAGER.md`, section 14, has what is built, the address's words and the costs measured). An epoch on a grid is drawn as a slice, a see-through volume (offered where its values lie on more than one layer along every axis) and a level surface marched to the first crossing, from its saved rows on the graphics card as 32-bit textures, each value read by its index: a `cell` value in its cell, a `sample_only` node's about its node, `linear` nodes blended by hand; between saved times by the track's policy within `max_gap_s`, a `sample_only` field kept on the screen with its saved time in the legend, and no value past the largest gap. The level read is chosen by the picture's size and the reader's budget, or by the visitor, and a coarser one is said to be the packager's mean, never the recording; the scale's ends are level 0's, from the chunks. The view asks the reader what a time needs, reads it and waits, as for shapes; a read that ends late is never painted; rows no longer needed are let go. A probe reads level 0, giving the coarser level's value, said so, while level 0 is read. A run whose field changes from a rule to a grid draws each in its time. The field along a body's path is charted as recorded where the run recorded it, and otherwise worked out by the viewer, said to be, within the budget. The view's capability list now holds `field_grid@1` and `array_bricks@1`. Each "never draw" is held by a check with a fault planted.
 
 **Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the second half of step 6, an exchange
 between bodies and a field, as data.** Built as this document holds it, with answer 5 and the lead's answers of 9
@@ -961,7 +964,7 @@ kind of shape has (build, place at a state, release), entered in a table.
 | Drawn as | Held on the card | Work for each fragment | Triangles |
 | --- | --- | --- | --- |
 | **A slice,** a plane across the grid that can be moved | The slice's values: 64 KiB for 128 by 128, 1 MiB for 512 by 512, and a colour table of 1 KiB | 1 lookup and 1 in the colour table. Twice that where two saved times are blended. Four times where `between` is `linear` | 2 |
-| **A see-through volume** | The working volume: 8 MiB at 128 an axis, 64 MiB at 256, twice where two saved times are blended | A lookup and a colour lookup at each step along the line of sight, at most 222 steps at 128 and 444 at 256 (the box's diagonal in cells). Eight times where `between` is `linear` | 12, the box |
+| **A see-through volume** | The working volume: 8 MiB at 128 an axis, 64 MiB at 256, twice where two saved times are blended | A lookup and a colour lookup at each step along the line of sight, as built 1.5 times the box's diagonal in the level's cells, at most 2,048 (333 steps at 128 and 665 at 256 at level 0). Eight times where `between` is `linear` | 12, the box |
 | **A level surface,** where the field equals a chosen value | The working volume, or a mesh | Along the line of sight as the volume, up to the first crossing. As a mesh: built on the processor for each saved time, of the order of 2*n*² triangles for one sheet across *n*³ values (about 33,000 at 128), an estimate | The mesh's |
 | **A probe,** a press on a slice or a level surface | Nothing | None: the reader's own numbers | 0 |
 | **A value along a body's path,** a chart | Nothing | None | 0 |

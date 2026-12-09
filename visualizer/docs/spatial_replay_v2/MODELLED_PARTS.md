@@ -2,7 +2,7 @@
 
 Proposed by the lane on 9 December 2026, at the owner's request, and answered by the lead the same day: it enters
 revision 2.0 with step 8 (body models), before the formats `@3` land on main ("Questions for the lead, with the
-answers"). Nothing of it is built yet. It adds optional fields to a view's physical approximations and one sentence
+answers"). The view's side that needs no change to the contract is built ("Built", below, and `VIEWER_AND_PACKAGER.md`, section 15); the fields it adds are not. It adds optional fields to a view's physical approximations and one sentence
 to body models. A second part, "A component with nothing to press", was added after the answers; the lead approved
 its three questions the same day, for revision 2.0 with step 8 too. The numbers and names in its examples are
 invented.
@@ -30,14 +30,14 @@ for any part; no kind of body, experiment or producer is assumed.
 
 | What | Where | Held by the validators | Shown by the view today |
 | --- | --- | --- | --- |
-| How a part is modelled, in words | `detail.physical_approximation[]`: `says`, `model`, `equations`, `validity`, `evidence`, and the lists `resolved`, `eliminated`, `assumptions`, with `applies_to` naming entities, tracks and shapes | Their form (`detail.field`) | `says`, `model` and `validity`, under "How it is modelled". The other five are carried and not shown |
+| How a part is modelled, in words | `detail.physical_approximation[]`: `says`, `model`, `equations`, `validity`, `evidence`, and the lists `resolved`, `eliminated`, `assumptions`, with `applies_to` naming entities, tracks and shapes | Their form (`detail.field`) | All eight, each under its own name, on the part's card under "How it is modelled" |
 | Where each thing drawn comes from | `origin.kind` on every track, frame, shape and event | The kind (`origin.kind`). `provider_ref` and `says` are not read | The kind, with `provider_ref` and `says` as words |
 | What a part is | An entity's `type`, in a namespace; a type in `cells` is one the engine registered (rule 12) | Yes | Its label |
 | A run's settings | The manifest's `parameters` and each run's values (`COMPARISONS.md`) | Yes | On the card and in a comparison |
-| What made the package | The manifest's `provenance`, where the recorder writes `source` in one of three forms: a frozen snapshot by its identity, a checkout with no snapshot, or a producer that ran no Cells engine by its code's name and revision | Not read | Not shown |
+| What made the package | The manifest's `provenance`, where the recorder writes `source` in one of three forms: a frozen snapshot by its identity, a checkout with no snapshot, or a producer that ran no Cells engine by its code's name and revision | Not read | On the run's card, in words, where it has one of the three forms |
 | The part's state at a time | Its tracks | Yes | Its values at the saved time, and charts |
 
-So the page can already say much of how a part is modelled, and shows less than it carries. Showing the rest needs
+So the page says how a part is modelled from what a package carries, and shows all of it. Showing the rest needs
 no change to the contract ("How the view would draw it", below).
 
 ## The main choice: names, and neither links nor copies
@@ -334,6 +334,10 @@ revision 2.0 alongside step 8."
 | 8 | `label` on an entry of `detail.physical_approximation`, optional? | Agreed: an optional string that is not empty, the view falling back to the `id` where it is absent; `detail.field` where it is empty or of another type. |
 | 9 | `reads` and `sets`, optional, held only to declared ids; are `tracks`, `fields` and `event_kinds` the right three things to name? | Agreed: "those are the right three". `reads.fields` serves a field given by a rule, which has no track; `sets.tracks` already covers a field's and an exchange's tracks beside the kinds of event. Where `reads` or `sets` is present it has at least one key; an empty object and an unknown key are refused (`detail.field`); rule 12 holds for a kind of event in `cells`. |
 | 10 | Entries of equal `id` correspond across the cases of a comparison of the kind `models`, with no entry in `pairs`? | Agreed: it "mirrors entities and tracks cleanly", and respects section 10.3's rule that how a thing is modelled never changes with the zoom. |
+
+## Built
+
+**Built, 9 December 2026, on the branch `spatial-replay-20-part-card` made from the lane's integration branch at `ab7c99d46`, and not promoted: the view's side that needs no change to the contract.** `VIEWER_AND_PACKAGER.md`, section 15, has what is built, the address's words and what is owed. A part's card leads with how it is modelled, as the run says it: an illustration said before anything, then each entry of `detail.physical_approximation` that applies to the part (to the whole run, to the entity, to one of its tracks or to one of its shapes), by its id and why it applies, with every field it gives under its own name as the run wrote it, or that the package states nothing of how the part is modelled; then how it was recorded and how it is drawn, its state at the time shown and what is drawn for context. An entry has a card of its own, which marks in the scene what it applies to and, in two runs, sets each run's entry of that id side by side under its run's name, an entry one run alone states said to be that run's. The run's card lists what the runs model and says what made the package where `provenance.source` has one of the recorder's three forms. What can be pressed is outlined under the pointer, and so is what is chosen. A body's card charts its quantities, adds it to a chart of another body's, and steps to the next and the one before of its type. The legend's scale and a chart's series open the entry of their quantity. No field this proposal adds is read: the card keeps a place for the pieces, the numbers as it ran and what a component reads and sets, each empty. Each "never draw" is held by a check with a fault planted. Not built: a press on an event's mark on the timeline, the outline of a face of a sheet and of a point of a curve, and a model of the viewer's on each of many posed bodies (the binding convention binds one).
 
 ## Not in this proposal
 
