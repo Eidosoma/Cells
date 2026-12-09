@@ -1501,7 +1501,6 @@ export class RunView {
     });
   }
 
-  /** The epoch of a domain in force at a time, on a side (its declaration, as the view gives it), or null. */
   /**
    * The value of a field given by a rule at a place of the field's frame and a time, on a side, and how it was got:
    *   { status: "stated", value, unit, epoch_id, form, origin }   the rule's own value, worked out by fields.js (valueAt)
@@ -1512,6 +1511,12 @@ export class RunView {
    * The place is in the field's frame: a frame that moves carries the field with it, and run.frame says where it is. No
    * array is read and nothing is fetched, so nothing needs preparing: a rule is JSON alone. On the side `before`, the
    * limit from the left: at a time where one epoch ends and the next begins, the earlier one's rule.
+   *
+   * In an epoch given on a grid (field_grid@1) the value is read from the field's samples (GridField.value), with the
+   * options { level, member }: { status: "saved" | "held" | "interpolated", value, unit, epoch_id, form: "grid", origin,
+   * values_at, cells, level, member_id, sampleTime, nextTime }; { status: "loading" } while what it needs is not read
+   * (fieldNeeds, prepareField); or none, and why ("unsaved", "between_samples", "gap", "outside_grid", "between_nodes",
+   * "not_present", "masked", "no_level", "unread", and the rule's own).
    */
   field(fieldId, place, time, side = "at", options = {}) {
     const found = typeof fieldId === "string" ? this.fields.get(fieldId) : undefined;
@@ -1595,6 +1600,7 @@ export class RunView {
     return at.result ?? at.grid.box(at.epoch, time, side, { level, box, member });
   }
 
+  /** The epoch of a domain in force at a time, on a side (its declaration, as the view gives it), or null. */
   epoch(domainId, time, side = "at") {
     return this.domains.get(domainId)?.epochAt(time, side) ?? null;
   }
