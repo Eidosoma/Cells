@@ -947,7 +947,10 @@ function checkRanges(add, index, used, ranged) {
  */
 export function bricksWrong(rows, grid, bricks, cellBytes, chunks) {
   if (!(Array.isArray(bricks) && bricks.length === grid.length && bricks.every((b) => isWhole(b) && b >= 1))) return ["bricks", `its bricks are not a whole number from 1 for each of ${grid.length} axes`];
-  const counts = brickCounts(grid, bricks), order = [[]];
+  const counts = brickCounts(grid, bricks), order = [[]], each = counts.reduce((product, n) => product * n, 1);
+  // A run of rows holds every brick once: more bricks than chunks leaves one out (and they are not listed, however many
+  // the grid's numbers make). The tools' validator holds the same.
+  if (rows >= 1 && each > chunks.length) return ["missing", `its ${chunks.length} chunks cannot hold the ${each} bricks of a run`];
   for (const n of counts) order.splice(0, order.length, ...order.flatMap((head) => Array.from({ length: n }, (_, k) => [...head, k])));
   let row = 0, k = 0;
   while (row < rows) {

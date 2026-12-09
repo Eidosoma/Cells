@@ -1101,6 +1101,9 @@ const BREACHES = [
   { ...GRID, name: "a brick that does not give its run's rows", code: "chunk.rows", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].chunks[1].row_count = 2)) },
   // A layout that holds (one brick of the level's 2 by 2 by 3 cells for each row) with bricks of 1024 cells an axis: 4 GiB a brick.
   { ...GRID, name: "a brick over 4 MiB", code: "chunk.brick", make: (b) => b.index((i) => { const d = i.arrays["solved-level-s0-l4"]; d.bricks = [1024, 1024, 1024]; for (const chunk of d.chunks) chunk.brick = [0, 0, 0]; }) },
+  // A grid of 10**12 cells along z: more bricks than chunks, said without listing the bricks (found by the sweep of
+  // whole numbers, where the tools' validator ran out of memory listing them).
+  { ...GRID, name: "an array cut into bricks whose grid is 10**12 cells along z", code: "chunk.brick", make: (b) => b.index((i) => (i.arrays["solved-level-s0-l2"].shape[1] = 1e12)) },
   { ...GRID, name: "a brick whose bytes are not its cells'", code: "chunk.length", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].chunks[0].byte_length -= 4)) },
   // Levels (answer 4), the packager's: their list, their factors, their arrays' form, their values against level 0.
   { ...GRID, name: "levels that are not a list", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels = {})) },
