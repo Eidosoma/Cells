@@ -1012,8 +1012,11 @@ values that are read, a value being read where its entry's mask is 1 (every valu
 - **With members,** the pair is over the whole chunk: every member of every entity (or element) read together, not a
   pair for each member.
 - **A value that is not a number** never reaches it: a `float64` or `float32` array a place names holds only finite
-  values, masked or not (`value.finite`, below), and an array with one is not read on, so no least or most of it is
-  held.
+  values, masked or not (`value.finite`, below), and an array with one is not read on, so no least or most is
+  compared with its values; a NaN under a mask of 0 or of 1 is `value.finite` alone. The pair's own form (both or
+  neither, each a number) is still held where the array is named.
+- **Of 32-bit values,** the pair is of the 32-bit numbers read, as 64-bit numbers: a least or most written as the
+  64-bit number they were rounded from is refused.
 - **Which arrays give them.** At this revision, a quantity's values that are numbers, with or without members, on
   entities, a curve's points or a surface's faces or vertices (the `value` of a `quantity` track whose table entry
   above is `float64` or `float32`). Every other array a place names gives neither: a segment's times, a mask, a phase,
@@ -1029,6 +1032,9 @@ values that are read, a value being read where its entry's mask is 1 (every valu
 - **Who writes them.** The recorder at the source level and the packager at the play level, each from the values it
   writes; the fixtures' tool from its own. A colour scale is read from them and from no resource
   (`src/spatial/range.js`).
+- **The schema files** (`replay.schema.json`, `source_arrays.schema.json`) hold the pair's form, numbers both or
+  neither, on every chunk of every array, named or not: a schema states one document's structure, and does not know
+  which arrays a place names. The validators hold nothing of an array no place names.
 
 **Bricks** (revision 2.0, step 4, built for step 6: `FIELDS.md`, "Storage", answers 1, 4 and 6). An array of a field
 on a grid may be cut into bricks along the grid's axes: `bricks` on its descriptor, one whole number of at least 1 for
@@ -1045,6 +1051,28 @@ by name, as step 6's, and read that array no further (`chunk.brick`); a run whos
 held now by calling them directly, with planted faults (`tests/spatial_replay.test.mjs`); which arrays may give
 bricks, the static `present` mask's chunks (the one exception to "a static array is one chunk", answer 1) and the
 limits of 4 MiB a brick and 4 GiB a run's fields wait for the grid.
+
+**The choices step 4's building made, each the lane's, open to the lead** (`FIELDS.md` and `POPULATIONS.md` keep
+their own marks; these are new):
+
+- A leftover `index_maps.entity` is `array.descriptor`, the code of a descriptor's map, said once where the array is
+  declared, whatever names it, and the array is not read on, as one whose map is wrong is not (`track.array` would
+  reach only an array a track names and fits).
+- The pair of an array no place names is not held, as its time bounds are not (rule 1); the schema files hold its form.
+- A chunk none of whose values is read gives neither key, and one that gives them is refused (`chunk.range`), as the
+  answer has it; a malformed pair is said where the array is named, and its values are not compared.
+- With members the pair is the whole chunk's, so the reader's scale of one member is its quantity's over every member,
+  which bounds the member's own: the index holds no pair of one member (`src/spatial/range.js`).
+- A category gives no pair: its scale is its named numbers, and the reader gives them as its `codes`, with the number
+  of its chunks as its `count`.
+- `array_bricks@1` is defined in the name table now, as step 6 will need it, and required by the key `bricks`
+  wherever it stands; the reader does not list it among what it plays, so a run that requires it is read and not
+  played. A bricked array's chunks are in runs of rows, each run every brick once in C order.
+- The packager's version rises to 0.3.0, the bytes of its indexes being other; the recorder's stays 0.3.0+lane.1, as
+  steps 2 and 3 kept it. The recorder refuses a value that is not finite before it writes anything.
+- The fixtures' tool writes no map of an entity axis whatever its caller hands in: two tools of the view's builder
+  that write packages with its functions (`tools/lib/spatial_test_packages.py`, `tools/make_chart_fixture.py`) still
+  hand one in.
 
 **A data file** is read whole, no further than the length its entry in `resources` gives, and held to that length
 (`resource.length`) and to its SHA-256 (`resource.digest`); an entry that gives a length over 1 GiB is not read
@@ -1358,7 +1386,10 @@ These are written in each validator's own code and are not in `registry.json`:
   into the bytes that follow the array, may say one code more of them: seen as `unit.norm` of a curve's material
   frames and as `curve.material` of material coordinates that then do not increase. Found on 8 December 2026 by
   giving every array of every fixture another length: 2 of 2,046 such packages. Put to the engine's lead
-  (`docs/spatial_replay_v2/FOR_THE_LEAD.md`).
+  (`docs/spatial_replay_v2/FOR_THE_LEAD.md`). Each chunk's least and most (revision 2.0, step 4) adds no third: the
+  tools' validator holds them of such an entry only once the entry is held sound against its epoch, as the reader's
+  reads its rows only then (found on 9 December 2026 by the same sweep, which gave `chunk.range` from the tools'
+  validator alone on 5 of 2,175 packages before the tools' validator was made to wait, and on none after).
 - **An integer of more than 4,300 digits.** The tools' validator's JSON reader refuses it (`json.invalid`, Python's
   limit on converting digits to an integer); the reader reads it as a number too large for 64 bits, which its field's
   own code refuses where a number is held, and passes over in a field no validator reads. An integer past 2<sup>53</sup>
@@ -1384,6 +1415,19 @@ two run from one tree: every value of the fixture `field-rule`'s play documents 
 track given other entities, 122 packages; and each whole number of its documents written `n.0` and made 10<sup>12</sup>,
 238 packages. No verdict and no set of codes differed, and neither stopped. The engine's evaluation of a rule and the
 reader's give the same 64 bits, which the suite holds as bits.
+
+**Held together since 9 December 2026** on storage, revision 2.0's step 4, outside the suite, the two run from one
+tree, the tree of the branch's head: every value of the play documents of the junctions made wrong in turn, 16,328
+packages (12,365 unreadable), and, on the tree before the tools' validator waited for a domain's entries (above), of
+the driven shaft and the gaps, 22,001 and 10,020; every third value of every one of the eighteen fixtures' play
+documents, 64,352 packages of 193,038 (47,275 unreadable); keys added and taken away in every play index of every
+fixture, which no sweep of values reaches (each chunk's `value_min` or `value_max` or both taken away, swapped, made
+one another; both, one alone, or two far apart added to a chunk that gives none; `index_maps.entity`, `bricks` and a
+chunk's `brick` added to each array), 1,854 packages (1,788 unreadable); each array given another length along each
+axis, a mask added and each track given other entities, 2,175 packages, of which only the two of 8 December above
+differ; and, on the tree before, each whole number of seven fixtures' documents written `n.0` and made 10<sup>12</sup>,
+2,958 packages. No other verdict and no other set of codes differed, and neither stopped. On the tree before, the
+sweeps of every third value and of keys gave the same counts, with no difference.
 
 ## What a validator does not hold
 

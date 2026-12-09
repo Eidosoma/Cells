@@ -14,6 +14,12 @@ cleaner, and says where. It also designs what the lead's answer 11 on surfaces l
 junctions of a large sheet as typed arrays (`SURFACES.md`, "The lead's answers"). The lead answered that this is the
 compact form that answer meant (answer 10). `NEXT_REVISION.md` places it among the others.
 
+**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the end of `index_maps.entity`**
+(answer 12, with step 4 of `NEXT_REVISION.md`, on the branch `spatial-replay-20-storage`, for `spatial-replay-20`). No
+array of any track maps its entity axis: a place along it is the track's own `entity_ids`, in order. Both validators
+refuse an index that still gives the map (`array.descriptor`), and the recorder, the packager and the fixtures' tool
+write none. The rest of this proposal, populations themselves, is step 5's and is not built.
+
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
 proposal's six questions are 7 to 12 there, and "answer 7" to "answer 12" in this text are the lead's on them. An
 answer on another document is named with its document.

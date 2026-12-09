@@ -788,7 +788,7 @@ An array descriptor includes:
 - `array_id`.
 - `dtype`, `byte_order: "little"`, `order: "C"`.
 - Global shape and named axes.
-- Dense index maps for entity/material axes.
+- Dense index maps for component and material axes: a component axis to its components, a curve's points to their ids. An entity axis is not mapped (revision 2.0, step 4: below).
 - Time-stream or static-domain association through its track.
 - Chunk descriptors.
 
@@ -798,11 +798,18 @@ A chunk descriptor includes:
 - `row_start`, `row_count`.
 - `byte_offset`, `byte_length`.
 - Time bounds for time-indexed chunks.
+- On an array a scale is read from, its least and its most (revision 2.0, step 4: below).
 - Resource identity/checksum through the resource table.
 
-For initial dense time tracks, axis zero is sample. Each array ID belongs to one semantic segment/topology epoch and has an immutable non-time shape, component order, and index mapping. It belongs to that segment through the one track entry, or the one stream segment, that names it: an array named by two is refused, and a chunk descriptor carries no `segment_id`. Chunks partition its sample axis without overlapping global rows. Every array participating in a sampled record has compatible sample/entity/component dimensions. Ordered track `entity_ids`, `frame_ids`, and array `index_maps` MUST agree in identity and order, not merely length. The ids an index map lists are words, each of them once. A new epoch, entity membership mapping, or point ordering that changes these meanings MUST use new array IDs referenced by the applicable track segment. Do not reinterpret one global array's columns through per-chunk entity maps. A population may instead keep an immutable all-entities table and use lifetimes/masks to represent its active subset.
+For initial dense time tracks, axis zero is sample. Each array ID belongs to one semantic segment/topology epoch and has an immutable non-time shape, component order, and index mapping. It belongs to that segment through the one track entry, or the one stream segment, that names it: an array named by two is refused, and a chunk descriptor carries no `segment_id`. Chunks partition its sample axis without overlapping global rows. Every array participating in a sampled record has compatible sample/entity/component dimensions. Ordered track `entity_ids` and `frame_ids` MUST agree in identity and order, not merely length, and a curve's arrays' `index_maps` of its points with one another. The ids an index map lists are words, each of them once. A new epoch, entity membership mapping, or point ordering that changes these meanings MUST use new array IDs referenced by the applicable track segment. Do not reinterpret one global array's columns through per-chunk entity maps. A population may instead keep an immutable all-entities table and use lifetimes/masks to represent its active subset.
 
 A static array is one chunk (revision 1.7): a curve's material coordinates, and the arrays of a surface's epoch. Large static spatial tiling is reserved. A surface's vertex and face axes are not mapped to ids, since its epoch lists them, and neither is a quantity's member axis, since the quantity lists its members.
+
+*Revision 2.0, step 4, drafted on the lane's branch and not promoted* (`FIELDS.md`, "Storage", with answers 1, 4 and 6; `POPULATIONS.md`, answer 12), changes three things of this section at once, so that every index is rewritten one time:
+
+- **An entity axis is not mapped.** A track names its entities once, in `entity_ids`, and a place along an entity axis of its arrays is that list's, in order. `index_maps.entity` is removed for every track, and an index that still gives it is refused (`array.descriptor`). The maps of a component axis and of a curve's points stay: a curve's points have no list but its arrays' maps.
+- **Each chunk's least and most.** Each chunk of an array a scale is read from (a quantity's values that are numbers, with or without members) gives `value_min` and `value_max`, the least and the most of its values that are read (a mask at 1), both or neither, compared as numbers so that `-0.0` and `0.0` are equal, with members over the whole chunk (`chunk.range`). No other chunk gives either. The recorder writes them at the source level and the packager at the play level, and a colour scale is read from them and from no resource, however large the run.
+- **Bricks,** for a field on a grid (step 6): `bricks` on an array's descriptor and `brick` on each chunk, a chunk's rows and bricks covering each brick of each row once, nothing padded at the grid's high edge, required by `array_bricks@1`. Large static spatial tiling is taken up so. No array of step 4 may give bricks: both validators refuse them by name as step 6's (`chunk.brick`), and their layout, its reading and the packager's cut are built and held for step 6 to call. The contract's text (`schema/SPATIAL_REPLAY.md`, "The array indexes") has the rules.
 
 ### 11.3 Resource identity and integrity
 
@@ -1026,7 +1033,7 @@ The positive phase turns the shaft frame right-handed about `axis_in_mount` (sec
   "order": "C",
   "shape": [3, 1, 3],
   "axes": ["sample", "entity", "xyz"],
-  "index_maps": {"entity": ["cell-0"], "xyz": ["x", "y", "z"]},
+  "index_maps": {"xyz": ["x", "y", "z"]},
   "chunks": [{
     "resource": "data/mechanics-0000.bin",
     "row_start": 0,
@@ -1039,7 +1046,7 @@ The positive phase turns the shaft frame right-handed about `axis_in_mount` (sec
 }
 ```
 
-The chunk names no segment: `body-position` belongs to segment `continuous-0` because the track entry of section 12.2 names it there. Units are declared by the pose/run coordinate convention, not guessed from `body-position`. The referenced resource table supplies its actual length and digest. Other arrays can share a resource at aligned offsets.
+The chunk names no segment: `body-position` belongs to segment `continuous-0` because the track entry of section 12.2 names it there. Its entity axis is not mapped (revision 2.0, step 4): its one place is the track's one entity, `cell-0`. A position gives no least and most: no scale is read from it. Units are declared by the pose/run coordinate convention, not guessed from `body-position`. The referenced resource table supplies its actual length and digest. Other arrays can share a resource at aligned offsets.
 
 ### 12.5 Event example
 
@@ -1094,6 +1101,12 @@ Revision 1.7 adds five:
 | Capability | A package that requires it holds |
 | --- | --- |
 | `field_rule@1` | A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box |
+
+*Revision 2.0, step 4, drafted on the lane's branch and not promoted*, adds one more (`FIELDS.md`, answer 2), required by any run whose index has an array that gives `bricks`, whatever it gives. No array of step 4 may give bricks, so a run that needs it is refused for its bricks (section 11.2) until step 6 lets a field's arrays give them:
+
+| Capability | A package that requires it holds |
+| --- | --- |
+| `array_bricks@1` | Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are |
 
 Reserved, with no reader: the other families of section 4.2. No name is reserved at revision 1.7: revision 1.6 reserved `sheet_geometry@1`, which is now defined. A package that requires a capability the contract does not define is refused with its name.
 

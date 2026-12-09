@@ -383,3 +383,21 @@ a rule or of its box that is not finite. `capability.undeclared` names a field g
 its values (`field_ways`). One more fixture, `field-rule`, is a medium whose level a rule gives, with bodies that met
 it. Every view of every fixture writes `fields`, empty but for that one, and Milestone 0's package was recorded again,
 its views with `fields` (`m0-free-rotor-lane-3`).
+
+**Step 4, storage, once** (`FIELDS.md`, "Storage", with the lead's answers 1, 4 and 6; `POPULATIONS.md`, answer 12),
+drafted on the branch `spatial-replay-20-storage`, 9 December 2026, to be merged into `spatial-replay-20`:
+
+| Settled | Where |
+| --- | --- |
+| Each chunk of an array a scale is read from (a quantity's values that are numbers, with or without members, on entities, a curve's points or a surface's faces or vertices) gives `value_min` and `value_max`, the least and the most of its values read (its entry's mask at 1); both or neither, neither where none is read; compared as numbers, `-0.0` and `0.0` equal; with members, over the whole chunk. No other chunk a place names gives either. An array nothing names is not held | §11.2 |
+| The recorder writes them at the source level and the packager at the play level (version 0.3.0), each from the values it writes; the recorder refuses a value that is not finite, masked or not | §3.2, §3.3, §11.2 |
+| A colour scale is read from them and from no resource, however large the run (`src/spatial/range.js`); its pass over the arrays and its limit of 32 MiB are gone | §11.2, §13.2 |
+| `index_maps.entity` is removed for every track: a place along an entity axis is the track's own `entity_ids`, in order. An index that still gives it is refused, said where the array is declared, which is then not read on. The maps of a component axis and of a curve's points stay | §11.2, §12.4 |
+| Bricks (`bricks` on a descriptor, `brick` on a chunk, `array_bricks@1` required by presence) are built as a layout, its check, its reading and the packager's cut, for step 6's grid; no array of step 4 may give them, and both validators refuse them by name as step 6's | §11.2, §12.6 |
+
+Two codes are new: `chunk.range` and `chunk.brick`. `array.descriptor` says more than it said (a map of an entity
+axis), `track.entity` less (no array lists the track's entities any more), and `capability.undeclared` names an array
+that gives bricks. The name table gains `array_bricks@1` (`bricks_capability`) and the two keys of a chunk's least and
+most (`range_keys`). Every fixture was written again by its maker: its data files the same bytes, its indexes the same
+but for the map of an entity axis, gone, and each chunk's least and most, added. Milestone 0's package was recorded
+again, the same but for those (`m0-free-rotor-lane-4`).

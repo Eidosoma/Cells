@@ -18,6 +18,7 @@ capture from a run. This guide says how to hand it over.
 | A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape | Since revision 1.7, which promoted them on 7 December 2026 (`SURFACES.md`, `SHAPES.md`) | Since version 0.3.0. Version 0.2.0 refuses each of them by name |
 | The formats `@3` and `schema_version` `3.0.0`; the parameters a run gives, declared in the package, a run's repeat number, and how the runs relate (comparisons) | In the draft of revision 2.0 on the lane's branch `spatial-replay-20`, not promoted (`COMPARISONS.md`; `NEXT_REVISION.md`) | Version 0.3.0+lane.1 on that branch. On main, version 0.3.0 writes `@2` and `2.0.0`, and writes a run's parameters unread |
 | A field given by a rule: a level of a medium stated as a uniform value, a gradient or a step, in a region, changing at stated times; and a quantity of a body `sampled_from` it | In the same draft, its step 3, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 3. A field given on a grid is a later step's, and the recorder refuses it by name |
+| Nothing new to hand in. Each chunk of a quantity of numbers states its least and its most, and no array lists a track's entities again (step 4, storage) | In the same draft, its step 4, not promoted (`FIELDS.md`, "Storage") | Version 0.3.0+lane.1 on that branch, since step 4: it works both out itself. It refuses a value that is not finite, masked or not |
 
 Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
 writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
@@ -345,7 +346,8 @@ The first three lines need nothing but the checkout. The fourth needs one thing 
      other experiment.
 
 What a source package holds, for each run: `view.json` (what the run is), `source_arrays.json` (where each array
-lies), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
+lies, and for a quantity of numbers the least and the most of its values that are not missing, which the viewer's
+colour scale is read from), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
 `experiment_package.json`, is at the top.
 
 ### Chart it, with no browser
@@ -412,8 +414,9 @@ it had held just before the change.
 ### What is missing
 
 A value the run does not have is marked missing and never filled in. Give a mask beside the values,
-`"validity"`, of 0 and 1, one place for each time and entity. The number stored under a 0 means nothing.
-The view draws a missing value as missing and never draws through it.
+`"validity"`, of 0 and 1, one place for each time and entity. The number stored under a 0 means nothing, but it is
+a finite number, such as 0, never NaN or an infinity, which the recorder refuses wherever they stand. The view draws a
+missing value as missing and never draws through it, and no colour scale counts it.
 
 ### What holds between two samples
 
@@ -890,6 +893,7 @@ given. Its words name the track and what was wanted:
 the stream 'mechanics''s times are one axis of float64 numbers
 the cut at 0.4 is not one of the stream's own times: one boundary is one float64 number
 the value of the track 'angle': float32 [5, 1] handed in, and float64 [5, 1] wanted, never converted
+the array 'particle-heading-value-s0' holds a value that is not finite
 moving-body is there already: nothing is written over
 the view of 'joined' gives ['camera_presets']: the recorder writes them, or the contract has no such section
 the domain 'filament-curve' gives flat, which revision 1.7 of the contract does not have and its reader
@@ -910,7 +914,7 @@ at row 0 for 'particle' a direction of norm 2.0, further from 1 than 1e-09.
 
 - Every time is the 64-bit number the run saved, in seconds.
 - Each stream is cut wherever something on it jumps, and each track that jumps there says `after` or `before`.
-- No missing value is filled in. Each has a 0 in its mask.
+- No missing value is filled in. Each has a 0 in its mask, and a finite number under it, never NaN.
 - Every track, frame, shape and event states its origin, and nothing drawn for the picture is called simulated.
 - `unavailable` says what a reader will look for and not find.
 - `provenance` and `evidence` name your model, its revision and its parameters, with no path.

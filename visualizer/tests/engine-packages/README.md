@@ -7,7 +7,7 @@ fixture with invented numbers (`tools/make_replay_fixtures.py`). These hold the 
 | Folder | The run | Recorded | Size |
 | --- | --- | --- | --- |
 | `m0-free-rotor-lane-4` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag, which the package states as a sweep over the drag. For development only, not judged | **The lane's development recording of revision 2.0 with step 4**, on its branch `spatial-replay-20-storage`, 9 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of that branch at `09dc8024a` (the engine's files as committed there: the cut, steps 2 and 3, and step 4, storage), run out of process under the lane's memory cap. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 73,862 bytes |
-| `m0-free-rotor-lane-3` | The same run, recorded for step 3 | Left in place while two tools of the view's builder still name it (below). Step 4's validators refuse it: its indexes map their entity axes and give no chunk's least and most | 11 files, 73,734 bytes |
+| `m0-free-rotor-lane-3` | The same run, recorded for step 3 | Left in place while two tools of the view's builder still name it (below). Step 4's validators refuse it, and so the packager: each of the 30 arrays of its two indexes that maps an entity axis is `array.descriptor` and is not read on, so the least and most its chunks lack are not asked of them | 11 files, 73,734 bytes |
 
 ## What reads them
 
@@ -40,8 +40,8 @@ folder's packages are excepted in `visualizer/.gitignore`.
 
 Step 4 removes `index_maps.entity` for every track and asks each chunk of a quantity of numbers for its least and its
 most (`docs/spatial_replay_v2/FIELDS.md`, "Storage"; `POPULATIONS.md`, answer 12), so both validators of the branch
-refuse `m0-free-rotor-lane-3` (`array.descriptor`, and `chunk.range` where its arrays are read), and the recorder of
-step 4 writes neither the map nor an index without the pair. Compared with `m0-free-rotor-lane-3`, file by file:
+refuse `m0-free-rotor-lane-3` (`array.descriptor`, for each of the 30 arrays that map an entity axis, which are then not
+read on), and the recorder of step 4 writes neither the map nor an index without the pair. Compared with `m0-free-rotor-lane-3`, file by file:
 each run's data file, its events and its view are the same bytes; each run's array index differs only in the 15 maps
 of an entity axis it no longer gives and in the least and the most it now gives on ten chunks, those of the speed, the
 work, the heat and the torque (the speed's masked left-limit rows not counted: 32, -32 and 0 rad/s at the first drag,
