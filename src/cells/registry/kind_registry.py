@@ -917,14 +917,12 @@ def law_ends(law):
 
 def law_count_names(law):
     """The population parameters a cycle law's change rows name as counts, whether bare/negated
-    strings or integer Affine(parameter, scale, offset) counts."""
+    strings, integer Affine(parameter, scale, offset), or integer Linear(terms, offset) counts."""
     from cells.registry import laws as law_registry
 
     out = set()
     for row in law_registry.cycle_changes(law):
-        name = law_registry.count_parameter(row["per_cycle"])
-        if name is not None:
-            out.add(name)
+        out.update(law_registry.count_parameters(row["per_cycle"]))
     return out
 
 
