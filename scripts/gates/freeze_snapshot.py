@@ -2,8 +2,10 @@
 validation/source_snapshot.freeze: the Git revision, the dirty patch and the exact bytes.
 
 Two scopes:
-- full (the default): every file Git tracks except visualizer/, which the tier runner does not
-  collect, so the tree-scanning guards see the whole tree. This supersedes
+- full (the default): every file Git tracks except visualizer/ (retaining only the small
+  spatial-replay contract/reader/test parity subset so gate.sh can run visualizer/tests/spatial_replay.test.mjs
+  on frozen snapshots without pulling in viewer bundles or node_modules), which the tier runner does
+  not collect, so the tree-scanning guards see the whole tree. This supersedes
   /mnt/workspaces/Cells/core-boundary-checks-20261117/tools/snap_full.py and its identical copy
   in d198-retire-20261117/tools/. Both are kept byte for byte, since recorded runs cite them.
 - guards: src/cells, validation, tests and pyproject.toml, the guards' usual scope (FR's landing
@@ -24,6 +26,27 @@ import sys
 from pathlib import Path
 
 SCOPES = {"full": None, "guards": ("src/cells", "validation", "tests", "pyproject.toml")}
+SPATIAL_REPLAY_PARITY_FILES = frozenset((
+    "visualizer/package.json",
+    "visualizer/schema/SPATIAL_REPLAY.md",
+    "visualizer/docs/spatial_replay_v2/PRODUCER_GUIDE.md",
+    "visualizer/tests/spatial_replay.test.mjs",
+    "visualizer/tools/check_replay_package.py",
+    "visualizer/tools/pack_replay.py",
+    "visualizer/tools/make_replay_fixtures.py",
+    "visualizer/tools/replay_schema.py",
+    "visualizer/tools/lib/replay_contract.py",
+    "visualizer/tools/lib/package_folder.mjs",
+))
+SPATIAL_REPLAY_PARITY_PREFIXES = (
+    "visualizer/src/spatial/",
+    "visualizer/schema/spatial_replay/",
+    "visualizer/tests/engine-packages/m0-free-rotor/",
+)
+
+
+def is_spatial_replay_parity(name):
+    return name in SPATIAL_REPLAY_PARITY_FILES or name.startswith(SPATIAL_REPLAY_PARITY_PREFIXES)
 
 
 def selected(checkout, scope):
@@ -35,7 +58,7 @@ def selected(checkout, scope):
         capture_output=True, check=True, timeout=120).stdout
     names = sorted({os.fsdecode(n) for n in listed.split(b"\0") if n})
     if scope == "full":
-        names = [n for n in names if not n.startswith("visualizer/")]
+        names = [n for n in names if not n.startswith("visualizer/") or is_spatial_replay_parity(n)]
     return [n for n in names if (checkout / n).is_file() and "__pycache__" not in n]
 
 

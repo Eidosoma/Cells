@@ -155,6 +155,26 @@ def test_the_scopes_select_their_tracked_files(repo, tmp_path):
         git(repo, "rev-parse", "HEAD").strip())
 
 
+def test_full_scope_includes_spatial_replay_parity_subset(repo, tmp_path):
+    parity = (
+        "visualizer/package.json",
+        "visualizer/src/spatial/contract.js",
+        "visualizer/schema/spatial_replay/registry.json",
+        "visualizer/tests/spatial_replay.test.mjs",
+    )
+    for rel in parity:
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text("{}\n")
+    git(repo, "add", *parity)
+    git(repo, "commit", "-q", "-m", "add spatial replay parity files")
+    code, full = freeze(repo, tmp_path / "full-parity", "--require-clean")
+    assert code == 0 and full["clean"]
+    names = snapshot_files(tmp_path / "full-parity")
+    for rel in parity:
+        assert rel in names
+    assert "visualizer/v.js" not in names
+
+
 def test_a_dirty_file_makes_the_selection_unclean(repo, tmp_path):
     (repo / "src" / "cells" / "a.py").write_text("A = 2\n")
     code, dirty = freeze(repo, tmp_path / "dirty")

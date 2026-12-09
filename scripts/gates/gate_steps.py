@@ -450,6 +450,61 @@ def changed_py(head, base):
     return found
 
 
+SPATIAL_REPLAY_WATCH_FILES = frozenset((
+    "visualizer/package.json",
+    "visualizer/schema/SPATIAL_REPLAY.md",
+    "visualizer/docs/spatial_replay_v2/PRODUCER_GUIDE.md",
+    "visualizer/tests/spatial_replay.test.mjs",
+    "visualizer/tools/check_replay_package.py",
+    "visualizer/tools/pack_replay.py",
+    "visualizer/tools/make_replay_fixtures.py",
+    "visualizer/tools/replay_schema.py",
+    "visualizer/tools/lib/replay_contract.py",
+    "visualizer/tools/lib/package_folder.mjs",
+))
+SPATIAL_REPLAY_WATCH_PREFIXES = (
+    "src/cells/records/spatial_replay",
+    "visualizer/src/spatial/",
+    "visualizer/schema/spatial_replay/",
+    "visualizer/tests/engine-packages/m0-free-rotor/",
+)
+
+
+def _is_spatial_replay_watch(path, *, include_visualizer=True):
+    if path.startswith(SPATIAL_REPLAY_WATCH_PREFIXES[0]):
+        return True
+    if not include_visualizer:
+        return False
+    return path in SPATIAL_REPLAY_WATCH_FILES or path.startswith(SPATIAL_REPLAY_WATCH_PREFIXES[1:])
+
+
+def spatial_replay_changed(head, base):
+    """Spatial-replay engine or viewer parity paths differing between HEAD and BASE."""
+    one, two = snapshot_files(head), snapshot_files(base)
+    if one or two:
+        include_viz = any(k.startswith("visualizer/") for k in two)
+        return sorted(
+            n for n in set(one) | set(two)
+            if _is_spatial_replay_watch(n, include_visualizer=include_viz)
+            and one.get(n) != two.get(n)
+        )
+    head_p, base_p = Path(head), Path(base)
+    include_viz = (base_p / "visualizer").is_dir()
+    names = set()
+    for root in (head_p, base_p):
+        for p in root.rglob("*"):
+            if p.is_file():
+                rel = p.relative_to(root).as_posix()
+                if _is_spatial_replay_watch(rel, include_visualizer=include_viz):
+                    names.add(rel)
+    found = []
+    for rel in sorted(names):
+        a, b = head_p / rel, base_p / rel
+        if not a.is_file() or not b.is_file() or a.read_bytes() != b.read_bytes():
+            found.append(rel)
+    return found
+
+
 # ------------------------------------------------------------------------------------------ IDs
 
 
@@ -714,6 +769,7 @@ ZERO = "0" * 40
 # gate.log's stop lines: the stage that failed, and whether it ran under the lane's lock.
 STOPS = (("stopped at preflight", "preflight", False), ("stopped at ids", "ids", False),
          ("stopped at the pre-lock tests", "prelock-tests", False),
+         ("stopped at spatial-replay parity", "spatial-replay", False),
          ("stopped at crossrev", "crossrev", True), ("stopped at tiers", "tiers", True),
          ("stopped at G1", "g1", True))
 TRAILER = re.compile(r"^[A-Za-z][A-Za-z-]*: \S")
@@ -930,7 +986,7 @@ def stack_results(stage, check_dir, items):
     """Each item's status in one tree's rerun: pass, fail or inconclusive (a timeout)."""
     check_dir = Path(check_dir)
     status = {}
-    if stage in ("preflight", "ids"):
+    if stage in ("preflight", "ids", "spatial-replay"):
         rc = (check_dir / "rc").read_text().strip() if (check_dir / "rc").is_file() else "none"
         status = {i: "pass" if rc == "0" else "fail" for i in items}
     elif stage in ("prelock-tests", "tiers"):
@@ -1320,6 +1376,9 @@ def main(argv=None):
     s = sub.add_parser("changed-py")
     s.add_argument("head")
     s.add_argument("base")
+    s = sub.add_parser("spatial-replay-changed")
+    s.add_argument("head")
+    s.add_argument("base")
     s = sub.add_parser("listing-complete")
     s.add_argument("prefix")
     s = sub.add_parser("ids")
@@ -1437,6 +1496,10 @@ def main(argv=None):
         return 0 if doc["ok"] else 1
     if step == "changed-py":
         for name in changed_py(a.head, a.base):
+            print(name)
+        return 0
+    if step == "spatial-replay-changed":
+        for name in spatial_replay_changed(a.head, a.base):
             print(name)
         return 0
     if step == "listing-complete":

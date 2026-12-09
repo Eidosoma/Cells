@@ -105,6 +105,8 @@ For a coupled SPD matrix $R = L L^T$ (lower-triangular Cholesky factor $L$ store
 3. For uncoupled rotors ($L = \operatorname{diag}(\sqrt{\gamma})$), $q_{\text{drag}, m} = 10^{-9} N_r \gamma_m \omega_m^2$ identically.
 4. When `rotor_couplings` is declared, the `rotor_energy` ledger and its running scale aggregate over each coupled group $g$ (while singleton uncoupled rotors stay checked individually), and `rotor_turns` remains checked per rotor individually.
 
+**Reporting and interpretation boundary (group-total viscous heat):** Because the lower-triangular Cholesky factorization $R_g = L_g L_g^T$ depends on rotor ordering (an algebraic triangular decomposition of the positive-definite quadratic form $\boldsymbol{\omega}_g^T R_g \boldsymbol{\omega}_g$, not a spatial fluid-volume partition), individual entries $q_{\text{drag}, m} = 10^{-9} N_r (L_g^T \boldsymbol{\omega}_g)_m^2$ inside a coupled group represent nonnegative Cholesky-mode allocations rather than uniquely localized viscous heat production at each shaft. Consumers and analyses of coupled rotor groups **must report group-total viscous dissipation** $\sum_{m \in g} Q_{\text{drag}, m}$ (which is ordering-invariant and equals $\int 10^{-9} N_r \boldsymbol{\omega}_g^T R_g \boldsymbol{\omega}_g\,dt$); per-shaft mechanical work ($W_{\text{pop}, m}$, $W_{\text{ext}, m}$) and angular velocity ($\omega_m$) remain individually defined per shaft.
+
 ---
 
 ## 3. Part 2 — Reversible Loaded Motor Kinetic Interface and `cells.cycle.ion_rotary_serial@1`

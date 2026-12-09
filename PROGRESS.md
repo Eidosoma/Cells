@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-09 UTC (post-D491).
+Last updated: 2026-12-09 UTC (post-D492).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D491; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D492; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-09 (D491)
+## Active tracks as of 2026-12-09 (D492)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,9 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 9 December 2026
+
+- **Coupled-rotor viscous heat reporting notes and automated cross-language spatial-replay parity gate guard landed (`2f38e015d`, D492):**
+  Merged `polish-rotor-heat-parity-guard` (`2734678b6` → `2f38e015d`, 11 files, `0` `src/` edits, `0` new test files, `+2` IDs across `test_gates_fr_landing_set.py` & `test_gates_gate.py`): documents the coupled-rotor group-total viscous heat reporting boundary in `COUPLED_ROTARY_LOAD_DESIGN.md` & `SCHEDULED_ROTOR_CONTROLS_DESIGN.md` (and updates FR-85's landed status + `CURRENT_PLAN.md`), retains the compact `+41`-file spatial-replay parity subset in `freeze_snapshot.py --scope full`, wires `CELLS_ENGINE_PYTHON="$PY" node --test visualizer/tests/spatial_replay.test.mjs` into `gate.sh` pre-lock & `stack.sh` bisection (executing in a writable scratch copy over read-only `0o555` snapshots), and adds a `0.001 s` `registry.json` parity check in `test_spatial_replay_recorder.py`. [Warm Lane A non-`src/` gate](/mnt/workspaces/Cells/gate-polish-20261209/out/gate.log) **PASS (`done = 0`, `20.7 min`, tree `c784f583f609` exact match)**: `ruff` 0, IDs `12,072 → 12,074` (`+2`), pre-lock `10/10`, full Tiers 1+2 `527/527` `0 changed`, cold `0`, privacy `0/0/0/0`.
 
 - **`visualizer` `96e1ce174` (`ce2e02d62`) and FR-84 Phase 1 (`2730fb2f3`, tag `fr84-moving-field-phase1-landed-2026-12-09`) landed via 2-head Lane A full `src/` stack gate (D491):**
   - **`visualizer` (`96e1ce174` → `ce2e02d62`, 18 files strictly under `visualizer/`, 0 outside):** refreshes Engine map, Laws library, declarations, and cards through `be5d76b46` (D484–D489: rev `1.7`, FR-68, FR-79–FR-83), updates Laws card exact integer affine wording & rotary-law descriptions, and records D487 rulings in `FOR_THE_LEAD.md`/`BODY_MODELS.md`/`PRESENTATION.md`.
