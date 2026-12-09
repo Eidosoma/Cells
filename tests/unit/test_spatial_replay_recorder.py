@@ -705,6 +705,30 @@ def grid_medium(*, grid=GRID, values=SAMPLES, validity=VALID, present=PRESENT, c
     return run
 
 
+# An exchange between bodies and a field (revision 2.0, step 6): e0 and e1 with the level on the
+# grid from 0.5 s, on mech's segment s1 (0.5, 0.75 and 1 s), two slots each. Its first row is
+# masked. At 0.75 s e0 takes 0.5 from the cell 0 and 0.25 from the cell 1, and e1 gives 0.25 to the
+# cell 3, its slot not used naming the cell 5, where the medium is not, with 0; at 1 s e0 takes 0.5
+# from the cell 0 in each of its slots, and e1 is masked.
+X_CELLS = np.array([[[0, 0], [0, 0]], [[0, 1], [3, 5]], [[0, 0], [0, 0]]], np.uint32)
+X_AMOUNTS = np.array(
+    [[[0.0, 0.0], [0.0, 0.0]], [[0.5, 0.25], [-0.25, 0.0]], [[0.5, 0.5], [0.0, 0.0]]]
+)
+X_MASK = np.uint8([[0, 0], [1, 1], [1, 0]])
+TAKEN = {"meaning": "What moved between a body and a cell", "unit": "amol"}
+TAKEN |= {"positive": "from_field"}
+
+
+def exchanged(*, cells=X_CELLS, amounts=X_AMOUNTS, mask=X_MASK, fields=None):
+    """The medium on a grid (grid_medium) with an exchange of e0 and e1 with its level."""
+    run = grid_medium()
+    declared = {"track_id": "uptake", "kind": "exchange", "label": "What e0 and e1 took"}
+    declared |= {"field_id": "level", "entity_ids": ["e0", "e1"], "stream_id": "mech"}
+    declared |= {"amount": TAKEN, "origin": INVENTED, **(fields or {})}
+    exchange = rec.Exchange(declared, {"step": cells}, {"step": amounts}, {"step": mask})
+    return replace(run, tracks=(*run.tracks, exchange))
+
+
 # ------------------------------------------------------------------ a population (15)
 
 SWARM_E0 = {"numbers": u32(1, 3, 5), "birth_s": np.array([0.0, 0.0, 0.25])}
@@ -1016,6 +1040,21 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=grid_medium(values=SAMPLES.astype(np.float16))), "never converted"),
         (dict(run=grid_medium(validity=VALID * 2)), "holds other than 0 and 1"),
         (dict(run=grid_medium(cut=0.25)), "lies across a change of the epochs"),
+        # Revision 2.0, step 6: what a validator would refuse of an exchange, before anything is
+        # written: its amount's way, a field the run does not give, a cell not of the grid, an
+        # amount read on a cell where the medium is not, a first row not masked, a mask that is not
+        # 0 and 1, amounts of 16 bits; and an exchange of a population's members, not written yet.
+        (
+            dict(run=exchanged(fields={"amount": {**TAKEN, "positive": "both"}})),
+            "positive from_field",
+        ),
+        (dict(run=exchanged(fields={"field_id": "nowhere"})), "which the run does not give"),
+        (dict(run=exchanged(cells=np.where(X_CELLS == 5, 6, X_CELLS).astype(np.uint32))), "6"),
+        (dict(run=exchanged(amounts=np.where(X_CELLS == 5, 0.5, X_AMOUNTS))), "present mask is 0"),
+        (dict(run=exchanged(mask=np.uint8([[1, 0], [1, 1], [1, 0]]))), "is not masked"),
+        (dict(run=exchanged(mask=X_MASK * 2)), "holds other than 0 and 1"),
+        (dict(run=exchanged(amounts=X_AMOUNTS.astype(np.float16))), "never converted"),
+        (dict(run=exchanged(fields={"population_id": "swarm"})), "of a population's members"),
         # Revision 2.0, step 4: a value that is not finite, masked or not (a missing value is
         # masked, never NaN; and a least or a most that is not a number has no JSON).
         (dict(run=toy(angle=np.where(TIMES[:, None] == 0.25, np.nan, ANGLE))), "not finite"),
@@ -1965,6 +2004,26 @@ def test_a_field_given_on_a_grid_is_written_with_its_samples_as_given(tmp_path):
     index = json.loads((folder / "runs" / "toy" / "source_arrays.json").read_text())
     [chunk] = index["arrays"][entry["arrays"]["value"]]["chunks"]
     assert [chunk["value_min"], chunk["value_max"]] == [0.0, 4.0]
+
+
+def test_an_exchange_is_written_with_its_cells_and_amounts_as_given(tmp_path):
+    # Its seconds: about 0.1 (one toy written and checked). Its reason: the recorder's exchange
+    # (revision 2.0, step 6), which no other test of the engine's reaches. Its one entry is the
+    # segment from 0.5 s in the grid's epoch, its arrays as given, field_exchange@1 worked out, and
+    # its amounts' chunk gives the least and the most of the bodies' rows read: -0.25 to 0.5 by
+    # hand (e0's 0.5, 0.25, 0.5 and 0.5, e1's -0.25 and its slot not used, 0).
+    folder = tmp_path / "exchange"
+    assert write(folder, exchanged())["problems"] == []
+    tracks, view = entries(folder)
+    [entry] = tracks["uptake"]
+    assert [entry["segment_id"], entry["topology_epoch"]] == ["s1", "step"]
+    assert "field_exchange@1" in view["required_capabilities"]
+    assert stored(folder, entry["arrays"]["cell"]).tolist() == X_CELLS.tolist()
+    assert stored(folder, entry["arrays"]["amount"]).tolist() == X_AMOUNTS.tolist()
+    assert stored(folder, entry["arrays"]["validity"]).tolist() == X_MASK.tolist()
+    index = json.loads((folder / "runs" / "toy" / "source_arrays.json").read_text())
+    [chunk] = index["arrays"][entry["arrays"]["amount"]]["chunks"]
+    assert [chunk["value_min"], chunk["value_max"]] == [-0.25, 0.5]
 
 
 # ------------------------------------------------------------------ 14. storage (step 4)

@@ -103,6 +103,10 @@ CAPABILITIES = {
         " its samples on a track of kind field, with a static mask of where the medium is and"
         " coarser levels the packager makes"
     ),
+    "field_exchange@1": (
+        "An exchange between bodies and a field given on a grid: for each body and each row, the"
+        " cells it met since the row saved before and the amount that moved with each, signed"
+    ),
     "populations@1": (
         "Many like bodies as a population: a domain whose epochs each give a table of members in"
         " typed arrays, each member an entity whose id is the population's and its number, and"
@@ -190,6 +194,18 @@ GRID_LIMIT = 1 << 32
 BRICK_LIMIT = 4 << 20
 FIELDS_LIMIT = 4 << 30
 FIELD_HOLD_LIMIT = 256 << 20
+# An exchange between bodies and a field given on a grid (FIELDS.md, "An exchange between bodies
+# and a field"): a track of kind `exchange` whose rows say, for each of its bodies, the cells it
+# met since the row saved before (`cell`, a cell's number) and the amount that moved with each
+# (`amount`), over a last axis of slots that is the track's own. A run requires field_exchange@1
+# wherever a track is of the kind `exchange`.
+FIELD_EXCHANGE_CAPABILITY = "field_exchange@1"
+# What an exchange's `amount` gives: its meaning and its unit in words, and which way it is
+# positive, always given.
+EXCHANGE_AMOUNT_KEYS = ("meaning", "unit", "positive")
+EXCHANGE_POSITIVE = ("from_field", "to_field")
+# The axis of an exchange's slots: after its bodies, before its field's members.
+SLOT_AXIS = "slot"
 
 # ------------------------------------------------- populations (revision 2.0, step 5)
 
@@ -272,8 +288,9 @@ SUMMARY_WHERE = {"box": ("frame_id", "low", "high"), "category": ("track_id", "v
 BIN_KEYS = ("low", "high")
 # The kinds of track that may name a population, each on its members' entity axis: a quantity only
 # where its values lie on its entities (never on a domain's elements). A field's track names its
-# one medium (FIELDS.md, answer 1).
-POPULATION_TRACKS = ("position", "direction", "rigid_pose", "phase", "quantity")
+# one medium (FIELDS.md, answer 1). An exchange of a population's members names, in each entry,
+# the population's epoch (`population_epoch`) beside its grid epoch (revision 2.0, step 6).
+POPULATION_TRACKS = ("position", "direction", "rigid_pose", "phase", "quantity", "exchange")
 # The kinds of shape a population may give, drawn once for each member alive: a mark, a sphere, a
 # capsule, a heading, and the six forms of shape_forms@1, with one set of dimensions for all.
 POPULATION_SHAPES = ("marker", "sphere", "capsule", "heading_glyph") + (
@@ -352,7 +369,7 @@ def brick_extent(grid, bricks, brick):
 
 TRACK_KINDS = (
     "phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames",
-    "surface", "field",
+    "surface", "field", "exchange",
 )
 # The policies a track's array may follow between samples. A constant is a static array or a field, not a policy.
 INTERPOLATIONS = ("sample_only", "hold", "linear", "slerp", "phase_linear")
@@ -367,6 +384,7 @@ TRACK_CAPABILITY = {
     "material_frames": "material_frames@1",
     "surface": "sheet_geometry@1",
     "field": FIELD_GRID_CAPABILITY,
+    "exchange": FIELD_EXCHANGE_CAPABILITY,
 }
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
@@ -780,6 +798,10 @@ def names():
         "region_kinds": {kind: list(fields) for kind, fields in REGION_KINDS.items()},
         "field_grid_capability": FIELD_GRID_CAPABILITY,
         "field_vector_capability": FIELD_VECTOR_CAPABILITY,
+        "field_exchange_capability": FIELD_EXCHANGE_CAPABILITY,
+        "exchange_amount_keys": list(EXCHANGE_AMOUNT_KEYS),
+        "exchange_positive": list(EXCHANGE_POSITIVE),
+        "slot_axis": SLOT_AXIS,
         "grid_keys": list(GRID_KEYS),
         "grid_values_at": list(GRID_VALUES_AT),
         "grid_between": list(GRID_BETWEEN),
