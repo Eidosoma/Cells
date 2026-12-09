@@ -146,7 +146,12 @@ export class ExchangeReader {
     const store = this.run.store, times = new Set(), rows = this.rowsIn(from, to, times);
     if (!rows) return { status: "loading", resources: [...times] };
     const names = new Set();
-    for (const { entry, first, last } of rows) for (const id of Object.values(entry.arrays)) for (const k of this.chunksOf(id, first, last)) names.add(store.resourceOf(id, k));
+    for (const { entry, first, last } of rows) {
+      for (const id of Object.values(entry.arrays)) for (const k of this.chunksOf(id, first, last)) names.add(store.resourceOf(id, k));
+      // A population's members: its epoch's table too, which says whose each place is.
+      const reader = entry.population ? this.run.populations.get(entry.population) : null, epoch = reader?.epochOf(entry.populationEpoch);
+      if (epoch) reader.tableOf(epoch, names);
+    }
     const bytes = [...names].filter((name) => !store.isRead(name)).reduce((sum, name) => sum + store.index.resources[name].byte_length, 0);
     return { status: "exchange", resources: [...names], bytes };
   }

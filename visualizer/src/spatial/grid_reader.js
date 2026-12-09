@@ -196,20 +196,29 @@ export class GridField {
    * Read what a time and a box at a level need, within a budget of bytes (by default the reader's limit for a field
    * shown). Resolves to { status: "read", bytes, resources } once every resource is held, or { status: "over_budget",
    * bytes, budget } where they would be more than the budget, or the result that says why there is none. The store keeps
-   * up to the budget while the field is shown (releaseField lets go).
+   * up to the budget while the field is shown (releaseField lets go). An AbortSignal (`signal`) cancels it, at its start
+   * or once its reads come back: it resolves to { status: "cancelled" }, and the resources it asked for are let go, not
+   * held (those the field kept already stay kept).
    */
-  async prepare(epoch, time, side, { level = 0, box = null, budget = NAMES.grid_limits.held } = {}) {
+  async prepare(epoch, time, side, { level = 0, box = null, budget = NAMES.grid_limits.held, signal = null } = {}) {
     const store = this.run.store;
     for (let round = 0; round < 4; round += 1) {
+      if (signal?.aborted) return { status: "cancelled" };
       const need = this.needs(epoch, time, side, { level, box });
       if (need.status !== "grid" && need.status !== "loading") return need;
       const total = need.resources.reduce((sum, name) => sum + store.index.resources[name].byte_length, 0);
       if (total > budget) return { status: "over_budget", bytes: total, budget };
       store.budget = Math.max(store.budget, budget);
-      for (const name of need.resources) this.held.add(name);
+      const added = need.resources.filter((name) => !this.held.has(name));
+      for (const name of added) this.held.add(name);
       // Each resource read as a request of its own, which no seek of the run cancels (ArrayStore.read); then the store
-      // lets go of what is over its budget, never what this field keeps.
+      // lets go of what is over its budget, never what this field keeps. A cancelled prepare keeps nothing it read late.
       await Promise.all(need.resources.map((name) => store.read(name)));
+      if (signal?.aborted) {
+        for (const name of added) this.held.delete(name);
+        store.evict(this.held);
+        return { status: "cancelled" };
+      }
       store.evict(this.held);
       if (need.status === "grid") return { status: "read", bytes: total, resources: need.resources.length };
     }
@@ -240,6 +249,41 @@ export class GridField {
     this.held.clear();
     this.run.store.budget = budget;
     this.run.store.evict();
+  }
+
+  /**
+   * The saved rows a box needs at a time, and the weight between them, for a drawing that blends them itself (in a
+   * shader): { status, first, second, weight, valid, size, low, epoch_id, level, how, sampleTime, nextTime, dtype }.
+   * `first` and `second` are typed arrays over [z, y, x] of the box in C order in the dtype the package holds (a
+   * Float32Array of 32-bit values: no 64-bit copy is made), `second` null where one row serves (saved or held); `weight`
+   * is u of lerp(first, second, u), 0 where one row serves; `valid` 1 where the value is given at both (present, unmasked).
+   * One member's, for a field that lists members. No object is made for a cell. { status: "loading" } while a resource
+   * it needs is not read.
+   */
+  rows(epoch, time, side, { level = 0, box = null, member = 0 } = {}) {
+    const found = this.when(time, side, null, null);
+    if (found.result) return found.result;
+    if (found.entry.epoch !== epoch.epoch_id) return unavailable("unsaved", UNSAVED);
+    const read = this.levelOf(found.entry, level);
+    if (!read) return unavailable("no_level", `The field has no level ${level} in this segment.`);
+    const store = this.run.store, needs = new Set(), region = this.boxOf(read, box), dtype = store.descriptor(read.value).dtype;
+    const [[z0, z1], [y0, y1], [x0, x1]] = region, size = [x1 - x0, y1 - y0, z1 - z0], count = Math.max(0, product(size));
+    let first, second, masks, present;
+    try {
+      first = boxOf(store, read.value, found.rows[0], region, member, TYPED[dtype], needs);
+      second = found.rows.length > 1 ? boxOf(store, read.value, found.rows[1], region, member, TYPED[dtype], needs) : null;
+      masks = read.validity ? found.rows.map((row) => boxOf(store, read.validity, row, region, 0, Uint8Array, needs)) : [];
+      present = read.present ? boxOf(store, read.present, 0, region, 0, Uint8Array, needs) : null;
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.run.note(error);
+      return unavailable("unread", `The field's samples cannot be read: ${error.says}`);
+    }
+    if (needs.size) return { status: "loading", resources: [...needs] };
+    const valid = new Uint8Array(count).fill(1);
+    for (let n = 0; n < count; n += 1) if ((present && !present[n]) || masks.some((mask) => !mask[n])) valid[n] = 0;
+    const out = { status: found.how, first, second, weight: second ? found.u : 0, valid, size, low: [x0, y0, z0], epoch_id: epoch.epoch_id, level: read.factor, how: found.how, sampleTime: found.sampleTime, dtype };
+    return found.nextTime === undefined ? out : { ...out, nextTime: found.nextTime };
   }
 
   /**

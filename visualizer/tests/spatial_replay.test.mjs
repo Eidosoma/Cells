@@ -28,6 +28,8 @@ import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js"
 import { brickPlace } from "../src/spatial/arrays.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { BOUNDED, hasEnds, rangeOf } from "../src/spatial/range.js";
+import { placeSource, readPlaces } from "../src/spatial/places.js";
+import { Series } from "../src/spatial/series.js";
 import { scaleOf } from "../src/lenses/spatial_colour.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
@@ -3807,4 +3809,86 @@ test("a field given on a grid: the reader's call by hand, each body met its valu
   const [prepared, sought] = await Promise.all([again.prepareField("solved-level", 0.5), again.prepare(0.5), again.prepare(0.75)]);
   const whole = again.fieldBox("solved-level", 0.5);
   assert.deepEqual([prepared.status, sought.seek > 0, whole.status, whole.values.length, whole.valid.reduce((sum, flag) => sum + flag, 0)], ["read", true, "saved", 350, 350 - 2 * 2 * 5 - 1]); // not present: i 8 and 9, j 5 and 6; missing: (5, 3, 2)
+});
+
+// ---------------------------------------------------------------- an exchange, read (revision 2.0, step 6)
+
+test("an exchange is read over a stretch of time as typed arrays: each cell's sum, each body's total, as written down by hand", async () => {
+  // Its seconds: about 0.3 (the fixture field-exchange opened twice and one copy of it checked by both validators). Its
+  // reason: the reader's exchange (exchange_reader.js), which no other test reaches. By hand, from the maker's words:
+  // body-2 at (-20, -10, 0) is in the cell (3, 2, 2), 3 + 10 (2 + 7 2) = 163, and takes 0.5 and 0.25 there in two slots
+  // and 0.125 from the cell below, 93, each row after the first: over (0, 1], eight rows, 6 and 1; over (0.5, 1], four,
+  // 3 and 0.5. Each body's total over (0, 1]: body-0 0.125 from each cell of its block every 1/32 s, 0.125 8 4 8 = 32;
+  // body-1 gives 0.25 to each of its block's 8 cells each row, -16; body-2 7; body-3, born at 0.375 s, its rows from 0.5
+  // s, five, 0.875 each, 4.375; body-4, retired at 0.625 s, its rows to 0.5 s, four, 3.5; each part of the pair 0.25 8 = 2.
+  const taken = await open("field-exchange", "taken");
+  assert.equal(taken.exchangeCells("level-exchange", 0, 1).status, "loading"); // nothing is read until it is prepared
+  assert.equal((await taken.prepareExchange("level-exchange", 0, 1)).status, "read");
+  const two = taken.exchangeCells("level-exchange", 0, 1, { entity: "body-2" }), late = taken.exchangeCells("level-exchange", 0.5, 1, { entity: "body-2" });
+  assert.deepEqual([two.status, two.cells instanceof Uint32Array, two.amounts instanceof Float64Array, [...two.cells], [...two.amounts], two.positive, two.unit, two.epoch_id, two.rows], ["summed", true, true, [93, 163], [1, 6], "from_field", "amol", "g0", 8]);
+  assert.deepEqual([[...late.cells], [...late.amounts], late.rows], [[93, 163], [0.5, 3], 4]);
+  const totals = taken.exchangeTotals("level-exchange", 0, 1);
+  assert.deepEqual([totals.bodies, [...totals.totals]], [["body-0", "body-1", "body-2", "body-3", "body-4", "pair-front", "pair-back"], [32, -16, 7, 4.375, 3.5, 2, 2]]);
+  assert.equal(taken.exchangeTotals("level-exchange", 0, 1, { entity: "body-3" }).total, 4.375);
+  // Every body at once: the cells in increasing order, each once, their sums adding to the bodies' totals.
+  const all = taken.exchangeCells("level-exchange", 0, 1);
+  assert.deepEqual([all.cells.every((cell, k) => k === 0 || all.cells[k - 1] < cell), all.amounts.reduce((sum, amount) => sum + amount, 0)], [true, 34.875]);
+  // A field that lists members: one member's amounts. body-0 gives 0.25 of m0 and 0.5 of m1 to each of the 8 nodes of
+  // its block each row after the first, to the field (positive to_field): 16 and 32.
+  await taken.prepareExchange("two-levels-exchange", 0, 1);
+  assert.deepEqual([0, "m1"].map((member) => taken.exchangeTotals("two-levels-exchange", 0, 1, { entity: "body-0", member }).total), [16, 32]);
+  assert.deepEqual([taken.exchangeTotals("two-levels-exchange", 0, 1, { member: "m9" }).why, taken.exchangeCells("nowhere", 0, 1).why], ["no_member", "no_exchange"]);
+  // A population's members: member n takes 0.1 (n + 1) each row it lives after its segment's first, read from its
+  // epoch's table: 0 and 2 all eight rows, 1 the four of q0, 3 the four of q1; the cell of member 2 at (5, 10, -5), 10.
+  const crowd = await open("field-exchange", "crowd");
+  await crowd.prepareExchange("swarm-exchange", 0, 1);
+  const members = crowd.exchangeTotals("swarm-exchange", 0, 1), two2 = crowd.exchangeCells("swarm-exchange", 0, 1, { entity: "swarm:2" });
+  assert.deepEqual([[...members.bodies], [...members.totals].map((total) => Math.round(total * 1e12) / 1e12)], [[0, 1, 2, 3], [0.8, 0.8, 2.4, 1.6]]);
+  assert.deepEqual([[...two2.cells], Math.round(two2.amounts[0] * 1e12) / 1e12], [[10], 2.4]);
+  // A row whose mask is 0 says nothing of its body, whatever its slots hold: body-3's row at 1/8 s given 9 on the cell
+  // (8, 5, 1), 58, where the medium is not. Both validators pass it, and the reader reads nothing of it.
+  const quiet = path.join(scratch, "exchange-masked");
+  cpSync(path.join(play, "field-exchange"), quiet, { recursive: true });
+  breaker(quiet, "taken").array("level-exchange-cell-s0", (c) => (c[(1 * 7 + 3) * 12] = 58));
+  breaker(quiet, "taken").array("level-exchange-amount-s0", (a) => (a[(1 * 7 + 3) * 12] = 9));
+  restamp(quiet);
+  const tools = JSON.parse(tool("check_replay_package.py", "--json", quiet).stdout), reader = await checkPackage(folderResolver(quiet));
+  assert.deepEqual([tools.readable, reader.readable, reader.problems], [true, true, []]);
+  const masked = await (await openPackage(folderResolver(quiet))).openRun("taken");
+  await masked.prepareExchange("level-exchange", 0, 1);
+  const three = masked.exchangeCells("level-exchange", 0, 1, { entity: "body-3" });
+  assert.deepEqual([[...three.cells], [...three.amounts]], [[113, 183], [0.625, 3.75]]);
+});
+
+test("what the views asked of the reader: a population's poses at once, a member's rows, life, places and series, and a grid's two rows with a cancellable prepare", async () => {
+  // Its seconds: about 0.3 (three fixtures opened). Its reason: the reader's calls the views asked for (VIEWER_AND_PACKAGER.md,
+  // section 13.1, and step 6's first half), which no other test reaches. By hand: in the fixture field-exchange's run
+  // crowd, member n stands at (-15 + 10 (n mod 4) + t, -10 + 10 (n mod 3), -5), not turned; at 3/16 s, between its rows at
+  // 1/8 and 1/4 s, its place is blended: member 0 at x = -15 + 0.1875.
+  const crowd = await open("field-exchange", "crowd");
+  await crowd.prepare(0.1875);
+  const poses = crowd.entitiesAt("swarm-poses", 0.1875);
+  assert.deepEqual([poses.status, poses.population, poses.epoch, [...poses.numbers], poses.positions instanceof Float64Array, [...poses.positions], [...poses.orientations], [...poses.valid], poses.frame], ["interpolated", "swarm", "q0", [0, 1, 2], true, [-14.8125, -10, -5, -4.8125, 0, -5, 5.1875, 10, -5], [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], [1, 1, 1], "world"]);
+  assert.deepEqual(await crowd.memberRows("swarm:2", "swarm-poses"), [{ segment: "s0", epoch: "q0", row: 2 }, { segment: "s1", epoch: "q1", row: 1 }]);
+  assert.deepEqual(await crowd.memberRows("swarm:1", "swarm-poses"), [{ segment: "s0", epoch: "q0", row: 1 }, { segment: "s1", epoch: "q1", row: -1 }]);
+  assert.deepEqual(await Promise.all(["swarm:1", "swarm:3", "swarm:0", "swarm:9"].map((id) => crowd.lifeOf(id))), [{ birth_s: null, death_s: 0.5 }, { birth_s: 0.5, death_s: null }, { birth_s: null, death_s: null }, null]);
+  // A member's places and series on its population's tracks (the fixture populations): member 6 of p0 (numbers 0, 2, 4,
+  // 6, 8, 10: its row 3) at (2 6 - 16 + 16 t, 2, 0), retired at 0.5 s and in no row of p1; its size 1 + (6 mod 4) + t.
+  const bodies = await open("populations", "bodies-a");
+  const source = placeSource(bodies, "bodies:6");
+  assert.deepEqual([source.track?.id, source.role, source.member, source.entity], ["places", "value", 6, "bodies:6"]);
+  const places = await readPlaces(bodies, source);
+  assert.deepEqual([places.n, [...places.ok], [0, 1, 2, 3, 4].map((row) => places.xyz[3 * row])], [10, [1, 1, 1, 1, 1, 0, 0, 0, 0, 0], [-4, -2, 0, 2, 4]]);
+  const kept = new Series(), sizes = await kept.read(bodies, "sizes", "bodies:6");
+  assert.deepEqual([sizes.note, [...sizes.ok], [...sizes.v.subarray(0, 5)], kept.keyOf(bodies, "sizes", "bodies:6").endsWith("bodies:6")], [null, [1, 1, 1, 1, 1, 0, 0, 0, 0, 0], [3, 3.125, 3.25, 3.375, 3.5], true]);
+  // A grid's two saved rows about a time and the weight between them, in the package's 32 bits (field-grid's level, cell
+  // (i, j, k) at t holding 1 + 0.1 i + 0.01 j + 0.001 k + 0.25 t): at 1/8 s, between 0 and 1/4 s, the cell (0, 0, 0)
+  // holds 1 and 1.0625, the weight 0.5; on the slice z = 0 the cell (8, 5, 0), place 58, is where the medium is not.
+  const grid = await open("field-grid", "solved"), box = { low: [0, 0, 0], high: [10, 7, 1] };
+  const cut = new AbortController();
+  cut.abort();
+  assert.equal((await grid.prepareField("solved-level", 0.125, { box, signal: cut.signal })).status, "cancelled");
+  assert.equal((await grid.prepareField("solved-level", 0.125, { box })).status, "read");
+  const rows = grid.fieldRows("solved-level", 0.125, { box });
+  assert.deepEqual([rows.status, rows.dtype, rows.first instanceof Float32Array, rows.second instanceof Float32Array, rows.first[0], rows.second[0], rows.weight, rows.valid[58], rows.valid[57], rows.size], ["interpolated", "float32", true, true, 1, 1.0625, 0.5, 0, 1, [10, 7, 1]]);
 });

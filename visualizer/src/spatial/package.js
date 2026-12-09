@@ -1327,6 +1327,7 @@ export class RunView {
     const track = this.tracks.get(trackId);
     if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
     if (track.axis !== "entity") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lies on ${track.onPoints ? "the points of a curve" : "a surface"}, not on entities.`);
+    if (track.kind === "rigid_pose" && track.population) return this.posesAt(track, time, side, needs, keep);
     if (Object.keys(track.layout).length !== 1) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} is of the kind ${track.kind}, of more than one array: pose() reads it.`);
     try {
       return this.entityRows(track, time, side, needs, keep);
@@ -1335,6 +1336,91 @@ export class RunView {
       this.note(error);
       return UNAVAILABLE(error.says);
     }
+  }
+
+  /**
+   * `entitiesAt` of a population's pose track (revision 2.0, step 6: the views' ask): every member of the entry's epoch at
+   * once, typed, its place and its turn read by the track's own policies as `entitiesAt` reads one array (between two
+   * samples its place blended, its turn by its arc), in the track's frame (`frame`, its parent_frame_id):
+   *   { status, row, segment, sampleTime?, nextTime?, population, epoch, numbers, count, positions: Float64Array(3 count),
+   *     orientations: Float64Array(4 count), valid: Uint8Array(count), frame }
+   * `valid` is 1 where both are given. The arrays are views or buffers as `entitiesAt` gives them, written anew at each
+   * call; nothing is made for a member. Unavailable or loading as `entitiesAt` is.
+   */
+  posesAt(track, time, side, needs, keep) {
+    try {
+      const at = this.entityRows(this.roleOf(track, "position"), time, side, needs, keep);
+      if (!at.values) return at;
+      const turn = this.entityRows(this.roleOf(track, "orientation"), time, side, needs, keep);
+      if (!turn.values) return turn;
+      const buffers = (this.poseValid ??= new Map());
+      let valid = buffers.get(track.id);
+      if (!valid || valid.length !== at.count) buffers.set(track.id, (valid = new Uint8Array(at.count)));
+      for (let k = 0; k < at.count; k += 1) valid[k] = at.valid[k] && turn.valid[k] ? 1 : 0;
+      const { values, valid: _, width, ...shared } = at;
+      return { ...shared, positions: values, orientations: turn.values, valid, frame: track.frame };
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.note(error);
+      return UNAVAILABLE(error.says);
+    }
+  }
+
+  /** A track as one of its arrays, `role`, is read by entityRows: the same track, made once for each role. */
+  roleOf(track, role) {
+    const roles = (this.trackRoles ??= new Map()), key = `${track.id}\n${role}`;
+    if (!roles.has(key)) roles.set(key, { ...track, role, unitRole: null, categories: null });
+    return roles.get(key);
+  }
+
+  /**
+   * A table of a population's epoch, read whole (PopulationReader.tableOf), waiting for its resources: the table, or null
+   * where it cannot be read.
+   */
+  async tableAt(population, epochId) {
+    const epoch = population.epochOf(epochId);
+    if (!epoch) return null;
+    for (let tries = 0; tries < 4; tries += 1) {
+      const needs = new Set(), table = population.tableOf(epoch, needs);
+      if (table !== undefined) return table;
+      await Promise.all([...needs].map((name) => this.store.read(name)));
+    }
+    return null;
+  }
+
+  /**
+   * A member's rows on a track of its population (revision 2.0, step 6: the views' ask): for each segment the track has an
+   * entry in, { segment, epoch, row }, its row of that entry's epoch's table, or -1 where it is not in it. Resolves to that
+   * list, empty where the id is no member of the track's population written the one way. The tables are read, not checked.
+   */
+  async memberRows(memberId, trackId) {
+    const parts = memberParts(memberId), number = parts ? memberNumber(parts[1]) : null, track = this.tracks.get(trackId);
+    if (number === null || !track?.population || track.population.id !== parts[0]) return [];
+    const out = [];
+    for (const segment of this.streams.get(track.stream)?.segments ?? []) {
+      const entry = track.entries.get(segment.id);
+      if (!entry) continue;
+      const table = await this.tableAt(track.population, entry.epoch);
+      out.push({ segment: segment.id, epoch: entry.epoch, row: table ? standsIn(table.numbers, number) : -1 });
+    }
+    return out;
+  }
+
+  /**
+   * A member's life read from its population's tables, without the whole check (revision 2.0, step 6: the views' ask):
+   * resolves to { birth_s, death_s }, each null where it is there from the run's start or to its end, from the first
+   * epoch whose table lists it; or null where the id is no member's of a population of the run, or no table lists it.
+   */
+  async lifeOf(memberId) {
+    const parts = memberParts(memberId), population = parts ? this.populations.get(parts[0]) : undefined;
+    const number = population ? memberNumber(parts[1]) : null;
+    if (number === null) return null;
+    for (const epoch of population.epochs) {
+      const table = await this.tableAt(population, epoch.epoch_id), row = table ? standsIn(table.numbers, number) : -1;
+      if (row < 0) continue;
+      return { birth_s: table.born?.[row] ? table.birth_s[row] : null, death_s: table.retired?.[row] ? table.death_s[row] : null };
+    }
+    return null;
   }
 
   /**
@@ -1381,9 +1467,10 @@ export class RunView {
     }
     if (!first || (status === "interpolated" && !second)) return LOADING;
     // The entry's buffers, made once for its number of entities and used again at every call.
-    const buffers = (this.entityBuffers ??= new Map());
-    let found = buffers.get(entry);
-    if (!found) buffers.set(entry, (found = { values: new Float64Array(count * width), valid: new Uint8Array(count) }));
+    const buffers = (this.entityBuffers ??= new Map()), byRole = buffers.get(entry) ?? new Map();
+    buffers.set(entry, byRole);
+    let found = byRole.get(role);
+    if (!found) byRole.set(role, (found = { values: new Float64Array(count * width), valid: new Uint8Array(count) }));
     const valid = found.valid, ma = first.mask, mb = second?.mask ?? null, turning = how === "slerp";
     const values = status === "interpolated" ? found.values : first.values;
     let any = false, reason = null;
@@ -1612,11 +1699,12 @@ export class RunView {
   /**
    * Read what a field given on a grid needs at a time, a level and a box, within a budget of bytes (by default the
    * reader's limit for a field shown, 256 MiB): resolves to { status: "read", bytes, resources }, { status:
-   * "over_budget", bytes, budget }, or why none. What it reads is kept until releaseField.
+   * "over_budget", bytes, budget }, or why none. What it reads is kept until releaseField. An AbortSignal (`signal`, a
+   * seek's) cancels it: it resolves to { status: "cancelled" }, and what it read late is let go, not held.
    */
-  async prepareField(fieldId, time, { side = "at", level = 0, box = null, budget = NAMES.grid_limits.held } = {}) {
+  async prepareField(fieldId, time, { side = "at", level = 0, box = null, budget = NAMES.grid_limits.held, signal = null } = {}) {
     const at = this.gridAt(fieldId, time, side);
-    return at.result ?? at.grid.prepare(at.epoch, time, side, { level, box, budget });
+    return at.result ?? at.grid.prepare(at.epoch, time, side, { level, box, budget, signal });
   }
 
   /**
@@ -1639,6 +1727,19 @@ export class RunView {
   fieldBox(fieldId, time, { side = "at", level = 0, box = null, member = 0 } = {}) {
     const at = this.gridAt(fieldId, time, side);
     return at.result ?? at.grid.box(at.epoch, time, side, { level, box, member });
+  }
+
+  /**
+   * The saved rows a box of a field given on a grid needs at a time, and the weight between them, in one answer, for a
+   * drawing that blends them itself (revision 2.0, step 6: the views' ask; GridField.rows): { status, first, second,
+   * weight, valid, size, low, epoch_id, level, how, sampleTime, nextTime, dtype }. `first` and `second` hold the box's
+   * values at the two saved times (`second` null where one row serves), in the dtype the package holds (a Float32Array of
+   * a 32-bit field: no 64-bit copy is made); `weight` is u of lerp(first, second, u), 0 where one row serves; `valid` 1
+   * where a value is given at both. { status: "loading" } while a resource it needs is not read.
+   */
+  fieldRows(fieldId, time, { side = "at", level = 0, box = null, member = 0 } = {}) {
+    const at = this.gridAt(fieldId, time, side);
+    return at.result ?? at.grid.rows(at.epoch, time, side, { level, box, member });
   }
 
   /** The reader of an exchange, or the answer that says why there is none. */

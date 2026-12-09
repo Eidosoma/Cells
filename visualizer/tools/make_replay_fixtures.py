@@ -2225,7 +2225,8 @@ def field_exchange(out, bodies=None):
     3 by 2 cells from (-20, -15, -10), cells of 10 nm, 64-bit values 2 + 0.5 i + t saved at 0, 0.5 and 1 s; and
     `swarm-exchange`, positive from_field, 2 slots, on the stream `swarm-steps` every 1/8 s cut at 0.5 s: member n at
     (-15 + 10 (n mod 4), -10 + 10 (n mod 3), -5) takes 0.1 (n + 1) amol from the cell it is in each row, an entry for each
-    epoch of the population (population_epoch) in the grid epoch g0.
+    epoch of the population (population_epoch) in the grid epoch g0; and `swarm-poses`, a pose of each member alive, at
+    its place moved t along x, not turned.
 
     `bodies` (the maker's --bodies option, never committed) writes the run `taken` alone, its `level-exchange` of that
     many bodies of 8 slots each on a grid of 64 cells along each axis, for measuring.
@@ -2347,7 +2348,7 @@ def field_exchange(out, bodies=None):
             epochs.append({"epoch_id": epoch_id, "start_s": start, "end_s": end, "member_count": len(numbers), "arrays": named})
         s_segments, s_times = cut_stream(arrays, "swarm-steps", [list(range(0, 5)), list(range(4, 9))], dt)
         place = lambda n: [-15.0 + 10.0 * (n % 4), -10.0 + 10.0 * (n % 3), -5.0]  # noqa: E731
-        entries = []
+        entries, poses = [], []
         for g, (seg_times, epoch_id) in enumerate(zip(s_times, ("q0", "q1"))):
             numbers, last = tables[epoch_id], len(seg_times) - 1
 
@@ -2365,6 +2366,13 @@ def field_exchange(out, bodies=None):
                     s_cells += [cell_at(place(n), g_grid), 0]
                     s_amounts += [0.1 * (n + 1) if given else 0.0, 0.0]
             shape_s = [len(seg_times), len(numbers)]
+            alive_rows = [1 if lives_at(n, t, row) else 0 for row, t in enumerate(seg_times) for n in numbers]
+            moved = [v for row, t in enumerate(seg_times) for k, n in enumerate(numbers) for v in ([place(n)[0] + t, place(n)[1], place(n)[2]] if alive_rows[row * len(numbers) + k] else [0.0, 0.0, 0.0])]
+            poses.append({"segment_id": f"s{g}", "topology_epoch": epoch_id, "arrays": {
+                "position": arrays.add(f"swarm-position-s{g}", "float64", ["sample", "entity", "xyz"], [*shape_s, 3], moved, index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=seg_times),
+                "orientation": arrays.add(f"swarm-orientation-s{g}", "float64", ["sample", "entity", "xyzw"], [*shape_s, 4], [0.0, 0.0, 0.0, 1.0] * (len(seg_times) * len(numbers)), index_maps={"xyzw": list(C.COMPONENT_AXES["xyzw"])}, times=seg_times),
+                "validity": arrays.add(f"swarm-pose-valid-s{g}", "uint8", ["sample", "entity"], shape_s, alive_rows, times=seg_times),
+            }, "interpolation": {"position": "linear", "orientation": "slerp", "max_gap_s": dt, "basis": "Invented: each member moves along x at a constant velocity, not turning"}})
             entries.append({"segment_id": f"s{g}", "topology_epoch": "g0", "population_epoch": epoch_id, "arrays": {
                 "cell": arrays.add(f"swarm-exchange-cell-s{g}", "uint32", ["sample", "entity", "slot"], [*shape_s, 2], s_cells, times=seg_times),
                 "amount": arrays.add(f"swarm-exchange-amount-s{g}", "float64", ["sample", "entity", "slot"], [*shape_s, 2], s_amounts, times=seg_times),
@@ -2372,10 +2380,11 @@ def field_exchange(out, bodies=None):
             }, "interpolation": once})
         swarm_exchange = {"track_id": "swarm-exchange", "kind": "exchange", "label": "What the swarm took from the level", "field_id": "crowd-level", "population_id": "swarm", "stream_id": "swarm-steps", "amount": taken, "segments": entries, "origin": INVENTED}
         c_entities = [medium, {"id": "all-swarm", "label": "The swarm", "type": "example.bodies", "instance_kind": "context", "lifetime": ALWAYS}]
-        c_capabilities = [*shared, C.LIFETIME_CAPABILITY, C.POPULATIONS_CAPABILITY]
+        c_capabilities = [*shared, C.LIFETIME_CAPABILITY, C.POPULATIONS_CAPABILITY, "rigid_pose@1"]
+        swarm_poses = {"track_id": "swarm-poses", "kind": "rigid_pose", "label": "Where the swarm's members are", "population_id": "swarm", "parent_frame_id": "world", "stream_id": "swarm-steps", "segments": poses, "origin": INVENTED}
         domains = [{"domain_id": "swarm", "kind": "population", "entity_id": "all-swarm", "of": {"type": "example.body", "label": "Body"}, "epochs": epochs}]
         c_streams = [{"stream_id": "medium-steps", "label": "The medium, every 1/2 s", "segments": g_segments}, {"stream_id": "swarm-steps", "label": "The swarm, every 1/8 s", "segments": s_segments}]
-        view = view_of(run_id, 0.0, 1.0, capabilities=c_capabilities, detail=invented("Each cell's level follows the rule given in words, and what each member took is invented as the docstring of the maker says."), entities=c_entities, domains=domains, fields=[crowd_level], streams=c_streams, tracks=[level_track, swarm_exchange])
+        view = view_of(run_id, 0.0, 1.0, capabilities=c_capabilities, detail=invented("Each cell's level follows the rule given in words, and what each member took is invented as the docstring of the maker says."), entities=c_entities, domains=domains, fields=[crowd_level], streams=c_streams, tracks=[level_track, swarm_exchange, swarm_poses])
         write_run(folder, run_id, view, arrays)
         runs.append(run_entry(run_id, run_id, "A population's members take from a level on a grid", {}))
     write_json(

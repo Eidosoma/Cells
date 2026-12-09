@@ -28,7 +28,7 @@
 // may let go of the chunk while the picture plays. Held, it costs 24 bytes a place, 8 for its time, and one for its
 // mask where the track has masks or the entity a lifetime.
 
-import { ReplayProblem } from "./contract.js";
+import { ReplayProblem, memberNumber, memberParts } from "./contract.js";
 
 /** Copy `width` numbers a row, from the `first` of each row on, out of an array of the store into `out` from row `at` on. */
 async function copyRows(store, id, first, width, out, at) {
@@ -55,6 +55,16 @@ const said = (run, id) => `“${run.entities.get(id)?.label ?? id}”`;
  * "No path is drawn of …:".
  */
 export function placeSource(run, entityId) {
+  // A member of a population (revision 2.0, step 6: the views' ask): its places on its population's position track, read
+  // at its row of each entry's epoch's table (readPlaces): { entity, track, role, member: its number, place: -1, label }.
+  const parts = memberParts(entityId), number = parts && run.populations?.has(parts[0]) ? memberNumber(parts[1]) : null;
+  if (number !== null) {
+    const track = [...run.tracks.values()].find((one) => one.kind === "position" && one.population?.id === parts[0]);
+    if (!track) return { none: `the run records no place of the member ${JSON.stringify(entityId)}: no position track of its population` };
+    if (track.declared.origin?.kind === "illustrative") return { none: `the position of the member ${JSON.stringify(entityId)}, “${track.label}”, is an illustration` };
+    if (track.frame && track.frame !== "world") return { none: `the position of the member ${JSON.stringify(entityId)} is given in the frame “${track.frame}”, not in the world: its places in the world are not saved as they stand` };
+    return { entity: entityId, track, role: "value", member: number, place: -1, label: track.label };
+  }
   const entity = run.entities.get(entityId);
   if (!entity) return { none: `the run has no part ${JSON.stringify(entityId)}` };
   const position = [...run.tracks.values()].find((track) => track.kind === "position" && track.entities.includes(entityId));
@@ -97,8 +107,10 @@ export function noPlaces(run, entityId, note) {
  *     note       null, or why nothing could be read
  */
 export async function readPlaces(run, source) {
-  const { track, role, place, entity } = source, store = run.store;
-  if (!store || place < 0) return noPlaces(run, entity, "This run did not save it.");
+  const { track, role, place, entity } = source, store = run.store, member = source.member !== undefined;
+  if (!store || (place < 0 && !member)) return noPlaces(run, entity, "This run did not save it.");
+  // A member's place in each segment: its row of the entry's epoch's table (-1: not in it, and no place there).
+  const rows = member ? new Map((await run.memberRows(entity, track.id)).map((item) => [item.segment, item.row])) : null;
   const segments = (run.streams.get(track.stream)?.segments ?? []).filter((segment) => track.entries.get(segment.id));
   const n = segments.reduce((sum, segment) => sum + segment.rows, 0);
   const masked = segments.some((segment) => track.entries.get(segment.id).arrays.validity);
@@ -115,15 +127,31 @@ export async function readPlaces(run, source) {
     // the reader gives the body no place there. A held place, or one read at its samples alone, has no such bound.
     joins[g] = policy === "linear" && Number.isFinite(entry.policy?.max_gap_s) ? entry.policy.max_gap_s : Infinity;
     await copyRows(store, segment.timeId, 0, 1, t, at);
-    await copyRows(store, entry.arrays[role], 3 * place, 3, xyz, at);
-    if (entry.arrays.validity) await copyRows(store, entry.arrays.validity, place, 1, ok, at);
+    const here = member ? rows.get(segment.id) ?? -1 : place;
+    if (here >= 0) {
+      await copyRows(store, entry.arrays[role], 3 * here, 3, xyz, at);
+      if (entry.arrays.validity) await copyRows(store, entry.arrays.validity, here, 1, ok, at);
+    } else (ok ??= new Uint8Array(n).fill(1)).fill(0, at, at + segment.rows);
     at += segment.rows;
   }
   segs[segments.length] = n;
+  if (member) {
+    // A member's life, from its population's tables: no place outside it.
+    const life = await run.lifeOf(entity);
+    if (life && (life.birth_s !== null || life.death_s !== null)) {
+      ok ??= new Uint8Array(n).fill(1);
+      for (let g = 0; g < segments.length; g += 1) {
+        for (let row = segs[g]; row < segs[g + 1]; row += 1) {
+          const before = limits[g] && row === segs[g + 1] - 1, time = t[row], { birth_s: birth, death_s: death } = life;
+          if (!(before ? (birth === null || birth < time) && (death === null || time <= death) : (birth === null || birth <= time) && (death === null || time < death))) ok[row] = 0;
+        }
+      }
+    }
+  }
   // No place of an entity outside its lifetime, whatever the arrays hold (specification, section 6.2). A segment's
   // left-limit sample is the state just before its time, and is judged on that side.
   const life = run.read?.lives?.get(entity);
-  if (!life || life.birth_s !== null || life.death_s !== null) {
+  if (!member && (!life || life.birth_s !== null || life.death_s !== null)) {
     ok ??= new Uint8Array(n).fill(1);
     for (let g = 0; g < segments.length; g += 1) for (let row = segs[g]; row < segs[g + 1]; row += 1) if (!run.lives(entity, t[row], limits[g] && row === segs[g + 1] - 1 ? "before" : "at")) ok[row] = 0;
   }
