@@ -270,6 +270,24 @@ cpSync(path.join(play, "driven-shaft"), negativeZero, { recursive: true });
   writeFileSync(file, `${JSON.stringify(data, null, 1).replace(JSON.stringify(MARK), "-0.0")}\n`);
 }
 restamp(negativeZero);
+// The driven shaft once more, the work of its first segment kept as 32-bit numbers, each a tenth of the fixture's 64n (an
+// invented change, made here: no fixture keeps a quantity in 32 bits): its chunk's least and most are those of the 32-bit
+// numbers read, 0 and 819.2 rounded to 32 bits, 819.2000122070312, never the 64-bit 819.2. Both validators pass it.
+const thirtyTwo = path.join(play, "driven-shaft-float32");
+cpSync(path.join(play, "driven-shaft"), thirtyTwo, { recursive: true });
+{
+  const indexFile = path.join(thirtyTwo, "runs", "drag-1", "replay.json"), index = readJson(indexFile), d = index.arrays["work-s0"], [chunk] = d.chunks;
+  const file = path.join(thirtyTwo, "runs", "drag-1", chunk.resource), raw = readFileSync(file);
+  const work = new Float64Array(raw.buffer.slice(raw.byteOffset + chunk.byte_offset, raw.byteOffset + chunk.byte_offset + chunk.byte_length));
+  const tenth = Float32Array.from(work, (value) => value / 10), pad = (8 - (raw.length % 8)) % 8, more = Buffer.concat([raw, Buffer.alloc(pad), Buffer.from(tenth.buffer)]);
+  writeFileSync(file, more);
+  index.resources[chunk.resource] = { byte_length: more.length, sha256: digest(more) };
+  Object.assign(d, { dtype: "float32" });
+  Object.assign(chunk, { byte_offset: raw.length + pad, byte_length: tenth.byteLength, value_min: 0, value_max: Math.fround(819.2) });
+  assert.ok(Math.fround(819.2) === 819.2000122070312 && Math.fround(819.2) !== 819.2 && tenth[128] === Math.fround(819.2));
+  writeJson(indexFile, index);
+}
+restamp(thirtyTwo);
 // The driven shaft once more as a package that is no example: no `example` in its manifest, its shaft of the engine's
 // registered type cells.rotor and its changes of torque of the engine's registered kind cells.control_set. Its source
 // is changed and packed here; the test below holds both levels, and breaches of the engine's names are made of it.
@@ -829,6 +847,12 @@ const BREACHES = [
   { ...SHAFT, name: "a chunk whose least counts the 0 its masked row stores", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["speed-s0"].chunks[0].value_min = 0)) },
   { ...MASKED, name: "a least and a most on a chunk none of whose values is read", code: "chunk.range", make: (b) => b.array("ramp-valid", (m) => m.fill(0)) },
   { ...JOINED, name: "a least and a most of one member, where a chunk's pair is over all its members", code: "chunk.range", make: (b) => b.index((i) => Object.assign(i.arrays["cell-amount-values"].chunks[0], { value_min: 0.625, value_max: 4 })) },
+  // Of 32-bit values, the 32-bit numbers read: the 64-bit 819.2 is not the most of the work kept in 32 bits.
+  { of: "driven-shaft-float32", run: "drag-1", name: "a 32-bit chunk whose most is the 64-bit number, not the 32-bit one read", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["work-s0"].chunks[0].value_max = 819.2)) },
+  // A value that is not a number, under a mask of 0 (the speed's left-limit row) or of 1, is value.finite alone: the array
+  // is not read on, so no least or most is compared with it.
+  { ...SHAFT, name: "a NaN under a mask of 0 in an array a scale is read from", code: "value.finite", make: (b) => b.array("speed-s0", (v) => (v[128] = Number.NaN)) },
+  { ...SHAFT, name: "a NaN under a mask of 1 in an array a scale is read from", code: "value.finite", make: (b) => b.array("speed-s0", (v) => (v[5] = Number.NaN)) },
   // On every other kind of array a place names: no scale is read from it.
   ...[[TURNS, "shaft-time", "a segment's times"], [SHAFT, "speed-valid-s0", "a mask"], [TURNS, "shaft-phase-values", "a phase"], [CLOCKS, "slow-state-values", "a category"], [CLOCKS, "slow-vector-values", "a vector"], [BODY, "body-position", "a pose's position"], [BODY, "body-orientation", "a pose's orientation"], [HEADING, "direction-values", "a direction"], [CURVE, "centerline-s0", "a curve's points"], [CURVE, "material-s0", "a curve's material coordinates"], [JOINED, "e0-vertices", "a surface's static vertices"], [JOINED, "e0-face-offsets", "a surface's face offsets"]].map(([of, id, what]) => ({ ...of, name: `a least and a most on ${what}`, code: "chunk.range", make: (b) => b.index((i) => Object.assign(i.arrays[id].chunks[0], { value_min: 0, value_max: 1 })) })),
   // The map of an entity axis is gone: a track names its entities once. An index that still gives one is refused where the
@@ -866,7 +890,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -2191,7 +2215,7 @@ const SOURCE_SCHEMA_BREACHES = {
 test("every document of every sound package fits its schema at both levels, and a structural breach does not", () => {
   // The sound packages: the fixtures at the source level, their play packages, and the sound variants made above.
   const sources = [...FIXTURES.map((name) => path.join(fixtures, name)), engineSource];
-  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero"].map((name) => path.join(play, name));
+  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32"].map((name) => path.join(play, name));
   const used = new Map(), schemas = Object.fromEntries(SCHEMA_NAMES.map((name) => [name, schemaOf(name)]));
   let runs = 0, views = 0;
   for (const folder of [...sources, ...plays]) {
