@@ -935,6 +935,11 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
     if not (good and all(C.whole(b) and b >= 1 for b in bricks)):
         return "bricks", f"its bricks are not a whole number from 1 for each of {len(grid)} axes"
     counts = C.brick_counts(grid, bricks)
+    if rows >= 1 and math.prod(counts) > len(chunks):
+        # A run of rows holds every brick once: more bricks than chunks leaves one out (and they
+        # are not listed, however many the grid's numbers make).
+        said = f"its {len(chunks)} chunks cannot hold the {math.prod(counts)} bricks of a run"
+        return "missing", said
     order = [list(place) for place in itertools.product(*(range(n) for n in counts))]
     row, k = 0, 0
     while row < rows:
