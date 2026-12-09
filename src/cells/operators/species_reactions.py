@@ -991,6 +991,35 @@ def check_turnover_rows(spec, declaration):
                 )
 
 
+def _volume_read_nodes(spec, declaration):
+    """Outside nodes checked by species_common.check_volume_changers for
+    cells.operator.local_species_reactions@1: every finite outside node (preserving all
+    lumen/replacement refusals), excluding cells.operator.continuum_field_exchange@1 ports that
+    host neither a reaction route nor a rapid proton buffer."""
+    index = {c.id: i for i, c in enumerate(spec.model.extracellular)}
+    finite = set(common.finite_nodes(spec))
+    cfe_ports = set()
+    for decl in getattr(spec.model, "operators", ()):
+        if getattr(decl, "law", None) == "cells.operator.continuum_field_exchange@1":
+            cfe_ports.update(index[pt.outside_node] for pt in decl.ports if pt.outside_node in index)
+    if not cfe_ports:
+        return common.finite_nodes(spec)
+    routed_out = {index[r.node] for r in declaration.routes if r.kind == "outside" and r.node in index}
+    buf_decl = dict(getattr(spec.model, "kinds", ())).get("cells.kind.rapid_proton_buffer@1")
+    buf_out = set()
+    if buf_decl is not None:
+        if hasattr(buf_decl, "buffers"):
+            buf_nodes = (
+                buf_decl.buffers.keys()
+                if isinstance(buf_decl.buffers, dict)
+                else (n for n, _ in buf_decl.buffers)
+            )
+            buf_out = {index[n] for n in buf_nodes if n in index}
+        elif hasattr(buf_decl, "closure_rows"):
+            buf_out = {index[n] for _, n in buf_decl.closure_rows if n in index}
+    return tuple(sorted((finite - cfe_ports) | routed_out | buf_out))
+
+
 def check_replaced_slots(spec, declaration):
     """A cell route on a slot that replacement@1 replaces is admitted only where every newcomer
     there comes from a template whose multiplier for the route's reaction this declaration gives
@@ -2054,7 +2083,7 @@ class LocalSpeciesReactions(Operator):
         common.check_species_cap(spec, LAW_ID)
         common.check_identities(spec, LAW_ID, tuple(s.identity for s in declaration.species))
         check_turnover_rows(spec, declaration)
-        common.check_volume_changers(spec, LAW_ID, common.finite_nodes(spec))
+        common.check_volume_changers(spec, LAW_ID, _volume_read_nodes(spec, declaration))
         common.registry.check_shared_rows(spec, LAW_ID)
         check_replaced_slots(spec, declaration)
         route_tables(declaration, schedule, spec)  # FR-26: a founder's change after its death.

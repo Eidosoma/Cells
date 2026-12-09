@@ -1,7 +1,10 @@
 """Replay one finite neutral port exchange against an independent ideal-energy difference."""
 
+import argparse
 import json
+import math
 from decimal import Decimal, localcontext
+from fractions import Fraction
 
 import jax
 import jax.numpy as jnp
@@ -90,19 +93,27 @@ def run_case(name, grid, kind, position, factor):
     }
 
 
-def nearest_depletion_boundary():
-    # A moving nearest port starts at 0.25 fmol and then samples exactly 1 fmol.
-    # The smaller reference allows both prescribed positive endpoints to be stored exactly.
-    dx = 2.0 ** -16
-    concentration = 1 / (1e15 * dx**3)
-    first = [0.5 * dx] * 3
-    second = [1.5 * dx, 0.5 * dx, 0.5 * dx]
+@jax.jit
+def nearest_endpoint(start, target):
+    stock = jnp.reshape(start, (1, 1))
+    return cg.unstage_ports(
+        stock.reshape(1, 1, 1, 1), jnp.array([[0]]), jnp.array([[1.0]]),
+        stock, jnp.reshape(target, (1, 1)), VOXEL_PL, TEMPERATURE_K, xp=jnp,
+    )
+
+
+def nearest_depletion_boundary(start=1.0):
+    # The 1 pL voxels make initial mM numerically equal to fmol. The smaller initial
+    # port reference makes each prescribed end amount representable before unstaging.
+    spacing = (1e-4, 1e-5, 1e-6)
+    first = [d / 2 for d in spacing]
+    second = [1.5 * spacing[0], *first[1:]]
     raw = _fr84_raw(
-        grid_shape=SHAPE, spacing_m=(dx,) * 3, footprint="nearest", k_exch=1,
+        grid_shape=SHAPE, spacing_m=spacing, footprint="nearest", k_exch=1,
         diffusivity=0.0, permeability=0.0, init_pos=first,
         waypoints=[{"time": 0.0, "position_m": first}, {"time": 0.01, "position_m": second}],
         c_grid_init={"form": "explicit_array", "concentration_mM":
-                     [0.25 * concentration] + [concentration] * (np.prod(SHAPE) - 1)},
+                     [0.25] + [start] * (np.prod(SHAPE) - 1)},
     )
     spec = parse_spec(raw)
     model = get_model(spec.model)
@@ -121,11 +132,11 @@ def nearest_depletion_boundary():
     slot = int(params.field_port_outside_slots[0])
     anchor = params.extracellular_amount_reference[row, slot]
     voxel = state.field_anchored_voxels.item()
-    assert anchor == 0.25 and state.field_stage_in_amount_fmol.item() == 1.0
+    assert anchor == 0.25 and state.field_stage_in_amount_fmol.item() == start
 
     results = []
-    for exponent in (53, 54):
-        target = 2.0 ** -exponent
+    gap = start - math.nextafter(start, 0.0)
+    for label, target in (("full_spacing", gap), ("midpoint", gap / 2), ("below", gap / 4)):
         increment = state.extracellular_amount_increment.copy()
         increment[row, slot] = target - anchor
         assert anchor + increment[row, slot] == target
@@ -133,16 +144,34 @@ def nearest_depletion_boundary():
         with np.errstate(invalid="ignore", divide="ignore"):
             after, admitted = op.half_step(boundary, 0.005, ctrl, params, xp=np)
         # Separate unit-volume kernel control shows the candidate before operator rollback.
-        grid, _, _, heat, stage, ok = map(np.asarray, exchange(
-            np.ones((1, 1, 1, 1)), np.array([[0]]), np.array([[1.0]]), target
-        ))
+        grid, heat, stage, _, ok = map(np.asarray, nearest_endpoint(start, target))
+        # Round the exact rational debit once, then independently compute the voxel remainder.
+        exact_start = Fraction.from_float(start)
+        debit = float(exact_start - Fraction.from_float(target))
+        remainder = float(exact_start - Fraction.from_float(debit))
+        expected_admission = remainder > 0
+        expected_voxel = remainder if expected_admission else start
         recorded = float(after.field_amount_fmol.flat[voxel])
+        rollback = None if admitted else all(
+            np.asarray(a).tobytes() == np.asarray(b).tobytes()
+            for a, b in zip(jax.tree.leaves(boundary), jax.tree.leaves(after), strict=True)
+        )
+        # F(n) = RT n (ln(n/V) - 1), V = 1 pL. Score the finite endpoint energy on both paths.
+        d0, d1 = Decimal.from_float(start), Decimal.from_float(target)
+        rt = Decimal("0.001") * Decimal("8.31446261815324") * Decimal.from_float(TEMPERATURE_K)
+        ref_stage = float(rt * (d1 * (d1.ln() - 1) - d0 * (d0.ln() - 1)))
+        energy_agrees = math.isclose(stage.item(), ref_stage, rel_tol=3e-14, abs_tol=2e-13)
         results.append({
+            "start_fmol": start, "case": label, "rounded_remainder_fmol": remainder,
             "target_fmol": target, "expected_heat_pJ": 0.0,
             "kernel_voxel_fmol": grid.item(), "kernel_valid": ok.item(),
             "kernel_heat_pJ": heat.item(),
             "kernel_stage_energy_finite": bool(np.isfinite(stage.item())),
             "operator_admitted": bool(admitted), "operator_voxel_fmol": recorded,
+            "refused_state_preserved": rollback, "endpoint_energy_agrees": energy_agrees,
+            "fp64_agrees": bool(ok.item() == expected_admission and admitted == expected_admission
+                                and grid.item() == expected_voxel and recorded == expected_voxel
+                                and rollback is not False and energy_agrees),
             "agrees": bool(ok and admitted and grid.item() == target and recorded == target
                            and heat.item() == 0.0 and np.isfinite(stage.item())),
         })
@@ -150,6 +179,10 @@ def nearest_depletion_boundary():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fp64-boundary", action="store_true",
+                        help="Check float64 admission, rollback and endpoint energy.")
+    args = parser.parse_args()
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
     uniform = np.ones((1, *SHAPE))
     gradient = np.exp2((np.indices(SHAPE).sum(axis=0) % 7) - 3)[None, ...]
@@ -167,9 +200,13 @@ def main():
     with localcontext() as ctx:
         ctx.prec = 70
         finite = [run_case(*case) for case in cases]
-    boundary = nearest_depletion_boundary()
-    passed = all(case["agrees"] for case in boundary)
-    print(json.dumps({"passed": passed, "finite_exchange": finite,
+        starts = (1.0, math.nextafter(1.0, math.inf), 1.0 + 2**-51)
+        boundary = [row for start in starts for row in nearest_depletion_boundary(start)]
+    exact = all(case["agrees"] for case in boundary)
+    rounded = all(case["fp64_agrees"] for case in boundary)
+    passed = rounded if args.fp64_boundary else exact and rounded
+    print(json.dumps({"passed": passed, "all_exact_endpoints_match": exact,
+                      "fp64_boundary_passed": rounded, "finite_exchange": finite,
                       "nearest_depletion_boundary": boundary}, indent=2, allow_nan=False))
     return 0 if passed else 1
 

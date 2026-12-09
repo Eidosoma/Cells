@@ -134,7 +134,13 @@ def _checked_above(row, p, active, *, xp):
 
 
 def implementation(
-    inner_model, laws, structure=None, *, midpoint=frozenset(), buffered_bath_schedule=False
+    inner_model,
+    laws,
+    structure=None,
+    *,
+    midpoint=frozenset(),
+    buffered_bath_schedule=False,
+    overlapping_continuum_field=False,
 ):
     """The composite for one inner identity, ordered operator law tuple and, from a definition,
     the inner model's declared structure (I2: the composite then takes the inner protocol from
@@ -147,19 +153,33 @@ def implementation(
     registries, so a registered but undeclared kind changes nothing. A definition without a
     self-moved route shares the composition it had before the midpoint existed. When
     ``buffered_bath_schedule`` is True (FR-83), ``cells.operator.scheduled_bath_composition@1``
-    uses its buffered-bath variant; False leaves every other world's composition identical."""
+    uses its buffered-bath variant; when ``overlapping_continuum_field`` is True (FR-84 Phase 2a),
+    ``cells.operator.continuum_field_exchange@1`` uses its overlapping Law A* variant; False
+    leaves every other world's composition identical."""
     kinds = structure is not None and bool(structure.kinds)
     registry = kind_registry.active() if kinds else None
     return _implementation(
-        inner_model, laws, structure, registry, frozenset(midpoint), bool(buffered_bath_schedule)
+        inner_model,
+        laws,
+        structure,
+        registry,
+        frozenset(midpoint),
+        bool(buffered_bath_schedule),
+        bool(overlapping_continuum_field),
     )
 
 
 @cache
 def _implementation(
-    inner_model, laws, structure, registry, midpoint, buffered_bath_schedule=False
+    inner_model,
+    laws,
+    structure,
+    registry,
+    midpoint,
+    buffered_bath_schedule=False,
+    overlapping_continuum_field=False,
 ):
-    from cells.operators import OPERATORS, bath_schedule
+    from cells.operators import OPERATORS, bath_schedule, continuum_field_exchange
 
     if inner_model not in INNERS:
         raise ConfigError("Composite inner model must be one of " + ", ".join(INNERS))
@@ -172,6 +192,8 @@ def _implementation(
     ops = tuple(
         bath_schedule.BUFFERED_OPERATOR
         if buffered_bath_schedule and law == bath_schedule.LAW_ID
+        else continuum_field_exchange.OVERLAP_OPERATOR
+        if overlapping_continuum_field and law == continuum_field_exchange.LAW_ID
         else OPERATORS[law]
         for law in laws
     )
@@ -179,7 +201,7 @@ def _implementation(
 
 
 def model_for(spec_model):
-    from cells.operators import bath_schedule
+    from cells.operators import bath_schedule, continuum_field_exchange
 
     inner = INNERS[spec_model.inner_model] if spec_model.inner_model in INNERS else None
     structure = None if inner is None else inner.inner_structure(spec_model)
@@ -189,6 +211,7 @@ def model_for(spec_model):
         structure,
         midpoint=self_moved_targets(spec_model),
         buffered_bath_schedule=bool(bath_schedule.scheduled_buffered_baths(spec_model)),
+        overlapping_continuum_field=continuum_field_exchange.uses_overlapping_staging(spec_model),
     )
 
 
@@ -1541,10 +1564,12 @@ class Composition:
         self.midpoint = frozenset(midpoint)
         if self.midpoint:
             self.structure_key += (("midpoint", tuple(sorted(self.midpoint))),)
-        from cells.operators import bath_schedule
+        from cells.operators import bath_schedule, continuum_field_exchange
 
         if any(op is bath_schedule.BUFFERED_OPERATOR for op in operators):
             self.structure_key += (("buffered_bath_schedule", True),)
+        if any(op is continuum_field_exchange.OVERLAP_OPERATOR for op in operators):
+            self.structure_key += (("overlapping_continuum_field", True),)
         # Declarations contribute nothing to the step (contract.DECLARATION_ONLY): a composition
         # of declarations alone steps as the empty composition does (FR-1 design §1.6, S5).
         self.stepping = tuple(op for op in operators if not op.DECLARATION_ONLY)
@@ -1763,19 +1788,23 @@ class Composition:
     def batch_signature(self, model):
         """The run identity and array axes of `model` (any composition: batches compare
         every world's signature with the first world's)."""
-        from cells.operators import OPERATORS
-
         laws = composite_spec.operator_laws(model)
-        parts = tuple(part for d in model.operators for part in OPERATORS[d.law].batch_signature(d))
+        parts = tuple(
+            part
+            for d in model.operators
+            for part in composite_spec.operator_for(model, d.law).batch_signature(d)
+        )
         sig = (MODEL_ID, model.inner_model, laws, *self.inner.batch_signature(model), *parts)
         reps = getattr(model, "representations", ())
         if reps:
             sig = (*sig, ("representations", tuple((r.law, r.populations) for r in reps)))
-        from cells.operators import bath_schedule
+        from cells.operators import bath_schedule, continuum_field_exchange
 
         sbb = bath_schedule.scheduled_buffered_baths(model)
         if sbb:
             sig = (*sig, ("scheduled_buffered_baths", sbb))
+        if continuum_field_exchange.uses_overlapping_staging(model):
+            sig = (*sig, ("overlapping_continuum_field", True))
         return sig
 
     def working_size(self, spec):
