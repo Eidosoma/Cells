@@ -895,7 +895,11 @@ Invented numbers (the fixture `field-grid`, its run `solved`, at the play level,
  "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": null,
   "grid": {"shape": [10, 7, 5], "low": [-50.0, -35.0, -25.0], "spacing": [10.0, 10.0, 10.0], "values_at": "cell",
    "arrays": {"present": "solved-level-present"}}}]}
+```
 
+Its track, with the levels the packager made:
+
+```json
 {"track_id": "solved-level-samples", "kind": "field", "label": "The solved level, saved", "field_id": "solved-level",
  "entity_ids": ["medium"], "stream_id": "medium-steps",
  "segments": [{"segment_id": "s0", "topology_epoch": "g0",
