@@ -22,6 +22,9 @@ What it keeps to (specification, section 3.3):
     gives value_min and value_max, the least and the most of the values it writes that are read (where its entry's mask
     is 1), or neither where none is (revision 2.0, step 4); no other chunk gives either. It cuts no bricks yet: no
     array of step 4 gives them, and cut_bricks is the layout step 6's grid will be cut with.
+  * A population's tables (revision 2.0, step 5) are static arrays, carried whole with the run's other static arrays;
+    the arrays of its tracks, over [sample, member, ...], are cut at the same rows as any track's. Nothing it writes for
+    a source without a population changes, so its version stays.
 
 Exit status 0: packed; 1: the source or the result cannot be read, or the pack failed (and left nothing); 2: a wrong
 call, among them an OUT that is there and not an empty folder, or a folder beside it from another pack.

@@ -71,3 +71,30 @@ export function slerp(a, b, u) {
   const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   return arc(a, dot < 0 ? b.map((value) => -value) : b, u);
 }
+
+/**
+ * `arc` of the `width` numbers of `a` from `ai` and of `b` from `bi` (3, a direction), or `slerp` of them (4, a
+ * quaternion), written into `out` from `oi`, with nothing made: the same operations in the same order on 64-bit numbers,
+ * so the same bits, for a track of many entities read at once (a population's, revision 2.0, step 5). False where `arc`
+ * gives null, and `out` is then not written.
+ */
+export function arcInto(a, ai, b, bi, width, u, out, oi) {
+  let flip = 1;
+  if (width === 4 && a[ai] * b[bi] + a[ai + 1] * b[bi + 1] + a[ai + 2] * b[bi + 2] + a[ai + 3] * b[bi + 3] < 0) flip = -1;
+  let apart = 0, together = 0;
+  for (let c = 0; c < width; c += 1) {
+    const x = a[ai + c], y = flip * b[bi + c], less = x - y, more = x + y;
+    apart += less * less;
+    together += more * more;
+  }
+  together = Math.sqrt(together);
+  if (together <= 1e-9) return false;
+  const angle = 2 * Math.atan2(Math.sqrt(apart), together);
+  if (angle === 0) {
+    for (let c = 0; c < width; c += 1) out[oi + c] = a[ai + c];
+    return true;
+  }
+  const s = Math.sin(angle), wa = Math.sin((1 - u) * angle) / s, wb = Math.sin(u * angle) / s;
+  for (let c = 0; c < width; c += 1) out[oi + c] = wa * a[ai + c] + wb * (flip * b[bi + c]);
+  return true;
+}

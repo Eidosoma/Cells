@@ -8,6 +8,10 @@
 //   run.sample("track-id", time, "at", { member })    // { status, values, members, value?, member?, ... } of a quantity that lists members
 //   run.vector("track-id", time)                      // { status, value: [x, y, z], ... } of a position, a direction or a vector quantity
 //   run.entitiesAt("track-id", time)                  // { status, values, valid, ids, count, width, members?, ... } of a track of entities, every entity at once, typed
+//   run.entitiesAt("track-id", time)                  // ... of a track of a population: { ..., ids: null, population, epoch, numbers } every member at once, typed
+//   run.sample("track-id", time, "at", { entity: "bodies:17" })  // one member of a population's track, by its id, as an entity's
+//   run.population("domain-id", time)                 // { status, epoch, count, of, numbers, birth_s, born, death_s, retired, parent, has_parent } typed
+//   run.member("bodies:17", time)                     // { status, id, label, epoch, row, alive, birth_s, death_s, parent } of one member
 //   run.pose("track-id", time)                        // { status, position, orientation, ... } of a pose
 //   run.curve("track-id", time)                       // { status, points, valid, ids, s, epoch, ... } of a curve
 //   run.materialFrames("track-id", time)              // { status, orientations, valid, ids, epoch, ... } of a curve's material frames
@@ -31,15 +35,17 @@
 // earlier revision (@2) as one that it no longer reads.
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, givesRange, isEarlierRevision, liesOn, membersOf, membersWrong, rangesWrong } from "./check.js";
+import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, own, ownValue, safePath, sameTime } from "./contract.js";
 import { valueAt } from "./fields.js";
-import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
+import { IDENTITY, arc, arcInto, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. A field given by
- *  a rule (field_rule@1) is read and evaluated (RunView.field); what draws it is the view's. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1"]);
+ *  a rule (field_rule@1) is read and evaluated (RunView.field), and a population (populations@1) is read, its members'
+ *  tables and the state of its tracks (RunView.population, RunView.entitiesAt, RunView.member); what draws either is the
+ *  view's. */
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
@@ -238,6 +244,9 @@ export class ReplayPackage {
     const required = Array.isArray(view?.required_capabilities) ? view.required_capabilities : [];
     if (read && events.length && !required.includes(NAMES.events_capability)) add("capability.undeclared", `${entry.view}: the run has ${events.length} events, which need ${NAMES.events_capability}, and the run does not require it.`, entry.view, "required_capabilities");
     const sound = read ? checkEvents(add, events, eventsFile, view, read) : [];
+    // A member's id among an event's entities, written the one way (revision 2.0, step 5); its number against its
+    // population's tables is held by the whole check (RunView.verify).
+    if (read) for (const [field, words] of memberIdsWrong(eventPlaces(events), read.populations)) add("entity.id", `${eventsFile}: ${field} ${words}.`, eventsFile, field);
     const store = index ? new ArrayStore({ index: indexData, file: entry.replay, resolver: this.resolver }) : null;
     return new RunView({ pkg: this, entry, view: isObject(view) ? view : null, index, read, store, problems, notes, rowsHeld, events: { all: events, sound, file: eventsFile } });
   }
@@ -660,8 +669,138 @@ class SurfaceReader extends DomainReader {
   }
 }
 
+/**
+ * A population, opened (populations@1; POPULATIONS.md): its epochs and, in each, its table of members, each column read
+ * whole through the store as a typed array and held to the contract once, when it is first read (tableWrong). A member is
+ * an entity whose id is derived (`<population>:<number>`, memberId), never stored: no object is made for a member, and a
+ * member's id is made only where one is asked for. A member's life is its row of the table of the epoch in force: the
+ * whole check holds that every member alive at some time in an epoch is listed in its table, with one life in every
+ * table it stands in (tablesWrong), so that this is its life.
+ */
+class PopulationReader extends DomainReader {
+  constructor(run, checked) {
+    super(run, checked);
+    /** What each member is: { type, label } (a member is shown as the label and its number: "Body 4172"). */
+    this.of = Object.freeze({ type: checked.data.of.type, label: checked.data.of.label });
+    /** Each epoch's table once read, by its id: a frozen { epoch, count, numbers, birth_s, born, death_s, retired, parent,
+     *  has_parent } of typed views over the store's own bytes (a column the epoch does not give is null), or null where it
+     *  cannot be read or breaks the contract (said once). */
+    this.tables = new Map();
+    /** Whether the population is held: every epoch's table read and sound, and the tables across epochs (the whole check,
+     *  verify); null until the whole check has looked. */
+    this.held = null;
+  }
+
+  /** The epoch of the population of that id, or undefined. */
+  epochOf(epochId) {
+    return this.epochs.find((epoch) => epoch.epoch_id === epochId);
+  }
+
+  /**
+   * An epoch's table, read whole: undefined while a resource is not read (put in `needs`), null where it cannot be read
+   * (its form or its values break the contract: said once), else the frozen table. Once read it is held, and a later call
+   * costs nothing.
+   */
+  tableOf(epoch, needs = null, keep = null) {
+    if (this.tables.has(epoch.epoch_id)) return this.tables.get(epoch.epoch_id);
+    const ids = this.checked.statics.get(epoch.epoch_id) ?? {};
+    if (!this.checked.shaped.has(epoch.epoch_id) || Object.values(ids).some((id) => !id)) return this.tables.set(epoch.epoch_id, null), null;
+    const columns = Object.fromEntries(Object.keys(NAMES.population_columns).map((role) => [role, null]));
+    let waiting = false;
+    try {
+      for (const [role, id] of Object.entries(ids)) {
+        const values = this.whole(id, needs, keep);
+        if (values === undefined) waiting = true;
+        else columns[role] = values;
+      }
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.run.note(error);
+      return this.tables.set(epoch.epoch_id, null), null;
+    }
+    if (waiting) return undefined;
+    const wrong = tableWrong(Object.fromEntries(Object.entries(columns).filter(([, values]) => values !== null)), epoch, this.run.read?.end ?? null);
+    if (wrong) {
+      this.run.note(new ReplayProblem("population.table", `${this.run.entry.view}: the table of the epoch ${JSON.stringify(epoch.epoch_id)} of the population ${JSON.stringify(this.id)}: ${wrong}.`, this.run.entry.view, `${this.checked.at}.epochs[${this.epochs.indexOf(epoch)}].arrays`));
+      return this.tables.set(epoch.epoch_id, null), null;
+    }
+    const table = Object.freeze({ epoch: epoch.epoch_id, count: epoch.member_count, ...columns });
+    this.tables.set(epoch.epoch_id, table);
+    return table;
+  }
+
+  /** Put in `needs` the resources of an epoch's table that are not held yet (those read in `keep`). */
+  touchEpoch(epoch, needs, keep) {
+    if (this.tables.has(epoch.epoch_id)) return;
+    for (const id of Object.values(this.checked.statics.get(epoch.epoch_id) ?? {})) if (id && !this.wholes.has(id)) for (const chunk of this.run.store.descriptor(id).chunks) (this.run.store.isRead(chunk.resource) ? keep : needs).add(chunk.resource);
+  }
+
+  /** A member's birth and death as row k of a table gives them: { birth_s, death_s }, a null where it is born at the run's
+   *  start or there at its end. Made where one member is asked for, never for every member. */
+  static lifeAt(table, k) {
+    return { birth_s: table.born && table.born[k] ? table.birth_s[k] : null, death_s: table.retired && table.retired[k] ? table.death_s[k] : null };
+  }
+
+  /**
+   * Whether the member of a number is alive at a time, on a side (section 6.2): its row of the table of the epoch in force
+   * then, read from its columns; false where the table does not list it, and undefined while the table is not read (what
+   * it needs is put in `needs`).
+   */
+  aliveAt(number, time, side, needs = null, keep = null) {
+    const epoch = this.epochAt(time, side);
+    if (!epoch) return false;
+    const table = this.tableOf(epoch, needs, keep);
+    if (table === undefined) return undefined;
+    const k = table ? standsIn(table.numbers, number) : -1;
+    if (k < 0) return false;
+    const birth = table.born && table.born[k] ? table.birth_s[k] : null, death = table.retired && table.retired[k] ? table.death_s[k] : null;
+    return side === "before" ? (birth === null || birth < time) && (death === null || time <= death) : (birth === null || birth <= time) && (death === null || time < death);
+  }
+
+  /** The member of a number as the first epoch in order that lists it gives it, once the whole check holds the population:
+   *  { table, row }, or null. */
+  find(number) {
+    for (const epoch of this.epochs) {
+      const table = this.tables.get(epoch.epoch_id), k = table ? standsIn(table.numbers, number) : -1;
+      if (k >= 0) return { table, row: k };
+    }
+    return null;
+  }
+
+  /** A member's life { birth_s, death_s } once the population is held (the whole check), or null: what the run's lives
+   *  give for its id (check.js, Lives). */
+  life(number) {
+    const found = this.held ? this.find(number) : null;
+    return found ? PopulationReader.lifeAt(found.table, found.row) : null;
+  }
+
+  /**
+   * The whole check of the population: each epoch's table read whole and held to the contract (tableWrong), then the
+   * tables across the epochs (tablesWrong). Where nothing is wrong the population is held: its members' lives are the run's
+   * (check.js, Lives), and a run any of whose members is born or retired within it needs lifetimes@1. The tools' validator
+   * holds the same (PopulationDomain.check_epochs).
+   */
+  verify() {
+    const tables = [];
+    for (const epoch of this.epochs) {
+      const table = this.tableOf(epoch);
+      if (table) tables.push([epoch, table]);
+    }
+    if (tables.length !== this.epochs.length) return (this.held = false);
+    const wrong = tablesWrong(tables, this.run.read?.end ?? null);
+    if (wrong) this.run.note(new ReplayProblem("population.table", `${this.run.entry.view}: the tables of the population ${JSON.stringify(this.id)}: ${wrong}.`, this.run.entry.view, `${this.checked.at}.epochs`));
+    this.held = !wrong;
+    if (!this.held) return false;
+    this.run.read.lives.populations.set(this.id, this);
+    const changes = tables.some(([, table]) => [table.born, table.retired].some((flags) => flags && flags.some((flag) => flag === 1)));
+    const required = Array.isArray(this.run.view.required_capabilities) ? this.run.view.required_capabilities : [];
+    if (changes && !required.includes(NAMES.lifetime_capability)) this.run.note(new ReplayProblem("capability.undeclared", `${this.run.entry.view}: the population ${JSON.stringify(this.id)} has members born or retired within the run, which needs ${NAMES.lifetime_capability}, and the run does not require it.`, this.run.entry.view, this.checked.at));
+    return true;
+  }
+}
+
 /** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */
-const READERS = Object.freeze({ material_curve: CurveReader, surface: SurfaceReader });
+const READERS = Object.freeze({ material_curve: CurveReader, surface: SurfaceReader, population: PopulationReader });
 // Every kind of domain the validators read has its reader, and no other: a kind with none fails here, when the module
 // is loaded, not when a run that has one is opened.
 if (JSON.stringify(Object.keys(READERS).sort()) !== JSON.stringify(Object.keys(DOMAINS).sort())) throw new Error(`the readers of domains (${Object.keys(READERS).join(", ")}) are not the kinds the validators read (${Object.keys(DOMAINS).join(", ")})`);
@@ -710,8 +849,11 @@ export class RunView {
     /** The sound domains of the run, by id, each opened by the reader of its kind (READERS): where the elements a track's
      *  values lie on are, and its topology epochs. */
     this.domains = new Map();
+    /** The run's populations (populations@1), by id: each the reader of a sound one, among `domains` too. */
+    this.populations = new Map();
     if (!read || !store) return;
     for (const [id, checked] of read.domains) this.domains.set(id, new READERS[checked.constructor.KIND](this, checked));
+    for (const [id, domain] of this.domains) if (domain instanceof PopulationReader) this.populations.set(id, domain);
     for (const [id, segments] of read.streams) {
       const stream = { id, segments: [] };
       for (const [segmentId, found] of segments) {
@@ -754,7 +896,11 @@ export class RunView {
       // junction's first end to its second; to_minus_from or from_minus_to, a difference between its two ends. Null: no
       // direction.
       const directed = declared.kind === "quantity" && NAMES.directions.includes(declared.quantity?.directed) ? declared.quantity.directed : null;
-      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" ? declared.frame_ids : null, frame, axis, onPoints, curve: curveId, domain, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null, members, directed });
+      // A track of a population (populations@1): its entities are the members of each entry's epoch, as many as its table
+      // lists (each entry's `count`), read with its population's reader; it lists none of its own.
+      const population = found.population ? this.domains.get(found.population) ?? null : null;
+      if (found.population && !population) continue; // its population is not sound: nothing of the track can be read (said of the domain)
+      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities: population ? null : entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" && !population ? declared.frame_ids : null, frame: frame ?? (population && declared.kind === "rigid_pose" ? declared.parent_frame_id : null), axis, onPoints, curve: curveId, domain, population, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null, members, directed });
       for (const entry of found.entries.values()) {
         // A mask is 0 or 1 and nothing else, held when a chunk of it is first read.
         const mask = entry?.arrays.validity;
@@ -762,9 +908,9 @@ export class RunView {
           if (values.some((value) => value > 1)) throw new ReplayProblem("mask.values", `${this.entry.view}: the mask ${JSON.stringify(mask)} of the track ${JSON.stringify(id)} holds a value other than 0 and 1.`, this.entry.view, `tracks.${id}`);
         });
         // Every quaternion of a pose or a material frame is a unit quaternion, masked or not, held when a chunk of it is
-        // first read. A row holds one for each entity, or for each of the epoch's elements.
-        const unitId = holds.unit && !holds.maskedExempt ? entry?.arrays[holds.unit] : null, count = axis === "entity" ? entities.length : entry?.count;
-        const named = (place) => (axis === "entity" ? entities[place] : entry.ids?.[place] ?? place);
+        // first read. A row holds one for each entity, or for each of the epoch's elements, or each member of the epoch.
+        const unitId = holds.unit && !holds.maskedExempt ? entry?.arrays[holds.unit] : null, count = axis === "entity" && !found.population ? entities.length : entry?.count;
+        const named = (place) => (found.population ? `the member at place ${place} of the epoch ${entry.epoch}` : axis === "entity" ? entities[place] : entry.ids?.[place] ?? place);
         if (unitId) store.checks.set(unitId, (k, values) => {
           const bound = NAMES.unit_norm_bound.float64, width = NAMES.component_axes.xyzw.length, row0 = store.descriptor(unitId).chunks[k].row_start, perRow = count * width;
           for (let n = 0; n < values.length; n += width) {
@@ -849,6 +995,15 @@ export class RunView {
     const track = this.tracks.get(trackId);
     if (!track) return UNAVAILABLE(`The run has no readable track ${JSON.stringify(trackId)}.`);
     if (track.axis !== "entity") return UNAVAILABLE(`The track ${JSON.stringify(trackId)} lies on ${track.onPoints ? "the points of a curve" : "a surface"}: ${track.kind === "curve" ? "curve()" : track.kind === "material_frames" ? "materialFrames()" : track.onPoints ? "along()" : track.kind === "surface" ? "surface()" : "onSurface()"} reads it.`);
+    if (track.population) {
+      try {
+        return this.memberValues(track, entity, time, side, needs, keep);
+      } catch (error) {
+        if (!(error instanceof ReplayProblem)) throw error;
+        this.note(error);
+        return UNAVAILABLE(error.says);
+      }
+    }
     const place = typeof entity === "string" ? track.entities.indexOf(entity) : entity;
     if (!(Number.isInteger(place) && place >= 0 && place < track.entities.length)) return UNAVAILABLE(`The track ${JSON.stringify(trackId)} records no entity ${JSON.stringify(entity)}.`);
     try {
@@ -871,7 +1026,10 @@ export class RunView {
     if (!segment) return { result: UNAVAILABLE("Nothing was recorded at this time.") };
     const entry = track.entries.get(segment.id);
     if (!entry) return { result: UNAVAILABLE("The track has nothing recorded in this stretch of the run.") };
-    if (!this.lives(entityId, time, side)) return { result: UNAVAILABLE(NOT_ALIVE) };
+    // A member's life is its row of its population's table in force: undefined while that table is not read.
+    const alive = this.liveAt(entityId, time, side, needs, keep);
+    if (alive === undefined) return { result: LOADING };
+    if (!alive) return { result: UNAVAILABLE(NOT_ALIVE) };
     const where = this.locate(segment, time, needs, keep);
     if (!where) return { result: { status: "loading" } };
     if (where.outside) return { result: UNAVAILABLE("Nothing was recorded at this time.") };
@@ -936,10 +1094,28 @@ export class RunView {
     return { status: "interpolated", values, sampleTime: where.time0, nextTime: where.time1, row: where.row, segment: segment.id, policy: roles.length === 1 ? policy[roles[0][0]] : Object.fromEntries(roles.map(([role]) => [role, policy[role]])) };
   }
 
+  /**
+   * The values of one member of a population's track at a time (populations@1), asked for by its id (`bodies:17`), as
+   * `evaluate` gives an entity's: its place is its row of the table of the entry's epoch, found by bisection, and it has
+   * no value where that table does not list it or it is not alive. Loading while the table or a row is not read.
+   */
+  memberValues(track, entity, time, side, needs, keep) {
+    const population = track.population, parts = memberParts(entity), number = parts && parts[0] === population.id ? memberNumber(parts[1]) : null;
+    if (number === null) return UNAVAILABLE(`The track ${JSON.stringify(track.id)} is of the population ${JSON.stringify(population.id)}: a member is asked for by its id, as ${JSON.stringify(memberId(population.id, 0))}, written the one way.`);
+    const found = this.whereIs(track, time, side, entity, needs, keep);
+    if (found.result) return found.result;
+    const table = population.tableOf(population.epochOf(found.entry.epoch), needs, keep);
+    if (table === undefined) return LOADING;
+    const place = table ? standsIn(table.numbers, number) : -1;
+    if (place < 0) return UNAVAILABLE(NOT_ALIVE);
+    return this.valuesAt(track, found, side, place, needs, keep);
+  }
+
   /** A unit row (a direction) read at a time is held to the contract's bound on its norm, when it is read. */
   unitRow(track, entry, role, row, place, values) {
     const length = norm(values), bound = NAMES.unit_norm_bound.float64;
-    if (Math.abs(length - 1) > bound) throw new ReplayProblem("unit.norm", `${this.entry.view}: the array ${JSON.stringify(entry.arrays[role])} of the track ${JSON.stringify(track.id)} holds at row ${row} for ${JSON.stringify((track.onPoints ? entry.ids : track.entities)[place])} a ${values.length === 4 ? "quaternion" : "direction"} of norm ${length}, further from 1 than ${bound}.`, this.entry.view, `${entry.at}.arrays.${role}`);
+    const who = track.population ? `the member at place ${place} of the epoch ${entry.epoch}` : (track.onPoints ? entry.ids : track.entities)[place];
+    if (Math.abs(length - 1) > bound) throw new ReplayProblem("unit.norm", `${this.entry.view}: the array ${JSON.stringify(entry.arrays[role])} of the track ${JSON.stringify(track.id)} holds at row ${row} for ${JSON.stringify(who)} a ${values.length === 4 ? "quaternion" : "direction"} of norm ${length}, further from 1 than ${bound}.`, this.entry.view, `${entry.at}.arrays.${role}`);
   }
 
   /** A category read at a time is a number its quantity names, when it is read (a masked one is exempt: it is not read). */
@@ -1019,18 +1195,30 @@ export class RunView {
     }
   }
 
-  /** `entitiesAt` for a track found: each entity by the track's own declared policy, as `valuesAt` reads one. */
+  /**
+   * `entitiesAt` for a track found: each entity by the track's own declared policy, as `valuesAt` reads one. On a track of
+   * a population (populations@1) its entities are the members of the entry's epoch, in its table's order: `ids` is null,
+   * and `population` (its id), `epoch` and `numbers` (the table's own typed column, each member's number: its id is the
+   * population's, the mark and the number) say whose each place is; a member is given where its row of the table says it
+   * is alive, read from the table's typed columns. Nothing is made for each member.
+   */
   entityRows(track, time, side, needs, keep) {
     const segment = this.segmentAt(track.stream, time, side);
     if (!segment) return UNAVAILABLE("Nothing was recorded at this time.");
     const entry = track.entries.get(segment.id);
     if (!entry) return UNAVAILABLE("The track has nothing recorded in this stretch of the run.");
+    const population = track.population, table = population ? population.tableOf(population.epochOf(entry.epoch), needs, keep) : null;
     const where = this.locate(segment, time, needs, keep);
-    if (!where) return LOADING;
+    if (!where || table === undefined) return LOADING;
+    if (population && !table) return UNAVAILABLE("The population's table of this epoch cannot be read.");
     if (where.outside) return UNAVAILABLE("Nothing was recorded at this time.");
-    const role = track.role, width = track.layout[role], entities = track.entities, count = entities.length, how = entry.policy[role];
+    const role = track.role, width = track.layout[role], entities = track.entities, count = population ? entry.count : entities.length, how = entry.policy[role];
     const exact = where.next === undefined, terminal = segment.leftLimit && where.row === segment.rows - 1;
-    const shared = track.members ? { ids: entities, count, width, members: track.members } : { ids: entities, count, width };
+    const shared = population ? { ids: null, population: population.id, epoch: entry.epoch, numbers: table.numbers, count, width } : { ids: entities, count, width };
+    if (track.members) shared.members = track.members;
+    // Whether the entity at a place is alive at the time, on the side: a member's from its row of the table, in place.
+    const before = side === "before", { born, birth_s: birth, retired, death_s: death } = table ?? {};
+    const alive = population ? (k) => (!born || !born[k] || (before ? birth[k] < time : birth[k] <= time)) && (!retired || !retired[k] || (before ? time <= death[k] : time < death[k])) : (k) => this.lives(entities[k], time, side);
     const none = (reason, more = {}) => ({ ...UNAVAILABLE(reason), ...more, ...shared, values: null, valid: null });
     // Which sample each entity is read from, and with what reason a masked one is no value (as `valuesAt` says it).
     let status, row = where.row, masked, first, second = null;
@@ -1059,7 +1247,7 @@ export class RunView {
     let any = false, reason = null;
     for (let k = 0, at = 0; k < count; k += 1, at += width) {
       valid[k] = 0;
-      if (!this.lives(entities[k], time, side)) {
+      if (!alive(k)) {
         reason ??= NOT_ALIVE;
         continue;
       }
@@ -1069,14 +1257,12 @@ export class RunView {
       }
       if (status === "interpolated") {
         const a = first.values, b = second.values, u = where.u;
-        if (turning) {
-          const turned = width === 4 ? slerp(a.subarray(at, at + width), b.subarray(at, at + width), u) : arc(a.subarray(at, at + width), b.subarray(at, at + width), u);
-          if (!turned) {
-            reason ??= OPPOSITE;
-            continue;
-          }
-          values.set(turned, at);
-        } else for (let c = at, stop = at + width; c < stop; c += 1) values[c] = a[c] + u * (b[c] - a[c]);
+        // A heading or a turn by its arc, written in place: nothing is made for an entity (a population's may be many).
+        if (turning && !arcInto(a, at, b, at, width, u, values, at)) {
+          reason ??= OPPOSITE;
+          continue;
+        }
+        if (!turning) for (let c = at, stop = at + width; c < stop; c += 1) values[c] = a[c] + u * (b[c] - a[c]);
       }
       valid[k] = 1;
       any = true;
@@ -1095,7 +1281,7 @@ export class RunView {
    * held to the track's categories, or a direction's to its norm, when the row is first read (`valuesAt` holds each one).
    */
   entityRow(track, entry, row, needs, keep) {
-    const count = track.entities.length, width = track.layout[track.role];
+    const count = track.population ? entry.count : track.entities.length, width = track.layout[track.role];
     const values = this.rowView(entry.arrays[track.role], row, count * width, needs, keep);
     const mask = entry.arrays.validity ? this.rowView(entry.arrays.validity, row, count, needs, keep) : null;
     if (values === undefined || mask === undefined) return undefined;
@@ -1243,6 +1429,45 @@ export class RunView {
     return this.domains.get(domainId)?.epochAt(time, side) ?? null;
   }
 
+  /**
+   * A population at a time, on a side (populations@1): the table of its epoch in force then, as typed arrays over the
+   * store's own bytes, the same object at every call within the epoch.
+   *   { status: "read", population, epoch, count, of, numbers, birth_s, born, death_s, retired, parent, has_parent }
+   * `count` is its number of members; `numbers` each member's number, strictly increasing (member k's id is the
+   * population's id, the mark and numbers[k]); a column the epoch does not give is null. `of` is what each member is ({
+   * type, label }). Or { status: "loading" } (see prepare), or unavailable with its reason. Nothing is made for a member.
+   */
+  population(domainId, time, side = "at", { needs = null, keep = null } = {}) {
+    const population = this.populations.get(domainId);
+    if (!population) return UNAVAILABLE(`The run has no readable population ${JSON.stringify(domainId)}.`);
+    const epoch = population.epochAt(time, side);
+    if (!epoch) return UNAVAILABLE("The population has no epoch at this time.");
+    const table = population.tableOf(epoch, needs, keep);
+    if (table === undefined) return LOADING;
+    if (!table) return UNAVAILABLE("The population's table of this epoch cannot be read.");
+    return { status: "read", population: population.id, of: population.of, ...table };
+  }
+
+  /**
+   * One member of a population at a time, on a side, by its id (`bodies:17`): its row of the table of the epoch in force,
+   * and its life read from it.
+   *   { status: "read", id, population, number, label, type, epoch, row, alive, birth_s, death_s, parent }
+   * `label` is what the population calls a member with its number ("Body 17"); `birth_s` and `death_s` are null where it is
+   * born at the run's start or there at its end; `parent` is its parent's id, or null; `alive` whether it is alive then.
+   * Unavailable where the id is no member's of a population of the run, written another way than the one, or not in the
+   * table of the epoch in force (it is alive at no time of that epoch); loading while the table is not read.
+   */
+  member(id, time, side = "at", { needs = null, keep = null } = {}) {
+    const parts = memberParts(id), population = parts ? this.populations.get(parts[0]) : undefined, number = population ? memberNumber(parts[1]) : null;
+    if (number === null) return UNAVAILABLE(`${JSON.stringify(id)} is the id of no member of a population of the run, written the one way.`);
+    const found = this.population(population.id, time, side, { needs, keep });
+    if (found.status !== "read") return found;
+    const row = standsIn(found.numbers, number);
+    if (row < 0) return UNAVAILABLE(`The member ${JSON.stringify(id)} is not in its population's table at this time: it is alive at no time of the epoch ${JSON.stringify(found.epoch)}.`);
+    const life = PopulationReader.lifeAt(found, row), parent = found.has_parent && found.has_parent[row] ? memberId(population.id, found.parent[row]) : null;
+    return { status: "read", id: memberId(population.id, number), population: population.id, number, label: `${population.of.label} ${number}`, type: population.of.type, epoch: found.epoch, row, alive: population.aliveAt(number, time, side) === true, ...life, parent };
+  }
+
   /** One row of an array, for `length` numbers from its start: a typed view over the store's chunk (no copy), or undefined
    *  while its resource is not read (it is put in `needs`; one read from is put in `keep`). */
   rowView(id, row, length, needs, keep) {
@@ -1281,8 +1506,22 @@ export class RunView {
     return this.junctions.get(entityId) ?? null;
   }
 
-  /** Whether a time lies in an entity's lifetime, on a side; false for an entity whose lifetime cannot be read. */
+  /**
+   * Whether an entity is alive at a time, on a side, as `lives` says, and for a member of a population of the run, from its
+   * row of the population's table in force then: undefined while that table is not read (what it needs is put in `needs`).
+   */
+  liveAt(entityId, time, side, needs = null, keep = null) {
+    const parts = memberParts(entityId), population = parts ? this.populations.get(parts[0]) : undefined;
+    if (!population) return this.lives(entityId, time, side);
+    const number = memberNumber(parts[1]);
+    return number === null ? false : population.aliveAt(number, time, side, needs, keep);
+  }
+
+  /** Whether a time lies in an entity's lifetime, on a side; false for an entity whose lifetime cannot be read. A member of a
+   *  population is alive where its row of the population's table in force says so (false while that table is not read). */
   lives(entityId, time, side = "at") {
+    const parts = memberParts(entityId), population = parts ? this.populations.get(parts[0]) : undefined;
+    if (population) return this.liveAt(entityId, time, side) === true;
     const life = this.read?.lives?.get(entityId);
     if (!life) return false;
     const { birth_s: birth, death_s: death } = life;
@@ -1320,6 +1559,13 @@ export class RunView {
   touch(trackId, time, side, needs, keep) {
     const track = this.tracks.get(trackId), segment = track ? this.segmentAt(track.stream, time, side) : null;
     const entry = segment ? track.entries.get(segment.id) : null;
+    // A member's life is read from its population's table: the table of a population's track's entry, and of the epoch in
+    // force of each population a track's entities are members of (a followed member's own track).
+    if (track?.population && entry) track.population.touchEpoch(track.population.epochOf(entry.epoch), needs, keep);
+    for (const id of track?.entities ?? []) {
+      const parts = memberParts(id), population = parts ? this.populations.get(parts[0]) : undefined;
+      if (population) population.touch(time, side, needs, keep);
+    }
     if (!entry) return;
     let where;
     try {
@@ -1375,7 +1621,12 @@ export class RunView {
    * of them is unmasked. Each is said once for each array or entity.
    */
   checkRows(track, entry, segment, times, values) {
-    const count = track.axis === "entity" ? track.entities.length : entry.count, places = track.axis === "entity" ? track.entities : entry.ids ?? Array.from({ length: count }, (_, place) => place), mask = values.validity ?? null, file = this.entry.view;
+    // A population's track holds one place for each member of its entry's epoch, named from the epoch's table where the
+    // population is held (populations@1).
+    const population = track.population, table = population?.held ? population.tables.get(entry.epoch) : null;
+    const count = track.axis === "entity" && !population ? track.entities.length : entry.count, mask = values.validity ?? null, file = this.entry.view;
+    const places = population ? { length: count } : track.axis === "entity" ? track.entities : entry.ids ?? Array.from({ length: count }, (_, place) => place);
+    const nameOf = (place) => (population ? (table ? memberId(population.id, table.numbers[place]) : `the member at place ${place}`) : places[place]);
     const masked = (row, place) => mask !== null && mask[row * count + place] === 0;
     if (track.unitRole) {
       const width = track.layout[track.unitRole], rows = values[track.unitRole], bound = NAMES.unit_norm_bound.float64;
@@ -1384,7 +1635,7 @@ export class RunView {
           if (masked(row, place)) continue;
           const start = (row * count + place) * width, length = norm(rows.subarray(start, start + width));
           if (Math.abs(length - 1) > bound) {
-            this.note(new ReplayProblem("unit.norm", `${file}: the array ${JSON.stringify(entry.arrays[track.unitRole])} of the track ${JSON.stringify(track.id)} holds at row ${row} for ${JSON.stringify(places[place])} a direction of norm ${length}, further from 1 than ${bound}.`, file, `${entry.at}.arrays.${track.unitRole}`));
+            this.note(new ReplayProblem("unit.norm", `${file}: the array ${JSON.stringify(entry.arrays[track.unitRole])} of the track ${JSON.stringify(track.id)} holds at row ${row} for ${JSON.stringify(nameOf(place))} a direction of norm ${length}, further from 1 than ${bound}.`, file, `${entry.at}.arrays.${track.unitRole}`));
             break find;
           }
         }
@@ -1399,6 +1650,24 @@ export class RunView {
       const id = entry.arrays.value, store = this.store;
       for (const [k, said] of rangesWrong(store.descriptor(id), values.value, mask)) this.note(new ReplayProblem("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(id)} ${said}.`, store.file, `arrays.${id}.chunks[${k}]`));
     }
+    // A member of a population's track lives as its row of the entry's epoch's table says, where the population is held
+    // (rule 5): only a member born or retired within the run can be outside its life. Said once for the entry.
+    if (population) {
+      if (!table) return;
+      const { born, birth_s: birth, retired, death_s: death } = table, last = times.length - 1;
+      for (let place = 0; place < count; place += 1) {
+        const b = born && born[place] ? birth[place] : null, d = retired && retired[place] ? death[place] : null;
+        if (b === null && d === null) continue;
+        for (let row = 0; row < times.length; row += 1) {
+          if (masked(row, place)) continue;
+          const before = segment.leftLimit && row === last, time = times[row];
+          if (before ? (b === null || b < time) && (d === null || time <= d) : (b === null || b <= time) && (d === null || time < d)) continue;
+          this.note(new ReplayProblem("lifetime.sample", `${file}: the track ${JSON.stringify(track.id)} gives the member ${JSON.stringify(nameOf(place))} an unmasked sample at ${time}${before ? " (a left-limit sample, the state just before that time)" : ""}, outside its lifetime [${b}, ${d}): there is no state outside a life.`, file, `${entry.at}.arrays.${entry.arrays.validity ? "validity" : Object.keys(track.layout)[0]}`));
+          return;
+        }
+      }
+      return;
+    }
     // The lifetime of a track on a domain's elements is the domain's entity's: sampled in a row where any element is unmasked.
     const unmasked = (row, place) => {
       if (track.axis === "entity") return !masked(row, place);
@@ -1408,9 +1677,13 @@ export class RunView {
     for (const [place, entityId] of track.entities.entries()) {
       const life = this.read.lives.get(entityId);
       if (!life) continue; // its lifetime cannot be read, which is said of the entity
+      // Its lifetime as the run's lives give it (a member's: its population's, once held), not the run's time: as the tools'
+      // validator reads it (check_lives).
+      const { birth_s: birth, death_s: death } = life;
       for (let row = 0; row < times.length; row += 1) {
-        const side = segment.leftLimit && row === times.length - 1 ? "before" : "at";
-        if (!unmasked(row, place) || this.lives(entityId, times[row], side)) continue;
+        const side = segment.leftLimit && row === times.length - 1 ? "before" : "at", time = times[row];
+        const inside = side === "before" ? (birth === null || birth < time) && (death === null || time <= death) : (birth === null || birth <= time) && (death === null || time < death);
+        if (!unmasked(row, place) || inside) continue;
         this.note(new ReplayProblem("lifetime.sample", `${file}: the track ${JSON.stringify(track.id)} gives ${JSON.stringify(entityId)} an unmasked sample at ${times[row]}${side === "before" ? " (a left-limit sample, the state just before that time)" : ""}, outside its lifetime [${life.birth_s}, ${life.death_s}): there is no state outside a life.`, file, `${entry.at}.arrays.${entry.arrays.validity ? "validity" : Object.keys(track.layout)[0]}.${entityId}`));
         break;
       }
@@ -1444,6 +1717,14 @@ export class RunView {
     };
     const timesOf = new Map(); // segment's time array -> its times, where they could be read
     const whole = (parts) => (parts.length === 1 ? parts[0] : Float64Array.from(parts.flatMap((part) => [...part])));
+    // Each population's tables first (revision 2.0, step 5): where it is held, its members' lives are the run's for the rows
+    // below, and a member's id where an entity's is taken names a number of its tables (entity.id).
+    for (const population of this.populations.values()) population.verify();
+    if (this.read) {
+      const held = new Map([...this.populations].filter(([, population]) => population.held));
+      for (const [field, words] of memberIdsWrong(entityPlaces(this.view), this.read.populations, held)) this.note(new ReplayProblem("entity.id", `${this.entry.view}: ${field} ${words}.`, this.entry.view, field));
+      for (const [field, words] of memberIdsWrong(eventPlaces(this.declaredEvents.all), this.read.populations, held)) this.note(new ReplayProblem("entity.id", `${this.declaredEvents.file}: ${field} ${words}.`, this.declaredEvents.file, field));
+    }
     for (const stream of this.streams.values()) {
       for (const segment of stream.segments) {
         const times = touch(segment.timeId);
@@ -1484,8 +1765,8 @@ export class RunView {
       const held = this.rowsHeld.get(this.problems[k]);
       if (held !== undefined && !timesOf.has(held)) this.problems.splice(k, 1);
     }
-    // Each domain's static arrays, read whole and held by its kind (a surface: what joins what).
-    for (const domain of this.domains.values()) domain.verify();
+    // Each domain's static arrays, read whole and held by its kind (a surface: what joins what; a population's, above).
+    for (const domain of this.domains.values()) if (!(domain instanceof PopulationReader)) domain.verify();
     // A track an exact event breaks is broken at the event's time: by a segment that starts there, or a held sample there.
     if (!this.read || !this.view) return;
     // A sample at the event's time breaks a track there in an entry whose every array is held or read at its samples only.

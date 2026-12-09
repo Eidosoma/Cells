@@ -63,7 +63,8 @@
   "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
   "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
   "field_rule@1": "A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box",
-  "array_bricks@1": "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are"
+  "array_bricks@1": "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are",
+  "populations@1": "Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members"
  },
  "reserved_capabilities": [],
  "dtypes": {
@@ -115,10 +116,12 @@
  },
  "domain_kinds": [
   "material_curve",
-  "surface"
+  "surface",
+  "population"
  ],
  "domain_capability": {
-  "surface": "sheet_geometry@1"
+  "surface": "sheet_geometry@1",
+  "population": "populations@1"
  },
  "material_coordinates": [
   "reference_arc_length",
@@ -340,5 +343,69 @@
    "low",
    "high"
   ]
- }
+ },
+ "populations_capability": "populations@1",
+ "member_mark": ":",
+ "member_number_pattern": "^(0|[1-9][0-9]*)$",
+ "member_number_limit": 4294967295,
+ "population_limit": 524288,
+ "population_columns": {
+  "numbers": "uint32",
+  "birth_s": "float64",
+  "born": "uint8",
+  "death_s": "float64",
+  "retired": "uint8",
+  "parent": "uint32",
+  "has_parent": "uint8"
+ },
+ "population_pairs": [
+  [
+   "birth_s",
+   "born"
+  ],
+  [
+   "death_s",
+   "retired"
+  ],
+  [
+   "parent",
+   "has_parent"
+  ]
+ ],
+ "later_population": [
+  "joins",
+  "from_entity_id",
+  "to_entity_id"
+ ],
+ "later_columns": [
+  "from",
+  "to",
+  "seam",
+  "has_seam"
+ ],
+ "later_surface": [
+  "face_population"
+ ],
+ "later_quantity": [
+  "summary"
+ ],
+ "population_tracks": [
+  "position",
+  "direction",
+  "rigid_pose",
+  "phase",
+  "quantity"
+ ],
+ "population_shapes": [
+  "marker",
+  "sphere",
+  "capsule",
+  "heading_glyph",
+  "ellipsoid",
+  "cylinder",
+  "ring",
+  "cone",
+  "box",
+  "helix"
+ ]
 }

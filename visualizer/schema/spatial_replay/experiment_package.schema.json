@@ -616,7 +616,8 @@
      "quantity_members@1",
      "junctions@1",
      "field_rule@1",
-     "array_bricks@1"
+     "array_bricks@1",
+     "populations@1"
     ]
    }
   },

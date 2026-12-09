@@ -378,7 +378,6 @@
      "domain_id",
      "kind",
      "entity_id",
-     "frame_id",
      "epochs"
     ],
     "properties": {
@@ -388,7 +387,8 @@
      "kind": {
       "enum": [
        "material_curve",
-       "surface"
+       "surface",
+       "population"
       ]
      },
      "entity_id": {
@@ -454,7 +454,10 @@
           }
          }
         }
-       }
+       },
+       "required": [
+        "frame_id"
+       ]
       }
      },
      {
@@ -546,11 +549,129 @@
              "type": "string"
             },
             "uniqueItems": true
-           }
+           },
+           "face_population": false
           }
          }
         }
+       },
+       "required": [
+        "frame_id"
+       ]
+      }
+     },
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "population"
+        }
        }
+      },
+      "then": {
+       "properties": {
+        "epochs": {
+         "items": {
+          "required": [
+           "arrays",
+           "member_count"
+          ],
+          "properties": {
+           "arrays": {
+            "type": "object",
+            "required": [
+             "numbers"
+            ],
+            "properties": {
+             "numbers": {
+              "description": "The id of the epoch's column numbers: a static uint32 array over ['entity'].",
+              "type": "string"
+             },
+             "birth_s": {
+              "description": "The id of the epoch's column birth_s: a static float64 array over ['entity'].",
+              "type": "string"
+             },
+             "born": {
+              "description": "The id of the epoch's column born: a static uint8 array over ['entity'].",
+              "type": "string"
+             },
+             "death_s": {
+              "description": "The id of the epoch's column death_s: a static float64 array over ['entity'].",
+              "type": "string"
+             },
+             "retired": {
+              "description": "The id of the epoch's column retired: a static uint8 array over ['entity'].",
+              "type": "string"
+             },
+             "parent": {
+              "description": "The id of the epoch's column parent: a static uint32 array over ['entity'].",
+              "type": "string"
+             },
+             "has_parent": {
+              "description": "The id of the epoch's column has_parent: a static uint8 array over ['entity'].",
+              "type": "string"
+             },
+             "from": false,
+             "to": false,
+             "seam": false,
+             "has_seam": false
+            }
+           },
+           "member_count": {
+            "description": "The members of the epoch's table, at most 524288 (provisional).",
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 1,
+              "maximum": 524288
+             }
+            ]
+           }
+          }
+         }
+        },
+        "of": {
+         "type": "object",
+         "required": [
+          "type",
+          "label"
+         ],
+         "properties": {
+          "type": {
+           "allOf": [
+            {
+             "$ref": "#/$defs/namespaced"
+            },
+            {
+             "if": {
+              "type": "string",
+              "pattern": "^cells\\."
+             },
+             "then": {
+              "enum": [
+               "cells.rotor"
+              ]
+             }
+            }
+           ]
+          },
+          "label": {
+           "$ref": "#/$defs/words"
+          }
+         }
+        },
+        "joins": false,
+        "from_entity_id": false,
+        "to_entity_id": false
+       },
+       "required": [
+        "of"
+       ]
       }
      }
     ]
@@ -642,7 +763,8 @@
            "to_minus_from",
            "from_minus_to"
           ]
-         }
+         },
+         "summary": false
         },
         "allOf": [
          {
@@ -1334,7 +1456,8 @@
      "quantity_members@1",
      "junctions@1",
      "field_rule@1",
-     "array_bricks@1"
+     "array_bricks@1",
+     "populations@1"
     ]
    }
   },
@@ -1402,7 +1525,6 @@
    "required": [
     "track_id",
     "kind",
-    "entity_ids",
     "stream_id",
     "segments",
     "origin"
@@ -1430,6 +1552,10 @@
      },
      "minItems": 1,
      "uniqueItems": true
+    },
+    "population_id": {
+     "description": "The population whose members the track's values lie on, in place of entity_ids (needs populations@1).",
+     "$ref": "#/$defs/id"
     },
     "stream_id": {
      "$ref": "#/$defs/id"
@@ -1672,6 +1798,7 @@
            "from_minus_to"
           ]
          },
+         "summary": false,
          "sampled_from": {
           "description": "The field this quantity's values were sampled from, at each entity's place: an object that names a declared field of the same unit (the validators hold both).",
           "type": "object",
@@ -2013,8 +2140,7 @@
      },
      "then": {
       "required": [
-       "parent_frame_id",
-       "frame_ids"
+       "parent_frame_id"
       ],
       "properties": {
        "parent_frame_id": {
@@ -2127,6 +2253,23 @@
            }
           }
          }
+        }
+       },
+       {
+        "if": {
+         "required": [
+          "population_id"
+         ]
+        },
+        "then": {
+         "properties": {
+          "frame_ids": false
+         }
+        },
+        "else": {
+         "required": [
+          "frame_ids"
+         ]
         }
        }
       ]
@@ -2700,6 +2843,55 @@
        }
       ]
      }
+    },
+    {
+     "oneOf": [
+      {
+       "required": [
+        "entity_ids"
+       ]
+      },
+      {
+       "required": [
+        "population_id"
+       ]
+      }
+     ]
+    },
+    {
+     "if": {
+      "required": [
+       "population_id"
+      ]
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "position",
+         "direction",
+         "rigid_pose",
+         "phase",
+         "quantity"
+        ]
+       },
+       "association": {
+        "const": "entity"
+       },
+       "segments": {
+        "items": {
+         "required": [
+          "topology_epoch"
+         ],
+         "properties": {
+          "topology_epoch": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
     }
    ]
   },
@@ -2707,7 +2899,6 @@
    "type": "object",
    "required": [
     "representation_id",
-    "entity_id",
     "frame_id",
     "kind",
     "origin"
@@ -2718,6 +2909,10 @@
     },
     "entity_id": {
      "$ref": "#/$defs/words"
+    },
+    "population_id": {
+     "description": "The population drawn, the shape once for each member alive, in place of entity_id (needs populations@1).",
+     "$ref": "#/$defs/id"
     },
     "frame_id": {
      "$ref": "#/$defs/id"
@@ -2839,6 +3034,12 @@
         "required": [
          "position_track_id"
         ]
+       },
+       {
+        "required": [
+         "pose_track_id",
+         "population_id"
+        ]
        }
       ]
      }
@@ -2913,6 +3114,12 @@
        {
         "required": [
          "position_track_id"
+        ]
+       },
+       {
+        "required": [
+         "pose_track_id",
+         "population_id"
         ]
        }
       ]
@@ -3246,6 +3453,67 @@
        "see_through": false,
        "position": false
       }
+     }
+    },
+    {
+     "oneOf": [
+      {
+       "required": [
+        "entity_id"
+       ]
+      },
+      {
+       "required": [
+        "population_id"
+       ]
+      }
+     ]
+    },
+    {
+     "if": {
+      "required": [
+       "population_id"
+      ]
+     },
+     "then": {
+      "properties": {
+       "kind": {
+        "enum": [
+         "marker",
+         "sphere",
+         "capsule",
+         "heading_glyph",
+         "ellipsoid",
+         "cylinder",
+         "ring",
+         "cone",
+         "box",
+         "helix"
+        ]
+       },
+       "position": false,
+       "position_track_id": {
+        "$ref": "#/$defs/id"
+       },
+       "pose_track_id": {
+        "$ref": "#/$defs/id"
+       },
+       "direction_track_id": {
+        "$ref": "#/$defs/id"
+       }
+      },
+      "oneOf": [
+       {
+        "required": [
+         "position_track_id"
+        ]
+       },
+       {
+        "required": [
+         "pose_track_id"
+        ]
+       }
+      ]
      }
     }
    ]

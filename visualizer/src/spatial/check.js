@@ -18,10 +18,15 @@
 // sampled_from (step 3: checkFields, checkSampled), and storage (step 4): each chunk's least and most of an array a scale
 // is read from (chunk.range: checkRanges where an array is named, rangesWrong where its rows are read, by the whole
 // check), no map of an entity axis (array.descriptor), and the layout of bricks (bricksWrong), which no array of this
-// step gives: `bricks` and `brick` are refused by name as step 6's (chunk.brick). It names a track of a kind it does not
-// read as a problem, and an epoch of a field given on a grid as a later step's.
+// step gives: `bricks` and `brick` are refused by name as step 6's (chunk.brick); and the first half of step 5, populations
+// (PopulationDomain, Known, Lives): a domain of the kind population and its epochs' tables (population.table: their form
+// here, their values by the whole check, tableWrong and tablesWrong), a track and a shape of a population
+// (population.track, population.shape), a member's derived id taken where an entity's is (entity.id: its form here, its
+// number against the tables by the whole check, memberIdsWrong), a pose of a population that drives no frame, and
+// populations@1 by presence; a large sheet and a summary are refused by name as a later round's. It names a track of a
+// kind it does not read as a problem, and an epoch of a field given on a grid as a later step's.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -75,6 +80,8 @@ const quantityOf = (track) => (track?.kind === "quantity" && isObject(track.quan
 export function trackNeeds(track) {
   const quantity = quantityOf(track), needs = new Set([capabilityOf(track)]);
   for (const [key, need] of Object.entries(NAMES.quantity_field_capability)) if (own(quantity, key)) needs.add(need);
+  // A track that names a population needs its reader, whatever it names (revision 2.0, step 5).
+  if (own(track, "population_id")) needs.add(NAMES.populations_capability);
   return [...needs].sort();
 }
 
@@ -127,10 +134,12 @@ function quantitySound(quantity) {
   // How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships):
   // a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
   // names, nor on a vector, whose components say its direction in its basis frame already.
-  return ok && (!own(quantity, "directed") || (NAMES.directions.includes(quantity.directed) && quantity.role !== "categorical" && !own(quantity, "components")));
+  ok = ok && (!own(quantity, "directed") || (NAMES.directions.includes(quantity.directed) && quantity.role !== "categorical" && !own(quantity, "components")));
+  // A summary over a population (POPULATIONS.md, "Summaries") is a later round's of revision 2.0: refused by name.
+  return ok && !NAMES.later_quantity.some((key) => own(quantity, key));
 }
 /** What a quantity object gives, in words: the sentence of quantity.field, after the thing whose quantity it is. */
-const QUANTITY_WORDS = `gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")}; a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector)`;
+const QUANTITY_WORDS = `gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")}; a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector); and no summary over a population, which is a later round's of revision 2.0 and is not read yet`;
 
 /**
  * The number of places a track's arrays have along an axis after `sample`, where the track says it: its entities (`ids`,
@@ -254,6 +263,7 @@ function shapeNeeds(shape) {
   const needs = new Set();
   if (typeof shape.kind === "string" && own(NAMES.shape_capability, shape.kind)) needs.add(NAMES.shape_capability[shape.kind]);
   if (own(shape, "see_through")) needs.add(NAMES.see_through_capability);
+  if (own(shape, "population_id")) needs.add(NAMES.populations_capability); // a shape of a population, whatever it names
   return [...needs].sort();
 }
 
@@ -638,7 +648,7 @@ export function checkComparisonRuns(add, checked, seen) {
             const track = tracksOf(run.view).get(given);
             if (track === undefined) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the track ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
             else paired.push(track);
-          } else if (!listOf(run.view, "entities").some((entity) => isObject(entity) && entity.id === given)) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the entity ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
+          } else if (!listOf(run.view, "entities").some((entity) => isObject(entity) && entity.id === given) && !populationOf(given, declaredPopulations(run.view))) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the entity ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
         }
       }
       if (paired.slice(1).some((track) => !one(paired[0], track))) add("comparison.pair", `${file}: the pair at ${here} pairs tracks that are not of one kind, or quantities not of one unit and one role.`, file, here);
@@ -923,7 +933,7 @@ function checkDetail(add, view, file) {
   const listed = (section, key) => new Set(Array.isArray(view[section]) ? view[section].filter(isObject).map((item) => item[key]) : []);
   const declared = { tracks: listed("tracks", "track_id"), entities: listed("entities", "id"), representations: listed("representations", "representation_id") };
   const words = { tracks: "track", entities: "entity", representations: "shape" };
-  const seen = new Set();
+  const seen = new Set(), populations = declaredPopulations(view);
   for (const name of names) {
     for (const [k, entry] of detail[name].entries()) {
       const at = `detail.${name}[${k}]`, wrong = detailEntry(entry, name, seen);
@@ -933,7 +943,8 @@ function checkDetail(add, view, file) {
       }
       seen.add(entry.id);
       if (entry.applies_to === "run") continue;
-      const stray = Object.entries(entry.applies_to).flatMap(([key, items]) => items.filter((item) => !declared[key].has(item)).map((item) => [key, item]))[0];
+      // A member of a population the view declares is taken by its form (memberIdsWrong holds its number).
+      const stray = Object.entries(entry.applies_to).flatMap(([key, items]) => items.filter((item) => !declared[key].has(item) && !(key === "entities" && populationOf(item, populations))).map((item) => [key, item]))[0];
       if (stray) add("detail.applies", `${file}: the entry ${JSON.stringify(entry.id)} of ${name} applies to the ${words[stray[0]]} ${JSON.stringify(stray[1])}, which the view does not declare.`, file, `${at}.applies_to.${stray[0]}`);
     }
   }
@@ -1019,6 +1030,7 @@ export class Domain {
   static STATICS = {};
   static IDS_CODE = null; // the code of an array whose ids are not its elements', where the arrays list the ids
   static FLAGS = []; // the fields of a declaration of the kind that are true or false where it gives them
+  static PLACED = "a declared entity and frame"; // what a declaration of the kind names, in the words of domain.field
 
   constructor(data, at, scope) {
     this.data = data;
@@ -1227,6 +1239,9 @@ export class SurfaceDomain extends Domain {
   /** The entity of each face. What joins what is held when its arrays are read. */
   checkEpoch(epoch, k, arrays, entities, lives, end) {
     if (own(epoch, "face_entity_ids")) this.checkEntities(epoch, `${this.at}.epochs[${k}]`, entities, lives, end);
+    // A large sheet names a population for its faces: a later round's of revision 2.0 (revision 2.0, step 5).
+    const later = NAMES.later_surface.filter((key) => own(epoch, key)), { add, file } = this.scope;
+    if (later.length) add("surface.entities", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} gives ${later.join(", ")}, a large sheet's, which is a later round's of revision 2.0 and is not read yet.`, file, `${this.at}.epochs[${k}]`);
   }
 
   /** Each epoch gives its vertices one way: its static array, or the entries of one track of kind surface that name it.
@@ -1245,8 +1260,9 @@ export class SurfaceDomain extends Domain {
   /** The entity of each face (a sheet whose faces are entities): one declared entity for each face, each once, each alive
    *  throughout the epoch, [start_s, end_s) (the last's: to the run's end), compared exactly as numbers. */
   checkEntities(epoch, at, entities, lives, end) {
-    const { add, file } = this.scope, named = epoch.face_entity_ids;
-    if (!(Array.isArray(named) && named.length === epoch.face_count && named.every((id) => typeof id === "string" && entities.has(id)) && new Set(named).size === named.length)) return add("surface.entities", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} names in face_entity_ids one declared entity for each of its ${epoch.face_count} faces, each once.`, file, `${at}.face_entity_ids`);
+    // A member of a population is no declared entity here: a large sheet names its population, a later round's.
+    const { add, file } = this.scope, named = epoch.face_entity_ids, known = (id) => (entities instanceof Known ? entities.declared(id) : entities.has(id));
+    if (!(Array.isArray(named) && named.length === epoch.face_count && named.every((id) => typeof id === "string" && known(id)) && new Set(named).size === named.length)) return add("surface.entities", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} names in face_entity_ids one declared entity for each of its ${epoch.face_count} faces, each once.`, file, `${at}.face_entity_ids`);
     const start = epoch.start_s, limit = epoch.end_s ?? end;
     for (const id of named) {
       const life = lives.get(id);
@@ -1276,8 +1292,334 @@ export class SurfaceDomain extends Domain {
   }
 }
 
+// ---------------------------------------------------------------- populations (revision 2.0, step 5)
+
+/** The ids of a view's domains of the kind population, by their declaration, sound or not: an id of a member's form for
+ *  one of them is a member's (POPULATIONS.md, "A member's id"). The tools' validator holds the same (declared_populations). */
+export function declaredPopulations(view) {
+  return new Set(listOf(view, "domains").filter((item) => isObject(item) && item.kind === "population" && isId(item.domain_id)).map((item) => item.domain_id));
+}
+
+/** The population of which `text` names a member by its form (the id before its first mark), where that is one of
+ *  `populations`; else null. Whether its number is written the one way and stands in a table is held apart. */
+export function populationOf(text, populations) {
+  const parts = memberParts(text);
+  return parts && populations.has(parts[0]) ? parts[0] : null;
+}
+
+/**
+ * The view's declared entities, by id; and, where an entity's id is taken, every id of a member's form for a population
+ * the view declares (answer 7): `has` takes such an id by its form, and whether its number is written the one way and
+ * stands in its population's tables is held once, as entity.id (memberIdsWrong). `declared` tells a declared entity from a
+ * member. The tools' validator holds the same (Known).
+ */
+export class Known extends Map {
+  constructor(entries = [], populations = new Set()) {
+    super(entries);
+    this.populations = populations;
+  }
+
+  has(key) {
+    return typeof key === "string" && (super.has(key) || populationOf(key, this.populations) !== null);
+  }
+
+  declared(key) {
+    return typeof key === "string" && super.has(key);
+  }
+}
+
+/**
+ * Each sound entity's lifetime { birth_s, death_s }, by id; and a member's, read from its population's tables where the
+ * population is held, which the whole check finds (package.js, PopulationReader.verify) and gives here (`populations`: the
+ * held ones' readers, by id). A member of a population that is not held has none that can be read. The tools' validator
+ * holds the same (Lives).
+ */
+export class Lives extends Map {
+  constructor(entries = []) {
+    super(entries);
+    this.populations = new Map();
+  }
+
+  get(key) {
+    if (typeof key === "string" && super.has(key)) return super.get(key);
+    const parts = memberParts(key), population = parts ? this.populations.get(parts[0]) : undefined, number = population ? memberNumber(parts[1]) : null;
+    return number === null ? undefined : (population.life(number) ?? undefined);
+  }
+
+  has(key) {
+    return this.get(key) !== undefined;
+  }
+}
+
+/** The row of `number` in a table's numbers (strictly increasing, typed), by bisection; -1 where it is not there. */
+export function standsIn(numbers, number) {
+  let low = 0, high = numbers.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (numbers[middle] < number) low = middle + 1;
+    else high = middle;
+  }
+  return low < numbers.length && numbers[low] === number ? low : -1;
+}
+
+/**
+ * What is wrong with the values of one epoch's table of a population (POPULATIONS.md, answer 8), in words, or null, held
+ * in this order: its numbers increase strictly; each flag is 0 or 1; a member both born and retired within the run is born
+ * strictly before its death; a member's parent is not its own number; and every member is alive at some time in the
+ * epoch, [start_s, end_s) (a null end_s: the run's end, `end`, which is in it; null where it cannot be read). `columns`: by
+ * role, each the epoch's rows as read (typed), `numbers` among them and each other column with the one it pairs with. A
+ * birth or a death that is not finite is said as value.finite, where its array is read. One pass for each rule; nothing is
+ * made the size of the table. The tools' validator holds the same (table_wrong).
+ */
+export function tableWrong(columns, epoch, end) {
+  const numbers = columns.numbers, n = numbers.length;
+  for (let k = 1; k < n; k += 1) if (!(numbers[k] > numbers[k - 1])) return `its numbers do not increase strictly: ${numbers[k - 1]} at row ${k - 1} and ${numbers[k]} at row ${k}`;
+  for (const [, flag] of NAMES.population_pairs) {
+    const values = columns[flag];
+    if (!values) continue;
+    for (let k = 0; k < values.length; k += 1) if (values[k] > 1) return `its ${flag} at row ${k} is ${values[k]}: a flag is 0 or 1`;
+  }
+  const { born, birth_s: birth, retired, death_s: death, has_parent: has, parent } = columns;
+  if (born && retired) for (let k = 0; k < n; k += 1) if (born[k] && retired[k] && !(birth[k] < death[k])) return `the member ${numbers[k]} is born at ${birth[k]} and retired at ${death[k]}: a birth is strictly before its death`;
+  if (has) for (let k = 0; k < n; k += 1) if (has[k] && parent[k] === numbers[k]) return `the member ${numbers[k]} is its own parent`;
+  for (let k = 0; k < n; k += 1) if (!aliveIn(epoch, end, columns, k)) return `the member ${numbers[k]} is alive at no time of the epoch`;
+  return null;
+}
+
+/** Whether the member of row k of a table (`columns`) is alive at some time in an epoch, [start_s, end_s) (a null end_s: to
+ *  the run's end, `end`, which is in it; null where it cannot be read). The tools' validator holds the same (alive_in). */
+export function aliveIn(epoch, end, columns, k) {
+  const { born, birth_s: birth, retired, death_s: death } = columns, stop = epoch.end_s;
+  const low = born && born[k] ? Math.max(epoch.start_s, birth[k]) : epoch.start_s;
+  return (!retired || !retired[k] || low < death[k]) && (stop !== null ? low < stop : end === null || low <= end);
+}
+
+/** A member's birth, death and parent, as row k of a table gives them: each null where its flag is 0 or its pair is not
+ *  given (born at the run's start, there at its end, no parent). The tools' validator holds the same (life_of). */
+export function lifeOf(columns, k) {
+  return NAMES.population_pairs.map(([value, flag]) => (columns[flag] && columns[flag][k] === 1 ? columns[value][k] : null));
+}
+
+/**
+ * What is wrong across the epochs' tables of a population, in words, or null, held in this order: a member that stands in
+ * two epochs has the same birth, death and parent in both (the same flag, and where it is 1 the same number); a member is
+ * listed in the table of every epoch it is alive at some time in (who is in an epoch's table: every member alive at some
+ * time in it), so that a member's life read from the epoch in force at a time is its life; and every parent is a number of
+ * the population, of some epoch's table. `tables`: [[epoch, columns]] in the epochs' order, each one tableWrong holds
+ * sound. A member is found in another epoch by bisection. `end`: the run's end, as tableWrong takes it. The tools'
+ * validator holds the same (tables_wrong).
+ */
+export function tablesWrong(tables, end) {
+  for (const [e, [epoch, columns]] of tables.entries()) {
+    const numbers = columns.numbers;
+    for (let k = 0; k < numbers.length; k += 1) {
+      for (const [earlier, other] of tables.slice(0, e)) {
+        const found = standsIn(other.numbers, numbers[k]);
+        if (found < 0) continue;
+        const a = lifeOf(other, found), b = lifeOf(columns, k);
+        if (a.some((value, m) => value !== b[m])) return `the member ${numbers[k]} stands in the epochs ${JSON.stringify(earlier.epoch_id)} and ${JSON.stringify(epoch.epoch_id)} with another birth, death or parent in one`;
+        break;
+      }
+    }
+  }
+  for (const [epoch, columns] of tables) {
+    for (let k = 0; k < columns.numbers.length; k += 1) {
+      for (const [later, other] of tables) if (later !== epoch && aliveIn(later, end, columns, k) && standsIn(other.numbers, columns.numbers[k]) < 0) return `the member ${columns.numbers[k]} of the epoch ${JSON.stringify(epoch.epoch_id)} is alive at some time in the epoch ${JSON.stringify(later.epoch_id)}, whose table does not list it`;
+    }
+  }
+  for (const [epoch, columns] of tables) {
+    const { has_parent: has, parent } = columns;
+    for (let k = 0; has && k < has.length; k += 1) if (has[k] && !tables.some(([, other]) => standsIn(other.numbers, parent[k]) >= 0)) return `the member ${columns.numbers[k]} of the epoch ${JSON.stringify(epoch.epoch_id)} has the parent ${parent[k]}, which is no number of the population`;
+  }
+  return null;
+}
+
+/**
+ * A population (populations@1; POPULATIONS.md): many like bodies, each a member, an entity declared as a row of a table in
+ * each of the population's epochs, and lying on the entity axis of the population's tracks. It has no frame of its own.
+ * Its entity is the population as a whole, a declared entity of the instance kind context, and `of` says what each member
+ * is. Here each epoch's table is held to its form: the columns it gives (numbers among them, each other with its pair,
+ * none of a later round's or of no name), each a static array over [entity] in one chunk of member_count rows
+ * (population.table); a track's entry is held against the epoch it names (checkEntry). Its values are held when they are
+ * read (package.js, PopulationReader), and the population is held where nothing of any of it is wrong. The tools'
+ * validator holds the same (PopulationDomain).
+ */
+export class PopulationDomain extends Domain {
+  static KIND = "population";
+  static CAPABILITY = NAMES.domain_capability.population;
+  static ELEMENTS = {}; // its members lie on its tracks' entity axis, which is no domain's element axis
+  static STATICS = Object.fromEntries(Object.entries(NAMES.population_columns).map(([role, dtype]) => [role, { dtype, axes: ["entity"], rows: (epoch) => epoch.member_count, required: role === "numbers", code: "population.table", words: `column ${role}` }]));
+  static PLACED = "a declared entity of the instance kind context";
+
+  constructor(data, at, scope) {
+    super(data, at, scope);
+    this.frame = null; // a population has no frame of its own
+    /** Each epoch whose table gives what it should, by id: its columns' forms are then held, and its values read. */
+    this.shaped = new Set();
+  }
+
+  static sound(data, entities, frames, time) {
+    const entity = typeof data.entity_id === "string" && entities.declared(data.entity_id) ? entities.get(data.entity_id) : null;
+    const good = isObject(entity) && entity.instance_kind === "context" && isObject(data.of) && isNamespaced(data.of.type) && isText(data.of.label);
+    return good && epochsInOrder(data.epochs, time, (epoch) => isWhole(ownValue(epoch, "member_count")) && epoch.member_count >= 1 && epoch.member_count <= NAMES.population_limit && isObject(epoch.arrays));
+  }
+
+  static wants() {
+    return `a member_count from 1 to ${NAMES.population_limit.toLocaleString("en-US")} and its table's arrays (arrays); and of, what each member is: a type written <namespace>.<word> and a label in words (a population has no frame of its own)`;
+  }
+
+  checkEpochs() {
+    const { add, file } = this.scope;
+    for (const [k, epoch] of this.data.epochs.entries()) {
+      const at = `${this.at}.epochs[${k}].arrays`, named = epoch.arrays, roles = Object.keys(named), what = `the epoch ${JSON.stringify(epoch.epoch_id)} of the population ${JSON.stringify(this.id)}`;
+      const later = roles.filter((role) => NAMES.later_columns.includes(role)), stray = roles.filter((role) => !own(NAMES.population_columns, role) && !later.includes(role));
+      const unpaired = NAMES.population_pairs.filter(([a, b]) => own(named, a) !== own(named, b)), wrong = [];
+      if (later.length) wrong.push(`gives ${later.join(", ")}, a large sheet's columns, which are a later round's of revision 2.0 and are not read yet`);
+      if (stray.length) wrong.push(`gives ${stray.map((role) => JSON.stringify(role)).join(", ")}, which is no column of a table (${Object.keys(NAMES.population_columns).join(", ")})`);
+      if (!own(named, "numbers")) wrong.push("gives no numbers");
+      if (unpaired.length) wrong.push(`gives ${unpaired.map(([a, b]) => `one of ${a} and ${b} without the other`).join(" and ")}`);
+      for (const words of wrong) add("population.table", `${file}: ${what} ${words}.`, file, at);
+      const arrays = this.checkStatics(epoch, k);
+      this.statics.set(epoch.epoch_id, arrays);
+      if (!wrong.length) this.shaped.add(epoch.epoch_id);
+    }
+  }
+
+  /** A population's track's entry against the epoch it names: one of the population's, holding the entry's segment
+   *  (`support`, undefined where it cannot be read), and each of its arrays with the epoch's member_count places along
+   *  entity. The epoch, or null with the problem said (population.track). The tools' validator holds the same. */
+  checkEntry(track, item, support) {
+    const { add, index, file } = this.scope, named = ownValue(item.entry, "topology_epoch"), epoch = typeof named === "string" ? this.epochs.get(named) : undefined;
+    if (!epoch) return add("population.track", `${file}: the track ${JSON.stringify(item.track)} names the epoch ${JSON.stringify(named)} for ${JSON.stringify(item.segment)}, which its population ${JSON.stringify(this.id)} does not have (${JSON.stringify([...this.epochs.keys()])}).`, file, `${item.at}.topology_epoch`), null;
+    if (support && !insideEpoch(support, epoch)) return add("population.track", `${file}: the segment ${JSON.stringify(item.segment)} of the track ${JSON.stringify(item.track)} runs from ${support.start_s} to ${support.end_s}${support.end_inclusive ? "" : " (its end excluded)"}, outside its epoch ${JSON.stringify(epoch.epoch_id)}.`, file, `${item.at}.topology_epoch`), null;
+    for (const [role, id] of Object.entries(item.arrays)) {
+      const places = index.arrays[id].shape[1];
+      if (places !== epoch.member_count) return add("population.track", `${file}: the array ${JSON.stringify(id)} of the track ${JSON.stringify(item.track)} has ${places} places along entity in ${JSON.stringify(item.segment)}, and its epoch ${JSON.stringify(epoch.epoch_id)} has ${epoch.member_count} members.`, file, `${item.at}.arrays.${role}`), null;
+    }
+    return epoch;
+  }
+}
+
+/**
+ * What is wrong with a track that names a population (POPULATIONS.md, "A track of a population"), in words, or null: it
+ * gives no entity_ids beside it; it names a population the view declares; its kind is one a population's track may be (a
+ * quantity on its entities); and a pose gives the frame its poses are in and no frames (rule 18's one exception, answer
+ * 9). The tools' validator holds the same (population_track_wrong).
+ */
+function populationTrackWrong(track, populations) {
+  const named = track.population_id, kind = track.kind;
+  if (own(track, "entity_ids")) return "gives both entity_ids and population_id: exactly one";
+  if (!(typeof named === "string" && populations.has(named))) return `names the population ${JSON.stringify(named)}, which the view does not declare`;
+  if (!NAMES.population_tracks.includes(kind) || (kind === "quantity" && (own(track, "association") ? track.association : "entity") !== "entity")) return `is a ${kind} track${kind === "quantity" ? " that does not lie on its entities" : ""}: a population's track is one of ${NAMES.population_tracks.join(", ")}, a quantity on its entities`;
+  if (kind === "rigid_pose" && !(isId(track.parent_frame_id) && !own(track, "frame_ids"))) return "is a pose of a population: it gives the frame its poses are in (parent_frame_id) and no frame_ids, since it drives no frame";
+  return null;
+}
+
+/**
+ * What is wrong with how a population's shape is placed (POPULATIONS.md, "A shape of a population"), in words, or null: no
+ * static position; exactly one of a position track and a pose track; a heading glyph's direction track, and a direction
+ * track only where its kind may follow one (a form with an axis); each track it names a declared track of its kind of the
+ * shape's population, in the shape's frame (a pose's poses given in it). A track expressed in a frame that is not declared
+ * is said once, of the track. `tracks`: the view's, by id, as checkView reads them. The tools' validator holds the same
+ * (population_shape_placed).
+ */
+function populationShapePlaced(shape, tracks, frames) {
+  const population = shape.population_id, frame = shape.frame_id;
+  const follows = (key, kind, where) => {
+    const track = typeof shape[key] === "string" ? tracks.get(shape[key])?.track : undefined;
+    if (!(isObject(track) && track.kind === kind && track.population_id === population && !own(track, "entity_ids"))) return false;
+    const said = track[where];
+    return said === frame || !(typeof said === "string" && (said === "world" || frames.has(said)));
+  };
+  if (own(shape, "position")) return "gives a position: a population's shape stands where its track places each member";
+  const placed = ["position_track_id", "pose_track_id"].filter((key) => own(shape, key));
+  if (placed.length !== 1) return "is placed by exactly one of a position track (position_track_id) and a pose track (pose_track_id) of its population";
+  const byPosition = placed[0] === "position_track_id";
+  if (!(byPosition ? follows("position_track_id", "position", "frame_id") : follows("pose_track_id", "rigid_pose", "parent_frame_id"))) return `is placed by ${JSON.stringify(shape[placed[0]])}, which is not a ${byPosition ? "position" : "pose"} track of the population ${JSON.stringify(population)} in the shape's frame`;
+  const turned = SHAPES[shape.kind].fields.includes("axis") || shape.kind === "heading_glyph";
+  if (own(shape, "direction_track_id") && !turned) return `follows a direction track, and a ${shape.kind} has no axis to turn to it`;
+  if (shape.kind === "heading_glyph" && !own(shape, "direction_track_id")) return "is a heading glyph, which follows a direction track of its population";
+  if (own(shape, "direction_track_id") && !follows("direction_track_id", "direction", "frame_id")) return `follows ${JSON.stringify(shape.direction_track_id)}, which is not a direction track of the population ${JSON.stringify(population)} in the shape's frame`;
+  return null;
+}
+
+/**
+ * A shape of a population (revision 2.0, step 5), in this order, so that one fault gives one code: it gives no entity_id
+ * beside its population_id, names a population the view declares, and is of a kind that is drawn for each member
+ * (population.shape); its id, its frame, its kind's dimensions and see_through, as any shape's (representation.field);
+ * how it is placed (populationShapePlaced: population.shape); the norm of each of its unit vectors (unit.norm); its
+ * kind's rule across its dimensions (representation.field); its origin. Returns whether it can be drawn. The tools'
+ * validator holds the same (check_population_shape).
+ */
+function checkPopulationShape(add, shape, at, tracks, frames, populations, seen, file) {
+  const named = shape.population_id;
+  let wrong = null;
+  if (own(shape, "entity_id")) wrong = "gives both entity_id and population_id: exactly one";
+  else if (!(typeof named === "string" && populations.has(named))) wrong = `names the population ${JSON.stringify(named)}, which the view does not declare`;
+  else if (!NAMES.population_shapes.includes(shape.kind)) wrong = `is of the kind ${JSON.stringify(shape.kind)}: a population's shape is one of ${NAMES.population_shapes.join(", ")}, drawn for each member`;
+  if (wrong) return add("population.shape", `${file}: the shape at ${at} ${wrong}.`, file, at), false;
+  let good = isId(shape.representation_id) && !seen.has(shape.representation_id) && typeof shape.frame_id === "string" && (frames.has(shape.frame_id) || shape.frame_id === "world");
+  if (good) {
+    seen.add(shape.representation_id);
+    good = SHAPES[shape.kind].fields.every((key) => RULES[DIMENSIONS[key]](ownValue(shape, key)));
+  }
+  if (good && own(shape, "see_through")) good = SHAPES[shape.kind].inside && typeof shape.see_through === "boolean";
+  if (!good) return add("representation.field", `${file}: the shape at ${at} of a population needs an id of its own, a declared frame, its kind's dimensions (${SHAPES[shape.kind].fields.map((key) => `${key}: ${RULE_WORDS[DIMENSIONS[key]]}`).join("; ")}) and see_through, where it is given, true or false on a shape with an inside.`, file, at), false;
+  const placed = populationShapePlaced(shape, tracks, frames);
+  if (placed) return add("population.shape", `${file}: the shape ${JSON.stringify(shape.representation_id)} of a population ${placed}.`, file, at), false;
+  const spec = SHAPES[shape.kind], name = shape.representation_id;
+  const units = spec.fields.filter((key) => DIMENSIONS[key] === "unit").map((key) => unit(add, shape[key], 3, file, `${at}.${key}`, `the ${key} of the shape ${JSON.stringify(name)}`));
+  if (units.every(Boolean) && spec.across !== null && !ACROSS[spec.across].holds(shape)) add("representation.field", `${file}: the ${shape.kind} ${JSON.stringify(name)} at ${at} needs ${ACROSS[spec.across].words}.`, file, at);
+  origin(add, shape.origin, file, `${at}.origin`);
+  return true;
+}
+
+/**
+ * Each place of a run's view where an entity's id is taken, a member's too (revision 2.0, step 5), as [the id given, its
+ * field]: a track's entity_ids, a shape's entity_id, the entity of a curve or of a surface, a relationship's two ends, a
+ * field's entity (its medium), and what a declaration of detail applies to. A population's own entity and a surface's
+ * face entities take a declared entity only. The tools' validator holds the same (entity_places).
+ */
+export function entityPlaces(view) {
+  const out = [];
+  for (const [t, track] of listOf(view, "tracks").entries()) for (const [k, item] of (isObject(track) && Array.isArray(track.entity_ids) ? track.entity_ids : []).entries()) out.push([item, `tracks[${t}].entity_ids[${k}]`]);
+  for (const [r, shape] of listOf(view, "representations").entries()) if (own(shape, "entity_id")) out.push([shape.entity_id, `representations[${r}].entity_id`]);
+  for (const [d, domain] of listOf(view, "domains").entries()) if (isObject(domain) && domain.kind !== "population" && own(domain, "entity_id")) out.push([domain.entity_id, `domains[${d}].entity_id`]);
+  for (const [r, relation] of listOf(view, "relationships").entries()) for (const key of ["from", "to"]) if (own(relation, key)) out.push([relation[key], `relationships[${r}].${key}`]);
+  for (const [f, field] of listOf(view, "fields").entries()) if (own(field, "entity_id")) out.push([field.entity_id, `fields[${f}].entity_id`]);
+  const detail = isObject(view.detail) ? view.detail : {};
+  for (const name of Object.keys(NAMES.detail)) {
+    for (const [k, entry] of listOf(detail, name).entries()) {
+      const named = isObject(entry) && isObject(entry.applies_to) ? entry.applies_to.entities : null;
+      for (const [i, item] of (Array.isArray(named) ? named : []).entries()) out.push([item, `detail.${name}[${k}].applies_to.entities[${i}]`]);
+    }
+  }
+  return out;
+}
+
+/** Each event's entities, as [the id given, its field] (event_places). */
+export const eventPlaces = (events) => events.flatMap((event, e) => (isObject(event) && Array.isArray(event.entity_ids) ? event.entity_ids.map((item, k) => [item, `events[${e}].entity_ids[${k}]`]) : []));
+
+/**
+ * The ids of a member's form at places that take an entity's id, held as entity.id (answer 7): [[field, words]] of each
+ * that does not write its number the one way (`held` null: what can be said from the JSON alone), or, given `held` (the
+ * held populations' readers, by id, each with `find(number)`), of each whose number stands in no table of its held
+ * population. The tools' validator says both at once (check_member_ids).
+ */
+export function memberIdsWrong(places, populations, held = null) {
+  const out = [];
+  for (const [value, field] of places) {
+    const named = populationOf(value, populations);
+    if (named === null) continue;
+    const number = memberNumber(value.slice(named.length + NAMES.member_mark.length));
+    if (held === null && number === null) out.push([field, `names ${JSON.stringify(value)}, a member of the population ${JSON.stringify(named)} by its form, and does not write its number the one way: the decimal digits of a uint32, with no sign and no leading zero but 0's own`]);
+    else if (held !== null && number !== null && held.has(named) && !held.get(named).find(number)) out.push([field, `names the member ${JSON.stringify(value)}, whose number stands in no table of its population`]);
+  }
+  return out;
+}
+
 /** The kinds of domain this reader reads, by their `kind`: a later kind is one class above and one entry here. */
-export const DOMAINS = Object.freeze({ [CurveDomain.KIND]: CurveDomain, [SurfaceDomain.KIND]: SurfaceDomain });
+export const DOMAINS = Object.freeze({ [CurveDomain.KIND]: CurveDomain, [SurfaceDomain.KIND]: SurfaceDomain, [PopulationDomain.KIND]: PopulationDomain });
 if (JSON.stringify(Object.keys(DOMAINS).sort()) !== JSON.stringify([...NAMES.domain_kinds].sort())) throw new Error(`the kinds of domain with a class (${Object.keys(DOMAINS).join(", ")}) are not the name table's (${NAMES.domain_kinds.join(", ")})`);
 /** Each element axis of every kind: { kind, spec }, its kind's class and its entry of the kind's ELEMENTS. */
 const ELEMENT_AXES = Object.freeze(Object.fromEntries(Object.values(DOMAINS).flatMap((Kind) => Object.entries(Kind.ELEMENTS).map(([axis, spec]) => [axis, { kind: Kind, spec }]))));
@@ -1533,9 +1875,12 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   }
 
   // ---- tracks
-  const declared = new Set((Array.isArray(view.entities) ? view.entities : []).filter((entity) => isObject(entity) && typeof entity.id === "string").map((entity) => entity.id));
+  // The ids of the declared entities, and (revision 2.0, step 5) every id of a member's form for a declared population.
+  const populations = declaredPopulations(view);
+  const declared = new Known((Array.isArray(view.entities) ? view.entities : []).filter((entity) => isObject(entity) && typeof entity.id === "string").map((entity) => [entity.id, entity]), populations);
   const tracks = new Map();
   const points = []; // each entry of a track on a curve's points, held with the curve's domain below
+  const members = []; // each entry of a track of a population, held with the population below
   for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
     const at = `tracks[${t}]`;
     if (!(isObject(track) && isId(track.track_id) && !tracks.has(track.track_id))) {
@@ -1553,7 +1898,16 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     origin(add, track.origin, file, `${at}.origin`);
     const base = elementAxis(track), listed = !membersWrong(track); // a track whose members cannot be had has no rows read
     let ids = track.entity_ids;
-    if (!(Array.isArray(ids) && ids.length && ids.every((id) => declared.has(id)) && new Set(ids).size === ids.length)) {
+    // A track of a population (revision 2.0, step 5): its members lie on its entity axis, as many as its entry's epoch has.
+    const populated = own(track, "population_id");
+    if (populated) {
+      const wrong = populationTrackWrong(track, populations);
+      if (wrong) {
+        add("population.track", `${file}: the track ${JSON.stringify(name)} ${wrong}.`, file, at);
+        continue; // not read on: one fault, one code
+      }
+      ids = null;
+    } else if (!(Array.isArray(ids) && ids.length && ids.every((id) => declared.has(id)) && new Set(ids).size === ids.length)) {
       add("track.entity", `${file}: the track ${JSON.stringify(name)} does not name declared entities, each once.`, file, `${at}.entity_ids`);
       ids = null;
     }
@@ -1568,7 +1922,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       let ok = quantitySound(track.quantity);
       const said = own(track, "association") ? track.association : "entity";
       ok = ok && typeof said === "string" && Object.hasOwn(NAMES.quantity_associations, said);
-      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector).`, file, `${at}.quantity`);
+      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector); and no summary over a population, which is a later round's of revision 2.0 and is not read yet.`, file, `${at}.quantity`);
     }
     // A track on a domain's elements names the domain's one entity and where it lies (its domain, or the track whose
     // elements it shares).
@@ -1580,8 +1934,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       const material = track.material;
       if (!(isObject(material) && NAMES.material_coordinates.includes(material.coordinate) && (material.coordinate !== "reference_arc_length" || NAMES.length_units.includes(material.unit)))) add("track.field", `${file}: the curve track ${JSON.stringify(name)} says what its material coordinate is (${NAMES.material_coordinates.join(", ")}), with a unit of ${NAMES.length_units.join(", ")} for a reference arc length.`, file, `${at}.material`);
     }
-    if (kind === "rigid_pose") {
-      // The frames a pose drives, one for each of its entities and in their order, all under one parent.
+    if (kind === "rigid_pose" && !populated) {
+      // The frames a pose drives, one for each of its entities and in their order, all under one parent. A population's
+      // pose drives none (populationTrackWrong holds it).
       if (!(isId(track.parent_frame_id) && poseFrames(track))) add("track.field", `${file}: the pose track ${JSON.stringify(name)} gives its parent frame (parent_frame_id) and the frame each of its ${Array.isArray(track.entity_ids) ? track.entity_ids.length : 0} entities drives (frame_ids), each once and in the entities' order.`, file, at);
     }
     if ((kind === "position" || kind === "direction") && !isId(track.frame_id)) add("track.field", `${file}: the ${kind} track ${JSON.stringify(name)} names no frame (frame_id) its values are expressed in.`, file, `${at}.frame_id`);
@@ -1591,7 +1946,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       add("track.stream", `${file}: the track ${JSON.stringify(name)} is on the stream ${JSON.stringify(track.stream_id)}, which is not declared.`, file, `${at}.stream_id`);
       continue;
     }
-    read.sound = ids !== null;
+    read.sound = ids !== null || populated;
+    if (populated) read.population = track.population_id;
     const holds = TRACKS[kind](track);
     for (const [g, entry] of (Array.isArray(track.segments) ? track.segments : []).entries()) {
       const here = `${at}.segments[${g}]`, segment = isObject(entry) ? entry.segment_id : null;
@@ -1627,8 +1983,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         }
         used.set(key, where);
         const components = NAMES.component_axes;
-        // The number of a curve's points is its epoch's, held with the epochs (below): null here.
-        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => axisLength(axis, track, ids))];
+        // The number of a curve's points is its epoch's, held with the epochs (below), and so is a population's members': null here.
+        const counts = [samples ?? d.shape[0], ...want.axes.map((axis) => (populated && axis === "entity" ? null : axisLength(axis, track, ids)))];
         // Whether the array fits its role with `rows` samples.
         const shapedWith = (rows) => {
           let shaped = want.dtypes.includes(d.dtype) && d.axes.length === want.axes.length + 1 && d.axes[0] === "sample" && want.axes.every((axis, k) => d.axes[k + 1] === axis) && [rows, ...counts.slice(1)].every((count, k) => count === null || count === d.shape[k]);
@@ -1659,7 +2015,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         add("track.interpolation", `${file}: the track ${JSON.stringify(name)} interpolates in ${JSON.stringify(segment)} and gives no largest gap (max_gap_s) with its basis.`, file, `${here}.interpolation`);
         fits = false;
       }
-      if (base !== "entity") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
+      if (populated) members.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
+      else if (base !== "entity") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       if (fits && listed && timed) read.entries.set(segment, { arrays, policy, at: here });
     }
   }
@@ -1716,6 +2073,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       const found = tracks.get(frame.pose_track_id), track = found?.track, listed = poseFrames(track);
       let says = null, field = `${at}.pose_track_id`;
       if (!track || track.kind !== "rigid_pose") says = `is driven by ${JSON.stringify(frame.pose_track_id)}, which is ${track ? `a ${track.kind} track, not a rigid pose: a heading or a position is never a full pose` : "not a declared track"}`;
+      // Rule 18's one exception (revision 2.0, step 5; answer 9): a population's pose drives no frame.
+      else if (own(track, "population_id")) says = `is driven by ${JSON.stringify(frame.pose_track_id)}, a pose of a population, which drives no frame: a member that others stand on is followed, with a pose track of its own`;
       else if (listed && !listed.includes(name)) says = `is driven by the pose track ${JSON.stringify(track.track_id)}, whose frame_ids ${JSON.stringify(listed)} do not list it`;
       else if (frame.parent_frame_id !== track.parent_frame_id) [says, field] = [`has the parent ${JSON.stringify(frame.parent_frame_id)}, and the pose track ${JSON.stringify(track.track_id)} that drives it gives its poses in ${JSON.stringify(track.parent_frame_id)}: one parent`, `${at}.parent_frame_id`];
       if (says) add("frame.track", `${file}: the frame ${JSON.stringify(name)} ${says}.`, file, field);
@@ -1738,11 +2097,18 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   }
 
   // ---- entities, shapes and relationships
-  const entities = new Map(), lives = new Map();
+  // An id of a member's form for a population the view declares is no declared entity's (revision 2.0, step 5):
+  // `entities` takes such an id where an entity's is taken (Known), and `lives` gives a member's lifetime once its
+  // population is held (Lives).
+  const entities = new Known([], populations), lives = new Lives();
   for (const [e, entity] of (Array.isArray(view.entities) ? view.entities : []).entries()) {
     const at = `entities[${e}]`;
-    if (!(isObject(entity) && isText(entity.id) && !entities.has(entity.id))) {
+    if (!(isObject(entity) && isText(entity.id) && !entities.declared(entity.id))) {
       add("entity.id", `${file}: the entity at ${at} has no id of its own.`, file, at);
+      continue;
+    }
+    if (populationOf(entity.id, populations) !== null) {
+      add("entity.id", `${file}: the entity at ${at} has the id ${JSON.stringify(entity.id)}, of a member's form for the population ${JSON.stringify(populationOf(entity.id, populations))}: a member's id is derived from its population's table, and no declared entity has one.`, file, at);
       continue;
     }
     entities.set(entity.id, entity);
@@ -1773,12 +2139,16 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     seenDomains.add(data.domain_id);
     const Kind = typeof data.kind === "string" ? ownValue(DOMAINS, data.kind) ?? null : null;
     if (Kind && Kind.CAPABILITY !== null && !required.has(Kind.CAPABILITY)) add("capability.undeclared", `${file}: the domain ${JSON.stringify(data.domain_id)} is a ${Kind.KIND}, which needs ${Kind.CAPABILITY}, and the run does not require it.`, file, `${at}.kind`);
+    // What of a population is a large sheet's is a later round's of revision 2.0 (revision 2.0, step 5).
+    const later = Kind === PopulationDomain ? NAMES.later_population.filter((key) => own(data, key)) : [];
+    if (later.length) add("population.table", `${file}: the population ${JSON.stringify(data.domain_id)} gives ${later.join(", ")}, a large sheet's, which is a later round's of revision 2.0 and is not read yet.`, file, at);
     if (!Kind || !Kind.sound(data, entities, frames, timed ? time : null)) {
-      add("domain.field", `${file}: the domain ${JSON.stringify(data.domain_id)} needs a kind of ${Object.keys(DOMAINS).join(", ")}, a declared entity and frame, and its topology epochs in time order inside the run with no gap and no overlap, each with an id of its own, start_s, end_s (null: the run's end, the last only) and ${Kind ? Kind.wants() : "what its kind asks"}.`, file, at);
+      add("domain.field", `${file}: the domain ${JSON.stringify(data.domain_id)} needs a kind of ${Object.keys(DOMAINS).join(", ")}, ${Kind?.PLACED ?? Domain.PLACED}, and its topology epochs in time order inside the run with no gap and no overlap, each with an id of its own, start_s, end_s (null: the run's end, the last only) and ${Kind ? Kind.wants() : "what its kind asks"}.`, file, at);
       continue;
     }
     const domain = new Kind(data, at, scope);
     domains.set(domain.id, domain);
+    if (Kind === PopulationDomain) reserved(add, data.of.type, NAMES.cells_entity_types, example, "type of a population's members", file, `${at}.of.type`);
     domain.checkEpochs(entities, lives, timed ? time.end_s : null);
   }
 
@@ -1862,9 +2232,18 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (domain.sameIds(track, item, reference.ids, `those of ${JSON.stringify(other)}`)) readable.set(`${item.track}\n${item.segment}`, readOf(domain, track, { ...reference, statics: {} }));
   }
   for (const domain of domains.values()) domain.checkTracks(tracks);
-  // What the reader reads of a track on a domain's elements: an entry is read only where its epoch and its elements are sound.
+  // The entries of the tracks of a population (revision 2.0, step 5): each held against the epoch it names. Their rows,
+  // against the epoch's table, are held when they are read (package.js, RunView.verify).
+  for (const item of members) {
+    const track = tracks.get(item.track).track, domain = domains.get(track.population_id);
+    if (!(domain instanceof PopulationDomain) || !item.complete) continue;
+    const epoch = domain.checkEntry(track, item, supports.get(`${track.stream_id}\n${item.segment}`));
+    if (epoch) readable.set(`${item.track}\n${item.segment}`, { epoch: epoch.epoch_id, count: epoch.member_count, population: domain.id });
+  }
+  // What the reader reads of a track on a domain's elements, or of a population: an entry is read only where its epoch and
+  // its elements are sound.
   for (const [name, read] of tracks) {
-    if (!own(TRACKS, read.track.kind) || elementAxis(read.track) === "entity") continue;
+    if (!own(TRACKS, read.track.kind) || (elementAxis(read.track) === "entity" && !read.population)) continue;
     for (const [segment, entry] of read.entries) {
       const found = readable.get(`${name}\n${segment}`);
       read.entries.set(segment, entry && found ? Object.assign(entry, found) : null);
@@ -1893,6 +2272,11 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   for (const [r, shape] of (Array.isArray(view.representations) ? view.representations : []).entries()) {
     const at = `representations[${r}]`;
     for (const name of shapeNeeds(shape)) if (!required.has(name)) add("capability.undeclared", `${file}: the shape at ${at} needs ${name}, which the run does not require.`, file, at);
+    if (own(shape, "population_id")) {
+      // A shape of a population (revision 2.0, step 5): drawn once for each member alive, placed by its track.
+      if (checkPopulationShape(add, shape, at, tracks, frames, populations, seenShapes, file)) shapes.set(shape.representation_id, shape);
+      continue;
+    }
     let ok = isObject(shape) && isId(shape.representation_id) && !seenShapes.has(shape.representation_id);
     ok = ok && entities.has(shape.entity_id) && (frames.has(shape.frame_id) || shape.frame_id === "world") && typeof shape.kind === "string" && own(SHAPES, shape.kind);
     if (ok) {
@@ -1959,7 +2343,10 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     const stray = track.entity_ids.find((id) => typeof id === "string" && entities.has(id) && !named.has(id));
     if (stray !== undefined) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(track.track_id)} says how it is signed (directed), and its entity ${JSON.stringify(stray)} is no junction (an entity with a relationship of the kind ${NAMES.junction_kinds[0]} and one of the kind ${NAMES.junction_kinds[1]}).`, file, `tracks[${t}].quantity.directed`);
   }
-  return { streams, tracks, frames, entities, lives, shapes, domains, fields, junctions, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
+  // ---- a member's id where an entity's is taken (revision 2.0, step 5): written the one way, said here; standing in its
+  // population's tables, held when they are read (package.js, RunView.verify).
+  for (const [field, words] of memberIdsWrong(entityPlaces(view), populations)) add("entity.id", `${file}: ${field} ${words}.`, file, field);
+  return { streams, tracks, frames, entities, lives, shapes, domains, fields, junctions, populations, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
 }
 
 /** The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given (the

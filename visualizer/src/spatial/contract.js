@@ -4,7 +4,9 @@
 // breaking cut of revision 2.0 drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a
 // package of revision 1.6 or 1.7, @2, refused by its format, in words), with its steps built so far (comparisons; a field
 // given by a rule, whose forms are a table here, rule_forms, and whose evaluation is src/spatial/fields.js; storage: each
-// chunk's least and most, range_keys, and the layout of bricks, array_bricks@1, brickCounts and brickExtent): the
+// chunk's least and most, range_keys, and the layout of bricks, array_bricks@1, brickCounts and brickExtent; and the first
+// half of step 5, populations: populations@1, an epoch's table, population_columns, and a member's derived id, memberId,
+// memberParts and memberNumber, a large sheet's and a summary's names refused as a later round's): the
 // engine's lead agreed its names, and a name changes in the engine's table first
 // (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
 // reader uses is written here once, so that a renamed format, capability or field is changed in one place, and
@@ -76,7 +78,8 @@ export const NAMES = Object.freeze({
     "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
     "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
     "field_rule@1": "A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box",
-    "array_bricks@1": "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are"
+    "array_bricks@1": "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are",
+    "populations@1": "Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members"
   },
   "reserved_capabilities": [],
   "dtypes": {
@@ -128,10 +131,12 @@ export const NAMES = Object.freeze({
   },
   "domain_kinds": [
     "material_curve",
-    "surface"
+    "surface",
+    "population"
   ],
   "domain_capability": {
-    "surface": "sheet_geometry@1"
+    "surface": "sheet_geometry@1",
+    "population": "populations@1"
   },
   "material_coordinates": [
     "reference_arc_length",
@@ -330,7 +335,32 @@ export const NAMES = Object.freeze({
       "low",
       "high"
     ]
-  }
+  },
+  "populations_capability": "populations@1",
+  "member_mark": ":",
+  "member_number_pattern": "^(0|[1-9][0-9]*)$",
+  "member_number_limit": 4294967295,
+  "population_limit": 524288,
+  "population_columns": {
+    "numbers": "uint32",
+    "birth_s": "float64",
+    "born": "uint8",
+    "death_s": "float64",
+    "retired": "uint8",
+    "parent": "uint32",
+    "has_parent": "uint8"
+  },
+  "population_pairs": [
+    ["birth_s", "born"],
+    ["death_s", "retired"],
+    ["parent", "has_parent"]
+  ],
+  "later_population": ["joins", "from_entity_id", "to_entity_id"],
+  "later_columns": ["from", "to", "seam", "has_seam"],
+  "later_surface": ["face_population"],
+  "later_quantity": ["summary"],
+  "population_tracks": ["position", "direction", "rigid_pose", "phase", "quantity"],
+  "population_shapes": ["marker", "sphere", "capsule", "heading_glyph", "ellipsoid", "cylinder", "ring", "cone", "box", "helix"]
 });
 
 export const FORMATS = NAMES.formats;
@@ -391,6 +421,26 @@ export const rowBytes = (dtype, shape) => DTYPES[dtype] * shape.slice(1).reduce(
 export const brickCounts = (grid, bricks) => grid.map((n, a) => Math.ceil(n / bricks[a]));
 /** The cells one brick holds along each axis: a whole brick's, or at the grid's high edge only the cells there are. */
 export const brickExtent = (grid, bricks, brick) => grid.map((n, a) => Math.min(bricks[a], n - brick[a] * bricks[a]));
+
+// ---- a member of a population (revision 2.0, step 5: docs/spatial_replay_v2/POPULATIONS.md)
+
+const MEMBER_NUMBER = new RegExp(NAMES.member_number_pattern);
+/** A member's id: its population's id, the mark and its number in canonical decimal (`bodies:17`). Derived, never stored. */
+export const memberId = (domainId, number) => `${domainId}${NAMES.member_mark}${number}`;
+/** [population id, what follows the mark] of an id of a member's form: a string whose first mark has an id of the id form
+ *  before it; null for any other value. The engine's table holds the same (member_parts). */
+export function memberParts(text) {
+  if (typeof text !== "string") return null;
+  const at = text.indexOf(NAMES.member_mark);
+  return at >= 0 && isId(text.slice(0, at)) ? [text.slice(0, at), text.slice(at + NAMES.member_mark.length)] : null;
+}
+/** The number a member's id writes after its mark, where it writes it the one way (decimal digits, no sign and no leading
+ *  zero but 0's own) and a uint32 holds it; else null (member_number). */
+export function memberNumber(rest) {
+  if (!(typeof rest === "string" && MEMBER_NUMBER.test(rest))) return null;
+  const number = Number(rest);
+  return rest.length <= 10 && number <= NAMES.member_number_limit ? number : null;
+}
 
 /**
  * One thing a package has wrong, as the tools' validator says it (tools/check_replay_package.py --codes): a code,

@@ -48,7 +48,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -336,6 +336,13 @@ const JOINED = { of: "junctions", run: "junctions-a" }, FLAT_BODY = { of: "junct
 const FLAT_EPOCHS = { of: "flat-epochs", run: "flat-a" };
 const COMPARED = { of: "comparisons", run: "as-set-0" }, COMPARED_INERTIA = { of: "comparisons", run: "with-inertia" };
 const RISING = { of: "field-rule", run: "rising" }, LEVEL_RUN = { of: "field-rule", run: "level" };
+// The population of the fixture `populations` (revision 2.0, step 5), by hand from its rule: p0's numbers 0, 2, 4, 6, 8, 10
+// (10 born at 0.25 s; 2 retired at 0.75 s and 6 at 0.5 s), p1's 0, 2, 4, 8, 10, 13, 15, 17 (13 and 15 born at 0.5 s of
+// the parent 6, 17 at 0.75 s).
+const BODIES = { of: "populations", run: "bodies-a" };
+const domainOf = (view, id) => view.domains.find((domain) => domain.domain_id === id);
+const tableOf = (view, epoch) => domainOf(view, "bodies").epochs.find((item) => item.epoch_id === epoch).arrays;
+const POSE_OF_BODIES = { track_id: "bodies-poses", kind: "rigid_pose", population_id: "bodies", parent_frame_id: "world", stream_id: "steps", origin: { kind: "simulated", says: "Invented." }, segments: [] };
 const membersOf = (view, id) => trackOf(view, id).quantity.members;
 /** Another declared entity, for a track that is given two. */
 const ANOTHER = { label: "Another", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } };
@@ -865,6 +872,78 @@ const BREACHES = [
   { ...TURNS, name: "an array that gives bricks, its run requiring array_bricks@1", code: "chunk.brick", make: (b) => (b.manifest((m) => m.required_capabilities.push("array_bricks@1")), b.view((v) => v.required_capabilities.push("array_bricks@1")), b.index((i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
   { ...TURNS, name: "an array that gives bricks, its run not requiring array_bricks@1", code: "chunk.brick", also: ["capability.undeclared"], make: (b) => b.index((i) => (i.arrays["sparse-angle-values"].bricks = [1])) },
   { ...TURNS, name: "a chunk that gives a brick, of an array that gives no bricks", code: "chunk.brick", make: (b) => b.index((i) => (i.arrays["sparse-angle-values"].chunks[0].brick = [0])) },
+  // Revision 2.0, step 5: populations (docs/spatial_replay_v2/POPULATIONS.md, with answers 7 to 9 and 12). An epoch's table
+  // (population.table): its numbers increasing strictly, its flags 0 and 1, a birth before its death (answer 8), no member
+  // its own parent (answer 8), each member alive in its epoch, one life in every table, every member alive in an epoch
+  // listed in its table (the lane's choice), a parent of the population; and its columns' form.
+  { ...BODIES, name: "a population's numbers that do not increase", code: "population.table", make: (b) => b.array("bodies-p0-numbers", (n) => (n[1] = 0)) },
+  { ...BODIES, name: "a population's flag of 2", code: "population.table", make: (b) => b.array("bodies-p0-born", (f) => (f[0] = 2)) },
+  { ...BODIES, name: "a member born and retired at one time", code: "population.table", make: (b) => (b.array("bodies-p0-born", (f) => (f[3] = 1)), b.array("bodies-p0-birth_s", (t) => (t[3] = 0.5))) },
+  { ...BODIES, name: "a member that is its own parent", code: "population.table", make: (b) => b.array("bodies-p1-parent", (p) => (p[5] = 13)) },
+  { ...BODIES, name: "a member alive at no time of its epoch", code: "population.table", make: (b) => (b.array("bodies-p1-retired", (f) => (f[0] = 1)), b.array("bodies-p1-death_s", (t) => (t[0] = 0.25))) },
+  { ...BODIES, name: "a member with another death in another epoch's table", code: "population.table", make: (b) => b.array("bodies-p1-death_s", (t) => (t[1] = 0.875)) },
+  { ...BODIES, name: "a member alive in an epoch whose table does not list it", code: "population.table", make: (b) => b.array("bodies-p0-retired", (f) => (f[3] = 0)) },
+  { ...BODIES, name: "a parent that is no number of the population", code: "population.table", make: (b) => b.array("bodies-p1-parent", (p) => (p[5] = 7)) },
+  { ...BODIES, name: "a column of a table without the one it pairs with", code: "population.table", make: (b) => b.view((v) => delete tableOf(v, "p0").born) },
+  { ...BODIES, name: "a table with no numbers", code: "population.table", make: (b) => b.view((v) => delete tableOf(v, "p0").numbers) },
+  { ...BODIES, name: "a column of a table of no name", code: "population.table", make: (b) => b.view((v) => (tableOf(v, "p0").weight = "bodies-p0-born")) },
+  { ...BODIES, name: "two epochs' numbers of the other's rows", code: "population.table", make: (b) => b.view((v) => ([tableOf(v, "p0").numbers, tableOf(v, "p1").numbers] = [tableOf(v, "p1").numbers, tableOf(v, "p0").numbers])) },
+  // A large sheet's, a later round's of revision 2.0, refused by name wherever it stands.
+  { ...BODIES, name: "a large sheet's column of a table, a later round's", code: "population.table", make: (b) => b.view((v) => (tableOf(v, "p0").from = "bodies-p0-parent")) },
+  { ...BODIES, name: "a population that joins another, a later round's", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bodies").joins = "bodies")) },
+  { ...BODIES, name: "a population's constant end, a later round's", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bodies").from_entity_id = "all-bodies")) },
+  { ...SHEET, name: "a surface's epoch whose faces are a population, a later round's", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v).face_population = { domain_id: "bodies", epoch_id: "p0" })) },
+  { ...BODIES, name: "a summary over a population, a later round's", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "sizes").quantity.summary = { population_id: "bodies", statistic: "count" })) },
+  // Each column is an array of the table (rule 14), with no least and most, never NaN.
+  { ...BODIES, name: "a table's column named by another column too", code: "array.shared", make: (b) => b.view((v) => (tableOf(v, "p0").born = "bodies-p0-retired")) },
+  { ...BODIES, name: "a least and a most on a table's column", code: "chunk.range", make: (b) => b.index((i) => Object.assign(i.arrays["bodies-p0-birth_s"].chunks[0], { value_min: 0, value_max: 0.25 })) },
+  { ...BODIES, name: "a birth that is not a number, where its member is not born within the run", code: "value.finite", make: (b) => b.array("bodies-p0-birth_s", (t) => (t[0] = Number.NaN)) },
+  // A population's declaration: its entity, of the instance kind context; what each member is; its epochs' counts, from 1 to
+  // the limit (answer 12); and its id of the id form, with no colon (answer 7).
+  { ...BODIES, name: "an epoch of more members than the limit", code: "domain.field", make: (b) => b.view((v) => (domainOf(v, "bodies").epochs[0].member_count = NAMES.population_limit + 1)) },
+  { ...BODIES, name: "an epoch of no member", code: "domain.field", make: (b) => b.view((v) => (domainOf(v, "bodies").epochs[0].member_count = 0)) },
+  { ...BODIES, name: "a population whose entity is not of the instance kind context", code: "domain.field", make: (b) => b.view((v) => (v.entities[0].instance_kind = "individual")) },
+  { ...BODIES, name: "a population that does not say what a member is called", code: "domain.field", make: (b) => b.view((v) => delete domainOf(v, "bodies").of.label) },
+  { ...BODIES, name: "a population whose id has a colon", code: "domain.field", make: (b) => b.view((v) => v.domains.push({ ...domainOf(v, "bodies"), domain_id: "other:bodies", epochs: [] })) },
+  { ...BODIES, name: "a population whose members are of a type in the engine's own namespace, in an example", code: "name.reserved", make: (b) => b.view((v) => (domainOf(v, "bodies").of.type = "cells.body")) },
+  // A track of a population (population.track): exactly one of entity_ids and population_id, a declared population, a kind
+  // a population's track may be, a pose that drives no frame (answer 9), and each entry in an epoch of it, its places the
+  // epoch's members.
+  { ...BODIES, name: "a track that names both its entities and a population", code: "population.track", make: (b) => b.view((v) => (trackOf(v, "sizes").entity_ids = ["all-bodies"])) },
+  { ...BODIES, name: "a track of a population the view does not declare", code: "population.track", make: (b) => b.view((v) => (trackOf(v, "sizes").population_id = "others")) },
+  { ...BODIES, name: "a quantity of a population on faces", code: "population.track", make: (b) => b.view((v) => (Object.assign(trackOf(v, "sizes"), { association: "face" }), v.required_capabilities.push("surface_quantity@1"))) },
+  { ...BODIES, name: "a population's pose that gives frames", code: "population.track", make: (b) => b.view((v) => v.tracks.push({ ...POSE_OF_BODIES, frame_ids: ["body-4-frame"] })) },
+  { ...BODIES, name: "a population's pose that gives no parent frame", code: "population.track", make: (b) => b.view((v) => v.tracks.push((({ parent_frame_id, ...rest }) => rest)(POSE_OF_BODIES))) },
+  { ...BODIES, name: "a population's entry that names no epoch of it", code: "population.track", make: (b) => b.view((v) => (trackOf(v, "sizes").segments[0].topology_epoch = "p9")) },
+  { ...BODIES, name: "a population's entry outside the epoch it names", code: "population.track", make: (b) => b.view((v) => (trackOf(v, "sizes").segments[0].topology_epoch = "p1")) },
+  // An epoch said to have one member more than its table and its tracks' entries have: both are held to it.
+  { ...BODIES, name: "a population's entries of another number of members than their epoch", code: "population.track", also: ["population.table"], make: (b) => b.view((v) => (domainOf(v, "bodies").epochs[0].member_count = 7)) },
+  { ...BODIES, name: "a frame driven by a population's pose", code: "frame.track", make: (b) => b.view((v) => (v.tracks.push(POSE_OF_BODIES), (v.frames[0].pose_track_id = "bodies-poses"))) },
+  // A shape of a population (population.shape): exactly one of entity_id and population_id, a declared population, a kind
+  // drawn for each member, placed by exactly one track of the population in its frame, and turned only where it can be.
+  { ...BODIES, name: "a shape that names both an entity and a population", code: "population.shape", make: (b) => b.view((v) => (v.representations[0].entity_id = "all-bodies")) },
+  { ...BODIES, name: "a shape of a population the view does not declare", code: "population.shape", make: (b) => b.view((v) => (v.representations[0].population_id = "others")) },
+  { ...BODIES, name: "a population's shape of a kind not drawn for each member", code: "population.shape", make: (b) => b.view((v) => (v.representations[0].kind = "polyline")) },
+  { ...BODIES, name: "a population's shape at a static position", code: "population.shape", make: (b) => b.view((v) => (v.representations[0].position = [0, 0, 0])) },
+  { ...BODIES, name: "a population's shape placed by a position track and a pose track", code: "population.shape", make: (b) => b.view((v) => (v.representations[0].pose_track_id = "followed-poses")) },
+  { ...BODIES, name: "a population's shape placed by a track that is no position of it", code: "population.shape", make: (b) => b.view((v) => (v.representations[0].position_track_id = "sizes")) },
+  { ...BODIES, name: "a population's heading glyph with no direction track", code: "population.shape", make: (b) => b.view((v) => delete v.representations[0].direction_track_id) },
+  { ...BODIES, name: "a population's sphere turned by a direction track", code: "population.shape", make: (b) => b.view((v) => Object.assign(v.representations[0], { kind: "sphere" })) },
+  { ...BODIES, name: "a population's shape turned by a track that is no direction of it", code: "population.shape", make: (b) => b.view((v) => (v.representations[0].direction_track_id = "places")) },
+  { ...BODIES, name: "a population's shape without its dimensions", code: "representation.field", make: (b) => b.view((v) => delete v.representations[0].radius) },
+  // A member's id (answer 7): derived, never a declared entity's, its number written the one way, standing in a table.
+  { ...BODIES, name: "a declared entity with a member's id", code: "entity.id", make: (b) => b.view((v) => v.entities.push({ ...v.entities[0], id: "bodies:99" })) },
+  { ...BODIES, name: "a member's id written with a leading zero, on a track", code: "entity.id", make: (b) => b.view((v) => (trackOf(v, "followed-poses").entity_ids[0] = "bodies:04")) },
+  { ...BODIES, name: "a member's id written with a sign, where a declaration of detail applies", code: "entity.id", make: (b) => b.view((v) => (v.detail.recording_reduction[0].applies_to.entities[0] = "bodies:+4")) },
+  { ...BODIES, name: "a member's id of a number past a uint32, on a shape", code: "entity.id", make: (b) => b.view((v) => (shapeOf(v, "body-4-capsule").entity_id = "bodies:4294967296")) },
+  { ...BODIES, name: "a member's id that stands in no table, at a relationship's end", code: "entity.id", make: (b) => b.view((v) => (v.relationships[0].from = "bodies:99")) },
+  { ...BODIES, name: "a member's id that stands in no table, among an event's entities", code: "entity.id", make: (b) => b.view((v) => (v.events[0].entity_ids[1] = "bodies:99")) },
+  // No state outside a life (rule 5), read from the table: on the population's tracks and on a followed member's own.
+  { ...BODIES, name: "a population's sample of a member before its birth", code: "lifetime.sample", make: (b) => b.array("places-valid-s0", (m) => (m[5] = 1)) },
+  { ...BODIES, name: "a followed member's own sample before its birth", code: "lifetime.sample", make: (b) => b.array("followed-valid", (m) => (m[1] = 1)) },
+  // populations@1 by presence; lifetimes@1 where a member is born or retired within the run.
+  { ...BODIES, name: "a population in a run that does not require populations@1", code: "capability.undeclared", make: dropped("populations@1") },
+  { ...BODIES, name: "a population with births in a run that does not require lifetimes@1", code: "capability.undeclared", make: dropped("lifetimes@1") },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -887,6 +966,8 @@ const SOURCE_BREACHES = [
   { of: "driven-shaft", name: "a source chunk whose most is below the most of its values read", code: "chunk.range", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["work-s0"].chunks[0].value_max = 8191)) },
   { of: "driven-shaft", name: "an .npz member's chunk whose least is above the least of its values read", code: "chunk.range", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["work-s0"].chunks[0].value_min = 1)) },
   { of: "many-turns", name: "a source array that still maps its entity axis", code: "array.descriptor", make: (folder) => edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["shaft-phase-values"].index_maps.entity = ["shaft-0"])) },
+  // A population (revision 2.0, step 5) at the source level, held as at the play level.
+  { of: "populations", name: "a large sheet's column of a population's table, in a source package", code: "population.table", make: (folder) => edit(path.join(folder, "runs", "bodies-a", "view.json"), (v) => (tableOf(v, "p1").to = "bodies-p1-parent")) },
   { of: "many-turns", name: "a source array that gives bricks, which only a packager would cut", code: "chunk.brick", make: (folder) => (["experiment_package.json", "runs/turns-a/view.json"].forEach((name) => edit(path.join(folder, name), (d) => d.required_capabilities.push("array_bricks@1"))), edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
 ];
 
@@ -1808,6 +1889,59 @@ test("a field given by a rule: the reader's call gives the rule's own value at a
   assert.deepEqual([rising.field("nowhere", origin, 0.5).why, rising.field("level", origin, 1.5).why, rising.field("level", origin, 0, "before").why, rising.field("level", [0, 0], 0.5).why, rising.field("level", origin, 0.5, "after").why], ["no_field", "outside_run", "outside_run", "malformed", "malformed"]);
 });
 
+// The fixture `populations` (revision 2.0, step 5), by hand from its rule: member n at (2n - 16 + 16t, 2 (n mod 5), 0), each
+// daughter of member 6 from (4, 2, 0) at 0.5 s, the first moving +8 along y a second and the second -8; a size of 1 + (n
+// mod 4) + t.
+const placeOf = (n, t) => (n === 13 || n === 15 ? [4, 2 + (n === 13 ? 8 : -8) * (t - 0.5), 0] : [2 * n - 16 + 16 * t, 2 * (n % 5), 0]);
+test("a population: its table at a time, every member's state as one typed array, and one member's by its id, by hand", async () => {
+  const run = await open("populations", "bodies-a");
+  assert.equal(run.blocked, null);
+  // Its values and its mask are the store's views or the entry's own buffers, written anew at each call: kept, they are copied.
+  const at = async (track, time, side = "at") => {
+    await run.prepare(time, { side });
+    const found = run.entitiesAt(track, time, side);
+    return { ...found, values: found.values && Float64Array.from(found.values), valid: found.valid && Uint8Array.from(found.valid), shared: found.values };
+  };
+  // The table of the epoch in force, as typed arrays over the store's bytes: p0 until 0.5 s, p1 from it.
+  await run.prepare(0.25);
+  const p0 = run.population("bodies", 0.25);
+  assert.deepEqual([p0.status, p0.epoch, p0.count, [...p0.numbers], [...p0.born], p0.birth_s[5], [...p0.retired], p0.death_s[1], p0.death_s[3], p0.of], ["read", "p0", 6, [0, 2, 4, 6, 8, 10], [0, 0, 0, 0, 0, 1], 0.25, [0, 1, 0, 1, 0, 0], 0.75, 0.5, { type: "example.body", label: "Body" }]);
+  assert.ok(p0.numbers instanceof Uint32Array && p0.birth_s instanceof Float64Array);
+  // Every member's place at a time as one typed array, its number the table's own column: no object made for a member.
+  const first = await at("places", 0.125);
+  assert.ok(first.shared instanceof Float64Array && first.ids === null);
+  assert.equal(first.numbers, run.population("bodies", 0.125).numbers);
+  assert.deepEqual([first.status, first.population, first.epoch, first.count, first.width, [...first.valid]], ["saved", "bodies", "p0", 6, 3, [1, 1, 1, 1, 1, 0]]);
+  near([...first.values].slice(0, 15), [0, 2, 4, 6, 8].flatMap((n) => placeOf(n, 0.125)));
+  // Between two samples, every member at once by the track's policy; member 10, born at 0.25 s, from its first sample.
+  const between = await at("places", 0.3125);
+  assert.deepEqual([between.status, [...between.valid]], ["interpolated", [1, 1, 1, 1, 1, 1]]);
+  near([...between.values], [0, 2, 4, 6, 8, 10].flatMap((n) => placeOf(n, 0.3125)));
+  // Just before the division the six of p0, member 6 among them; at it the eight of p1, its daughters where it was, 17 not
+  // born yet; at 0.75 s member 2 retired and 17 born.
+  const before = await at("places", 0.5, "before"), after = await at("places", 0.5), late = await at("places", 0.75);
+  assert.deepEqual([before.epoch, [...before.valid], after.epoch, [...after.numbers], [...after.valid], [...late.valid]], ["p0", [1, 1, 1, 1, 1, 1], "p1", [0, 2, 4, 8, 10, 13, 15, 17], [1, 1, 1, 1, 1, 1, 1, 0], [1, 0, 1, 1, 1, 1, 1, 1]]);
+  near([...after.values].slice(15, 21), [...placeOf(13, 0.5), ...placeOf(15, 0.5)]);
+  // A quantity and a heading of every member, the same way.
+  const sizes = await at("sizes", 0.75), headings = await at("headings", 0.75);
+  near([...sizes.values].filter((_, k) => sizes.valid[k]), [0, 4, 8, 10, 13, 15, 17].map((n) => 1 + (n % 4) + 0.75));
+  near([...headings.values].slice(15, 21), [0, 1, 0, 0, -1, 0]);
+  // One member by its id, as an entity is answered: its value, its place, and its life and parent from the table.
+  await run.prepare(0.75);
+  assert.deepEqual([run.sample("sizes", 0.75, "at", { entity: "bodies:17" }).value, run.sample("sizes", 0.625, "at", { entity: "bodies:17" }).status, run.sample("sizes", 0.75, "at", { entity: "bodies:017" }).status], [2.75, "unavailable", "unavailable"]);
+  await run.prepare(0.875);
+  near(Array.from(run.vector("places", 0.875, "at", { entity: "bodies:13" }).value), placeOf(13, 0.875));
+  const thirteen = run.member("bodies:13", 0.875);
+  assert.deepEqual([thirteen.label, thirteen.epoch, thirteen.alive, thirteen.birth_s, thirteen.death_s, thirteen.parent], ["Body 13", "p1", true, 0.5, null, "bodies:6"]);
+  assert.deepEqual([run.member("bodies:6", 0.875).status, run.alive("bodies:2", 0.75), run.alive("bodies:2", 0.74)], ["unavailable", false, true]);
+  // A member followed at a finer step: its own pose, masked until its birth, drives its own frame.
+  await run.prepare(0.25);
+  assert.equal(run.pose("followed-poses", 0.25, "at", { entity: 1 }).status, "unavailable");
+  await run.prepare(0.75);
+  const S = Math.SQRT1_2, pose = run.pose("followed-poses", 0.75, "at", { entity: 1 }), frame = run.frame("body-13-frame", 0.75);
+  near([...pose.position, ...pose.orientation, ...frame.position], [4, 4, 0, 0, 0, S, S, 4, 4, 0]);
+});
+
 test("an event known only within an interval stays an interval, and breaks nothing", async () => {
   // By hand (make_replay_fixtures.py, interval): a value read every 1/8 s, 0 at samples 0 to 2 and 1 from 0.375 s, only at
   // its samples; the switch is known only to lie between 0.25 s and 0.375 s.
@@ -2252,6 +2386,28 @@ const SCHEMA_BREACHES = {
   "an array that still maps its entity axis": "index",
   "an array that gives bricks, its run requiring array_bricks@1": "index",
   "a chunk that gives a brick, of an array that gives no bricks": "index",
+  // Populations (revision 2.0, step 5): what a schema can see of them, in the view alone.
+  "a table with no numbers": "view",
+  "a large sheet's column of a table, a later round's": "view",
+  "a population that joins another, a later round's": "view",
+  "a population's constant end, a later round's": "view",
+  "a surface's epoch whose faces are a population, a later round's": "view",
+  "a summary over a population, a later round's": "view",
+  "an epoch of more members than the limit": "view",
+  "an epoch of no member": "view",
+  "a population that does not say what a member is called": "view",
+  "a population whose id has a colon": "view",
+  "a population whose members are of a type in the engine's own namespace, in an example": "view",
+  "a track that names both its entities and a population": "view",
+  "a quantity of a population on faces": "view",
+  "a population's pose that gives frames": "view",
+  "a population's pose that gives no parent frame": "view",
+  "a shape that names both an entity and a population": "view",
+  "a population's shape of a kind not drawn for each member": "view",
+  "a population's shape at a static position": "view",
+  "a population's shape placed by a position track and a pose track": "view",
+  "a population's heading glyph with no direction track": "view",
+  "a population's shape without its dimensions": "view",
 };
 const SOURCE_SCHEMA_BREACHES = {
   "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
@@ -3005,15 +3161,17 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 5, "the guide prints a shared part and five examples");
+  assert.equal(examples.length, 6, "the guide prints a shared part and six examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
+  const kinds = /^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? "";
   const has = {
     entities: true,
     curves: /^class Domain\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
-    surfaces: /"surface"/.test(/^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? ""),
+    surfaces: /"surface"/.test(kinds),
     fields: /^class Field\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
+    populations: /"population"/.test(kinds),
   };
-  const needs = (example) => (/\brec\.Field\(/.test(example) ? "fields" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -3040,7 +3198,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "many-bodies-example": "populations" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -3075,4 +3233,15 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     return [found.status, found.value ?? null];
   };
   assert.deepEqual([await met("body-a", 0.25, "at"), await met("body-a", 0.5, "before"), await met("body-a", 0.5, "at"), await met("body-b", 0.25, "at")], [["saved", 2], ["unavailable", null], ["saved", 3], ["unavailable", null]]);
+  // The two thousand bodies, by hand: body n at (n/2 + 2t, 0, 0); body 3 born at 0.25 s; body 7 divided at 0.5 s into 2000
+  // and 2001, from (4.5, 0, 0) along +y and -y; the pull on the followed 2000, 1 + t, from its birth.
+  const many = opened.get("many-bodies-example").get("many");
+  await many.prepare(0.75);
+  const late = many.entitiesAt("places", 0.75), last = late.count - 1;
+  assert.deepEqual([late.epoch, late.count, late.numbers[last], Array.from(late.values.subarray(3 * last, 3 * last + 3)), Array.from(late.values.subarray(9, 12)), late.valid.every((flag) => flag === 1)], ["e1", 2001, 2001, [4.5, -0.5, 0], [3, 0, 0], true]);
+  const daughter = many.member("bodies:2000", 0.75);
+  assert.deepEqual([daughter.parent, daughter.birth_s, many.sample("pull", 0.75, "at", { entity: "bodies:2000" }).value], ["bodies:7", 0.5, 1.75]);
+  await many.prepare(0.125);
+  const early = many.entitiesAt("places", 0.125);
+  assert.deepEqual([early.epoch, early.count, early.valid[3], early.valid[7], many.sample("pull", 0.125, "at", { entity: "bodies:2000" }).status], ["e0", 2000, 0, 1, "unavailable"]);
 });

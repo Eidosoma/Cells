@@ -280,6 +280,8 @@ def quantity_schema():
             "components": {"const": list(C.COMPONENT_AXES["xyz"])},
             "members": {"description": f"The quantity's members, one more axis of its values, last ({checker.MEMBER_AXIS}): each an id once and a label (needs {C.QUANTITY_FIELD_CAPABILITY['members']}).", **array_of(member, minItems=1)},
             "directed": {"description": f"How a quantity of junctions is signed (needs {C.QUANTITY_FIELD_CAPABILITY['directed']}); that every entity of its track is a junction is the validators'.", "enum": list(C.DIRECTIONS)},
+            # A summary over a population is a later round's of revision 2.0 (step 5): refused by name.
+            **{key: False for key in C.LATER_QUANTITY},
         },
         allOf=[
             when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False, "directed": False}}),
@@ -289,13 +291,17 @@ def quantity_schema():
 
 
 def track_schema():
-    """A track: what every kind gives, then each kind's own fields and arrays, from the validator's table (TRACKS)."""
+    """A track: what every kind gives, then each kind's own fields and arrays, from the validator's table (TRACKS). A track
+    gives exactly one of entity_ids and population_id (revision 2.0, step 5): a track of a population is of a kind of the
+    name table's population_tracks (a quantity on its entities), each entry names its topology epoch, and a pose of a
+    population gives its parent frame and no frames."""
     base = obj(
-        ["track_id", "kind", "entity_ids", "stream_id", "segments", "origin"],
+        ["track_id", "kind", "stream_id", "segments", "origin"],
         {
             "track_id": ref("id"),
             "kind": {"enum": list(C.TRACK_KINDS)},
             "entity_ids": {"type": "array", "items": ref("words"), "minItems": 1, "uniqueItems": True},
+            "population_id": {"description": "The population whose members the track's values lie on, in place of entity_ids (needs populations@1).", **ref("id")},
             "stream_id": ref("id"),
             "segments": {
                 "description": "One entry for each segment of the track's stream in which it has data; a list, which may be empty.",
@@ -344,11 +350,12 @@ def track_schema():
             *[when(has("association", {"const": name}), lies_on_domain(place)) for name, place in checker.PLACES.items() if "by" in place],
         ],
     })
-    # A full pose: the frame each of its entities drives, under one parent.
+    # A full pose: the frame each of its entities drives, under one parent; a population's drives none (rule 18's one
+    # exception), and gives its parent alone.
     kind("rigid_pose", {
-        "required": ["parent_frame_id", "frame_ids"],
+        "required": ["parent_frame_id"],
         "properties": {"parent_frame_id": ref("id"), "frame_ids": {"type": "array", "items": ref("id"), "minItems": 1, "uniqueItems": True}},
-        "allOf": [entries_of(*roles({"kind": "rigid_pose"}))],
+        "allOf": [entries_of(*roles({"kind": "rigid_pose"})), when({"required": ["population_id"]}, {"properties": {"frame_ids": False}}, {"required": ["frame_ids"]})],
     })
     # A position and a direction, each in the frame it names.
     for name in ("position", "direction"):
@@ -374,7 +381,9 @@ def track_schema():
     # A surface's vertices where it moves: its one entity, its domain; each entry names its epoch.
     kind("surface", {**lies_on_domain(checker.TRACKS["surface"]["place"]), "allOf": [entries_of(*roles({"kind": "surface"}), epoch=True)]})
     assert {item["if"]["properties"]["kind"]["const"] for item in kinds} == set(C.TRACK_KINDS) == set(checker.TRACKS), "every kind of track has its rules here"
-    base["allOf"] = kinds
+    # Exactly one of entity_ids and population_id; a track of a population lies on its members, in an epoch of it.
+    of_population = {"properties": {"kind": {"enum": list(C.POPULATION_TRACKS)}, "association": {"const": "entity"}, "segments": {"items": {"required": ["topology_epoch"], "properties": {"topology_epoch": {"type": "string"}}}}}}
+    base["allOf"] = [*kinds, {"oneOf": [{"required": ["entity_ids"]}, {"required": ["population_id"]}]}, when({"required": ["population_id"]}, of_population)]
     return base
 
 
@@ -401,7 +410,8 @@ def shape_schema():
         if not spec["placed"]:
             then["properties"]["position"] = False  # its dimensions say where it is
         if kind in ("marker", "heading_glyph"):
-            then["oneOf"] = [{"required": ["position"]}, {"required": ["position_track_id"]}]
+            # A population's (revision 2.0, step 5) may be placed by a pose track of the population in place of either.
+            then["oneOf"] = [{"required": ["position"]}, {"required": ["position_track_id"]}, {"required": ["pose_track_id", "population_id"]}]
             then["properties"].update(position=ref("triple"), position_track_id=ref("id"))
         if kind == "heading_glyph":
             then["required"].append("direction_track_id")
@@ -413,9 +423,14 @@ def shape_schema():
             then["required"].append("domain_id")
             then["properties"]["domain_id"] = ref("id")
         rules.append(when(has("kind", {"const": kind}), then))
+    # A shape gives exactly one of entity_id and population_id (revision 2.0, step 5): a population's is of a kind drawn for
+    # each member, placed by exactly one track of the population (which and of what kind is the validators').
+    placed = {"oneOf": [{"required": ["position_track_id"]}, {"required": ["pose_track_id"]}]}
+    of_population = {"properties": {"kind": {"enum": list(C.POPULATION_SHAPES)}, "position": False, "position_track_id": ref("id"), "pose_track_id": ref("id"), "direction_track_id": ref("id")}, **placed}
+    rules += [{"oneOf": [{"required": ["entity_id"]}, {"required": ["population_id"]}]}, when({"required": ["population_id"]}, of_population)]
     return obj(
-        ["representation_id", "entity_id", "frame_id", "kind", "origin"],
-        {"representation_id": ref("id"), "entity_id": ref("words"), "frame_id": ref("id"), "kind": {"enum": list(checker.SHAPES)}, "origin": ref("origin")},
+        ["representation_id", "frame_id", "kind", "origin"],
+        {"representation_id": ref("id"), "entity_id": ref("words"), "population_id": {"description": "The population drawn, the shape once for each member alive, in place of entity_id (needs populations@1).", **ref("id")}, "frame_id": ref("id"), "kind": {"enum": list(checker.SHAPES)}, "origin": ref("origin")},
         allOf=rules,
     )
 
@@ -464,7 +479,15 @@ def detail_schema():
 
 # What an epoch of a kind of domain gives beyond its counts, its ids and its arrays (which the kind's class states): a
 # surface whose faces are entities names one entity for each face (held to the view's entities by the validators).
-EPOCH_EXTRAS = {"surface": {"face_entity_ids": {"description": "One declared entity for each face, each once, each alive throughout the epoch (the validators hold the entities and their lives).", "type": "array", "items": {"type": "string"}, "uniqueItems": True}}}
+EPOCH_EXTRAS = {
+    "surface": {
+        "face_entity_ids": {"description": "One declared entity for each face, each once, each alive throughout the epoch (the validators hold the entities and their lives).", "type": "array", "items": {"type": "string"}, "uniqueItems": True},
+        # A large sheet names a population for its faces: a later round's of revision 2.0 (step 5), refused by name.
+        **{key: False for key in C.LATER_SURFACE},
+    },
+    # A population's epoch counts its members, from 1 to the limit, provisional (revision 2.0, step 5).
+    "population": {"member_count": {"description": f"The members of the epoch's table, at most {C.POPULATION_LIMIT} (provisional).", "allOf": [ref("count"), {"minimum": 1, "maximum": C.POPULATION_LIMIT}]}},
+}
 
 
 def domain_schema():
@@ -482,13 +505,23 @@ def domain_schema():
             required.append("arrays")
             properties["arrays"] = obj([role for role, spec in kind.STATICS.items() if spec["required"]], {role: {"description": f"The id of the epoch's {spec['words']}: a static {spec['dtype']} array over {list(spec['axes'])}.", "type": "string"} for role, spec in kind.STATICS.items()})
         properties.update(EPOCH_EXTRAS.get(name, {}))
+        required += [key for key, value in EPOCH_EXTRAS.get(name, {}).items() if key == "member_count"]
         # What a declaration of the kind may say, true or false (a surface: whether it is flat, its vertices' heights held by
         # the validators).
         flags = {key: {"description": f"Optional: true or false ({key}).", "type": "boolean"} for key in kind.FLAGS}
-        kinds.append(when(has("kind", {"const": name}), {"properties": {**flags, "epochs": {"items": {"required": required, "properties": properties}}}}))
+        then = {"properties": {**flags, "epochs": {"items": {"required": required, "properties": properties}}}}
+        if name == "population":
+            # A population has no frame of its own; it says what each member is; a large sheet's fields and columns are a
+            # later round's of revision 2.0 (step 5), refused by name.
+            then["required"] = ["of"]
+            then["properties"].update({"of": obj(["type", "label"], {"type": {"allOf": [ref("namespaced"), engine_name(C.CELLS_ENTITY_TYPES)]}, "label": ref("words")}), **{key: False for key in C.LATER_POPULATION}})
+            properties["arrays"]["properties"].update({key: False for key in C.LATER_COLUMNS})
+        else:
+            then["required"] = ["frame_id"]
+        kinds.append(when(has("kind", {"const": name}), then))
     assert set(checker.DOMAINS) == set(C.DOMAIN_KINDS) and set(EPOCH_EXTRAS) <= set(C.DOMAIN_KINDS), "every kind of domain has its rules here"
     return obj(
-        ["domain_id", "kind", "entity_id", "frame_id", "epochs"],
+        ["domain_id", "kind", "entity_id", "epochs"],
         {
             "domain_id": ref("id"),
             "kind": {"enum": list(C.DOMAIN_KINDS)},

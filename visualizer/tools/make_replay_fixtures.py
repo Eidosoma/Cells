@@ -10,7 +10,8 @@ a result. The fixtures are what the packager (tools/pack_replay.py), the two val
 The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md, with the cut of
 revision 2.0 drafted on this branch (the formats @3, the schema version 3.0.0) and its steps built so far: among them,
 step 4's storage, each chunk's least and most of an array a scale is read from (written by write_run, from the view)
-and no map of an entity axis. Standard library only.
+and no map of an entity axis; and the first half of step 5, a population (the fixture `populations`, which --members
+writes larger for measuring, never committed). Standard library only.
 """
 
 from __future__ import annotations
@@ -146,6 +147,7 @@ PARAMETERS = {
     "switch_s": ("The time of the switch", "s"),
     "bodies": ("Bodies in the picture", "1"),
     "rise": ("The rise of the medium's level along x while it is a gradient", "1/nm"),
+    "members_most": ("The most members an epoch of the population holds", "1"),
 }
 
 
@@ -1988,7 +1990,157 @@ def field_rule(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule}
+POPULATION_MEMBERS = 8  # the most members an epoch of the fixture `populations` holds (--members writes it larger)
+
+
+def populations(out, most=POPULATION_MEMBERS):
+    """Many like bodies as a population, with births, deaths and a division over two epochs (POPULATIONS.md).
+
+    One run, `bodies-a`, from 0 to 1 s, sampled every 1/8 s on the stream `steps`, which is cut at 0.5 s, where the
+    population's epochs change, so that its first segment ends in a left-limit sample (the state just before 0.5 s). The
+    population `bodies` is of the entity `all-bodies` (the bodies as a whole, of the instance kind context), each member
+    a "Body" of the type example.body. Its first epoch, p0, from 0 to 0.5 s, has N = most - 2 members, numbered 0, 2, 4,
+    ..., 2 (N - 1); its second, p1, from 0.5 s to the run's end, has `most`. Member 2 is retired at 0.75 s; member 6
+    divides at 0.5 s (it is retired then) into two daughters with new numbers, 2N + 1 and 2N + 3, born then with member
+    6 as their parent; the last of p0's, 2 (N - 1), is born at 0.25 s; and 2N + 5 is born at 0.75 s, with no parent.
+    Every other member lives the whole run. Each epoch's table lists every member alive at some time in it: p0 its N,
+    and p1 the N - 1 that live on and the three born in it. A member in both has a row in each, with one life.
+
+    By hand, at the fixture's own size (most 8, so N = 6): p0's numbers are 0, 2, 4, 6, 8, 10 and p1's 0, 2, 4, 8, 10,
+    13, 15, 17; member 10 is born at 0.25 s, 6 retired at 0.5 s, 13 and 15 born at 0.5 s with the parent 6, 2 retired at
+    0.75 s and 17 born then. Its ids are `bodies:0`, `bodies:2` and so on.
+
+    Three tracks of the population, an entry in each segment in its epoch, each row masked where a member is not alive:
+    `places`, member n at (2n - 16 + 16t, 2 (n mod 5), 0) nm in the world, and a daughter from its parent's place at
+    0.5 s, at (4, 2 + 8 (t - 0.5), 0) for the first and (4, 2 - 8 (t - 0.5), 0) for the second; `headings`, +x, and a
+    daughter +y or -y; and `sizes`, 1 + (n mod 4) + t nm. A masked value stores 0. One shape of the population, a
+    heading glyph placed by `places` and turned by `headings`. Two members followed at a finer step, every 1/32 s on
+    the stream `fine`: member 4, alive the whole run, and the first daughter, born at 0.5 s, on one pose track of their
+    own that drives a frame for each, at its place and turned to its heading (the identity, or a quarter turn about z),
+    each frame with a capsule; the daughter's pose masked before its birth, its orientation the identity there. The
+    division is an exact event of the three members, which breaks `places` at the cut; each daughter descends_from
+    member 6; and a declaration of detail says that the two are followed at the finer step.
+
+    The maker's option --members writes the same at another `most` (2,000, or 2**19 for the limit), for measuring.
+    """
+    folder = out / ("populations" if most == POPULATION_MEMBERS else f"populations-{most}")
+    run_id, dt, fine, change, count = "bodies-a", 0.125, 1.0 / 32.0, 0.5, most - 2
+    if count < 5:
+        raise ValueError("the fixture `populations` needs at least 7 members in an epoch")
+    daughters, late = (2 * count + 1, 2 * count + 3), 2 * count + 5
+    born = {2 * (count - 1): 0.25, daughters[0]: change, daughters[1]: change, late: 0.75}
+    retired = {2: 0.75, 6: change}
+    parents = {daughters[0]: 6, daughters[1]: 6}
+    tables = {"p0": [2 * k for k in range(count)]}
+    tables["p1"] = [n for n in tables["p0"] if n != 6] + [*daughters, late]
+    followed = (4, daughters[0])
+    member = lambda n: C.member_id("bodies", n)  # noqa: E731
+
+    def alive(n, t, before=False):
+        """[birth, death): on a left-limit sample, the state just before its time."""
+        birth, death = born.get(n), retired.get(n)
+        if before:
+            return (birth is None or birth < t) and (death is None or t <= death)
+        return (birth is None or birth <= t) and (death is None or t < death)
+
+    def place(n, t):
+        if n in daughters:
+            return [4.0, 2.0 + (8.0 if n == daughters[0] else -8.0) * (t - change), 0.0]
+        return [2.0 * n - 16.0 + 16.0 * t, 2.0 * (n % 5), 0.0]
+
+    def heading(n):
+        return [0.0, 1.0 if n == daughters[0] else -1.0, 0.0] if n in daughters else [1.0, 0.0, 0.0]
+
+    arrays = Arrays(run_id)
+    epochs = []
+    for epoch_id, start, end in (("p0", 0.0, change), ("p1", change, None)):
+        numbers = tables[epoch_id]
+        columns = {
+            "numbers": ("uint32", numbers),
+            "birth_s": ("float64", [float(born.get(n, 0.0)) for n in numbers]),
+            "born": ("uint8", [1 if n in born else 0 for n in numbers]),
+            "death_s": ("float64", [float(retired.get(n, 0.0)) for n in numbers]),
+            "retired": ("uint8", [1 if n in retired else 0 for n in numbers]),
+            "parent": ("uint32", [parents.get(n, 0) for n in numbers]),
+            "has_parent": ("uint8", [1 if n in parents else 0 for n in numbers]),
+        }
+        named = {role: arrays.add(f"bodies-{epoch_id}-{role}", dtype, ["entity"], [len(numbers)], values) for role, (dtype, values) in columns.items()}
+        epochs.append({"epoch_id": epoch_id, "start_s": start, "end_s": end, "member_count": len(numbers), "arrays": named})
+    xyz = {"xyz": list(C.COMPONENT_AXES["xyz"])}
+    segments, times_of = cut_stream(arrays, "steps", [list(range(0, 5)), list(range(4, 9))], dt)
+    entries = {"places": [], "headings": [], "sizes": []}
+    moving = {"max_gap_s": dt, "basis": "Invented: each body moves at a constant velocity between samples"}
+    for g, (times, epoch_id) in enumerate(zip(times_of, ("p0", "p1"))):
+        numbers, last = tables[epoch_id], len(times) - 1
+        valid = array("B", (1 if alive(n, t, g == 0 and row == last) else 0 for row, t in enumerate(times) for n in numbers))
+        flat = lambda make, width: array("d", (v for row, t in enumerate(times) for k, n in enumerate(numbers) for v in (make(n, t) if valid[row * len(numbers) + k] else [0.0] * width)))  # noqa: E731
+        shape = [len(times), len(numbers)]
+        values = {
+            "places": arrays.add(f"places-s{g}", "float64", ["sample", "entity", "xyz"], [*shape, 3], flat(place, 3), index_maps=xyz, times=times),
+            "headings": arrays.add(f"headings-s{g}", "float64", ["sample", "entity", "xyz"], [*shape, 3], flat(lambda n, t: heading(n), 3), index_maps=xyz, times=times),
+            "sizes": arrays.add(f"sizes-s{g}", "float64", ["sample", "entity"], shape, flat(lambda n, t: [1.0 + n % 4 + t], 1), times=times),
+        }
+        policies = {"places": {"value": "linear", **moving}, "headings": {"value": "slerp", **moving}, "sizes": {"value": "linear", "max_gap_s": dt, "basis": "Invented: each body grows at a constant rate"}}
+        for track_id, key in values.items():
+            mask = arrays.add(f"{track_id}-valid-s{g}", "uint8", ["sample", "entity"], shape, valid, times=times)
+            entries[track_id].append({"segment_id": f"s{g}", "topology_epoch": epoch_id, "arrays": {"value": key, "validity": mask}, "interpolation": policies[track_id]})
+    # The two followed at a finer step: one pose track of their own, a frame for each.
+    steps = [k * fine for k in range(33)]
+    seen = [[1 if alive(n, t) else 0 for n in followed] for t in steps]
+    turned = {4: [0.0, 0.0, 0.0, 1.0], daughters[0]: [0.0, 0.0, S, S]}
+    positions = [v for row, t in enumerate(steps) for k, n in enumerate(followed) for v in (place(n, t) if seen[row][k] else [0.0, 0.0, 0.0])]
+    orientations = [v for row, t in enumerate(steps) for k, n in enumerate(followed) for v in (turned[n] if seen[row][k] else [0.0, 0.0, 0.0, 1.0])]
+    fine_time = arrays.add("fine-time", "float64", ["sample"], [len(steps)], steps, times=steps)
+    poses = {
+        "position": arrays.add("followed-position", "float64", ["sample", "entity", "xyz"], [len(steps), 2, 3], positions, index_maps=xyz, times=steps),
+        "orientation": arrays.add("followed-orientation", "float64", ["sample", "entity", "xyzw"], [len(steps), 2, 4], orientations, index_maps={"xyzw": list(C.COMPONENT_AXES["xyzw"])}, times=steps),
+        "validity": arrays.add("followed-valid", "uint8", ["sample", "entity"], [len(steps), 2], [flag for row in seen for flag in row], times=steps),
+    }
+    frames = [{"frame_id": f"body-{n}-frame", "parent_frame_id": "world", "pose_track_id": "followed-poses", "origin": INVENTED} for n in followed]
+    entities = [{"id": "all-bodies", "label": "The bodies", "type": "example.bodies", "instance_kind": "context", "lifetime": ALWAYS}]
+    arrow = {"kind": "illustrative", "says": "Drawn for the picture: each body's place and heading are recorded, and the arrow's size is the picture's."}
+    shapes = [{"representation_id": "body-arrows", "population_id": "bodies", "frame_id": "world", "kind": "heading_glyph", "length": 3.0, "radius": 0.5, "position_track_id": "places", "direction_track_id": "headings", "origin": arrow}]
+    shapes += [{"representation_id": f"body-{n}-capsule", "entity_id": member(n), "frame_id": f"body-{n}-frame", "kind": "capsule", "axis": [1.0, 0.0, 0.0], "length": 3.0, "radius": 0.75, "origin": DRAWN} for n in followed]
+    of = {"population_id": "bodies", "stream_id": "steps", "origin": INVENTED}
+    tracks = [
+        {"track_id": "places", "kind": "position", "label": "Where the bodies are", "frame_id": "world", **of, "segments": entries["places"]},
+        {"track_id": "headings", "kind": "direction", "label": "Where the bodies head", "frame_id": "world", **of, "segments": entries["headings"]},
+        {"track_id": "sizes", "kind": "quantity", "label": "The bodies' sizes", "quantity": {"meaning": "The size of a body", "unit": "nm", "role": "state"}, **of, "segments": entries["sizes"]},
+        {"track_id": "followed-poses", "kind": "rigid_pose", "label": "Two bodies followed", "entity_ids": [member(n) for n in followed], "frame_ids": [f"body-{n}-frame" for n in followed], "parent_frame_id": "world", "stream_id": "fine", "origin": INVENTED, "segments": [{"segment_id": "s0", "arrays": poses, "interpolation": {"position": "linear", "orientation": "slerp", "max_gap_s": fine, "basis": "Invented: each body moves at a constant velocity and keeps its heading"}}]},
+    ]
+    divided = [member(n) for n in (6, *daughters)]
+    events = [{"event_id": "body-6-divided", "kind": "example.body_divided", "label": "A body divides into two", "timing": {"kind": "exact", "time_s": change, "sequence": 0}, "entity_ids": divided, "origin": INVENTED, "state_change": {"retired": divided[:1], "born": divided[1:]}, "continuity": [{"track_id": "places", "continuous": False}]}]
+    followed_detail = {"id": "followed-finer", "applies_to": {"entities": [member(n) for n in followed]}, "says": "Two bodies are saved every 1/32 s on a stream of their own, beside every 1/8 s for all of them.", "sampling": "Every 1/32 s for the two followed; every 1/8 s for the population"}
+    capabilities = ["raw_binary@1", "position@1", "direction@1", "entity_quantity@1", "rigid_pose@1", "events@1", C.LIFETIME_CAPABILITY, C.POPULATIONS_CAPABILITY]
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=invented("Each body moves along x at a constant velocity; one divides into two that move apart along y, some are born and some retired.", recording=[followed_detail]),
+        frames=frames,
+        entities=entities,
+        relationships=[{"kind": "descends_from", "from": member(n), "to": member(6), "intervals": [{"start_s": change, "end_s": None}]} for n in daughters],
+        shapes=shapes,
+        domains=[{"domain_id": "bodies", "kind": "population", "entity_id": "all-bodies", "of": {"type": "example.body", "label": "Body"}, "epochs": epochs}],
+        streams=[{"stream_id": "steps", "label": "Every body, every 1/8 s", "segments": segments}, {"stream_id": "fine", "label": "Two bodies, every 1/32 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": fine_time}]}],
+        tracks=tracks,
+        events=events,
+    )
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-populations", "title": "Many like bodies (conformance fixture)", "question": "Does a package declare many like bodies as a table of members over epochs, with their lives, their tracks, and two of them followed at a finer step?", "description": "Invented bodies that move, are born, retire and divide, declared as a population and not one by one. Nothing here is a result."},
+            [{"id": "subject-0", "label": "Invented bodies"}],
+            [run_entry(run_id, "a", "Bodies born, retired and divided", {"members_most": most, "sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations}
 
 
 def main(argv=None):
@@ -1996,6 +2148,7 @@ def main(argv=None):
     parser.add_argument("out", nargs="?", help="the folder the fixtures are written under")
     parser.add_argument("--only", nargs="+", choices=sorted(FIXTURES), help="write these fixtures only")
     parser.add_argument("--list", action="store_true", help="name the fixtures and write nothing")
+    parser.add_argument("--members", type=int, help="write the fixture populations alone, its larger epoch holding this many members (at least 7; 2000, or 524288 for the limit), into OUT/populations-<members>, for measuring: it is never committed")
     args = parser.parse_args(argv)
     if args.list:
         print("\n".join(f"{name}  {FIXTURES[name].__doc__.strip().splitlines()[0]}" for name in sorted(FIXTURES)))
@@ -2003,6 +2156,11 @@ def main(argv=None):
     if not args.out:
         parser.error("OUT is needed")
     out = Path(args.out)
+    if args.members is not None:
+        if args.only or not 7 <= args.members <= C.POPULATION_LIMIT:
+            parser.error(f"--members writes the fixture populations alone, at 7 to {C.POPULATION_LIMIT} members")
+        print(json.dumps({"out": out.name, "fixtures": {"populations": populations(out, args.members).name}}))
+        return 0
     written = {name: FIXTURES[name](out).name for name in (args.only or sorted(FIXTURES))}
     print(json.dumps({"out": out.name, "fixtures": written}))
     return 0
