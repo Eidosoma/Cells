@@ -3897,8 +3897,8 @@ def summary_problem(track, view, tracks, frames):
         keys = ", ".join(C.SUMMARY_KEYS)
         return (summarised, f"gives a summary that is not an object of {keys}")
     domains = [d for d in section(view, "domains") if isinstance(d, dict)]
-    declared = {d["domain_id"]: d for d in domains if d.get("kind") == "population"}
-    declared = {key: d for key, d in declared.items() if is_id(key)}
+    domains = [d for d in domains if d.get("kind") == "population" and is_id(d.get("domain_id"))]
+    declared = {d["domain_id"]: d for d in domains}
     name = summary.get("population_id")
     population = declared.get(name) if isinstance(name, str) else None
     if population is None:
