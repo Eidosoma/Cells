@@ -1976,11 +1976,10 @@ class LiveMotorSession:
         directory: str | Path,
         *,
         policy: WindowPolicy = DEFAULT_POLICY,
-        continuity: Any = None,
     ) -> LiveMotorSession:
         """Restore a `LiveMotorSession` from a standard snapshot directory for bitwise-identical
         continuation."""
-        saved = records_io.load_snapshot(directory, continuity=continuity)
+        saved = records_io.load_snapshot(directory)
         declaration = _extract_rotor_declaration(saved.spec)
         return cls(
             saved.spec,

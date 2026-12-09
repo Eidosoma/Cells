@@ -272,8 +272,8 @@ Across every `set_rotor_controls` and `advance_to` call, `LiveMotorSession` neve
   3. Delegates directly to standard `cells.records.io.write_snapshot(directory, snap_spec, ckpt)`.
   - Because `snap_spec` contains all past off-grid marks $\le t_{\text{cur}}$ and the active right-continuous control at $t_{\text{cur}}$, `EventGrid(snap_spec)[ckpt.step_index] == ckpt.time` and `validate_checkpoint(snap_spec, ckpt)` pass unconditionally—whether `save_snapshot` is called at an on-grid mark or an off-grid mark, and whether called **before** or **after** `set_rotor_controls` at $t_{\text{cur}}$.
   - The written artifact is a 100% standard `cells_complete_numerical_checkpoint` (schema v1) with full SHA-256 manifest, `state.npz`, `spec_sha256`, `source_hashes`, and `runtime_identity`.
-- **`LiveMotorSession.load_snapshot(directory: str | Path, *, policy=DEFAULT_POLICY, continuity=None) -> LiveMotorSession`**:
-  1. Calls standard `saved = cells.records.io.load_snapshot(directory, continuity=continuity)` (enforcing every checksum, source hash, runtime identity, layout, and `validate_checkpoint` guard).
+- **`LiveMotorSession.load_snapshot(directory: str | Path, *, policy=DEFAULT_POLICY) -> LiveMotorSession`**:
+  1. Calls standard `saved = cells.records.io.load_snapshot(directory)` (enforcing every checksum, source hash, runtime identity, layout, and `validate_checkpoint` guard).
   2. Verifies the loaded spec satisfies `LiveMotorSession` preflight checks and contains no rotor schedule breakpoints strictly after `saved.checkpoint.time`.
   3. Infers `(live_direction, live_resistance, live_drag)` directly from `RotorDeclaration`'s `ScheduledRotorEntry` flags in `saved.spec` (preserving exact `STATE_TYPE` and `CONTROL_TYPE`).
   4. Reconstructs the complete `control_history` up to `saved.checkpoint.time` and active staged controls at `saved.checkpoint.time` directly from `saved.spec.experiment`, binds `self._checkpoint = saved.checkpoint`, and returns a ready session whose continuation is **bitwise identical** to an uninterrupted live run.
