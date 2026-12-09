@@ -126,8 +126,13 @@ rerun() {  # STAGE K SNAP DIR ITEM...: the failing check alone on one tree.
           echo "node not found" > "$dir/check.log"
           echo 1 > "$dir/rc"
         else
-          (cd "$snap" && CELLS_ENGINE_PYTHON="$PY" $RUN node --test visualizer/tests/spatial_replay.test.mjs) > "$dir/check.log" 2>&1
+          local sr_tree=$dir/spatial-replay-tree
+          rm -rf "$sr_tree" && mkdir -p "$sr_tree"
+          [ ! -d "$snap/src" ] || ln -s "$snap/src" "$sr_tree/src"
+          cp -r "$snap/visualizer" "$sr_tree/visualizer" && chmod -R u+w "$sr_tree/visualizer"
+          (cd "$sr_tree" && CELLS_ENGINE_PYTHON="$PY" $RUN node --test visualizer/tests/spatial_replay.test.mjs) > "$dir/check.log" 2>&1
           echo $? > "$dir/rc"
+          rm -rf "$sr_tree"
         fi
       else
         echo "spatial_replay.test.mjs absent in $snap" > "$dir/check.log"

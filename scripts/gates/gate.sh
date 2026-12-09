@@ -252,8 +252,13 @@ prelock() {  # Steps 0-2; returns 1 at the first refusal.
         log "stopped at spatial-replay parity"
         return 1
       fi
-      (cd "$S" && CELLS_ENGINE_PYTHON="$PY" light node --test visualizer/tests/spatial_replay.test.mjs) > "$P/spatial-replay.log" 2>&1
+      local sr_tree=$P/spatial-replay-tree
+      rm -rf "$sr_tree" && mkdir -p "$sr_tree"
+      [ ! -d "$S/src" ] || ln -s "$S/src" "$sr_tree/src"
+      cp -r "$S/visualizer" "$sr_tree/visualizer" && chmod -R u+w "$sr_tree/visualizer"
+      (cd "$sr_tree" && CELLS_ENGINE_PYTHON="$PY" light node --test visualizer/tests/spatial_replay.test.mjs) > "$P/spatial-replay.log" 2>&1
       rc=$?
+      rm -rf "$sr_tree"
       log "prelock spatial-replay parity (${#changed_sr[@]} changed files) exit $rc: $(tail -n 5 "$P/spatial-replay.log" | tr '\n' ' ' | cut -c1-400)"
       [ $rc -eq 0 ] || { log "stopped at spatial-replay parity"; return 1; }
     elif [ -f "$B/visualizer/tests/spatial_replay.test.mjs" ]; then

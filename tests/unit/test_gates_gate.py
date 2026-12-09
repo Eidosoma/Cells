@@ -2173,6 +2173,11 @@ def test_gate_runs_spatial_replay_parity_on_contract_changes(gate):
     passing_test = (
         'import test from "node:test";\n'
         'import assert from "node:assert/strict";\n'
+        'import { mkdirSync } from "node:fs";\n'
+        'import path from "node:path";\n'
+        'import { fileURLToPath } from "node:url";\n'
+        'const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");\n'
+        'mkdirSync(path.join(ROOT, "out"), { recursive: true });\n'
         'test("parity ok", () => { assert.ok(process.env.CELLS_ENGINE_PYTHON); });\n'
     )
     failing_test = (
@@ -2191,12 +2196,18 @@ def test_gate_runs_spatial_replay_parity_on_contract_changes(gate):
     assert code == 0, log
     assert not (out_skip / "prelock" / "spatial-replay.log").exists()
 
-    # Contract edit triggers Node parity suite and passes.
+    # Contract edit triggers Node parity suite even on a read-only (0o555) frozen visualizer tree.
     write_snap("head", {sr_contract: "V = 2\n"})
     assert steps.spatial_replay_changed(gate["head"], gate["base"]) == [sr_contract]
-    out_pass = gate["tmp"] / "sr-pass"
-    code, _, log = run_gate(gate, out_pass, PRELOCK_ONLY="1")
-    assert code == 0 and "prelock spatial-replay parity (1 changed files) exit 0" in log, log
+    viz_dir = gate["head"] / "visualizer"
+    os.chmod(viz_dir, 0o555)
+    try:
+        out_pass = gate["tmp"] / "sr-pass"
+        code, _, log = run_gate(gate, out_pass, PRELOCK_ONLY="1")
+        assert code == 0 and "prelock spatial-replay parity (1 changed files) exit 0" in log, log
+        assert not (viz_dir / "out").exists()
+    finally:
+        os.chmod(viz_dir, 0o755)
 
     # 3. Planted failure: stops in pre-lock before acquiring the lane lock; stack_failure parses it.
     write_snap("head", {sr_test: failing_test})
