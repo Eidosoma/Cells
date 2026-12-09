@@ -170,7 +170,11 @@ CODES = {
     "manifest.format": ("problem", "The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such."),
     "manifest.version": ("problem", "A document's schema_version is not 3.x.y."),
     "manifest.level": ("problem", "The manifest's level is neither source nor play."),
-    "manifest.field": ("problem", "A required field of the manifest is missing or of the wrong type."),
+    "manifest.field": (
+        "problem",
+        "A required field of the manifest is missing or of the wrong type, or a subject's taxon is "
+        "not a whole number from 1.",
+    ),
     "manifest.judgement": ("problem", "experiment.judgement does not give `judged` as true or false, or gives an answer without a judgement, or a judgement without its answer, its summary (count, day and tag) and its source."),
     "manifest.visibility": ("problem", "The manifest's visibility is neither public nor private."),
     "manifest.licence": ("problem", "The manifest states no licence."),
@@ -198,7 +202,17 @@ CODES = {
     "document.missing": ("problem", "A play manifest does not give the length and digest of one of a run's documents."),
     "document.digest": ("problem", "A document's bytes are not the length or the SHA-256 the play manifest gives."),
     # parameters and comparisons (revision 2.0, step 2: docs/spatial_replay_v2/COMPARISONS.md)
-    "run.parameters": ("problem", "An entry of the manifest's parameters is not a parameter_id of its own with a label and a unit in words; or a run's or a refused pick's parameters are not an object whose every key is a declared parameter and every value a number, words, or true or false; or the runs and refused picks of one case do not give the same parameters; or a parameter that any of them gives words, or true or false, for has another unit than \"1\"; or a replicate is not a whole number from 0, is missing where its case has more than one run or pick, or stands twice in its case."),
+    "run.parameters": (
+        "problem",
+        "An entry of the manifest's parameters is not a parameter_id of its own with a label and "
+        "a unit in words; or a run's or a refused pick's parameters are not an object whose "
+        "every key is a declared parameter and every value a number, words, or true or false; or "
+        "the runs and refused picks of one case do not give the same parameters; or a parameter "
+        "that any of them gives words, or true or false, for has another unit than \"1\"; or a "
+        "replicate is not a whole number from 0, is missing where its case has more than one run "
+        "or pick, or stands twice in its case; or a physical approximation gives a parameter the "
+        "manifest does not declare, or a value that is not a number, words, or true or false.",
+    ),
     "comparison.field": ("problem", "A comparison is not an object with an id of its own, a kind of the table with that kind's fields and no other kind's, a label and what it says in words; or same_world is not true or false; or aligned_at is not an event kind and a whole number n from 0, or a run of one of its cases has no more than n exact events of that kind (a case that is a refused pick alone has no run, and is not held to it)."),
     "comparison.case": ("problem", "A comparison does not name at least two cases, each once, each the case of a run or of a refused pick; or a control's control is not one of them."),
     "comparison.change": ("problem", "A change of a control is not an object that names one of its cases other than the control and says in words what was changed, with lists of ids where it gives event_ids or track_ids; or a case other than the control has no change; or a change's parameter is not declared, or does not have different values in the case and in its control (a case with no run gives its value in its refused pick's parameters); or a change's events are not events of every run of its case and of no run of the control, or its tracks not tracks of every run of its case (a refused pick has none, and that is no breach)."),
@@ -229,8 +243,18 @@ CODES = {
         " uint32, with no sign and no leading zero but 0's own), or writes a number that stands in"
         " no table of its population.",
     ),
-    "entity.field": ("problem", "An entity's type is not <namespace>.<word>, or its instance kind, lifetime or frame is not valid."),
-    "name.reserved": ("problem", "An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine."),
+    "entity.field": (
+        "problem",
+        "An entity's type is not <namespace>.<word>, or its instance kind, lifetime or frame is "
+        "not valid, or its taxon is not a whole number from 1.",
+    ),
+    "name.reserved": (
+        "problem",
+        "An entity type, an event kind or a kind of event a physical approximation sets is in "
+        "the namespace `cells`, the engine's own, and is not a name the engine has registered; "
+        "or it, or a piece a physical approximation names, is in a package whose numbers are "
+        "invented, which never speaks for the engine.",
+    ),
     "lifetime.sample": (
         "problem",
         "A track gives an entity an unmasked sample at a time outside its lifetime: there is no"
@@ -257,7 +281,16 @@ CODES = {
         " or not of a role the display takes, or beads on one that is not signed or directed, or a"
         " category); or its origin is not illustrative; or its taxon is not a whole number from 1."
     ),
-    "detail.field": ("problem", "A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging."),
+    "detail.field": (
+        "problem",
+        "A view's detail does not hold exactly its three lists, or an entry of them has no id of "
+        "its own, no applies_to of the run or of named tracks, entities and shapes, or no words "
+        "of what it says, or a named field of the wrong type; or a stage is given outside the "
+        "recording reduction, or a source package states a reduction of the packaging; or a "
+        "physical approximation's label, pieces, parameters, reads or sets is not of its form "
+        "(revision 2.0, step 8), or one of them is given on another list, or a parameter's value "
+        "is not its run's.",
+    ),
     "detail.applies": ("problem", "A declaration of detail applies to a track, an entity or a shape the view does not declare."),
     "detail.physical": ("problem", "A view with a simulated or reconstructed track declares no physical approximation."),
     # streams and time
