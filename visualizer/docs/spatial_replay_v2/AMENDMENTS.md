@@ -401,3 +401,27 @@ that gives bricks. The name table gains `array_bricks@1` (`bricks_capability`) a
 most (`range_keys`). Every fixture was written again by its maker: its data files the same bytes, its indexes the same
 but for the map of an entity axis, gone, and each chunk's least and most, added. Milestone 0's package was recorded
 again, the same but for those (`m0-free-rotor-lane-4`).
+
+**Step 5, populations, its first half** (`POPULATIONS.md`, with the lead's answers 7 to 9 and 12), drafted on the
+branch `spatial-replay-20-populations`, 9 December 2026, to be merged into `spatial-replay-20`:
+
+| Settled | Where |
+| --- | --- |
+| A domain of the kind `population`: its own entity (a declared entity of the instance kind `context`), what each member is (`of`: a namespaced `type` and a `label`), no frame of its own, and epochs held as any domain's, each with a `member_count` from 1 to 524,288 (provisional, answer 12) | §8.3 |
+| Each epoch's table: static arrays over `[entity]`, one chunk each, `numbers` (`uint32`, strictly increasing) and the pairs `birth_s`/`born`, `death_s`/`retired`, `parent`/`has_parent`; flags 0 and 1; a finite birth or death where its flag is 1 (`value.finite`); a birth strictly before its death; no member its own parent; every member alive at some time in its epoch (answer 8). Across the epochs: one life for a member in every table it stands in, every member listed in every epoch it is alive in, every parent a number of the population | §6.2, §8.3 |
+| A member's id, `<domain_id>:<number>`, the number in canonical decimal, taken wherever an entity's id is; no declared entity has one; one whose number stands in no table of its population is refused (answer 7). The colon stands: no address of the viewer misreads it | §6.1 |
+| A track of a population: `population_id` in place of `entity_ids`, of the kinds `position`, `direction`, `rigid_pose`, `phase` and `quantity` on entities; each entry an epoch of the population, its arrays the epoch's `member_count` places along `entity`; a member's samples held to its life | §6.2, §8.3 |
+| Rule 18's one exception: a population's pose gives `parent_frame_id` and no `frame_ids`, and drives no frame (answer 9) | §7.2 |
+| A shape of a population, drawn once for each member alive: a mark, a sphere, a capsule, a heading glyph or one of the six forms, placed by exactly one track of the population, a heading glyph turned by a direction track of it | §8.3 |
+| `populations@1`, required by a domain of the kind, or a track or a shape that names one; `lifetimes@1` where a member is born or retired within the run | §12.6 |
+| A large sheet's cells and junctions as populations (`face_population`, `joins`, `from_entity_id`, `to_entity_id`, the columns `from`, `to`, `seam`, `has_seam`) and a summary over a population (`summary`) are a later round's, refused by name | §8.3 |
+
+Three codes are new: `population.table`, `population.track` and `population.shape`. `entity.id` says more than it
+said (a member's id), as do `domain.field` (a population's fields), `lifetime.sample` (a member's life, read from its
+tables), `frame.track` (a frame driven by a population's pose), `surface.entities` (`face_population`, a later
+round's), `quantity.field` (`summary`, a later round's), `value.finite` (a table's birth or death) and
+`capability.undeclared` (`populations@1`). The name table gains `populations@1`, the mark of a member's id, the
+limit, the table's columns and pairs, the kinds of track and of shape a population may have, and the names a later
+round will read. One more fixture, `populations`, is the worked example: eight bodies over two epochs with a division,
+two of them followed at a finer step. No other fixture changes, and Milestone 0's package is not recorded again: no
+section it writes is new or required.

@@ -19,6 +19,7 @@ capture from a run. This guide says how to hand it over.
 | The formats `@3` and `schema_version` `3.0.0`; the parameters a run gives, declared in the package, a run's repeat number, and how the runs relate (comparisons) | In the draft of revision 2.0 on the lane's branch `spatial-replay-20`, not promoted (`COMPARISONS.md`; `NEXT_REVISION.md`) | Version 0.3.0+lane.1 on that branch. On main, version 0.3.0 writes `@2` and `2.0.0`, and writes a run's parameters unread |
 | A field given by a rule: a level of a medium stated as a uniform value, a gradient or a step, in a region, changing at stated times; and a quantity of a body `sampled_from` it | In the same draft, its step 3, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 3. A field given on a grid is a later step's, and the recorder refuses it by name |
 | Nothing new to hand in. Each chunk of a quantity of numbers states its least and its most, and no array lists a track's entities again (step 4, storage) | In the same draft, its step 4, not promoted (`FIELDS.md`, "Storage") | Version 0.3.0+lane.1 on that branch, since step 4: it works both out itself. It refuses a value that is not finite, masked or not |
+| Many like bodies as a population: a table of members for each epoch, a track and a shape of the population, a member named `<population>:<number>` wherever an entity is | In the same draft, the first half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5. A large sheet as populations and a summary over a population are a later round's, and the recorder refuses each by name |
 
 Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
 writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
@@ -60,7 +61,7 @@ Four classes carry your arrays, a fifth a field's rule, and one function writes 
 | `Stream` | One list of saved times, and the times it is cut at |
 | `Track` | One thing recorded over a stream: its declared fields, its arrays, what holds between samples, and which row a cut's saved value is |
 | `Run` | One run: its view, its streams, tracks and events, and its evidence |
-| `Domain` | A curve's points, where their number can change; and, since version 0.3.0, a surface's faces and vertices, with the arrays that say what joins what |
+| `Domain` | A curve's points, where their number can change; and, since version 0.3.0, a surface's faces and vertices, with the arrays that say what joins what; and, on the lane's branch since step 5, a population of like bodies with its tables of members |
 | `Field` | On the lane's branch of revision 2.0: a field given by a rule, its declaration, its epochs and each epoch's rule. `rec.field_value` gives its value at a place and a time |
 | `write(...)` | Writes one package of one or several runs, and returns the validator's report |
 
@@ -861,6 +862,116 @@ package(sys.argv[1], "medium-by-rule-example", "A level a rule states",
   leave to you. `rec.field_value` is the engine's own evaluation, the one the viewer's gives to the same 64 bits:
   ask it, as here, and what you record is the rule's own.
 - **The capability** `field_rule@1` is worked out where a run has a field given by a rule.
+
+## Many like bodies, as a population
+
+*Needs the seventh row: revision 2.0's step 5, on the lane's branch, and its recorder. A recorder of the other rows
+refuses a domain of the kind `population`.*
+
+Two thousand bodies that are alike are not two thousand entities and two thousand shapes. They are one population:
+one declaration, a table of members for each epoch, and one shape drawn for every member alive. A member is still an
+entity, named `<population>:<number>`, and one followed more closely is named so.
+
+```python
+# Two thousand like bodies as one population, one declaration and one shape for all of them.
+# Body n moves along x from n/2 nm, 2 nm a second, heading +x. Body 3 is born at 0.25 s. Body 7
+# divides at 0.5 s into two new bodies, 2000 and 2001, which move apart along y from where it was.
+count = 2000
+numbers = np.arange(count, dtype=np.uint32)
+first = {"numbers": numbers,
+         "birth_s": np.where(numbers == 3, 0.25, 0.0), "born": (numbers == 3).astype(np.uint8),
+         "death_s": np.where(numbers == 7, 0.5, 0.0), "retired": (numbers == 7).astype(np.uint8)}
+# From 0.5 s: every body but 7, and its two daughters, born then with 7 as their parent.
+later = np.concatenate([numbers[numbers != 7], [2000, 2001]]).astype(np.uint32)
+daughter = later >= 2000
+second = {"numbers": later,
+          "birth_s": np.where(later == 3, 0.25, np.where(daughter, 0.5, 0.0)),
+          "born": ((later == 3) | daughter).astype(np.uint8),
+          "parent": np.where(daughter, 7, 0).astype(np.uint32), "has_parent": daughter.astype(np.uint8)}
+bodies = rec.Domain(
+    {"domain_id": "bodies", "kind": "population", "entity_id": "all-bodies",
+     "of": {"type": "example.body", "label": "Body"},
+     "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "member_count": count},
+                {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "member_count": count + 1}]},
+    {"e0": first, "e1": second},  # each epoch's table, by the epoch's id
+)
+
+
+def where(members, times):
+    """Each member's place at each time [time, member, xyz], in its table's order."""
+    out = np.zeros((len(times), len(members), 3))
+    out[:, :, 0] = members[None, :] / 2.0 + 2.0 * times[:, None]
+    for number, way in ((2000, 1.0), (2001, -1.0)):
+        for k in np.flatnonzero(members == number):  # a daughter, in the epoch that lists it
+            out[:, k] = [[4.5, way * 2.0 * (t - 0.5), 0.0] for t in times]
+    return out
+
+
+def heading(members, times):
+    """Each member's heading: +x, and a daughter +y or -y."""
+    out = np.zeros((len(times), len(members), 3))
+    out[:, :, 0] = 1.0
+    for number, way in ((2000, 1.0), (2001, -1.0)):
+        out[:, np.flatnonzero(members == number)] = [0.0, way, 0.0]
+    return out
+
+
+# Each array comes one for each epoch, by its id, with a row for each of the stream's times in it:
+# the epochs meet at 0.5 s, where the stream is cut, and each has its own row there (`same`). The
+# recorder masks each member where it is not alive, from its table.
+early, late = TIMES[TIMES <= 0.5], TIMES[TIMES >= 0.5]
+of = {"population_id": "bodies", "frame_id": "world", "stream_id": "steps", "origin": INVENTED}
+tracks = (
+    rec.Track({"track_id": "places", "kind": "position", **of},
+              {"value": {"e0": where(numbers, early), "e1": where(later, late)}},
+              {"value": "linear", **LINEAR}, "same"),
+    rec.Track({"track_id": "headings", "kind": "direction", **of},
+              {"value": {"e0": heading(numbers, early), "e1": heading(later, late)}},
+              {"value": "slerp", **LINEAR}, "same"),
+    # One member followed with a quantity of its own, named by its id; masked before its birth.
+    rec.Track({"track_id": "pull", "kind": "quantity", "entity_ids": ["bodies:2000"],
+               "quantity": {"meaning": "A pull on the body", "unit": "pN", "role": "state"},
+               "stream_id": "steps", "origin": INVENTED},
+              {"value": (1.0 + TIMES)[:, None]}, {"value": "linear", **LINEAR}),
+)
+arrows = {"representation_id": "body-arrows", "population_id": "bodies", "frame_id": "world",
+          "kind": "heading_glyph", "length": 2.0, "radius": 0.25, "origin": DRAWN,
+          "position_track_id": "places", "direction_track_id": "headings"}
+run = rec.Run(
+    "many",
+    "many",
+    "Two thousand bodies, one of which divides",
+    view_of([entity("all-bodies", "The bodies", "example.bodies", "context")], shapes=[arrows]),
+    (rec.Stream("steps", "Every saved step", TIMES, (0.5,)),),  # cut where the epochs meet
+    tracks,
+    evidence={"made_by": "The producer guide"},
+    domains=(bodies,),
+)
+package(sys.argv[1], "many-bodies-example", "Many like bodies",
+        "Do two thousand like bodies play from one table, with their births and a division?", [run])
+```
+
+- **A population** is a `Domain` of the kind `population`. Its `entity_id` is the bodies as a whole, an entity of
+  the instance kind `context`; `of` says what each member is (a member is shown as the label and its number, "Body
+  2000"). It has no frame of its own: each of its tracks names the frame its values are in.
+- **Its table**, for each epoch: `numbers`, a uint32 for each member, strictly increasing, a member's number for
+  the whole run and never used again; and, as you need them, `birth_s` with `born`, `death_s` with `retired`,
+  `parent` with `has_parent`, each pair together. A flag of 0 says the member is there at the run's start, there at
+  its end, or has no parent. An epoch lists every member alive at some time in it, and a member in two epochs has
+  the same life in both. At most 524,288 members an epoch, for now.
+- **A new epoch** where the table changes too much to keep the gone in it: each costs a cut of the stream, so make
+  them where many are born or retired, not at every birth.
+- **A track of the population** gives `population_id` in place of `entity_ids`, and one array for each epoch, its
+  places the table's rows in order. The recorder masks a member outside its life. A mask of your own that gives a
+  member a value outside its life is refused.
+- **A member is an entity**, named `<population>:<number>`, in canonical decimal (`bodies:2000`, never
+  `bodies:02000`), wherever an entity's id goes: a track of its own, a frame of its own driven by its own pose, a
+  shape, a relationship, an event. A pose of the population drives no frame.
+- **The capabilities** `populations@1`, and `lifetimes@1` where a member is born or retired within the run, are
+  worked out.
+- **Not yet:** a large sheet's cells and junctions as populations (`face_population`, `joins`, the columns `from`,
+  `to` and `seam`) and summaries recorded over a population (`summary`) are a later round's. The recorder refuses
+  each by name.
 
 ## More shapes, and seeing inside
 

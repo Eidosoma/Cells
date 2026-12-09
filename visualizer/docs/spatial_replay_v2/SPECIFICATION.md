@@ -347,6 +347,8 @@ Entity metadata includes:
 
 A representation of many cells must not claim to be individually simulated cells. A context organ outline must remain identifiable as context.
 
+*Revision 2.0, step 5, its first half, drafted on the lane's branch and not promoted* (`POPULATIONS.md`, with the lead's answers 7 to 9 and 12). Many like entities may be declared once, as a population: a domain of the kind `population` (section 8.3) whose epochs each give a table of its members, in typed arrays. A member is an entity and is not declared one by one. Its id is derived: `<domain_id>:<number>`, the population's id, a colon, and the member's number in the table, the decimal digits of a `uint32` with no sign and no leading zero but the number zero's own. A number stands for one member for the whole run. A member's id is taken wherever an entity's is, and no declared entity has an id of that form for a declared population. The colon cannot be misread in any of the viewer's addresses (`POPULATIONS.md`, "Built"). Every member is of the instance kind `individual`; the population's own entity, the bodies as a whole, is a declared entity of the instance kind `context`.
+
 ### 6.2 Lifetimes
 
 Use `[birth_s, death_s)`. A null birth means present at the run's start; a null death means present through the run's final displayed time. A finite death excludes the entity at that exact physical time.
@@ -354,6 +356,8 @@ Use `[birth_s, death_s)`. A null birth means present at the run's start; a null 
 The run's final time is displayable when a supported sample exists. Do not manufacture state beyond it.
 
 A run in which any entity is born or retired requires `lifetimes@1`. No state is given outside a life: an unmasked sample of a track for an entity at a time outside that entity's lifetime is refused, so a population keeps one table of all its entities with a mask that leaves out what is not alive (section 11.2). A segment's left-limit sample is the state just before its time, and is judged so: an entity is still alive just before its own death, and not yet just before its own birth. Outside the run's own time nothing is alive.
+
+*Revision 2.0, step 5, drafted on the lane's branch and not promoted:* a member of a population has the life its population's tables give it (`birth_s` with `born`, `death_s` with `retired`), the same in every epoch it stands in, and is listed in the table of every epoch it is alive at some time in. Its samples, on the population's tracks and on its own, are held to that life once every table of the population is read and sound.
 
 Division retires the parent and creates new daughter IDs when that is the model's identity convention. The producer MUST state the convention if its biology uses another explicitly supported lifecycle. Lineage records parent/daughter relationships independently of geometry.
 
@@ -414,6 +418,8 @@ World is the identity root. A frame cannot have multiple authoritative transform
 The source records full poses where the model resolves them. Source positions/orientations SHOULD preserve their scientific precision; v2 timestamp and unwrapped-phase arrays MUST use float64. Converting a lower-precision solver output to float64 records the original precision, in a recording reduction (section 10.3), and does not claim to recover information already lost. A play package may use float32 coordinates only with an explicit, checked error budget. The viewer SHOULD compose in double precision on the CPU and use a local rendering origin for GPU coordinates.
 
 A pose track names its entities, the frame each one's pose drives (`frame_ids`, in the same order), and the one `parent_frame_id` the poses are expressed in. A frame driven by a pose names that track as its `pose_track_id`; the two name each other, under the same parent, or the package is refused. Its arrays are `position` over `[sample, entity, xyz]` and `orientation` over `[sample, entity, xyzw]`, each component axis mapped to exactly `x, y, z` or `x, y, z, w`, with one mask for both. They are float64: a float32 pose is not accepted until a packager's reduction, with its checked error, is specified. Each array has its own policy (`linear`, `hold` or `sample_only` for the position; `slerp`, `hold` or `sample_only` for the orientation), and a pose between two samples is given only where every one of its arrays' policies gives a value there. A stored quaternion is a unit quaternion even where it is masked.
+
+*Revision 2.0, step 5, drafted on the lane's branch and not promoted* (answer 9): the one exception. A pose track of a population gives its `parent_frame_id` and no `frame_ids`, and drives no frame; nothing is parented to a member's pose. A shape of the population follows the track directly. A member that others stand on is named by its id, with a pose track of its own that drives a frame.
 
 Quaternion norm, finite values, sign-equivalent comparison, and frame composition must be validated. A unit quaternion or a unit vector is held to a bound on how far its norm may lie from 1: 1e-9 where it is stored as float64 or written in JSON, and 1e-5 where it is stored as float32. The capability registry states the bound. Producers should maintain sign continuity where interpolation is allowed; `q` and `-q` denote the same orientation.
 
@@ -535,7 +541,7 @@ A domain identifies where geometry and quantities live. Its descriptor includes:
 - Current geometry track or reference-to-current mapping where applicable.
 - Physical extent and boundary description where relevant.
 
-Initial domain kinds are entity sets and material curves, and, since revision 1.7, surfaces. Reserved kinds include regular grids, unstructured volumes, and networks. As built so far, a view's `domains` lists material curves and surfaces: an entity set needs no domain of its own, since a track's entities and their ids say where its values live. *Revision 2.0, drafted on the lane's branch:* regular grids leave the reserved kinds of domain (`FIELDS.md`, answer 1); a field's values on a grid are an epoch of a field (section 8.4), a later step's.
+Initial domain kinds are entity sets and material curves, and, since revision 1.7, surfaces. Reserved kinds include regular grids, unstructured volumes, and networks. As built so far, a view's `domains` lists material curves and surfaces: an entity set needs no domain of its own, since a track's entities and their ids say where its values live. *Revision 2.0, drafted on the lane's branch:* regular grids leave the reserved kinds of domain (`FIELDS.md`, answer 1); a field's values on a grid are an epoch of a field (section 8.4), a later step's. *Step 5, its first half* (`POPULATIONS.md`), adds the kind `population` (`populations@1`): many like bodies, each epoch a table of its members, static arrays over `[entity]` (`numbers`, strictly increasing, and as needed `birth_s` with `born`, `death_s` with `retired`, `parent` with `has_parent`), at most 524,288 members an epoch for now (answer 12). It names the population's own entity and what each member is (`of`), and has no frame of its own. A track of a population names it in place of its entities, each entry the epoch it lies in, its arrays one place for each of the epoch's members in the table's order; a shape of a population is drawn once for each member alive, placed by a track of the population. A large sheet's cells and junctions as populations, and summaries over a population, are a later round's, and are refused by name until then. The contract's text (`schema/SPATIAL_REPLAY.md`, "Populations") has the rules.
 
 A material curve's domain names its entity, its frame, and its topology epochs in time order. An epoch is `[start_s, end_s)` with its number of points, at least two. Each epoch starts exactly where the one before it ends, as the same float64 number; only the last may have no end, which means the run's end; and all lie inside the run's time. A track segment's support lies inside the epoch it names, and may end exactly at the epoch's end where the segment excludes its own end. A change of epoch needs no event.
 
@@ -1107,6 +1113,12 @@ Revision 1.7 adds five:
 | Capability | A package that requires it holds |
 | --- | --- |
 | `array_bricks@1` | Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are |
+
+*Revision 2.0, step 5, its first half, drafted on the lane's branch and not promoted*, adds one more (`POPULATIONS.md`), required by any run with a domain of the kind `population`, or a track or a shape that names a population. A run in which a member is born or retired within it requires `lifetimes@1` too:
+
+| Capability | A package that requires it holds |
+| --- | --- |
+| `populations@1` | Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members |
 
 Reserved, with no reader: the other families of section 4.2. No name is reserved at revision 1.7: revision 1.6 reserved `sheet_geometry@1`, which is now defined. A package that requires a capability the contract does not define is refused with its name.
 

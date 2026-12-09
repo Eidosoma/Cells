@@ -15,8 +15,14 @@ and a quantity's `sampled_from` ("Fields given by a rule", below). And it holds 
 `spatial-replay-20-storage` on 9 December 2026 (`docs/spatial_replay_v2/FIELDS.md`, "Storage", with answers 1, 4 and
 6; `POPULATIONS.md`, answer 12): each chunk's least and most (`value_min`, `value_max`, `chunk.range`), the end of
 `index_maps.entity` for every track, and the layout of bricks (`bricks`, `brick`, `array_bricks@1`), which no array of
-this revision gives yet ("The array indexes", below). Steps 5 to 7 of `NEXT_REVISION.md`, and body models, are not in
-it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
+this revision gives yet ("The array indexes", below). And it holds the first half of step 5, populations, built on the
+branch `spatial-replay-20-populations` on 9 December 2026 (`docs/spatial_replay_v2/POPULATIONS.md`, with answers 7 to
+9 and 12): a domain of the kind `population` whose epochs each give a table of members, a member's id
+`<population>:<number>` taken wherever an entity's is, a track and a shape that name a population, and
+`populations@1` ("Populations", below). The rest of step 5 (a large sheet as populations, summaries over a population,
+and the drawing of a population), steps 6 and 7 of `NEXT_REVISION.md`, and body models, are not in it yet; the
+validators refuse each name of a large sheet and of a summary as a later round's. `docs/spatial_replay_v2/AMENDMENTS.md`
+lists what the draft changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -441,7 +447,8 @@ Invented numbers (the fixture `junctions`: the junction between two cells of a s
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
 | `representation_id` | id | required | Once among the view's shapes. | `representation.field` |
-| `entity_id` | entity id | required | A declared entity. | `representation.field` |
+| `entity_id` | entity id | required, or `population_id` | A declared entity, or a member of a population by its id ("Populations"). | `representation.field` |
+| `population_id` | id | in place of `entity_id` | Revision 2.0's draft: a declared population, the shape drawn once for each member alive ("Populations"). | `population.shape`, `capability.undeclared` |
 | `frame_id` | id | required | A declared frame or `world`: the frame the shape's dimensions are in. | `representation.field` |
 | `kind` | a shape kind | required | One of the shape kinds below, with that kind's fields. | `representation.field` |
 | `origin` | object | required | An origin. | `origin.kind` |
@@ -530,14 +537,15 @@ the fixture `junctions`: the seam of a junction whose two cells share no edge):
 ### Domains (`domains[]`) and their epochs
 
 A domain says where the elements lie that a track's values are on: a curve's points (`material_curve`), or a
-surface's vertices and faces (`surface`). These are the two kinds the validators read.
+surface's vertices and faces (`surface`); and, in revision 2.0's draft, the members of a population (`population`,
+"Populations", below). These are the kinds the validators read.
 
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
 | `domain_id` | id | required | Once among the view's domains. | `domain.field` |
-| `kind` | `material_curve` or `surface` | required | A view with a domain of the kind `surface` requires `sheet_geometry@1`. | `domain.field`, `capability.undeclared` |
-| `entity_id` | entity id | required | A declared entity: the curve's, or the one the surface belongs to (a body, or a sheet as a whole). | `domain.field` |
-| `frame_id` | id | required | A declared frame or `world`: the frame of the curve's points, or of the surface's vertices. | `domain.field` |
+| `kind` | `material_curve`, `surface` or `population` | required | A view with a domain of the kind `surface` requires `sheet_geometry@1`, and one of the kind `population` `populations@1`. | `domain.field`, `capability.undeclared` |
+| `entity_id` | entity id | required | A declared entity: the curve's, or the one the surface belongs to (a body, or a sheet as a whole), or the population as a whole. | `domain.field` |
+| `frame_id` | id | required, but on a `population` | A declared frame or `world`: the frame of the curve's points, or of the surface's vertices. A population has no frame of its own, and on one the key is not read: each of its tracks states its frame. | `domain.field` |
 | `flat` | `true` or `false` | optional, on a `surface` | `true`: every vertex of the surface has one height (below). On a `material_curve` it is not read. | `domain.field`, `surface.vertices` |
 | `epochs` | list of objects | required | The topology epochs, at least one, in time order: each begins where the one before ends, as the same number; only the last may end at `null` (the run's end); all lie inside the run's `time`. | `domain.field` |
 
@@ -599,6 +607,110 @@ Invented numbers (the fixture `junctions`: a flat sheet of four cells, each face
 A division, a death, an exchange of neighbours or a new mesh is a new epoch, with new arrays and new ids for what is
 new; nothing is interpolated across the change. A lifetime says when a cell is there and an event what happened, as
 for any entity.
+
+### Populations (`domains[]`, kind `population`)
+
+*Revision 2.0, step 5, its first half, on this branch (`docs/spatial_replay_v2/POPULATIONS.md`, with the lead's
+answers 7 to 9 and 12).* Many like bodies, declared once: a domain of the kind `population`, whose epochs each give a
+table of its members as typed arrays. A member is an entity on the `entity` axis of its population's tracks, and is
+not declared one by one: its id is derived from its table. A run with a domain of this kind, or a track or a shape that
+names a population, requires `populations@1` (`capability.undeclared`); one where a member is born or retired within
+the run requires `lifetimes@1` too.
+
+| Field | Type | Required | What it means | Code |
+| --- | --- | --- | --- | --- |
+| `domain_id` | id | required | The population's id, and the first part of every member's id. The id form has no colon. | `domain.field` |
+| `kind` | `population` | required | | `domain.field` |
+| `entity_id` | entity id | required | A declared entity of the instance kind `context`: the population as a whole. Never a member. | `domain.field` |
+| `of` | object | required | What each member is: `type`, written `<namespace>.<word>` (a name of the engine's own only where it has registered it, as an entity's type: `name.reserved`), and `label`, words. A member is shown as the label and its number, "Body 17". | `domain.field`, `name.reserved` |
+| `epochs` | list of objects | required | Held as any domain's (above). Each gives `member_count`, a whole number from 1 to 524,288 (2<sup>19</sup>, provisional: answer 12), and `arrays`, the epoch's table. | `domain.field` |
+| `joins`, `from_entity_id`, `to_entity_id` | | never, yet | A large sheet's: a later round's of step 5, refused by name. | `population.table` |
+
+**An epoch's table** (`arrays`): static arrays over `["entity"]`, each one chunk with `member_count` rows, no time
+bounds, no least and most, its axis not mapped, and named by nothing else. A place along the axis is a row of the
+table, in its order, and the same place along every array of the epoch's tracks.
+
+| Array | dtype | Required | What it holds |
+| --- | --- | --- | --- |
+| `numbers` | `uint32` | required | Each member's number, strictly increasing. A number stands for one member for the whole run. |
+| `birth_s`, with `born` | `float64`, `uint8` | optional, together | When each member was born; `born` 0 for one there at the run's start, whose `birth_s` is not read. |
+| `death_s`, with `retired` | `float64`, `uint8` | optional, together | When each was retired; `retired` 0 for one there at the run's end. A member is alive over `[birth_s, death_s)`. |
+| `parent`, with `has_parent` | `uint32`, `uint8` | optional, together | The number of the member each descends from; `has_parent` 0 for none. |
+| `from`, `to`, `seam`, `has_seam` | | never, yet | A large sheet's junctions: a later round's, refused by name. |
+
+Held of each table, in this order, each `population.table`: the columns it gives (`numbers`, each other with its
+pair, no other), each of its form; its numbers increase strictly; each flag is 0 or 1; a `birth_s` or `death_s` whose
+flag is 1 is finite (`value.finite`); a member both born and retired within the run is born strictly before its
+death; a member's parent is not its own number; and every member is alive at some time in its epoch,
+`[start_s, end_s)` (a last epoch that ends at `null` holds the run's end too). Then across the epochs, each
+`population.table`: a member that stands in two epochs' tables has the same birth, death and parent in both; a member
+is listed in the table of every epoch it is alive at some time in; and every parent is a number of some epoch's
+table. A population all of whose tables are read and sound is **held**; only a held population gives its members'
+lives and numbers to the checks below.
+
+**A member's id** is `<domain_id>:<number>`: the population's id, a colon, and the member's number written one way,
+the decimal digits of its `uint32` value with no sign and no leading zero but the number zero's own (`bodies:17`,
+never `bodies:017` or `bodies:+17`). It is taken wherever an entity's id is: a track's `entity_ids`, a shape's
+`entity_id`, a curve's or a surface's `entity_id`, a field's `entity_id`, a relationship's `from` and `to`, an event's
+`entity_ids`, what a declaration of detail applies to, and the entities a comparison pairs. Held (`entity.id`): no
+declared entity has an id of a member's form for a population the view declares; and an id of that form, wherever an
+entity's is taken, writes its number the one way and, where its population is held, names a number that stands in
+one of its tables. A comparison's pair takes a member's id by its form (`comparison.pair`), and its number is not held
+there. A population's own entity, and a surface's `face_entity_ids`, are declared entities and take no member's id.
+
+**A track of a population** gives `population_id` in place of `entity_ids`: exactly one of the two
+(`population.track`).
+
+- Its kind is `position`, `direction`, `rigid_pose`, `phase` or `quantity` on its entities (never a quantity on a
+  domain's elements, and never a curve's or a surface's kinds).
+- Each entry names its `topology_epoch`, an epoch of the population, lies inside it, and has arrays with
+  `member_count` places along `entity`, in the table's order. Its mask is over `[sample, entity]`.
+- A `rigid_pose` gives `parent_frame_id`, the frame its poses are in, and no `frame_ids`: a population's pose drives no
+  frame, and nothing is parented to a member's pose. A frame whose `pose_track_id` names such a track is refused
+  (`frame.track`). This is rule 18's one exception (answer 9).
+- A member outside its life has no state (rule 5): a sample of a population's track that is unmasked for a member
+  outside its life, as its table gives it, is `lifetime.sample`.
+
+**A shape of a population** gives `population_id` in place of `entity_id`, exactly one of the two, and is drawn once
+for each member alive, with one set of dimensions for all (`population.shape`). Its kind is `marker`, `sphere`,
+`capsule`, `heading_glyph`, or one of the six forms of `shape_forms@1`. It is placed by exactly one track of its
+population in its frame, `position_track_id` (a `position`) or `pose_track_id` (a `rigid_pose`), never by a static
+`position`. A `heading_glyph` follows a `direction_track_id`, a `direction` of the population in its frame; a form
+that has an `axis` may.
+
+**The followed few** are members named by their ids, as any entity: a pose track of their own that drives a frame
+each, a shape on that frame, a quantity of their own. Nothing new is held of them.
+
+**Not read yet, a later round's of step 5, each refused by name:** a surface's epoch whose faces are a population
+(`face_population`, `surface.entities`); a summary recorded over a population (a quantity's `summary`,
+`quantity.field`); and a population of junctions (`joins`, `from_entity_id`, `to_entity_id`, and the columns `from`,
+`to`, `seam` and `has_seam`, `population.table`).
+
+Invented numbers (the fixture `populations`: eight bodies over two epochs, one of which divides at 0.5 s into two
+new members, 13 and 15, whose parent is member 6):
+
+```json
+{"domain_id": "bodies", "kind": "population", "entity_id": "all-bodies", "of": {"type": "example.body", "label": "Body"},
+ "epochs": [{"epoch_id": "p0", "start_s": 0.0, "end_s": 0.5, "member_count": 6,
+   "arrays": {"numbers": "bodies-p0-numbers", "birth_s": "bodies-p0-birth_s", "born": "bodies-p0-born", "death_s": "bodies-p0-death_s", "retired": "bodies-p0-retired", "parent": "bodies-p0-parent", "has_parent": "bodies-p0-has_parent"}},
+  {"epoch_id": "p1", "start_s": 0.5, "end_s": null, "member_count": 8,
+   "arrays": {"numbers": "bodies-p1-numbers", "birth_s": "bodies-p1-birth_s", "born": "bodies-p1-born", "death_s": "bodies-p1-death_s", "retired": "bodies-p1-retired", "parent": "bodies-p1-parent", "has_parent": "bodies-p1-has_parent"}}]}
+```
+
+Its first entry of a track of the population, and the one shape drawn for every member:
+
+```json
+{"segment_id": "s0", "topology_epoch": "p0", "arrays": {"value": "places-s0", "validity": "places-valid-s0"}, "interpolation": {"value": "linear", "max_gap_s": 0.125, "basis": "Invented: each body moves at a constant velocity between samples"}}
+```
+
+```json
+{"representation_id": "body-arrows", "population_id": "bodies", "frame_id": "world", "kind": "heading_glyph",
+ "length": 3.0, "radius": 0.5, "position_track_id": "places", "direction_track_id": "headings",
+ "origin": {"kind": "illustrative", "says": "Drawn for the picture: each body's place and heading are recorded, and the arrow's size is the picture's."}}
+```
+
+The track that entry is of gives `"population_id": "bodies"` and no `entity_ids`, with its `frame_id`, its stream and
+its origin as any position track.
 
 ### Fields given by a rule (`fields[]`)
 
@@ -694,7 +806,8 @@ What every track gives:
 | --- | --- | --- | --- | --- |
 | `track_id` | id | required | Once among the view's tracks. | `track.id` |
 | `kind` | a kind of track | required | One of the eight kinds below, with that kind's fields. Its capability is in the view's `required_capabilities` (rule 17). | `track.kind`, `capability.undeclared` |
-| `entity_ids` | list of entity ids | required | Declared entities, at least one, each once. A track on a domain's elements has exactly one, the domain's: a curve, its material frames and a quantity on its points; a surface that moves and a quantity on its faces or vertices. | `track.entity`, `track.field` |
+| `entity_ids` | list of entity ids | required, or `population_id` | Declared entities (or members of a population, by their ids), at least one, each once. A track on a domain's elements has exactly one, the domain's: a curve, its material frames and a quantity on its points; a surface that moves and a quantity on its faces or vertices. | `track.entity`, `track.field` |
+| `population_id` | id | in place of `entity_ids` | Revision 2.0's draft: a declared population, whose members are the track's entities, epoch by epoch ("Populations"). | `population.track`, `capability.undeclared` |
 | `stream_id` | id | required | A declared stream. | `track.stream` |
 | `segments` | list of objects | required | The track's entries: one for each segment of its stream in which it has data, each segment once. The list may be empty. | `track.field`, `track.segment` |
 | `origin` | object | required | An origin. | `origin.kind` |
@@ -708,7 +821,7 @@ Other fields of a track (the fixtures write `label`) are not read.
 | `segment_id` | id | required | A segment of the track's stream. | `track.segment` |
 | `arrays` | object | required | Each array of the track's kind, by its role (the table of kinds below), as an array id, and an optional mask as `validity` (rule 6). No `time`: the stream's segment states its times. A curve's entry may also name `material`. | `track.array`, `track.field`, `array.shared` |
 | `interpolation` | object | required | One policy for each array of the kind, by its role (`value`, or a pose's `position` and `orientation`, a curve's `points`, a material frame's `orientation`, a surface's `vertices`), from those the kind allows. Where one of them is `linear`, `slerp` or `phase_linear`, `max_gap_s` (a number above 0) and `basis` (words) are given too. | `track.interpolation` |
-| `topology_epoch` | id | a track on a domain's elements: a curve, its material frames, a quantity on its points; a surface, a quantity on its faces or vertices | The epoch of the domain this entry lies in (rule 20). | `track.epoch` |
+| `topology_epoch` | id | a track on a domain's elements: a curve, its material frames, a quantity on its points; a surface, a quantity on its faces or vertices; and a track of a population | The epoch of the domain this entry lies in (rule 20; a population's: "Populations"). | `track.epoch`, `population.track` |
 | `support` | | never | An entry has no support of its own. | `track.field` |
 
 Invented numbers (the fixture `driven-shaft`: the speed is held from each sample to the next, and its left-limit
@@ -764,7 +877,7 @@ stated error budget, which the contract does not give yet).
 | `quantity` on a curve's points | `curve_track_id` | id | required | The curve track it lies on: of the same one entity, on the same stream; in each entry the curve's epoch and the curve's points in the same order (rule 20). | `track.field`, `track.epoch`, `curve.material` |
 | `quantity` on a surface's faces or vertices | `domain_id` | id | required | The surface it lies on: a declared domain of the kind `surface`, of the track's one entity. Each entry names an epoch of it and holds that epoch's number of faces, or of vertices (rule 20). | `track.field`, `track.epoch` |
 | `rigid_pose` | `parent_frame_id` | id | required | The frame the poses are in. | `track.field`, `frame.track` |
-| `rigid_pose` | `frame_ids` | list of ids | required | The frame each entity's pose drives, one for each entity in the same order, each once; each a declared frame that names this track as its `pose_track_id` (rule 18). | `track.field`, `frame.track` |
+| `rigid_pose` | `frame_ids` | list of ids | required, but never on a track of a population | The frame each entity's pose drives, one for each entity in the same order, each once; each a declared frame that names this track as its `pose_track_id` (rule 18). A population's pose drives no frame (rule 18's exception). | `track.field`, `frame.track`, `population.track` |
 | `position`, `direction` | `frame_id` | id | required | A declared frame or `world`: the frame the values are in. | `track.field` |
 | `curve` | `domain_id` | id | required | A declared domain of the curve's own entity. | `track.field` |
 | `curve` | `material` | object | required | `coordinate`: `reference_arc_length` (with `unit`, one of `m`, `mm`, `um`, `nm`), `normalized`, or `index`. | `track.field` |
@@ -1127,7 +1240,9 @@ Each rule is held by both validators unless it says otherwise; each names its co
    vertices or faces) is a sample of the domain's entity where any of its elements is unmasked. An entity with a
    `birth_s` or a `death_s` that is not `null` needs `lifetimes@1` in its view's `required_capabilities`
    (`capability.undeclared`). The entity of each face of a surface's epoch is alive throughout the epoch
-   (`surface.entities`).
+   (`surface.entities`). A member of a population (revision 2.0's draft) has the life its population's tables give
+   it: held on the population's tracks and on its own, once the population is held; a member born or retired within
+   the run needs `lifetimes@1` as an entity does.
 6. **Masks.** An entry names its mask as `arrays.validity`, and only there. It is `uint8` over `[sample, entity]`
    (`[sample, point]` on a curve's points, `[sample, vertex]` or `[sample, face]` on a surface's), with as many rows
    as the segment's times and a place along its entity axis for each of the track's entities, in order (`track.array`;
@@ -1212,7 +1327,10 @@ Each rule is held by both validators unless it says otherwise; each names its co
     does not use. A refused pick has no view and is not held to it.
 18. **Frames.** The frames form a tree rooted at `world` (`frame.parent`). A frame has one transform
     (`frame.transform`) and an origin (`origin.kind`). A frame driven by a pose and the pose track name each other, under one parent; a pose track
-    lists only declared frames that it drives (`frame.track`). A position or a direction track, and a vector quantity's
+    lists only declared frames that it drives (`frame.track`). The one exception, in revision 2.0's draft (answer 9):
+    a pose track of a population gives its `parent_frame_id` and no `frame_ids`, and drives no frame
+    (`population.track`; a frame that names it, `frame.track`); a shape of the population follows its tracks
+    directly ("Populations"). A position or a direction track, and a vector quantity's
     `basis_frame_id`, name a declared frame or `world` (`track.field`, `quantity.field`).
 19. **What a shape follows.** A shape's position track, direction track or curve track is of the right kind and records
     the shape's entity in the shape's frame, and a `surface` shape's domain is a surface of the shape's entity in the
@@ -1340,6 +1458,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `junctions@1` | Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge |
 | `field_rule@1` | A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box |
 | `array_bricks@1` | Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are |
+| `populations@1` | Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members |
 <!-- end of capabilities -->
 
 **Reserved** (`reserved_capabilities`): none at this revision. Revision 1.6 reserved `sheet_geometry@1`, with no
@@ -1399,6 +1518,13 @@ These are written in each validator's own code and are not in `registry.json`:
   own code refuses where a number is held, and passes over in a field no validator reads. An integer past 2<sup>53</sup>
   is kept exact by the tools' validator and read as the nearest 64-bit number by the reader; the two can then judge
   an order of two such numbers differently. The mutation test makes neither.
+- **Two entries of a track on a domain's elements whose arrays are swapped.** Each entry then holds another epoch's
+  number of elements and chunks of the other segment's times: two faults in one. Both refuse it for its count
+  (`track.epoch`, `curve.material` or `population.track`), and the tools' validator says `chunk.time` of the chunks as
+  well, which the reader's, holding nothing of such an entry's rows, does not. Found on 9 December 2026 by a row of
+  the table of breaches written for a population's entries, and seen as the same on a curve's entries on the tree
+  this branch was made from (`spatial-replay-20` at `5711f4a2d`), so it is older than populations. The sweeps, which
+  make one value wrong at a time, never make it; the row was written as another fault of the same code.
 
 Otherwise the two give one verdict and one set of codes: on the table of breaches, and on every package of the test
 that makes the values of nine sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may
@@ -1471,6 +1597,11 @@ A package that breaks it passes both.
   the run's time; a division's convention and its lineage.
 - Of a junction: its times against its two ends' lifetimes; that no two junctions join one pair; whether its two ends
   share an edge of a surface; that a `segment` lies at its junction's ends, or that a segment's entity is a junction.
+- Of a population (revision 2.0's draft, `POPULATIONS.md`): that a followed member's own track agrees with its row of
+  the population's; that a parent was alive when its daughter was born, or that a member's parent is retired when it
+  divides; that a population's `descends_from` relationships, where a run gives them, agree with its `parent` column;
+  that an epoch is cut where its table changes much; and a member's number in a comparison's pair, which is taken by
+  its form alone.
 
 **Coordinates, poses and phase (section 7).**
 
@@ -1587,7 +1718,7 @@ makes a package unreadable; a note does not.
 | `capability.form` | problem | A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1. |
 | `capability.unknown` | problem | A required capability is not one this contract defines; a reserved one is named as reserved. |
 | `capability.optional` | note | An optional capability is not one this contract defines: what needs it is left out. |
-| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an array whose descriptor gives bricks (array_bricks@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
+| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an array whose descriptor gives bricks (array_bricks@1), a domain of the kind population or a track or a shape that names a population (populations@1), an entity or a member of a population born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
 | `capability.scope` | problem | The manifest requires a capability that one of its runs does not require: a package requires only what every run requires. |
 | `run.entry` | problem | A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level. |
 | `run.twice` | problem | Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused. |
@@ -1610,12 +1741,12 @@ makes a package unreadable; a note does not.
 | `frame.id` | problem | A frame's id is empty, used twice, or is `world`, which is the root and is never declared. |
 | `frame.parent` | problem | A frame's parent is not a declared frame or `world`, or the frames form a cycle. |
 | `frame.transform` | problem | A frame does not have exactly one of a static transform, a pose track and a phase attachment. |
-| `frame.track` | problem | A frame is driven by a track that is not declared or is of the wrong kind (a heading is never a full pose), or a pose track and the frames it drives do not name each other under one parent. |
+| `frame.track` | problem | A frame is driven by a track that is not declared or is of the wrong kind (a heading is never a full pose), or a pose track and the frames it drives do not name each other under one parent; or it is driven by a population's pose track, which drives no frame. |
 | `unit.norm` | problem | A unit vector or a unit quaternion, in a document or stored in an array, is further from norm 1 than the contract's bound (a masked direction is exempt). |
-| `entity.id` | problem | An entity's id is empty or used twice. |
+| `entity.id` | problem | An entity's id is empty or used twice, or is of a member's form for a population the view declares (its id and a colon), which no declared entity has; or a member's id, where an entity's id is taken, does not write its number the one way (the decimal digits of a uint32, with no sign and no leading zero but 0's own), or writes a number that stands in no table of its population. |
 | `entity.field` | problem | An entity's type is not <namespace>.<word>, or its instance kind, lifetime or frame is not valid. |
 | `name.reserved` | problem | An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine. |
-| `lifetime.sample` | problem | A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life. |
+| `lifetime.sample` | problem | A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life. A member's lifetime is read from its population's table, on the population's tracks and on its own. |
 | `relationship.field` | problem | A relationship names an entity that is not declared, or its intervals are not valid. |
 | `junction.ends` | problem | An entity that has a relationship of the kind junction_from or junction_to (a junction) does not have exactly one of each, over the same intervals, to two different entities, neither of them itself. |
 | `representation.field` | problem | A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis, a segment's two ends one place), or it says see_through other than as true or false or where it has no inside, or a position where its kind has none (a segment), or a track it follows is not one of the right kind that records its entity in its frame. |
@@ -1640,14 +1771,17 @@ makes a package unreadable; a note does not.
 | `track.field` | problem | A required field of a track is missing or of the wrong type. |
 | `array.shared` | problem | An array is named by two entries: an array belongs to one segment through the one entry that names it. |
 | `mask.values` | problem | A validity mask holds a value other than 0 and 1. |
-| `quantity.field` | problem | A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a category or a vector, or on a track with an entity that is no junction. |
+| `quantity.field` | problem | A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a category or a vector, or on a track with an entity that is no junction; or a quantity gives a summary over a population, which is a later round's of revision 2.0 and is not read yet. |
 | `quantity.category` | problem | A categorical quantity stores a number that has no name in its categories (a masked one is exempt). |
-| `domain.field` | problem | A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what); or a surface says whether it is flat other than as true or false. |
+| `domain.field` | problem | A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what; a population's members, from 1 to 524,288, and its table's arrays); or a surface says whether it is flat other than as true or false; or a population's entity is not a declared entity of the instance kind context, or it does not say what each member is (of: a type written <namespace>.<word> and a label in words). |
 | `track.epoch` | problem | A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there). |
 | `curve.material` | problem | A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order. |
 | `surface.faces` | problem | A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face. |
 | `surface.vertices` | problem | A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch; or a surface that says it is flat has a vertex, static or sampled and not masked, at another height (z in its frame, as a 64-bit number) than the others. |
-| `surface.entities` | problem | A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch; or a face id that two of its epochs both list names another entity in the later one. |
+| `surface.entities` | problem | A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch; or a face id that two of its epochs both list names another entity in the later one; or a surface's epoch names a population for its faces (face_population), a large sheet's, which is a later round's of revision 2.0 and is not read yet. |
+| `population.table` | problem | An epoch of a population does not give its table as the contract does: numbers, a static uint32 array of member_count rows in one chunk, strictly increasing; and each of the other columns with the one it pairs with (birth_s with born, death_s with retired, parent with has_parent), static arrays of the same rows and of their dtypes, their flags 0 and 1; a birth strictly before its death where a member is both born and retired within the run; a parent that is not the member's own number; every member alive at some time in its epoch. Or a member that stands in two epochs has another birth, death or parent in one; or a parent is no number of the population. Or a population gives what is a large sheet's (joins, from_entity_id, to_entity_id, and the columns from, to, seam and has_seam), a later round's of revision 2.0 that is not read yet. |
+| `population.track` | problem | A track gives both entity_ids and population_id; or its population_id names no declared population; or a track of a population is of a kind other than a position, a direction, a pose, a phase or a quantity on its entities; or a pose of a population gives frame_ids, or no parent_frame_id (it drives no frame); or an entry of it names no epoch of the population, lies outside its epoch, or has arrays of another number of places along entity than its epoch's member_count. |
+| `population.shape` | problem | A shape gives both entity_id and population_id; or its population_id names no declared population; or a shape of a population is of a kind that is not drawn for each member (a marker, a sphere, a capsule, a heading glyph, or one of the six forms), is not placed by exactly one of a position track and a pose track of that population in its frame, or follows a direction track that is not one of that population in its frame (a heading glyph follows one, and a form with an axis may). |
 | `field.field` | problem | A field has no id of its own among the view's fields, no label in words, or an entity or a frame that is not declared; or its quantity gives what a field given by a rule has not (components, members, a sign, sampled_from, or the role of a category); or a quantity's sampled_from does not name a declared field of the same unit, word for word, or stands on a quantity that is not one number on each of its track's entities. |
 | `field.epoch` | problem | A field's epochs are not a list of at least one, in time order inside the run with no gap and no overlap, each with an id of its own, its start_s and its end_s (null: the run's end, the last only), as a domain's are; or an epoch does not give exactly one of rule and grid; or it gives a grid, which is a later step's and which this reader does not read yet. |
 | `field.rule` | problem | An epoch's rule is not an object of a form of the table (uniform, gradient, step) with that form's fields, each a number or three numbers, and no field of another form; or its region is not everywhere, or a box with three numbers in its low and its high, its low below its high in every part, and no field of another kind. |
