@@ -373,8 +373,9 @@ seam, which `junctions` states an illustration and a table cannot. A sheet's cel
 population's members have (a press, a panel with their junctions' quantities and the way each counts, the list, a chart,
 the viewer's own count and histogram, the steps), and a summary is said as what it is, its count beside the viewer's own
 and its distribution beside the viewer's own histogram, its bins half open, each labelled, never merged. Measured once
-on the lane's card: a large sheet plays at the screen's rate up to about 65,536 cells (2<sup>16</sup>); past it the
-frame is the card's draw of every face and every junction's band, 205 ms for 524,176 cells and 1,046,904 junctions.
+on the lane's card: a large sheet plays at the screen's rate at 65,536 cells (2<sup>16</sup>) and not at 200,704 (between
+them not measured); past it the frame is the card's draw of every face and every junction's band, 205 ms for 524,176
+cells and 1,046,904 junctions.
 
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
 proposal's six questions are 7 to 12 there, and "answer 7" to "answer 12" in this text are the lead's on them. An

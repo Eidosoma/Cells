@@ -34,7 +34,7 @@ import { sheetJoins } from "./spatial_junctions.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 import { CrowdDrawing, isMemberOf } from "./spatial_population.js";
 import { LINE, ROD, ROD_DART, seamSize, seamTurn } from "./spatial_segment.js";
-import { facePopulationsOf, joinTables, joiningOf } from "./spatial_sheet.js";
+import { drawsAny, facePopulationsOf, joinTables, joiningOf } from "./spatial_sheet.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
 /** A marker's radius in the picture where the scene is given no view of a screen. */
@@ -685,7 +685,7 @@ class SurfaceKind extends ShapeKind {
   colours(track, run) {
     if (this.covers(track, run)) return true;
     if (track.axis !== "entity") return false;
-    if (track.population) return joiningOf(run, this.facePopulations(run)).includes(track.population);
+    if (track.population) return joiningOf(run, this.facePopulations(run)).includes(track.population) && drawsAny(track.population);
     this.joins ??= new Set(sheetJoins(run, this.faceEntities(run)).map((junction) => junction.id));
     return track.entities.some((id) => this.joins.has(id));
   }

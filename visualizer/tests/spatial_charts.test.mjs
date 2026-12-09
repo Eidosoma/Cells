@@ -670,6 +670,15 @@ test("a member of a population is charted by its id: at its row of each epoch's 
   // (32 MiB, the bound of one member's own range), here 8,624 bytes; a track of 40 MB of resources (a stand-in's index) does not.
   const big = { tracks: new Map([["sizes", { entries: new Map([["s0", { arrays: { value: "v", validity: "m" } }]]) }]]), store: { descriptor: (id) => ({ chunks: [{ resource: id === "v" ? "r0" : "r1" }] }), index: { resources: { r0: { byte_length: 40e6 }, r1: { byte_length: 1e6 } } } } };
   assert.deepEqual([memberFits(one.runs[0], "sizes"), memberBytes(big, "sizes"), memberFits(big, "sizes"), MEMBER_LIMIT], [true, 41e6, false, 32 << 20]);
+  // A chart of a summary the run records over the population needs no member: it is a quantity of the population's own
+  // entity (count-in-box), and a distribution is charted a bin at a time (size-bins/b2), each value the reader's own.
+  // At a time saved twice (the end of one segment and the start of the next), the first is the state just before it.
+  const run = one.runs[0], readAt = (trackId, time, side) => run.sample(trackId, time, side).values?.[1] ?? run.sample(trackId, time, side).value;
+  for (const text of ["line(count-in-box)", "line(size-bins/b2)"]) {
+    const asked = await specOf(chartOf(text), one), series = asked.rows[0]?.parts[0].series, trackId = text.slice(5, -1).split("/")[0];
+    assert.deepEqual([asked.problems, asked.rows.length, series.note, series.n > 0], [[], 1, null, true], text);
+    for (let k = 0; k < series.n; k += 1) if (!series.ok || series.ok[k]) assert.equal(series.v[k], readAt(trackId, series.t[k], series.t[k + 1] === series.t[k] ? "before" : "at"), `${text} at ${series.t[k]}`);
+  }
 });
 
 test("the command line writes what the page draws: the same SVG and the same CSV for the same request, in both themes and lined up", async () => {

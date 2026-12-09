@@ -118,9 +118,13 @@ export function livingAt(table, k, time, side = "at") {
   return !(table.retired && table.retired[k] && !(before ? time <= table.death_s[k] : time < table.death_s[k]));
 }
 
-/** Row `k`'s life as its table gives it: { birth_s, death_s }, a null where it is born at the run's start or there at its end. */
+/** Row `k`'s birth and its death as its table gives them: a number, or null where it is born at the run's start (or there at its end). Nothing is made. */
+export const birthAt = (table, k) => (table.born && table.born[k] ? table.birth_s[k] : null);
+export const deathAt = (table, k) => (table.retired && table.retired[k] ? table.death_s[k] : null);
+
+/** Row `k`'s life as its table gives it: { birth_s, death_s } (birthAt, deathAt), made where one member's is asked for. */
 export function lifeOf(table, k) {
-  return { birth_s: table.born && table.born[k] ? table.birth_s[k] : null, death_s: table.retired && table.retired[k] ? table.death_s[k] : null };
+  return { birth_s: birthAt(table, k), death_s: deathAt(table, k) };
 }
 
 /** Whether a table gives any member born or retired within the run: where none is, every row is alive throughout its epoch. */
@@ -1057,7 +1061,7 @@ function deathOf(reader, number) {
   for (const epoch of reader?.epochs ?? []) {
     const table = reader.tables.get(epoch.epoch_id), k = table ? rowOf(table.numbers, number) : -1;
     if (table === undefined) unread = true;
-    if (k >= 0 && table.retired && table.retired[k]) return table.death_s[k];
+    if (k >= 0 && deathAt(table, k) !== null) return deathAt(table, k);
   }
   return unread ? NaN : null;
 }

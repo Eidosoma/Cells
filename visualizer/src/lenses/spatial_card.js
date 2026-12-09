@@ -401,7 +401,7 @@ export class SpatialCard {
   populationBlock(first, items) {
     const view = this.view, crowd = view.crowd, population = first.population, one = population.of.label, plural = pluralOf(one), sheet = first.shapes.map((shape) => first.arm.run.entities.get(shape.entity_id)?.label ?? shape.entity_id).join(", ");
     const kinds = [...new Set(items.flatMap((item) => item.shapes.map((shape) => `${shape.kind.replace("_", " ")}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`)))].join(", ");
-    const drawn = first.as === "faces" ? `drawn as the faces of ${sheet}, each the face its table puts it at` : first.as === "junctions" ? `drawn on ${sheet}: each as a band on the edge its two cells share, or as its seam where the run states one; one with an end that is a part with no shape, and no seam, is listed and not drawn` : `drawn as a ${kinds}`;
+    const drawn = first.as === "faces" ? `drawn as the faces of ${sheet}, each the face its table puts it at` : first.as === "junctions" ? `drawn on ${sheet}: each as a band on the edge its two cells share, or as its seam where the run states one; one with an end that is a declared part and no cell of the sheet, and no seam, is listed and not drawn` : `drawn as a ${kinds}`;
     const head = h("p", { class: "sp-crowd-head" }, `${first.entity?.label ?? population.id}${first.entity && crowd.shown().filter((item) => item.entity === first.entity && item.arm === first.arm).length > 1 ? ` (${population.id})` : ""}: ${plural}, each “${one}” and its number, ${drawn}, one for each ${one.toLowerCase()} the run records at the time shown.`);
     // The viewer's count at the playhead, in each arm: filled by readout.
     const lines = items.map((item) => ({ ...item, line: h("p", { class: "sp-crowd-count", role: "status" }), last: null }));
@@ -531,7 +531,9 @@ export class SpatialCard {
         // A track of one number for one entity can be charted: its name is the control that charts it.
         const charted = charts(track);
         // A quantity sampled from a field says which, in its title (its chart names it so).
-        const meaning = `${track.declared.quantity?.meaning || track.label}${sampledFrom(track) ? ` (${sampledName(arms.map((arm) => arm.run).find((run) => run.tracks.has(track.id)), track)})` : ""}`;
+        // A summary a run records over a population says what it is there too, whether or not its population is drawn.
+        const home = arms.map((arm) => arm.run).find((run) => run.tracks.has(track.id));
+        const meaning = `${track.declared.quantity?.meaning || track.label}${sampledFrom(track) ? ` (${sampledName(home, track)})` : ""}${track.summary ? `. Recorded by the run: ${this.summaryWords(home, track)}` : ""}`;
         const name = charted ? h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === view.plot), title: meaning, onclick: () => view.setPlot(track.id) }, track.label) : h("span", { class: "sp-name sp-plain", title: meaning }, track.label);
         return [h("div", { class: `sp-row${listed ? " sp-members" : ""}${inGroup ? " sp-in-group" : ""}`, role: "row" }, name, ...cells), all];
       })

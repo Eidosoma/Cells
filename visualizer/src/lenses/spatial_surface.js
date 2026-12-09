@@ -812,7 +812,13 @@ export class SurfaceDrawing {
       this.current = null;
       return false;
     }
-    const key = joined ? `${found.epoch}|${joined.key}` : found.epoch;
+    // The key of the epoch's bands and seams: made again only where the surface's epoch or the junctions' tables changed.
+    if (joined && (this.keyEpoch !== found.epoch || this.keyJoined !== joined)) {
+      this.keyEpoch = found.epoch;
+      this.keyJoined = joined;
+      this.keyNow = `${found.epoch}|${joined.key}`;
+    }
+    const key = joined ? this.keyNow : found.epoch;
     let mesh = this.meshes.get(found.epoch), edges = this.edges.get(key), made = false;
     if (!mesh) {
       if (this.slab) this.depth ??= sheetDepth(this.run, this.domainId, found); // a scene made before the sheet's first epoch was read
@@ -841,7 +847,7 @@ export class SurfaceDrawing {
     this.current = mesh;
     this.edgesNow = edges ?? null;
     this.rodsNow = joined ? (this.rods.get(key) ?? null) : null;
-    if (this.rodsNow) for (const rods of this.rodsNow) rods.live(time, side);
+    for (let k = 0; k < (this.rodsNow?.length ?? 0); k += 1) this.rodsNow[k].live(time, side);
     return true;
   }
 
@@ -910,7 +916,7 @@ export class SurfaceDrawing {
     }
     const frame = scene.frameAt[i], c = mesh.centre, q = frame.orientation;
     this.showRods(this.rodsNow);
-    if (this.rodsNow) for (const rods of this.rodsNow) rods.place(scene, frame, origin);
+    for (let k = 0; k < (this.rodsNow?.length ?? 0); k += 1) this.rodsNow[k].place(scene, frame, origin);
     toPicture(frame, c[0], c[1], c[2], origin, this.scale, this.mesh.position);
     this.mesh.quaternion.set(q[0], q[1], q[2], q[3]);
     this.mesh.visible = true;
@@ -935,7 +941,8 @@ export class SurfaceDrawing {
       const row = scene.colourRow(time, side);
       this.edgesNow?.paint(row, scene.colouring);
       // A large sheet's seams of the population the quantity is of, each by its junction's row.
-      for (const rods of this.rodsNow ?? []) {
+      for (let k = 0; k < (this.rodsNow?.length ?? 0); k += 1) {
+        const rods = this.rodsNow[k];
         if (rods.population !== this.junctionTrack.population) continue;
         this.rodSlots = this.joined.junctions.slotsFor(this.junctionTrack, row, this.rodSlots?.length === this.joined.junctions.count ? this.rodSlots : new Int32Array(this.joined.junctions.count));
         rods.paint(row, this.rodSlots, scene.colouring, scene.blankColour, this.valueColour);

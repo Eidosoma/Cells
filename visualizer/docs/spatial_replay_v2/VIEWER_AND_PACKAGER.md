@@ -1753,6 +1753,10 @@ what it is ("Summaries"). The refusal of a large sheet (`undrawnSheet`) is gone.
   judges nothing.
 - **A chart of a summary** needs no member: it is a quantity of the population's own entity (`line(count-in-box)`); a
   distribution is charted a bin at a time, as any quantity's member is.
+- **Where its population is drawn by nothing,** a summary has no block on the card: it is said as what it is in its row's
+  title in the card's table of values, as every summary also is there.
+- **A quantity of junctions that colours nothing drawn** (of a population whose rows each have a declared part for an end
+  and no seam) is not offered as a colour.
 
 **What the view never draws, this round's checks** (`tests/spatial_view.test.mjs`, "a large sheet", and the browser
 check's rows that begin "a large sheet:" and "summaries:"), each with its planted fault:
@@ -1791,7 +1795,10 @@ Every play reached its end, with no script error; the look gave up one step at 2
 is drawn in 15 to 18 ms as the page's own frame times it (`gl.finish`, which does not wait for the card here: the card's
 own frame is the still frame's), one that fetches a resource in 69 ms at 200,704 and 0.40 s at 524,176 cells.
 
-- **No object for a cell or a junction.** The page's heap is 16.3 to 16.8 MB at every size: what grows is typed, the
+- **No object of the view's own for a cell or a junction,** but one thing three.js makes: where an epoch is first drawn,
+  each face of four or more corners is cut into triangles by three.js's ear cutting (`cutFaces`), which makes
+  short-lived arrays and nodes for each such face, once for the epoch; the view's own points for it are made once for the
+  whole cut. A sheet of squares could be cut without it; that is open to the lead. The page's heap is 16.3 to 16.8 MB at every size: what grows is typed, the
   sheet's own arrays (about 570 bytes a cell at 524,176, two fifths of it its junctions' bands, the rest the slab's
   corners, outlines and walls) and the reader's stores.
 - **Where a large sheet stops playing smoothly, and why.** Up to 65,536 cells every frame of a play shows a new state at
@@ -1800,8 +1807,8 @@ own frame is the still frame's), one that fetches a resource in 69 ms at 200,704
   card's draw, not the reader: the sheet does not move, and its three saved times are one resource, read once. Each
   frame draws every face of the slab twice (its top and its bottom) and every junction's band, a box of 12 triangles, and
   draws them again for the shadows and for contact shade: 44 million triangles at 524,176 cells, a still frame of 205 ms.
-  The page's own work in a frame is 13 ms there. So about 65,536 cells (2<sup>16</sup>) plays at the screen's rate on the
-  L4; past it the frame is the card's.
+  The page's own work in a frame is 13 ms there. So a sheet of 65,536 cells (2<sup>16</sup>) plays at the screen's rate on
+  the L4 and one of 200,704 does not; where between them it stops is not measured. Past it the frame is the card's.
 - **A press** costs a ray against every triangle of the slab and every band: 0.41 s at 524,176 cells, at most 1.1 s.
 - **What would move it,** none built here: a band a few pixels across drawn as a flat mark, as a population's member is
   (section 13), and no shadow cast by a band; a press on a flat sheet found by the cell under it (the plane and a grid of

@@ -16,7 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
 import { SpatialLens } from "../src/lenses/spatial.js";
-import { endSide } from "../src/lenses/spatial_card.js";
+import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
 import { kindOf } from "../src/lenses/spatial_kinds.js";
@@ -1909,6 +1909,28 @@ test("a large sheet: its cells a population's faces and its junctions found in t
   assert.equal(folded(0.125), true);
   lives.dispose();
   compact.population = real;
+  // A summary said as what it is (spatial_card.js, summaryWords), for each statistic and each kind of `where`, from
+  // stand-in declarations over the compact sheet's junctions (the fixture populations gives a count in a box, a mean and
+  // a distribution, held in the browser): a category by its word, a quantile by its q.
+  const said = (summary, members = undefined) => SpatialCard.prototype.summaryWords.call(null, compact, { label: "A stand-in", summary, members });
+  assert.deepEqual(
+    [
+      said({ population_id: "joins", statistic: "count", where: { kind: "category", track_id: "joins-state", value: 1 } }),
+      said({ population_id: "joins", statistic: "sum", of_track_id: "joins-flow" }),
+      said({ population_id: "joins", statistic: "least", of_track_id: "joins-flow" }),
+      said({ population_id: "joins", statistic: "most", of_track_id: "joins-flow", where: { kind: "box", frame_id: "world", low: [0, 0, 0], high: [2, 4, 1] } }),
+      said({ population_id: "joins", statistic: "quantile", q: 0.9, of_track_id: "joins-flow" }),
+      said({ population_id: "joins", statistic: "distribution", of_track_id: "joins-flow" }, [{}, {}, {}]),
+    ],
+    [
+      "the count of the junctions whose “Whether each junction is open” is “open”",
+      "the sum of “The flow through each junction” over the junctions",
+      "the least of “The flow through each junction” over the junctions",
+      "the most of “The flow through each junction” over the junctions in a box from (0, 0, 0) to (2, 4, 1) nm in the frame “world”",
+      "the 0.9 quantile of “The flow through each junction” over the junctions",
+      "the distribution of “The flow through each junction” over the junctions, in 3 bins, each from its low edge up to and not including its high edge, in the order the run records them",
+    ]
+  );
   // The life rule is stated once (spatial_population.js, livingAt): the viewer's count is the rows it holds alive.
   const table = { count: 4, born: Uint8Array.of(0, 1, 0, 1), birth_s: Float64Array.of(0, 0.25, 0, 0.5), retired: Uint8Array.of(1, 0, 0, 1), death_s: Float64Array.of(0.25, 0, 0, 0.75) };
   for (const [time, side] of [[0, "at"], [0.25, "at"], [0.25, "before"], [0.5, "before"], [0.75, "at"], [0.75, "before"]]) assert.equal(aliveCount(table, time, side), [0, 1, 2, 3].filter((k) => livingAt(table, k, time, side)).length);

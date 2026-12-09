@@ -36,6 +36,12 @@ export const facePopulationsOf = (domain) => new Set((domain?.epochs ?? []).map(
 /** The populations of junctions of a run that join one of `populations` (ids): the reader's, in the run's order. */
 export const joiningOf = (run, populations) => [...(run.populations?.values() ?? [])].filter((population) => population.joins && populations.has(population.joins));
 
+/**
+ * Whether a population of junctions can have a row drawn: both of its ends are columns (a band on its cells' edge), or an
+ * epoch of it gives seams. One with a constant end and no seam is drawn nowhere, and a quantity of it colours nothing.
+ */
+export const drawsAny = (population) => (!population.fromEntity && !population.toEntity) || (population.checked?.data?.epochs ?? []).some((epoch) => Boolean(epoch?.arrays?.seam));
+
 /** The surface shapes of a run whose faces are the members of the population `populationId` in some epoch: a large sheet's cells are drawn as its faces. */
 export const sheetsOfPopulation = (run, populationId) => [...run.shapes.values()].filter((shape) => shape.kind === "surface" && facePopulationsOf((run.view?.domains ?? []).find((domain) => domain.domain_id === shape.domain_id)).has(populationId));
 
