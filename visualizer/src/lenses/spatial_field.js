@@ -930,7 +930,9 @@ export class FieldChoice {
   }
 
   key() {
-    return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}|${this.opacity}|${this.factor}|${this.member}|${this.along}` : "";
+    // A grid's choices are keyed only where one is made: a rule's key is as it was.
+    const grid = this.opacity === null && this.factor === null && this.member === null && this.along === null ? "" : `|${this.opacity}|${this.factor}|${this.member}|${this.along}`;
+    return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}${grid}` : "";
   }
 
   /** The scene in sight in an arm, in its field's frame (the lens's `sightOf`, brought into a frame of the field's own as that frame stands at the run's start). */
