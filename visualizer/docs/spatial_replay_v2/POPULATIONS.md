@@ -362,9 +362,9 @@ card from 8 to 2<sup>19</sup> members (section 13, "What it costs"): what grows 
 every frame of a play shows a new state at the screen's rate, at 65,536 each still does but 56 ms apart, and at 200,000
 and past it a play skips most states while each one-row resource arrives (30.9 MB at 2<sup>19</sup>; a seek that fetches
 one, 0.58 s). The finding (the lead, 9 December 2026: the limit stays provisional): 2<sup>19</sup> can stay the most
-that opens, steps and seeks, and about
-2<sup>15</sup> is where playing at the run's own speed holds, inferred from where a row of the tracks passes half the
-4 MiB a resource aims at (from 35,546 members), between the sizes measured; rows cut along the entity axis would move it.
+that opens, steps and seeks, and about 2<sup>15</sup> is where playing at the run's own speed holds, inferred from where
+a row of the tracks passes half the 4 MiB a resource aims at (from 35,546 members), between the sizes measured; rows cut
+along the entity axis would move it.
 
 **Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: a large sheet and a recorded summary,
 drawn.** On the branch `spatial-replay-20-sheet-view`, made from `spatial-replay-20` at `5a206c60a`

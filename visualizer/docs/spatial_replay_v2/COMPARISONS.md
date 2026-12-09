@@ -58,9 +58,11 @@ text below is as it was agreed, and "Where it stands" above speaks of the day it
     of `true` or `false` (`setting_held`, the parameter of the control's change) and a third comparison, two models;
   - Milestone 0's torque schedule, a list, left the run's parameters (see below; agreed by the lead on 9 December
     2026); and the packager keeps its version, 0.2.0, since the bytes it writes for a given source do not change.
-- **Still undecided, by this document's own words** ("What an answer asks of a text this document does not hold"):
-  which code holds a number in JSON that is not finite or too large. It is built as answer 14 names it, `value.finite`
-  for a parameter's number, and every other such number keeps its field's own code. The question is the lead's.
+- **Undecided, by this document's own words, and answered by the lead on 9 December 2026** ("What an answer asks of a
+  text this document does not hold"): which code holds a number in JSON that is not finite or too large. It was built as
+  answer 14 names it, `value.finite` for a parameter's number, every other such number keeping its field's own code;
+  the lead answered `value.finite` wherever a number of JSON is checked for being finite, and step 6's second half
+  built it so in both validators (`FIELDS.md`, "Built").
 - **Not built, and left for the builder of the comparison's view:** all of "How the view would draw it" but the
   opening: the card's list of comparisons by their labels and the choice of one; what was changed on the card with the
   parameter's two values and their unit; a change's events marked on its arm's timeline and its tracks charted first;
@@ -504,7 +506,8 @@ so the rule as written asks nothing of a case with no run. That is said here and
 **What an answer asks of a text this document does not hold.** Answer 14 puts `value.finite` on a number written in
 JSON. The contract's sentence for that code speaks of arrays, and a number in JSON that is too large for 64 bits is
 refused today by its field's own code. The code is written here as the answer names it. The contract's text has to
-say which of the two holds when revision 2.0 is written.
+say which of the two holds when revision 2.0 is written. (Answered by the lead on 9 December 2026: `value.finite`
+wherever a number of JSON is checked for being finite; built in step 6's second half.)
 
 ## Not in this proposal
 

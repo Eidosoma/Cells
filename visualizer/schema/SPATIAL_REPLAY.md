@@ -122,7 +122,7 @@ The tables below give each field's type as one of these forms.
 | path | A string of the form `^(?!\.\.?(/\|$))(?!.*/\.\.?(/\|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`: relative, with forward slashes, no empty part, no `.` or `..` part, and only letters, digits, dot, dash and underscore (so no drive letter). It is resolved against the folder of the document that names it. |
 | namespaced | A string of the form `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`: `<namespace>.<word>`. |
 | capability | A string of the form `^[a-z][a-z0-9_]*@[1-9][0-9]*$`: `<name>@<major>`. |
-| number | A JSON number that is a finite 64-bit number; never `true` or `false`. A number too large for 64 bits (`1e400`, a 400-digit integer) is no number, and is refused by its field's own code. |
+| number | A JSON number that is a finite 64-bit number; never `true` or `false`. A number too large for 64 bits (`1e400`, a 400-digit integer) is no number, and is refused as `value.finite` wherever a number is checked (the lead, 9 December 2026). |
 | time | A number, in seconds. |
 | whole number | A number whose value is an integer no further from 0 than 2<sup>53</sup> − 1 (9,007,199,254,740,991), from 0 unless the table says otherwise. It is judged by its value: `1.0` and `1e0` are the whole number 1. |
 | digest | A SHA-256 as 64 lower-case hexadecimal digits (`^[0-9a-f]{64}$`). |
@@ -248,7 +248,7 @@ possibly empty. A comparison is the producer's statement, and a reader shows it 
 
 A run's and a refused pick's `parameters` are keyed by declared parameters, each value a number, words, or `true` or
 `false`. A number is finite: a number of JSON too large for a 64-bit number is `value.finite`, as answer 14 names it
-(`COMPARISONS.md` asks which code holds such a number; see "The codes"). The runs and refused picks of one case give
+(and so is such a number wherever a number of JSON is checked, as the lead ruled on 9 December 2026: "The codes"). The runs and refused picks of one case give
 the same parameters, value for value (numbers as 64-bit numbers), and where a case has more than one, each gives its
 `replicate`, a whole number from 0 (never `true` or `false`), once within its case.
 
@@ -1770,8 +1770,8 @@ These are written in each validator's own code and are not in `registry.json`:
   folder resolver of the tools and tests (`tools/lib/package_folder.mjs`) gives them; the reader's resolvers for a
   page (`src/spatial/resolver.js`, over HTTP and over the files of a chosen folder) cannot see a link or a folder.
 - **An integer of more than 4,300 digits.** The tools' validator's JSON reader refuses it (`json.invalid`, Python's
-  limit on converting digits to an integer); the reader reads it as a number too large for 64 bits, which its field's
-  own code refuses where a number is held, and passes over in a field no validator reads. An integer past 2<sup>53</sup>
+  limit on converting digits to an integer); the reader reads it as a number too large for 64 bits, `value.finite` where a
+  number is held (since the ruling of 9 December 2026), and passes over in a field no validator reads. An integer past 2<sup>53</sup>
   is kept exact by the tools' validator and read as the nearest 64-bit number by the reader; the two can then judge
   an order of two such numbers differently. The mutation test makes neither.
 

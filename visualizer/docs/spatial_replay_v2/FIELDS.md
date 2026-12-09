@@ -411,7 +411,8 @@ into it. Nothing is drawn. What is built:
   32-bit, with no 64-bit copy; and a signal that cancels `prepareField`, whose late reads are dropped.
 - **A seam's frame** (`POPULATIONS.md`, "A large sheet"): the surface's own, agreed by the lead on 9 December 2026, with
   the origin a seam's numbers carry, `seam_origin` on the population that gives them (the lane's choice, open to the
-  lead), held in both validators.
+  lead), held in both validators, the frame once every surface's faces are held, whatever the order of the domains; six
+  rows of the table, among them a sound surface whose faces are another population.
 - **`value.finite` wherever a number of JSON is checked** (agreed by the lead on 9 December 2026): both validators record
   where a number of JSON that is not finite stands as they parse a document, and a problem said of that place takes
   `value.finite`. No row of the table changed its code; four rows are new, a time, a count of members, a grid's
@@ -444,12 +445,11 @@ section 3.3 and Phase 3), for the lead, with the contract left as built:
 
 **Still the lane's, open to the lead:** `population_epoch` as the key of a population's epoch on an exchange's entry;
 the recorder's arrays of a population's exchange by the pair (grid epoch, population epoch); a `cell` on a grid of
-nodes naming a node; a
-stretch `(from, to]` of the saved rows whose times lie in it, and none over two grid epochs; an exchange's least and
-most over every slot and member of the bodies whose rows are read; a body's life held on its rows read; `seam_origin`
-as the key of a seam's origin, and a seam's frame said only where every surface's faces are held; and the generic
-substitution of `value.finite` for any problem said of a place, or an ancestor of a place, where a number of JSON that
-is not finite stands.
+nodes naming a node; a stretch `(from, to]` of the saved rows whose times lie in it, and none over two grid epochs; an
+exchange's least and most over every slot and member of the bodies whose rows are read; a body's life held on its rows
+read; `seam_origin` as the key of a seam's origin, and a seam's frame said only where every surface's faces are held;
+and the generic substitution of `value.finite` for any problem said of a place, or an ancestor of a place, where a
+number of JSON that is not finite stands.
 
 ## What is missing, and why it is general
 
@@ -1092,6 +1092,8 @@ with.
 - Answer 3 puts `value.finite` on numbers written in JSON. The contract's sentence for that code speaks of arrays,
   and a number in JSON that is too large for 64 bits is refused today by its field's own code. The code is written
   here as the answer names it. The contract's text has to say which of the two holds when revision 2.0 is written.
+  (Answered by the lead on 9 December 2026: `value.finite` wherever a number of JSON is checked for being finite; built
+  in step 6's second half.)
 - Answer 4 makes the least and the most of a quantity with members one pair for the whole chunk. `SURFACES.md` has
   the view colour by one chosen member on that member's own scale, which such a pair does not give: it bounds the
   member's scale and is not it. Nothing is settled here on how the view then reads one member's scale. (Step 4
