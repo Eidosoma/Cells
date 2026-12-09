@@ -219,7 +219,7 @@ export class ExchangeReader {
    * as `visit(cell, amount, place)` on each slot of a row whose mask is 1 and whose amount is not 0, for one member of the
    * field. Returns { status: "read", epoch } or why not.
    */
-  each(from, to, { entity = null, member = 0 } = {}, visit) {
+  each(from, to, { entity = null, member = 0 } = {}, visit, seen = null) {
     if (!(typeof from === "number" && typeof to === "number" && from <= to)) return unavailable("malformed", "The stretch is not two numbers in order.");
     const needs = new Set(), rows = this.rowsIn(from, to, needs);
     if (!rows) return { status: "loading", resources: [...needs] };
@@ -241,6 +241,7 @@ export class ExchangeReader {
         const low = place === null ? 0 : place, high = place === null ? places : place + 1;
         for (let body = low; body < high; body += 1) {
           if (!mask.values[mask.offset + body]) continue;
+          seen?.(body, entry);
           for (let slot = 0; slot < slots; slot += 1) {
             const n = body * slots + slot, value = amount.values[amount.offset + n * per + m];
             if (value !== 0) visit(cell.values[cell.offset + n], value, body, entry);
@@ -275,25 +276,39 @@ export class ExchangeReader {
   totals(from, to, { entity = null, member = 0 } = {}) {
     const population = this.track.population_id ?? null;
     if (!population) {
-      const totals = new Float64Array(this.track.entity_ids.length);
-      const done = this.each(from, to, { entity, member }, (cell, value, body) => (totals[body] += value));
+      const totals = new Float64Array(this.track.entity_ids.length), read = new Uint32Array(totals.length);
+      const done = this.each(from, to, { entity, member }, (cell, value, body) => (totals[body] += value), (body) => (read[body] += 1));
       if (done.status !== "read") return done;
-      const out = { status: "summed", bodies: this.track.entity_ids, totals, positive: this.positive, unit: this.unit, rows: done.rows };
-      return entity === null ? out : { ...out, total: totals[this.track.entity_ids.indexOf(entity)] ?? 0 };
+      const out = { status: "summed", bodies: this.track.entity_ids, totals, read, positive: this.positive, unit: this.unit, rows: done.rows };
+      if (entity === null) return out;
+      const at = this.track.entity_ids.indexOf(entity);
+      return { ...out, total: totals[at] ?? 0, rows_read: read[at] ?? 0 };
     }
-    // A population's members, by their numbers, read from each entry's epoch's table.
-    const sums = new TypedSums(64), needs = new Set();
+    // A population's members, by their numbers, read from each entry's epoch's table; and how many rows read each.
+    const sums = new TypedSums(64), counts = new TypedSums(64), needs = new Set();
+    const tableOf = (entry) => {
+      const reader = this.run.populations.get(entry.population);
+      return reader.tableOf(reader.epochOf(entry.populationEpoch), needs);
+    };
     const done = this.each(from, to, { entity, member }, (cell, value, body, entry) => {
-      const reader = this.run.populations.get(entry.population), table = reader.tableOf(reader.epochOf(entry.populationEpoch), needs);
+      const table = tableOf(entry);
       if (table) sums.add(table.numbers[body], value);
+    }, (body, entry) => {
+      const table = tableOf(entry);
+      if (table) counts.add(table.numbers[body], 1);
     });
     if (done.status !== "read") return done;
     if (needs.size) return { status: "loading", resources: [...needs] };
-    const { keys, sums: totals } = sums.sorted();
-    const out = { status: "summed", bodies: keys, totals, positive: this.positive, unit: this.unit, rows: done.rows };
+    const { keys, sums: totals } = sums.sorted(), counted = counts.sorted(), read = new Uint32Array(keys.length);
+    for (let k = 0, j = 0; k < keys.length; k += 1) {
+      while (j < counted.keys.length && counted.keys[j] < keys[k]) j += 1;
+      if (j < counted.keys.length && counted.keys[j] === keys[k]) read[k] = counted.sums[j];
+    }
+    const out = { status: "summed", bodies: keys, totals, read, positive: this.positive, unit: this.unit, rows: done.rows };
     if (entity === null) return out;
     const parts = memberOf(entity), at = parts ? keys.indexOf(parts.number) : -1;
-    return { ...out, total: at >= 0 ? totals[at] : 0, member_id: parts ? memberId(parts.population, parts.number) : null };
+    const seen = parts ? counted.keys.indexOf(parts.number) : -1;
+    return { ...out, total: at >= 0 ? totals[at] : 0, rows_read: seen >= 0 ? counted.sums[seen] : 0, member_id: parts ? memberId(parts.population, parts.number) : null };
   }
 }
 

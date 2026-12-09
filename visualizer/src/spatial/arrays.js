@@ -209,6 +209,21 @@ export class ArrayStore {
     }
   }
 
+  /**
+   * Let go of one resource now, and of every view of it (the whole check, a row at a time: the scale round). It is read,
+   * and held to its length and digest, again where it is asked for again. One that is being read is left alone.
+   */
+  release(name) {
+    const held = this.resources.get(name);
+    if (!held) return;
+    this.resources.delete(name);
+    this.bytes -= held.buffer.byteLength;
+    for (const key of [...this.views.keys()]) {
+      const [id, k] = key.split("\n");
+      if (this.index.arrays[id].chunks[Number(k)].resource === name) this.views.delete(key);
+    }
+  }
+
   /** What is held now, for the measurements and the tests. */
   held() {
     return { resources: this.resources.size, bytes: this.bytes, views: this.views.size, loading: this.loading.size, fetched: this.fetched };
