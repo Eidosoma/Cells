@@ -120,7 +120,7 @@ export class ReplayPackage {
       // whole check (checkPackage). The opening is read from the manifest alone too (comparisons.js).
       this.checked = checkComparisons(add, manifest, this.runs, this.refused);
     }
-    /** The runs the view opens on, and the default opening run: { comparison, arms, run_id } (comparisons.js), or null. */
+    /** The runs the view opens on, and the default opening run: { comparison, arms, run_id, unread } (comparisons.js), or null. */
     this.opening = level ? openingOf(manifest, this.runs, this.refused) : null;
     this.opened = new Map();
   }

@@ -95,8 +95,9 @@ lead", it is built as the document makes it, and the mark is kept. These are new
   every manifest gained two lists.
 - **The new fixture is swept outside the suite** (every value of its play documents), as step 2's was, and is not
   among the nine packages the suite itself sweeps.
-- **`m0-free-rotor-lane-2` is left in place** beside the new recording, since two tools of the view's builder still
-  name it (`visualizer/tests/engine-packages/README.md`).
+- **`m0-free-rotor-lane-2` was left in place** beside the new recording while two tools of the view's builder still
+  named it. It was removed on 9 December 2026, when the view of a comparison was merged and both tools moved to
+  `m0-free-rotor-lane-3` (`visualizer/tests/engine-packages/README.md`).
 
 **Not built, and left for later steps:** an epoch given on a grid, the track of kind `field`, bricks and each chunk's
 least and most (steps 4 and 6), an exchange and a vector field (step 6), and all of "How the view would draw it". The

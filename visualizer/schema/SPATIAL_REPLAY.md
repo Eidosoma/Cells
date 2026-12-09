@@ -269,7 +269,8 @@ first two runs, as before. The run of a case is the first of its repeats in `run
 pick alone, opens as refused and shows no run. The default opening run is the first arm's run, or the second arm's
 where the first shows none; where neither shows a run there is none, and no run is open. Where the first comparison
 cannot be read as one (its kind is not of the table, or it gives no two cases of the package), the package has a
-problem, and the reader opens it on its first two runs.
+problem, and the reader opens it on no run: the page says what could not be read and offers the runs to choose. It
+is never opened on two runs as if no comparison were stated.
 
 Invented numbers (the fixture `comparisons`, the worked example of `COMPARISONS.md`: as-set has two repeats, and the
 sweep's third point, drag-quadrupled, is a refused pick alone; its runs' files and documents left out):
