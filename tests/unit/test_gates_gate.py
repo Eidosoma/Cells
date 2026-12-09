@@ -2129,3 +2129,96 @@ def test_gate_runs_shadow_select_and_audit_without_reducing_full_tiers(gate):
     # Full tiers still ran (test_other.py executed in Stage 4 despite shadow not selecting it).
     summary = json.loads((out / "tiers-1+2" / "summary.json").read_text())
     assert summary["ran_in_tiers"] == 1 and summary["files"] == len(steps.GUARDS) + 1
+
+
+def test_gate_runs_spatial_replay_parity_on_contract_changes(gate):
+    """Whenever src/cells/records/spatial_replay* or watched visualizer spatial-replay parity files
+    change, gate.sh runs `node --test visualizer/tests/spatial_replay.test.mjs` with
+    CELLS_ENGINE_PYTHON=PY in pre-lock and stops before acquiring the lane lock on failure."""
+    sr_contract = "src/cells/records/spatial_replay_contract.py"
+    sr_js = "visualizer/src/spatial/contract.js"
+    sr_test = "visualizer/tests/spatial_replay.test.mjs"
+    sr_pkg = "visualizer/package.json"
+
+    def write_snap(side, files_map):
+        root = gate[side]
+        snap = json.loads((root / "SNAPSHOT.json").read_text())
+        entries = dict(snap.get("files") or {})
+        for rel, text in files_map.items():
+            path = root / rel
+            if text is None:
+                path.unlink(missing_ok=True)
+                entries.pop(rel, None)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+                entries[rel] = {
+                    "sha256": hashlib.sha256(text.encode()).hexdigest(),
+                    "observation": {"size": len(text)},
+                    "snapshot_mode": 0o644,
+                }
+        snap["files"] = entries
+        (root / "SNAPSHOT.json").write_text(json.dumps(snap))
+
+    # 1. Pre-migration base (no visualizer/ in base): unrelated change does not trigger;
+    #    contract change does trigger.
+    write_snap("base", {sr_contract: "V = 1\n", "docs/note.md": "a\n"})
+    write_snap("head", {sr_contract: "V = 1\n", "docs/note.md": "b\n", sr_js: "export const N = 1;\n"})
+    assert steps.spatial_replay_changed(gate["head"], gate["base"]) == []
+    write_snap("head", {sr_contract: "V = 2\n"})
+    assert steps.spatial_replay_changed(gate["head"], gate["base"]) == [sr_contract]
+
+    # 2. Post-migration base (both sides hold visualizer/ parity subset): passes when green,
+    #    passes CELLS_ENGINE_PYTHON=PY, and skips on unrelated change.
+    passing_test = (
+        'import test from "node:test";\n'
+        'import assert from "node:assert/strict";\n'
+        'import { mkdirSync } from "node:fs";\n'
+        'import path from "node:path";\n'
+        'import { fileURLToPath } from "node:url";\n'
+        'const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");\n'
+        'mkdirSync(path.join(ROOT, "out"), { recursive: true });\n'
+        'test("parity ok", () => { assert.ok(process.env.CELLS_ENGINE_PYTHON); });\n'
+    )
+    failing_test = (
+        'import test from "node:test";\n'
+        'import assert from "node:assert/strict";\n'
+        'test("parity planted fail", () => { assert.equal(1, 2); });\n'
+    )
+    pkg_json = '{"type": "module"}\n'
+    write_snap("base", {sr_contract: "V = 1\n", sr_js: "export const N = 1;\n",
+                        sr_test: passing_test, sr_pkg: pkg_json, "docs/note.md": "a\n"})
+    write_snap("head", {sr_contract: "V = 1\n", sr_js: "export const N = 1;\n",
+                        sr_test: passing_test, sr_pkg: pkg_json, "docs/note.md": "b\n"})
+    assert steps.spatial_replay_changed(gate["head"], gate["base"]) == []
+    out_skip = gate["tmp"] / "sr-skip"
+    code, _, log = run_gate(gate, out_skip, PRELOCK_ONLY="1")
+    assert code == 0, log
+    assert not (out_skip / "prelock" / "spatial-replay.log").exists()
+
+    # Contract edit triggers Node parity suite even on a read-only (0o555) frozen visualizer tree.
+    write_snap("head", {sr_contract: "V = 2\n"})
+    assert steps.spatial_replay_changed(gate["head"], gate["base"]) == [sr_contract]
+    viz_dir = gate["head"] / "visualizer"
+    os.chmod(viz_dir, 0o555)
+    try:
+        out_pass = gate["tmp"] / "sr-pass"
+        code, _, log = run_gate(gate, out_pass, PRELOCK_ONLY="1")
+        assert code == 0 and "prelock spatial-replay parity (1 changed files) exit 0" in log, log
+        assert not (viz_dir / "out").exists()
+    finally:
+        os.chmod(viz_dir, 0o755)
+
+    # 3. Planted failure: stops in pre-lock before acquiring the lane lock; stack_failure parses it.
+    write_snap("head", {sr_test: failing_test})
+    out_fail = gate["tmp"] / "sr-fail"
+    code, _, log = run_gate(gate, out_fail)
+    assert code == 1 and "stopped at spatial-replay parity" in log and "lock held" not in log, log
+    fail_doc = steps.stack_failure(out_fail)
+    assert fail_doc == {"stage": "spatial-replay", "under_lock": False, "items": ["spatial-replay"]}
+
+    # 4. Planted deletion of spatial_replay.test.mjs in head when base had it: refused.
+    write_snap("head", {sr_test: None})
+    out_del = gate["tmp"] / "sr-deleted"
+    code, _, log = run_gate(gate, out_del)
+    assert code == 1 and "stopped at spatial-replay parity" in log and "lock held" not in log, log

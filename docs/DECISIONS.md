@@ -2930,6 +2930,22 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Warm Lane A 2-head full `src/` stack gate (`/mnt/workspaces/Cells/stack-fr84-viz-20261209/out/gate/gate.log`):**
   - **PASS (`done = 0`, `24.4 min` total, both merge trees `5238f5107e76` and `517cd218c481` verified bit-for-bit identical to gated trial snapshots `M1`–`M2` / top `3962cc243d28`):** `preflight` 0, `ruff` 0 (`10` changed `.py` files), IDs `12,038 → 12,072` (`+34` additions only, `0` missing), pre-lock `11/11` (`172 s`, cold `0`), `crossrev` **`11/11` identical** (`0` declared, `137 s`, cold `0`), Tiers 1+2 **`527/527` `0 changed`** (`516` ran + `11` reused, `1,007 s`, cold `0`), warm G1 **`113/113` equal** (`problems 0`, `150 s`, cold `0`), privacy scan `0/0/0/0`. Tag `fr84-moving-field-phase1-landed-2026-12-09` pushed alongside `main`.
 
+## D492: Coupled-rotor viscous heat reporting notes and automated cross-language spatial-replay parity gate guard landed (`2f38e015d`)
+
+2026-12-09.
+
+- **Scope (`polish-rotor-heat-parity-guard` `2734678b6` → `2f38e015d`, 11 files, `0` `src/` changes, `0` new test files):**
+  - **Coupled-rotor group-total viscous heat reporting notes & doc sync:** Adds explicit reporting/interpretation boundaries to `docs/COUPLED_ROTARY_LOAD_DESIGN.md` (§2.5) and `docs/SCHEDULED_ROTOR_CONTROLS_DESIGN.md` (§3.2) stating that per-entry Cholesky-mode allocations $q_{\text{drag}, i} = 10^{-9} N_r (L^T \boldsymbol{\omega})_i^2$ depend on rotor ordering and must not be presented as uniquely localized per-shaft viscous heat (report group-total viscous dissipation $\sum_{i \in g} Q_{\text{drag}, i}$ for coupled groups); updates `docs/SCHEDULED_ROTOR_CONTROLS_DESIGN.md` status header to landed (`c2ebd3258`, D490) and refreshes the platform baseline lines in `docs/CURRENT_PLAN.md` to post-D491.
+  - **Automated cross-language spatial-replay parity guard (`scripts/gates/{freeze_snapshot.py,gate_steps.py,gate.sh,stack.sh,README.md}`):**
+    - `freeze_snapshot.py --scope full` retains the compact spatial-replay contract/reader/test parity subset (`+41` tracked files, `< 1.5 MiB`, zero `node_modules/` or viewer data bundles) while keeping all other `visualizer/` files excluded.
+    - `gate_steps.py` adds `spatial-replay-changed HEAD BASE` (with clean pre-migration base handling) plus `spatial-replay` stop/bisection support; `gate.sh` (pre-lock, before taking a lane lock) and `stack.sh` (`rerun`) execute `CELLS_ENGINE_PYTHON="$PY" node --test visualizer/tests/spatial_replay.test.mjs` inside a writable scratch copy that symlinks read-only `$S/src` (keeping `0o555` frozen snapshots immutable), failing fast on parity drift, missing `node`, or a deleted test file.
+    - `tests/unit/test_spatial_replay_recorder.py` adds a `0.001 s` host-only equality check against `visualizer/schema/spatial_replay/registry.json` (`0` added IDs).
+- **D224 test-cost note (`+2` IDs across 2 existing Tier-1 gate test files, `0` new test files, `0` removed IDs):**
+  - `tests/unit/test_gates_fr_landing_set.py` (`+1` ID): verifies `--scope full` includes spatial-replay parity files while still excluding unrelated `visualizer/` files.
+  - `tests/unit/test_gates_gate.py` (`+1` ID): verifies pre/post-migration triggers, read-only `0o555` snapshot execution with `CELLS_ENGINE_PYTHON`, skip on unrelated changes, and planted failure/deletion refusals before taking the lane lock (`5.0 s`).
+- **Warm Lane A non-`src/` gate (`/mnt/workspaces/Cells/gate-polish-20261209/out/gate.log`):**
+  - **PASS (`done = 0`, `20.7 min` total, merge tree `c784f583f609` bit-for-bit identical to gated `snap-head-v2`):** `preflight` 0, `ruff` 0 (`10` `.py` files), IDs `12,072 → 12,074` (`+2` additions only, `0` missing), pre-lock `10/10` (`205 s`, cold `0`), full warm Tiers 1+2 **`527/527` `0 changed`** (`517` ran + `10` reused, `1,038 s`, cold `0`), privacy scan `0/0/0/0`.
+
 
 
 
