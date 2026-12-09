@@ -1405,6 +1405,10 @@ it has one of the recorder's three forms; the lane drafts the change to Mileston
 `spatial-replay-20`, for the lead to review with revision 2.0; and a drawn part of a body model answers a press
 with the entity its port binds, a part no port binds saying that it is the picture's own.
 
-**Added after the answers, and open:** a component with nothing to press (the proposal's section of that name): an
-optional `label` on an entry, optional `reads` and `sets`, and entries of equal `id` corresponding across the
-cases of a comparison of the kind `models` (questions 8 to 10).
+**Added after the answers:** a component with nothing to press (the proposal's section of that name): an optional
+`label` on an entry, optional `reads` and `sets`, and entries of equal `id` corresponding across the cases of a
+comparison of the kind `models` (questions 8 to 10). **The lead approved all three the same day,** for revision
+2.0 with step 8: `label` is an optional string that is not empty; `reads` names `tracks` and `fields`, and `sets`
+names `tracks` and `event_kinds`, "the right three", each with at least one key where present, an empty object and
+an unknown key refused (`detail.field`), and rule 12 kept for a kind of event in `cells`; and matching by equal
+`id` needs no entry in `pairs`.

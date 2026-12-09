@@ -3,8 +3,9 @@
 Proposed by the lane on 9 December 2026, at the owner's request, and answered by the lead the same day: it enters
 revision 2.0 with step 8 (body models), before the formats `@3` land on main ("Questions for the lead, with the
 answers"). Nothing of it is built yet. It adds optional fields to a view's physical approximations and one sentence
-to body models. A second part, "A component with nothing to press", was added after the answers and has three
-questions of its own, still open. The numbers and names in its examples are invented.
+to body models. A second part, "A component with nothing to press", was added after the answers; the lead approved
+its three questions the same day, for revision 2.0 with step 8 too. The numbers and names in its examples are
+invented.
 
 ## Why
 
@@ -214,8 +215,8 @@ what can be pressed. That part is the view's alone.
 
 ## What it changes or removes in revision 2.0
 
-- Two optional fields on an entry of `detail.physical_approximation`: `pieces` and `parameters`; and, if
-  questions 8 and 9 are agreed, three more: `label`, `reads` and `sets`.
+- Five optional fields on an entry of `detail.physical_approximation`: `pieces`, `parameters`, `label`, `reads`
+  and `sets`.
 - In the name table: the roles of a piece, and the form of a piece's id.
 - Rule 12 gains pieces.
 - `BODY_MODELS.md` gains the sentence on a press (step 8).
@@ -247,7 +248,7 @@ Added on 9 December 2026, after the answers above, from the owner's question: so
 shape. A rule that turns what a body met into what it does next may be two numbers held for each body. Nothing of
 it can be pressed in the scene, and two runs may model the same thing at different detail, one with such a rule
 and one with the chemistry the rule stands for. The proposal answers with three things. The first is the view's
-alone; the other two are optional fields, and questions 8 to 10 put them to the lead.
+alone; the other two are optional fields, which the lead agreed to (answers 8 to 10, below).
 
 ### Three ways to reach it, and a list (the view's alone)
 
@@ -262,7 +263,7 @@ alone; the other two are optional fields, and questions 8 to 10 put them to the 
 
 | Field | Type | Required | What it means |
 | --- | --- | --- | --- |
-| `label` | words | optional, on an entry of `detail.physical_approximation` | A short name for the list of what a run models. Absent, the view shows the entry's `id`. |
+| `label` | words, not empty | optional, on an entry of `detail.physical_approximation` | A short name for the list of what a run models. Absent, the view shows the entry's `id`. Empty, or not words, it is refused (`detail.field`; answer 8). |
 
 ### What a component reads and what it sets
 
@@ -280,6 +281,10 @@ alone; the other two are optional fields, and questions 8 to 10 put them to the 
 - **Nothing else is held.** A component may read what it sets (a state it carries from step to step), and two
   entries may set one track (two contributions to one sum). The validators hold that each id is declared and
   stands once in its list, and no more (`detail.field`).
+- **Its form is held** (answer 9): `reads` or `sets`, where present, has at least one of its keys; an empty object
+  and a key it does not have are refused (`detail.field`).
+- **A field that is given by a rule has no track,** so `reads.fields` names it by the field's id. A field on a
+  grid, and an exchange, are set through their tracks, in `sets.tracks`.
 
 A rule of two numbers, in invented numbers, in a package that carries `example`:
 
@@ -319,13 +324,16 @@ shown as that run's alone.
 - **Two runs side by side are two statements.** The view never says which model is the better, and never fills
   what one run eliminates with the other run's values.
 
-### Questions 8 to 10, open
+### Questions 8 to 10, with the answers
 
-8. **`label`** on an entry of `detail.physical_approximation`, optional: agreed?
-9. **`reads` and `sets`,** optional, held only to declared ids: agreed, and are `tracks`, `fields` and
-   `event_kinds` the right three things to name?
-10. **Entries of equal `id` correspond** across the cases of a comparison of the kind `models`, with no entry in
-    `pairs` for them: agreed?
+The lead answered on 9 December 2026: "All three additions look clean and fit the contract well — approved for
+revision 2.0 alongside step 8."
+
+| | The question | The lead's answer |
+| --- | --- | --- |
+| 8 | `label` on an entry of `detail.physical_approximation`, optional? | Agreed: an optional string that is not empty, the view falling back to the `id` where it is absent; `detail.field` where it is empty or of another type. |
+| 9 | `reads` and `sets`, optional, held only to declared ids; are `tracks`, `fields` and `event_kinds` the right three things to name? | Agreed: "those are the right three". `reads.fields` serves a field given by a rule, which has no track; `sets.tracks` already covers a field's and an exchange's tracks beside the kinds of event. Where `reads` or `sets` is present it has at least one key; an empty object and an unknown key are refused (`detail.field`); rule 12 holds for a kind of event in `cells`. |
+| 10 | Entries of equal `id` correspond across the cases of a comparison of the kind `models`, with no entry in `pairs`? | Agreed: it "mirrors entities and tracks cleanly", and respects section 10.3's rule that how a thing is modelled never changes with the zoom. |
 
 ## Not in this proposal
 
