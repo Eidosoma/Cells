@@ -379,10 +379,11 @@ export const NAMES = Object.freeze({
     ["death_s", "retired"],
     ["parent", "has_parent"]
   ],
-  "junction_fields": ["joins", "from_entity_id", "to_entity_id"],
+  "junction_fields": ["joins", "from_entity_id", "to_entity_id", "seam_origin"],
   "junction_ends": { "from": "from_entity_id", "to": "to_entity_id" },
   "junction_columns": ["from", "to", "seam", "has_seam"],
   "seam_pair": ["seam", "has_seam"],
+  "seam_origin": "seam_origin",
   "seam_ends": 2,
   "population_column_axes": { "seam": ["entity", "end", "xyz"] },
   "face_population_keys": ["domain_id", "epoch_id"],

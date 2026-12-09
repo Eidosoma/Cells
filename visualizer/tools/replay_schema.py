@@ -551,7 +551,7 @@ def domain_schema():
             # validators hold).
             then["required"] = ["of"]
             ends = {key: {"description": f"Only with joins: one declared entity, the end {end} of every junction, in place of the column {end}.", **ref("words")} for end, key in C.JUNCTION_ENDS.items()}
-            then["properties"].update({"of": obj(["type", "label"], {"type": {"allOf": [ref("namespaced"), engine_name(C.CELLS_ENTITY_TYPES)]}, "label": ref("words")}), "joins": {"description": "A population of junctions: the population whose members its junctions join.", **ref("id")}, **ends})
+            then["properties"].update({"of": obj(["type", "label"], {"type": {"allOf": [ref("namespaced"), engine_name(C.CELLS_ENTITY_TYPES)]}, "label": ref("words")}), "joins": {"description": "A population of junctions: the population whose members its junctions join.", **ref("id")}, **ends, C.SEAM_ORIGIN: {"description": "Only where its tables give seam: the origin its seams carry, whose places are in the frame of the surface whose faces are the members it joins (that the tables give seam, and that such a surface is declared, are the validators').", **ref("origin")}})
             then["allOf"] = [when({"required": [key]}, {"required": ["joins"]}) for key in C.JUNCTION_ENDS.values()]
         else:
             then["required"] = ["frame_id"]

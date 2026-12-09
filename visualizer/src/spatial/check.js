@@ -1704,6 +1704,26 @@ export class PopulationDomain extends Domain {
     else if (joined instanceof PopulationDomain) this.joined = name;
     const known = (id) => (entities instanceof Known ? entities.declared(id) : entities.has(id));
     for (const key of constants) if (!(typeof data[key] === "string" && known(data[key]))) add("population.table", `${file}: ${what} gives ${key} ${JSON.stringify(data[key])}, which is no declared entity: a constant end of its junctions is one declared entity.`, file, `${this.at}.${key}`);
+    this.checkSeams(domains, name);
+  }
+
+  /**
+   * A population of junctions that gives seams (revision 2.0, step 6): their places are in the frame of the surface whose
+   * faces are the members of the population it joins (the lead, 9 December 2026), so a surface's epoch names that
+   * population as its face_population (where a surface names another, or one wrongly, that is said of the surface, and
+   * not here); and they carry the origin it states once, seam_origin, given where an epoch's
+   * table gives seam and only there (the lane's choice). population.table. The tools' validator holds the same
+   * (check_seams).
+   */
+  checkSeams(domains, name) {
+    const { add, file } = this.scope, data = this.data, what = `the population ${JSON.stringify(this.id)}`, key = NAMES.seam_origin;
+    const seams = [...this.epochs.values()].some((epoch) => own(epoch.arrays, NAMES.seam_pair[0]));
+    if (seams !== own(data, key)) return add("population.table", `${file}: ${what} ${seams ? "gives seams and no seam_origin" : "gives seam_origin and no seam"}: the origin its seams carry is given where its tables give seams, and there only.`, file, `${this.at}.${key}`);
+    if (!seams) return;
+    origin(add, data[key], file, `${this.at}.${key}`);
+    // Where a surface names another population for its faces, or one wrongly, that is said of the surface, and not here.
+    const faces = [...domains.values()].some((domain) => domain instanceof SurfaceDomain && [...domain.epochs.values()].some((epoch) => own(epoch, "face_population")));
+    if (!faces) add("population.table", `${file}: ${what} gives seams, whose places are in the frame of the surface whose faces are the members of ${JSON.stringify(name)}, and no surface's faces are.`, file, `${this.at}.joins`);
   }
 
   /** A population's track's entry against the epoch it names: one of the population's, holding the entry's segment

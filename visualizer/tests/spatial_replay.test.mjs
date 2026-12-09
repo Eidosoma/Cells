@@ -1211,6 +1211,12 @@ const BREACHES = [
     const s = trackOf(v, "sizes").segments;
     [s[0].arrays, s[1].arrays] = [s[1].arrays, s[0].arrays];
   }) },
+  // A large sheet's seams (revision 2.0, step 6): their places in the frame of the surface whose faces are the members
+  // their junctions join (the lead, 9 December 2026), carrying the origin their population states (seam_origin).
+  { ...COMPACT, name: "a population's seams that carry no origin", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "joins").seam_origin) },
+  { ...COMPACT, name: "a seam's origin on a population that gives no seam", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").seam_origin = { kind: "simulated", says: "Invented." })) },
+  { ...COMPACT, name: "a seam's origin of no kind of the contract", code: "origin.kind", make: (b) => b.view((v) => (domainOf(v, "joins").seam_origin = { kind: "guessed", says: "Invented." })) },
+  { ...COMPACT, name: "seams of junctions between members no surface's faces are", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "sheet-0-surface").epochs[0].face_population) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [

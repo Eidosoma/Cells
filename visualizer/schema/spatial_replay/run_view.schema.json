@@ -710,6 +710,10 @@
         "to_entity_id": {
          "description": "Only with joins: one declared entity, the end to of every junction, in place of the column to.",
          "$ref": "#/$defs/words"
+        },
+        "seam_origin": {
+         "description": "Only where its tables give seam: the origin its seams carry, whose places are in the frame of the surface whose faces are the members it joins (that the tables give seam, and that such a surface is declared, are the validators').",
+         "$ref": "#/$defs/origin"
         }
        },
        "required": [

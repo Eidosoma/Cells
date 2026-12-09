@@ -2633,6 +2633,9 @@ def junctions_compact(out):
         if any(row[3] for row in rows):
             columns["seam"] = ("float64", list(C.POPULATION_COLUMN_AXES["seam"]), [count, C.SEAM_ENDS, 3], [v for row in rows for place in (row[3] or ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))) for v in place])
             columns["has_seam"] = ("uint8", ["entity"], [count], [1 if row[3] else 0 for row in rows])
+            # Its seams' places are in the frame of the surface whose faces are the cells (the lead, 9 December 2026),
+            # and carry the origin the population states once (revision 2.0, step 6).
+            domain["seam_origin"] = INVENTED
         maps = {"seam": {"xyz": list(C.COMPONENT_AXES["xyz"])}}
         named = {role: arrays.add(f"{name}-j0-{role}", dtype, axes, shape, values, index_maps=maps.get(role)) for role, (dtype, axes, shape, values) in columns.items()}
         domains.append({**domain, "epochs": [{"epoch_id": "j0", "start_s": 0.0, "end_s": None, "member_count": count, "arrays": named}]})
