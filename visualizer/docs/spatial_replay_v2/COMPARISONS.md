@@ -78,10 +78,10 @@ What the runs differ in is written in a field no validator reads (`parameters`) 
 
 Almost every experiment is a comparison, whatever it models:
 
-- **A run and its control,** with one thing changed between them. Milestone 0's own package is one: a rotor in two
-  arms that differ in their drag (`MILESTONE_0.md`).
+- **A run and its control,** with one thing changed between them.
 - **Repeats** of one case, which differ in their seed.
-- **A sweep** over a parameter, where each case is a point.
+- **A sweep** over a parameter, where each case is a point. Milestone 0's own package is one, of two points: a
+  rotor in two arms that differ in their drag, neither of them called the control (`MILESTONE_0.md`).
 - **Two models of one thing,** run on the same inputs.
 
 The specification asks for it and gives it no place: "case parameters and replicate/seed identity must be
