@@ -1287,3 +1287,74 @@ builders are at work on the view from it, so that merge is a piece of work of it
 > `src/cells/records/`, and until then the difference stands as the contract's text names it. The reader's mend
 > on rule 15 stands as built. The fourth answers the question on a taxon that the second set put back
 > (`BODY_MODELS.md` holds it). The first ruling is on the viewer's Engine map and is not this document's.
+
+## The lead on the building of revision 2.0, 9 December 2026
+
+Revision 2.0 is built step by step on the lane's branch `spatial-replay-20`, ahead of main. On 9 December the lane
+put to the lead how it should land, and the choices its building had made so far that the lead's earlier answers
+do not cover. The lead answered the same day. Main then stood at `4331d97c2` (D490 and D491 in `docs/DECISIONS.md`).
+
+**Since the answers of 8 December.** The lead brought main's validator level on the oversized array of a curve
+(D490: a row of a domain's track is read only once its entry is held against its epoch) and made the recorder
+refuse a taxon that is not a positive whole number written as one (`check_taxon`). Question 5 of the hand-over of
+revision 1.7 is closed by it. The lane merges main into its branch and carries the same rule through revision 2.0's
+own tracks: a population's, a field's, a level, a large sheet's tables.
+
+**The gate.** The lead's gate is gaining a check, before its lock, that runs
+`visualizer/tests/spatial_replay.test.mjs` with the engine's Python whenever a file of
+`src/cells/records/spatial_replay*` or one of the viewer's files that the two validators share changes. In the
+lead's words, that "reinforces landing 2.0's engine and viewer sides together in one stack when ready so main stays
+green at every commit".
+
+### How revision 2.0 lands
+
+> Review step by step as built; land once at the end in a single combined stack (`src/cells/records/` +
+> `visualizer/`) so `@3` names one format on main.
+
+The lane sends the lead, for each finished step, the commits that hold the engine's files. They hold nothing else,
+and they follow one another in one line of history. The landing is one, at the end.
+
+### A field on a grid (`FIELDS.md`)
+
+The engine has its own design of a run that would record such a field (`docs/MOVING_FIELD_EXCHANGE_DESIGN.md` on
+main, section 3.3), so the lane put the choices such a recorder will meet.
+
+| What the lane built | The lead |
+| --- | --- |
+| Both validators hold each coarser level against level 0, in one pass over level 0 for each level, where `FIELDS.md` had said neither would. A recorded summary of a population is not worked out again. | Agreed on both. A level is a reduction the packager makes, the same every time, and holding it "catches silent corruption". A summary is checked for its form, its domain and that its numbers are finite, and no more. "Watch runtime at the 4 GiB limit so the reader's check stays responsive." |
+| Levels and bricks are the packager's: a source package that gives either is refused (`field.level`, `chunk.brick`). | Agreed. A source package writes level 0, unbricked. |
+| `between` is required on a grid of nodes and refused on a grid of cells; one track for each field; a field with `components` is refused by the name `field_vector@1`. | Agreed. |
+| The limits: a grid under 2<sup>32</sup> values, a brick of at most 4 MiB, a run's fields of at most 4 GiB counting values, masks, levels and `present` masks. | Agreed as provisional, until the case at the limit is measured. The lead notes that the engine's own grid holds at most 2<sup>24</sup> values, so 256 an axis is already the largest single field it writes. |
+| The codes `field.grid` and `field.level`, and `field.exchange` for an exchange, the name the engine's design uses. | Agreed. |
+
+### An exchange's slots (`field_exchange@1`)
+
+The lane proposed: the number of slots is the track's own; a row names every cell the body exchanged with since the
+row saved before it; slots that name one cell add, signed. The lead agreed: that serves a run saved at every
+exchange (one stencil's cells to a row) and one saved less often. The lead asks one thing more, that the contract
+state the rule of a slot that is not used:
+
+> Please specify the unused-slot rule explicitly for fixed rectangular `[sample, entity, slot]` arrays when a
+> moving cell touches fewer distinct cells in a row (e.g., `amount = 0` with an in-bounds cell index, or masked by
+> `validity = 0`).
+
+The lane states it in the round that builds the exchange.
+
+### The smaller choices
+
+| What the lane built | The lead |
+| --- | --- |
+| Milestone 0's package states its two arms as a sweep over the drag, and the torque schedule, a list, left the run's parameters (`validation/spatial_replay/m0_rotor.py`). | Agreed. |
+| A number in JSON that is not finite, or too large: `value.finite`, built for a parameter's number only, every other such number keeping its field's own code. | Agreed, "and keep `value.finite` consistent wherever JSON numbers are checked for finiteness (including `FIELDS.md`'s rule numbers alongside parameters)". **This changes what was built:** the lane brings both validators level with the answer in the round that builds the exchange. |
+| Each chunk gives one least and one most for the whole chunk; a member's own scale is read from the arrays, up to 32 MiB. | Agreed. |
+| The limit of 2<sup>19</sup> members of an epoch, where one saved row is one resource of 30.9 MB. | Stays provisional. |
+| A large sheet's `seam` column: no frame and no origin stated yet; the lane proposed the surface's frame. | Agreed: the surface's own frame. |
+| Step 7 needs the opening worked out in Python as it is in the reader; the lane proposed the contract's module. | Agreed, in `spatial_replay_contract.py`, "provided it stays pure stdlib (zero NumPy/JAX imports)". |
+| The lane records Milestone 0's package again with its development recorder (`0.3.0+lane.1`) whenever a required section changes; those recordings name no snapshot. | Agreed. The lead records it again from a clean frozen snapshot at promotion. |
+
+### The lane, after these answers
+
+- The choices answered here lose their mark "open to the lead" in the "Built" sections of `COMPARISONS.md`,
+  `FIELDS.md` and `POPULATIONS.md`, and gain the answer and its date, in the round that builds the exchange.
+- The choices of the building that the lane did not put on 9 December keep their mark in those sections. They go to
+  the lead with the commits of each step.
