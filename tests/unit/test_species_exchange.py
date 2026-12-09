@@ -1399,6 +1399,8 @@ def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
     import warnings
 
     import jax
+
+    jax.config.update("jax_enable_x64", True)
     import jax.numpy as jnp
 
     from cells.numerics import continuum_grid as cg
@@ -1411,11 +1413,18 @@ def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
 
     unstage_jnp = jax.jit(lambda g, i, w, ni, no: cg.unstage_ports(g, i, w, ni, no, v_vox, t_K, xp=jnp))
     df_jnp = jax.jit(
-        lambda s0, s1: (
-            cg.ideal_dF_endpoints_pJ(s0, s1, v_vox, t_K, xp=jnp),
-            cg.ideal_dF_endpoints_magnitude_pJ(s0, s1, v_vox, t_K, xp=jnp),
+        lambda s0, s1, vol: (
+            cg.ideal_dF_endpoints_pJ(s0, s1, vol, t_K, xp=jnp),
+            cg.ideal_dF_endpoints_magnitude_pJ(s0, s1, vol, t_K, xp=jnp),
         )
     )
+
+    def _exact_df_dec(n0, n1, vol):
+        n0_d = Decimal.from_float(float(n0))
+        n1_d = Decimal.from_float(float(n1))
+        v_d = Decimal.from_float(float(vol))
+        rt_d = Decimal("1e-3") * R_SI * Decimal("310")
+        return float(rt_d * (n1_d * ((n1_d / v_d).ln() - 1) - n0_d * ((n0_d / v_d).ln() - 1)))
 
     # 1. Kernel unstage_ports & endpoint checks in both NumPy and jitted JAX (zero RuntimeWarning)
     with warnings.catch_warnings():
@@ -1424,9 +1433,9 @@ def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
             (
                 np,
                 lambda g, i, w, ni, no: cg.unstage_ports(g, i, w, ni, no, v_vox, t_K, xp=np),
-                lambda s0, s1: (
-                    cg.ideal_dF_endpoints_pJ(s0, s1, v_vox, t_K, xp=np),
-                    cg.ideal_dF_endpoints_magnitude_pJ(s0, s1, v_vox, t_K, xp=np),
+                lambda s0, s1, vol: (
+                    cg.ideal_dF_endpoints_pJ(s0, s1, vol, t_K, xp=np),
+                    cg.ideal_dF_endpoints_magnitude_pJ(s0, s1, vol, t_K, xp=np),
                 ),
             ),
             (jnp, unstage_jnp, df_jnp),
@@ -1467,17 +1476,72 @@ def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
             df_gm = float(np.sum(cg.ideal_dF_endpoints_pJ(np.asarray(g_two), np.asarray(gm), v_vox, t_K, xp=np)))
             assert abs(df_gm - float(np.asarray(dfm)[0]) + float(np.asarray(qm)[0])) < 1e-14
 
-            # Planted non-positive / NaN endpoint guards
+            # Extreme ratio overflow/underflow & s0/volume overflow/underflow vs 50-digit Decimal
+            extreme_pairs = [
+                (1e-200, 1e200, 1.0),
+                (1e-300, 1e10, 1.0),
+                (1e200, 1e-200, 1.0),
+                (1e300, 2e300, 1e-20),
+                (1e-307, 2e-307, 1e15),
+            ]
+            if xp is np:
+                # Subnormal endpoints (< DBL_MIN) checked in NumPy (XLA CPU flushes subnormals to 0)
+                extreme_pairs.extend([(1e-315, 1.0, 1.0), (1e-315, 2e-315, 1e15)])
+            for s0_v, s1_v, vol_v in extreme_pairs:
+                val_e, mag_e = df_fn(
+                    xp.asarray(s0_v, dtype=xp.float64),
+                    xp.asarray(s1_v, dtype=xp.float64),
+                    xp.asarray(vol_v, dtype=xp.float64),
+                )
+                want_e = _exact_df_dec(s0_v, s1_v, vol_v)
+                got_e = float(np.asarray(val_e))
+                assert np.isfinite(got_e) and np.isfinite(float(np.asarray(mag_e)))
+                assert abs(got_e - want_e) <= 1e-13 * max(abs(want_e), 1e-300), (s0_v, s1_v, vol_v)
+
+            # Ultra-extreme 2-voxel uptake 1e200 -> 1e-200 (gamma underflows to 0 -> phi(0+) == 1.0)
+            g_big = xp.asarray([[[[1e200, 1e200]]]], dtype=xp.float64)
+            gb1, qb, dfb, magb, okb = unstage_fn(
+                g_big, idx_two, w_two, xp.asarray([[1e200]], dtype=xp.float64), xp.asarray([[1e-200]], dtype=xp.float64)
+            )
+            assert bool(okb) and np.isfinite(float(np.asarray(qb)[0])) and float(np.asarray(qb)[0]) > 0.0
+            assert np.isfinite(float(np.asarray(dfb)[0])) and np.isfinite(float(np.asarray(magb)[0]))
+            df_gb = float(np.sum(cg.ideal_dF_endpoints_pJ(np.asarray(g_big), np.asarray(gb1), v_vox, t_K, xp=np)))
+            assert abs(df_gb - float(np.asarray(dfb)[0]) + float(np.asarray(qb)[0])) < 1e-13 * abs(
+                float(np.asarray(dfb)[0])
+            )
+
+            # Planted non-positive / NaN endpoint & volume guards + grid = +inf (uptake & secretion)
             for bad_end in (0.0, -1.0, np.nan):
-                val, mag_val = df_fn(xp.asarray(1.0, dtype=xp.float64), xp.asarray(bad_end, dtype=xp.float64))
+                val, mag_val = df_fn(
+                    xp.asarray(1.0, dtype=xp.float64),
+                    xp.asarray(bad_end, dtype=xp.float64),
+                    xp.asarray(v_vox, dtype=xp.float64),
+                )
                 assert np.isnan(float(np.asarray(val))) and np.isnan(float(np.asarray(mag_val)))
-            val0, _ = df_fn(xp.asarray(0.0, dtype=xp.float64), xp.asarray(1.0, dtype=xp.float64))
+            for bad_vol in (0.0, -1.0, np.nan, np.inf):
+                val_v, mag_v = df_fn(
+                    xp.asarray(1.0, dtype=xp.float64),
+                    xp.asarray(0.5, dtype=xp.float64),
+                    xp.asarray(bad_vol, dtype=xp.float64),
+                )
+                assert np.isnan(float(np.asarray(val_v))) and np.isnan(float(np.asarray(mag_v)))
+            val0, _ = df_fn(
+                xp.asarray(0.0, dtype=xp.float64),
+                xp.asarray(1.0, dtype=xp.float64),
+                xp.asarray(v_vox, dtype=xp.float64),
+            )
             assert np.isnan(float(np.asarray(val0)))
             for bad_out in (0.0, np.nan):
                 g_bad, _, _, _, ok_bad = unstage_fn(
                     g_two, idx_two, w_two, n_in, xp.asarray([[bad_out]], dtype=xp.float64)
                 )
                 assert not bool(ok_bad) and np.array_equal(np.asarray(g_bad), np.asarray(g_two))
+            g_inf = xp.asarray([[[[np.inf, 1.0]]]], dtype=xp.float64)
+            for n_out_v in (0.5, 1.5):
+                g_inf_out, _, _, _, ok_inf = unstage_fn(
+                    g_inf, idx_two, w_two, n_in, xp.asarray([[n_out_v]], dtype=xp.float64)
+                )
+                assert not bool(ok_inf) and np.array_equal(np.asarray(g_inf_out), np.asarray(g_inf))
 
     # 2. Public ContinuumFieldExchange half_step, apply_event & grid energy ledger at 2^-53 vs 2^-54
     # Use spacing (1e-4, 1e-5, 1e-6) so V_vox == 1.0 pL exactly in IEEE-754 float64.
@@ -1623,6 +1687,38 @@ def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
         out_r1, ok_r1 = op_ref1.event(st_r1, ctrl_r1_v1, p_r1, xp=np)
         assert not bool(ok_r1)
         assert np.array_equal(out_r1.extracellular_amount_increment, st_r1.extracellular_amount_increment)
+
+    # Large-ratio restaging in apply_event: 1e-300 -> 1e+10 mM (s1 / s0 > DBL_MAX) succeeds cleanly
+    raw_jump = _fr84_raw(
+        grid_shape=(2, 1, 1),
+        spacing_m=(1e-4, 1e-5, 1e-6),
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=0.0,
+        footprint="nearest",
+        k_exch=1,
+        dt=0.01,
+        end=0.02,
+        init_pos=(0.5e-4, 0.5e-5, 0.5e-6),
+        c_grid_init={"form": "explicit_array", "concentration_mM": [1e-300, 1e10]},
+    )
+    spec_jump = parse_spec(raw_jump)
+    model_jump = get_model(spec_jump.model)
+    op_jump = model_jump.operators[0]
+    st_j0, p_j0 = model_jump.initial_values(spec_jump)
+    ctrl_j = control_values(spec_jump, [0.0])
+    ctrl_j_v1 = type(ctrl_j)(*(v[0] for v in ctrl_j))._replace(
+        field_port_anchor_position_m=np.array([[1.5e-4, 0.5e-5, 0.5e-6]], dtype=np.float64)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        st_j1, ok_j1 = op_jump.event(st_j0, ctrl_j_v1, p_j0, xp=np)
+        assert bool(ok_j1)
+        want_j = _exact_df_dec(1e-300, 1e10, v_vox)
+        got_j = float(st_j1.field_restage_free_energy_pJ[0])
+        assert np.isfinite(got_j) and abs(got_j - want_j) <= 1e-13 * abs(want_j)
+        assert np.isfinite(float(st_j1.field_energy_magnitude_pJ[0]))
 
     # 4. Planted nonfinite df_stage guard (df_ok) in unstage_ports
     monkeypatch.setattr(cg, "ideal_dF_endpoints_pJ", lambda *a, **kw: np.full((1, 1), np.nan))

@@ -104,32 +104,63 @@ def ideal_dF_magnitude_pJ(anchor, change, volume, temperature_K, *, xp):
     )
 
 
+def _safe_log_ratio(num, den, *, xp):
+    """Exact ln(num / den) for finite positive num, den without overflow or underflow."""
+    extreme = (
+        (num < den * 1e-150)
+        | (den < num * 1e-150)
+        | (num < 1e-290)
+        | (den < 1e-290)
+    )
+    safe_num = xp.where(extreme, 1.0, num)
+    safe_den = xp.where(extreme, 1.0, den)
+    return xp.where(extreme, xp.log(num) - xp.log(den), xp.log(safe_num / safe_den))
+
+
 def _ideal_dF_endpoints_terms(n_start, n_end, volume, temperature_K, *, xp):
-    pos = xp.isfinite(n_start) & xp.isfinite(n_end) & (n_start > 0.0) & (n_end > 0.0)
+    pos = (
+        xp.isfinite(n_start)
+        & xp.isfinite(n_end)
+        & xp.isfinite(volume)
+        & (n_start > 0.0)
+        & (n_end > 0.0)
+        & (volume > 0.0)
+    )
     s0 = xp.where(pos, n_start, 1.0)
     s1 = xp.where(pos, n_end, 1.0)
+    vol = xp.where(pos, volume, 1.0)
     change = s1 - s0
-    ratio = s1 / s0
-    tiny = ratio < ideal_mixing.RATIO_BELOW
-    safe_rel = xp.where(tiny, 0.0, change / s0)
-    safe_ratio = xp.where(tiny & (ratio > 0.0), ratio, 1.0)
-    log_ratio = xp.where(
-        tiny,
-        xp.where(ratio > 0.0, xp.log(safe_ratio), xp.log(s1) - xp.log(s0)),
-        xp.log1p(safe_rel),
+
+    # Guard both ratio tails (< 2^-40 and > 2^40) before dividing to prevent overflow/underflow.
+    s0_tiny = xp.where(s0 < 1e-290, s0, 0.0)
+    s1_tiny = xp.where(s1 < 1e-290, s1, 0.0)
+    inv_ratio_below = 1.0 / ideal_mixing.RATIO_BELOW  # exact 2^40
+    tiny = (s1 < s0 * ideal_mixing.RATIO_BELOW) | (
+        (s0 < 1e-290) & (s1 < 1e-290) & (s1_tiny * inv_ratio_below < s0)
     )
+    huge = (s0 < s1 * ideal_mixing.RATIO_BELOW) | (
+        (s0 < 1e-290) & (s1 < 1e-290) & (s0_tiny * inv_ratio_below < s1)
+    )
+    extreme = tiny | huge
+
+    safe_s0 = xp.where(extreme, 1.0, s0)
+    safe_change = xp.where(extreme, 0.0, change)
+    log_c0 = _safe_log_ratio(s0, vol, xp=xp)
+    log_c1 = _safe_log_ratio(s1, vol, xp=xp)
+
+    t1 = xp.where(extreme, s1 * (log_c1 - 1.0), change * (log_c0 - 1.0))
+    t2 = xp.where(extreme, -s0 * (log_c0 - 1.0), s1 * xp.log1p(safe_change / safe_s0))
     scale = 1e-3 * R * temperature_K
-    t1 = change * (xp.log(s0 / volume) - 1.0)
-    t2 = s1 * log_ratio
     return pos, scale, t1, t2
 
 
 def ideal_dF_endpoints_pJ(n_start, n_end, volume, temperature_K, *, xp):
     """Exact cancellation-free ideal chemical free-energy change F(n_end) - F(n_start) (pJ),
-    staying finite and accurate down to arbitrarily small positive n_end / n_start ratios.
+    staying finite and accurate across the full FP64 dynamic range for both tiny and huge
+    positive n_end / n_start ratios.
 
-    Returns NaN (without evaluating log(0) or log1p(-1)) whenever either endpoint is
-    non-positive or non-finite.
+    Returns NaN (without evaluating log(0), log1p(-1), or overflowing ratios) whenever any
+    endpoint or volume is non-positive or non-finite.
     """
     pos, scale, t1, t2 = _ideal_dF_endpoints_terms(n_start, n_end, volume, temperature_K, xp=xp)
     return xp.where(pos, scale * (t1 + t2), xp.nan)
@@ -143,12 +174,20 @@ def ideal_dF_endpoints_magnitude_pJ(n_start, n_end, volume, temperature_K, *, xp
 
 def phi_ratio(c_src, c_dst, *, xp):
     """Cancellation-free ideal-mixing phi(c_src / c_dst) >= 0 with guarded positive arguments."""
-    valid = (c_src > 0.0) & (c_dst > 0.0)
+    valid = xp.isfinite(c_src) & xp.isfinite(c_dst) & (c_src > 0.0) & (c_dst > 0.0)
     safe_src = xp.where(valid, c_src, 1.0)
     safe_dst = xp.where(valid, c_dst, 1.0)
-    e = (safe_src - safe_dst) / safe_dst
-    ratio = safe_src / safe_dst
-    return xp.where(valid, ideal_mixing.phi(e, ratio, xp=xp), 0.0)
+    # Guard huge ratios (> 1e50) so ideal_mixing.phi's e**5 series term never overflows.
+    huge = safe_dst < safe_src * 1e-50
+    mid_src = xp.where(huge, 1.0, safe_src)
+    mid_dst = xp.where(huge, 1.0, safe_dst)
+    e = (mid_src - mid_dst) / mid_dst
+    ratio = mid_src / mid_dst
+    phi_mid = ideal_mixing.phi(e, ratio, xp=xp)
+    # Only divide safe_src / safe_dst when huge (caller's product with safe_dst stays finite)
+    huge_ratio = xp.where(huge, safe_src / safe_dst, 1.0)
+    phi_huge = huge_ratio * (xp.log(safe_src) - xp.log(safe_dst) - 1.0) + 1.0
+    return xp.where(valid, xp.where(huge, phi_huge, phi_mid), 0.0)
 
 
 def rate_heat_pair(c_a, c_b, *, xp):
@@ -916,6 +955,7 @@ def unstage_ports(
 
     in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
     out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
+    n0_ok = xp.all(xp.isfinite(n0) & (n0 > 0.0))
     safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
     safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
     safe_n0 = xp.where(xp.isfinite(n0) & (n0 > 0.0), n0, 1.0)
@@ -944,23 +984,26 @@ def unstage_ports(
     debit = xp.where(active_w, debit, 0.0)
     n1_up = n0 - debit
     up_pos_ok = xp.all(xp.where(is_up[:, :, None] & active_w, (n1_up > 0.0) & xp.isfinite(n1_up), True))
-    safe_n1_up = xp.where(is_up[:, :, None] & active_w & (n1_up > 0.0), n1_up, 1.0)
+    safe_n0_up = xp.where(is_up[:, :, None] & active_w, safe_n0, 1.0)
+    safe_n1_up = xp.where(is_up[:, :, None] & active_w & xp.isfinite(n1_up) & (n1_up > 0.0), n1_up, 1.0)
 
     q_pre_up = (
         rt
         * ds_up
         * xp.sum(
-            xp.where(active_w, w * phi_ratio(safe_n0, safe_in[:, :, None], xp=xp), 0.0),
+            xp.where(active_w, w * phi_ratio(safe_n0_up, xp.where(is_up, safe_in, 1.0)[:, :, None], xp=xp), 0.0),
             axis=2,
         )
     )
+    gamma_n0 = gamma[:, :, None] * safe_n0_up
+    phi_gamma = xp.where(gamma_n0 > 0.0, phi_ratio(gamma_n0, safe_n1_up, xp=xp), 1.0)
     q_ret_up = rt * xp.sum(
         xp.where(
             active_w,
             safe_n1_up
             * (
-                (1.0 - w) * phi_ratio(safe_n0, safe_n1_up, xp=xp)
-                + w * phi_ratio(gamma[:, :, None] * safe_n0, safe_n1_up, xp=xp)
+                (1.0 - w) * phi_ratio(safe_n0_up, safe_n1_up, xp=xp)
+                + w * phi_gamma
             ),
             0.0,
         ),
@@ -969,7 +1012,8 @@ def unstage_ports(
 
     # -------------------- Secretion branch (dS < 0, M = -dS > 0) --------------------
     m_sec = xp.where(is_sec & xp.isfinite(ds), -ds, 0.0)  # [S_g, P]
-    eta = m_sec / safe_in  # [S_g, P]
+    safe_in_sec = xp.where(is_sec, safe_in, 1.0)
+    eta = m_sec / safe_in_sec  # [S_g, P]
     piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)  # [S_g, P]
     is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
     credit_raw = w * m_sec[:, :, None]
@@ -980,15 +1024,16 @@ def unstage_ports(
     sec_pos_ok = xp.all(
         xp.where(is_sec[:, :, None] & active_w, (n1_sec > 0.0) & xp.isfinite(n1_sec), True)
     )
-    safe_n1_sec = xp.where(is_sec[:, :, None] & active_w & (n1_sec > 0.0), n1_sec, 1.0)
+    safe_n0_sec = xp.where(is_sec[:, :, None] & active_w, safe_n0, 1.0)
+    safe_n1_sec = xp.where(is_sec[:, :, None] & active_w & xp.isfinite(n1_sec) & (n1_sec > 0.0), n1_sec, 1.0)
 
     q_pre_sec = (
         rt
-        * safe_in
+        * safe_in_sec
         * xp.sum(
             xp.where(
                 active_w,
-                w * secretion_jensen_f(safe_n0 / safe_in[:, :, None], eta[:, :, None], xp=xp),
+                w * secretion_jensen_f(safe_n0_sec / safe_in_sec[:, :, None], eta[:, :, None], xp=xp),
                 0.0,
             ),
             axis=2,
@@ -999,8 +1044,8 @@ def unstage_ports(
             active_w,
             safe_n1_sec
             * (
-                (1.0 - w) * phi_ratio(safe_n0, safe_n1_sec, xp=xp)
-                + w * phi_ratio(safe_n0 + m_sec[:, :, None], safe_n1_sec, xp=xp)
+                (1.0 - w) * phi_ratio(safe_n0_sec, safe_n1_sec, xp=xp)
+                + w * phi_ratio(safe_n0_sec + m_sec[:, :, None], safe_n1_sec, xp=xp)
             ),
             0.0,
         ),
@@ -1032,6 +1077,6 @@ def unstage_ports(
     grid_ok = xp.all(xp.isfinite(grid_new) & (grid_new > 0.0))
     heat_ok = xp.all(xp.isfinite(q_stencil_sp) & (q_stencil_sp >= -HEAT_FLOOR_PJ))
     df_ok = xp.all(xp.isfinite(df_stage_sp) & xp.isfinite(mag_stage_chem_sp))
-    ok = in_ok & out_ok & up_pos_ok & sec_pos_ok & grid_ok & heat_ok & df_ok
+    ok = in_ok & out_ok & n0_ok & up_pos_ok & sec_pos_ok & grid_ok & heat_ok & df_ok
     grid_out = xp.where(ok, grid_new, grid)
     return grid_out, q_stencil_p, df_stage_p, mag_stage_s, ok
