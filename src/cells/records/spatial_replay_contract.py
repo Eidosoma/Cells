@@ -163,8 +163,9 @@ REGION_KINDS = {"everywhere": (), "box": ("low", "high")}
 # `population_id`, whatever it gives.
 POPULATIONS_CAPABILITY = "populations@1"
 # The mark between a member's two parts. A population's id is of the id form, which has no colon,
-# so the first colon of a member's id parts it (answer 7). It is provisional until it is settled
-# against the viewer's address grammar (POPULATIONS.md, "A member's id").
+# so the first colon of a member's id parts it (answer 7). Settled against the viewer's address
+# grammar on 9 December 2026: no address of the viewer reads a colon in an entity's id as a mark
+# (POPULATIONS.md, "Built").
 MEMBER_MARK = ":"
 # A member's number as its id writes it: the decimal digits of a uint32, with no sign, no space and
 # no leading zero but the number zero's own.
