@@ -1573,6 +1573,14 @@ export class RunView {
     return at.result ?? at.grid.prepare(at.epoch, time, side, { level, box, budget });
   }
 
+  /**
+   * The least and the most of a field's saved values on a grid at a level, over every epoch, from the index alone
+   * (GridField.range): { low, high, chunks }, nothing fetched; or null where the run has no readable samples of it.
+   */
+  fieldRange(fieldId, { level = 0 } = {}) {
+    return this.grids.get(fieldId)?.range(level) ?? null;
+  }
+
   /** Let go of what a field given on a grid asked to keep: the store's own budget again (64 MiB unless said). */
   releaseField(fieldId, { budget = 64 << 20 } = {}) {
     this.grids.get(fieldId)?.release(budget);

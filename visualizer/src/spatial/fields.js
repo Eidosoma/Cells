@@ -67,7 +67,7 @@ export function epochAt(epochs, time, side = "at") {
 
 export const OUTSIDE_EPOCHS = "No epoch of the field holds this time.";
 export const OUTSIDE_REGION = "The place is outside the region of the epoch's rule: the field has none there.";
-export const ON_A_GRID = "The field is given on a grid in this epoch, which this reader does not read yet.";
+export const ON_A_GRID = "The field is given on a grid in this epoch: its value is read from its samples.";
 
 /**
  * The value of a field given by a rule at a place of its frame and a time, and how it was got:

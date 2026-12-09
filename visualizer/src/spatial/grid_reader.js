@@ -7,7 +7,7 @@
 // for each cell. The whole check's part of a grid (verifyGrids) is here too: what the tools' validator holds of a field's
 // values once it reads them (check_on_fields), held in the same order.
 
-import { DTYPES, NAMES, ReplayProblem, TYPED, sameTime } from "./contract.js";
+import { DTYPES, NAMES, ReplayProblem, TYPED, brickExtent, sameTime } from "./contract.js";
 import { brickPlace, unbricked } from "./arrays.js";
 import { brickedShape, gridCells, levelShape } from "./check.js";
 import { BETWEEN_NODES, MASKED_CELL, NOT_PRESENT, OUTSIDE_GRID, gridValue, lerp } from "./fields.js";
@@ -52,6 +52,38 @@ function chunksIn(store, id, row, box) {
     const inside = chunk.brick.every((b, a) => b * d.bricks[a] < box[a][1] && box[a][0] < (b + 1) * d.bricks[a]);
     return inside ? [k] : [];
   });
+}
+
+/**
+ * One array's numbers at a row over a box of cells ([low, high) along z, y and x), one member's, as a typed array of
+ * `Typed` in C order over the box, copied run by run along x from each chunk that holds them: by its bricks, or its row.
+ * A chunk not read yet has its resource put in `needs`, and the numbers are not filled.
+ */
+function boxOf(store, id, row, box, member, Typed, needs) {
+  const d = store.descriptor(id), layout = brickedShape(d.axes, d.shape), per = layout.per, [nz, ny, nx] = layout.grid;
+  const [[z0, z1], [y0, y1], [x0, x1]] = box, sy = y1 - y0, sx = x1 - x0, out = new Typed(Math.max(0, (z1 - z0) * sy * sx));
+  const bricks = Array.isArray(d.bricks) ? d.bricks : null;
+  for (const k of chunksIn(store, id, row, box)) {
+    const chunk = d.chunks[k];
+    if (!store.isRead(chunk.resource)) {
+      needs.add(chunk.resource);
+      continue;
+    }
+    const values = store.chunk(id, k);
+    // The chunk's own box (its brick's, or the whole grid's) and where the row starts in it.
+    const low = bricks ? chunk.brick.map((b, a) => b * bricks[a]) : [0, 0, 0];
+    const extent = bricks ? brickExtent(layout.grid, bricks, chunk.brick) : [nz, ny, nx];
+    const base = (row - chunk.row_start) * extent[0] * extent[1] * extent[2] * per;
+    const xa = Math.max(x0, low[2]), xb = Math.min(x1, low[2] + extent[2]);
+    for (let z = Math.max(z0, low[0]); z < Math.min(z1, low[0] + extent[0]); z += 1) {
+      for (let y = Math.max(y0, low[1]); y < Math.min(y1, low[1] + extent[1]); y += 1) {
+        let from = base + (((z - low[0]) * extent[1] + (y - low[1])) * extent[2] + (xa - low[2])) * per + member;
+        let to = ((z - z0) * sy + (y - y0)) * sx + (xa - x0);
+        for (let x = xa; x < xb; x += 1, from += per, to += 1) out[to] = values[from];
+      }
+    }
+  }
+  return out;
 }
 
 /** The reader of one field given on a grid: its track's entries, each held by both validators' checks, by segment. */
@@ -175,10 +207,32 @@ export class GridField {
       if (total > budget) return { status: "over_budget", bytes: total, budget };
       store.budget = Math.max(store.budget, budget);
       for (const name of need.resources) this.held.add(name);
-      await store.load(new Set(need.resources), { keep: this.held });
+      // Each resource read as a request of its own, which no seek of the run cancels (ArrayStore.read); then the store
+      // lets go of what is over its budget, never what this field keeps.
+      await Promise.all(need.resources.map((name) => store.read(name)));
+      store.evict(this.held);
       if (need.status === "grid") return { status: "read", bytes: total, resources: need.resources.length };
     }
     return { status: "loading" };
+  }
+
+  /**
+   * The least and the most of the field's saved values at a level, over every entry, from its chunks' value_min and
+   * value_max alone (revision 2.0, step 4): { low, high, chunks }, nothing fetched; low above high where no value is
+   * read. With members the pair is every member's together (answer 4): a member's own needs its values read.
+   */
+  range(level = 0) {
+    const store = this.run.store, out = { low: Infinity, high: -Infinity, chunks: 0 };
+    for (const entry of this.entries.values()) {
+      const read = this.levelOf(entry, level);
+      for (const chunk of read ? store.descriptor(read.value).chunks : []) {
+        if (typeof chunk.value_min !== "number" || typeof chunk.value_max !== "number") continue;
+        out.chunks += 1;
+        out.low = Math.min(out.low, chunk.value_min);
+        out.high = Math.max(out.high, chunk.value_max);
+      }
+    }
+    return out;
   }
 
   /** Let go of what this field asked to keep: the store keeps its usual budget again and evicts what is over it. */
@@ -203,23 +257,27 @@ export class GridField {
     const read = this.levelOf(found.entry, level);
     if (!read) return unavailable("no_level", `The field has no level ${level} in this segment.`);
     const store = this.run.store, needs = new Set(), region = this.boxOf(read, box);
-    const values = arrayReader(store, read.value, needs, null), valid = read.validity ? arrayReader(store, read.validity, needs, null) : null, present = read.present ? arrayReader(store, read.present, needs, null) : null;
     const [[z0, z1], [y0, y1], [x0, x1]] = region, size = [x1 - x0, y1 - y0, z1 - z0], count = Math.max(0, product(size));
-    const out = new Float64Array(count), given = new Uint8Array(count);
-    let n = 0;
-    for (let z = z0; z < z1; z += 1) {
-      for (let y = y0; y < y1; y += 1) {
-        for (let x = x0; x < x1; x += 1, n += 1) {
-          const p = present ? present(0, z, y, x) : 1;
-          const at = found.rows.map((row) => [values(row, z, y, x, member), valid ? valid(row, z, y, x) : 1]);
-          if (needs.size) continue;
-          if (!p || at.some(([, ok]) => !ok)) continue;
-          out[n] = at.length === 1 ? at[0][0] : lerp(at[0][0], at[1][0], found.u);
-          given[n] = 1;
-        }
-      }
+    // Each array's numbers of the box at a row, copied run by run along x from the chunks that hold them.
+    let first, second, masks, present;
+    try {
+      first = boxOf(store, read.value, found.rows[0], region, member, Float64Array, needs);
+      second = found.rows.length > 1 ? boxOf(store, read.value, found.rows[1], region, member, Float64Array, needs) : null;
+      masks = read.validity ? found.rows.map((row) => boxOf(store, read.validity, row, region, 0, Uint8Array, needs)) : [];
+      present = read.present ? boxOf(store, read.present, 0, region, 0, Uint8Array, needs) : null;
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      this.run.note(error);
+      return unavailable("unread", `The field's samples cannot be read: ${error.says}`);
     }
     if (needs.size) return { status: "loading", resources: [...needs] };
+    const out = second ? new Float64Array(count) : first, given = new Uint8Array(count).fill(1);
+    for (let n = 0; n < count; n += 1) {
+      if ((present && !present[n]) || masks.some((mask) => !mask[n])) {
+        given[n] = 0;
+        out[n] = 0;
+      } else if (second) out[n] = lerp(first[n], second[n], found.u);
+    }
     return { status: found.how, values: out, valid: given, size, low: [x0, y0, z0], epoch_id: epoch.epoch_id, level: read.factor, how: found.how, sampleTime: found.sampleTime, ...(found.nextTime === undefined ? {} : { nextTime: found.nextTime }) };
   }
 }

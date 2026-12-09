@@ -2178,17 +2178,20 @@ function levelForms({ add, index, used, file, ranged }, item, cells, per) {
  *  values and mask, each of its levels' values and mask, and each grid's present mask (the tools' may_give_bricks). */
 function mayGiveBricks(view) {
   const out = new Set();
+  // The name table's roles: a grid's static mask, a field track's arrays, a level's arrays.
+  const statics = NAMES.grid_statics.filter((role) => NAMES.bricked_roles.includes(role)), own = ["value", "validity"].filter((role) => NAMES.bricked_roles.includes(role));
+  const leveled = NAMES.bricked_roles.filter((role) => role.startsWith("level ")).map((role) => role.slice(6));
   for (const field of Array.isArray(view.fields) ? view.fields : []) {
     for (const epoch of isObject(field) && Array.isArray(field.epochs) ? field.epochs : []) {
       const arrays = isObject(epoch) && isObject(epoch.grid) ? epoch.grid.arrays : null;
-      if (isObject(arrays) && typeof arrays.present === "string") out.add(arrays.present);
+      for (const role of isObject(arrays) ? statics : []) if (typeof arrays[role] === "string") out.add(arrays[role]);
     }
   }
   for (const track of Array.isArray(view.tracks) ? view.tracks : []) {
     if (!(isObject(track) && track.kind === "field")) continue;
     for (const entry of Array.isArray(track.segments) ? track.segments : []) {
-      const items = isObject(entry) ? [entry.arrays, ...(Array.isArray(entry.levels) ? entry.levels : [])] : [];
-      for (const item of items) for (const role of ["value", "validity"]) if (isObject(item) && typeof item[role] === "string") out.add(item[role]);
+      const items = isObject(entry) ? [[entry.arrays, own], ...(Array.isArray(entry.levels) ? entry.levels.map((level) => [level, leveled]) : [])] : [];
+      for (const [item, roles] of items) for (const role of roles) if (isObject(item) && typeof item[role] === "string") out.add(item[role]);
     }
   }
   return out;

@@ -1099,6 +1099,8 @@ const BREACHES = [
   { ...GRID, name: "a brick given twice", code: "chunk.brick", make: (b) => b.index((i) => i.arrays["solved-level-s0"].chunks.splice(1, 0, { ...i.arrays["solved-level-s0"].chunks[0] })) },
   { ...GRID, name: "bricks along two axes of three", code: "chunk.brick", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].bricks = [4, 4])) },
   { ...GRID, name: "a brick that does not give its run's rows", code: "chunk.rows", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].chunks[1].row_count = 2)) },
+  // A layout that holds (one brick of the level's 2 by 2 by 3 cells for each row) with bricks of 1024 cells an axis: 4 GiB a brick.
+  { ...GRID, name: "a brick over 4 MiB", code: "chunk.brick", make: (b) => b.index((i) => { const d = i.arrays["solved-level-s0-l4"]; d.bricks = [1024, 1024, 1024]; for (const chunk of d.chunks) chunk.brick = [0, 0, 0]; }) },
   { ...GRID, name: "a brick whose bytes are not its cells'", code: "chunk.length", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].chunks[0].byte_length -= 4)) },
   // Levels (answer 4), the packager's: their list, their factors, their arrays' form, their values against level 0.
   { ...GRID, name: "levels that are not a list", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels = {})) },
@@ -3644,9 +3646,13 @@ test("a field given on a grid: the reader's call by hand, each body met its valu
   const pkg = await openPackage(folderResolver(path.join(play, "field-grid")));
   const solved = await pkg.openRun("solved"), switching = await pkg.openRun("switching");
   assert.deepEqual([solved.tracks.has("solved-level-samples"), [...solved.grids.keys()].sort()], [false, ["node-level", "solved-level"]]);
-  // Nothing of a field is fetched before it is asked for; a value asked for first is loading.
-  assert.deepEqual([solved.store.held().fetched, solved.field("solved-level", [-25, 0, -10], 0.25).status], [0, "loading"]);
+  // Nothing of a field is fetched before it is asked for; a value asked for first is loading. Its scale's ends are read
+  // from the index alone: the least value read is cell (0, 0, 0) at 0 s, 1; the most cell (9, 4, 4) at 1 s (the cells
+  // with i >= 8 and j >= 5 are not present), 1 + 0.9 + 0.04 + 0.004 + 0.25.
   const f32 = (i, j, k, t) => Math.fround(1 + 0.1 * i + 0.01 * j + 0.001 * k + 0.25 * t);
+  const ends = solved.fieldRange("solved-level");
+  assert.deepEqual([ends.low, ends.high, ends.chunks, solved.store.held().fetched], [f32(0, 0, 0, 0), f32(9, 4, 4, 1), 60, 0]);
+  assert.deepEqual([solved.store.held().fetched, solved.field("solved-level", [-25, 0, -10], 0.25).status], [0, "loading"]);
   const center = (i, j, k) => [-50 + 10 * i + 5, -35 + 10 * j + 5, -25 + 10 * k + 5];
   // What a slice across z at k = 2 needs at 0.25 s, level 0: its bricks along z from 0 (the values', the mask's and the
   // present mask's), in resources; within a budget too small it is not read, and within the reader's it is.
@@ -3699,4 +3705,9 @@ test("a field given on a grid: the reader's call by hand, each body met its valu
   assert.equal(solved.fieldNeeds("solved-level", 0, { level: 2 }).resources.length, 1);
   solved.releaseField("solved-level");
   assert.equal(solved.store.budget, 64 << 20);
+  // A field's reading and a seek of the run's own, asked together, the first not awaited: neither cancels the other.
+  const again = await (await openPackage(folderResolver(path.join(play, "field-grid")))).openRun("solved");
+  const [prepared, sought] = await Promise.all([again.prepareField("solved-level", 0.5), again.prepare(0.5), again.prepare(0.75)]);
+  const whole = again.fieldBox("solved-level", 0.5);
+  assert.deepEqual([prepared.status, sought.seek > 0, whole.status, whole.values.length, whole.valid.reduce((sum, flag) => sum + flag, 0)], ["read", true, "saved", 350, 350 - 2 * 2 * 5 - 1]); // not present: i 8 and 9, j 5 and 6; missing: (5, 3, 2)
 });

@@ -22,9 +22,14 @@ branch `spatial-replay-20-populations` on 9 December 2026 (`docs/spatial_replay_
 `populations@1` ("Populations", below). And it holds the rest of step 5 as data, built on the branch
 `spatial-replay-20-sheet-summaries` on 9 December 2026 (`POPULATIONS.md`, with answers 10 and 11): a large sheet stated
 through populations (a surface's `face_population`, a population of junctions that `joins` another) and summaries
-recorded over a population (a quantity's `summary`, `quantity.summary`) ("A large sheet" and "Summaries", below). The
-drawing of a population, of a large sheet and of a summary, steps 6 and 7 of `NEXT_REVISION.md`, and body models, are not
-in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
+recorded over a population (a quantity's `summary`, `quantity.summary`) ("A large sheet" and "Summaries", below). And
+it holds the first half of step 6, a field given on a grid as data, built on the branch `spatial-replay-20-field-grid`
+on 9 December 2026 (`docs/spatial_replay_v2/FIELDS.md`, with answers 1, 4 and 6): an epoch given on a grid
+(`field_grid@1`, `field.grid`), its samples on a track of kind `field`, the grid's `present` mask, bricks wired for a
+field's arrays (`array_bricks@1`), the packager's levels (`field.level`) and the limits ("Fields given on a grid",
+below); the steps 4 sentence above, that no array gives bricks, speaks of the day it was written. An exchange between
+bodies and a field and a vector field (`field_vector@1`, refused by its name) are not in it. The drawing of a
+population, of a large sheet, of a summary and of a field given on a grid, and body models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -73,7 +78,10 @@ A package is a folder with `experiment_package.json` at its top. Its `level` is 
   of an `.npz` file) and their index, `cells.source_arrays@3`.
 - **A play package** is what `tools/pack_replay.py` makes of a source package: the same views, the arrays cut into
   binary resources with their index, `cells.visualizer.replay@3`, the length and digest of every JSON document of each
-  run in the manifest, and a packaging report.
+  run in the manifest, and a packaging report. A view differs from its source only where the packager made a field's
+  levels (revision 2.0, step 6): each entry of a field's track gains its `levels`, the view's
+  `detail.recording_reduction` gains an entry with `stage: "packaging"` for each, and a run whose arrays it cut into
+  bricks requires `array_bricks@1`.
 
 The folder as the fixtures (`tools/make_replay_fixtures.py`) and the packager write it:
 
@@ -773,8 +781,8 @@ epoch that gives the key `rule` requires `field_rule@1` (`capability.undeclared`
 | `label` | words | required | Its name in the view. | `field.field` |
 | `entity_id` | entity id | required | A declared entity: the medium the field is of. | `field.field` |
 | `frame_id` | id | required | A declared frame, or `world`. A place of the field is in it, and a field in a frame that moves goes with it. | `field.field` |
-| `quantity` | object | required | A quantity's object, held by the code that holds a quantity track's (`meaning`, `unit`, `role`, ...): one number at a place, in its unit. It gives no `components` (a vector field is a later step's), no `members`, no `directed`, no `sampled_from`, and its role is not `categorical`. | `quantity.field`, `field.field` |
-| `epochs` | list | required | At least one, held as a domain's epochs are: each `{epoch_id, start_s, end_s}` with an id of its own, in time order inside the run with no gap and no overlap, a null `end_s` the run's end and the last's only. Each gives exactly one of `rule` and `grid`; a `grid` is a later step's, and is refused as not read yet. | `field.epoch` |
+| `quantity` | object | required | A quantity's object, held by the code that holds a quantity track's (`meaning`, `unit`, `role`, ...): one number at a place, in its unit. It gives no `components` (a vector field is `field_vector@1`'s, not designed, refused by that name), no `directed`, no `sampled_from`, and its role is not `categorical`; it lists `members` only where every epoch gives a grid ("Fields given on a grid"). | `quantity.field`, `field.field` |
+| `epochs` | list | required | At least one, held as a domain's epochs are: each `{epoch_id, start_s, end_s}` with an id of its own, in time order inside the run with no gap and no overlap, a null `end_s` the run's end and the last's only. Each gives exactly one of `rule` and `grid` ("Fields given on a grid", below). | `field.epoch` |
 
 **A rule** (an epoch's `rule`) is an object of `form`, the form's fields, `region` and `origin`. Lengths are in the run's
 length unit, values in the quantity's unit. It gives its own form's fields and no other form's (`field.rule`).
@@ -818,6 +826,84 @@ Invented numbers (the fixture `field-rule`, its run `rising`):
    "rule": {"form": "step", "below": 1.0, "above": 3.0, "at": [0.0, 0.0, 0.0], "normal": [0.6, -0.8, 0.0],
     "region": {"kind": "everywhere"},
     "origin": {"kind": "prescribed", "provider_ref": "fixture", "says": "Invented numbers, written as a stated setting would be."}}}]}
+```
+
+### Fields given on a grid (`fields[]`, and `tracks[]` of kind `field`)
+
+Revision 2.0, step 6, first half (`docs/spatial_replay_v2/FIELDS.md`, "An epoch given on a grid", "The samples" and
+"Storage", with the lead's answers 1, 4 and 6). An epoch of a field may give its values on a grid in place of a rule:
+`grid`, exactly one of the two (`field.epoch`). A run requires `field_grid@1` wherever an epoch gives the key `grid`,
+or a track is of the kind `field`, whatever it gives (`capability.undeclared`).
+
+- **`grid`** is an object of these keys and no other (`field.grid`): `shape`, three whole numbers of at least 1, the
+  values along x, y and z, fewer than 2<sup>32</sup> in all; `low`, three numbers, the corner of the first cell or the
+  first node; `spacing`, three numbers above 0; `values_at`, `cell` or `node`; `between`, on nodes only and required
+  there, `sample_only` (known at the nodes alone) or `linear` (straight between nodes, with `basis` in words, which no
+  other grid gives); and `arrays`, whose one key may be `present`, an array's id. A number of JSON that is not finite
+  is `value.finite`, and nothing more of it is held.
+- **`present`** is a static `uint8` array over `["z", "y", "x"]` of the grid's cells `[nz, ny, nx]`, with no map and
+  no time bounds, in one chunk or cut into bricks (the one static array that may be: answer 1), holding 0 and 1: 1
+  where the medium is (`field.grid`). Absent, the medium is everywhere on the grid.
+- **A field's quantity** gives no `components`: a vector field is `field_vector@1`'s, proposed and not designed, and
+  is refused by that name (`field.field`). It may list `members` where every epoch of the field gives a grid: a rule
+  gives one number at a place (`field.field`).
+- **A track of kind `field`** carries a field's samples: `field_id`, a declared field (`track.field`), and no other
+  track of the same field (`track.field`: a field's samples are on one track); `entity_ids`, the field's one entity
+  and nothing else (`track.field`); never `population_id` (`population.track`). Each entry names in `topology_epoch` an
+  epoch of its field that gives a grid, and its segment lies inside that epoch (`track.epoch`). Its arrays (the table
+  of track kinds): `value`, float64 or float32, over `["sample", "z", "y", "x"]`, and `"member"` last where its field
+  lists members, of the grid's cells and members (`track.array`); `validity`, uint8 over `["sample", "z", "y", "x"]`.
+  A value is read where its mask and the grid's `present` are both 1. Its policies are a quantity's: `linear`, `hold`,
+  `sample_only`. Its rows are samples of its entity, the medium, where any value of them is read (`lifetime.sample`).
+- **Each chunk's least and most** of a field's values, and of each level's, are over the values read, as "Each chunk's
+  least and most" below has them (`chunk.range`).
+- **Levels** are the packager's (answer 4): at the play level an entry may give `levels`, a list of `{factor, value,
+  validity}`, the factors 2, 4, 8 and so on (`field.level`); a source package gives none (`field.level`). A level's
+  arrays have the dtype of level 0 and its axes, each axis's cells divided by the factor and rounded up (`track.array`),
+  each named once (`array.shared`). Both validators make each level again from level 0 and hold its values and its mask
+  to it (`field.level`): of cells, a coarse cell's value is the mean of its fine cells, given only where every one of
+  them is read: their numbers added in a 64-bit sum in C order (z, then y, then x), one member at a time, divided by
+  their count, and rounded once to the dtype; at the grid's high edge a coarse cell holds only the fine cells that
+  remain and is not masked for being partial (the lane's choice, open to the lead: answer 4 names it and masking the
+  partial cell). Of nodes, a coarse node is the fine node at the factor times its place. Remaking a level costs one
+  pass over level 0's values for each level. The packager makes levels until the coarsest fits one brick, and states
+  each in `detail.recording_reduction` with `stage: "packaging"`.
+- **The limits** (provisional; `FIELDS.md`, "The limits proposed", answer 6): a grid has fewer than 2<sup>32</sup>
+  values (both validators, `field.grid`); one brick of one row is at most 4 MiB (both validators, `chunk.brick`); a
+  run's fields over all levels, with their present masks, are at most 4 GiB (both validators, `size.cap`, and the
+  packager writes no more); the reader holds at most 256 MiB of a run's resources while a field is shown (the reader,
+  by its budget). The working volume on the card is the view's, and is not built.
+
+**The value at a place and a time** (the reader's `RunView.field`, the engine's `grid_value` and `lerp` in the name
+table: the same 64 bits, held by a test). Along each axis the place's fraction of the spacing from the low corner is
+`t = (p - low) / spacing`, one subtraction and one division in 64 bits. Of cells, the one cell that holds the place is
+`min(floor(t), n - 1)`: a grid of cells is closed at its high face, and a place with `t` below 0 or above `n` along any
+axis has no value. Of nodes, a place with `t` below 0 or above `n - 1` has none; where `t` is whole it is that node,
+whose value is its saved one; else, where `between` is `linear`, it lies between `floor(t)` and the next with the
+fraction `f = t - floor(t)`, and where it is `sample_only` it has no value. The blend is `lerp(a, b, f) = a + f * (b -
+a)`, along x, then y, then z, and only along the axes where the place lies between two nodes. A cell or node that the
+value needs where `present` is 0 gives no value (not present), and one whose mask is 0 none (masked). Between two saved
+times the track's policy holds, within its `max_gap_s`: `linear` blends the two times' values at the place by the same
+`lerp` with `u = (time - t0) / (t1 - t0)`, `hold` keeps the earlier, `sample_only` gives none. At a coarser level the
+coarse cell is the one that holds the place by the level's own spacing, and a place outside the saved grid has none.
+
+Invented numbers (the fixture `field-grid`, its run `solved`, at the play level, bricks of 4 cells; the view's part):
+
+```json
+{"field_id": "solved-level", "label": "The level that is solved", "entity_id": "medium", "frame_id": "world",
+ "quantity": {"meaning": "The level of the first substance in the medium, the mean over each cell", "unit": "uM", "role": "state"},
+ "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": null,
+  "grid": {"shape": [10, 7, 5], "low": [-50.0, -35.0, -25.0], "spacing": [10.0, 10.0, 10.0], "values_at": "cell",
+   "arrays": {"present": "solved-level-present"}}}]}
+
+{"track_id": "solved-level-samples", "kind": "field", "label": "The solved level, saved", "field_id": "solved-level",
+ "entity_ids": ["medium"], "stream_id": "medium-steps",
+ "segments": [{"segment_id": "s0", "topology_epoch": "g0",
+  "arrays": {"value": "solved-level-s0", "validity": "solved-level-valid-s0"},
+  "interpolation": {"value": "linear", "max_gap_s": 0.25, "basis": "Invented: each cell's level changes at a constant rate between saved times"},
+  "levels": [{"factor": 2, "value": "solved-level-s0-l2", "validity": "solved-level-s0-l2-valid"},
+             {"factor": 4, "value": "solved-level-s0-l4", "validity": "solved-level-s0-l4-valid"}]}],
+ "origin": {"kind": "simulated", "provider_ref": "fixture", "says": "Invented numbers, written as a model's output would be."}}
 ```
 
 ### Streams (`streams[]`) and their segments
@@ -1200,21 +1286,31 @@ values that are read, a value being read where its entry's mask is 1 (every valu
   neither, on every chunk of every array, named or not: a schema states one document's structure, and does not know
   which arrays a place names. The validators hold nothing of an array no place names.
 
-**Bricks** (revision 2.0, step 4, built for step 6: `FIELDS.md`, "Storage", answers 1, 4 and 6). An array of a field
-on a grid may be cut into bricks along the grid's axes: `bricks` on its descriptor, one whole number of at least 1 for
-each axis it bricks, and `brick` on each chunk, the place of its brick along each of them. Its chunks take the rows
-in runs that follow on from row 0, each run every brick once in C order (the last axis fastest), each chunk of a run
-giving the run's rows; and each holds the bytes of the cells it has, a brick at the grid's high edge holding only the
-cells there are, nothing padded. `chunk.rows` and `chunk.length` as written above, a chunk's rows following on and its
-bytes its rows times a whole row, cannot hold of such an array: it is held instead by the layout's own check
-(`bricks_wrong` in the tools' validator, `bricksWrong` in the reader's), read through `unbricked` and the reader's
-`brickPlace`, and cut by the packager's `cut_bricks`. **No array of this revision may give bricks**: they are a
-field's, and the field on a grid is step 6's. Both validators refuse `bricks` on any array, and `brick` on any chunk,
-by name, as step 6's, and read that array no further (`chunk.brick`); a run whose index has an array that gives
-`bricks` requires `array_bricks@1` all the same (rule 17). The layout's check, its reading and the packager's cut are
-held now by calling them directly, with planted faults (`tests/spatial_replay.test.mjs`); which arrays may give
-bricks, the static `present` mask's chunks (the one exception to "a static array is one chunk", answer 1) and the
-limits of 4 MiB a brick and 4 GiB a run's fields wait for the grid.
+**Bricks** (revision 2.0, step 4, wired at step 6: `FIELDS.md`, "Storage", answers 1, 4 and 6). At the play level an
+array of a field on a grid may be cut into bricks along the grid's three axes: `bricks` on its descriptor, `[bz, by,
+bx]`, the cells of one brick along z, y and x, each a whole number of at least 1; and `brick` on each chunk, `[kz, ky,
+kx]`, the place of its brick. Only these give them (the name table's `bricked_roles`): a field track's `value` and
+`validity`, each level's `value` and `validity`, and a grid's `present` mask; an array named in any other role, or one
+whose axes are not `[sample,] z, y, x [, member]`, that gives them is refused (`chunk.brick`). A source package gives
+none: the packager cuts them (`chunk.brick`). A run whose index has an array that gives `bricks` requires
+`array_bricks@1` (rule 17), which the reader plays.
+
+- **What `chunk.rows` holds of an array cut into bricks.** Its rows are the rows along the axes before the grid's: its
+  samples, or one row (row 0, one row) for the static `present` mask. Its chunks take them in runs that follow on from
+  row 0 and cover every row: each run is every brick once, in C order (z slowest, x fastest), and every chunk of a run
+  gives the run's own `row_start` and `row_count`. A chunk whose rows do not follow on so is `chunk.rows`.
+- **What `chunk.length` holds of it.** A chunk's bytes are its `row_count` times its brick's cells times the bytes of
+  one cell (the dtype's, times the field's members): a brick at the grid's high edge holds only the cells there are,
+  nothing padded. A chunk whose bytes are not so is `chunk.length`.
+- **`chunk.brick`:** a brick that is not three whole numbers within the grid's bricks, one given twice in a run, or
+  one left out or out of order; and one brick of one row over 4 MiB (the name table's `grid_limits.brick`,
+  provisional).
+- **Read through** `unbricked` (the tools' validator), the reader's `brickPlace` and `unbricked`, and cut by the
+  packager's `cut_bricks` (`tools/pack_fields.py`). Once its layout is held, an array cut into bricks is read as any
+  array's values, in C order: its values, its mask, its least and most are held as written below.
+- **The packager's grouping** of bricks into resources: each level by itself, and in it each saved time by itself, its
+  bricks in C order, each value brick followed by its mask's, a new resource begun where the next would pass the
+  target of about 4 MiB. A slice across z at one time fetches the resources that hold one layer of bricks.
 
 **The choices step 4's building made, each the lane's, open to the lead** (`FIELDS.md` and `POPULATIONS.md` keep
 their own marks; these are new):
@@ -1231,9 +1327,9 @@ their own marks; these are new):
   range's `count` is the number of values it read from the arrays, 0 where the index gave its ends.
 - A category gives no pair: its scale is its named numbers, and the reader gives them as its `codes`, with ends where
   the run saved any chunk of it.
-- `array_bricks@1` is defined in the name table now, as step 6 will need it, and required by the key `bricks`
-  wherever it stands; the reader does not list it among what it plays, so a run that requires it is read and not
-  played. A bricked array's chunks are in runs of rows, each run every brick once in C order.
+- `array_bricks@1` is defined in the name table, and required by the key `bricks` wherever it stands. (Step 6 wires
+  it: the reader plays it, and a field's arrays give bricks.) A bricked array's chunks are in runs of rows, each run
+  every brick once in C order.
 - The packager's version rises to 0.3.0, the bytes of its indexes being other; the recorder's stays 0.3.0+lane.1, as
   steps 2 and 3 kept it. The recorder refuses a value that is not finite before it writes anything.
 - The fixtures' tool writes no map of an entity axis whatever its caller hands in: two tools of the view's builder
@@ -1534,11 +1630,15 @@ These are written in each validator's own code and are not in `registry.json`:
   terminal sample role), `refused` (a refused pick's status) and `run` (what `applies_to` may be in place of an
   object).
 - The policies that need `max_gap_s` and `basis`: `linear`, `slerp`, `phase_linear` (`INTERPOLATED` in both).
-- Of a field given by a rule (revision 2.0, step 3): what its quantity does not give, `components`, `members`,
-  `directed` and `sampled_from` (`FIELD_NOT` in both), and the role `categorical`; the fields of a field, `field_id`,
+- Of a field given by a rule (revision 2.0, step 3): what its quantity does not give, `directed`, `sampled_from` and
+  `summary` (`FIELD_NOT` in both), `components` (refused by the name `field_vector@1`), members beside a rule, and the
+  role `categorical`; the fields of a field, `field_id`,
   `label`, `entity_id`, `frame_id`, `quantity` and `epochs`, of an epoch's rule, `form`, `region` and `origin`, and of
   a region, `kind`; a quantity's `sampled_from` with its `field_id`. The reasons an evaluation gives for no value,
-  `outside_epochs`, `outside_region` and `grid`, are the evaluations' own (`field_value`, `valueAt`).
+  `outside_epochs`, `outside_region` and `grid`, are the evaluations' own (`field_value`, `valueAt`). Of a field given
+  on a grid (revision 2.0, step 6): the reasons for no value, `outside_grid`, `between_nodes`, `not_present`,
+  `masked` and `loading` (`grid_value`, `gridValue`), and the reader's own of a time, `unsaved`, `between_samples`,
+  `gap`, `no_level` and `unread`; which roles may give bricks (`may_give_bricks`, `mayGiveBricks`).
 - Of storage (revision 2.0, step 4): which arrays give each chunk's least and most (`gives_range`, `givesRange`: the
   `value` of a quantity whose table entry is `float64` or `float32`); the axis `entity`, which no map gives; the keys
   `bricks` of a descriptor and `brick` of a chunk; and the layout of bricks with its kinds of fault, `bricks`, `rows`,

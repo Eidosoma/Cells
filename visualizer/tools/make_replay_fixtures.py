@@ -2060,7 +2060,8 @@ def field_grid(out, size=None, saved=3):
     `size` (the maker's --grid option, never committed) writes the run `solved` alone, its level on a grid of size by
     size by size cells, saved at `saved` times (3 unless said), for measuring.
     """
-    folder = out / ("field-grid" if size is None else f"field-grid-{size}")
+    size = [size] * 3 if isinstance(size, int) else size  # the cells along x, y and z
+    folder = out / ("field-grid" if size is None else f"field-grid-{'x'.join(map(str, size))}")
     dt, slow = 0.125, 0.25
     medium = {"id": "medium", "label": "The medium", "type": "example.medium", "instance_kind": "context", "lifetime": ALWAYS}
     linear ={"value": "linear", "max_gap_s": slow, "basis": "Invented: each cell's level changes at a constant rate between saved times"}
@@ -2088,7 +2089,7 @@ def field_grid(out, size=None, saved=3):
 
     # ---- solved: a level on a grid of cells with a present mask, and two members at nodes
     run_id, arrays = "solved", Arrays("solved")
-    shape = [size, size, size] if size else [10, 7, 5]
+    shape = list(size) if size else [10, 7, 5]
     times = [n * (1.0 / (saved - 1) if size else slow) for n in range(saved if size else 5)]
     nx, ny, nz = shape
     count = nx * ny * nz
@@ -2503,7 +2504,7 @@ def main(argv=None):
     parser.add_argument("--only", nargs="+", choices=sorted(FIXTURES), help="write these fixtures only")
     parser.add_argument("--list", action="store_true", help="name the fixtures and write nothing")
     parser.add_argument("--members", type=int, help="write the fixture populations alone, its larger epoch holding this many members (at least 7; 2000, or 524288 for the limit), into OUT/populations-<members>, for measuring: it is never committed")
-    parser.add_argument("--grid", type=int, help="write the run solved of the fixture field-grid alone, its level on a grid of this many cells along each axis (128 or 256), into OUT/field-grid-<grid>, for measuring; never committed")
+    parser.add_argument("--grid", help="write the run solved of the fixture field-grid alone, its level on a grid of this many cells along each axis (128 or 256), or along x, y and z (128x128x64), into OUT/field-grid-<cells>, for measuring; never committed")
     parser.add_argument("--saved", type=int, default=3, help="with --grid: the saved times (at least 2)")
     parser.add_argument("--cells", type=int, help="write a large sheet stated as tables alone, about this many cells (a square; 20000, or 524288 for the limit), into OUT/sheet-compact-<cells>, for measuring: it is never committed")
     args = parser.parse_args(argv)
@@ -2519,9 +2520,12 @@ def main(argv=None):
         print(json.dumps({"out": out.name, "fixtures": {"populations": populations(out, args.members).name}}))
         return 0
     if args.grid is not None:
-        if args.only or args.members is not None or args.cells is not None or not (2 <= args.grid and 2 <= args.saved):
-            parser.error("--grid writes the run solved of field-grid alone, of at least 2 cells an axis and 2 saved times")
-        print(json.dumps({"out": out.name, "fixtures": {"field-grid": field_grid(out, args.grid, args.saved).name}}))
+        parts = args.grid.split("x")
+        cells = [int(part) for part in parts] if all(part.isdigit() for part in parts) else []
+        cells = cells * 3 if len(cells) == 1 else cells
+        if args.only or args.members is not None or args.cells is not None or len(cells) != 3 or min(cells) < 2 or args.saved < 2:
+            parser.error("--grid writes the run solved of field-grid alone, of at least 2 cells along each axis (N, or NXxNYxNZ) and 2 saved times")
+        print(json.dumps({"out": out.name, "fixtures": {"field-grid": field_grid(out, cells, args.saved).name}}))
         return 0
     if args.cells is not None:
         if args.only or args.members is not None or not 4 <= args.cells <= C.POPULATION_LIMIT:
