@@ -113,6 +113,9 @@ const GRID = args.includes("--grid");
 const OUTLINE = args.includes("--outline");
 // --exchange, --trails: an exchange's marks and every body's trails, as the address's words say.
 const EXCHANGE = option("--exchange"), TRAILS = option("--trails");
+// --time: the time the package is opened at (`time=` in the address), so that what a stretch draws stands there; --colour:
+// what colours the picture (`colour=`); --select: the part chosen, its card open (`select=`).
+const AT = option("--time"), COLOUR = option("--colour"), SELECT = option("--select");
 const NAME = PACKED ? path.basename(PACKED) : (FIXTURE ?? "m0-free-rotor");
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-5";
@@ -275,7 +278,7 @@ const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.st
 
 // ---------------------------------------------------------------- the server, the browser
 // The address the package is opened by: with the body model its runs' bodies are drawn with, where one is asked for.
-const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}${EXCHANGE ? `&exchange=${encodeURIComponent(EXCHANGE)}` : ""}${TRAILS ? `&trails=${encodeURIComponent(TRAILS)}` : ""}&still=1`;
+const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}${EXCHANGE ? `&exchange=${encodeURIComponent(EXCHANGE)}` : ""}${TRAILS ? `&trails=${encodeURIComponent(TRAILS)}` : ""}${AT ? `&time=${encodeURIComponent(AT)}` : ""}${COLOUR ? `&colour=${encodeURIComponent(COLOUR)}` : ""}${SELECT ? `&select=${encodeURIComponent(SELECT)}` : ""}&still=1`;
 const pageLog = [];
 const server = createServer({ offline: true, packages, runs: path.join(scratch, "no-runs"), log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -684,7 +687,7 @@ try {
     population: populationShown
       ? {
           forms_held: FORMS,
-          how: "A population's drawing (--population; src/lenses/spatial_population.js), at the opening's time: each arm's shape of a population, its members drawn whole (forms) and as flat marks, the tessellation level of its form and that form's triangles; the stage's draw calls and triangles in one frame then; processor_bytes, what its buffers hold (two of seven 32-bit numbers a member, for the population's largest epoch, and a number a member beside each), card_bytes, what the graphics card is given (each buffer whole, every level of the form's triangles built, the marks' two triangles, the scale's table), store_bytes, what the reader's stores hold. still: 60 frames with the camera turned a little at each, each member's detail judged again with no run read (detail_ms), then drawn and waited for by reading one pixel of it back (draw_ms; frame_ms the two). picks: a press's ray at 40 places across the picture, cast as the stage's pick casts it, and the member each met.",
+          how: "A population's drawing (--population; src/lenses/spatial_population.js), at the opening's time: each arm's shape of a population, its members drawn whole (forms) and as flat marks, the tessellation level of its form and that form's triangles; the stage's draw calls and triangles in one frame then; processor_bytes, what its buffers hold (two of eleven 32-bit numbers a member, for the population's largest epoch, and a number a member beside each), card_bytes, what the graphics card is given (each buffer whole, every level of the form's triangles built, the marks' two triangles, the scale's table), store_bytes, what the reader's stores hold. still: 60 frames with the camera turned a little at each, each member's detail judged again with no run read (detail_ms), then drawn and waited for by reading one pixel of it back (draw_ms; frame_ms the two). picks: a press's ray at 40 places across the picture, cast as the stage's pick casts it, and the member each met.",
           ...populationShown,
           still_frame_ms: spread(populationShown.still_frame_ms),
           still_draw_ms: spread(populationShown.still_draw_ms),

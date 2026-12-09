@@ -39,13 +39,18 @@ void main() {
 #endif
   gl_Position = spOut(p, n);
 }`;
-/** A population's member, placed as its drawing places it (spatial_population.js: CROWD_PLACE), from its own row. */
+/**
+ * A population's member, placed as its drawing places it (spatial_population.js: CROWD_PLACE), from its own row: turned
+ * to its heading, or, for a shape placed by a pose track, by its own turn.
+ */
 const CROWD_VERTEX = /* glsl */ `${PROJECT}
 attribute vec3 aSpPlace;
 attribute vec3 aSpHead;
+attribute vec4 aSpTurn;
 uniform vec4 uSpTurn;
 uniform vec3 uSpAxis;
 uniform float uSpSize;
+uniform int uSpPosed;
 vec3 spTurn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec4 spArc(vec3 a, vec3 b) {
   float d = dot(a, b);
@@ -53,6 +58,10 @@ vec4 spArc(vec3 a, vec3 b) {
   return normalize(vec4(cross(a, b), 1.0 + d));
 }
 void main() {
+  if (uSpPosed == 1) {
+    gl_Position = spOut(spTurn(aSpTurn, position) * uSpSize + aSpPlace, spTurn(aSpTurn, normal));
+    return;
+  }
   vec4 q = spArc(uSpAxis, aSpHead);
   gl_Position = spOut(spTurn(q, spTurn(uSpTurn, position) * uSpSize) + aSpPlace, spTurn(q, spTurn(uSpTurn, normal)));
 }`;
@@ -86,13 +95,14 @@ export class Outline {
     if (hull) return hull;
     if (crowd) {
       // A member's own row, or every member's: the population's own uniforms, its form's geometry with one row of its own.
-      const material = this.material(CROWD_VERTEX, { ...this.uniforms, uSpTurn: crowd.uniforms.uSpTurn, uSpAxis: crowd.uniforms.uSpAxis, uSpSize: crowd.uniforms.uSpSize });
+      const material = this.material(CROWD_VERTEX, { ...this.uniforms, uSpTurn: crowd.uniforms.uSpTurn, uSpAxis: crowd.uniforms.uSpAxis, uSpSize: crowd.uniforms.uSpSize, uSpPosed: crowd.uniforms.uSpPosed });
       const row = new Float32Array(STRIDE), buffer = new T.InstancedInterleavedBuffer(row, STRIDE, 1);
       const one = new T.InstancedBufferGeometry();
       one.boundingSphere = new T.Sphere(new T.Vector3(), Infinity);
       hull = { crowd, row, buffer, one, mesh: new T.Mesh(one, material), whole: null };
       hull.place = new T.InterleavedBufferAttribute(buffer, 3, 0);
       hull.head = new T.InterleavedBufferAttribute(buffer, 3, 3);
+      hull.turn = new T.InterleavedBufferAttribute(buffer, 4, 7);
     } else if (mesh.isInstancedMesh) {
       const count = mesh.instanceMatrix.count;
       hull = { mesh: new T.InstancedMesh(mesh.geometry, this.plain, Math.max(1, count)), rows: new Int32Array(Math.max(1, count)), n: 0 };
@@ -189,11 +199,13 @@ export class Outline {
     if (all) {
       hull.one.setAttribute("aSpPlace", set.place);
       hull.one.setAttribute("aSpHead", set.head);
+      hull.one.setAttribute("aSpTurn", set.turn);
       hull.one.instanceCount = set.count;
       return;
     }
     hull.one.setAttribute("aSpPlace", hull.place);
     hull.one.setAttribute("aSpHead", hull.head);
+    hull.one.setAttribute("aSpTurn", hull.turn);
     hull.one.instanceCount = 1;
   }
 

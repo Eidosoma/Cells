@@ -635,6 +635,18 @@ export class SpatialLens {
    * the arms share one scale, for that member alone; until it is, the picture stays as it was, and the page waits for it
    * (`pending`).
    */
+  /** What the page's address says colours the picture (`colour=<track id>[@<member id>]`): taken up as the card's choice is. */
+  setColourBy(text) {
+    const [id, ...rest] = String(text ?? "").split("@"), member = rest.join("@") || null;
+    // Asked before the runs are read: kept, and taken up once they are (build reads the choice).
+    if (!this.built) {
+      this.colourChoice = id || null;
+      if (id && member) this.memberChoice.set(id, member);
+      return Promise.resolve();
+    }
+    return this.setColour(id || null, member);
+  }
+
   setColour(id, memberId = null) {
     const token = ++this.colourToken;
     this.colourChoice = id || null;
@@ -1147,7 +1159,7 @@ export class SpatialLens {
     const named = this.selected ? parseId(this.selected) : null, arm = named ? this.arms.find((one) => one.run.id === named.runId) : null;
     const entity = arm && named.entityId ? arm.run.entities.get(named.entityId) : null;
     if (!entity) return null;
-    const like = [...arm.run.entities.values()].filter((one) => one.type === entity.type);
+    const like = arm.run.entitiesOfType(entity.type).map((id) => arm.run.entities.get(id)).filter(Boolean); // the reader's, in the run's order
     if (like.length < 2) return this.selected;
     const next = like[(like.indexOf(entity) + direction + like.length) % like.length];
     if (this.follow === entity.id) this.setFollow(next.id);
@@ -1184,7 +1196,7 @@ export class SpatialLens {
       if (!mine || one.series.some((series) => series.track_id !== track || series.worked || series.member_id) || one.series.some((series) => series.entity_id === id)) return;
       tools.push(h("button", { type: "button", class: "pill-button sp-part-add", dataset: { chart: String(k) }, onclick: () => (bench.change(k, { series: [...one.series, mine.series] }), bench.open || bench.toggle(true)) }, `Add ${entity.label} to the chart of ${(run.tracks.get(track).label ?? mine.label).toLowerCase()}`));
     });
-    const like = [...run.entities.values()].filter((one) => one.type === entity.type);
+    const like = run.entitiesOfType(entity.type).map((id) => run.entities.get(id)).filter(Boolean);
     if (like.length > 1) {
       const go = (direction) => (event) => emit(event.currentTarget, "cells-select", { id: this.step(direction), fly: true });
       tools.push(
@@ -1356,7 +1368,9 @@ export class SpatialLens {
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
     // The part or the entry chosen (`select`), and the playhead's time (`time`, and `side=before` just before an event).
     const chosen = this.selected ? { select: this.selected, time: String(this.player.time), side: this.player.side === "before" ? "before" : null } : { select: null };
-    return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
+    // What colours the picture (`colour=<track id>`, with "@<member id>" for a quantity that lists members).
+    const member = this.colourChoice ? this.memberChoice.get(this.colourChoice) : null, colour = this.colourChoice ? `${this.colourChoice}${member ? `@${member}` : ""}` : null;
+    return { body: this.bodies.id, colour, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
   }
 
   // ------------------------------------------------------------ a population (spatial_population.js)

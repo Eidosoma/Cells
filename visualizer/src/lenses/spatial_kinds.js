@@ -1164,7 +1164,8 @@ class CrowdKind extends ShapeKind {
    */
   recipe() {
     const shape = this.shape, own = this.own, kind = shape.kind, r = shape.radius ?? 0, length = shape.length ?? 0, half = length / 2;
-    const base = { axis: [0, 1, 0], turns: Boolean(shape.direction_track_id), reach: own.reach(), thickness: own.thickness(1), mark: own.mark, half: 0, round: own.reach() };
+    // `posed`: placed by a pose track of its population, each member turned by its recorded pose (spatial_population.js, writePosed).
+    const base = { axis: [0, 1, 0], turns: Boolean(shape.direction_track_id), posed: Boolean(shape.pose_track_id), reach: own.reach(), thickness: own.thickness(1), mark: own.mark, half: 0, round: own.reach() };
     if (kind === "marker") return { ...base, parts: [], round: 0 };
     if (kind === "sphere") return { ...base, parts: [piece("sphere", [0, 0, 0], IDENTITY_TURN, r)] };
     if (kind === "heading_glyph") {
@@ -1205,13 +1206,14 @@ class CrowdKind extends ShapeKind {
    * form's reach. Nothing is made for a member.
    */
   spots(run, frame, anchor, time, out) {
-    const found = run.entitiesAt(this.shape.position_track_id, time, "at");
-    if (!found.values) return;
+    // Its places: a position track's values, or a pose track's positions.
+    const found = run.entitiesAt(this.shape.pose_track_id ?? this.shape.position_track_id, time, "at"), places = found.values ?? found.positions;
+    if (!places) return;
     const q = frame.orientation, p = frame.position;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let k = 0; k < found.count; k += 1) {
       if (!found.valid[k]) continue;
-      const x = found.values[3 * k], y = found.values[3 * k + 1], z = found.values[3 * k + 2];
+      const x = places[3 * k], y = places[3 * k + 1], z = places[3 * k + 2];
       const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x);
       const wx = x + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0], wy = y + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1], wz = z + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2];
       if (wx < x0) x0 = wx;
@@ -1257,13 +1259,12 @@ export function firstReads(run) {
 }
 
 /**
- * Why a shape of a population is not drawn, in words, or null where it is: one placed by a pose track (the reader gives
- * no population's poses as one typed array, and the view reads no member one by one), and one a package says is
- * see-through (its glass would want an order among every member, which is not built).
+ * Why a shape of a population is not drawn, in words, or null where it is: one a package says is see-through (its
+ * glass would want an order among every member, which is not built). A shape placed by a pose track is drawn, each
+ * member turned by its recorded pose (spatial_population.js, writePosed).
  */
 export function undrawnCrowd(shape) {
   if (shape.population_id === undefined) return null;
-  if (shape.pose_track_id !== undefined) return `this viewer does not draw a population's shape placed by a pose track yet (${shape.representation_id}): the reader gives no population's poses as one typed array, and the view reads no member one by one`;
   if (shape.see_through === true) return `this viewer does not draw a population's shape see-through yet (${shape.representation_id}): its glass would want an order among every member`;
   return null;
 }

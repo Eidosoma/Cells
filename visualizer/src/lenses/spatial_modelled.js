@@ -1,31 +1,39 @@
 // How a part is modelled, as the run says it (docs/spatial_replay_v2/MODELLED_PARTS.md, "How the view would draw it",
 // "What the view must never draw" and "A component with nothing to press"; SPECIFICATION.md, sections 10.2 and 10.3;
-// VIEWER_AND_PACKAGER.md, section 15): the view's side, from what a package carries today, with no change to the
-// contract.
+// VIEWER_AND_PACKAGER.md, sections 15 and 17): the view's side, on the reader's own calls (src/spatial/modelled.js).
 //
-//   entriesOf, applying   a run's physical approximations, and those that apply to a part: to the whole run, to the
-//                         entity, to one of its tracks or to one of its shapes (each with why it applies)
+//   entriesOf, entryOf    a run's physical approximations as the run wrote them, and one by its id: the reader's
+//                         (RunView.physical, RunView.modelledEntry), each kept with its pieces, numbers, reads and sets
+//   applying              the entries that apply to a part, each with why: the reader's for its entity
+//                         (RunView.modelledBy), and those that name the part's other tracks and shapes
 //   fieldsOf              every field of an entry the contract holds, each under its own name, in the run's own words
 //   modelledOf            what a part's card says of how it is modelled: an illustration first where its shape is one,
-//                         each entry that applies, or that the package states nothing of it
-//   entryOf, sidesOf      one entry by its id, and in a comparison the two arms' entries of one id, side by side
-//   listOf                the list of what a run models (the run's card), each entry with what it applies to in words
-//   sourceOf              what made the package, where the manifest's `provenance.source` has one of the recorder's three
-//                         forms; null for anything else
+//                         each entry that applies with its pieces, its numbers and what it reads and sets, or that the
+//                         package states nothing of it
+//   libraryOf, pieceOf    the viewer's own Laws library and Engine map, from the page's scene; a piece resolved there
+//                         only by its id as `pieces` writes it, or shown as its id and said not to be held
+//   numbersOf             the part's numbers as it ran: each parameter the entry gives, with the manifest's declaration
+//   readsSetsOf           what a component reads and sets, as the entry states it, each with its value read at the time
+//                         shown, and the next component where a track it sets is one another entry reads
+//   sidesOf, listOf       an entry of one id in each run shown, side by side; the list of what the runs model, by label
+//   sourceWords           what made the package, in words, from the reader's `pkg.source()`
 //   leadOf, entryLead     the card's own element, made only where the page draws it (the panel's `lead`): never in Node
 //
-// What is never drawn. Every word here is the package's, shown as words: `says`, `model`, `equations`, `provider_ref` are
-// never searched for a name, never made a link, and nothing a package names is fetched. A part no entry applies to says
-// that the package states nothing of how it is modelled; a shape drawn as an illustration says so before anything else.
-// Two arms' entries stand side by side, each under its own arm's name; one arm's gap is never filled from the other.
-//
-// The places kept for what the next round adds (MODELLED_PARTS.md, "The pieces", "A part's numbers as it ran", "What a
-// component reads and what it sets"): `piecesPlace`, `numbersPlace` and `readsSetsPlace` stand where the card puts them
-// and give nothing: no field the contract does not yet hold is read.
+// What is never drawn. Every word of an entry is the run's, shown as words: `says`, `model`, `equations` and
+// `provider_ref` are never searched for a name and never made a press; a piece is resolved only from `pieces`, by its id
+// as written, never through a table of moves. A piece the library holds is shown with the library's words, each said to be
+// the library's at the revision it was read at, never the run's; a piece it does not hold is its id and says so. A number
+// as it ran is the entry's own, with its source: nothing of the library's stands for it. An arrow stands only for a
+// `reads`, a `sets`, or a track one entry sets and another reads; the picture of what is read and set is no account of
+// cause. A value on it is the reader's at the time shown, by its track's own policy. Two runs' entries stand side by side,
+// each under its own run's name: one run's gap is never filled from the other. Nothing a package names is fetched.
 
 import { h, emit } from "../ui/dom.js";
 import { entityId } from "./spatial_ids.js";
-import { stopped } from "./spatial_words.js";
+import { eventName, holds, number, seconds, stopped, valueWords } from "./spatial_words.js";
+import { sourceOf as packageSource } from "../spatial/modelled.js";
+import { Library, pageId } from "./laws_data.js";
+import { describe as libraryCard, drawnIn } from "./laws_card.js";
 
 /** The fields of a physical approximation the contract holds (section 10.3), each under its own name, in the card's order. */
 export const FIELDS = Object.freeze([
@@ -39,6 +47,17 @@ export const FIELDS = Object.freeze([
   ["evidence", "Its evidence"],
 ]);
 
+/** The roles of a piece (the name table's four), as the card says them. */
+export const ROLES = Object.freeze({ model: "The model", kind: "A kind", law: "A law", operator: "An operator" });
+
+/** The keys of a piece's declaration the card says, in the Laws library's own words for each (laws_card.js). */
+const DECLARES = Object.freeze(["Reads", "Owns", "Writes", "Units", "Signs"]);
+/** Of a model, what its declaration says of its rows. */
+const MODEL_DECLARES = Object.freeze(["Type", "Holds", "Rows"]);
+
+/** The words beside the picture of what a component reads and sets (MODELLED_PARTS.md, "How the view would draw it"). */
+export const NO_CAUSE = "What the package states this component reads and sets, each with its recorded value at the time shown: no account of cause, and nothing of how much one moved the other.";
+
 /** The id of an entry's card: `spatial-entry:<run>:<entry>`, and `@<entity>` where it was opened from a part's card. */
 export const entryCardId = (runId, entry, from = null) => `spatial-entry:${runId}:${entry}${from ? `@${from}` : ""}`;
 
@@ -50,32 +69,44 @@ export function parseEntryId(id) {
 
 const isWords = (value) => typeof value === "string" && value.trim().length > 0;
 const listOfWords = (value) => (Array.isArray(value) ? value.filter(isWords) : []);
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** A run's physical approximations: each an object with an id, in the run's order. */
-export function entriesOf(run) {
-  const list = run.view?.detail?.physical_approximation;
-  return Array.isArray(list) ? list.filter((entry) => entry && typeof entry === "object" && isWords(entry.id)) : [];
-}
+// ------------------------------------------------------------ the run's entries, as the reader keeps them
 
-/** An entry of a run by its id, or null. */
-export const entryOf = (run, id) => entriesOf(run).find((entry) => entry.id === id) ?? null;
+/** A run's physical approximations, each as the run wrote it, in the run's order: the reader's (RunView.physical). */
+export const entriesOf = (run) => run.physical().map((item) => item.entry);
+
+/** An entry of a run by its id, as the run wrote it, or null: the reader's (RunView.modelledEntry). */
+export const entryOf = (run, id) => run.modelledEntry(id)?.entry ?? null;
+
+/** An entry's name in a list: its label where it gives one, else its id (MODELLED_PARTS.md, answer 8). */
+export const nameOf = (kept) => kept.label ?? kept.id;
 
 /**
- * Why an entry applies to a part ({ entityId, trackIds, shapeIds }): { run: true } where it speaks of the whole run, else
- * { entity, tracks, shapes } (the part itself, which of its tracks and which of its shapes it names); null where it does not.
+ * The entries that apply to a part ({ entityId, trackIds, shapeIds }), each with why: [{ entry, kept, why }], `entry` as
+ * the run wrote it and `kept` as the reader keeps it; `why` is { run: true } where it speaks of the whole run, else { run:
+ * false, entity, tracks, shapes }. The reader answers for the part's entity, its own tracks and its own shapes
+ * (RunView.modelledBy); a part has tracks and shapes the reader does not count as its entity's (a member's population's,
+ * the surface a cell of a sheet is a face of, a point's curve), and an entry that names one of those applies too. In the
+ * run's order.
  */
-export function why(entry, part) {
-  const to = entry.applies_to;
-  if (to === "run") return { run: true };
-  if (!to || typeof to !== "object") return null;
-  const entity = Array.isArray(to.entities) && to.entities.includes(part.entityId);
-  const tracks = Array.isArray(to.tracks) ? part.trackIds.filter((id) => to.tracks.includes(id)) : [];
-  const shapes = Array.isArray(to.representations) ? part.shapeIds.filter((id) => to.representations.includes(id)) : [];
-  return entity || tracks.length || shapes.length ? { run: false, entity, tracks, shapes } : null;
+export function applying(run, part) {
+  const said = new Map(run.modelledBy(part.entityId).map((item) => [item.entry.id, item]));
+  const out = [];
+  for (const kept of run.physical()) {
+    const found = said.get(kept.id);
+    if (found?.run) {
+      out.push({ entry: kept.entry, kept, why: { run: true } });
+      continue;
+    }
+    const to = isObject(kept.applies) ? kept.applies : null, tracks = new Set(found?.tracks ?? []), shapes = new Set(found?.shapes ?? []);
+    for (const id of part.trackIds) if (Array.isArray(to?.tracks) && to.tracks.includes(id)) tracks.add(id);
+    for (const id of part.shapeIds) if (Array.isArray(to?.representations) && to.representations.includes(id)) shapes.add(id);
+    const entity = Boolean(found?.entity);
+    if (entity || tracks.size || shapes.size) out.push({ entry: kept.entry, kept, why: { run: false, entity, tracks: [...tracks], shapes: [...shapes] } });
+  }
+  return out;
 }
-
-/** The entries that apply to a part, each with why: [{ entry, why }]. */
-export const applying = (run, part) => entriesOf(run).map((entry) => ({ entry, why: why(entry, part) })).filter((item) => item.why);
 
 /** Every field of an entry the contract holds, each under its own name, as the run wrote it: [[name, words or [words]]]. */
 export function fieldsOf(entry) {
@@ -90,33 +121,213 @@ export function fieldsOf(entry) {
   return out;
 }
 
+/** A track's label: the reader's, or what the view declares of one the reader keeps apart (a field's samples, an exchange). */
+const trackLabel = (run, id) => run.tracks.get(id)?.label ?? (Array.isArray(run.view?.tracks) ? run.view.tracks : []).find((item) => item?.track_id === id)?.label ?? null;
+
 /** Why an entry applies to the part, in words. */
 function whyWords(run, said, label) {
   if (said.run) return "It speaks of the whole run.";
   const parts = [];
   if (said.entity) parts.push(label);
-  if (said.tracks.length) parts.push(`its ${said.tracks.length > 1 ? "tracks" : "track"} ${said.tracks.map((id) => `“${run.tracks.get(id)?.label ?? id}”`).join(", ")}`);
+  if (said.tracks.length) parts.push(`its ${said.tracks.length > 1 ? "tracks" : "track"} ${said.tracks.map((id) => `“${trackLabel(run, id) ?? id}”`).join(", ")}`);
   if (said.shapes.length) parts.push(`its ${said.shapes.length > 1 ? "shapes" : "shape"} ${said.shapes.map((id) => `“${id}”`).join(", ")}`);
   return `It speaks of ${parts.join(", ")}.`;
 }
 
+// ------------------------------------------------------------ the viewer's own Laws library and Engine map
+
 /**
- * What a part's card says of how it is modelled ({ entityId, trackIds, shapeIds }, and its label): { illustration, entries:
- * [{ id, why, fields }], none }. `illustration` is the words that come before anything else where the part is drawn as an
- * illustration (a shape the run declares one, or a model of the viewer's own), else null; `none` the words where no entry
- * applies.
+ * The viewer's own Laws library and Engine map, from the page's scene (the viewer hands it to the view: src/ui/viewer.js),
+ * read once for each scene: { library, held, drawn, meta, parts, revision }, or null where the page carries no library.
+ * `held` is every piece the engine's declarations list and every model, by its id exactly as the library writes it: a
+ * piece named in a design note alone is not declared, and an id the library's table of moves would turn into another is
+ * not looked up through it.
  */
-export function modelledOf(run, part, { label, illustration = null } = {}) {
-  const entries = applying(run, part).map(({ entry, why: said }) => ({ id: entry.id, why: whyWords(run, said, label), whole: said.run, fields: fieldsOf(entry) }));
-  return { illustration, entries, none: entries.length ? null : `The package states nothing of how ${label} is modelled.` };
+const LIBRARIES = new WeakMap();
+export function libraryOf(scene) {
+  if (!scene?.laws?.pieces) return null;
+  if (!LIBRARIES.has(scene)) {
+    let library = null;
+    try {
+      library = new Library(scene.laws);
+    } catch {
+      library = null; // a list the library itself refuses: no piece is resolved in it
+    }
+    const held = new Map();
+    for (const piece of library?.pieces ?? []) if (piece.where === "declared" && piece.declared) held.set(piece.id, { piece });
+    for (const frame of library?.frames ?? []) held.set(frame.id, { frame });
+    LIBRARIES.set(scene, library ? { library, held, drawn: drawnIn(scene), meta: scene.meta ?? null, parts: new Map((scene.entities ?? []).map((entity) => [entity.id, entity])), revision: library.manifest.revision } : null);
+  }
+  return LIBRARIES.get(scene);
 }
+
+/** Whose words the library's are, and at which revision it was read (beside anything the card takes from it). */
+export const libraryWords = (library) => `The viewer's Laws library says this, read from the engine's declarations at revision ${String(library.revision).slice(0, 12)}: its words, not the run's. The run names the piece; that it names it does not say that the run ran this text.`;
+
+/**
+ * A piece an entry names (`pieces[]`: { id, role }), resolved in the viewer's own library by its id as written: { id, role,
+ * held: true, label, eyebrow, plain, declares: [[name, words or [lines]]], card, places: [{ id, label }] } where the
+ * library holds it (its label, the kind of piece it is and what it declares, as the Laws library's own card says them; its
+ * card's page id; its places on the Engine map that the page draws), else { id, role, held: false }.
+ */
+export function pieceOf(library, { id, role }) {
+  const found = library?.held.get(id);
+  if (!found) return { id, role, held: false };
+  const said = libraryCard(library.library, pageId(id), { drawn: library.drawn, map: library.meta });
+  if (!said || said.kind === "not shown") return { id, role, held: false };
+  const declares = [];
+  if (found.piece) {
+    for (const name of DECLARES) {
+      const section = (said.sections ?? []).find((item) => item.title === name);
+      const fact = (said.facts ?? []).find(([label]) => label === name);
+      if (section?.items?.length) declares.push([name, section.items.map((item) => (item.detail ? `${item.label}: ${item.detail}` : item.label))]);
+      else if (fact) declares.push([name, fact[1]]);
+    }
+  } else for (const name of MODEL_DECLARES) for (const [label, value] of said.facts ?? []) if (label === name) declares.push([name, value]);
+  const places = ((said.related ?? []).find((group) => group.title === "On the Engine view")?.ids ?? []).map((place) => ({ id: place, label: library.parts.get(place)?.label ?? place }));
+  return { id, role, held: true, label: said.label, eyebrow: said.eyebrow, plain: said.plain ?? null, declares, card: pageId(id), places };
+}
+
+/** The pieces an entry names, each with its role, resolved only from `pieces` (never from `model`, `says` or `equations`). */
+export const piecesOf = (kept, library) => kept.pieces.map((piece) => pieceOf(library, piece));
+
+// ------------------------------------------------------------ the part's numbers as it ran
+
+/** A parameter's value as the run gives it: a number as JavaScript writes it (no rounding), words as written, true or false. */
+const valueText = (value) => String(value);
+
+/**
+ * The part's numbers as it ran (MODELLED_PARTS.md, "A part's numbers as it ran"): each parameter the entry gives, its
+ * label and unit from the manifest's declaration, its value and its source as the entry gives them: [{ id, label, value,
+ * text, unit, source }]. Nothing else: a parameter the entry does not give is not shown, and nothing stands for it.
+ */
+export const numbersOf = (kept) => kept.parameters.map((item) => ({ id: item.parameter_id, label: item.declaration?.label ?? item.parameter_id, value: item.value, text: valueText(item.value), unit: item.declaration?.unit ?? null, source: item.source }));
+
+// ------------------------------------------------------------ what a component reads and what it sets
+
+/** A track's kinds that have one value for one of its entities at a time, which the picture reads. */
+const VALUED = new Set(["number", "members", "vector", "pose"]);
+
+/** What a track of no one value is, in words, by its kind. */
+function noValueWords(track) {
+  if (track.kind === "exchange") return { text: "Its rows: what moved between the bodies and the field", title: "An exchange has no one value at a time: what moved over a stretch is drawn as marks (What moved, on the run's card), and a body's own amounts are on its card." };
+  if (track.kind === "field") return { text: "The field's saved samples: a value at each cell", title: "A field has no one value: its value at a place is a probe's, where its slice or volume is drawn." };
+  return { text: "No one value at a time", title: "Its values are in its own panel." };
+}
+
+/**
+ * One track an entry reads or sets, as the picture shows it: { kind: "track", id, label, place, read(time, side) }.
+ * `place` is where the part is in the track's list (its place, or a member's id), or null where the track records more
+ * than one part (or a population's members) and none of them is the card's: then no number is shown, and the words say
+ * whose values it holds. `read` gives the reader's value at a time, by the track's own policy: { text, title, value }
+ * (`value` the number, for a track of one number).
+ */
+function trackItem(run, id, part) {
+  const track = run.tracks.get(id);
+  if (!track) {
+    // A field's samples and an exchange are kept by the reader apart from the tracks of one value at a time: what the view
+    // declares of them says which they are.
+    const declared = (Array.isArray(run.view?.tracks) ? run.view.tracks : []).find((item) => item?.track_id === id);
+    return { kind: "track", id, label: declared?.label ?? id, place: null, read: () => (declared ? noValueWords(declared) : { text: "Not recorded in this run", title: "" }) };
+  }
+  const what = holds(track);
+  if (!VALUED.has(what)) return { kind: "track", id, label: track.label, place: null, read: () => noValueWords(track) };
+  let place = null;
+  if (track.population) place = part?.member && part.population === track.population.id ? part.member : null;
+  else if (track.entities.length === 1) place = 0;
+  else if (part?.entity && track.entities.includes(part.entity)) place = track.entities.indexOf(part.entity);
+  if (place === null) {
+    const words = track.population ? `One value for each member of ${track.population.of.label.toLowerCase()}: open a member's card to read its own` : `One value for each of its ${track.entities.length} parts: open a part's card to read its own`;
+    return { kind: "track", id, label: track.label, place, read: () => ({ text: words, title: "" }) };
+  }
+  return {
+    kind: "track",
+    id,
+    label: track.label,
+    place,
+    read: (time, side) => {
+      const said = valueWords(run, track, time, side, place);
+      if (what !== "number") return said;
+      const sample = run.sample(track.id, time, side, { entity: place });
+      return { ...said, value: Number.isFinite(sample.value) ? sample.value : null };
+    },
+  };
+}
+
+/**
+ * A kind of event an entry sets: its last event at or before a time (exactly, or surely within its interval), of the part's
+ * entity where the card is of one and the event names entities, in words.
+ */
+function eventItem(run, kind, part) {
+  return {
+    kind: "event",
+    id: kind,
+    label: kind,
+    place: null,
+    read: (time, side) => {
+      const all = run.events.filter((event) => event.kind === kind && (!part?.entity || !Array.isArray(event.entity_ids) || !event.entity_ids.length || event.entity_ids.includes(part.entity)));
+      const past = all.filter((event) => (event.time !== null ? (side === "before" ? event.time < time : event.time <= time) : event.interval.latest_s <= time));
+      const last = past.at(-1);
+      if (!last) return { text: `None so far (${all.length} in the run)`, title: "" };
+      const when = last.time !== null ? `at ${seconds(last.time)}` : `known only between ${seconds(last.interval.earliest_s)} and ${seconds(last.interval.latest_s)}`;
+      return { text: `“${eventName(last)}” ${when}, the last of ${past.length} so far`, title: `${all.length} in the run${part?.entity ? " of this part" : ""}` };
+    },
+  };
+}
+
+/** A field an entry reads (`reads.fields`): a field has no one value; its value at a place is a probe's. */
+function fieldItem(run, id) {
+  const field = run.fields?.get(id);
+  return { kind: "field", id, label: field?.label ?? id, place: null, read: () =>({ text: field ? "A value at each place: no one value" : "Not given in this run", title: field ? "A field's value at a place is the reader's, where its slice or volume is pressed (a probe)." : "" }) };
+}
+
+/**
+ * What a component reads and what it sets, as the entry states it (MODELLED_PARTS.md, "What a component reads and what it
+ * sets"), or null where it states neither: { reads: [item], sets: [item] }, each item as trackItem, eventItem or fieldItem
+ * give it, and each set track with `next`: the other entries of the run that read it ([{ id, name }]). `part` is the part
+ * the card is of ({ entity } or { member, population }), or null: a track of many parts then has no one value. Nothing is
+ * inferred from words: each arrow is a `reads`, a `sets`, or a track one entry sets and another reads.
+ */
+export function readsSetsOf(run, kept, part = null) {
+  const { reads, sets } = kept;
+  if (!reads.tracks.length && !reads.fields.length && !sets.tracks.length && !sets.event_kinds.length) return null;
+  const others = run.physical().filter((item) => item.id !== kept.id);
+  return {
+    reads: [...reads.tracks.map((id) => trackItem(run, id, part)), ...reads.fields.map((id) => fieldItem(run, id))],
+    sets: [
+      ...sets.tracks.map((id) => ({ ...trackItem(run, id, part), next: others.filter((item) => item.reads.tracks.includes(id)).map((item) => ({ id: item.id, name: nameOf(item) })) })),
+      ...sets.event_kinds.map((kind) => ({ ...eventItem(run, kind, part), next: [] })),
+    ],
+  };
+}
+
+/** What a part's card shows of one entry beyond its fields: its pieces, its numbers as it ran, and what it reads and sets. */
+export const statedOf = (run, kept, { library = null, part = null } = {}) => ({ pieces: piecesOf(kept, library), numbers: numbersOf(kept), readsSets: readsSetsOf(run, kept, part) });
+
+/**
+ * What a part's card says of how it is modelled ({ entityId, trackIds, shapeIds }, and its label): { modelled, stated }.
+ * `modelled` is the run's own words: { illustration, entries: [{ id, why, whole, fields }], none }, `illustration` the
+ * words that come before anything else where the part is drawn as an illustration (a shape the run declares one, or a
+ * model of the viewer's own), else null, and `none` the words where no entry applies. `stated` is, entry by entry in the
+ * same order, what its fields of step 8 give: [{ id, name, pieces, numbers, readsSets }]. `library` is the viewer's own
+ * (libraryOf); `who` the part as the picture of reads and sets reads it ({ entity } or { member, population }).
+ */
+export function partOf(run, part, { label, illustration = null, library = null, who = null } = {}) {
+  const found = applying(run, part);
+  const entries = found.map(({ kept, why: said }) => ({ id: kept.id, why: whyWords(run, said, label), whole: said.run, fields: fieldsOf(kept.entry) }));
+  const stated = found.map(({ kept }) => ({ id: kept.id, name: nameOf(kept), ...statedOf(run, kept, { library, part: who }) }));
+  return { modelled: { illustration, entries, none: entries.length ? null : `The package states nothing of how ${label} is modelled.` }, stated };
+}
+
+/** What a part's card says of how it is modelled, in the run's own words alone: partOf's `modelled`. */
+export const modelledOf = (run, part, options = {}) => partOf(run, part, options).modelled;
 
 /** What an entry applies to, in words and counts, from its `applies_to` alone: "The whole run", or parts, tracks and shapes. */
 export function appliesWords(run, entry) {
   const to = entry.applies_to;
   if (to === "run") return "The whole run";
   const named = (ids, of, one, many) => (Array.isArray(ids) && ids.length ? `${ids.length} ${ids.length > 1 ? many : one} (${ids.slice(0, 4).map((id) => of(id) ?? id).join(", ")}${ids.length > 4 ? `, and ${ids.length - 4} more` : ""})` : null);
-  return [named(to?.entities, (id) => run.entities.get(id)?.label, "part", "parts"), named(to?.tracks, (id) => run.tracks.get(id)?.label, "track", "tracks"), named(to?.representations, () => null, "shape", "shapes")].filter(Boolean).join("; ") || "Nothing it names is declared";
+  return [named(to?.entities, (id) => run.entities.get(id)?.label, "part", "parts"), named(to?.tracks, (id) => trackLabel(run, id), "track", "tracks"), named(to?.representations, () => null, "shape", "shapes")].filter(Boolean).join("; ") || "Nothing it names is declared";
 }
 
 /**
@@ -135,51 +346,67 @@ export function markedBy(run, entry) {
   return out;
 }
 
-/**
- * An entry of one id in each arm shown, side by side (a comparison of two runs; MODELLED_PARTS.md, "Two runs that model
- * one thing at different detail"): [{ arm, entry }] with `entry` null where that arm's run has none of that id. Each arm's
- * own, under its own name: one arm's gap is never filled from the other.
- */
-export const sidesOf = (arms, id) => arms.map((arm) => ({ arm, entry: entryOf(arm.run, id) }));
+// ------------------------------------------------------------ two runs, and the list of what the runs model
 
 /**
- * The list of what the runs shown model (the run's card): each entry id once, in the first arm's order and then any
- * other's, with each arm's entry of that id (or none), and what it applies to in words: [{ id, sides, words }].
+ * Two runs of a comparison of the kind `models`, as the reader pairs their entries (ReplayPackage.modelPairs): { runs,
+ * paired: Set of ids, a: Set, b: Set } for the arms shown, or null where the pairing is not of those two runs (a repeat
+ * of a case shown in an arm's place: each arm's own entries then stand by their ids). The ids alone: each run's entry is
+ * read from that run.
  */
-export function listOf(arms) {
-  const ids = [];
-  for (const arm of arms) for (const entry of entriesOf(arm.run)) if (!ids.includes(entry.id)) ids.push(entry.id);
-  return ids.map((id) => {
-    const sides = sidesOf(arms, id);
-    return { id, sides, words: sides.map(({ arm, entry }) => (entry ? appliesWords(arm.run, entry) : null)) };
+export function pairingOf(pairs, arms) {
+  if (!pairs || arms.length !== 2 || pairs.runs[0] !== arms[0].run.id || pairs.runs[1] !== arms[1].run.id) return null;
+  return { comparison: pairs.comparison, runs: pairs.runs, paired: new Set(pairs.paired.map((item) => item.id)), a: new Set(pairs.only.filter((item) => item.run === "a").map((item) => item.id)), b: new Set(pairs.only.filter((item) => item.run === "b").map((item) => item.id)) };
+}
+
+/**
+ * An entry of one id in each arm shown, side by side (MODELLED_PARTS.md, "Two runs that model one thing at different
+ * detail"): [{ arm, kept, entry }] with `kept` and `entry` null where that arm's run states none of that id. Each arm's
+ * own, under its own name: one arm's gap is never filled from the other. Where the reader paired the two runs of a
+ * comparison of the kind `models` (`pairing`), an arm states the id where the pairing says it does.
+ */
+export function sidesOf(arms, id, pairing = null) {
+  return arms.map((arm, k) => {
+    const states = !pairing || pairing.paired.has(id) || (k === 0 ? pairing.a : pairing.b).has(id);
+    const kept = states ? arm.run.modelledEntry(id) : null;
+    return { arm, kept, entry: kept?.entry ?? null };
   });
 }
 
-/** The places kept for what the next round adds; each gives nothing: no field the contract does not yet hold is read. */
-export const piecesPlace = () => null; // the pieces, each with its role, resolved in the viewer's own library (next round)
-export const numbersPlace = () => null; // the part's numbers as it ran: each parameter's label, value, unit and source (next round)
-export const readsSetsPlace = () => null; // what a component reads and what it sets, each with its value at the time shown (next round)
+/**
+ * The list of what the runs shown model (the run's card): each entry id once, in the first arm's order and then any
+ * other's, with each arm's entry of that id (or none), its name in each (its label, else its id), and what it applies to
+ * in words: [{ id, name, sides, names, words }].
+ */
+export function listOf(arms, pairing = null) {
+  const ids = [];
+  for (const arm of arms) for (const kept of arm.run.physical()) if (!ids.includes(kept.id)) ids.push(kept.id);
+  return ids.map((id) => {
+    const sides = sidesOf(arms, id, pairing), names = sides.map((side) => (side.kept ? nameOf(side.kept) : null));
+    return { id, name: names.find(Boolean) ?? id, sides, names, words: sides.map(({ arm, entry }) => (entry ? appliesWords(arm.run, entry) : null)) };
+  });
+}
+
+// ------------------------------------------------------------ what made the package
 
 /**
- * What made the package, in words, where the manifest's `provenance.source` has one of the recorder's three forms
- * (MODELLED_PARTS.md, "The revision a run was made at"): a frozen snapshot by its identity, a checkout with no snapshot, or
- * a producer that ran no Cells engine by its code's name and revision. Anything else is passed over: null.
+ * What made the package, in words, from the reader's answer (ReplayPackage.source: MODELLED_PARTS.md, "The revision a run
+ * was made at"): { form, words } for a frozen snapshot by its identity, a checkout with no snapshot, or a producer that ran
+ * no Cells engine by its code's name and revision; null where the reader passed the package's words over.
  */
-export function sourceOf(manifest) {
-  const source = manifest?.provenance?.source;
-  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
-  const keys = Object.keys(source), only = (allowed) => keys.every((key) => allowed.includes(key));
-  const hex = (value, n) => typeof value === "string" && new RegExp(`^[0-9a-f]{${n}}$`).test(value);
-  const short = (value) => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\n\r]/.test(value);
-  if (source.frozen_snapshot === false && only(["frozen_snapshot", "says"]) && isWords(source.says)) return { form: "checkout", words: `Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: ${stopped(source.says.trim())}` };
-  if (source.frozen_snapshot === true && only(["frozen_snapshot", "git_revision", "clean", "patch_sha256", "snapshot_manifest_sha256", "snapshot_name"]) && hex(source.git_revision, 40) && typeof source.clean === "boolean" && hex(source.patch_sha256, 64) && hex(source.snapshot_manifest_sha256, 64) && short(source.snapshot_name)) {
-    return { form: "snapshot", words: `Made from a frozen snapshot of revision ${source.git_revision.slice(0, 12)}, “${source.snapshot_name}”, ${source.clean ? "with no change of its own" : "with changes of its own, named by their digest"}.` };
-  }
-  if (source.engine === false && only(["engine", "name", "revision", "clean", "patch_sha256", "says"]) && short(source.name) && short(source.revision) && typeof source.clean === "boolean" && (source.patch_sha256 === undefined || hex(source.patch_sha256, 64)) && (source.says === undefined || isWords(source.says))) {
-    return { form: "producer", words: `Made by ${source.name} at revision ${source.revision}, which ran no Cells engine, ${source.clean ? "with no change of its own" : "with changes of its own"}.${source.says ? ` It says: ${stopped(source.says.trim())}` : ""}` };
-  }
+export function sourceWords(source) {
+  if (!source) return null;
+  if (source.form === "checkout") return { form: "checkout", words: `Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: ${stopped(source.says.trim())}` };
+  if (source.form === "snapshot") return { form: "snapshot", words: `Made from a frozen snapshot of revision ${source.git_revision.slice(0, 12)}, “${source.snapshot_name}”, ${source.clean ? "with no change of its own" : "with changes of its own, named by their digest"}.` };
+  if (source.form === "producer") return { form: "producer", words: `Made by ${source.name} at revision ${source.revision}, which ran no Cells engine, ${source.clean ? "with no change of its own" : "with changes of its own"}.${source.says ? ` It says: ${stopped(source.says.trim())}` : ""}` };
   return null;
 }
+
+/** The same from a manifest, through the reader's own reading of it (src/spatial/modelled.js): the view itself asks `pkg.source()`. */
+export const sourceOf = (manifest) => sourceWords(packageSource(manifest));
+
+/** What the card says beside the run's own words: that they are the run's, and what the run names as its source. */
+export const runWords = (made) => `The run's own words, as it wrote them. ${made ? made.words : "The package names what made it in none of the recorder's three forms."}`;
 
 // ------------------------------------------------------------ the card's element (only where the page draws it)
 
@@ -192,46 +419,136 @@ function fieldsElement(fields) {
   );
 }
 
-/** One entry as the card draws it: its id (a press opens its own card, where `open` is given), why it applies, its fields, and the places kept. */
-function entryElement(entry, { open = null } = {}) {
+/** A press that opens something of the page's own by its id; `visit` keeps the address it leaves for the browser's back. */
+const press = (cls, target, words, label, { visit = false } = {}) => h("button", { type: "button", class: `link-button ${cls}`, dataset: { target }, "aria-label": label, onclick: (event) => emit(event.currentTarget, "cells-select", { id: target, ...(visit ? { visit: true, fly: true } : {}) }) }, words);
+
+/** The pieces an entry names, each with its role: the library's words where it holds it, said to be the library's; else its id. */
+function piecesElement(pieces, library) {
+  if (!pieces.length) return null;
   return h(
     "section",
-    { class: "sp-modelled-entry", dataset: { entry: entry.id } },
-    h("h4", {}, open ? h("button", { type: "button", class: "link-button sp-modelled-open", onclick: open }, entry.id) : entry.id),
-    entry.why ? h("p", { class: "sp-modelled-why" }, entry.why) : null,
-    fieldsElement(entry.fields),
-    piecesPlace(entry),
-    numbersPlace(entry),
-    readsSetsPlace(entry)
+    { class: "sp-pieces", "aria-label": "The pieces that compute it" },
+    h("h5", {}, "The pieces that compute it, as the run names them"),
+    h(
+      "ul",
+      { class: "sp-pieces-list" },
+      pieces.map((piece) =>
+        h(
+          "li",
+          { class: `sp-piece${piece.held ? " is-held" : " is-not-held"}`, dataset: { piece: piece.id, role: piece.role, held: String(piece.held) } },
+          h("p", { class: "sp-piece-head" }, h("span", { class: "sp-piece-role" }, `${ROLES[piece.role] ?? piece.role}: `), h("code", { class: "sp-piece-id" }, piece.id)),
+          piece.held
+            ? h(
+                "div",
+                { class: "sp-library" },
+                h("p", { class: "sp-library-whose", role: "note" }, libraryWords(library)),
+                h("p", { class: "sp-library-label" }, `${piece.label} · ${piece.eyebrow}`),
+                piece.plain ? h("p", { class: "sp-library-plain" }, piece.plain) : null,
+                piece.declares.length ? h("dl", { class: "sp-library-declares" }, piece.declares.map(([name, value]) => [h("dt", {}, name), h("dd", {}, Array.isArray(value) ? (value.length > 3 ? h("details", {}, h("summary", {}, `${value.length} entries`), h("ul", {}, value.map((line) => h("li", {}, line)))) : h("ul", {}, value.map((line) => h("li", {}, line)))) : value)])) : null,
+                h("p", { class: "sp-piece-doors" }, press("sp-piece-card", piece.card, "Its card in the Laws library", `The card of ${piece.id} in the Laws library`, { visit: true }), ...piece.places.map((place) => press("sp-piece-map", place.id, `Its place on the Engine map: ${place.label}`, `${place.label}, the place of ${piece.id} on the Engine map`, { visit: true })))
+              )
+            : h("p", { class: "sp-piece-not-held" }, library ? "This viewer's Laws library does not hold it: it is shown as the run wrote it." : "This viewer has no Laws library: it is shown as the run wrote it.")
+        )
+      )
+    )
+  );
+}
+
+/** The part's numbers as it ran, as the entry gives them: each label, value, unit and source. */
+function numbersElement(numbers) {
+  if (!numbers.length) return null;
+  return h(
+    "section",
+    { class: "sp-numbers", "aria-label": "Its numbers as it ran" },
+    h("h5", {}, "Its numbers as it ran, as the run gives them"),
+    h(
+      "dl",
+      { class: "sp-numbers-list" },
+      numbers.map((item) => [h("dt", {}, item.label), h("dd", { dataset: { parameter: item.id, value: item.text } }, h("span", { class: "sp-number-value" }, `${item.text}${item.unit && item.unit !== "1" ? ` ${item.unit}` : ""}`), h("span", { class: "sp-number-source" }, ` · from: ${item.source}`))])
+    )
+  );
+}
+
+/** The words over the picture of what is read and set: the time its values are read at. */
+const timeWords = (time, side) => ({ text: `At ${seconds(time)}${side === "before" ? ", just before the event" : ""}, the time shown:` });
+
+/**
+ * The picture of what a component reads and sets: what it reads, each with its value at the time shown, an arrow from
+ * each into the component, the component, an arrow from it to each thing it sets, each with its value, and from a track
+ * it sets to each next component that reads it. Each value is registered in `live`, so that the card's readout says it
+ * again as the playhead moves ({ element, read, arm }); `at` is the run's time and side now, in `arm`.
+ */
+function readsSetsElement(picture, { entryId, name, runId, from, live, at, arm }) {
+  if (!picture) return null;
+  // Each value with how it was got (saved, held or between two saved samples, by its track's policy), said again as the playhead moves.
+  const value = (item) => {
+    const said = item.read(at.time, at.side), element = h("span", { class: "sp-rs-value", dataset: { value: said.value === undefined || said.value === null ? "" : String(said.value) } }, said.text), how = h("span", { class: "sp-rs-how" }, said.title ?? "");
+    live.push({ element, how, read: item.read, arm });
+    return h("span", { class: "sp-rs-said" }, element, how);
+  };
+  const arrow = (way, fromId, to) => h("span", { class: "sp-rs-arrow", "aria-hidden": "true", dataset: { arrow: way, from: fromId, to } }, "↓");
+  const named = (item) => h("span", { class: "sp-rs-name" }, item.kind === "event" ? `Events of the kind ${item.label}` : item.kind === "field" ? `The field “${item.label}”` : item.label);
+  const row = (item, way) => h("li", { dataset: { kind: item.kind, id: item.id, place: item.place === null ? "" : String(item.place) } }, way === "read" ? arrow("read", item.id, entryId) : arrow("set", entryId, item.id), named(item), value(item), item.next?.length ? h("span", { class: "sp-rs-next" }, item.next.map((next) => h("span", { class: "sp-rs-next-one" }, arrow("next", item.id, next.id), "read next by ", press("sp-rs-open", entryCardId(runId, next.id, from), next.name, `${next.name}, which reads ${item.label}`)))) : null);
+  const time = h("p", { class: "sp-rs-time" }, timeWords(at.time, at.side).text);
+  live.push({ element: time, read: timeWords, arm });
+  return h(
+    "figure",
+    { class: "sp-rs", "aria-label": `What ${name} reads and sets` },
+    time,
+    picture.reads.length ? [h("p", { class: "sp-rs-head" }, "It reads"), h("ul", { class: "sp-rs-reads", "aria-label": "What it reads" }, picture.reads.map((item) => row(item, "read")))] : null,
+    h("p", { class: "sp-rs-component", dataset: { entry: entryId } }, name),
+    picture.sets.length ? [h("p", { class: "sp-rs-head" }, "It sets"), h("ul", { class: "sp-rs-sets", "aria-label": "What it sets" }, picture.sets.map((item) => row(item, "set")))] : null,
+    h("figcaption", { class: "sp-rs-cause" }, NO_CAUSE)
   );
 }
 
 /**
- * A part's lead on its card: its illustration first where it is one, then "How it is modelled" with each entry that
- * applies (each a press away from its own card), or that the package states nothing; and `more`, elements the caller
- * adds (a body's charts and its neighbours).
+ * One entry as the card draws it: its name (a press opens its own card, where `open` is given), why it applies, its fields
+ * (`entry`, the run's words), its pieces, its numbers and what it reads and sets (`stated`, partOf's).
  */
-export function leadOf(run, partId, modelled, more = []) {
+function entryElement(entry, stated, { open = null, library, runId, from, live, at, arm }) {
+  const name = stated?.name ?? entry.id;
+  return h(
+    "section",
+    { class: "sp-modelled-entry", dataset: { entry: entry.id } },
+    h("h4", {}, open ? h("button", { type: "button", class: "link-button sp-modelled-open", dataset: { target: entryCardId(runId, entry.id, from) }, onclick: open }, name) : name, name !== entry.id ? h("span", { class: "sp-modelled-id" }, ` (${entry.id})`) : null),
+    entry.why ? h("p", { class: "sp-modelled-why" }, entry.why) : null,
+    fieldsElement(entry.fields),
+    stated ? [piecesElement(stated.pieces, library), numbersElement(stated.numbers), readsSetsElement(stated.readsSets, { entryId: entry.id, name, runId, from, live, at, arm })] : null
+  );
+}
+
+/**
+ * A part's lead on its card: its illustration first where it is one, then "How it is modelled", whose words are whose (the
+ * run's, and what it names as its source), each entry that applies (each a press away from its own card) with what step
+ * 8's fields give of it (`stated`, partOf's, entry by entry), or that the package states nothing; and `more`, elements the
+ * caller adds (a body's charts and its neighbours). `live` collects the values that follow the playhead; `at` is the run's
+ * time and side now, in `arm`.
+ */
+export function leadOf(run, partId, modelled, more = [], { stated = [], library = null, made = null, live = [], at, arm = null } = {}) {
   const opener = (id) => (event) => emit(event.currentTarget, "cells-select", { id: entryCardId(run.id, id, partId) });
   return h(
     "section",
     { class: "sp-modelled", "aria-label": "How it is modelled" },
     modelled.illustration ? h("p", { class: "sp-modelled-illustration", role: "note" }, modelled.illustration) : null,
     h("h3", {}, "How it is modelled"),
-    modelled.none ? h("p", { class: "sp-modelled-none" }, modelled.none) : modelled.entries.map((entry) => entryElement(entry, { open: opener(entry.id) })),
+    modelled.none ? null : h("p", { class: "sp-run-whose" }, runWords(made)),
+    modelled.none ? h("p", { class: "sp-modelled-none" }, modelled.none) : modelled.entries.map((entry) => entryElement(entry, stated.find((item) => item.id === entry.id) ?? null, { open: opener(entry.id), library, runId: run.id, from: partId, live, at, arm })),
     ...more
   );
 }
 
 /**
  * An entry's own card: in each arm shown, that arm's entry of this id under the arm's name, side by side where two runs
- * are shown; an arm with none says so, and nothing of the other's stands in its place.
+ * are shown, each with its pieces, its numbers and what it reads and sets; an arm with none says so, and nothing of the
+ * other's stands in its place.
  */
-export function entryLead(sides, { marked }) {
+export function entryLead(sides, { marked, library = null, made = null, live = [], pairedBy = null } = {}) {
   return h(
     "section",
-    { class: "sp-modelled sp-modelled-sides", "aria-label": "How it is modelled" },
+    { class: "sp-modelled sp-modelled-sides", "aria-label": "How it is modelled", dataset: pairedBy ? { paired: pairedBy } : {} },
     h("p", { class: "sp-modelled-marked", role: "status" }, marked),
+    h("p", { class: "sp-run-whose" }, `${runWords(made)}${pairedBy ? ` The two runs' entries are set beside each other as the reader pairs them for the comparison “${pairedBy}”: an entry of one id in each.` : ""}`),
     h(
       "div",
       { class: `sp-modelled-columns${sides.length > 1 ? " is-two" : ""}` },
@@ -240,7 +557,9 @@ export function entryLead(sides, { marked }) {
           "div",
           { class: "sp-modelled-side", dataset: { run: side.runId } },
           sides.length > 1 ? h("h4", { class: "sp-modelled-arm" }, side.label) : null,
-          side.entry ? [h("p", { class: "sp-modelled-why" }, `It applies to: ${side.applies}.`), fieldsElement(side.entry.fields), piecesPlace(side.entry), numbersPlace(side.entry), readsSetsPlace(side.entry)] : h("p", { class: "sp-modelled-none" }, side.none)
+          side.entry
+            ? [h("p", { class: "sp-modelled-name" }, side.entry.name), h("p", { class: "sp-modelled-why" }, `It applies to: ${side.applies}.`), fieldsElement(side.entry.fields), piecesElement(side.entry.pieces, library), numbersElement(side.entry.numbers), readsSetsElement(side.entry.readsSets, { entryId: side.entry.id, name: side.entry.name, runId: side.runId, from: side.from, live, at: side.at, arm: side.arm })]
+            : h("p", { class: "sp-modelled-none" }, side.none)
         )
       )
     )
@@ -251,8 +570,10 @@ export const MODELLED_STYLES = `
 .sp-modelled{margin:0 0 10px;display:grid;gap:6px}
 .sp-modelled h3{margin:4px 0 0;font-size:13px}
 .sp-modelled h4{margin:6px 0 2px;font-size:12px}
+.sp-modelled h5{margin:6px 0 2px;font-size:11.5px;font-weight:600;color:var(--muted)}
 .sp-modelled-illustration{margin:0;padding:6px 8px;border-left:3px solid var(--line);font-size:12.5px}
-.sp-modelled-why,.sp-modelled-none,.sp-modelled-marked{margin:0;font-size:12px;color:var(--muted)}
+.sp-modelled-why,.sp-modelled-none,.sp-modelled-marked,.sp-run-whose,.sp-modelled-id{margin:0;font-size:12px;color:var(--muted)}
+.sp-modelled-name{margin:0;font-size:12.5px;font-weight:600}
 .sp-modelled-fields{display:grid;grid-template-columns:minmax(84px,max-content) minmax(0,1fr);gap:3px 10px;margin:0;font-size:12.5px;line-height:1.4}
 .sp-modelled-fields dt{color:var(--muted)}
 .sp-modelled-fields dd{margin:0;overflow-wrap:anywhere}
@@ -265,6 +586,38 @@ export const MODELLED_STYLES = `
 .sp-modelled-side{min-width:0;overflow-wrap:anywhere}
 .sp-modelled-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .sp-modelled-tools .pill-button{font-size:12px;padding:3px 10px}
+.sp-pieces-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.sp-piece{margin:0;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;min-width:0;overflow-wrap:anywhere}
+.sp-piece p{margin:0}
+.sp-piece-id{font-size:11.5px}
+.sp-piece-not-held{color:var(--muted)}
+.sp-library{display:grid;gap:3px;margin-top:3px;padding-left:8px;border-left:3px dotted var(--line)}
+.sp-library-whose{color:var(--muted);font-size:11.5px}
+.sp-library-label{font-weight:600}
+.sp-library-declares{display:grid;grid-template-columns:minmax(52px,max-content) minmax(0,1fr);gap:2px 8px;margin:0}
+.sp-library-declares dt{color:var(--muted)}
+.sp-library-declares dd{margin:0;min-width:0}
+.sp-library-declares ul{margin:0;padding-left:14px}
+.sp-numbers-list{display:grid;grid-template-columns:minmax(84px,max-content) minmax(0,1fr);gap:2px 10px;margin:0;font-size:12.5px}
+.sp-numbers-list dt{color:var(--muted)}
+.sp-numbers-list dd{margin:0;overflow-wrap:anywhere}
+.sp-number-source{color:var(--muted)}
+.sp-rs{margin:4px 0 0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;display:grid;gap:3px;font-size:12px;min-width:0;overflow-wrap:anywhere}
+.sp-rs ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.sp-rs li{display:grid;grid-template-columns:1.1em minmax(0,1fr);column-gap:4px;align-items:baseline}
+.sp-rs li>.sp-rs-name,.sp-rs li>.sp-rs-said,.sp-rs li>.sp-rs-next{grid-column:2}
+.sp-rs-name{font-weight:600}
+.sp-rs-said{display:flex;flex-wrap:wrap;gap:0 6px}
+.sp-rs-value{font-variant-numeric:tabular-nums}
+.sp-rs-time,.sp-rs-cause,.sp-rs-how,.sp-rs-head{color:var(--muted);margin:0}
+.sp-rs-head{font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.sp-rs-how{font-size:11.5px}
+.sp-rs-cause{font-size:11.5px;margin-top:2px}
+.sp-rs-component{margin:2px 0 2px 1.1em;padding:3px 8px;border-radius:5px;background:color-mix(in srgb,var(--accent) 14%,transparent);font-weight:600;justify-self:start}
+.sp-rs-arrow{color:var(--accent);font-weight:700;text-align:center}
+.sp-rs-next{display:grid;gap:2px}
+.sp-rs-next-one .sp-rs-arrow{padding-right:4px}
+.sp-piece-doors{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 .sp-models{display:grid;gap:4px;margin:6px 0}
 .sp-models-head{margin:0;font-size:12px;color:var(--muted)}
 .sp-models-list{margin:0;padding-left:16px;font-size:12.5px}

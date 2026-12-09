@@ -4,10 +4,11 @@
 //
 //   CrowdDrawing   one shape of a population in one arm's scene (src/lenses/spatial_scene.js): a drawing of the scene,
 //                  as a curve's tube and a surface's faces are, given its kind by spatial_kinds.js (CrowdKind). Two
-//                  draws however many members: the form's triangles once, with one buffer of seven numbers for each
-//                  member drawn (its place about the picture's local origin, its heading, its value), and a flat mark of
-//                  two triangles for each member that covers no more than a few pixels of the screen, from a buffer of
-//                  the same seven. A place is composed in 64 bits on the processor and narrowed only as it is written.
+//                  draws however many members: the form's triangles once, with one buffer of eleven numbers for each
+//                  member drawn (its place about the picture's local origin, its heading, its value, and its turn where a
+//                  pose track places it), and a flat mark of two triangles for each member that covers no more than a few
+//                  pixels of the screen, from a buffer of the same eleven. A place and a turn are composed in 64 bits on
+//                  the processor and narrowed only as they are written.
 //   LineageDrawing the picture's own lines of descent, off unless the visitor asks: from where a parent was last
 //                  recorded to where each of its daughters is now, never a thing of the run (spatial_card.js offers it)
 //   the viewer's own working out: `aliveCount` (how many the recorded lives give at a time) and `histogramOf` (the
@@ -39,8 +40,12 @@ import { levelFor, unitForm } from "./spatial_forms.js";
 import { BLANK, finishMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId } from "./spatial_ids.js";
 
-/** The numbers each member drawn has in a buffer: its place (3), its heading (3), and its value (1). */
-export const STRIDE = 7;
+/**
+ * The numbers each member drawn has in a buffer: its place (3), its heading (3), its value (1), and its turn (4): for a
+ * shape placed by a pose track, the frame's turn after the member's recorded one (its heading is then its form's axis
+ * so turned, for a press and the outline); for any other, no turn of its own (0, 0, 0, 1).
+ */
+export const STRIDE = 11;
 /**
  * A member whose shape reaches across fewer than this many pixels of the screen from its place is drawn as a flat mark:
  * a disc of two triangles, of its own size on the screen and never under FLAT_FLOOR pixels in radius, so that a far
@@ -241,6 +246,8 @@ function writeMembers(place, head, values, followed, q, p, origin, s, axis, eye,
       fa[o + 4] = hy;
       fa[o + 5] = hz;
       fa[o + 6] = value;
+      fa[o + 7] = fa[o + 8] = fa[o + 9] = 0;
+      fa[o + 10] = 1;
       fn[nf] = number;
       nf += 1;
     } else {
@@ -252,6 +259,8 @@ function writeMembers(place, head, values, followed, q, p, origin, s, axis, eye,
       ma[o + 4] = hy;
       ma[o + 5] = hz;
       ma[o + 6] = value;
+      ma[o + 7] = ma[o + 8] = ma[o + 9] = 0;
+      ma[o + 10] = 1;
       mn[nm] = number;
       nm += 1;
     }
@@ -261,16 +270,69 @@ function writeMembers(place, head, values, followed, q, p, origin, s, axis, eye,
   return COUNTS;
 }
 
+/**
+ * Write every member a pose track gives into the two buffers, as writeMembers does, each turned by its recorded pose:
+ * `poses` is the reader's typed answer of the time (RunView.entitiesAt on a population's pose track: `positions`, three
+ * numbers a member, and `orientations`, four, each in the shape's frame). A member's place is its pose's position in the
+ * frame, moved by the frame; its turn the frame's turn after its own (the product q m), composed in 64 bits from all
+ * four numbers as they come (a turn whose w is below naught is the same turn, and is written as it is); its heading
+ * the form's own axis (`axis`, in the shape's frame) so turned. Returns COUNTS. Nothing is made.
+ */
+function writePosed(poses, values, followed, q, p, origin, s, axis, eye, near2, forms, marks) {
+  const xyz = poses.positions, turns = poses.orientations, valid = poses.valid, numbers = poses.numbers, count = poses.count;
+  const fa = forms.array, fn = forms.numbers, ma = marks.array, mn = marks.numbers;
+  const q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3], ox = p[0] - origin[0], oy = p[1] - origin[1], oz = p[2] - origin[2];
+  const ex = eye.x, ey = eye.y, ez = eye.z, ax = axis[0], ay = axis[1], az = axis[2], followedCount = followed.length;
+  let nf = 0, nm = 0, next = 0;
+  for (let k = 0; k < count; k += 1) {
+    if (valid[k] === 0) continue;
+    const number = numbers[k];
+    if (next < followedCount) {
+      while (next < followedCount && followed[next] < number) next += 1;
+      if (next < followedCount && followed[next] === number) continue; // drawn by its own shape
+    }
+    const at = 3 * k, x = xyz[at], y = xyz[at + 1], z = xyz[at + 2];
+    const ux = 2 * (q1 * z - q2 * y), uy = 2 * (q2 * x - q0 * z), uz = 2 * (q0 * y - q1 * x);
+    const px = (x + q3 * ux + (q1 * uz - q2 * uy) + ox) * s, py = (y + q3 * uy + (q2 * ux - q0 * uz) + oy) * s, pz = (z + q3 * uz + (q0 * uy - q1 * ux) + oz) * s;
+    // Its turn in the picture: the frame's, after the member's own (the product q m).
+    const t = 4 * k, m0 = turns[t], m1 = turns[t + 1], m2 = turns[t + 2], m3 = turns[t + 3];
+    const r0 = q3 * m0 + q0 * m3 + q1 * m2 - q2 * m1, r1 = q3 * m1 - q0 * m2 + q1 * m3 + q2 * m0, r2 = q3 * m2 + q0 * m1 - q1 * m0 + q2 * m3, r3 = q3 * m3 - q0 * m0 - q1 * m1 - q2 * m2;
+    // Its heading: the form's axis so turned.
+    const vx = 2 * (r1 * az - r2 * ay), vy = 2 * (r2 * ax - r0 * az), vz = 2 * (r0 * ay - r1 * ax);
+    const hx = ax + r3 * vx + (r1 * vz - r2 * vy), hy = ay + r3 * vy + (r2 * vx - r0 * vz), hz = az + r3 * vz + (r0 * vy - r1 * vx);
+    const value = values === null ? 0 : values[k];
+    const dx = px - ex, dy = py - ey, dz = pz - ez, near = dx * dx + dy * dy + dz * dz < near2, a = near ? fa : ma, o = (near ? nf : nm) * STRIDE;
+    a[o] = px;
+    a[o + 1] = py;
+    a[o + 2] = pz;
+    a[o + 3] = hx;
+    a[o + 4] = hy;
+    a[o + 5] = hz;
+    a[o + 6] = value;
+    a[o + 7] = r0;
+    a[o + 8] = r1;
+    a[o + 9] = r2;
+    a[o + 10] = r3;
+    if (near) (fn[nf] = number), (nf += 1);
+    else (mn[nm] = number), (nm += 1);
+  }
+  COUNTS[0] = nf;
+  COUNTS[1] = nm;
+  return COUNTS;
+}
+
 // ---------------------------------------------------------------- the graphics card's own lines
 
-/** What every member's form and its shadow share: its place, its heading and its value, and how it is turned. */
+/** What every member's form and its shadow share: its place, its heading and its value, its own turn, and how it is turned. */
 const CROWD_COMMON = /* glsl */ `
 attribute vec3 aSpPlace;
 attribute vec3 aSpHead;
 attribute float aSpValue;
+attribute vec4 aSpTurn;
 uniform vec4 uSpTurn;
 uniform vec3 uSpAxis;
 uniform float uSpSize;
+uniform int uSpPosed;
 vec3 spTurn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 // The shortest turn from one unit vector onto another; half a turn about a line across the first where they are opposite.
 vec4 spArc(vec3 a, vec3 b) {
@@ -295,12 +357,13 @@ vec3 spTint(float value) {
 `;
 // The form's own coordinates are the shape's, in its frame, turned by the frame (uSpTurn) and sized to the picture
 // (uSpSize); then turned by the shortest turn from the shape's axis in the picture (uSpAxis) onto the member's heading
-// (equal for a shape that follows none), and set at its place.
+// (equal for a shape that follows none), and set at its place. A shape placed by a pose track (uSpPosed) is turned by
+// each member's own turn in the picture (aSpTurn: the frame's after the member's recorded one), and set at its place.
 const CROWD_NORMAL = /* glsl */ `
-objectNormal = spTurn(spArc(uSpAxis, aSpHead), spTurn(uSpTurn, objectNormal));
+objectNormal = uSpPosed == 1 ? spTurn(aSpTurn, objectNormal) : spTurn(spArc(uSpAxis, aSpHead), spTurn(uSpTurn, objectNormal));
 `;
 const CROWD_PLACE = /* glsl */ `
-transformed = spTurn(spArc(uSpAxis, aSpHead), spTurn(uSpTurn, transformed) * uSpSize) + aSpPlace;
+transformed = (uSpPosed == 1 ? spTurn(aSpTurn, transformed) * uSpSize : spTurn(spArc(uSpAxis, aSpHead), spTurn(uSpTurn, transformed) * uSpSize)) + aSpPlace;
 `;
 const CROWD_TINT = /* glsl */ `
 vSpTint = spTint(aSpValue);
@@ -379,10 +442,11 @@ export class CrowdDrawing {
     // drawn is seven numbers and its own number, for a press.
     this.sets = ["form", "mark"].map((name) => {
       const array = new Float32Array(this.most * STRIDE), buffer = new T.InstancedInterleavedBuffer(array, STRIDE).setUsage(T.DynamicDrawUsage);
-      return { name, array, numbers: new Uint32Array(this.most), count: 0, buffer, place: new T.InterleavedBufferAttribute(buffer, 3, 0), head: new T.InterleavedBufferAttribute(buffer, 3, 3), value: new T.InterleavedBufferAttribute(buffer, 1, 6) };
+      return { name, array, numbers: new Uint32Array(this.most), count: 0, buffer, place: new T.InterleavedBufferAttribute(buffer, 3, 0), head: new T.InterleavedBufferAttribute(buffer, 3, 3), value: new T.InterleavedBufferAttribute(buffer, 1, 6), turn: new T.InterleavedBufferAttribute(buffer, 4, 7) };
     });
     // What the reader gave at the time placed (its own typed answers, read through once as the buffers are written).
     this.found = { place: null, head: null, colour: null, memberAt: 0 };
+    this.posed = Boolean(recipe.posed); // placed by a pose track: each member turned by its recorded pose
     this.epoch = null; // the epoch of the members placed (its id)
     this.drawn = 0; // members drawn at the time placed, forms and marks
     // The pixels under which a member is a flat mark (FLAT_PIXELS). The measuring tool sets it to 0 to time every member
@@ -394,6 +458,7 @@ export class CrowdDrawing {
       uSpTurn: { value: new T.Vector4(0, 0, 0, 1) },
       uSpAxis: { value: new T.Vector3(0, 1, 0) },
       uSpSize: { value: scale },
+      uSpPosed: { value: this.posed ? 1 : 0 },
       uSpMode: { value: 0 },
       uSpTable: { value: null },
       uSpTone: { value: new T.Color() },
@@ -434,6 +499,7 @@ export class CrowdDrawing {
     geometry.setAttribute("aSpPlace", set.place);
     geometry.setAttribute("aSpHead", set.head);
     geometry.setAttribute("aSpValue", set.value);
+    geometry.setAttribute("aSpTurn", set.turn);
     geometry.instanceCount = set.count;
     geometry.boundingSphere = new T.Sphere(new T.Vector3(), Infinity);
     this.geometries[level] = geometry;
@@ -499,7 +565,7 @@ export class CrowdDrawing {
     this.markMesh.raycast = (caster, out) => this.raycast(this.markMesh, 1, caster, out);
     this.group.add(this.markMesh);
     // Lineage, where the visitor asked for it: the picture's own lines, in the page's ink.
-    if (scene.lineage && this.shape.position_track_id) {
+    if (scene.lineage && (this.shape.position_track_id || this.shape.pose_track_id)) {
       this.lineage = new LineageDrawing(this, scene.colours?.way ?? new T.Color("#12283a"));
       this.group.add(this.lineage.line);
     }
@@ -520,8 +586,9 @@ export class CrowdDrawing {
       const table = run.population(this.populationId, time, side);
       if (table.status === "read") this.lineage.learn(run, table);
     }
-    const place = run.entitiesAt(shape.position_track_id, time, side), head = shape.direction_track_id ? run.entitiesAt(shape.direction_track_id, time, side) : null;
-    this.found.place = place.values ? place : null;
+    // A shape placed by a pose track: every member's position and turn at once (its `positions` and `orientations`).
+    const place = run.entitiesAt(shape.pose_track_id ?? shape.position_track_id, time, side), head = shape.direction_track_id ? run.entitiesAt(shape.direction_track_id, time, side) : null;
+    this.found.place = (this.posed ? place.positions : place.values) ? place : null;
     this.found.head = head ? (head.values && head.epoch === place.epoch ? head : null) : undefined;
     this.found.colour = null;
     this.epoch = this.found.place ? place.epoch : null;
@@ -593,7 +660,8 @@ export class CrowdDrawing {
       // Each member's value as it is written (its place on the scale's table, its category's place, or -1 for none),
       // first, into scratch of its own; then every member's place, heading and value, by one kernel (writeMembers).
       const values = mapping ? this.valuesOf(mapping, colour, place.count) : null;
-      const counts = writeMembers(place, head, values, this.followed, q, p, origin, s, axis, eye, whole === null ? -1 : whole * whole, forms, marks);
+      const near2 = whole === null ? -1 : whole * whole;
+      const counts = this.posed ? writePosed(place, values, this.followed, q, p, origin, s, this.recipe.axis, eye, near2, forms, marks) : writeMembers(place, head, values, this.followed, q, p, origin, s, axis, eye, near2, forms, marks);
       forms.count = counts[0];
       marks.count = counts[1];
     }
@@ -968,7 +1036,7 @@ export class LineageDrawing {
    * the epoch changed or a row is still not read. The deaths' times are gathered once, each once, at most LINEAGE_TIMES.
    */
   learn(run, population) {
-    const reader = run.populations.get(this.drawing.populationId), track = this.drawing.shape.position_track_id;
+    const reader = run.populations.get(this.drawing.populationId), track = this.drawing.shape.position_track_id ?? this.drawing.shape.pose_track_id;
     const count = population.count, state = this.state, fresh = this.epoch !== population.epoch;
     if (!fresh && !state.subarray(0, count).includes(2)) return;
     this.epoch = population.epoch;
@@ -994,14 +1062,15 @@ export class LineageDrawing {
     for (let n = 0; n < distinct; n += 1) {
       needs.clear();
       const death = this.times[n], before = run.entitiesAt(track, death, "before", { needs });
-      if (needs.size || !before.values) continue; // not read: nothing is fetched for lineage
+      const places = before.values ?? before.positions; // a pose track gives its places as `positions`
+      if (needs.size || !places) continue; // not read: nothing is fetched for lineage
       for (let k = 0; k < count; k += 1) {
         if (state[k] !== 2 || deathOf(reader, population.parent[k]) !== death) continue;
         const row = rowOf(before.numbers, population.parent[k]);
         if (row < 0 || !before.valid[row]) continue;
-        this.last[3 * k] = before.values[3 * row];
-        this.last[3 * k + 1] = before.values[3 * row + 1];
-        this.last[3 * k + 2] = before.values[3 * row + 2];
+        this.last[3 * k] = places[3 * row];
+        this.last[3 * k + 1] = places[3 * row + 1];
+        this.last[3 * k + 2] = places[3 * row + 2];
         state[k] = 1;
       }
     }
@@ -1026,7 +1095,7 @@ export class LineageDrawing {
     if (population.status === "read" && population.has_parent && at && at.epoch === population.epoch && scene.shown[drawing.index]) {
       this.learn(run, population);
       const frame = scene.frameAt[drawing.index], q = frame.orientation, p = frame.position, s = scene.scale, points = this.points, last = this.last;
-      const values = at.values;
+      const values = at.values ?? at.positions;
       for (let k = 0; k < population.count; k += 1) {
         if (!this.state[k] || !at.valid[k]) continue;
         if (this.state[k] === 2) unread += 1;

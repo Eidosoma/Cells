@@ -195,9 +195,11 @@ import { POPULATION_MANY, POPULATION_MEDIUM, POPULATION_PACKAGE, populationRows 
 import { SHEET_RECORDED, SHEET_RENUMBERED, sheetRows } from "./lib/spatial_sheet_rows.mjs";
 import { GRID_PACKAGE, GRID_VARIANTS, gridPackage, writeGridPackages } from "./lib/spatial_grid_packages.mjs";
 import { gridRows } from "./lib/spatial_grid_rows.mjs";
-import { MODELLED_PACKAGE, MODELLED_VARIANTS, modelledPackage, writeModelledPackages } from "./lib/spatial_modelled_packages.mjs";
+import { MEDIUM_PACKAGE, MODELLED_PACKAGE, MODELLED_VARIANTS, modelledPackage, writeModelledPackages } from "./lib/spatial_modelled_packages.mjs";
 import { modelledRows } from "./lib/spatial_modelled_rows.mjs";
 import { exchangeRows } from "./lib/spatial_exchange_rows.mjs";
+import { bodiesRows } from "./lib/spatial_bodies_rows.mjs";
+import { writeBodyPackages } from "./lib/spatial_body_packages.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -252,6 +254,17 @@ writeTestPackages(ROOT, OWN, fixtures, packages);
 // The committed recording (tests/engine-packages/README.md says which is the latest), served under the run's own name.
 const ROTOR = "m0-free-rotor", ROTOR_SOURCE = "m0-free-rotor-lane-5";
 if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE), path.join(packages, ROTOR)).status !== 0) throw new Error("the engine's run could not be packed");
+// The fixture of the whole picture, `bodies-in-medium` (step 8: 32 bodies in one medium, each with its model, its five
+// turning parts, an exchange and what models it), written into a folder of its own (the check's own `bodies-in-medium` is
+// another package of the same name) and served as MEDIUM_PACKAGE.
+const mediumFixture = path.join(fixtures, "..", "medium-fixture");
+if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), mediumFixture, "--only", "bodies-in-medium").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(mediumFixture, "bodies-in-medium"), path.join(packages, MEDIUM_PACKAGE)).status !== 0) throw new Error("the fixture bodies-in-medium could not be packed");
+// The body models' own variants (tools/lib/spatial_body_packages.mjs): a rod whose entry says otherwise than the
+// convention would guess, a taxon with no file, a population placed by a pose track, from the fixtures; and the whole
+// picture with a body that does not fit, from its own folder.
+const BODY_WORK = path.join(scratch, "body-variants"), BODY_VARIANTS_SHOWN = ["rod-contrary", "rod-taxon-none", "populations-posed", "medium-mixed"];
+writeBodyPackages(ROOT, fixtures, BODY_WORK, packages, ["rod-contrary", "rod-taxon-none", "populations-posed"]);
+writeBodyPackages(ROOT, mediumFixture, BODY_WORK, packages, ["medium-mixed"]);
 // The charts' own package (tools/make_chart_fixture.py): two runs of a wheel, a level with one sample that leaps, a
 // total, five parts with states and a gate that opens, 2,049 fast samples a run. Invented numbers, and it says so.
 const BUSY = "busy-parts";
@@ -291,7 +304,7 @@ for (const name of GRID_VARIANTS) cpSync(path.join(scratch, "grids", name), path
 // forms and in one of none.
 writeModelledPackages(path.join(packages, MODELLED_PACKAGE), path.join(scratch, "modelled"), MODELLED_VARIANTS);
 for (const name of MODELLED_VARIANTS) cpSync(path.join(scratch, "modelled", name), path.join(packages, modelledPackage(name)), { recursive: true });
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...MODELLED_VARIANTS.map(modelledPackage), EARLIER].sort(); // what the server lists
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...MODELLED_VARIANTS.map(modelledPackage), MEDIUM_PACKAGE, ...BODY_VARIANTS_SHOWN, EARLIER].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -897,18 +910,19 @@ try {
     const axis = new T.Vector3(-Math.sin(lean), Math.cos(around) * Math.cos(lean), Math.sin(around) * Math.cos(lean));
     return { position: new T.Vector3(along, 500 * Math.cos(around), 500 * Math.sin(around)), turn: new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), axis) };
   };
-  /** Where a point of thread k (given in its mount's coordinates at no turn) stands from the rod's middle at step n of its first stretch along its path, in nanometres. */
+  const OUT = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(0, 0, 1)); // a thread's +y, the way it leaves the rod (+axis), in its mount
+  /** Where a point of thread k (given in its own thread's frame, its +y the way out, at no turn) stands from the rod's middle at step n of its first stretch along its path, in nanometres. */
   const threadWanted = (arm, k, point, n) => {
     const rate = RATES[arm], mount = mountOf(k);
-    return new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * rate * (12 + k) * n) / 16).applyQuaternion(mount.turn).add(mount.position).applyAxisAngle(new T.Vector3(1, 0, 0), (2 * Math.PI * rate * n) / 64).toArray();
+    return new T.Vector3(...point).applyQuaternion(OUT).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * rate * (12 + k) * n) / 16).applyQuaternion(mount.turn).add(mount.position).applyAxisAngle(new T.Vector3(1, 0, 0), (2 * Math.PI * rate * n) / 64).toArray();
   };
   // A point of each thread off its axis: a quarter of a winding out, where its helix has opened. Which point it is is the
   // model's; where it stands at a time is the run's.
-  const threadPoint = (k) => evaluate(`${LENS}.arms[0].scene.body.model.threadOf(${k}).points[6].toArray()`);
-  const threadDrawn = (arm, k, point) => evaluate(`(() => { const lens = ${LENS}, scene = lens.arms[${arm}].scene, model = scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.inMount[${k}].matrixWorld); return [(at.x - scene.group.position.x) / lens.scale, at.y / lens.scale, at.z / lens.scale]; })()`);
+  const threadPoint = (k) => evaluate(`${LENS}.arms[0].scene.body.model.threadLine.points[6].toArray()`);
+  const threadDrawn = (arm, k, point) => evaluate(`(() => { const lens = ${LENS}, scene = lens.arms[${arm}].scene, model = scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.threadMatrix(${k})).applyMatrix4(scene.group.matrixWorld); return [(at.x - scene.group.position.x) / lens.scale, at.y / lens.scale, at.z / lens.scale]; })()`);
   const within = (found, wanted, bound) => Array.isArray(found) && found.every((value, n) => Math.abs(value - wanted[n]) < bound);
   /** What each arm is drawn with: the model's id and whether its body is placed, or "shapes"; and how many of the run's declared shapes are drawn. */
-  const drawnWith = () => evaluate(`${LENS}.arms.map((arm) => [arm.scene.body ? arm.scene.body.model.constructor.id + (arm.scene.body.model.bodyShown ? "" : ":unplaced") : "shapes", arm.scene.forms.size])`);
+  const drawnWith = () => evaluate(`${LENS}.arms.map((arm) => [arm.scene.body ? arm.scene.body.model.constructor.id + (arm.scene.body.model.root.visible ? "" : ":unplaced") : "shapes", arm.scene.body ? arm.scene.modelled[arm.scene.shapeIndex.get("rod-shape")] : arm.scene.forms.size])`);
   const pictureWords = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot; return { labels: [...root.querySelectorAll(".label, .label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent), legend: root.querySelector("cells-legend")?.textContent || "", steps: [...root.querySelectorAll("cells-legend .ramp-step")].map((step) => [step.textContent, step.querySelector("i").style.background]), drawn: root.querySelector('select[aria-label="Drawn as"]')?.value ?? null, says: root.querySelector(".sp-drawn-says")?.textContent || "", refused: [...root.querySelectorAll(".sp-refused")].map((line) => line.textContent), address: location.search }; })()`);
   const chooseOn = async (label, value) => {
     await evaluate(`(() => { const select = ${VIEWER}.shadowRoot.querySelector('select[aria-label=${JSON.stringify(label)}]'); select.value = ${JSON.stringify(value)}; select.dispatchEvent(new Event("change")); })()`);
@@ -931,7 +945,7 @@ try {
   // lens's own rule (sharpen) and the scene's own placing, as a frame drawn while playing would be: a row that reads how
   // a turning part is drawn never depends on how long a frame takes on this machine.
   // (`framed`, the stretch of the run a drawn frame covers, is the helper declared with the rotor's rows above.)
-  const turningDrawn = () => evaluate(`${LENS}.arms.map((arm) => { const body = arm.scene.body; return { threads: body.model.threads.map((thread) => [thread.line, thread.tube].filter(Boolean).every((object) => object.visible)), swept: body.swept.map((swept) => swept.mesh.visible), solid: body.swept.map((swept) => swept.mesh.visible && swept.mesh.material === swept.solid) }; })`);
+  const turningDrawn = () => evaluate(`${LENS}.arms.map((arm) => { const body = arm.scene.body; return { threads: Array.from({ length: body.model.count }, (_, p) => body.model.threadDrawn(p)), swept: body.swept.map((swept) => swept.mesh.visible), solid: body.swept.map((swept) => swept.mesh.visible && swept.mesh.material === swept.solid) }; })`);
   const all = (list, value) => list.length === 5 && list.every((item) => item === value);
 
   await openAt(ROD, 5 * STEP);
@@ -939,7 +953,7 @@ try {
   const offered = await evaluate(`[...${VIEWER}.shadowRoot.querySelectorAll('select[aria-label="Drawn as"] option')].map((option) => [option.value, option.textContent, option.disabled])`);
   check("a package opens drawn with the run's own recorded shapes, and the card offers “Drawn as”: those, or the viewer's model of a species that fits", same(await drawnWith(), [["shapes", 5], ["shapes", 5]]) && onPage.drawn === "" && same(offered, [["", "The run's own recorded shapes", false], [MODEL, "The viewer's model of E. coli, a rod-shaped bacterium with flagella", false]]) && !onPage.legend.includes("The viewer's model") && !onPage.labels.includes(modelWords) && !/body=/.test(onPage.address), JSON.stringify({ offered, drawn: await drawnWith(), address: onPage.address }));
   await picture("spatial-body-recorded");
-  const bothModelled = async () => same(await drawnWith(), [["rod-bacterium", 0], ["rod-bacterium", 0]]);
+  const bothModelled = async () => same(await drawnWith(), [["rod-bacterium", 1], ["rod-bacterium", 1]]);
   const modelledBefore = await bothModelled();
   await chooseOn("Drawn as", MODEL);
   await until(`${LENS}.bodies.id === ${JSON.stringify(MODEL)} && ${LENS}.arms.every((arm) => arm.scene?.body)`, 20000);
@@ -973,13 +987,13 @@ try {
   // with the outer membrane's middle 27.345 nm out at each end (the species' file: half the cell membrane's 5.84 nm,
   // the 20.99 nm between the two membranes, half the outer one's 6.87 nm): 2,554.69 x 3.2 / 8,950 units long.
   // Each arm's envelope as drawn (the box about its outside, in the picture): how long it is, and where its middle stands from the arm's.
-  const sizedNow = () => evaluate(`(() => { const lens = ${LENS}; lens.stage.scene.updateMatrixWorld(true); return lens.arms.map((arm) => { const model = arm.scene.body.model, shell = model.proxy; shell.geometry.computeBoundingBox(); const box = shell.geometry.boundingBox.clone().applyMatrix4(shell.matrixWorld); return { long: box.max.x - box.min.x, middle: [(box.max.x + box.min.x) / 2 - arm.scene.group.position.x, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], thread: model.thread.length, wide: model.thread.radius * 2 }; }); })()`);
+  const sizedNow = () => evaluate(`(() => { const lens = ${LENS}; lens.stage.scene.updateMatrixWorld(true); return lens.arms.map((arm) => { const model = arm.scene.body.model, shell = model.forms[0].proxy, m = new (lens.root.matrixWorld.constructor)(); shell.getMatrixAt(0, m); m.premultiply(shell.matrixWorld); shell.geometry.computeBoundingBox(); const box = shell.geometry.boundingBox.clone().applyMatrix4(m); return { long: box.max.x - box.min.x, middle: [(box.max.x + box.min.x) / 2 - arm.scene.group.position.x, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], thread: model.thread.length, wide: model.thread.radius * 2 }; }); })()`);
   const envelopeDrawn = ((2500 + 2 * (5.84 / 2 + 20.99 + 6.87 / 2)) * 3.2) / 8950;
   const toScale = async () => (await sizedNow()).every((arm) => Math.abs(arm.long - envelopeDrawn) < 1e-4 && Math.abs(arm.thread - 7500) < 1e-6 && Math.abs(arm.wide - 30) < 1e-9);
   const inMiddle = async () => (await sizedNow()).every((arm) => arm.middle.every((value) => Math.abs(value) < 1e-5));
   const keeping = await evaluate(`({ follow: ${LENS}.follow, kept: ${VIEWER}.shadowRoot.querySelector('select[aria-label="Keep in the middle"]').value, bar: ${LENS}.scaleInfo() })`);
   check("the model is to scale: each envelope 2,554.69 nm long by the picture's own scale, the rod with the outer membrane where the species' file measures it, and its threads 7,500 nm long and 30 wide; the scale bar gives 8.95 µm to 3.2 units", (await toScale()) && Math.abs(keeping.bar.micronsPerUnit - 8.95 / 3.2) < 1e-9, JSON.stringify(await sizedNow()));
-  await caught("a model drawn a tenth too large", toScale, `${LENS}.arms[1].scene.body.model.cell.scale.multiplyScalar(1.1)`, `${LENS}.arms[1].scene.body.model.cell.scale.multiplyScalar(1 / 1.1)`);
+  await caught("a model drawn a tenth too large", toScale, `(() => { const model = ${LENS}.arms[1].scene.body.model; for (let n = 0; n < 12; n += 1) model.cellPlace[n] *= 1.1; ${LENS}.show(true); })()`, `(() => { const model = ${LENS}.arms[1].scene.body.model; for (let n = 0; n < 12; n += 1) model.cellPlace[n] /= 1.1; ${LENS}.show(true); })()`);
   check("choosing the model keeps its body in the middle: each rod at the middle of its arm, and the scale bar and the card say what is kept there", (await inMiddle()) && keeping.follow === "rod-0" && keeping.kept === "rod-0" && keeping.bar.note === "centred on the part kept in the middle", JSON.stringify(keeping));
   await caught("the rod at the middle of its arm, read with nothing kept in the middle", inMiddle, `${LENS}.setFollow(null)`, `${LENS}.setFollow("rod-0")`);
   // Each thread where the recorded pose and the recorded angle put it, in both arms, each at its own rates: at step 5
@@ -991,11 +1005,11 @@ try {
     return true;
   };
   check("each thread stands where the recorded pose and its part's recorded angle put it, in both runs: 3.75 turns of part 1 and 5 of part 5 in the first, three quarters of each in the second", await turnedRight(), `${JSON.stringify(await threadDrawn(0, 0, points[0]))} for ${JSON.stringify(threadWanted(0, 0, points[0], 5))}`);
-  await caught("a thread turned a twentieth of a turn more than its part's recorded angle", turnedRight, `(() => { const model = ${LENS}.arms[1].scene.body.model; model.inMount[3].rotateOnAxis(model.out[3], Math.PI / 10); })()`, `(() => { const model = ${LENS}.arms[1].scene.body.model; model.inMount[3].rotateOnAxis(model.out[3], -Math.PI / 10); })()`);
+  await caught("a thread turned a twentieth of a turn more than its part's recorded angle", turnedRight, `(() => { const model = ${LENS}.arms[1].scene.body.model, M = ${LENS}.root.matrixWorld.constructor; new M().fromArray(model.threadLocal, 48).multiply(new M().makeRotationY(Math.PI / 10)).toArray(model.threadLocal, 48); ${LENS}.show(true); })()`, `(() => { const model = ${LENS}.arms[1].scene.body.model, M = ${LENS}.root.matrixWorld.constructor; new M().fromArray(model.threadLocal, 48).multiply(new M().makeRotationY(-Math.PI / 10)).toArray(model.threadLocal, 48); ${LENS}.show(true); })()`);
   await picture("spatial-body-two");
   // A recorded state on the part: at 0.8 s part 2 of each run turns in reverse. Its thread takes the second tone of the
   // legend's key, and the others the first; at 0.5 s every one turns forward.
-  const tones = () => evaluate(`${LENS}.arms.map((arm) => arm.scene.body.model.threads.map((thread) => { const c = (thread.tube ?? thread.line).material.color; return [c.r, c.g, c.b]; }))`);
+  const tones = () => evaluate(`${LENS}.arms.map((arm) => Array.from({ length: arm.scene.body.model.count }, (_, p) => Array.from(arm.scene.body.model.tints.array.subarray(3 * p, 3 * p + 3))))`);
   const forward = await linear("#0072b2"), reverse = await linear("#e69f00");
   const stateShown = async () => (await tones()).every((arm) => arm.every((tone, k) => within(tone, k === 1 ? reverse : forward, 1e-4)));
   await evaluate(`${LENS}.seek(0.8)`);
@@ -1054,13 +1068,13 @@ try {
   const pressThread = async () => {
     await evaluate(`${VIEWER}.select(null)`);
     await atRest();
-    const at = await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, model = lens.arms[0].scene.body.model, at = model.out[2].clone().multiplyScalar(3000); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.inMount[2].matrixWorld); v.stage.project(at, at); return { x: at.x, y: at.y }; })()`);
+    const at = await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, model = lens.arms[0].scene.body.model, at = new (lens.root.position.constructor)(0, 3000, 0); lens.stage.scene.updateMatrixWorld(true); at.applyMatrix4(model.threadMatrix(2)).applyMatrix4(lens.arms[0].scene.group.matrixWorld); v.stage.project(at, at); return { x: at.x, y: at.y }; })()`);
     for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
     return until(`${VIEWER}.state.selected === "spatial:rates-1:part-2"`, 4000);
   };
-  const lineLevel = await evaluate(`${LENS}.arms[0].scene.body.model.threads[2].tube === null || !${LENS}.arms[0].scene.body.model.threads[2].tube.parent.visible`);
+  const lineLevel = await evaluate(`!${LENS}.arms[0].scene.body.model.tubes || !${LENS}.arms[0].scene.body.model.tubes.parent.visible`);
   check("a press on a thread chooses its turning part, where the thread is drawn as a line", (await pressThread()) && lineLevel, JSON.stringify({ lineLevel, selected: await evaluate(`${VIEWER}.state.selected`) }));
-  await caught("a press on a thread, with what a press finds it by taken away", pressThread, `${LENS}.arms[0].scene.body.model.threads.forEach((thread) => (thread.proxy.visible = false))`, `${LENS}.arms[0].scene.body.model.threads.forEach((thread) => (thread.proxy.visible = true))`);
+  await caught("a press on a thread, with what a press finds it by taken away", pressThread, `${LENS}.arms[0].scene.body.model.rooms.visible = false`, `${LENS}.arms[0].scene.body.model.rooms.visible = true`);
   await evaluate(`${VIEWER}.select(null)`);
   await atRest();
   // A press on the rod chooses the run's own part, and its panel says what it is drawn as.
@@ -1088,7 +1102,7 @@ try {
   await evaluate(`${LENS}.seek(0.5)`);
   await atRest();
   await colourBy("rod-level");
-  const skins = () => evaluate(`${LENS}.arms.map((arm) => { const model = arm.scene.body.model, c = model.skin?.material.color; return { carrier: model.carrier, skin: Boolean(model.skin?.visible), under: model.inner.visible, colour: c ? [c.r, c.g, c.b] : null, finish: model.skin?.material.userData.finish ?? null, faint: model.threads.map((thread) => (thread.tube ?? thread.line).material.opacity) }; })`);
+  const skins = () => evaluate(`${LENS}.arms.map((arm) => { const model = arm.scene.body.model, skin = model.forms[0].skins?.valued, c = skin?.instanceColor && skin.count ? Array.from(skin.instanceColor.array.subarray(0, 3)) : null; return { carrier: model.carrier, skin: Boolean(skin?.visible && skin.count), under: model.inners.some((group) => group.visible), colour: c, finish: skin?.material.userData.finish ?? null, faint: Array.from({ length: model.count }, () => (model.tubeMaterial ?? model.lineMaterial).opacity) }; })`);
   const steps = await evaluate(`["--seq-0", "--seq-1"].map((name) => getComputedStyle(${VIEWER}).getPropertyValue(name).trim())`);
   const parse = (hex) => [1, 3, 5].map((n) => parseInt(hex.slice(n, n + 2), 16) / 255);
   const secondStep = await linear(steps[1]), between = await sRGB(...parse(steps[0]).map((value, n) => (value + parse(steps[1])[n]) / 2));
@@ -1120,7 +1134,7 @@ try {
   await atRest();
   await until(`${LENS}.arms[0].scene.body.model.levelId === "near"`, 20000);
   await settled({ moving: "auto" });
-  const nearLevel = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let ribosomes = 0, hairs = 0; model.root.traverse((object) => { if (object.isInstancedMesh) (object.count > 1000 ? (ribosomes += object.count) : (hairs += object.count)); }); return { level: model.levelId, ribosomes, hairs, tubes: model.threads.every((thread) => thread.tube?.visible), labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent) }; })()`);
+  const nearLevel = await evaluate(`(() => { const model = ${LENS}.arms[0].scene.body.model; let ribosomes = 0, hairs = 0; model.root.traverse((object) => { if (object.isInstancedMesh && object.count >= 100) (object.count > 1000 ? (ribosomes += object.count) : (hairs += object.count)); }); return { level: model.levelId, ribosomes, hairs, tubes: Boolean(model.tubes?.visible && model.tubes.parent.visible), labels: [...${VIEWER}.shadowRoot.querySelectorAll(".label-example, .label-model")].filter((label) => !label.classList.contains("is-off")).map((label) => label.textContent) }; })()`);
   // The file counts 6,800 ribosomes, each drawn as its two subunits, and 200 to 500 hairs, of which the Scope view draws 120.
   check("near, the model is the whole cell: every ribosome the species' file counts, its hairs, and each thread a tube to scale; the picture's words keep their place on the screen", nearLevel.level === "near" && nearLevel.ribosomes === 2 * 6800 && nearLevel.hairs === 120 && nearLevel.tubes && nearLevel.labels.includes(modelWords) && nearLevel.labels.some((text) => text.includes("Invented numbers")), JSON.stringify(nearLevel));
   await picture("spatial-body-near");
@@ -1165,17 +1179,17 @@ try {
   onPage = await pictureWords();
   const footWanted = (k) => [-750 - 10500 / 29, (10000 / 29) * Math.cos((2 * Math.PI * k) / 5), (10000 / 29) * Math.sin((2 * Math.PI * k) / 5)];
   /** A point given in thread k's mount coordinates, where it is drawn now: in the rod's own frame, in the run's nanometres. */
-  const inRod = (k, point) => evaluate(`(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); return at.applyMatrix4(model.inMount[${k}].matrixWorld).applyMatrix4(model.body.matrixWorld.clone().invert()).toArray(); })()`);
+  const inRod = (k, point) => evaluate(`(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model, at = new (lens.root.position.constructor)(${point.join(", ")}); lens.stage.scene.updateMatrixWorld(true); return at.applyMatrix4(model.threadMatrix(${k})).applyMatrix4(model.bodyMatrix(0).invert()).toArray(); })()`);
   const feetRight = async () => {
     for (let k = 0; k < 5; k += 1) {
       const point = await threadPoint(k), foot = footWanted(k);
-      const turned = new T.Vector3(...point).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * (12 + k) * 5) / 16).applyQuaternion(new T.Quaternion(0, -Math.SQRT1_2, 0, Math.SQRT1_2)).add(new T.Vector3(...foot)).toArray();
+      const turned = new T.Vector3(...point).applyQuaternion(OUT).applyAxisAngle(new T.Vector3(0, 0, 1), (2 * Math.PI * (12 + k) * 5) / 16).applyQuaternion(new T.Quaternion(0, -Math.SQRT1_2, 0, Math.SQRT1_2)).add(new T.Vector3(...foot)).toArray();
       if (!within(await inRod(k, [0, 0, 0]), foot, 1e-3) || !within(await inRod(k, point), turned, 1e-3)) return false;
     }
     return true;
   };
   const footMoves = await evaluate(`[0, 1, 2, 3, 4].map((k) => Math.round(${LENS}.arms[0].scene.body.model.footMoved(k) * 1e6) / 1e6)`);
-  check("a run whose mounts are schematic is drawn with the model: each thread's foot stands at the point of the rod's surface nearest its declared mount, 225 nm from it, and the thread is turned by its part's recorded angle about the axis through that foot", same(await drawnWith(), [["rod-bacterium", 0]]) && onPage.drawn === MODEL && onPage.refused.length === 0 && (await feetRight()) && same(footMoves, [225, 225, 225, 225, 225]), JSON.stringify({ drawn: await drawnWith(), refused: onPage.refused, footMoves, foot0: await inRod(0, [0, 0, 0]) }));
+  check("a run whose mounts are schematic is drawn with the model: each thread's foot stands at the point of the rod's surface nearest its declared mount, 225 nm from it, and the thread is turned by its part's recorded angle about the axis through that foot", same(await drawnWith(), [["rod-bacterium", 1]]) && onPage.drawn === MODEL && onPage.refused.length === 0 && (await feetRight()) && same(footMoves, [225, 225, 225, 225, 225]), JSON.stringify({ drawn: await drawnWith(), refused: onPage.refused, footMoves, foot0: await inRod(0, [0, 0, 0]) }));
   await caught("a thread's foot, read with the model's move taken away, so that it stands on the schematic mount off the rod", feetRight, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.keptShift = [...model.shift]; model.shift.fill(0); model.moved.fill(0); lens.show(true); })()`, `(() => { const lens = ${LENS}, model = lens.arms[0].scene.body.model; model.shift.set(model.keptShift); model.moved.fill(1); lens.show(true); })()`);
   await evaluate(`${VIEWER}.select("spatial:rates-1:part-3")`);
   await atRest();
@@ -2288,9 +2302,9 @@ try {
   /** What each arm draws: the model, the shapes it stands in place of, the forms drawn with instances, the surfaces, what is lent, and what could not be placed. */
   const amongNow = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene; return { model: scene.body?.model.constructor.id ?? null, stood: scene.shapes.filter((shape, i) => scene.modelled[i]).map((shape) => shape.representation_id), forms: [...scene.forms.keys()], surfaces: scene.surfaces.length, path: Boolean(scene.path), lent: scene.lent.length, unplaced: scene.unplaced }; })`);
   const GLASS_AND_BLOCK = ["sphere:illustrated:back", "sphere:illustrated:front", "box:illustrated"];
-  const amongModel = async (lent) => (await amongNow()).every((arm) => arm.model === "rod-bacterium" && same(arm.stood, ROD_SHAPES) && same(glassOf(arm.forms), GLASS_AND_BLOCK) && arm.surfaces === 1 && arm.lent === lent && arm.path === (lent === 2) && arm.unplaced === 0);
+  const amongModel = async (lent) => (await amongNow()).every((arm) => arm.model === "rod-bacterium" && same(arm.stood, ROD_SHAPES.filter((id) => id !== "rod-mark" && id !== "rod-band")) && GLASS_AND_BLOCK.every((key) => glassOf(arm.forms).includes(key)) && arm.surfaces === 1 && arm.lent === lent && arm.path === (lent === 2) && arm.unplaced === 0);
   await openAmong(`&body=${MODEL}&time=${5 * STEP}&still=1`);
-  check("a body model among shapes of every kind stands in place of every shape of the rod and of its turning parts, the ring among them, and of no other part's: the see-through shell, the block and the plate are drawn with it", await amongModel(1), JSON.stringify((await amongNow())[0]));
+  check("a body model among shapes of every kind stands in place of the shape its entry names, the rod's capsule, and of every shape of its turning parts, which its entry binds whole, and of no other: the rod's mark and ring are drawn, and the see-through shell, the block and the plate are drawn with it", await amongModel(1), JSON.stringify((await amongNow())[0]));
   await caught(
     "a model that stands in place of every shape of the run",
     () => amongModel(1),
@@ -2333,19 +2347,19 @@ try {
   await openAmong(`&body=${MODEL}&path=whole&time=0.5&still=1`);
   check("the model, the rod's path and the newer kinds in one scene: the path is lent to the scene with the model, and both are drawn with the glass, the block and the plate", await amongModel(2), JSON.stringify((await amongNow())[0]));
   const ramp = await evaluate(`[0, 1, 2, 3, 4].map((n) => getComputedStyle(${VIEWER}).getPropertyValue("--seq-" + n).trim().toLowerCase())`);
-  const memberTones = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene, model = scene.body.model, c = model.skin?.material.color, trail = scene.path; return { carrier: model.carrier, skin: c ? [c.r, c.g, c.b] : null, key: trail?.valued?.key ?? null, at: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.colourAt(row)) : null, values: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.valued.values[row]) : null, member: scene.colouring?.memberAt ?? null }; })`);
-  const tonedBy = async (member, stop, stops, values) => { const wanted = await linear(ramp[stop]), now = await memberTones(); return now[0].carrier === "body" && within(now[0].skin, wanted, 1e-4) && now[1].carrier === "body" && within(now[1].skin, wanted, 1e-4) && now[0].key === `rod-amounts\n${member}` && same(now[0].at, stops.map((n) => ramp[n])) && within(now[0].values, values, 1e-9); };
+  const memberTones = () => evaluate(`${LENS}.arms.map((arm) => { const scene = arm.scene, model = scene.body.model, skin = model.forms[0].skins?.valued, trail = scene.path; return { carrier: model.carrier, skin: skin?.visible && skin.count ? Array.from(skin.instanceColor.array.subarray(0, 3)) : null, key: trail?.valued?.key ?? null, at: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.colourAt(row)) : null, values: trail?.valued ? [0, 64, 128, 192, 256].map((row) => trail.valued.values[row]) : null, member: scene.colouring?.memberAt ?? null }; })`);
+  const tonedBy = async (member, stop, stops, values) => { const now = await memberTones(); return stop !== null && now[0].carrier === "other" && now[0].skin === null && now[1].carrier === "other" && now[1].skin === null && now[0].key === `rod-amounts\n${member}` && same(now[0].at, stops.map((n) => ramp[n])) && within(now[0].values, values, 1e-9); };
   await colourBy("rod-amounts");
   await memberBy("b");
   await until(`!${LENS}.pending`, 30000);
   await atRest();
   const betaWords = await scaleWords();
-  check("coloured by one member of the rod's amounts, each model's envelope takes that member's colour at the time and the rod's path takes it at each saved place, on the member's own range, which the legend names", (await tonedBy("b", 3, [4, 3, 2, 1, 0], [8, 7, 6, 5, 4])) && betaWords.title.startsWith("Two amounts of the rod: Beta") && same(betaWords.ticks, ["4", "8"]), `${JSON.stringify((await memberTones())[0])} ${JSON.stringify([betaWords.title, betaWords.ticks])}`);
+  check("coloured by one member of the rod's amounts, which the rod's entry shows at no place of its model (a tint takes a quantity of one number), each model is faint and colours nothing by it, and the rod's path takes the member's colour at each saved place, on the member's own range, which the legend names", (await tonedBy("b", 3, [4, 3, 2, 1, 0], [8, 7, 6, 5, 4])) && betaWords.title.startsWith("Two amounts of the rod: Beta") && same(betaWords.ticks, ["4", "8"]), `${JSON.stringify((await memberTones())[0])} ${JSON.stringify([betaWords.title, betaWords.ticks])}`);
   await caught(
-    "an envelope coloured by another member than the one chosen",
+    "an envelope coloured by a quantity its entry shows at no place (the model taking the convention's place for it)",
     () => tonedBy("b", 3, [4, 3, 2, 1, 0], [8, 7, 6, 5, 4]),
-    `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const c = arm.scene.colouring; c.askOwn = c.ask; c.ask = (entity) => ({ entity, member: 1 - c.memberAt }); } lens.show(true); lens.stage.invalidate(); })()`,
-    `(() => { const lens = ${LENS}; for (const arm of lens.arms) { const c = arm.scene.colouring; c.ask = c.askOwn; delete c.askOwn; } lens.show(true); lens.stage.invalidate(); })()`
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) lens.bodies.of(arm).shownAt = () => ({ place: "envelope", of: "body" }); lens.show(true); lens.stage.invalidate(); })()`,
+    `(() => { const lens = ${LENS}; for (const arm of lens.arms) delete lens.bodies.of(arm).shownAt; lens.show(true); lens.stage.invalidate(); })()`
   );
   await picture("spatial-model-path-member");
   await memberBy("a");
@@ -2606,11 +2620,14 @@ try {
   await gridRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
 
   // ---- how a part is modelled (MODELLED_PARTS.md, the view's side): its rows, in their own module, on this page.
-  await modelledRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR });
+  await modelledRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM: MEDIUM_PACKAGE, COMPARED });
+
+  // ---- each body drawn by the model its package names; a population turned by its poses (section 17): their rows.
+  await bodiesRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT }, { medium: MEDIUM_PACKAGE });
 
   // ---- an exchange's marks, every body's trail, a body's card among many, 32 bodies played (revision 2.0, section 16):
   // their rows, in their own module, on this page.
-  await exchangeRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+  await exchangeRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM: MEDIUM_PACKAGE });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

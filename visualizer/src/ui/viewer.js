@@ -426,6 +426,8 @@ class CellsViewer extends HTMLElement {
       const name = this.addressLens();
       if (name && name !== this.state.lens) this.setLens(name);
     }, { signal });
+    // The browser's back and forward between two entries of this page's own history (keepAddress): what the address names.
+    window.addEventListener("popstate", () => this.followAddress(), { signal });
     this.about.start();
     this.dispatchEvent(new CustomEvent("cells-ready", { bubbles: true, composed: true }));
   }
@@ -479,6 +481,9 @@ class CellsViewer extends HTMLElement {
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };
+        // The page's own scene, in which a play package's cards find the viewer's Laws library and Engine map, to resolve the
+        // pieces a run names and to address their cards and places (src/lenses/spatial_modelled.js, libraryOf).
+        if (pack) lens.pageScene = this.model.raw;
         if (lens.address && id === "laws") lens.onAddress = () => {
           if (this.current === lens) this.writeAddress({ laws: lens.address(), select: lens.selected });
         };
@@ -488,7 +493,7 @@ class CellsViewer extends HTMLElement {
         // folder the visitor chose has no address.
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.select ? pack.id : undefined } });
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.colour || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.select ? pack.id : undefined } });
         };
         // A view whose list of parts says something of the playhead's time (a population's members alive then) asks for the list again.
         lens.onIndex = () => {
@@ -651,7 +656,10 @@ class CellsViewer extends HTMLElement {
 
   // ------------------------------------------------------------ state changes
 
-  select(id, { fly = false, waited = false } = {}) {
+  select(id, { fly = false, waited = false, visit = false } = {}) {
+    // A visit from a card to another view (a piece's card in the Laws library, its place on the Engine map): the address
+    // it leaves is kept as an entry of the browser's history before anything is written, so that its back returns to it.
+    if (visit && id) this.keepAddress();
     id = canonicalAddress(id, this.model.raw.laws?.viewer_ids?.aliases);
     if (id?.startsWith("laws:")) id = this.lenses.get("laws")?.canonical?.(id) || id;
     if (this.state.about) this.about.toggle(false, { from: false }); // a choice closes About, as it closes any panel
@@ -945,6 +953,43 @@ class CellsViewer extends HTMLElement {
       // A frame that keeps its address: the choice holds while the page is open.
       if (lens && location.hash.slice(1) !== lens) location.hash = lens;
     }
+  }
+
+  /**
+   * Keep the page's address as it stands as an entry of the browser's history, so that what is written next is a new entry
+   * and the browser's back returns here (a visit from a card to the Laws library or the Engine map: `select`'s `visit`).
+   * The part chosen and the time it was read at are kept with the entry as well, for a package with no address of its own
+   * (a folder of this machine's).
+   */
+  keepAddress() {
+    try {
+      const player = this.current?.player;
+      history.replaceState({ ...(history.state ?? {}), cells: { selected: this.state.selected, time: player ? player.time : null, side: player?.side ?? null } }, "", location.href);
+      history.pushState(null, "", location.href);
+      this.keptAddress = true;
+    } catch {
+      // A frame that keeps its address: no entry is kept, and the visit is made all the same.
+    }
+  }
+
+  /**
+   * Show what an entry of this page's own history names, after the browser's back or forward between two of them
+   * (keepAddress): its view, the package its view plays, the time that view was read at and its side, and the part
+   * chosen. What the entry kept as it was left comes first (the playhead's own time then, which a run played before the
+   * visit has not written to the address), else what the address says (`time`, `side`, `select`). Read once, before
+   * anything is shown; the view shown again writes its own address as the part is chosen. Only once this page has kept an
+   * entry of its own: a change of the fragment alone (a frame that keeps its address writes one) is the hash's, as before.
+   */
+  followAddress() {
+    if (!this.model || !this.keptAddress) return;
+    const query = new URLSearchParams(location.search), kept = history.state?.cells ?? null;
+    const lens = this.addressLens() || this.state.lens, select = kept ? kept.selected : query.get("select");
+    const time = kept ? kept.time : query.get("time") !== null ? Number(query.get("time")) : null, side = (kept ? kept.side : query.get("side")) === "before" ? "before" : "at";
+    const named = query.get("package"), pack = named && named !== this.state.package?.id ? this.localPackage(named) : null;
+    if (pack) Object.assign(this.state, { package: pack, example: null, part: null, landing: false });
+    if (pack || lens !== this.state.lens) this.setLens(lens);
+    if (time !== null && Number.isFinite(time) && this.current?.id === "spatial") this.current.seek(time, side);
+    this.select(select ?? null);
   }
 
   // ------------------------------------------------------------ the switch's entries (schema/ENTRIES.md)

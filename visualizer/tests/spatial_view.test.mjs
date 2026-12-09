@@ -53,7 +53,7 @@ import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resol
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 import { POPULATION_VARIANTS as CROWD_VARIANTS, writePopulationPackages } from "../tools/lib/spatial_population_packages.mjs";
-import { aliveCount, histogramOf, livingAt } from "../src/lenses/spatial_population.js";
+import { STRIDE, aliveCount, histogramOf, livingAt } from "../src/lenses/spatial_population.js";
 import { undrawnCrowd } from "../src/lenses/spatial_kinds.js";
 import { NAMES } from "../src/spatial/contract.js";
 import { createServer, listPackages } from "../tools/serve.mjs";
@@ -3136,7 +3136,7 @@ const bodyAt = (n, t) => (n === 13 || n === 15 ? [4, 2 + (n === 13 ? 8 : -8) * (
 const crowdBuffers = (scene, k = 0) => {
   const drawing = scene.crowds[k], out = [];
   drawing.sets.forEach((set, which) => {
-    for (let m = 0; m < set.count; m += 1) out.push({ n: set.numbers[m], at: Array.from(set.array.subarray(7 * m, 7 * m + 3)), head: Array.from(set.array.subarray(7 * m + 3, 7 * m + 6)), value: set.array[7 * m + 6], mark: which === 1 });
+    for (let m = 0; m < set.count; m += 1) out.push({ n: set.numbers[m], at: Array.from(set.array.subarray(STRIDE * m, STRIDE * m + 3)), head: Array.from(set.array.subarray(STRIDE * m + 3, STRIDE * m + 6)), value: set.array[STRIDE * m + 6], mark: which === 1 });
   });
   return out.sort((a, b) => a.n - b.n);
 };
@@ -3148,7 +3148,7 @@ test("a population drawn: one draw for each shape, each body given where its rul
   const run = await open("populations", "bodies-a"), scene = new ArmScene(run, { scale: 1, colours: COLOURS });
   assert.equal(scene.crowds.length, 1, "one shape of the population, one drawing");
   const drawing = scene.crowds[0], buffers = drawing.sets.map((set) => [set.array, set.numbers]), meshes = drawing.group.children.filter((child) => child.isMesh);
-  assert.deepEqual([meshes.length, drawing.sets[0].array.length / drawing.most, drawing.most], [2, 7, 8], "two draws (the form and the flat marks) however many bodies, seven numbers a body, for the largest epoch's eight");
+  assert.deepEqual([meshes.length, drawing.sets[0].array.length / drawing.most, drawing.most], [2, 11, 8], "two draws (the form and the flat marks) however many bodies, eleven numbers a body (its place, its heading, its value and a turn of its own, none here), for the largest epoch's eight");
   // Who is drawn at each time, on each side, by hand: never 4 or 13 (followed by their own shapes); 10 from 0.25 s on;
   // 6 up to the division's left limit; 15 from its first sample at 0.5 s; 2 until 0.75 s; 17 from 0.75 s.
   const WHO = [[0.125, "at", [0, 2, 6, 8]], [0.25, "before", [0, 2, 6, 8]], [0.25, "at", [0, 2, 6, 8, 10]], [0.5, "before", [0, 2, 6, 8, 10]], [0.5, "at", [0, 2, 8, 10, 15]], [0.75, "at", [0, 8, 10, 15, 17]], [0.875, "at", [0, 8, 10, 15, 17]]];
@@ -3214,7 +3214,9 @@ test("every form a population's shape may have is drawn, each in at most two dra
   const capsules = crowdBuffers(scene, scene.crowds.findIndex((drawing) => drawing.shape.kind === "capsule"));
   near(capsules.find((item) => item.n === 15).head, [0, -1, 0], 1e-7);
   scene.dispose();
-  assert.deepEqual([undrawnCrowd({ representation_id: "a", population_id: "bodies", kind: "sphere", pose_track_id: "poses" }), undrawnCrowd({ representation_id: "b", population_id: "bodies", kind: "sphere", see_through: true }), undrawnCrowd({ representation_id: "c", entity_id: "x", kind: "sphere" })], ["this viewer does not draw a population's shape placed by a pose track yet (a): the reader gives no population's poses as one typed array, and the view reads no member one by one", "this viewer does not draw a population's shape see-through yet (b): its glass would want an order among every member", null]);
+  // A shape placed by a pose track is drawn (tests/spatial_body_models.test.mjs turns each member by its pose); a
+  // see-through one is still named and not drawn.
+  assert.deepEqual([undrawnCrowd({ representation_id: "a", population_id: "bodies", kind: "sphere", pose_track_id: "poses" }), undrawnCrowd({ representation_id: "b", population_id: "bodies", kind: "sphere", see_through: true }), undrawnCrowd({ representation_id: "c", entity_id: "x", kind: "sphere" })], [null, "this viewer does not draw a population's shape see-through yet (b): its glass would want an order among every member", null]);
   const glass = await viewOf(path.join(populationVariants, "glass"));
   assert.equal(glass.failed?.words, "Bodies born, retired and divided: this viewer does not draw a population's shape see-through yet (body-arrows): its glass would want an order among every member.");
   glass.dispose();
@@ -3502,7 +3504,7 @@ test("an exchange drawn: each mark the reader's sum on its cell over the stretch
 // sharpness reads the saved sample inside the frame's stretch and the stretch's end; the part is placed by that reading),
 // and the parts' swept forms of one outline share one body of revolution, made once. About 3 s: the package is packed
 // (or taken from the test above) and played for 30 frames.
-test("32 bodies with five turning parts each, played: a frame reads each body's pose once and each part's angle at most twice, and like swept forms are made once", async () => {
+test("32 bodies with five turning parts each, played: a frame reads each body's pose once and each part's angle at most twice, like swept forms are made once and drawn in a few draws", async () => {
   const rods = path.join(scratch, "rods");
   if (!existsSync(path.join(rods, "rods-many"))) writeTestPackages(ROOT, ["rods-many"], fixtures, rods);
   const lens = await viewOf(path.join(rods, "rods-many"));
@@ -3532,6 +3534,10 @@ test("32 bodies with five turning parts each, played: a frame reads each body's 
   const most = (name) => Math.max(...seen.map((one) => one[name] ?? 0));
   // 32 bodies' frames each read once by their pose (frame and pose), 160 turning parts' frames composed in the view.
   assert.deepEqual([most("pose"), most("frame"), most("sample") <= 2 * 160], [32, 64, true], JSON.stringify(seen.slice(0, 3)));
+  // The swept forms shown in a few draws: the rings of one size and the bodies of one outline each instanced, not one draw
+  // each (640 at 32 rods in two arms before; spatial_swept.js, SweptBatch).
+  const scene = lens.arms[0].scene, shown = scene.rings.filter((ring) => ring.mesh.visible).length + scene.bodies.filter((body) => body.batch !== undefined || body.made).length;
+  assert.ok(shown > 100 && scene.swept.draws <= 4, JSON.stringify({ shown, draws: scene.swept.draws }));
   const made = lens.arms[0].scene.bodies.filter((body) => body.made);
   assert.deepEqual([made.length, new Set(made.map((body) => body.mesh.geometry.attributes.position)).size], [160, new Set(made.map((body) => JSON.stringify(body.loops))).size]);
   lens.dispose();

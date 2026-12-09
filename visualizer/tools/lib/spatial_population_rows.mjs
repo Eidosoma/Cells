@@ -69,7 +69,7 @@ export async function populationRows(t) {
     evaluate(`(() => {
       const lens = ${LENS}, arm = lens.arms[${k}], scene = arm.scene, drawing = scene.crowds.find((item) => ${shape === null} || item.shape.representation_id === ${JSON.stringify(shape)});
       const origin = lens.originOf(arm, lens.timeOf(arm), lens.player.side), s = scene.scale, out = [];
-      drawing.sets.forEach((set, which) => { for (let m = 0; m < set.count; m += 1) { const a = set.array.subarray(7 * m, 7 * m + 7); out.push({ n: set.numbers[m], at: [a[0] / s + origin[0], a[1] / s + origin[1], a[2] / s + origin[2]], head: [a[3], a[4], a[5]], value: a[6], mark: which === 1 }); } });
+      const stride = drawing.sets[0].array.length / drawing.most; drawing.sets.forEach((set, which) => { for (let m = 0; m < set.count; m += 1) { const a = set.array.subarray(stride * m, stride * m + stride); out.push({ n: set.numbers[m], at: [a[0] / s + origin[0], a[1] / s + origin[1], a[2] / s + origin[2]], head: [a[3], a[4], a[5]], value: a[6], mark: which === 1 }); } });
       out.sort((a, b) => a.n - b.n);
       const meshes = drawing.group.children.filter((child) => child.isMesh);
       return { members: out, meshes: meshes.length, visible: meshes.filter((mesh) => mesh.visible).length, size: drawing.uniforms.uSpSize.value, scale: s, mode: drawing.uniforms.uSpMode.value, stride: drawing.sets[0].array.length / drawing.most };
@@ -80,14 +80,14 @@ export async function populationRows(t) {
       const v = ${VIEWER}, lens = v.current, scene = lens.arms[${k}].scene, drawing = scene.crowds[0];
       for (const [which, set] of drawing.sets.entries()) for (let m = 0; m < set.count; m += 1) if (set.numbers[m] === ${number}) {
         lens.stage.scene.updateMatrixWorld(true);
-        const at = new (lens.root.position.constructor)(set.array[7 * m], set.array[7 * m + 1], set.array[7 * m + 2]).applyMatrix4((which ? drawing.markMesh : drawing.mesh).matrixWorld);
+        const stride = drawing.sets[0].array.length / drawing.most, at = new (lens.root.position.constructor)(set.array[stride * m], set.array[stride * m + 1], set.array[stride * m + 2]).applyMatrix4((which ? drawing.markMesh : drawing.mesh).matrixWorld);
         v.stage.project(at, at);
         return { x: at.x, y: at.y };
       }
       return null;
     })()`);
   /** A member's place in the buffers, in the drawing's own coordinates (the picture's, about the arm's origin). */
-  const localOf = (number) => evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.crowds[0]; for (const set of drawing.sets) for (let m = 0; m < set.count; m += 1) if (set.numbers[m] === ${number}) return Array.from(set.array.subarray(7 * m, 7 * m + 3)); return null; })()`);
+  const localOf = (number) => evaluate(`(() => { const drawing = ${LENS}.arms[0].scene.crowds[0]; for (const set of drawing.sets) for (let m = 0; m < set.count; m += 1) if (set.numbers[m] === ${number}) return Array.from(set.array.subarray(11 * m, 11 * m + 3)); return null; })()`);
   /**
    * The pixel of the picture where a point of the first arm's population drawing (its own coordinates) is drawn, read
    * after a frame drawn: [r, g, b]; `hide`: with the drawing hidden, what stands there without it.
@@ -133,7 +133,7 @@ export async function populationRows(t) {
   const placedRight = (drawn, time) => same(drawn.members.map((item) => item.n), wanted) && drawn.members.every((item) => near(item.at, placeOf(item.n, time), 1e-4) && near(item.head, headingOf(item.n), 1e-6));
   const first = await drawnOf();
   const own = await evaluate(`(() => { const scene = ${LENS}.arms[0].scene; return ["body-4-capsule", "body-13-capsule"].map((id) => Boolean(scene.placeOf(id))); })()`);
-  check("populations: 1. one draw for each shape however many bodies: the form's triangles once and seven numbers a body in one buffer, each body given drawn where the fixture's rule puts it, heading where it points", first.meshes === 2 && first.visible >= 1 && first.stride === 7 && placedRight(first, 0.75), JSON.stringify(first));
+  check("populations: 1. one draw for each shape however many bodies: the form's triangles once and eleven numbers a body in one buffer (its place, its heading, its value and a turn of its own), each body given drawn where the fixture's rule puts it, heading where it points", first.meshes === 2 && first.visible >= 1 && first.stride === 11 && placedRight(first, 0.75), JSON.stringify(first));
   check("populations: 7. a body followed at a finer step is drawn by its own shape from its own tracks, and never a second time by its population's", own.every(Boolean) && !first.members.some((item) => item.n === 4 || item.n === 13), JSON.stringify({ own, numbers: first.members.map((item) => item.n) }));
   await picture("spatial-population");
   // Never outside its life: body 2 is retired at 0.75 s (its mask is 0 there, as the run says it is not alive).
@@ -365,7 +365,7 @@ export async function populationRows(t) {
   await chooseOn("Colour by", "level-met");
   await until(`Boolean(${LENS}.colouring)`, 20000);
   await atRest();
-  const medium = await evaluate(`(() => { const lens = ${LENS}, scale = lens.colouring.scale, out = []; for (const arm of lens.arms) { const drawing = arm.scene.crowds[0], met = arm.run.entitiesAt("level-met", lens.timeOf(arm), "at"); for (const set of drawing.sets) for (let m = 0; m < set.count; m += 1) { const k = met.numbers.indexOf(set.numbers[m]); out.push([arm.run.id, set.numbers[m], set.array[7 * m + 6], Math.min(1, Math.max(0, scale.map.a * met.values[k] + scale.map.b))]); } } return { shared: scale === lens.fields.scale, slices: lens.arms.map((arm) => Boolean(arm.scene.field)), out }; })()`);
+  const medium = await evaluate(`(() => { const lens = ${LENS}, scale = lens.colouring.scale, out = []; for (const arm of lens.arms) { const drawing = arm.scene.crowds[0], met = arm.run.entitiesAt("level-met", lens.timeOf(arm), "at"); for (const set of drawing.sets) for (let m = 0; m < set.count; m += 1) { const k = met.numbers.indexOf(set.numbers[m]); out.push([arm.run.id, set.numbers[m], set.array[11 * m + 6], Math.min(1, Math.max(0, scale.map.a * met.values[k] + scale.map.b))]); } } return { shared: scale === lens.fields.scale, slices: lens.arms.map((arm) => Boolean(arm.scene.field)), out }; })()`);
   check("populations: 11. a field drawn under a population, and the level each body met coloured on the field's own scale, one scale for both runs", medium.shared && medium.slices.every(Boolean) && medium.out.length === 48 && medium.out.every((item) => Math.abs(item[2] - item[3]) < 1e-6), JSON.stringify({ shared: medium.shared, slices: medium.slices, some: medium.out.slice(0, 4) }));
   await picture("spatial-population-field");
   // A density is never drawn as a field: the fields offered and drawn are those the runs record, and no other.

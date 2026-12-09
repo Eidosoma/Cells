@@ -1,29 +1,33 @@
-// A run's body drawn with one of the viewer's body models, in the spatial replay's view (src/lenses/spatial.js;
-// docs/spatial_replay_v2/DECISIONS.md, decision 15; docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 9).
+// A run's bodies drawn with one of the viewer's body models, in the spatial replay's view (src/lenses/spatial.js;
+// docs/spatial_replay_v2/DECISIONS.md, decision 15; BODY_MODELS.md; VIEWER_AND_PACKAGER.md, sections 9 and 17).
 //
-//   BodyChoice   the lens's one: which model the visitor chose under "Drawn as" (none: the run's own recorded
-//                shapes), which models fit the runs shown and why another does not, and each arm's BodyScene, kept
-//                for as long as its run is shown, so that a change of colour or of scale builds no model again
-//   BodyScene    one arm's: a model (src/bodies/) built for a run and bound to it (src/bodies/binding.js), placed at
-//                each frame from the package's reader: the body by its frame, each turning part by its own, which
-//                the recorded phase turns. A part whose mount the run declares an illustration keeps that turn, and
-//                stands where the model put its foot on the body (BodyModel.moveFoot), not on the schematic mount
+//   BodyChoice   the lens's one: which model the visitor chose under "Drawn as" (none: the runs' own recorded shapes),
+//                which models fit the runs shown and why another does not, and each arm's BodyScene, kept for as long
+//                as its run is shown, so that a change of colour or of scale builds no model again. A run's bodies are
+//                bound by its `body_models` entries where it lists them (src/bodies/binding.js, bindRun), and by the
+//                viewer's convention only where it lists none, which the page then says is a guess
+//   BodyScene    one arm's: one model (src/bodies/) for every body of the run that it binds, however many, placed at
+//                each frame from the package's reader: each body by its frame, each turning part by its own, which
+//                the recorded phase turns. A part whose foot is the model's to place keeps that turn, and stands where
+//                the model put its foot on the body (BodyModel.moveFoot), not on the declared mount
 //   the words    what the picture, the legend and a part's panel say of a model drawn (BodyChoice.names, bodyLegend,
-//                BodyChoice.wordsOf)
+//                BodyChoice.wordsOf), and what a press on a part of the picture that no port binds says (`pictured`)
 //
 // What stays the view's own and is never a model's: the rule for a part that turns too fast to be followed (the
 // lens's sharpness and SweptBody, src/lenses/spatial_swept.js: a model only says what its part sweeps); which
 // quantity colours which place, on which scale (src/lenses/spatial_colour.js); and the marks that say what is the
 // run's and what is an illustration (schema/QUANTITY_LAYERS.md, rules 6 and 11).
 //
-// What a frame costs here, for a body with n turning parts: n + 1 frames read from the package's reader, n states
-// (or one value, or n, of the quantity that colours a place), n + 1 matrices composed by the model, one vector turned
-// with the body for each foot the model placed itself, and n swept forms placed while their parts turn fast. Nothing
-// is made at a frame but what the reader itself returns.
+// What a frame costs here, for b bodies with n turning parts in all: b + n frames read through the scene (each body's
+// pose once, each part's frame composed from its body's and its phase: ArmScene.frameOf), one row of each state track
+// and of the quantity that colours a place (RunView.entitiesAt, every entity at once), b + n matrices composed by the
+// model, and the swept forms placed of the parts that turn fast. Nothing is made at a frame but what the reader itself
+// returns.
 
 import * as T from "../three.js";
-import { bindByConvention, placeOf } from "../bodies/binding.js";
-import { bodyChoices } from "../bodies/registry.js";
+import { bindRun, placeNamed, placeOf } from "../bodies/binding.js";
+import { PLACE_DISPLAYS } from "../bodies/body_model.js";
+import { bodyChoices, modelOfKind } from "../bodies/registry.js";
 import { finishMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { scaleOf } from "./spatial_colour.js";
 import { entityId } from "./spatial_ids.js";
@@ -42,40 +46,66 @@ const PINNED_AT = 150;
 const WRAPS_UNDER = 664, WRAPPED_LOWER = 30;
 /** What the picture, the legend and a panel all say of a model drawn (rule 11). */
 export const ILLUSTRATION = "Illustration: not a run";
+/** What the page says where a run names no model and the viewer's convention bound it. */
+export const GUESSED = "The run names no model of its body: the viewer bound it by its own convention, a guess";
 const NO_SAMPLES = Object.freeze([{ count: 1, low: 0, high: 0, codes: new Set(), note: null }]);
 const UP = new T.Vector3(0, 1, 0);
 
+/**
+ * The page's id of a part a model draws that no port binds (a body's hairs, the drum at a thread's foot): what it is,
+ * and the entity of the run it is drawn on, `spatial-model:<run>:<what>:<entity>`. It names no part of the run, and a
+ * press on it opens no card of the run: it says that it is the picture's own (BodyChoice.pictured).
+ */
+export const ownPartId = (runId, what, entity) => `spatial-model:${runId}:${what}:${entity}`;
+/** An id of a part of the picture's own read: { runId, what, entity }, or null. */
+export function parseOwnId(id) {
+  const found = /^spatial-model:([^:]+):([a-z]+):(.+)$/.exec(id || "");
+  return found ? { runId: found[1], what: found[2], entity: found[3] } : null;
+}
+
 export class BodyScene {
   /**
-   * `run` is an opened RunView; `choice` a model and a species' sizes for it (src/bodies/registry.js); `binding` what
-   * of the run feeds its ports. `numbers` is the stage's shared set of the resting look (none without a stage).
+   * `run` is an opened RunView; `choice` a model and a species' sizes for it (src/bodies/registry.js); `bindings` what
+   * of the run feeds its ports, one for each body the model draws (each fits it). `numbers` is the stage's shared set of
+   * the resting look (none without a stage).
    */
-  constructor(run, choice, binding, { numbers = null, dark = false } = {}) {
+  constructor(run, choice, bindings, { numbers = null, dark = false } = {}) {
     this.run = run;
     this.choice = choice;
-    this.binding = binding;
+    this.bindings = bindings;
     this.numbers = numbers;
     this.dark = dark;
     // In a replay what moves is the run's: the model's crowd does not jostle and its membrane does not shimmer
     // (schema/QUANTITY_LAYERS.md, rule 12). Light through thin parts and surface grain follow the page's look.
     const still = numbers ? { ...numbers, drift: { value: 0 }, shimmer: { value: 0 } } : null;
-    this.model = new choice.model({ params: choice.params, binding, dress: { numbers: still, dark } });
-    this.model.pick = (entity) => entityId(run.id, entity);
+    const model = (this.model = new choice.model({ params: choice.params, bindings, dress: { numbers: still, dark } }));
+    model.pick = (entity) => entityId(run.id, entity);
+    model.own = (what, entity) => ownPartId(run.id, what, entity);
     this.group = new T.Group();
-    this.group.add(this.model.root);
-    this.bound = new Set(binding.entities);
+    this.group.add(model.root);
+    // Which body and which part each bound entity is, and the shape each body's model stands in place of.
+    this.bodyIndex = new Map(bindings.map((binding, b) => [binding.body.entity, b]));
+    this.partIndex = new Map(model.turning.map((part, p) => [part.entity, p]));
     const places = (port) => choice.model.placesOf(port)[0]?.id ?? null;
     this.places = { body: places("body"), turning: places("turning") };
     // What each turning part sweeps, drawn by the view's own rule: made for a scale, when the scene gives one.
-    this.swept = binding.turning.map(() => null);
+    this.swept = model.turning.map(() => null);
     this.scale = null;
     this.wanted = 0; // the level of detail the screen last asked for
     this.later = null; // given by the view where it can build a level after a frame: (this scene) => void
-    // A turning part's recorded state, where the run records one: its tones are a category's, as colour by value gives them.
-    this.stateTrack = run.tracks.get(binding.turning.find((part) => part.state)?.state) ?? null;
-    this.stateScale = null;
-    // What the reader is asked of each bound entity, and the scratch a frame writes into: made here, once.
-    this.ask = binding.turning.map((part) => ({ entity: part.entity }));
+    // Each turning part's recorded state, where the run records one: its tones are a category's, as colour by value gives them.
+    this.stateIds = [...new Set(model.turning.map((part) => part.state).filter(Boolean))];
+    this.stateTrack = run.tracks.get(this.stateIds[0]) ?? null;
+    this.stateScales = new Map();
+    // Each track read for every entity at once: its entities' places in its list, found once, and its row at the frame
+    // last painted (the reader's own answer, `rows`), kept in fields made here: nothing is made at a frame.
+    this.slots = new Map();
+    this.rows = new Map();
+    // What the convention shows where (a convention binding names no place): one answer for each port, made once.
+    this.conventionAt = { body: { place: this.places.body, of: "body" }, turning: { place: this.places.turning, of: "turning" } };
+    // What the reader is asked of each bound entity where it has no typed read (a stand-in), and the scratch a frame writes into: made here, once.
+    this.ask = model.turning.map((part) => ({ entity: part.entity }));
+    this.askBody = bindings.map((binding) => ({ entity: binding.body.entity }));
     this.rgb = [0, 0, 0];
     this.colour = new T.Color();
     this.ghost = new T.Color("#8a94a0");
@@ -83,9 +113,29 @@ export class BodyScene {
     this.setPalette({ dark });
   }
 
-  /** Whether the model draws an entity of the run in place of its declared shapes. */
-  draws(entity) {
-    return this.bound.has(entity);
+  /** The binding of the first body: for what every body of a run shares (its unit, whether it is declared or guessed). */
+  get binding() {
+    return this.bindings[0];
+  }
+
+  /**
+   * Whether the model draws an entity of the run in place of its declared shapes; with `shape`, in place of that
+   * shape. A body's entry names the one shape its model stands in place of (BODY_MODELS.md, point 7): its other shapes
+   * are still drawn. A turning part an entry binds is the model's to draw whole (its turning port), and the model stands
+   * in place of every shape of it. The convention stands in place of every shape of a bound entity.
+   */
+  draws(entity, shape = null) {
+    const b = this.bodyIndex.get(entity);
+    if (b !== undefined) {
+      const binding = this.bindings[b];
+      return !binding.declared || !shape || shape.representation_id === binding.body.capsule?.representation_id;
+    }
+    return this.partIndex.has(entity);
+  }
+
+  /** Whether the model draws something for an entity of the run: a body, or a turning part's thread. */
+  binds(entity) {
+    return this.bodyIndex.has(entity) || this.partIndex.has(entity);
   }
 
   /** The page's palette, and with it the theme: the model's colours by kind, and the tones of a recorded state. */
@@ -94,7 +144,9 @@ export class BodyScene {
     this.dark = Boolean(this.palette.dark);
     this.ghost.set(this.palette.ghost || "#8a94a0");
     this.model.setPalette(this.palette);
-    this.stateScale = this.stateTrack ? scaleOf(this.stateTrack, NO_SAMPLES, { dark: this.dark }) : null;
+    this.stateScales.clear();
+    for (const id of this.stateIds) this.stateScales.set(id, scaleOf(this.run.tracks.get(id), NO_SAMPLES, { dark: this.dark }));
+    this.stateScale = this.stateScales.get(this.stateIds[0]) ?? null;
     for (const swept of this.swept) {
       if (!swept) continue;
       setTheme(swept.solid, this.dark);
@@ -107,9 +159,9 @@ export class BodyScene {
     if (scene.scale === this.scale) return;
     this.scale = scene.scale;
     this.model.setScale?.(this.scale);
-    this.binding.turning.forEach((part, k) => {
-      this.dropSwept(k);
-      const swept = this.model.sweptOf(k);
+    this.model.turning.forEach((part, p) => {
+      this.dropSwept(p);
+      const swept = this.model.sweptOf(p);
       if (!swept) return;
       const loops = swept.loops.map((loop) => loop.map(([r, h]) => [r * this.scale, h * this.scale]));
       const glass = () => Object.assign(finishMaterial("faded", { numbers: this.numbers, vertexColours: true, dark: this.dark }), { opacity: SHEATH });
@@ -118,35 +170,36 @@ export class BodyScene {
       mesh.frustumCulled = false;
       mesh.userData.pick = () => entityId(this.run.id, part.entity);
       // A body of revolution about the package's own axis on the package's own mount, placed and faded as the view's swept forms are.
-      this.swept[k] = new SweptBody({ frame_id: part.frame }, k, part.attachment, mesh, UP, 0, { solid, clear, loops, spacing: ringSpacing(swept.thick * this.scale) });
+      this.swept[p] = new SweptBody({ frame_id: part.frame }, p, part.attachment, mesh, UP, 0, { solid, clear, loops, spacing: ringSpacing(swept.thick * this.scale) });
       this.group.add(mesh);
     });
   }
 
-  dropSwept(k) {
-    const swept = this.swept[k];
+  dropSwept(p) {
+    const swept = this.swept[p];
     if (!swept) return;
     swept.mesh.removeFromParent();
     swept.dispose();
     swept.solid.dispose();
-    this.swept[k] = null;
+    this.swept[p] = null;
   }
 
   /**
-   * The level of detail that fits the screen, judged where the camera is nearest: at the body, or at a turning part's
-   * foot. A level whose layers are not built yet is not built in this frame where the view can build it after one
-   * (`later`, the BodyChoice's): the frame is drawn with the level the model has, or its first, and no picture waits
-   * for a whole cell to be built.
+   * The level of detail that fits the screen, one for the arm: judged where the camera is nearest a body or a turning
+   * part's foot. A level whose layers are not built yet is not built in this frame where the view can build it after
+   * one (`later`, the BodyChoice's): the frame is drawn with the level the model has, or its first, and no picture
+   * waits for every cell to be built.
    */
   fit(scene) {
     const model = this.model;
-    if (!scene.view || !model.bodyShown) {
+    if (!scene.view || !model.root.visible) {
       if (model.level === null) model.setLevel(0);
       return false;
     }
-    const { bodyAt, partAt, partShown } = model;
-    let pixels = scene.pixelsPerUnit(this.at.set(bodyAt[0], bodyAt[1], bodyAt[2]));
-    for (let k = 0; k < model.count; k += 1) if (partShown[k]) pixels = Math.max(pixels, scene.pixelsPerUnit(this.at.set(partAt[3 * k], partAt[3 * k + 1], partAt[3 * k + 2])));
+    const { bodyAt, bodyShown, partAt, partShown, partBody } = model;
+    let pixels = 0;
+    for (let b = 0; b < model.bodies; b += 1) if (bodyShown[b]) pixels = Math.max(pixels, scene.pixelsPerUnit(this.at.set(bodyAt[3 * b], bodyAt[3 * b + 1], bodyAt[3 * b + 2])));
+    for (let p = 0; p < model.count; p += 1) if (partShown[p] && bodyShown[partBody[p]]) pixels = Math.max(pixels, scene.pixelsPerUnit(this.at.set(partAt[3 * p], partAt[3 * p + 1], partAt[3 * p + 2])));
     const level = (this.wanted = model.levelFor(pixels * scene.scale));
     if (this.later && !model.has(level)) {
       this.later(this);
@@ -157,22 +210,24 @@ export class BodyScene {
 
   /**
    * Place the model at a time, about `origin` (a point of the world, in the run's length unit), in `scene` (the arm's
-   * ArmScene, whose frames, sharpness and scratch it reads). Each turning part is given its own frame as the reader
-   * composes it, the recorded phase and all: nothing is turned here. A part whose foot the model placed itself (its
-   * mount is schematic) keeps that turn, and the model moves it to its foot when it applies the frame.
+   * ArmScene, whose frames, sharpness and scratch it reads). Each body is given its frame and each turning part its own
+   * as the reader composes them, the recorded phase and all: nothing is turned here. A part whose foot the model placed
+   * itself keeps that turn, and the model moves it to its foot when it applies the frame.
    */
   place(time, side, origin, scene) {
-    const { run, model, binding } = this, scale = scene.scale;
+    const { run, model, bindings } = this, scale = scene.scale, feet = model.feet;
     const alive = (entity) => !run.alive || run.alive(entity, time, side);
-    const body = alive(binding.body.entity) ? scene.frameOf(binding.body.frame, time, side) : null;
-    model.bodyShown = body?.available ? 1 : 0;
-    if (model.bodyShown) {
+    for (let b = 0; b < model.bodies; b += 1) {
+      const binding = bindings[b], body = alive(binding.body.entity) ? scene.frameOf(binding.body.frame, time, side) : null;
+      const shown = body?.available ? 1 : 0;
+      model.bodyShown[b] = shown;
+      if (!shown) continue;
       const p = body.position, q = body.orientation;
-      for (let n = 0; n < 3; n += 1) model.bodyAt[n] = (p[n] - origin[n]) * scale;
-      for (let n = 0; n < 4; n += 1) model.bodyTurn[n] = q[n];
+      for (let n = 0; n < 3; n += 1) model.bodyAt[3 * b + n] = (p[n] - origin[n]) * scale;
+      for (let n = 0; n < 4; n += 1) model.bodyTurn[4 * b + n] = q[n];
     }
     for (let k = 0; k < model.count; k += 1) {
-      const part = binding.turning[k], frame = model.bodyShown && alive(part.entity) ? scene.frameOf(part.frame, time, side) : null;
+      const part = model.turning[k], b = model.partBody[k], frame = model.bodyShown[b] && alive(part.entity) ? scene.frameOf(part.frame, time, side) : null;
       const shown = frame?.available ? 1 : 0;
       model.partShown[k] = shown;
       if (shown) {
@@ -182,53 +237,104 @@ export class BodyScene {
       }
       // How sharply the part is drawn is the lens's word for its frame; as it goes, what it sweeps stands in its place.
       const sharp = scene.sharp.get(part.frame) ?? 1, swept = this.swept[k];
-      model.showPart(k, swept ? sharp : 1);
+      model.showPart(k, swept ? (shown ? sharp : 0) : 1);
       if (!swept) continue;
       swept.show(sharp, shown === 1);
       if (!swept.mesh.visible) continue;
       // Where the part's foot stands on the body: the run's mount, or where the model put the foot of a part whose
-      // mount the run declares an illustration (BodyModel.feet). What the part sweeps stands where its thread does.
-      const feet = model.feet, mx = feet[3 * k], my = feet[3 * k + 1], mz = feet[3 * k + 2], q = body.orientation, p = body.position;
+      // foot is its to place (BodyModel.feet). What the part sweeps stands where its thread does.
+      const body = scene.frameOf(bindings[b].body.frame, time, side), mx = feet[3 * k], my = feet[3 * k + 1], mz = feet[3 * k + 2], q = body.orientation, p = body.position;
       // The foot in the picture: the body's frame applied to it, about the origin.
       const tx = 2 * (q[1] * mz - q[2] * my), ty = 2 * (q[2] * mx - q[0] * mz), tz = 2 * (q[0] * my - q[1] * mx);
       this.at.set((mx + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0] - origin[0]) * scale, (my + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1] - origin[1]) * scale, (mz + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2] - origin[2]) * scale);
       swept.place(this.at, q, scale, scene);
     }
     this.paint(time, side, scene);
+    model.painted();
     model.apply(scale);
     this.fit(scene);
   }
 
   /** The colour of a value on a scale, as a three.js colour written into the scene's own scratch; null where the value has none. */
-  toneOf(scale, found) {
-    if (found.value === undefined || scale.at(found.value, this.rgb) === null) return null;
+  toneOf(scale, value) {
+    if (value === undefined || scale.at(value, this.rgb) === null) return null;
     return this.colour.setRGB(this.rgb[0], this.rgb[1], this.rgb[2], T.SRGBColorSpace);
   }
 
   /**
-   * What colours the model's places at a time. With a quantity chosen ("Colour by"), the place of the port it is
-   * recorded for takes its colour, and the rest is faint. With none, each thread takes the tone of its part's recorded
-   * state, where the run records one, and everything else wears its own.
+   * Every entity's value of a track at a time, read once a frame (RunView.entitiesAt) and kept as the reader gives it
+   * (`rows`); a track read alone where the reader has no typed read (a stand-in) keeps none.
+   */
+  readRow(trackId, time, side) {
+    const run = this.run, track = run.tracks.get(trackId);
+    if (!run.entitiesAt || (track?.axis ?? "entity") !== "entity" || !track?.entities) return this.rows.set(trackId, null);
+    if (!this.slots.has(trackId)) this.slots.set(trackId, new Map(track.entities.map((id, k) => [id, k])));
+    this.rows.set(trackId, run.entitiesAt(trackId, time, side));
+  }
+
+  /**
+   * An entity's value of a track at the time last read (readRow), its member `memberAt` (0 for a quantity of one number),
+   * or undefined. A track with no row kept is asked of the reader for the entity alone (`ask`: what it is asked, or the
+   * function that gives it for an entity).
+   */
+  valueOf(trackId, entity, memberAt, ask, time, side) {
+    const row = this.rows.get(trackId);
+    if (row === null || row === undefined) return this.run.sample(trackId, time, side, typeof ask === "function" ? ask(entity) : ask).value;
+    const k = row.values ? this.slots.get(trackId).get(entity) : undefined;
+    return k === undefined || !row.valid[k] ? undefined : row.values[k * row.width + memberAt];
+  }
+
+  /**
+   * What colours the model's places at a time. With a quantity chosen ("Colour by"), the place of the port it is shown
+   * at takes its colour (an entry names that place; the convention takes the port it is recorded for), and the rest is
+   * faint. With none, each thread takes the tone of its part's recorded state, where the run records one, and
+   * everything else wears its own.
    */
   paint(time, side, scene) {
-    const { run, model, binding, places } = this, colouring = scene.colouring;
+    const { model, bindings, places } = this, colouring = scene.colouring;
     // The scene's own rule (spatial_colour.js, colourRead): a quantity that lists members colours by the member chosen,
     // and one whose member this run does not list colours nothing here, the model no more than a shape.
-    const port = colouring ? ((colouring.memberAt >= 0 ? placeOf(binding, colouring.track) : null) ?? "other") : null;
+    let port = null;
+    if (colouring) {
+      for (let b = 0; b < model.bodies && !port; b += 1) port = colouring.memberAt >= 0 ? this.shownAt(bindings[b], colouring.track)?.of ?? null : null;
+      port ??= "other";
+    }
     model.carry(port);
-    if (port === "body" && places.body) model.paint(places.body, 0, this.toneOf(colouring.scale, run.sample(colouring.trackId, time, side, colouring.ask(binding.body.entity))));
+    const valued = colouring && (port === "body" || port === "turning");
+    if (valued) this.readRow(colouring.trackId, time, side);
+    if (port === "body" && places.body) {
+      for (let b = 0; b < model.bodies; b += 1) {
+        const binding = bindings[b], entity = binding.body.entity, shown = this.shownAt(binding, colouring.track)?.of === "body";
+        model.paint(places.body, b, shown ? this.toneOf(colouring.scale, this.valueOf(colouring.trackId, entity, colouring.memberAt, colouring.ask, time, side)) : null);
+      }
+    }
+    if (!port) for (let n = 0; n < this.stateIds.length; n += 1) this.readRow(this.stateIds[n], time, side);
     for (let k = 0; k < model.count; k += 1) {
-      const part = binding.turning[k];
+      const part = model.turning[k], binding = bindings[model.partBody[k]];
       let tone; // undefined: the part's own dress
-      if (port === "turning") tone = colouring.track.entities?.includes(part.entity) ? this.toneOf(colouring.scale, run.sample(colouring.trackId, time, side, colouring.ask(part.entity))) : undefined;
-      else if (!port && part.state && this.stateScale) tone = this.toneOf(this.stateScale, run.sample(part.state, time, side, this.ask[k])) ?? undefined;
+      if (port === "turning") tone = this.shownAt(binding, colouring.track)?.of === "turning" && colouring.track.entities?.includes(part.entity) ? this.toneOf(colouring.scale, this.valueOf(colouring.trackId, part.entity, colouring.memberAt, colouring.ask, time, side)) : undefined;
+      else if (!port && part.state && this.stateScales.get(part.state)) tone = this.toneOf(this.stateScales.get(part.state), this.valueOf(part.state, part.entity, 0, this.ask[k], time, side)) ?? undefined;
       if (places.turning) model.paint(places.turning, k, tone);
       this.swept[k]?.tint(tone === undefined ? this.ghost : tone);
     }
   }
 
+  /**
+   * Where a quantity is shown on one body's model: { place, of } where its entry names a place for it whose display
+   * this viewer draws (an entry's `places`), or where the convention takes the port it is recorded for; else null.
+   */
+  shownAt(binding, track) {
+    if (!track) return null;
+    if (binding.declared) {
+      const named = placeNamed(binding, track.id);
+      return named && PLACE_DISPLAYS[named.display]?.built && this.choice.model.ports.places.some((place) => place.id === named.place && place.display === named.display) && placeOf(binding, track) ? named : null;
+    }
+    const of = placeOf(binding, track);
+    return of ? this.conventionAt[of] : null;
+  }
+
   dispose() {
-    for (let k = 0; k < this.swept.length; k += 1) this.dropSwept(k);
+    for (let p = 0; p < this.swept.length; p += 1) this.dropSwept(p);
     this.group.removeFromParent();
     this.model.dispose();
   }
@@ -241,9 +347,9 @@ export class BodyChoice {
     this.species = species ?? [];
     this.id = null; // the model drawn, "<model>.<species>"; null: the run's own recorded shapes
     this.wanted = null; // one asked for before the runs were read (the page's address)
-    this.refusal = null; // why the model last asked for is not drawn, in words
+    this.refusal = null; // why the model last asked for is not drawn, or for which bodies, in words
     this.scenes = new Map(); // a run -> its BodyScene, for the model drawn
-    this.bindings = new Map(); // a run -> its binding by the convention
+    this.bindings = new Map(); // a run -> its bindings (src/bodies/binding.js, bindRun)
     this.followed = null; // the part kept in the middle because a model was chosen, and by nobody's own choice
     this.owed = new Set(); // the BodyScenes whose model wants a level of detail it has not built yet
     this.building = null; // what waits to build one: the stage's next frame drawn, then a task of its own
@@ -285,32 +391,65 @@ export class BodyChoice {
     if (next) this.owe(next);
   }
 
-  /** A run's binding by the convention (src/bodies/binding.js), made once. */
-  bindingOf(run) {
-    if (!this.bindings.has(run)) this.bindings.set(run, bindByConvention(run));
+  /** A run's bindings (src/bodies/binding.js, bindRun): its entries where it lists them, else the convention's. Made once. */
+  bindingsOf(run) {
+    if (!this.bindings.has(run)) this.bindings.set(run, bindRun(run));
     return this.bindings.get(run);
   }
 
-  /** Why a choice does not fit the runs shown, in words that name the run, or null where it fits every one. */
+  /**
+   * How a choice draws a run: { fit: [Binding], unfit: [{ entity, label, why }], why } — the bodies it draws, those it
+   * cannot with the reason (each drawn with its own recorded shapes), and why it draws none (null where it draws some).
+   * A run that names its bodies' kind is drawn only by a model of that kind, and one that names its organism only with
+   * that organism's file.
+   */
+  fitOf(run, choice) {
+    const bound = this.bindingsOf(run);
+    if (bound.refused) return { fit: [], unfit: [], why: bound.refused };
+    const fit = [], unfit = [...bound.refusals];
+    for (const binding of bound.bodies) {
+      let why = null;
+      if (binding.declared && modelOfKind(binding.kind) !== choice.model) why = modelOfKind(binding.kind) ? `its entry names the kind “${binding.kind}”, which another of this viewer's models draws` : `its entry names the kind “${binding.kind}”, of which this viewer has no model`;
+      else if (binding.taxon !== null && binding.taxon !== choice.taxon) why = `its entry names the organism of the taxon ${binding.taxon}, and this is the file of ${choice.params.species.label}${choice.taxon ? ` (taxon ${choice.taxon})` : ""}`;
+      else why = choice.model.misfit(binding, choice.params);
+      if (why) unfit.push({ entity: binding.body.entity, label: binding.label, why });
+      else fit.push(binding);
+    }
+    const why = fit.length ? null : unfit.length === 1 || new Set(unfit.map((item) => item.why)).size === 1 ? unfit[0]?.why ?? "it has no body this model draws" : `${unfit[0].label}: ${unfit[0].why}; and ${unfit.length - 1} more bodies for their own reasons`;
+    return { fit, unfit, why };
+  }
+
+  /** Why a choice does not fit the runs shown, in words that name the run, or null where it draws a body of every run. */
   misfit(choice) {
     const arms = this.view.arms;
     for (const arm of arms) {
-      const why = choice.model.misfit(this.bindingOf(arm.run), choice.params);
+      const why = this.fitOf(arm.run, choice).why;
       if (why) return `${arms.length > 1 ? `${arm.label}: ` : ""}${why}`;
     }
     return null;
   }
 
-  /** What "Drawn as" offers beside the run's own shapes: [{ id, label, offered, why }], a model that does not fit listed with the reason. */
+  /**
+   * What "Drawn as" offers beside the run's own shapes: [{ id, label, offered, why }], a model that does not fit listed
+   * with the reason. Where the runs name a kind this viewer has no model of, or an organism it holds no file for, that
+   * is listed too, not offered, with why: the declared shapes are drawn.
+   */
   choices() {
     if (!this.view.built || this.view.traced) return [];
     // Runs in which no recorded pose moves anything have no body at all: they are offered no model and none is
     // listed, and their card is as it was before there were models. Every other misfit is listed with its reason.
-    if (this.view.arms.every((arm) => this.bindingOf(arm.run).noBody)) return [];
-    return this.all().map((choice) => {
+    if (this.view.arms.every((arm) => this.bindingsOf(arm.run).noBody)) return [];
+    const bodies = this.view.arms.flatMap((arm) => this.bindingsOf(arm.run).bodies ?? []), declared = bodies.filter((binding) => binding.declared);
+    const kinds = [...new Set(declared.map((binding) => binding.kind))], taxa = [...new Set(declared.map((binding) => binding.taxon).filter((taxon) => taxon !== null))];
+    // A run that names its bodies' kind is offered the models of that kind only, and where it names an organism, that organism's file only.
+    const all = this.all().filter((choice) => (!kinds.length || kinds.includes(choice.model.kind)) && (!taxa.length || taxa.includes(choice.taxon)));
+    const listed = all.map((choice) => {
       const why = this.misfit(choice);
       return { id: choice.id, label: choice.label, offered: !why, why };
     });
+    for (const kind of kinds.filter((name) => !modelOfKind(name))) listed.push({ id: `kind:${kind}`, label: `a model of the kind “${kind}” the run names`, offered: false, why: `this viewer has no model of the kind “${kind}”, so the run's own recorded shapes are drawn` });
+    for (const taxon of taxa.filter((number) => !this.all().some((choice) => choice.taxon === number && kinds.includes(choice.model.kind)))) listed.push({ id: `taxon:${taxon}`, label: `the organism the run names (taxon ${taxon})`, offered: false, why: `this viewer holds no file for the organism of the taxon ${taxon}, so the run's own recorded shapes are drawn` });
+    return listed;
   }
 
   /** Every model the scene's species give (src/bodies/registry.js), read once. */
@@ -324,12 +463,12 @@ export class BodyChoice {
   }
 
   /**
-   * Choose a model by its id, or the run's own shapes (null). A model that is not known, or does not fit the runs
-   * shown, is not drawn, and `refusal` says why. Asked before the runs are read, it is taken up once they are
-   * (`settle`). Returns whether anything changed.
+   * Choose a model by its id, or the run's own shapes (null). A model that is not known, or draws no body of a run
+   * shown, is not drawn, and `refusal` says why; one that draws some bodies and not others draws those, and `refusal`
+   * says which others are drawn with their own recorded shapes, and why. Asked before the runs are read, it is taken up
+   * once they are (`settle`). Returns whether anything changed.
    */
   choose(id, ready = Boolean(this.view.built)) {
-    const view = this.view;
     if (!ready) {
       this.wanted = id;
       return false;
@@ -342,10 +481,19 @@ export class BodyChoice {
       const why = !choice ? `this viewer has no model “${id}” for the species it shows` : this.misfit(choice);
       if (why) this.refusal = `This run cannot be drawn with the model${choice ? ` of ${choice.label}` : ""}: ${why}. It is drawn with its own recorded shapes.`;
       this.id = why ? null : id;
+      if (!why) this.refusal = this.partly(choice);
     }
     if (this.id !== before) this.forget();
     this.keepInMiddle();
     return this.id !== before || this.refusal !== said;
+  }
+
+  /** Which bodies a choice drawn does not draw, and why, in words; null where it draws every one. */
+  partly(choice) {
+    const unfit = this.view.arms.flatMap((arm) => this.fitOf(arm.run, choice).unfit.map((item) => ({ ...item, arm })));
+    if (!unfit.length) return null;
+    const named = unfit.slice(0, 3).map((item) => `${this.view.arms.length > 1 ? `${item.arm.label}, ` : ""}${item.label}: ${item.why}`);
+    return `${unfit.length === 1 ? "One body is" : `${unfit.length} bodies are`} drawn with ${unfit.length === 1 ? "its" : "their"} own recorded shapes, not the model: ${named.join("; ")}${unfit.length > 3 ? `; and ${unfit.length - 3} more` : ""}.`;
   }
 
   /** The runs shown are read (or others are shown): a model asked for meanwhile is taken up, and one that no longer fits is let go. */
@@ -358,11 +506,15 @@ export class BodyChoice {
   }
 
   /**
-   * A model is to scale, and small on a path many times its length: when one is chosen and no part is kept in the
-   * middle, its body is; when the model is let go, a part kept so by this is let go too. A visitor's own choice stays.
+   * A model is to scale, and small on a path many times its length: when one is chosen for runs of one body each and
+   * no part is kept in the middle, the body is; when the model is let go, a part kept so by this is let go too. Where a
+   * run has many bodies, none is kept in the middle for the visitor: the picture stays fitted to them all. A visitor's
+   * own choice stays.
    */
   keepInMiddle() {
-    const view = this.view, body = this.id ? this.bindingOf(view.arms[0].run).body.entity : null;
+    const view = this.view, choice = this.choice;
+    const fits = choice && view.arms.length ? this.fitOf(view.arms[0].run, choice).fit : [];
+    const body = fits.length === 1 ? fits[0].body.entity : null;
     if (body && !view.follow) view.follow = this.followed = body;
     else if (!body && this.followed) {
       if (view.follow === this.followed) view.follow = null;
@@ -376,7 +528,9 @@ export class BodyChoice {
     const choice = this.choice;
     if (!choice) return null;
     if (!this.scenes.has(arm.run)) {
-      const stage = this.view.stage, scene = new BodyScene(arm.run, choice, this.bindingOf(arm.run), { numbers: stage?.numbers ?? null, dark: Boolean(stage?.palette?.dark) });
+      const fit = this.fitOf(arm.run, choice).fit;
+      if (!fit.length) return null;
+      const stage = this.view.stage, scene = new BodyScene(arm.run, choice, fit, { numbers: stage?.numbers ?? null, dark: Boolean(stage?.palette?.dark) });
       scene.setPalette(stage?.palette ?? {});
       if (stage?.afterRender) scene.later = (owing) => this.owe(owing);
       this.scenes.set(arm.run, scene);
@@ -408,7 +562,7 @@ export class BodyChoice {
   scaleFor(whole, radius) {
     const view = this.view;
     if (!this.id || !view.follow) return whole;
-    const reach = Math.max(0, ...view.arms.map((arm) => (this.of(arm)?.draws(view.follow) ? this.of(arm).model.reach : 0)));
+    const reach = Math.max(0, ...view.arms.map((arm) => (this.of(arm)?.binds(view.follow) ? this.of(arm).model.reach : 0)));
     return reach > 0 ? Math.max(whole, radius / reach) : whole;
   }
 
@@ -417,11 +571,17 @@ export class BodyChoice {
     return this.id ? MODEL_CLOSEST : null;
   }
 
+  /** Whether the runs shown are bound by the viewer's convention, a guess (they list no body_models). */
+  get guessed() {
+    return this.view.arms.some((arm) => this.bindingsOf(arm.run).guessed);
+  }
+
   /** What the picture says of a model drawn, for as long as it is: that it is an illustration and whose model, over the picture (rule 11). */
   names(labels, anchor) {
     const choice = this.choice;
     if (!choice) return null;
-    const note = labels.add({ text: `${ILLUSTRATION} · the body is the viewer's model of ${choice.params.species.label}, moved as the run recorded`, anchor, priority: 975, kind: "note label-region label-model", lift: 34 });
+    const many = this.view.arms.some((arm) => (this.of(arm)?.model.bodies ?? 0) > 1);
+    const note = labels.add({ text: `${ILLUSTRATION} · ${many ? "the bodies are" : "the body is"} the viewer's model of ${choice.params.species.label}, moved as the run recorded`, anchor, priority: 975, kind: "note label-region label-model", lift: 34 });
     note.boost = 1000;
     return note;
   }
@@ -440,10 +600,18 @@ export class BodyChoice {
     for (const note of notes) note.anchor.copy(at);
   }
 
-  /** What a model says of itself, from the first arm's (every arm's is the same model): null where none is drawn. */
+  /** What a model says of itself, from the first arm whose run it draws (every arm's is the same model): null where none is drawn. */
   says() {
-    const arm = this.view.arms[0];
-    return this.id && arm ? this.of(arm).model.says() : null;
+    const scene = this.id ? this.view.arms.map((arm) => this.of(arm)).find(Boolean) : null;
+    return scene ? scene.model.says() : null;
+  }
+
+  /** What an entry of the run binds, in words: for a body's panel and its part's (BODY_MODELS.md, "What is proposed"). */
+  boundWords(scene, binding, part = null) {
+    if (!binding.declared) return `${GUESSED}: the one entity a recorded pose moves is the body, the parts hung from its frame by a phase are its flagella, ${part ? "the first quantity with categories that records the part is its state" : "its first capsule is the cell membrane"}, and any quantity recorded for it may tint its places.`;
+    if (part) return `The run's entry “${binding.id}” binds this part: a ${part.role}, its frame “${part.frame}”, leaving along ${part.leaves < 0 ? "-" : "+"}axis, its foot ${part.schematic ? "placed by the model" : "on its mount"}${part.state ? `, its state the track “${part.state}”` : ""}.`;
+    const places = [...binding.places].map(([track, named]) => `“${track}” at ${named.place} as ${named.display}${PLACE_DISPLAYS[named.display]?.built ? "" : " (a display this viewer does not draw yet)"}`);
+    return `The run's entry “${binding.id}” names this body's model: the kind ${binding.kind}${binding.taxon !== null ? `, the organism of the taxon ${binding.taxon}` : ", no organism (the species is the viewer's choice under “Drawn as”)"}; its shape “${binding.body.capsule?.representation_id}”, standing for the ${binding.body.standsFor === "outer_surface" ? "outer surface" : "cell membrane"}; ${binding.turning.length} turning parts; ${places.length ? `and shows ${places.join(", ")}` : "and shows no quantity"}.`;
   }
 
   /**
@@ -452,10 +620,11 @@ export class BodyChoice {
    */
   wordsOf(arm, entity, shapes) {
     const scene = this.id ? this.of(arm) : null;
-    if (!scene?.draws(entity)) return null;
-    const says = scene.model.says(), turning = scene.binding.turning.find((part) => part.entity === entity);
-    // Where the model placed this part's foot itself (its mount is schematic), the part's panel says so.
-    const foot = turning ? (scene.model.footSays?.(scene.binding.turning.indexOf(turning)) ?? null) : null;
+    if (!scene?.binds(entity)) return null;
+    const model = scene.model, says = model.says(), p = scene.partIndex.get(entity) ?? -1, part = p >= 0 ? model.turning[p] : null;
+    const binding = part ? scene.bindings[model.partBody[p]] : scene.bindings[scene.bodyIndex.get(entity)];
+    // Where the model placed this part's foot itself, the part's panel says so.
+    const foot = part ? (model.footSays?.(p) ?? null) : null;
     const link = (source) => ({ text: source.text, url: source.doi ? `https://doi.org/${source.doi}` : source.url });
     return {
       drawn: `The viewer's model of ${says.label}: an illustration, not a run. The run's own shapes (${shapes}) are a press away, under “Drawn as” on the card.`,
@@ -467,14 +636,50 @@ export class BodyChoice {
           shown: 16,
           items: [
             { label: "What it is", lines: [says.form] },
-            { label: "What the run records of it", lines: [!turning ? says.moved : foot ? `This part's angle${turning.state ? " and its state" : ""}: its thread turns as the part's own frame turns, by the amount recorded and no more. Where the thread stands is not the run's: see below.` : `This part's angle${turning.state ? " and its state" : ""}: its thread stands in the part's own frame, which the recorded angle turns, by the amount recorded and no more.`] },
+            { label: "What the run records of it", lines: [!part ? says.moved : foot ? `This part's angle${part.state ? " and its state" : ""}: its thread turns as the part's own frame turns, by the amount recorded and no more. Where the thread stands is not the run's: see below.` : `This part's angle${part.state ? " and its state" : ""}: its thread stands in the part's own frame, which the recorded angle turns, by the amount recorded and no more.`] },
+            { label: binding.declared ? "What the run's entry binds" : "How the viewer bound it", lines: [this.boundWords(scene, binding, part)] },
             ...(foot ? [{ label: "Where its foot stands", lines: [foot] }] : []),
             ...says.sizes.map(([label, text]) => ({ label, lines: [text] })),
+            { label: "What the run does not record", lines: [`Each of these is the model's, an illustration: ${says.unrecorded.join(", ")}.`] },
             { label: "The picture's own choices", lines: says.choices },
             { label: "Sources of its sizes", lines: ["The species' file, as the Scope view reads it."], links: says.sources.map(link) },
           ],
         },
       ],
+    };
+  }
+
+  /**
+   * A part of the picture that no port binds, by its id (ownPartId): what the page shows where it is pressed, a panel
+   * of its own that says it is the picture's own and names no part of the run's as what was pressed; or null. It has
+   * the inspector's Picked's calls (spatial_inspector.js): `id`, `arm`, `run`, `label`, `place` and `describe`.
+   */
+  pictured(id) {
+    const named = parseOwnId(id), arm = named ? this.view.arms.find((one) => one.run.id === named.runId) : null, scene = arm ? this.of(arm) : null;
+    if (!scene?.binds(named.entity)) return null;
+    const said = scene.model.ownSays(named.what);
+    if (!said) return null;
+    const view = this.view, whose = arm.run.entities.get(named.entity)?.label ?? named.entity, says = scene.model.says();
+    return {
+      id,
+      arm,
+      run: arm.run,
+      label: `${said.label}, the picture's own`,
+      place: () => ({ none: "it is the picture's own: the run records no place for it" }),
+      describe: () => ({
+        id,
+        label: `${said.label}: the picture's own`,
+        eyebrow: view.name,
+        kind: "part",
+        plain: `${ILLUSTRATION}. The picture's own: no part of the run.`,
+        facts: [
+          ["Run", arm.label],
+          ["Drawn as", `Part of the viewer's model of ${says.label}, drawn on ${whose}: an illustration, not a run.`],
+          ["Bound by", "No port of the run: the run's entries bind the body and each turning part, and nothing of this."],
+        ],
+        sources: [],
+        sections: [{ title: `${said.label} · ${ILLUSTRATION}`, count: false, shown: 8, items: said.lines.map((line) => ({ label: "What it is", lines: [line] })) }],
+      }),
     };
   }
 
@@ -487,27 +692,30 @@ export class BodyChoice {
 }
 
 /**
- * What the legend says of a model drawn: { items, notes, scale }, or null where the runs' own shapes are drawn. `scale`
- * is the key to a recorded state's tones on the turning parts, for while no quantity is chosen to colour by.
+ * What the legend says of a model drawn: { items, notes, stays, scale }, or null where the runs' own shapes are drawn.
+ * `scale` is the key to a recorded state's tones on the turning parts, for while no quantity is chosen to colour by.
  */
 export function bodyLegend(view) {
   const bodies = view.bodies, says = bodies?.says?.();
   if (!says) return null;
-  const scene = bodies.of(view.arms[0]), state = scene.stateTrack, steps = scene.stateScale?.legend.steps ?? null;
-  const cited = says.sources.map((source) => source.short).filter(Boolean);
+  const scene = view.arms.map((arm) => bodies.of(arm)).find(Boolean), state = scene.stateTrack, steps = scene.stateScale?.legend.steps ?? null;
+  const cited = says.sources.map((source) => source.short).filter(Boolean), many = scene.model.bodies > 1, guessed = bodies.guessed;
   // The legend has little room beside a card. `stays` is what stays in the legend's view under the model's key
-  // (spatial_legend.js), with a colour chosen or without: that it is an illustration and whose; where the run's mounts
-  // are schematic, that they are and where the model put the feet; and that the run's own shapes are a press away.
-  // The other notes: what it is drawn as, what of it is the run's, where the rest comes from, and where the rest is
-  // said in full.
-  const first = `${ILLUSTRATION}. The body is the viewer's model of ${says.species}, moved as the run recorded.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
+  // (spatial_legend.js), with a colour chosen or without: that it is an illustration and whose; where the convention
+  // bound the run, that it is a guess; where the run's mounts are schematic, that they are and where the model put the
+  // feet; and that the run's own shapes are a press away. The other notes: what it is drawn as, what of it is the run's,
+  // where the rest comes from, and where the rest is said in full: a part's panel says what the run's entry binds and
+  // what the run does not record (BodyChoice.wordsOf), which the legend has no room for on a phone's window.
+  const first = `${ILLUSTRATION}. ${many ? "The bodies are" : "The body is"} the viewer's model of ${says.species}, moved as the run recorded.`, last = "The run's own recorded shapes are a press away: “Drawn as” on the card.";
+  const guess = guessed ? `${GUESSED}.` : null;
   return {
     items: [{ label: `${ILLUSTRATION}. The viewer's model of ${says.species}`, swatch: "sp-model", passive: true }],
-    stays: [first, ...(says.mounts ? [says.mounts] : []), last],
+    stays: [first, ...(guess ? [guess] : []), ...(says.mounts ? [says.mounts] : []), last],
     notes: [
       first,
+      ...(guess ? [guess] : []),
       says.form,
-      `${says.moved} The rod's length and width are the run's too: its declared capsule. The rest is the model's: its other sizes are the species' file's, from ${cited.length} sources (${cited.slice(0, 2).join("; ")}${cited.length > 2 ? "; and others" : ""}), which a part's panel lists with the picture's own choices.`,
+      `${says.moved} The ${many ? "rods'" : "rod's"} length and width are the run's too: its declared ${many ? "capsules" : "capsule"}. The rest is the model's: its other sizes are the species' file's, from ${cited.length} sources (${cited.slice(0, 2).join("; ")}${cited.length > 2 ? "; and others" : ""}), which a part's panel lists with the picture's own choices.`,
       // Where the run's mounts are schematic: that they are, and where the model put the feet (these words stay in view).
       ...(says.mounts ? [says.mounts] : []),
       // The key to a state's tones has no room for words of its own: they stand here, for while it is shown.
