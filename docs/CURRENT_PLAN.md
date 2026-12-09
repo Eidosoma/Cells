@@ -1,6 +1,6 @@
-# Current plan (as of 2026-12-08, post-D489)
+# Current plan (as of 2026-12-09, post-D491)
 
-Status: **active operational view ([D454–D489](DECISIONS.md)).** Supersedes the pre-reset working order (D145, D156, D214; archived in [CURRENT_PLAN_BEFORE_2026-11-30.md](history/CURRENT_PLAN_BEFORE_2026-11-30.md) and [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
+Status: **active operational view ([D454–D491](DECISIONS.md)).** Supersedes the pre-reset working order (D145, D156, D214; archived in [CURRENT_PLAN_BEFORE_2026-11-30.md](history/CURRENT_PLAN_BEFORE_2026-11-30.md) and [DECISIONS_D001_D400.md](history/DECISIONS_D001_D400.md)).
 
 - **What this file owns:** the active execution order, parallel engineering tracks, completion criteria, and paused/parked queues.
 - **Where other state lives:** current run status and landings in [PROGRESS.md](../PROGRESS.md); per-feature status in [FEATURE_REQUESTS.md](FEATURE_REQUESTS.md); long-term milestones in [ROADMAP.md](ROADMAP.md); governance and gate rules in [AGENTS.md](../AGENTS.md).
@@ -23,7 +23,7 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
 
 - Landed on `main` at `028172347` (`fr59-landing-2-2026-12-01`): `cells.cycle.nak_atp_mass_action_nonnegative@1` + narrow-scope `initially_empty` on top of Landing 1 (`d299b46f`, `cells.heat.exact_free_energy_heat@1`), passing D148 static-absence (`19/19` bitwise, `4/4` X2), independent v2 re-acceptance with outside heat/work references (`47/47` refusals, `6/6` plants; v1 `F1` crash fixed and preserved), and warm full gate (`done=0`, `2,614 s`).
 
-### B3 (active queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454–D489)
+### B3 (active queue): Architecture, scaling, backlog and GPU policy (D299, D430, D454–D491)
 
 1. **Minimum D299 item 3 CPU cost campaign (complete, audited & recomputed `36/36`; D465, D467):** hardened `scripts/profile_world_cost.py` and strictly cold timed core campaign (`/mnt/workspaces/Cells/d299-cost-20261201/TABLES_RECOMPUTED_20261203.md`) established the CPU baseline driving Rank #1–#3 scaling.
 2. **Executable static level-of-detail pair (landed & hardened; D299 item 4, D301, D456, D462, D464):** [STATIC_LOD_CONTRACT_DESIGN.md](STATIC_LOD_CONTRACT_DESIGN.md) and `cells.operator_representation.site_uptake_saturable_sink@1` (`7253576e5`, `e88d96a29`) are on `main`.
@@ -31,22 +31,22 @@ Repository cleanup, gate-speed engineering and process improvements (**A1–A4**
    - **Rank #1 FR-43 sparse reactions (`a940280c8`, D466)**, **Rank #2a preflight fix (`545797142`, D467)**, **Rank #2b `vector_windows` selective `SharedLeaf` (`b9484bc7e`, D469)**, and **Rank #3 FR-17 sparse Cholesky `int32` + `<= 3`-band level slimming (`606aae27b`, D476)** are all landed (`0 ULP` bitwise parity).
    - **Binary `TwoSum` tree compensated `total` ledger (`fc2b5d7b9`, D478):** replaced uncompensated global material sums across host & device (`src/cells/numerics/compensated_sum.py`), collapsing the D336 rounding cliff and renewing `C1` (`113/113`, `0` non-`total` diffs).
    - **NVIDIA L4 GPU device row checks & composite vector windows (`1e475e0b2`, D482):** pre-registered cold L4 qualification (`G1`–`G6` PASS) qualified `resolved_pump_tissue@1/@2/@3` and `resolved_pump_composite@1` under dense `@2` and FR-17 sparse `@1` strictly when `XLA_FLAGS` unambiguously sets `--xla_gpu_deterministic_ops=true`; broader/unqualified GPU paths retain fail-closed refusals.
-4. **Landed science mechanisms on `main` (`be5d76b46`, FR-68 & FR-71–FR-83, D472–D489):**
+4. **Landed science mechanisms on `main` (FR-68 & FR-71–FR-85, D472–D491):**
    - **FR-71 (`4bb93a34b`, D472) & FR-72 (`36dd9de28`, D475):** buffered proton–rotor–reaction composition and `cells.heat.trapezoid_nonnegative@1` beside public rotors.
    - **FR-73 / FR-74 / FR-75 (`09a34f2e1`, `85623525c`, D473):** both-daughters shared-pool size-threshold division, neutral `initially_empty` finite extracellular rows beside driven reactions, and exact-zero neutral inlets on balanced partial washes.
    - **FR-76 (`ba22c0bd0`, D479) & FR-79 (`f8570d48e`, D488):** bulk kind-schedule expansion and fast vectorized exact NumPy initial-state schedule validation.
    - **FR-77 (`d1f2b11a1`, D479), FR-80 (`c7e972850`, D485) & FR-83 (`068dbebb5`, D489):** face-free neutral bath range up to `5 mM`, buffered held-bath equilibrium thermodynamics, and scheduled buffered held-bath thermodynamics.
-   - **FR-78 (`1fdcbf083`, D481) & FR-81 (`12d0da14b`, D486):** joint reciprocal SPD viscous rotor loads, `cells.cycle.ion_rotary_serial@1`, and rotor composition with `scheduled_bath_composition@1` and `liquid_routing@1`.
+   - **FR-78 (`1fdcbf083`, D481), FR-81 (`12d0da14b`, D486) & FR-85 (`c2ebd3258`, D490):** joint reciprocal SPD viscous rotor loads, `cells.cycle.ion_rotary_serial@1`, rotor composition with `scheduled_bath_composition@1` and `liquid_routing@1`, and piecewise-constant scheduled rotor `direction` gear/sense, scalar `drag`, and coupled SPD `rotor_coupling_controls`.
    - **FR-82 (`eaaa5be6e`, D488) & FR-68 (`e730ade68`, D488):** exact integer `Affine` stoichiometry counts with four configurable bioenergetic cycle laws, and pure-host standard-potential provenance / exact rational RREF loop-closure audit (`python -m cells audit-thermodynamics`).
+   - **FR-84 Phase 1 (`2730fb2f3`, D491):** conservative moving-cell ↔ 3D continuum field exchange (`cells.operator.continuum_field_exchange@1` + `src/cells/numerics/continuum_grid.py`, Coupled Finite-Extracellular-Node Staging).
    - **FR-39 / FR-31 consolidation (done, D456):** unified in [VESICLE_PORES.md](VESICLE_PORES.md).
-5. **In flight & next queue:**
-   - **FR-84 Phase 1** and **FR-85** are in flight on dedicated branches.
-   - **FR-67 and FR-69:** scheduled by the next concrete lane blocker (FR-67 compliant tube flow checked against FR-57 liquid routing; FR-69 conservative bulk–surface binding and lateral membrane diffusion).
+5. **Next queue (consumer-driven):**
+   - **FR-84 Phase 2** (buffered/charged continuum, sealed finite end-reservoirs, multi-cell overlapping coupling), **FR-67** (compliant tube flow checked against FR-57 liquid routing), and **FR-69** (conservative bulk–surface binding and lateral membrane diffusion): scheduled strictly by the next concrete demonstrated consumer blocker.
 6. **GPU policy:** judged runs and reported timings require qualified deterministic GPU settings (`--xla_gpu_deterministic_ops=true`, D181/D430/D482); retain fail-closed refusals for all unqualified GPU paths (missing/conflicting flag, live retiring operators, unqualified solvers, and unqualified `DEVICE_CHECKS` models).
 
-### Spatial Replay v2 & Lean proofs (rev `1.7` / recorder `0.3.0`, `visualizer` & `145` Lean claims on `main`; D458–D487)
+### Spatial Replay v2 & Lean proofs (rev `1.7` / recorder `0.3.0`, `visualizer` & `145` Lean claims on `main`; D458–D491)
 
-- **Spatial Replay v2 revision `1.7` & recorder `0.3.0` (`076fda0bb`, D484)** and the paired **`visualizer` revision `1.7` viewer** (`622bfd90e` D483, `65f08d4cf` D487: surfaces, face/vertex quantities, quantity members, junctions, six shape forms, `see_through`, charts workbench, body models, path trails, B1–B3 cross-validator breach rows, Engine map refresh through D482) are on `main`; breaking revision `2.0` (`@3` / `3.0.0`) proposals live under `visualizer/docs/spatial_replay_v2/`. Pre-reset `CURRENT_PLAN.md` is archived at [CURRENT_PLAN_BEFORE_2026-11-30.md](history/CURRENT_PLAN_BEFORE_2026-11-30.md).
+- **Spatial Replay v2 revision `1.7` & recorder `0.3.0` (`076fda0bb` D484; Q2/Q4 validator & recorder alignment `215458355` D490)** and the paired **`visualizer` revision `1.7` viewer** (`622bfd90e` D483, `65f08d4cf` D487, `ce2e02d62` D491: surfaces, face/vertex quantities, quantity members, junctions, six shape forms, `see_through`, charts workbench, body models, path trails, B1–B3 cross-validator breach rows, Engine map refresh through D489) are on `main`; breaking revision `2.0` (`@3` / `3.0.0`) proposals live under `visualizer/docs/spatial_replay_v2/`. Pre-reset `CURRENT_PLAN.md` is archived at [CURRENT_PLAN_BEFORE_2026-11-30.md](history/CURRENT_PLAN_BEFORE_2026-11-30.md).
 - **Lean formal proofs (`ccc92307f`, D480):** `145` verified Lean 4.19 claims (`52/145` paired with wet-lab evidence across `77` comparisons).
 
 ## Parallel engineering and process tracks (A1–A4 — landed on `main`, D454–D458)
