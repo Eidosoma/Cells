@@ -92,3 +92,15 @@ export function valueAt(field, place, time, side = "at") {
   if (value === null) return { status: "unavailable", why: "outside_region", epoch_id: id, reason: OUTSIDE_REGION };
   return { status: "stated", value, epoch_id: id, form: rule.form, origin: rule.origin };
 }
+
+/** The id of the field a quantity is sampled from (its `sampled_from`, FIELDS.md "The field as a body met it"), or null. */
+export const sampledFrom = (track) => track?.declared?.quantity?.sampled_from?.field_id ?? null;
+
+/**
+ * A quantity's name, with its field's where it is sampled from a field the run states: "The level each body met, sampled
+ * from The level of the medium". The view names it so wherever it charts it, with the field it was met in.
+ */
+export function sampledName(run, track) {
+  const field = run?.fields?.get(sampledFrom(track));
+  return field ? `${track.label}, sampled from ${field.label}` : track.label;
+}

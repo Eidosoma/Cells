@@ -145,6 +145,7 @@ export class ArmScene {
     // Each is fitted to the screen and placed with the shapes (`lent`), and let go of, not disposed, with the scene.
     this.body = body;
     this.path = null;
+    this.field = null; // and a field given by a rule (`setField`; src/lenses/spatial_field.js), lent the same way
     this.lent = body ? [body] : [];
     this.zoom = 1; // how much larger than its scale the lens draws the arm's group just now (an eased change of scale): a size on the screen counts it
     // Each shape's kind (spatial_kinds.js), found once: everything the scene asks of a shape, it asks of its kind. A
@@ -678,10 +679,22 @@ export class ArmScene {
     if (this.path === (path ?? null)) return;
     if (this.path) this.group.remove(this.path.group);
     this.path = path ?? null;
-    this.lent = [this.body, this.path].filter(Boolean);
+    this.lent = [this.body, this.path, this.field].filter(Boolean);
     if (!this.path) return;
     this.group.add(this.path.group);
     if (this.view) this.path.fit(this);
+  }
+
+  /**
+   * Draw a field in this arm (a FieldGuest, src/lenses/spatial_field.js), or none (null): the lens's, kept across scenes
+   * as a path is, placed with the shapes at each time and let go of, not disposed, with the scene.
+   */
+  setField(field) {
+    if (this.field === (field ?? null)) return;
+    if (this.field) this.group.remove(this.field.group);
+    this.field = field ?? null;
+    this.lent = [this.body, this.path, this.field].filter(Boolean);
+    if (this.field) this.group.add(this.field.group);
   }
 
   /** How many pixels of the screen one of the picture's units covers at a place of the arm (a Vector3 in its group; its middle where none). */
@@ -846,6 +859,7 @@ export class ArmScene {
     // A body model is its arm's, not this scene's: it is let go of here and kept for the scene made next.
     if (this.body) this.group.remove(this.body.group);
     if (this.path) this.group.remove(this.path.group); // the lens's, as the body model is
+    if (this.field) this.group.remove(this.field.group); // and a field's
     for (const form of this.forms.values()) {
       for (const geometry of form.geometries) geometry?.dispose();
       form.mesh.dispose();

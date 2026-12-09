@@ -20,6 +20,7 @@ import { h, svg } from "../ui/dom.js";
 import { THEMES, dots, elementOf, group, path, rect } from "../charts/scene.js";
 import { Series, extentOf, strip, trace } from "../spatial/series.js";
 import { number, seconds } from "./spatial_words.js";
+import { sampledName } from "../spatial/fields.js";
 
 export { Series };
 
@@ -57,7 +58,8 @@ export class SpatialChart {
     const x = (time) => PAD + ((W - 2 * PAD) * (time - start)) / (end - start || 1);
     this.x = x;
     this.states = []; // a category's stretches as drawn: { element, tone }, painted again when the theme changes
-    const name = member ? `${track.label}: ${member.label}` : track.label, memberId = member?.member_id ?? null;
+    // A quantity sampled from a field is named with its field (src/spatial/fields.js, sampledName): charted as recorded.
+    const name = member ? `${track.label}: ${member.label}` : sampledName(runs.find((run) => run?.tracks.has(track.id)), track), memberId = member?.member_id ?? null;
     const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${name} over the run` });
     const caption = h("figcaption", {}, name);
     // What the chart did that cannot be seen in it: said under it, where it did.

@@ -15,6 +15,7 @@
 import { placeOf } from "../bodies/binding.js";
 import { bodyLegend } from "./spatial_body.js";
 import { pathLegend } from "./spatial_path.js";
+import { fieldLegend } from "./spatial_field.js";
 import { kindOf } from "./spatial_kinds.js";
 import { lineupNote } from "./spatial_words.js";
 
@@ -64,7 +65,7 @@ const NOTES = [
 export function legendOf(view) {
   const pkg = view.pkg, arms = view.arms;
   // A body model drawn, and a part's path: each with its own key and words (spatial_body.js, spatial_path.js).
-  const model = bodyLegend(view), path = pathLegend(view);
+  const model = bodyLegend(view), path = pathLegend(view), field = fieldLegend(view);
   // The shapes that are in the picture: not those of the entities a model draws in their place.
   const all = arms.flatMap((arm) => [...arm.run.shapes.values()].filter((shape, i) => !arm.scene?.modelled[i]));
   const recorded = all.some((shape) => !kindOf(shape).mark && shape.origin?.kind !== "illustrative");
@@ -88,6 +89,7 @@ export function legendOf(view) {
     ...(overlaid ? arms.map((arm, k) => ({ label: `${arm.label}: its tone`, swatch: `sp-arm-${k}`, passive: true })) : []),
     ...(model ? model.items : []),
     ...(path ? path.items : []),
+    ...(field ? field.items : []),
     ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
     ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
     ...(all.some((shape) => shape.kind === "surface") ? [{ label: colouring ? "A surface: flat faces" : "A surface: flat faces between recorded vertices", swatch: `sp-surface${form}`, passive: true }] : []),
@@ -124,11 +126,14 @@ export function legendOf(view) {
     look: view.stage?.look?.says?.() ?? null,
   };
   const said = NOTES.filter((note) => (colouring ? note.coloured : note.plain) && note.when(picture)).map((note) => (typeof note.says === "function" ? note.says(picture) : note.says));
+  // A field shown: its own notes, after the words that the numbers are invented (spatial_field.js, fieldLegend).
+  if (field) said.splice(picture.example ? 1 : 0, 0, ...field.notes);
   // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `example` gives
   // the same words to the card where a narrow window folds the legend away. The notes are a list: each on its own line.
   // With nothing chosen to colour by, the legend's scale is the key to a recorded state's tones on a model's turning parts.
+  // A field shown takes the picture's one scale, which a quantity sampled from it shares (spatial.js, shareScale).
   const legend = { title: "Reading the picture", items, note: model || path ? withBody(said) : { text: said }, example: picture.example };
-  return colouring ? { ...legend, scale: colouring.scale.legend } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  return field ? { ...legend, scale: view.fields.scale.legend } : colouring ? { ...legend, scale: colouring.scale.legend } : model?.scale ? { ...legend, scale: model.scale } : legend;
 
   /**
    * The legend's note where a body model or a part's path is drawn: not the list of short notes, but one note that

@@ -100,6 +100,7 @@ import { SpatialInspector } from "./spatial_inspector.js";
 import { SpatialWorkbench } from "./spatial_workbench.js";
 import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
 import { COMPARE_STYLES, ComparisonChoice } from "./spatial_compare.js";
+import { FIELD_STYLES, FieldChoice, ROOM, SIGHT } from "./spatial_field.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
@@ -126,7 +127,7 @@ const SECOND_ARM = "#c5771f";
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1"]);
 
 export class SpatialLens {
   /**
@@ -190,7 +191,9 @@ export class SpatialLens {
     // How the runs relate, as the package states it: the comparison chosen and what follows from it (spatial_compare.js).
     this.comparing = new ComparisonChoice(this);
     this.idle = null; // where no run is open (neither arm of a comparison is a run): { words }, and the visitor chooses runs
-    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES }, { root, document });
+    // A field the runs give by a rule, where one is shown: drawn as a slice or a level surface (spatial_field.js).
+    this.fields = new FieldChoice(this);
+    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
 
@@ -339,6 +342,7 @@ export class SpatialLens {
     this.ease = null;
     this.bodies.settle(); // a body model asked for while the runs were read, or drawn before these runs were shown
     this.paths.settle(); // and a path asked for meanwhile
+    this.fields.settle(); // and a field
     this.scale = this.scaleNow();
     // The quantity that coloured the arms before is read again for these: its scale is theirs, both together.
     const wanted = this.colourChoice;
@@ -397,6 +401,7 @@ export class SpatialLens {
   /** Each arm's scene, made anew: at the scale and the places of the picture, coloured by the quantity chosen, if any. */
   makeScenes() {
     const one = this.comparing.overlaid;
+    this.shareScale(); // a field shown takes the picture's one scale: made first, for the colour the scenes are made with
     this.arms.forEach((arm, k) => {
       if (arm.scene) {
         this.root.remove(arm.scene.group);
@@ -409,7 +414,45 @@ export class SpatialLens {
       this.root.add(arm.scene.group);
     });
     this.trail();
+    this.lendFields();
     this.seen = null; // the screen the scenes were last told of: they are told again at the next frame
+  }
+
+  /**
+   * Each arm's scene given its field, where one is shown (spatial_field.js): with two arms side by side each is drawn
+   * within its own arm's room, so that no rule that holds everywhere runs into the other run's picture.
+   */
+  lendFields() {
+    const one = this.comparing.overlaid;
+    for (const arm of this.arms) {
+      if (!arm.scene) continue;
+      const guest = this.fields.of(arm);
+      guest?.setRoom(this.arms.length > 1 && !one ? [arm.offset - GAP / 2, arm.offset + GAP / 2] : null);
+      arm.scene.setField(guest);
+    }
+  }
+
+  /**
+   * The field's scale, made for the arms as they stand (spatial_field.js: prepare), and taken by the colour where a
+   * quantity sampled from that field colours the bodies: one scale, so that a body's colour and the slice under it agree.
+   */
+  shareScale() {
+    this.fields.prepare();
+    if (this.colouring && this.fields.scale && this.fields.shares(this.colouring.track)) this.colouring.scale = this.fields.scale;
+  }
+
+  /**
+   * The scene in sight in an arm, in its run's world and length unit ({ low, high }): the box of what its shapes pass
+   * through at the times looked at (`surveyed`), with SIGHT of the picture's extent about it on every side, and never
+   * past the room the opening view gives the arm. A rule that holds everywhere is drawn over it (spatial_field.js).
+   */
+  sightOf(arm) {
+    const extent = RADIUS / ((this.whole || 1) * this.unitScale(arm)), centre = arm.centre ?? [0, 0, 0], found = arm.surveyed ?? [];
+    const room = [0, 1, 2].map((n) => [centre[n] - ROOM * extent, centre[n] + ROOM * extent]);
+    if (!found.length) return { low: room.map((pair) => pair[0]), high: room.map((pair) => pair[1]) };
+    const low = [0, 1, 2].map((n) => Math.max(room[n][0], Math.min(...found.map((item) => item.centre[n] - item.radius)) - SIGHT * extent));
+    const high = [0, 1, 2].map((n) => Math.min(room[n][1], Math.max(...found.map((item) => item.centre[n] + item.radius)) + SIGHT * extent));
+    return { low, high };
   }
 
   /**
@@ -499,7 +542,11 @@ export class SpatialLens {
     if (!this.built) return [];
     const choices = colourChoices(this.arms.map((arm) => arm.run));
     // In one space each run is told by its tone: a colour that carries a quantity would hide which run a part is of.
-    return this.comparing.overlaid ? choices.map((choice) => ({ ...choice, offered: false, why: "in one space each run is told by its tone: drawn side by side, it can colour the picture" })) : choices;
+    if (this.comparing.overlaid) return choices.map((choice) => ({ ...choice, offered: false, why: "in one space each run is told by its tone: drawn side by side, it can colour the picture" }));
+    // While a field is shown the picture has one scale, the field's: only a quantity sampled from that field shares it.
+    if (!this.fields.id) return choices;
+    const shares = (choice) => this.fields.shares(this.arms.map((arm) => arm.run.tracks.get(choice.id)).find(Boolean));
+    return choices.map((choice) => (!choice.offered || shares(choice) ? choice : { ...choice, offered: false, why: "a field is shown, and the picture has its one scale: only a quantity sampled from that field shares it" }));
   }
 
   /** A quantity's members as the arms shown list them (the first arm's that records it), or null for one of one number. */
@@ -669,6 +716,7 @@ export class SpatialLens {
     for (const arm of this.arms) arm.scene?.dispose();
     this.bodies.dispose();
     this.paths.dispose();
+    this.fields.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
   }
@@ -677,6 +725,7 @@ export class SpatialLens {
     const dark = Boolean(this.stage?.palette?.dark), one = this.comparing.overlaid;
     // A scale's colours are the theme's own: made again for it, and the state painted again.
     if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges, this.colouring.member);
+    this.shareScale(); // a field's scale and its drawings in the theme's colours, which a quantity sampled from it shares
     this.bodies.setPalette(this.stage?.palette);
     this.paths.setTheme(dark); // then painted again on the scale as it now is, with the scenes
     this.paths.recolour();
@@ -693,9 +742,9 @@ export class SpatialLens {
     this.stage?.invalidate?.();
   }
 
-  /** The look asked of the stage while the view is shown (LOOK): without filmic light and contact shade while colour carries a quantity. */
+  /** The look asked of the stage while the view is shown (LOOK): without filmic light and contact shade while colour carries a quantity, or a field is shown. */
   dress() {
-    const plain = Boolean(this.colouring);
+    const plain = Boolean(this.colouring) || Boolean(this.fields.id);
     this.stage?.dress?.({ ...LOOK, filmic: LOOK.filmic && !plain, contact: LOOK.contact && !plain });
   }
 
@@ -1093,7 +1142,78 @@ export class SpatialLens {
    */
   address() {
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
-    return { body: this.bodies.id, path: this.paths.address(), charts: this.workbench.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}) };
+    return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), charts: this.workbench.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}) };
+  }
+
+  // ------------------------------------------------------------ a field given by a rule (spatial_field.js)
+
+  /**
+   * Show a field the runs state (its id, or the address's words: spatial_field.js, parseField), or none (null). A
+   * quantity that colours the bodies and is not sampled from that field is let go of: the picture has one scale, the
+   * field's. Asked before the runs are read (the page's address), it is taken up once they are.
+   */
+  setField(asked) {
+    const changed = this.fields.choose(asked || null);
+    if (!this.built) return;
+    if (this.fields.id && this.colouring && !this.fields.shares(this.colouring.track)) {
+      const label = this.colouring.track.label;
+      this.setColour(null);
+      this.colourRefusal = `${label} no longer colours the bodies: a field is shown, and the picture has its one scale, which only a quantity sampled from that field shares.`;
+    }
+    if (changed) this.fieldChanged();
+  }
+
+  /**
+   * A choice of the field's changed: with `moved`, only where the slice stands or the level's value (each arm's drawings
+   * laid again, nothing made anew), and the card and the address follow only where the visitor let go (`settled`);
+   * else the scale too, and the scenes are made again on it.
+   */
+  fieldChanged({ moved = false, settled = true } = {}) {
+    if (!this.built) return;
+    if (moved) this.fields.relay();
+    else this.recolour(); // which dresses the stage again: without filmic light while a field is shown
+    this.stage?.invalidate?.();
+    if (!settled) return;
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /** Draw the field shown as `name` (one of spatial_field.js's DRAWINGS), or not: at least one way stays. */
+  setFieldDrawn(name, on) {
+    const drawn = new Set(this.fields.drawn);
+    if (on) drawn.add(name);
+    else drawn.delete(name);
+    if (!drawn.size) return;
+    this.fields.drawn = drawn;
+    this.fieldChanged();
+  }
+
+  /** Where the slice crosses its axis (`at`, in the first run's length unit), which axis (0, 1, 2), and its turn in degrees: each where given. */
+  moveSlice({ axis, at, turn }, settled = true) {
+    const fields = this.fields;
+    if (axis !== undefined && axis !== fields.axis) (fields.axis = axis), (fields.at = null); // across another axis, it starts at that axis's middle
+    if (at !== undefined) fields.at = at;
+    if (turn !== undefined) fields.turn = turn;
+    this.fieldChanged({ moved: true, settled });
+  }
+
+  /** The level surface's value, in the field's unit. */
+  setFieldValue(value, settled = true) {
+    if (!Number.isFinite(value)) return;
+    this.fields.value = value;
+    this.fieldChanged({ moved: true, settled });
+  }
+
+  /** The scale's ends, set by the visitor ([least, most]), or the rule's own (null). */
+  setFieldEnds(ends) {
+    this.fields.ends = ends && Number.isFinite(ends[0]) && Number.isFinite(ends[1]) && ends[1] > ends[0] ? [ends[0], ends[1]] : null;
+    this.fieldChanged();
+  }
+
+  /** In one space, whose field is drawn (a run's id). */
+  setFieldOf(runId) {
+    this.fields.whose = runId;
+    this.fieldChanged();
   }
 
   // ------------------------------------------------------------ a comparison the package states (spatial_compare.js)
@@ -1296,6 +1416,8 @@ export class SpatialLens {
         stops: true,
         slack: 0,
         eventWord: "event",
+        // Where an epoch of the field shown begins or ends (spatial_field.js): marks of their own, never counted as events.
+        marks: this.fields.marks(),
         // Lined up at an event, the playhead keeps the first run's clock: the card and the legend give each run's offset.
         read: (time) => ({ now: `${seconds(time)}${this.player.side === "before" ? ", just before" : ""}`, of: ` of ${seconds(this.player.end - this.player.start)}${this.lining.choice ? ` · ${this.arms[0].label}'s time, the runs lined up` : ""}` }),
       },
