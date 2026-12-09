@@ -71,6 +71,14 @@
 //                                           scale from the rule's exact ends, each way of drawing it (DRAWINGS: FieldSlice,
 //                                           FieldLevel) lent to each arm's scene as a FieldGuest, the timeline's marks of its
 //                                           epochs and the address's `field`; its probe is a Picked (spatial_inspector.js)
+//   CrowdDrawing    spatial_population.js   a population's shape drawn (revision 2.0, step 5): one draw of its form and one of
+//                                           its flat marks however many members, each member's place, heading and value
+//                                           written into one buffer from the reader's typed rows (kind: spatial_kinds.js,
+//                                           CrowdKind); PopulationChoice, what the visitor chose of the populations shown
+//                                           (lineage, the viewer's own histogram) and the viewer's own count, which the
+//                                           card shows as the viewer's; LineageDrawing, the picture's own lines of descent;
+//                                           a member's panel is a Picked (spatial_inspector.js, PickedMember), its path
+//                                           read by spatial_path.js (sourceOf), its chart by src/charts/members.js
 //   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
 //   words           spatial_words.js        how numbers, times and a track's value at a time are written
 //   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples

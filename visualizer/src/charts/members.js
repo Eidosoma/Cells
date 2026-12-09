@@ -15,8 +15,28 @@
 // a member costs what any series does: 9 bytes a sample, and its times once for every track of its stream.
 
 import { ReplayProblem } from "../spatial/contract.js";
+import { RANGE_LIMIT } from "../spatial/range.js";
 import { emptySeries } from "../spatial/series.js";
 import { numberOf, rowOf } from "../lenses/spatial_population.js";
+
+/**
+ * The bytes of a run's resources a member's chart is read from at most (POPULATIONS.md, "What the reader keeps": one
+ * member's value over the whole run is one place of every row, so charting it reads the whole track; a chart of a member
+ * is offered where that fits the reader's budget). The same bound as one member of a quantity's own range
+ * (src/spatial/range.js, RANGE_LIMIT).
+ */
+export const MEMBER_LIMIT = RANGE_LIMIT;
+
+/** The bytes of the resources a member's series of a population's track would read: every row of its values and its masks. */
+export function memberBytes(run, trackId) {
+  const track = run.tracks.get(trackId), store = run.store, names = new Set();
+  if (!track || !store) return 0;
+  for (const entry of track.entries.values()) for (const id of [entry?.arrays.value, entry?.arrays.validity].filter(Boolean)) for (const chunk of store.descriptor(id).chunks) names.add(chunk.resource);
+  return [...names].reduce((sum, name) => sum + (store.index.resources[name]?.byte_length ?? 0), 0);
+}
+
+/** Whether a member's series of a population's track fits what a chart of a member reads (MEMBER_LIMIT). */
+export const memberFits = (run, trackId) => memberBytes(run, trackId) <= MEMBER_LIMIT;
 
 /** The numbers of one place of every row of an array of one segment, copied into `out` from row `at` on. */
 async function copyPlace(store, id, place, out, at) {
@@ -72,6 +92,9 @@ async function readMember(series, run, trackId, memberId) {
   if (!population) return none(run, trackId, memberId, "Its track is of no population the reader holds.");
   if (number === null) return none(run, trackId, memberId, `${JSON.stringify(memberId)} is no member's id, written the one way.`);
   if (track.onPoints || track.members || !(Object.keys(track.layout ?? {}).length === 1 && track.layout.value === 1)) return none(run, trackId, memberId, "Not one number for each member: it is not charted.");
+  // One member's value over the run is one place of every row: past the reader's budget for it, it is not read at all.
+  const bytes = memberBytes(run, trackId);
+  if (bytes > MEMBER_LIMIT) return none(run, trackId, memberId, `One member's series of it is one place of every row of ${(bytes / 1e6).toFixed(1)} MB of the run's resources, past the ${MEMBER_LIMIT / 1048576} MiB a chart of one member reads: it is not charted here. A member's own tracks, where it has them, are charted as any entity's.`);
   const segments = (run.streams.get(track.stream)?.segments ?? []).filter((segment) => track.entries.get(segment.id));
   const n = segments.reduce((sum, segment) => sum + segment.rows, 0);
   const t = segments.length ? await series.timesOf(run, segments) : new Float64Array(0);

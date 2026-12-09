@@ -17,6 +17,7 @@ import { sampledFrom, sampledName } from "../spatial/fields.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { hasEnds } from "../spatial/range.js";
 import { partLabel } from "./spatial_path.js";
+import { MEMBER_LIMIT, memberBytes, memberFits } from "../charts/members.js";
 
 /** What a population calls its members, in the plural and in small letters: "Body" gives "bodies". */
 export const pluralOf = (label) => (/[^aeiou]y$/i.test(label) ? `${label.slice(0, -1)}ies` : /(s|x|ch|sh)$/i.test(label) ? `${label}es` : `${label}s`).toLowerCase();
@@ -356,15 +357,19 @@ export class SpatialCard {
     };
     const finder = h("div", { class: "sp-crowd-find", role: "search" }, h("label", {}, h("span", {}, `Find a ${one.toLowerCase()} by its number `), box), h("button", { type: "button", class: "sp-crowd-go", onclick: find }, "Find"));
     box.addEventListener("keydown", (event) => event.key === "Enter" && find());
-    // The member chosen: kept in the middle, charted by its id (the workbench, `track@<member>` in the address).
+    // The member chosen: kept in the middle, charted by its id (the workbench, `track@<member>` in the address), where
+    // reading one member's series fits what a chart of one member reads (src/charts/members.js, memberFits).
     const chosen = view.chosenMember(), quantities = crowd.quantities();
+    const ofIt = chosen ? quantities.filter((item) => chosen.arm.run.tracks.get(item.id)?.population && chosen.member.startsWith(`${item.population}:`)) : [];
+    const fits = ofIt.filter((item) => memberFits(chosen.arm.run, item.id)), past = ofIt.filter((item) => !fits.includes(item));
     const member = chosen
       ? h(
           "div",
           { class: "sp-crowd-chosen", role: "group", "aria-label": "The member chosen" },
           h("p", {}, `${view.describe(view.selected)?.label ?? chosen.member} chosen (${chosen.member}).`),
           h("button", { type: "button", class: "pill-button sp-crowd-follow", "aria-pressed": String(view.follow === chosen.member), onclick: () => view.setFollow(view.follow === chosen.member ? null : chosen.member) }, "Keep it in the middle"),
-          ...quantities.filter((item) => chosen.arm.run.tracks.get(item.id)?.population).map((item) => h("button", { type: "button", class: "pill-button sp-crowd-chart", onclick: () => this.chartMember(item.id, chosen.member) }, `Chart its ${item.label.toLowerCase()}`))
+          ...fits.map((item) => h("button", { type: "button", class: "pill-button sp-crowd-chart", onclick: () => this.chartMember(item.id, chosen.member) }, `Chart its ${item.label.toLowerCase()}`)),
+          past.length ? h("p", { class: "sp-crowd-thinned" }, `Not charted here: ${past.map((item) => item.label.toLowerCase()).join(", ")}, of which one ${one.toLowerCase()}'s series is one place of every row of ${(memberBytes(chosen.arm.run, past[0].id) / 1e6).toFixed(1)} MB of the run's resources, past the ${MEMBER_LIMIT / 1048576} MiB a chart of one member reads.`) : null
         )
       : null;
     // The viewer's own histogram of a quantity at the saved time shown: chosen here, drawn apart, filled by readout.

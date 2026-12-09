@@ -21,6 +21,7 @@ import { KINDS, ARM_WIDTHS, GUTTER, MARK_RADII, PAD, defaultKind, markRadius, ni
 import { formatCharts, parseCharts, readCharts, renumbered } from "../src/charts/request.js";
 import { DASHES, THEMES, svgOf, treeOf, wrap, writeSvg } from "../src/charts/scene.js";
 import { contextOf, csvOf, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf, workedOf } from "../src/charts/sheet.js";
+import { MEMBER_LIMIT, memberBytes, memberFits } from "../src/charts/members.js";
 import { SpatialLens } from "../src/lenses/spatial.js";
 import { CARD_STYLES } from "../src/lenses/spatial_card.js";
 import { EAGER } from "../src/lenses/spatial_chart.js";
@@ -665,6 +666,10 @@ test("a member of a population is charted by its id: at its row of each epoch's 
   assert.equal(formatCharts(parseCharts("line(sizes@bodies:13)")), "line(sizes@bodies:13)");
   // And the lists offer no member of a population one by one.
   assert.ok(!offered(one.runs).some((item) => item.track_id === "sizes"));
+  // A member's series is one place of every row of its track: charted where that fits what a chart of one member reads
+  // (32 MiB, the bound of one member's own range), here 8,624 bytes; a track of 40 MB of resources (a stand-in's index) does not.
+  const big = { tracks: new Map([["sizes", { entries: new Map([["s0", { arrays: { value: "v", validity: "m" } }]]) }]]), store: { descriptor: (id) => ({ chunks: [{ resource: id === "v" ? "r0" : "r1" }] }), index: { resources: { r0: { byte_length: 40e6 }, r1: { byte_length: 1e6 } } } } };
+  assert.deepEqual([memberFits(one.runs[0], "sizes"), memberBytes(big, "sizes"), memberFits(big, "sizes"), MEMBER_LIMIT], [true, 41e6, false, 32 << 20]);
 });
 
 test("the command line writes what the page draws: the same SVG and the same CSV for the same request, in both themes and lined up", async () => {

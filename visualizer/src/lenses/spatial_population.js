@@ -282,6 +282,7 @@ const MARK_FRAGMENT = /* glsl */ `
 #include <common>
 uniform vec3 uSpBlankA;
 uniform vec3 uSpBlankB;
+uniform float uSpAlpha;
 varying vec2 vSpAt;
 varying vec3 vSpTint;
 varying float vSpBlank;
@@ -293,7 +294,7 @@ void main() {
   float shade = 0.62 + 0.38 * max(0.0, dot(n, normalize(vec3(-0.45, 0.55, 0.7))));
   // No value: the two greys of the look of no value, a half each, which no colour of a scale is.
   vec3 colour = vSpBlank > 0.5 ? (vSpAt.x - vSpAt.y < 0.0 ? uSpBlankA : uSpBlankB) : vSpTint;
-  gl_FragColor = vec4(colour * shade, 1.0);
+  gl_FragColor = vec4(colour * shade, uSpAlpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
@@ -328,7 +329,7 @@ export class CrowdDrawing {
     });
     // What the reader gave at the time placed (its own typed answers, read through once as the buffers are written).
     this.found = { place: null, head: null, colour: null, memberAt: 0 };
-    this.epoch = null; // the epoch of the members placed, and its table's numbers
+    this.epoch = null; // the epoch of the members placed (its id)
     this.drawn = 0; // members drawn at the time placed, forms and marks
     this.level = 0;
     this.geometries = [];
@@ -429,7 +430,8 @@ export class CrowdDrawing {
     quad.setAttribute("aSpValue", marks.value);
     quad.instanceCount = 0;
     quad.boundingSphere = new T.Sphere(new T.Vector3(), Infinity);
-    this.markUniforms = { ...uniforms, uSpReach: { value: this.recipe.reach * this.scale }, uSpFloor: { value: FLAT_FLOOR }, uSpFixed: { value: this.recipe.mark ? MARKER_PIXELS : 0 }, uSpFocal: { value: 1 }, uSpView: { value: new T.Vector2(1, 1) }, uSpBlankA: { value: new T.Color() }, uSpBlankB: { value: new T.Color() } };
+    // A faded shape (colour carries a quantity it does not hold) is faint glass in its own tone, its marks too.
+    this.markUniforms = { ...uniforms, uSpReach: { value: this.recipe.reach * this.scale }, uSpFloor: { value: FLAT_FLOOR }, uSpFixed: { value: this.recipe.mark ? MARKER_PIXELS : 0 }, uSpFocal: { value: 1 }, uSpView: { value: new T.Vector2(1, 1) }, uSpBlankA: { value: new T.Color() }, uSpBlankB: { value: new T.Color() }, uSpAlpha: { value: this.finish === "faded" ? 0.25 : 1 } };
     this.markMaterial = new T.ShaderMaterial({ uniforms: this.markUniforms, vertexShader: MARK_VERTEX, fragmentShader: MARK_FRAGMENT, transparent: this.finish === "faded", opacity: 1, depthWrite: this.finish !== "faded" });
     this.markMaterial.toneMapped = this.finish !== "mark";
     this.markMaterial.userData.noContact = true;
@@ -464,7 +466,7 @@ export class CrowdDrawing {
     this.found.place = place.values ? place : null;
     this.found.head = head ? (head.values && head.epoch === place.epoch ? head : null) : undefined;
     this.found.colour = null;
-    this.epoch = this.found.place ? { id: place.epoch, numbers: place.numbers } : null;
+    this.epoch = this.found.place ? place.epoch : null;
     return Boolean(this.found.place) && this.found.head !== null;
   }
 
@@ -478,7 +480,7 @@ export class CrowdDrawing {
     const colouring = scene.colouring, scale = colouring.scale;
     if (this.mapping?.scale !== scale) this.mapping = this.mappingOf(scale, colouring.track);
     const row = scene.colourRow(time, side);
-    this.found.colour = row?.values && this.epoch && row.epoch === this.epoch.id ? row : null;
+    this.found.colour = row?.values && this.epoch !== null && row.epoch === this.epoch ? row : null;
     this.found.memberAt = colouring.memberAt;
   }
 

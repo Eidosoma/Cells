@@ -157,6 +157,16 @@ export async function populationRows(t) {
     await seek(0.375);
     const saved = await drawnOf();
     check(`populations: 3. only what is recorded: with places ${variant === "gap" ? "further apart than their max_gap_s" : "kept at their saved samples only"}, no body is drawn between two saved samples, and each given is at a saved one`, between.members.length === 0 && same(saved.members.map((item) => item.n), [0, 2, 6, 8, 10]), JSON.stringify({ between: between.members.length, saved: saved.members.map((item) => item.n) }));
+    if (variant !== "gap") continue;
+    await caught(
+      "a body drawn between two saved samples past its places' max_gap_s (its saved place before held on across the gap)",
+      async () => {
+        await seek(0.3125);
+        return (await drawnOf()).members.length === 0;
+      },
+      `(() => { const drawing = ${LENS}.arms[0].scene.crowds[0]; drawing.keptRead = drawing.read; drawing.read = function (scene, time, side) { const read = drawing.keptRead.call(this, scene, time, side); return read || drawing.keptRead.call(this, scene, Math.floor(time * 8) / 8, "at"); }; })()`,
+      `(() => { const drawing = ${LENS}.arms[0].scene.crowds[0]; drawing.read = drawing.keptRead; ${LENS}.show(true); })()`
+    );
   }
 
   // ---- 2. Detail by size on the screen, at 2,000 bodies: from the opening view, each covers a few pixels and is a flat

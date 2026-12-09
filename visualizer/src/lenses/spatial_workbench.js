@@ -35,6 +35,7 @@ import { KINDS } from "../charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../charts/request.js";
 import { THEMES, treeOf } from "../charts/scene.js";
 import { contextOf, csvOf, drawAxis, drawChart, drawSheet, envOf, offered, offeredMembers, sheetSvg, specOf } from "../charts/sheet.js";
+import { memberFits } from "../charts/members.js";
 import { domOf } from "./spatial_chart.js";
 import { Saver } from "./spatial_workbench_save.js";
 import { StepChoice } from "./spatial_workbench_steps.js";
@@ -140,7 +141,7 @@ export class SpatialWorkbench {
     // A population's quantity: one line for each, of the member chosen (found by its number on the card or in the list of
     // parts), never of every member. With none chosen it is not offered, and says how one is chosen.
     const chosen = view.chosenMember?.() ?? null, crowd = view.crowd?.quantities() ?? [];
-    const ofMember = chosen ? crowd.filter((item) => chosen.arm.run.tracks.get(item.id)?.population && chosen.member.startsWith(`${item.population}:`)).map((item) => ({ label: `${item.label}${item.unit ? ` (${item.unit})` : ""} · ${view.describe?.(view.selected)?.label ?? chosen.member}, the one chosen`, form: { kind: "line", series: [{ track_id: item.id, entity_id: chosen.member, member_id: null, worked: null }] } })) : [];
+    const ofMember = chosen ? crowd.filter((item) => chosen.arm.run.tracks.get(item.id)?.population && chosen.member.startsWith(`${item.population}:`) && memberFits(chosen.arm.run, item.id)).map((item) => ({ label: `${item.label}${item.unit ? ` (${item.unit})` : ""} · ${view.describe?.(view.selected)?.label ?? chosen.member}, the one chosen`, form: { kind: "line", series: [{ track_id: item.id, entity_id: chosen.member, member_id: null, worked: null }] } })) : [];
     const groups = [
       { label: "A quantity over time", options: items.map((item) => ({ label: `${item.label}${unit(item)}`, form: { kind: item.category ? "strip" : "line", series: [item.series] } })) },
       { label: "A member of a population, the one chosen", options: ofMember },
