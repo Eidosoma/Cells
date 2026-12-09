@@ -69,6 +69,7 @@ from cells.laws.cycles import (
     potassium_proton_exchange,
     proton_coupled_atp_synthase_stoichiometric,
     proton_coupled_atp_synthesis_cycle,
+    proton_coupled_multi_atp_synthase,
     quinol_oxygen_proton_cycle,
     ubiquinol_cytochrome_c_proton_cycle,
 )
@@ -320,6 +321,7 @@ def test_cycle_and_route_laws_name_their_step_terms():
                 ion_rotary_step,
                 ion_rotary_serial,
                 proton_coupled_atp_synthase_stoichiometric,
+                proton_coupled_multi_atp_synthase,
                 quinol_oxygen_proton_cycle,
             )
         },
@@ -340,6 +342,7 @@ def test_cycle_and_route_laws_name_their_step_terms():
                 ion_rotary_step,
                 ion_rotary_serial,
                 proton_coupled_atp_synthase_stoichiometric,
+                proton_coupled_multi_atp_synthase,
                 nadh_quinone_oxidoreductase_nonpumping,
                 quinol_oxygen_proton_cycle,
                 pep_sugar_phosphotransferase,
@@ -465,6 +468,7 @@ def test_kinds_and_the_inner_model_find_their_laws_by_interface_and_host():
                 ion_rotary_serial,  # FR-78: reversible serial loaded ion rotary motor.
                 # FR-82: general reversible Frame-B bioenergetic membrane cycle laws.
                 proton_coupled_atp_synthase_stoichiometric,
+                proton_coupled_multi_atp_synthase,
                 nadh_quinone_oxidoreductase_nonpumping,
                 quinol_oxygen_proton_cycle,
                 pep_sugar_phosphotransferase,

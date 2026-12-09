@@ -11,8 +11,8 @@ population axis), so the kind can run any declared cycle with one generic progra
 - its **roles**, each with the valence it requires of the species a population binds (or None);
 - its **rows**, (role, end) with the end N or P of the population's host, in the form's order;
 - its **modes**, each a stoichiometric cycle: one count per row, the row's change per forward
-  cycle, an integer, a parameter's name (a leading "-" negates it), or an integer
-  `Affine(parameter, scale, offset)` (FR-82);
+  cycle, an integer, a parameter's name (a leading "-" negates it), an integer
+  `Affine(parameter, scale, offset)` (FR-82), or an integer `Linear(terms, offset)` (FR-86);
 - its **parameters**, each with its unit and its declared range;
 - one **kinetic form**:
   - `factored`: per mode, a product of Hill saturations S = prod_j [1 + (K_j/c_j)^h_j]^-1, each
@@ -31,12 +31,14 @@ population axis), so the kind can run any declared cycle with one generic progra
         log S = log k + sum_r o_r ln a_r + zeta psi
                 - sum_f s_f log(1 + sum_g K_fg prod_r a_r^q_fgr e^(eta_fg psi))
                 - log sum_{i<n} e^(i x / n),
-    with a_r = c_r/c° the activity at a reference r and n the mode's affinity share (1: none). A
+    with a_r = c_r/c° the activity at a reference r and n the mode's affinity share (1: none;
+    an exact integer in [1, MAX_SHARE], or the name of a declared positive integer Parameter
+    bounded within [1, MAX_SHARE], FR-86). A
     reference names a role's species at an end in a form: "free", a species-registry form ID, or
     "total"; read roles are roles the kinetics read and never move. k is a number or a cited
     constant (CitedConstant: a standard free energy at pH 7, built at parse at the world's
     temperature); an exponent is a number or a real Affine of a parameter (while an exact integer
-    Affine may also serve as a mode count, FR-82). The kind's
+    Affine or Linear may also serve as a mode count, FR-82, FR-86). The kind's
     domain for it is one-sided, x <= 80 (complex IV's affinity falls far below -80);
   - `serial_loaded` (FR-78; SerialLoadedForm): a two-step serial reversible loaded motor with
     intermediate-state free energy `intermediate_energy_kT`, drive split in [0, 1], optional
@@ -195,6 +197,14 @@ class Affine(NamedTuple):
     offset: float = 0.0
 
 
+class Linear(NamedTuple):
+    """An exact integer linear combination of declared integer population parameters:
+    sum(scale * p for p, scale in terms) + offset (FR-86)."""
+
+    terms: tuple
+    offset: int = 0
+
+
 class Reference(NamedTuple):
     """A concentration a monomial form reads: its role's species at an end (N or P), in a form:
     "free" (the default), "total", or a species-registry form's ID. The kind resolves it at parse
@@ -262,15 +272,17 @@ class MonomialFactor(NamedTuple):
 
 class MonomialRate(NamedTuple):
     """One mode's S (module docstring): log k (a number, a CitedConstant or a RateConstant), the
-    orders ((Reference, o), ...), zeta, the factors and the affinity share n; and `constants`, each
-    a positive parameter (its name or a Scaled one) that multiplies S, so a source's fitted
-    constant is a population's value, never the law's (D144): log k gains sum ln K."""
+    orders ((Reference, o), ...), zeta, the factors and the affinity share n (an exact integer
+    in [1, MAX_SHARE], or the name of a declared positive integer Parameter bounded within
+    [1, MAX_SHARE], FR-86); and `constants`, each a positive parameter (its name or a Scaled one)
+    that multiplies S, so a source's fitted constant is a population's value, never the law's
+    (D144): log k gains sum ln K."""
 
     log_k: object = 0.0
     orders: tuple = ()
     zeta: object = 0.0
     factors: tuple = ()
-    share: int = 1
+    share: int | str = 1
     constants: tuple = ()
 
 
@@ -307,6 +319,25 @@ def _affine_count_ok(value, by_name):
     )
 
 
+def _linear_count_ok(value, by_name):
+    """An exact integer Linear count: non-empty tuple of distinct (declared integer parameter,
+    nonzero exact int scale) pairs and exact int offset (FR-86)."""
+    if not (isinstance(value, Linear) and isinstance(value.terms, tuple) and value.terms):
+        return False
+    if not _int(value.offset):
+        return False
+    seen = set()
+    for item in value.terms:
+        if not (isinstance(item, tuple) and len(item) == 2):
+            return False
+        name, scale = item
+        p = by_name.get(name) if _named(name) else None
+        if p is None or not p.integer or name in seen or not (_int(scale) and scale != 0):
+            return False
+        seen.add(name)
+    return True
+
+
 def count_parameter(value):
     """The population parameter name referenced by a mode count, or None for a literal int."""
     if isinstance(value, Affine):
@@ -314,6 +345,17 @@ def count_parameter(value):
     if _named(value):
         return value[1:] if value.startswith("-") else value
     return None
+
+
+def count_parameters(value):
+    """The population parameter names referenced by a mode count, in declared order."""
+    if isinstance(value, Linear):
+        return tuple(name for name, _ in value.terms)
+    if isinstance(value, Affine):
+        return (value.parameter,)
+    if _named(value):
+        return (value[1:] if value.startswith("-") else value,)
+    return ()
 
 
 def _finite(value):
@@ -441,7 +483,8 @@ class CycleForm(NamedTuple):
     def changes(self):
         """The manifest's change rows (registry/declarations.py): ({role, per_cycle, mode}, ...),
         one per row a mode changes, with role "role@end" and per_cycle its count per forward cycle
-        (an integer, a parameter's name with an optional leading "-", or an integer Affine)."""
+        (an integer, a parameter's name with an optional leading "-", an integer Affine, or an
+        integer Linear)."""
         return tuple(
             dict(role=f"{role}@{end}", per_cycle=count, mode=mode)
             for mode, counts in self.modes
@@ -546,6 +589,13 @@ class CycleForm(NamedTuple):
                         out.append(
                             f"mode {mode_id}'s count {count!r} is an integer or an integer "
                             "parameter's name or an integer Affine(parameter, scale, offset)"
+                        )
+                    continue
+                if isinstance(count, Linear):
+                    if not _linear_count_ok(count, by_name):
+                        out.append(
+                            f"mode {mode_id}'s count {count!r} is an integer or an integer "
+                            "parameter's name or an integer Linear(terms, offset)"
                         )
                     continue
                 name = count[1:] if _named(count) and count.startswith("-") else count
@@ -665,6 +715,32 @@ def resolve(form, values):
                     f"affine count {item!r} requires nonzero integer scale and integer offset"
                 )
             return item.scale * exact_int(values[item.parameter], f"count {item!r}") + item.offset
+        if isinstance(item, Linear):
+            if not (
+                isinstance(item.terms, tuple)
+                and item.terms
+                and all(
+                    isinstance(t, tuple)
+                    and len(t) == 2
+                    and _named(t[0])
+                    and _int(t[1])
+                    and t[1] != 0
+                    for t in item.terms
+                )
+                and len({t[0] for t in item.terms}) == len(item.terms)
+                and _int(item.offset)
+            ):
+                raise ValueError(
+                    f"linear count {item!r} requires non-empty distinct "
+                    "(parameter, nonzero integer scale) terms and integer offset"
+                )
+            return (
+                sum(
+                    scale * exact_int(values[name], f"count {item!r} ({name!r})")
+                    for name, scale in item.terms
+                )
+                + item.offset
+            )
         if _named(item):
             sign = -1 if item.startswith("-") else 1
             name = item[1:] if item.startswith("-") else item
@@ -718,9 +794,9 @@ def resolved(form, values):
 
 
 def _resolved_monomial(form, values):
-    """resolved()'s monomial part: each Affine exponent and each named K replaced by its value for
-    one population (a CitedConstant stays: the kind builds it at the world's temperature). The form
-    itself where it names none."""
+    """resolved()'s monomial part: each Affine exponent, each named K, and each named affinity
+    share replaced by its value for one population (a CitedConstant stays: the kind builds it at
+    the world's temperature). The form itself where it names none."""
     named = []
 
     def number(value):
@@ -738,6 +814,22 @@ def _resolved_monomial(form, values):
             return value.factor * float(values[value.parameter]) ** value.power
         return value
 
+    def share_value(value):
+        if _named(value):
+            named.append(value)
+            raw = values[value]
+            if isinstance(raw, bool) or not _finite(raw) or float(raw) != round(float(raw)):
+                raise ValueError(
+                    f"monomial share {value!r} requires an integer value, got {raw!r}"
+                )
+            n = int(round(float(raw)))
+            if not 1 <= n <= MAX_SHARE:
+                raise ValueError(
+                    f"monomial share {value!r} must be in [1, {MAX_SHARE}], got {n}"
+                )
+            return n
+        return value
+
     def orders(pairs):
         return tuple((reference, number(e)) for reference, e in pairs)
 
@@ -752,6 +844,7 @@ def _resolved_monomial(form, values):
             orders=orders(r.orders),
             zeta=number(r.zeta),
             factors=tuple(map(factor, r.factors)),
+            share=share_value(r.share),
             constants=tuple(map(constant, r.constants)),
         )
         for r in form.monomial.rates
@@ -1243,6 +1336,21 @@ def monomial_errors(form):
         k = by_name.get(value) if _named(value) else None
         return (_finite(value) and value > 0) or (k is not None and k.positive)
 
+    def share_ok(value):
+        if _int(value):
+            return 1 <= value <= MAX_SHARE
+        p = by_name.get(value) if _named(value) else None
+        return (
+            p is not None
+            and p.integer
+            and p.positive
+            and p.low is not None
+            and p.high is not None
+            and _int(p.low)
+            and _int(p.high)
+            and 1 <= p.low <= p.high <= MAX_SHARE
+        )
+
     def term_ok(x):
         if not isinstance(x, MonomialTerm):
             return False
@@ -1262,8 +1370,11 @@ def monomial_errors(form):
             )
         if not exponent_ok(rate.zeta):
             out.append(f"{where}: zeta is a finite number or an Affine of a parameter")
-        if not (_int(rate.share) and 1 <= rate.share <= MAX_SHARE):
-            out.append(f"{where}: its share is an integer from 1 to {MAX_SHARE}")
+        if not share_ok(rate.share):
+            out.append(
+                f"{where}: its share is an integer from 1 to {MAX_SHARE}, or a declared positive "
+                f"integer parameter with integer bounds within [1, {MAX_SHARE}]"
+            )
         if not (
             isinstance(rate.constants, tuple)
             and all((_named(c) or isinstance(c, Scaled)) and k_ok(c) for c in rate.constants)
@@ -1374,7 +1485,7 @@ def rotation_errors(form, by_name):
     if form.kinetics == "monomial" and isinstance(form.monomial, MonomialForm) and len(form.monomial.rates) == n:
         for k in turning:
             rate = form.monomial.rates[k]
-            if rate.share != 1 or rate.factors:
+            if not (_int(rate.share) and rate.share == 1) or rate.factors:
                 out.append(
                     "a turning mode's monomial rate has share 1 and no factors in version 1 (its "
                     "load and voltage shares would need a split of each factor)"
@@ -1467,6 +1578,10 @@ def expand_rate(rate, read, log_k):
     - A total inside a factor term expands the term into one term per form; it has order 1 and is
       the term's only total, refused otherwise (ValueError, the kind's parse turns it into a
       refusal)."""
+    if not (_int(rate.share) and 1 <= rate.share <= MAX_SHARE):
+        raise ValueError(
+            f"monomial share must be a resolved integer in [1, {MAX_SHARE}], got {rate.share!r}"
+        )
     orders, factors = {}, []
     log_k += sum(math.log(c) for c in rate.constants)  # Resolved: each a positive number.
     for reference, o in rate.orders:
@@ -1535,6 +1650,10 @@ def monomial_tables(expanded, n_slots):
         np.zeros((m, f_n, g_n), dtype=bool), np.ones(m, dtype=np.int64),
     )  # fmt: skip
     for i, e in enumerate(expanded):
+        if not (_int(e.share) and 1 <= e.share <= MAX_SHARE):
+            raise ValueError(
+                f"mode {i}'s share must be a resolved integer in [1, {MAX_SHARE}], got {e.share!r}"
+            )
         out.log_k[i], out.zeta[i], out.share[i] = e.log_k, e.zeta, e.share
         for slot, o in e.orders.items():
             out.orders[i, slot] = o
