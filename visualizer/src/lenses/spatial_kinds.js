@@ -32,6 +32,7 @@ import { SEE_ORDER, finishMaterial, ringSpacing } from "./spatial_finish.js";
 import { SurfaceDrawing, firstStart, sheetDepth, slabbed } from "./spatial_surface.js";
 import { sheetJoins } from "./spatial_junctions.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
+import { CrowdDrawing, isMemberOf } from "./spatial_population.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
 /** A marker's radius in the picture where the scene is given no view of a screen. */
@@ -153,9 +154,13 @@ export class ShapeKind {
     return body;
   }
 
-  /** Whether a quantity (the reader's track, of the run `run`) colours it: a quantity of its entity. */
+  /**
+   * Whether a quantity (the reader's track, of the run `run`) colours it: a quantity of its entity; or, for a member of
+   * a population that has a shape of its own (one of the followed few), a quantity of that population, at its row.
+   */
   covers(track) {
-    return track.axis === "entity" && track.entities.includes(this.shape.entity_id);
+    if (track.axis !== "entity") return false;
+    return track.population ? isMemberOf(this.shape.entity_id, track.population.id) : track.entities.includes(this.shape.entity_id);
   }
 
   /** Whether a quantity colours anything it draws: its own form, where it covers it. */
@@ -650,7 +655,7 @@ class SurfaceKind extends ShapeKind {
 
   covers(track, run) {
     if (track.axis === "face" || track.axis === "vertex") return track.domain?.id === this.shape.domain_id;
-    if (track.axis !== "entity") return false;
+    if (track.axis !== "entity" || !track.entities) return false; // a population's members are no sheet's faces
     const faces = this.faceEntities(run);
     return track.entities.includes(this.shape.entity_id) || track.entities.some((id) => faces.has(id));
   }
@@ -658,7 +663,7 @@ class SurfaceKind extends ShapeKind {
   /** Its faces, or the junctions drawn on its edges (spatial_junctions.js, sheetJoins), which a quantity of them colours. */
   colours(track, run) {
     if (this.covers(track, run)) return true;
-    if (track.axis !== "entity") return false;
+    if (track.axis !== "entity" || !track.entities) return false;
     this.joins ??= new Set(sheetJoins(run, this.faceEntities(run)).map((junction) => junction.id));
     return track.entities.some((id) => this.joins.has(id));
   }
@@ -1102,6 +1107,133 @@ export const KINDS = Object.freeze({
   segment: SegmentKind,
 });
 
+const IDENTITY_TURN = new T.Quaternion();
+const FLIP = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI);
+/** A piece of a member's form: a unit form placed in the shape's frame by a translation, a turn and a size along its axes. */
+const piece = (unit, at, turn, size) => ({ unit, matrix: new T.Matrix4().compose(new T.Vector3(...at), turn, Array.isArray(size) ? new T.Vector3(...size) : new T.Vector3(size, size, size)) });
+
+/**
+ * The shape of a population (populations@1; POPULATIONS.md, "A shape of a population"): one declaration drawn for every
+ * member the run records at the time, at the member's place on the population's position track and turned to its
+ * heading on the population's direction track where it follows one, with one set of dimensions for all. Its form is its
+ * kind's own (the class of KINDS the shape's `kind` names: a marker, a sphere, a capsule, a heading or one of the six
+ * forms, as the contract's table of a population's shapes has them), drawn by a CrowdDrawing (spatial_population.js):
+ * the form's triangles once, and a place, a heading and a value for each member in one buffer. It has no parts of its
+ * own and no swept form; a quantity of its population colours it, each member by its own value.
+ */
+class CrowdKind extends ShapeKind {
+  constructor(shape) {
+    super(shape);
+    this.own = new KINDS[shape.kind](shape);
+  }
+
+  get crowd() {
+    return true;
+  }
+
+  get mark() {
+    return this.own.mark;
+  }
+
+  get inside() {
+    return this.own.inside;
+  }
+
+  /** A see-through population's shape is not drawn (undrawnShape): its glass would want an order among every member. */
+  get encloses() {
+    return false;
+  }
+
+  reach() {
+    return this.own.reach();
+  }
+
+  thickness(scale) {
+    return this.own.thickness(scale);
+  }
+
+  /**
+   * What each member is drawn with: { parts, axis, turns, reach, thickness, mark, half, round }, the pieces of its kind's
+   * form in the shape's frame and the run's unit, about the member's place (as the kind places them for an entity), the
+   * form's own axis in that frame, and the line (`half` each way along the axis) and the radius a press is taken along.
+   */
+  recipe() {
+    const shape = this.shape, own = this.own, kind = shape.kind, r = shape.radius ?? 0, length = shape.length ?? 0, half = length / 2;
+    const base = { axis: [0, 1, 0], turns: Boolean(shape.direction_track_id), reach: own.reach(), thickness: own.thickness(1), mark: own.mark, half: 0, round: own.reach() };
+    if (kind === "marker") return { ...base, parts: [], round: 0 };
+    if (kind === "sphere") return { ...base, parts: [piece("sphere", [0, 0, 0], IDENTITY_TURN, r)] };
+    if (kind === "heading_glyph") {
+      // As HeadingKind places an entity's: a rod from the tail to the head's back, a round tail, a head of NOSE radii.
+      const rod = length - HEAD_BACK * r, parts = [piece("hemisphere", [0, -half, 0], FLIP, r), piece("head", [0, half, 0], IDENTITY_TURN, r)];
+      if (rod > 0) parts.unshift(piece("cylinder", [0, -half + rod / 2, 0], IDENTITY_TURN, [r, rod, r]));
+      return { ...base, parts, half, round: r * NOSE };
+    }
+    if (kind === "capsule") {
+      const axis = shape.axis, turn = new T.Quaternion().setFromUnitVectors(UP, new T.Vector3(...axis)), down = turn.clone().multiply(FLIP);
+      return { ...base, axis: [...axis], parts: [piece("cylinder", [0, 0, 0], turn, [r, length, r]), piece("hemisphere", plus([0, 0, 0], axis, half), turn, r), piece("hemisphere", plus([0, 0, 0], axis, -half), down, r)], half, round: r };
+    }
+    // One of the six forms: its unit form, turned and sized once from its declaration, as FormKind places an entity's.
+    const turn = own.own, axis = shape.axis ? [...shape.axis] : new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray();
+    const along = kind === "cylinder" || kind === "cone" ? { half, round: r } : kind === "helix" ? { half, round: r + shape.tube_radius } : { half: 0, round: own.reach() };
+    return { ...base, axis, parts: [piece(own.unit, [0, 0, 0], turn, own.size)], ...along };
+  }
+
+  drawing(i, context) {
+    return new CrowdDrawing(this.shape, i, this.recipe(), context);
+  }
+
+  /** Every member's place and heading at once, from the reader, into its drawing: whether any member is given. */
+  read(scene, i, time, side) {
+    scene.headingAt[i] = undefined;
+    scene.curveAt[i] = undefined;
+    return scene.drawingOf[i].read(scene, time, side);
+  }
+
+  /** It stands, for the picture's words of where it is, at its frame's origin: each member stands at its own place. */
+  locate(scene, i, frame, origin) {
+    toPicture(frame, 0, 0, 0, origin, scene.scale, scene.at[i]);
+    return true;
+  }
+
+  /**
+   * Where it reaches at a time: two corners of the box that holds every member given then, in the world, each with the
+   * form's reach. Nothing is made for a member.
+   */
+  spots(run, frame, anchor, time, out) {
+    const found = run.entitiesAt(this.shape.position_track_id, time, "at");
+    if (!found.values) return;
+    const q = frame.orientation, p = frame.position;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let k = 0; k < found.count; k += 1) {
+      if (!found.valid[k]) continue;
+      const x = found.values[3 * k], y = found.values[3 * k + 1], z = found.values[3 * k + 2];
+      const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x);
+      const wx = x + q[3] * tx + (q[1] * tz - q[2] * ty) + p[0], wy = y + q[3] * ty + (q[2] * tx - q[0] * tz) + p[1], wz = z + q[3] * tz + (q[0] * ty - q[1] * tx) + p[2];
+      if (wx < x0) x0 = wx;
+      if (wx > x1) x1 = wx;
+      if (wy < y0) y0 = wy;
+      if (wy > y1) y1 = wy;
+      if (wz < z0) z0 = wz;
+      if (wz > z1) z1 = wz;
+    }
+    if (!(x0 <= x1)) return;
+    out.push(x0, y0, z0, this.reach(), x1, y1, z1, this.reach());
+  }
+
+  swept() {
+    return null;
+  }
+
+  /** A quantity of its population, each member by its own value. */
+  covers(track) {
+    return track.axis === "entity" && track.population?.id === this.shape.population_id;
+  }
+
+  colours(track) {
+    return this.covers(track);
+  }
+}
+
 const KNOWN = new WeakMap(); // each shape's kind, made once
 /** A shape's kind: the instance of its class, made once for each shape. Throws, naming it, for a kind the view does not draw. */
 export function kindOf(shape) {
@@ -1109,7 +1241,7 @@ export function kindOf(shape) {
   if (!kind) {
     const Kind = Object.hasOwn(KINDS, shape.kind) ? KINDS[shape.kind] : null;
     if (!Kind) throw new Error(`This viewer does not draw a shape of the kind ${JSON.stringify(shape.kind)} yet.`);
-    KNOWN.set(shape, (kind = new Kind(shape)));
+    KNOWN.set(shape, (kind = shape.population_id !== undefined ? new CrowdKind(shape) : new Kind(shape)));
   }
   return kind;
 }
@@ -1119,8 +1251,26 @@ export function firstReads(run) {
   return [...new Set([...run.shapes.values()].flatMap((shape) => (Object.hasOwn(KINDS, shape.kind) ? kindOf(shape).firstReads(run) : [])))];
 }
 
-/** The first shape of these runs whose kind the view does not draw, with its run, or null. */
+/**
+ * Why a shape of a population is not drawn, in words, or null where it is: one placed by a pose track (the reader gives
+ * no population's poses as one typed array, and the view reads no member one by one), and one a package says is
+ * see-through (its glass would want an order among every member, which is not built).
+ */
+export function undrawnCrowd(shape) {
+  if (shape.population_id === undefined) return null;
+  if (shape.pose_track_id !== undefined) return `this viewer does not draw a population's shape placed by a pose track yet (${shape.representation_id}): the reader gives no population's poses as one typed array, and the view reads no member one by one`;
+  if (shape.see_through === true) return `this viewer does not draw a population's shape see-through yet (${shape.representation_id}): its glass would want an order among every member`;
+  return null;
+}
+
+/** The first shape of these runs whose kind the view does not draw, with its run and why, or null. */
 export function undrawnShape(runs) {
-  for (const run of runs) for (const shape of run.shapes.values()) if (!Object.hasOwn(KINDS, shape.kind)) return { run, shape };
+  for (const run of runs) {
+    for (const shape of run.shapes.values()) {
+      if (!Object.hasOwn(KINDS, shape.kind)) return { run, shape, why: `this viewer does not draw a shape of the kind ${JSON.stringify(shape.kind)} yet (${shape.representation_id})` };
+      const why = undrawnCrowd(shape);
+      if (why) return { run, shape, why };
+    }
+  }
   return null;
 }

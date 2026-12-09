@@ -10,12 +10,17 @@
 // A new section is one method that returns its element (or null where it has nothing to show), put in its place in
 // `own`'s list.
 
-import { h } from "../ui/dom.js";
+import { emit, h } from "../ui/dom.js";
 import { MEMBERS_LONG, charts, eventName, lineupWords, number, seconds, valueWords } from "./spatial_words.js";
 import { MOST_TURN } from "./spatial_field.js";
 import { sampledFrom, sampledName } from "../spatial/fields.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { hasEnds } from "../spatial/range.js";
+import { partLabel } from "./spatial_path.js";
+import { MEMBER_LIMIT, memberBytes, memberFits } from "../charts/members.js";
+
+/** What a population calls its members, in the plural and in small letters: "Body" gives "bodies". */
+export const pluralOf = (label) => (/[^aeiou]y$/i.test(label) ? `${label.slice(0, -1)}ies` : /(s|x|ch|sh)$/i.test(label) ? `${label}es` : `${label}s`).toLowerCase();
 
 /**
  * The side on which a run has state at the end of a stretch: "at" where a segment of one of its streams holds that time
@@ -88,6 +93,7 @@ export class SpatialCard {
       // Above the values: in sight when the legend takes its room for a scale.
       this.colourControl(),
       this.fieldControl(),
+      this.populationControl(),
       this.table(),
       this.sideNote,
       this.measureSection(),
@@ -320,6 +326,83 @@ export class SpatialCard {
     ];
   }
 
+  /**
+   * A population drawn (spatial_population.js; POPULATIONS.md, "How the view would draw it"): what it is and how its
+   * members are drawn; the viewer's own count of its members alive at the playhead, from the run's saved lives, said to be
+   * the viewer's and of the members the run saved (and what the run says of how it recorded them, where it says so);
+   * finding a member by its number; the member chosen, kept in the middle or charted by its id; the viewer's own least,
+   * most and histogram of one of its quantities at the saved time shown, drawn apart from anything recorded; and lineage,
+   * off unless asked, the picture's own lines. The numbers that follow the playhead are filled by `readout`.
+   */
+  populationControl() {
+    const view = this.view, crowd = view.crowd, shown = crowd.shown();
+    this.crowdLines = [];
+    this.histograms = [];
+    this.lineageLine = null;
+    if (!shown.length) return null;
+    const first = shown[0], one = first.population.of.label, plural = pluralOf(one);
+    const kinds = [...new Set(shown.flatMap((item) => item.shapes.map((shape) => `${shape.kind.replace("_", " ")}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`)))].join(", ");
+    const head = h("p", { class: "sp-crowd-head" }, `${first.entity?.label ?? first.population.id}: ${plural}, each “${one}” and its number, drawn as a ${kinds}, one for each ${one.toLowerCase()} the run records at the time shown.`);
+    // The viewer's count at the playhead, in each arm: filled by readout.
+    this.crowdLines = shown.map((item) => ({ ...item, line: h("p", { class: "sp-crowd-count", role: "status" }), last: null }));
+    const thinned = shown.flatMap(({ arm, population }) => crowd.thinned(arm.run, population).map((words) => h("p", { class: "sp-crowd-thinned" }, `${view.arms.length > 1 ? `${arm.label}: ` : ""}How the run says it recorded them: “${words.replace(/\.$/, "")}”. The viewer's count is of the ${plural} it saved.`)));
+    // Finding a member by its number: the page chooses it, as a press in the picture or the list does.
+    const said = h("p", { class: "sp-crowd-found", role: "status", hidden: true });
+    const box = h("input", { class: "sp-crowd-number", type: "number", min: "0", step: "1", inputmode: "numeric", "aria-label": `Find a ${one.toLowerCase()} by its number` });
+    const find = () => {
+      const number = Number(box.value), id = box.value !== "" && Number.isInteger(number) && number >= 0 ? view.findMember(number) : null;
+      said.hidden = Boolean(id);
+      said.textContent = id ? "" : box.value === "" || !Number.isInteger(number) || number < 0 ? `A ${one.toLowerCase()}'s number is a whole number, 0 or more.` : `No ${one} ${number} in the tables of the population read so far.`;
+      if (id) emit(box, "cells-select", { id, fly: true });
+    };
+    const finder = h("div", { class: "sp-crowd-find", role: "search" }, h("label", {}, h("span", {}, `Find a ${one.toLowerCase()} by its number `), box), h("button", { type: "button", class: "sp-crowd-go", onclick: find }, "Find"));
+    box.addEventListener("keydown", (event) => event.key === "Enter" && find());
+    // The member chosen: kept in the middle, charted by its id (the workbench, `track@<member>` in the address), where
+    // reading one member's series fits what a chart of one member reads (src/charts/members.js, memberFits).
+    const chosen = view.chosenMember(), quantities = crowd.quantities();
+    const ofIt = chosen ? quantities.filter((item) => chosen.arm.run.tracks.get(item.id)?.population && chosen.member.startsWith(`${item.population}:`)) : [];
+    const fits = ofIt.filter((item) => memberFits(chosen.arm.run, item.id)), past = ofIt.filter((item) => !fits.includes(item));
+    const member = chosen
+      ? h(
+          "div",
+          { class: "sp-crowd-chosen", role: "group", "aria-label": "The member chosen" },
+          h("p", {}, `${view.describe(view.selected)?.label ?? chosen.member} chosen (${chosen.member}).`),
+          h("button", { type: "button", class: "pill-button sp-crowd-follow", "aria-pressed": String(view.follow === chosen.member), onclick: () => view.setFollow(view.follow === chosen.member ? null : chosen.member) }, "Keep it in the middle"),
+          ...fits.map((item) => h("button", { type: "button", class: "pill-button sp-crowd-chart", onclick: () => this.chartMember(item.id, chosen.member) }, `Chart its ${item.label.toLowerCase()}`)),
+          past.length ? h("p", { class: "sp-crowd-thinned" }, `Not charted here: ${past.map((item) => item.label.toLowerCase()).join(", ")}, of which one ${one.toLowerCase()}'s series is one place of every row of ${(memberBytes(chosen.arm.run, past[0].id) / 1e6).toFixed(1)} MB of the run's resources, past the ${MEMBER_LIMIT / 1048576} MiB a chart of one member reads.`) : null
+        )
+      : null;
+    // The viewer's own histogram of a quantity at the saved time shown: chosen here, drawn apart, filled by readout.
+    const of = quantities.some((item) => item.id === crowd.of) ? crowd.of : null;
+    const choose = quantities.length
+      ? h(
+          "label",
+          { class: "sp-choice sp-crowd-of" },
+          h("span", {}, "The viewer's own histogram of"),
+          h("select", { class: "run-select", "aria-label": "The viewer's own histogram of", onchange: (event) => view.setHistogram(event.target.value || null) }, h("option", { value: "", selected: !of }, "None"), ...quantities.map((item) => h("option", { value: item.id, selected: of === item.id }, `${item.label}${item.unit ? ` (${item.unit})` : ""}`)))
+        )
+      : null;
+    this.histograms = of
+      ? view.arms.filter((arm) => arm.run.tracks.get(of)?.population).map((arm) => {
+          const bars = Array.from({ length: 12 }, () => h("span", { class: "sp-crowd-bar" }));
+          return { arm, of, words: h("figcaption", { role: "status" }), bars, figure: null };
+        })
+      : [];
+    for (const item of this.histograms) item.figure = h("figure", { class: "sp-crowd-histogram", "aria-label": "The viewer's own histogram: worked out by the viewer, not recorded" }, item.words, h("div", { class: "sp-crowd-bars", "aria-hidden": "true" }, ...item.bars));
+    // Lineage: the picture's own lines, off as every package opens.
+    this.lineageLine = crowd.lineage ? h("p", { class: "sp-crowd-lineage-says", role: "status" }) : null;
+    const lineage = h("button", { type: "button", class: "pill-button sp-crowd-lineage", "aria-pressed": String(crowd.lineage), title: "Lines from where a parent was last recorded to where each of its daughters is: the picture's own, not recorded", onclick: () => view.setLineage(!crowd.lineage) }, "Lineage: the picture's own lines");
+    const unread = crowd.words ? h("p", { class: "sp-refused", role: "status" }, crowd.words) : null;
+    return h("section", { class: "sp-crowd", "aria-label": `${first.entity?.label ?? first.population.id}: the population` }, head, ...this.crowdLines.map(({ line }) => line), ...thinned, finder, said, member, choose, ...this.histograms.map((item) => item.figure), lineage, this.lineageLine, unread);
+  }
+
+  /** Chart a member's quantity by its id on the workbench (`track@<member>`), opened where it is closed. */
+  chartMember(trackId, memberId) {
+    const bench = this.view.workbench;
+    bench.add({ kind: "line", series: [{ track_id: trackId, entity_id: memberId, member_id: null, worked: null }] });
+    if (!bench.open) bench.toggle(true);
+  }
+
   /** A choice of one member of a quantity that lists members, by label: the lens's choice for that quantity (setMember). */
   memberChoice(trackId, words, className) {
     const view = this.view, members = view.membersOf(trackId), chosen = view.memberOf(trackId)?.member_id;
@@ -339,7 +422,7 @@ export class SpatialCard {
   rows() {
     const arms = this.view.arms, tracks = [], seen = new Set();
     for (const arm of arms) for (const track of arm.run.tracks.values()) if (!seen.has(track.id) && seen.add(track.id)) tracks.push(track);
-    const whole = (track) => (track.entities.length === 1 ? (arms.map((arm) => arm.run.entities.get(track.entities[0])).find((entity) => entity?.instance_kind === "context") ?? null) : null);
+    const whole = (track) => (track.entities?.length === 1 ? (arms.map((arm) => arm.run.entities.get(track.entities[0])).find((entity) => entity?.instance_kind === "context") ?? null) : null);
     const out = [], placed = new Set();
     for (const track of tracks) {
       if (placed.has(track.id)) continue;
@@ -369,7 +452,7 @@ export class SpatialCard {
       ...this.rows().flatMap(({ track, group, inGroup }) => {
         if (group) return [h("div", { class: "sp-group", role: "row" }, h("span", { role: "rowheader" }, group))];
         // A quantity's members of one part are said in a line of their own under its name, each arm's in its own tone.
-        const listed = Boolean(track.members) && track.entities.length === 1;
+        const listed = Boolean(track.members) && track.entities?.length === 1;
         const cells = arms.map((arm, k) => h("strong", { class: listed && arms.length > 1 ? `sp-arm-${k}` : null }, ""));
         // Every member of a quantity of one part, where its list is long: under its row, filled while it is open.
         const all = listed && track.members.length > MEMBERS_LONG ? h("details", { class: "sp-all-members", ontoggle: () => this.readout() }, h("summary", {}, `All ${track.members.length} members`), h("div", { class: "sp-member-lists" })) : null;
@@ -502,7 +585,10 @@ export class SpatialCard {
 
   /** Which part the picture is centred on: the run's own origin, or a part that has a frame. */
   followChoice() {
-    const view = this.view, followable = [...view.arms[0].run.entities.values()].filter((entity) => entity.frame_id);
+    const view = this.view, run = view.arms[0].run, followable = [...run.entities.values()].filter((entity) => entity.frame_id).map((entity) => ({ id: entity.id, label: entity.label }));
+    // A member of a population: the one chosen, and the one kept in the middle, each by its own name (never every member).
+    const chosen = view.chosenMember()?.member;
+    for (const id of [view.follow, chosen]) if (id && !run.entities.get(id) && !followable.some((item) => item.id === id)) followable.push({ id, label: `${partLabel(run, id)}${id === chosen ? " (chosen)" : ""}` });
     if (!followable.length) return null;
     return h("label", { class: "sp-choice" }, h("span", {}, "Keep in the middle"), h("select", { class: "run-select", "aria-label": "Keep in the middle", onchange: (event) => view.setFollow(event.target.value) }, h("option", { value: "", selected: !view.follow }, "The run's own origin"), ...followable.map((entity) => h("option", { value: entity.id, selected: view.follow === entity.id }, entity.label))));
   }
@@ -517,8 +603,9 @@ export class SpatialCard {
       const chosen = track.members ? view.memberOf(track.id)?.member_id : null;
       view.arms.forEach((arm, k) => {
         const mine = arm.run.tracks.get(track.id);
-        // A track of many entities has no one value: each part's own is in its panel.
-        const said = !mine ? { text: "Not recorded", title: "" } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : valueWords(arm.run, mine, view.timeOf(arm), side, 0, chosen);
+        // A track of many entities has no one value: each part's own is in its panel. A population's track has one for
+        // each of its members, which are never counted here as the run's: each member's own is in its panel.
+        const said = !mine ? { text: "Not recorded", title: "" } : mine.population ? { text: `Each ${mine.population.of.label.toLowerCase()}'s own`, title: `Choose a ${mine.population.of.label.toLowerCase()}, or find one by its number, to read its own value.` } : mine.entities.length > 1 ? { text: `${mine.entities.length} parts`, title: "Choose a part to read its own value." } : valueWords(arm.run, mine, view.timeOf(arm), side, 0, chosen);
         if (cells[k].textContent !== said.text) cells[k].textContent = said.text;
         cells[k].title = said.title;
         if (fill && said.lines) lists.push(h("div", {}, view.arms.length > 1 ? h("p", { class: `sp-arm-${k}` }, arm.label) : null, h("ul", {}, ...said.lines().map((line) => h("li", {}, line)))));
@@ -538,6 +625,7 @@ export class SpatialCard {
       level.hidden = !why;
     }
     if (this.sideNote) this.sideNote.hidden = side !== "before";
+    this.crowdReadout();
     // The distance measured, at the playhead, or why there is none.
     if (this.measureLine) {
       const said = view.measurement()?.text ?? "";
@@ -548,6 +636,40 @@ export class SpatialCard {
     if (this.nowLine) {
       const now = `Now ${view.arms.map((arm) => `${arm.label} at ${seconds(view.timeOf(arm))}`).join(", ")}.`;
       if (this.nowLine.textContent !== now) this.nowLine.textContent = now;
+    }
+  }
+
+  /**
+   * A population's lines at the playhead: the viewer's count in each arm (the list of parts follows where it changed),
+   * the viewer's histogram at the saved time shown, and how many lineage lines are drawn and why any are not. Each says
+   * that the viewer worked it out, from the saved rows only.
+   */
+  crowdReadout() {
+    const view = this.view, crowd = view.crowd;
+    let changed = false;
+    for (const item of this.crowdLines ?? []) {
+      const found = crowd.count(item.arm, item.population), name = pluralOf(item.population.of.label), prefix = view.arms.length > 1 ? `${item.arm.label}: ` : "";
+      const text = found.why ? `${prefix}The viewer's count of the ${name} alive: ${found.why}.` : `${prefix}${found.count.toLocaleString("en-US")} alive at ${seconds(found.time)}, of the ${found.listed.toLocaleString("en-US")} its table (epoch ${found.epoch}) lists: worked out by the viewer from the run's saved lives only, of the ${name} the run saved. Not the run's own count.`;
+      if (item.line.textContent !== text) item.line.textContent = text;
+      if (item.last !== found.count) (changed = item.last !== null), (item.last = found.count);
+    }
+    if (changed) view.onIndex?.(); // the list of parts gives the count too
+    for (const item of this.histograms ?? []) {
+      const found = crowd.histogram(item.arm, item.of), track = item.arm.run.tracks.get(item.of), prefix = view.arms.length > 1 ? `${item.arm.label}: ` : "";
+      const unit = found.unit ? ` ${found.unit}` : "";
+      const text = found.why ? `${prefix}The viewer's histogram of ${track.label.toLowerCase()}: ${found.why}.` : `${prefix}Worked out by the viewer from the saved row at ${found.time === null ? "the saved sample before" : seconds(found.time)} only, not recorded: ${track.label}, least ${number(found.low)}${unit}, most ${number(found.high)}${unit}, over ${found.count.toLocaleString("en-US")}, in 12 equal bins.`;
+      if (item.words.textContent !== text) item.words.textContent = text;
+      const most = found.bins ? Math.max(1, ...found.bins) : 1;
+      item.bars.forEach((bar, k) => {
+        const height = found.bins ? `${Math.round((100 * found.bins[k]) / most)}%` : "0%";
+        if (bar.style.height !== height) bar.style.height = height;
+        bar.title = found.bins ? `${found.bins[k]} from ${number(found.low + ((found.high - found.low) * k) / 12)}${unit}` : "";
+      });
+    }
+    if (this.lineageLine) {
+      const now = crowd.lineageNow(), drawn = now.reduce((sum, item) => sum + item.drawn, 0), unread = now.reduce((sum, item) => sum + item.unread, 0), past = now.reduce((sum, item) => sum + item.past, 0);
+      const text = `Lineage, the picture's own: ${drawn} ${drawn === 1 ? "line" : "lines"} from where a parent was last recorded to where its daughter is now.${unread ? ` ${unread} not drawn: their parent's last place is not read yet, and nothing is fetched for lineage.` : ""}${past ? ` ${past} not drawn: their parents died at more times than lineage reads.` : ""}`;
+      if (this.lineageLine.textContent !== text) this.lineageLine.textContent = text;
     }
   }
 
@@ -649,4 +771,19 @@ export const CARD_STYLES = `
 .sp-all-members{font-size:11px;color:var(--muted)}.sp-all-members summary{cursor:pointer}
 .sp-member-lists ul{margin:2px 0 4px;padding-left:16px;display:grid;gap:1px;font-variant-numeric:tabular-nums;color:var(--fg)}
 .sp-member-lists p{margin:2px 0 0;font-weight:650}
+.sp-crowd{display:grid;gap:5px;border-top:1px solid var(--line);padding-top:6px}
+.sp-crowd-head{margin:0;font-size:12px;line-height:1.4}
+.sp-crowd-count,.sp-crowd-thinned,.sp-crowd-lineage-says,.sp-crowd-found{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
+.sp-crowd-count,.sp-crowd-lineage-says{border-left:2px dashed var(--muted);padding-left:7px;font-variant-numeric:tabular-nums}
+.sp-crowd-find{display:flex;gap:5px;align-items:end;flex-wrap:wrap}.sp-crowd-find label{display:grid;gap:3px;flex:1;min-width:0}
+.sp-crowd-find span{font-size:11px;font-weight:650;color:var(--muted)}
+.sp-crowd-number{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);min-width:0}
+.sp-crowd-go{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px 9px;font:inherit;cursor:pointer}
+.sp-crowd-chosen{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.sp-crowd-chosen p{margin:0;flex-basis:100%;font-size:12px}
+.sp-crowd-chosen .pill-button,.sp-crowd-lineage{font-size:12px;padding:3px 10px;justify-self:start}
+.sp-crowd-chosen .pill-button[aria-pressed="true"],.sp-crowd-lineage[aria-pressed="true"]{background:color-mix(in srgb,var(--fg) 12%,transparent)}
+.sp-crowd-histogram{margin:0;display:grid;gap:3px;border:1px dashed var(--muted);border-radius:6px;padding:5px 6px}
+.sp-crowd-histogram figcaption{font-size:11px;line-height:1.35;color:var(--muted);font-variant-numeric:tabular-nums}
+.sp-crowd-bars{display:flex;align-items:flex-end;gap:1px;height:34px}
+.sp-crowd-bar{flex:1;min-height:1px;background:repeating-linear-gradient(135deg,var(--muted) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px var(--muted)}
 `;

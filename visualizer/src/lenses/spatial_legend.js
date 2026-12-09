@@ -57,6 +57,12 @@ const NOTES = [
   { when: (p) => p.junctions, says: "A junction is drawn as a band on the edge its two cells share, or as the line the run states; one with an end that has no shape is listed, not drawn.", plain: true },
   { when: (p) => p.arrows, says: "Each junction's arrow points the way its quantity counts positive; it does not change with the value.", plain: true, coloured: true },
   { when: (p) => p.arms.some((arm) => [...arm.run.entities.values()].some((entity) => entity.lifetime.birth_s !== null || entity.lifetime.death_s !== null)), says: "A part is drawn only while it is alive in the run.", plain: true },
+  // A population (populations@1; spatial_population.js): what each member's mark is, and what it is not.
+  { when: (p) => p.crowds.length, says: (p) => `Each ${p.member} is drawn where the run records its place at the time shown, by its population's one shape: never outside its life or where its sample is missing, and a daughter from its first saved sample. Nothing splits, grows or fades.`, plain: true, coloured: true },
+  { when: (p) => p.crowds.some((drawing) => !drawing.recipe.mark), says: (p) => `A ${p.member} that covers a few pixels is drawn as a flat disc of its size on the screen: the picture's detail, not the recording's.`, plain: true, coloured: true },
+  { when: (p) => p.crowds.some((drawing) => drawing.followed.length), says: (p) => `A ${p.member} followed at a finer step is drawn from its own tracks, not again as one of its population.`, plain: true },
+  { when: (p) => p.crowds.some((drawing) => drawing.recipe.turns && ["helix"].includes(drawing.shape.kind)), says: "A helix turned to a recorded heading takes the shortest turn from its declared axis: how it turns about the heading is the picture's own.", plain: true },
+  { when: (p) => p.lineage, says: "Lineage lines are the picture's own, drawn over the bodies: from where a parent was last recorded to where each of its daughters is now. Descent is no thing in space.", plain: true, coloured: true },
   { when: (p) => !p.view.traced, says: "Light and shadow are the picture's own.", plain: true },
   { when: (p) => p.look, says: (p) => p.look, plain: true, coloured: true },
 ];
@@ -99,6 +105,8 @@ export function legendOf(view) {
     // A mark that keeps its own tone on a coloured part says so by its swatch, which keeps the mark's tone.
     ...(arms.some((arm) => arm.scene?.rings.length) ? [{ label: colouring ? "A turning mark" : "A mark that turns with a recorded angle", swatch: `sp-mark${markForm}`, passive: true }] : []),
     ...(points ? [{ label: colouring ? "A point: no size in the run" : "A point: it has no size in the run", swatch: `sp-mark${markForm}`, passive: true }] : []),
+    // A population's lineage, where the visitor drew it: the picture's own lines, never the run's.
+    ...(view.crowd?.lineage && arms.some((arm) => arm.scene?.crowds.some((drawing) => drawing.lineage)) ? [{ label: "Lineage: the picture's own, not recorded", swatch: "sp-lineage", passive: true }] : []),
   ];
   const scenes = arms.map((arm) => arm.scene).filter(Boolean);
   if (colouring) {
@@ -124,6 +132,10 @@ export function legendOf(view) {
     lined: lineupNote(view.lining, arms),
     unplaced: arms.reduce((sum, arm) => sum + (arm.scene?.unplaced ?? 0), 0) > 0,
     look: view.stage?.look?.says?.() ?? null,
+    // The populations' shapes drawn, and what one member is called ("body"), and whether lineage is drawn.
+    crowds: arms.flatMap((arm) => arm.scene?.crowds ?? []),
+    member: (arms.flatMap((arm) => [...(arm.run.populations?.values() ?? [])])[0]?.of.label ?? "member").toLowerCase(),
+    lineage: Boolean(view.crowd?.lineage) && arms.some((arm) => arm.scene?.crowds.some((drawing) => drawing.lineage)),
   };
   const said = NOTES.filter((note) => (colouring ? note.coloured : note.plain) && note.when(picture)).map((note) => (typeof note.says === "function" ? note.says(picture) : note.says));
   // A field shown: its own notes, after the words that the numbers are invented (spatial_field.js, fieldLegend).
@@ -179,5 +191,6 @@ export const LEGEND_STYLES = `
 .swatch-sp-junction{background:linear-gradient(90deg,var(--accent) 0 36%,#eef3f6 36% 64%,var(--accent) 64%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)}
 .swatch-sp-junction-form{background:linear-gradient(90deg,var(--plate-edge) 0 36%,#fff 36% 64%,var(--plate-edge) 64%);box-shadow:inset 0 0 0 1px var(--muted)}
 .swatch-sp-way{background:var(--fg);clip-path:polygon(8% 6%,96% 50%,8% 94%,34% 50%)}
+.swatch-sp-lineage{background:linear-gradient(135deg,transparent 0 44%,var(--fg) 44% 56%,transparent 56%);border-radius:0}
 .swatch-sp-see{border-radius:50%;background:radial-gradient(circle at 50% 56%,var(--fg) 0 18%,transparent 21%),radial-gradient(circle at 34% 30%,color-mix(in srgb,var(--ghost) 45%,transparent) 0 30%,color-mix(in srgb,var(--ghost) 18%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 80%,transparent)}
 `;

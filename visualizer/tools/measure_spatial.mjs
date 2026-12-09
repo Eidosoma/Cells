@@ -22,7 +22,20 @@
 // the view's own bench packages in place of a fixture (tools/lib/spatial_test_packages.py: field-many, 2,000 bodies in
 // a field given by a rule; invented numbers). --field: a field the runs give by a rule, shown as the address's `field=`
 // words say (revision 2.0, step 3: "level" a slice of the field "level", "level;drawn=level" its level surface alone),
-// so that the first picture, the seeks and the plays are measured with it drawn.
+// so that the first picture, the seeks and the plays are measured with it drawn. --packed: a play package already packed,
+// served as it is from its folder (whose name is the package's), with nothing written or packed here: the fixture
+// `populations` at a size its maker's option --members writes (2,000 to 2^19 members), packed once beside it.
+// --population: what a population's drawing costs (revision 2.0, step 5; src/lenses/spatial_population.js): at the
+// opening's time, each arm's members drawn whole and as flat marks, the stage's draw calls and triangles; a still
+// frame's cost, the camera turned a little at each of 60 frames, so that each member's detail is judged again and no
+// run is read; a press's time, at 40 places across the picture; and the bytes its buffers hold on the processor, with
+// what the graphics card is given of them (each buffer whole, as the card holds it, and the form's triangles). --forms:
+// with --population, every member drawn whole for the frames, seeks and plays that follow the openings (each drawing's
+// detail held by this tool, as the page never holds it), so that the most a population's forms cost is measured.
+// Each play also says which of its frames showed a new state (`new_states`), and the longest stretch without one.
+//
+// --population, --forms and --packed were added for step 5 of revision 2.0 (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md,
+// section 13).
 //
 // It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
 // (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
@@ -59,7 +72,10 @@ const BODY = option("--body"), FINEST = args.includes("--finest");
 const COMPARE = option("--compare"), SPACE = option("--space") === "one" ? "one" : null;
 // --field: a field the runs give by a rule, shown as the address's `field=` words say (src/lenses/spatial_field.js).
 const FIELD = option("--field");
-const NAME = FIXTURE ?? "m0-free-rotor";
+// --packed: a play package packed already, served from its own folder; --population: a population's own costs; --forms:
+// every member drawn whole, never as a flat mark (each drawing's detail held so by this tool, from the opening's end on).
+const PACKED = option("--packed") ? path.resolve(option("--packed")) : null, POPULATION = args.includes("--population"), FORMS = args.includes("--forms");
+const NAME = PACKED ? path.basename(PACKED) : (FIXTURE ?? "m0-free-rotor");
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-4";
 /** What it is doing, on the standard error: the standard output is the one JSON object. */
@@ -78,10 +94,11 @@ const sizes = (folder) => {
 };
 mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "measure-spatial-")); // on disk, never under the machine's memory
-const packages = path.join(scratch, "packages");
-// What is packed: the committed run, or a fixture written here, with only its first runs kept where that is asked.
-const SOURCE = FIXTURE ? path.join(scratch, "fixtures", FIXTURE) : path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE);
-if (FIXTURE) {
+const packages = PACKED ? path.dirname(PACKED) : path.join(scratch, "packages");
+// What is packed: the committed run, or a fixture written here, with only its first runs kept where that is asked; or
+// nothing, where a package packed already is served as it is (its source is not here: it was let go once packed).
+const SOURCE = PACKED ? PACKED : FIXTURE ? path.join(scratch, "fixtures", FIXTURE) : path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE);
+if (FIXTURE && !PACKED) {
   const writer = OWN ? [path.join(ROOT, "tools", "lib", "spatial_test_packages.py"), path.join(scratch, "fixtures"), OWN] : [path.join(ROOT, "tools", "make_replay_fixtures.py"), path.join(scratch, "fixtures"), "--only", FIXTURE];
   const made = spawnSync("python3", ["-I", ...writer], { encoding: "utf8" });
   if (made.status !== 0) {
@@ -95,7 +112,7 @@ if (FIXTURE) {
     writeFileSync(file, `${JSON.stringify(manifest, null, 1)}\n`);
   }
 }
-const packed = spawnSync("python3", ["-I", path.join(ROOT, "tools", "pack_replay.py"), SOURCE, path.join(packages, NAME)], { encoding: "utf8" });
+const packed = PACKED ? { status: 0 } : spawnSync("python3", ["-I", path.join(ROOT, "tools", "pack_replay.py"), SOURCE, path.join(packages, NAME)], { encoding: "utf8" });
 if (packed.status !== 0) {
   rmSync(scratch, { recursive: true, force: true });
   throw new Error(`the package could not be packed: ${packed.stdout}${packed.stderr}`);
@@ -183,10 +200,18 @@ const SEEK = (list) => `(async () => {
 // else. With its cost: also the stage's whole frame (every tick and the draw) and its draw alone, finished.
 const PLAY = (cost) => `(async () => {
   const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext();
-  const drawnAt = [], frameMs = [], drawMs = [];
+  const drawnAt = [], frameMs = [], drawMs = [], shownAt = [];
   lens.seek(0);
   await new Promise((resolve) => requestAnimationFrame(resolve));
-  const watch = () => lens.player.playing && drawnAt.push(performance.now());
+  // Each frame drawn while it plays, and each that showed a new state (the view placed at another time): a frame drawn
+  // while what a time needs is still read (the view waiting) shows the state before.
+  let shown = null;
+  const watch = () => {
+    if (!lens.player.playing) return;
+    const now = performance.now();
+    drawnAt.push(now);
+    if (lens.shown.time !== shown) (shown = lens.shown.time), shownAt.push(now);
+  };
   stage.afterRender.add(watch);
   const frame0 = stage.frame, draw0 = stage.draw;
   if (${cost}) {
@@ -204,7 +229,7 @@ const PLAY = (cost) => `(async () => {
   if (!done) lens.player.pause();
   stage.afterRender.delete(watch);
   if (${cost}) (delete stage.draw, delete stage.frame);
-  return { done, seconds, reached, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, frameMs, drawMs };
+  return { done, seconds, reached, speed: lens.player.speed, intervals: drawnAt.slice(1).map((at, k) => at - drawnAt[k]), frames: drawnAt.length, states: shownAt.length, stateIntervals: shownAt.slice(1).map((at, k) => at - shownAt[k]), frameMs, drawMs };
 })()`;
 // The stage's look as it stands: it gives up some of its effects, for good, where frames are slow while the picture
 // moves (src/core/look.js), so the picture measured can change during a measurement; each reading says when it did.
@@ -265,6 +290,62 @@ try {
     ? await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { asked: ${JSON.stringify(FIELD)}, shown: lens.fields.address(), arms: lens.arms.map((arm) => { const drawn = arm.scene.field?.drawn(); return { run: arm.run.id, bodies: arm.run.entities.size - 1, epoch: drawn?.epoch ?? null, slice_places: drawn?.slice?.length ?? null, level: drawn?.level?.kind ?? null }; }), scale: lens.fields.scale ? [lens.fields.scale.low, lens.fields.scale.high] : null, drawn: { calls: info.calls, triangles: info.triangles } }; })()`)
     : null;
   if (FIELD && !fieldShown.shown) throw new Error(`the field ${FIELD} is not shown: ${await evaluate(`${LENS}.fields.refusal`)}`);
+  // Every member drawn whole (--forms): held so by this tool for what follows, the seeks and the plays among it.
+  if (FORMS) {
+    await evaluate(`(() => { const lens = ${LENS}; for (const arm of lens.arms) for (const drawing of arm.scene?.crowds ?? []) drawing.detailPixels = 0; lens.show(true); ${VIEWER}.stage.invalidate(); })()`);
+    await settled();
+  }
+  // A population's drawing (--population): what it draws at the opening's time, its still frames, a press's ray, and its bytes.
+  const populationShown = POPULATION
+    ? await evaluate(`(async () => {
+        const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext(), info = stage.renderer.info.render;
+        const crowds = lens.arms.flatMap((arm) => (arm.scene?.crowds ?? []).map((drawing) => ({ arm, drawing })));
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        const bytesOf = (geometry) => Object.values(geometry.attributes).reduce((sum, attribute) => sum + (attribute.isInterleavedBufferAttribute ? 0 : attribute.array.byteLength), geometry.index ? geometry.index.array.byteLength : 0);
+        stage.draw();
+        gl.finish();
+        const drawn = crowds.map(({ arm, drawing }) => ({ run: arm.run.id, shape: drawing.shape.representation_id, kind: drawing.shape.kind, most: drawing.most, forms: drawing.sets[0].count, marks: drawing.sets[1].count, level: drawing.level, triangles_a_form: drawing.mesh ? drawing.mesh.geometry.attributes.position.count / 3 : 0 }));
+        const calls = info.calls, triangles = info.triangles;
+        // On the processor: each drawing's two buffers and the numbers beside them (and lineage's, where drawn). On the
+        // card: each buffer whole, as it is given once, every level of the form's triangles built, the marks' two
+        // triangles, the scale's table.
+        const processor = crowds.reduce((sum, { drawing }) => sum + drawing.sets.reduce((all, set) => all + set.array.byteLength + set.numbers.byteLength, 0) + (drawing.lineage ? drawing.lineage.points.byteLength + drawing.lineage.last.byteLength + drawing.lineage.state.byteLength + drawing.lineage.times.byteLength : 0), 0);
+        const card = crowds.reduce((sum, { drawing }) => sum + drawing.sets.reduce((all, set) => all + set.array.byteLength, 0) + drawing.geometries.filter(Boolean).reduce((all, geometry) => all + bytesOf(geometry), 0) + (drawing.markMesh ? bytesOf(drawing.markMesh.geometry) : 0) + drawing.table.image.data.byteLength, 0);
+        // Still frames: the camera turned a little at each of 60 frames, each member's detail judged again (watch: the
+        // scenes told of the screen), then drawn and finished; no run is read.
+        // Each drawn frame is waited for by reading one pixel of it back (gl.finish returns as the frame is handed over,
+        // section 6), as section 10 timed a path's frames.
+        const rig = stage.rig, from = { target: rig.target.clone(), distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar }, pixel = new Uint8Array(4);
+        const frameMs = [], drawMs = [], detailMs = [];
+        for (let k = 0; k < 60; k += 1) {
+          rig.setView({ ...from, target: from.target.clone(), azimuth: from.azimuth + (k + 1) * 0.0035 });
+          const began = performance.now();
+          lens.watch();
+          const judged = performance.now();
+          stage.draw();
+          stage.renderer.setRenderTarget(null);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          const done = performance.now();
+          frameMs.push(done - began);
+          drawMs.push(done - judged);
+          detailMs.push(judged - began);
+          await frame();
+        }
+        rig.setView({ ...from, target: from.target.clone() });
+        lens.watch();
+        // A press's ray at 40 places across the picture (the stage's own raycaster over the view's pick roots, as its pick casts it).
+        const picks = [], ray = stage.raycaster;
+        for (let k = 0; k < 40; k += 1) {
+          const x = -0.6 + 1.2 * ((k % 8) / 7), y = -0.5 + (Math.floor(k / 8) / 4);
+          ray.setFromCamera({ x, y }, stage.camera);
+          const began = performance.now(), hits = ray.intersectObjects(lens.pickRoots, true), ms = performance.now() - began;
+          const member = hits.find((hit) => hit.object.userData.pick && hit.object.parent?.userData.crowd !== undefined);
+          picks.push({ ms, member: member ? member.object.userData.pick(member) : null });
+        }
+        return { drawn, calls, triangles, processor_bytes: processor, card_bytes: card, store_bytes: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().bytes, 0), still_frame_ms: frameMs, still_draw_ms: drawMs, detail_ms: detailMs, picks };
+      })()`)
+    : null;
+  if (POPULATION && !populationShown?.drawn.length) throw new Error("no population's shape is drawn in this package");
   // A body model drawn: which, at which level of detail, and how much the stage then draws. With --near the camera is
   // first brought to where the first arm's model shows its finest level, that arm's body in the middle of the picture.
   const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
@@ -303,7 +384,7 @@ try {
   const memory = [first];
   const seeks = [];
   // A fixture is sought through in the same way over its own stretch: 225 places across it, and its own first two exact events.
-  const span = FIXTURE ? await evaluate(`(() => { const player = ${LENS}.player; return { start: player.start, end: player.end, events: player.run.events.map((event) => event.time).slice(0, 2) }; })()`) : null;
+  const span = FIXTURE || PACKED ? await evaluate(`(() => { const player = ${LENS}.player; return { start: player.start, end: player.end, events: player.run.events.map((event) => event.time).slice(0, 2) }; })()`) : null;
   const stops = span ? (span.events.length === 2 ? span.events : [span.start + (span.end - span.start) / 3, span.start + (2 * (span.end - span.start)) / 3]) : [2, 3];
   for (let round = 0; round < REPEATS; round += 1) {
     const list = Array.from({ length: SEEKS_A_ROUND }, (_, k) => {
@@ -326,7 +407,7 @@ try {
   for (let k = 0; k < REPEATS; k += 1) costed.push(await evaluate(PLAY(true)));
   looks.after_plays_with_cost = await evaluate(LOOK);
   say(`${REPEATS} plays with each frame's cost`);
-  const plays = (list) => ({ plays: list.length, ended: list.filter((item) => item.done).length, seconds: spread(list.map((item) => item.seconds)), reached_s: spread(list.map((item) => item.reached)), frames: spread(list.map((item) => item.frames)), interval_ms: spread(list.flatMap((item) => item.intervals)), interval_ms_median_of_each_play: list.map((item) => spread(item.intervals)?.median ?? null) });
+  const plays = (list) => ({ plays: list.length, ended: list.filter((item) => item.done).length, seconds: spread(list.map((item) => item.seconds)), reached_s: spread(list.map((item) => item.reached)), frames: spread(list.map((item) => item.frames)), interval_ms: spread(list.flatMap((item) => item.intervals)), interval_ms_median_of_each_play: list.map((item) => spread(item.intervals)?.median ?? null), new_states: spread(list.map((item) => item.states)), new_state_interval_ms: spread(list.flatMap((item) => item.stateIntervals)), longest_without_new_state_ms: spread(list.map((item) => Math.max(0, ...item.stateIntervals))) });
 
   // ---- a comparison shown: which, its arms, whether they stand in one space, and, of a sweep, the card's chart: the
   // time to place its marks for a time of the playhead (its `move`, at each move while it plays), once every run it
@@ -356,11 +437,24 @@ try {
   const alike = memory.map((item, round) => ({ round, ...item })).filter((item) => item.process_documents === memory.at(-1).process_documents);
   result = {
     tool: "visualizer/tools/measure_spatial.mjs",
-    measured: OWN ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the view's own bench package ${OWN} (tools/lib/spatial_test_packages.py), whose numbers are invented, on this machine` : FIXTURE ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the conformance fixture ${FIXTURE}, whose numbers are invented, on this machine` : "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
+    measured: PACKED ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the play package ${NAME}, packed already and served as it is, on this machine` : OWN ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the view's own bench package ${OWN} (tools/lib/spatial_test_packages.py), whose numbers are invented, on this machine` : FIXTURE ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the conformance fixture ${FIXTURE}, whose numbers are invented, on this machine` : "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
     package: NAME,
     fixture: FIXTURE ? { name: FIXTURE, runs_kept: RUNS_KEPT ?? "all" } : null,
     body_model: models ? { how: "The runs' bodies drawn with a body model (`body=` in the address): which, the level of detail each arm's model shows and what the stage draws in a frame, as the package opens and, with --finest, with every model held at its finest level by this tool for the seeks and the plays.", held_at_finest: FINEST, ...models } : null,
     field: fieldShown ? { how: "The field shown (`field=` in the address, revision 2.0, step 3): what each arm draws of it at the opening's time (its epoch, the places of its slice's polygon, the kind of its level surface), the scale's ends, and what the stage drew in a frame then.", ...fieldShown } : null,
+    population: populationShown
+      ? {
+          forms_held: FORMS,
+          how: "A population's drawing (--population; src/lenses/spatial_population.js), at the opening's time: each arm's shape of a population, its members drawn whole (forms) and as flat marks, the tessellation level of its form and that form's triangles; the stage's draw calls and triangles in one frame then; processor_bytes, what its buffers hold (two of seven 32-bit numbers a member, for the population's largest epoch, and a number a member beside each), card_bytes, what the graphics card is given (each buffer whole, every level of the form's triangles built, the marks' two triangles, the scale's table), store_bytes, what the reader's stores hold. still: 60 frames with the camera turned a little at each, each member's detail judged again with no run read (detail_ms), then drawn and waited for by reading one pixel of it back (draw_ms; frame_ms the two). picks: a press's ray at 40 places across the picture, cast as the stage's pick casts it, and the member each met.",
+          ...populationShown,
+          still_frame_ms: spread(populationShown.still_frame_ms),
+          still_draw_ms: spread(populationShown.still_draw_ms),
+          detail_ms: spread(populationShown.detail_ms),
+          pick_ms: spread(populationShown.picks.map((item) => item.ms)),
+          picks_on_a_member: populationShown.picks.filter((item) => item.member).length,
+          picks: undefined,
+        }
+      : null,
     comparison: comparison ? { how: "The comparison shown (`compare=` in the address) and its arms; overlaid: both drawn in one space (`space=one`), their offsets in the picture 0. sweep: the card's chart of a sweep: the runs it charts, and move_ms, the time to place its marks for one time of the playhead, 200 times across the run, after a first pass that read what each time needs.", ...comparison } : null,
     started_utc: startedUtc,
     ended_utc: new Date().toISOString(),

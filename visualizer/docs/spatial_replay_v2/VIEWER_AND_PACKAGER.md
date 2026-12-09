@@ -613,17 +613,22 @@ and a member asked of a quantity that lists none are each answered with a senten
 
 **A population's track** (`POPULATIONS.md`) names its population in place of its entities, and a population may
 have twenty thousand members and more. A series on such a track names one member (`entity_id`); one that names
-none is refused in words, and is never spread over the population. No reader reads a population yet, so the guard
-looks at the track's own declaration, in one function (`populationOf`, `src/charts/sheet.js`), and a series that
-does name a member is said not to be read yet. What is left for when populations are read:
+none is refused in words, and is never spread over the population. Since step 5's view (section 13) a member's series
+is read and charted. What section 8 left for that, and where each stands:
 
-- that function asks the reader's own word for such a track;
-- a member's series is read at the member's row of each epoch's table, with no value where it is not alive, where
-  the series' reader today finds an entity's one place in the track's own list;
-- whether a member is one of the population is asked of the population, not of a list of the track's;
-- a chart of a member is offered where reading the whole track fits the reader's budget (`POPULATIONS.md`), which
-  nothing measures yet;
-- the lists, and the steps' choices, have one line for a population's track, with its member found by its number.
+- the guard (`populationOf`, `src/charts/sheet.js`) asks the reader's own word for such a track, the population it
+  holds, and still knows one made by hand by its declaration;
+- a member's series is read at the member's row of each epoch's table, with no value where it is not alive or where
+  no table lists it (`memberSeries`, `src/charts/members.js`), in the form any series has;
+- whether a member is one of the population is asked of the member's id and of the population's tables, not of a list
+  of the track's;
+- a chart of a member is offered, and read, where reading its whole track fits 32 MiB of the run's resources (the bound
+  of one member's own range, `RANGE_LIMIT`); past it the chart says so in words and reads nothing. Nothing measures
+  yet how long a member's chart takes to read at that bound;
+- the workbench's list has one line for each of a population's quantities, of the member chosen (found by its number on
+  the card or in the list of parts), and the command line's `--list` one, with the way a member's id is written. The
+  steps' choices do not yet offer a member of a population's state (its changes, as a quantity's member's): no fixture
+  has a population's quantity that is a state.
 
 The address spells the same charts in its parameter `charts`:
 
@@ -1451,3 +1456,234 @@ packed fixture by rewriting a view.
   `ruleEnds` read rules only, and `fieldLegend`'s forms are a rule's.
 - **A volume,** if one is drawn, with the legend's words that its opacity is the picture's own, and the "no fog" row
   turned into one that holds those words.
+
+## 13. A population, drawn
+
+Built on 9 December 2026 on the branch `spatial-replay-20-population-view`, made from the lane's local integration branch
+`spatial-replay-20` at `34d229972`, and not promoted: how the view draws a population (`POPULATIONS.md`, "How the view
+would draw it" and "What the view must never draw"; the data is step 5's first half, its "Built"), but a large sheet and
+a recorded summary, which wait for their data. It reads what the reader gives (`run.entitiesAt`, `run.population`,
+`run.member`, `run.sample` with a member's id), and changes nothing in the contract, the reader or the validators. The view
+now draws `populations@1` (it is in the lens's `DRAWS`): before, it refused a package that requires it, in words.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A population's shape as a kind of the scene's (`CrowdKind`, in `KINDS`' place for any shape that names a population): its form's pieces in the shape's frame (`recipe`), its reach, what colours it, and the shapes not drawn yet (`undrawnCrowd`) | `src/lenses/spatial_kinds.js` |
+| Its drawing, one in each arm's scene, with the scene's three calls (build, place at a state, release): its two meshes, its two buffers, the kernel that writes them (`writeMembers`), each member's detail by its size on the screen, a press's ray, its colour; the picture's own lineage (`LineageDrawing`); the viewer's own count and histogram (`aliveCount`, `histogramOf`); what the visitor chose (`PopulationChoice`: lineage, the histogram's quantity, the address's `population`) | `src/lenses/spatial_population.js` (`CrowdDrawing`) |
+| The scene's side: a crowd among its drawings (`crowds`), a followed member's own shape coloured by its population's quantity, read alone by its id | `src/lenses/spatial_scene.js` |
+| A member's panel (`PickedMember`); the population's own entity's (its members alive, each a press away); the list's one line and a member found by its number (`sections`, `membersAsked`) | `src/lenses/spatial_inspector.js` |
+| The card's section (`populationControl`, `crowdReadout`), a member in "Keep in the middle" | `src/lenses/spatial_card.js` |
+| The legend's notes and the lineage key | `src/lenses/spatial_legend.js` |
+| A member's path: its saved places on its population's places, or its own pose's (`sourceOf`, `readMemberPlaces`) | `src/lenses/spatial_path.js` |
+| A member's series for the charts (`memberSeries`); a series on a population's track that names none, or a member of no table | `src/charts/members.js`, `src/charts/sheet.js` |
+| The lens's side: the member chosen (`chosenMember`), kept in the middle (`memberPlace`), found by number (`findMember`), the address's `population` (`setPopulation`, `setLineage`, `setHistogram`) | `src/lenses/spatial.js` |
+| The address's `population`, and the list asked again as words are typed in it | `src/ui/viewer.js` |
+| The packages its checks read: variants of the fixture `populations` (every form, a gap past `max_gap_s`, `sample_only`, a run that saved only some, a see-through shape), and two runs of bodies in a medium (`bodies-in-medium`); the browser check's rows | `tools/lib/spatial_population_packages.mjs`, `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_population_rows.mjs` |
+| What a population's drawing costs (`--packed`, `--population`) | `tools/measure_spatial.mjs` |
+| A population's quantity offered to the command line, one member by its id | `tools/chart_replay.mjs` (`--list`) |
+
+**How it is drawn.**
+
+- **One draw for each shape of a population, however many members, and a second for its flat marks.** The form's
+  triangles are made once (the pieces its kind draws an entity with, in the shape's frame and the run's unit: a heading's
+  rod, tail and head; a capsule's shaft and caps; a form's unit form turned and sized from its declaration), and for each
+  member drawn seven numbers of 32 bits stand in one buffer: its place about the picture's local origin (section 3), its
+  heading in the picture, and its value. The graphics card turns each vertex by the frame's turn, sizes it to the
+  picture, turns it by the shortest turn from the form's axis onto the member's heading, and moves it to the member's
+  place. The places are composed in 64 bits on the processor, each member's place in the world from its frame and less
+  the origin, and narrowed only as they are written. Nothing is made at a frame and nothing for a member: the reader gives
+  every member's state as one typed array (`run.entitiesAt`, its values and its `valid`), one kernel writes both buffers
+  from it (`writeMembers`), and the drawing keeps nothing else of a member but each one's number beside the buffers, for a
+  press. Both buffers are made once, for the population's largest epoch.
+- **Every form a population's shape may have** (the contract's table, `NAMES.population_shapes`): a marker, a sphere, a
+  capsule, a heading, an ellipsoid, a cylinder, a ring, a cone, a box and a helix. A heading turns to its direction
+  track; a capsule, a cylinder, a ring, a cone and a helix turn to one where the shape names it (from their declared
+  axis, by the shortest turn); a marker is a point, always a flat mark of the screen's six pixels.
+- **Two the view does not draw yet**, named with why, and the package is not played, as a kind it has no class for is: a
+  shape placed by a pose track of the population (the reader gives no population's poses as one typed array, and the view
+  reads no member one by one), and a see-through one (its glass would want an order among every member).
+- **Detail by its size on the screen.** A member whose form reaches across fewer than three pixels from its place is
+  drawn as a flat mark: a disc of two triangles of its own size on the screen, never under a pixel in radius, shaded as a
+  bead and in its colour. Each member is judged by its own distance from the camera when it is written, and again where
+  the camera alone moved (`resplit`, with no run read). The legend says that this is the picture's detail and not the
+  recording's.
+- **Only what is recorded.** A member is written where the reader gives its place (and its heading, for a shape that
+  follows one) at the time, on the side: never outside its life, where its mask is 0, or between two saved samples
+  further apart than its track's `max_gap_s` or kept at its samples only. A daughter is there from its first sample, at its
+  parent's last place. Nothing splits, grows or fades: there is no per-member size or opacity at all.
+- **The followed few** are drawn by their own shapes from their own tracks, at their own finer step, and the population's
+  shape leaves them out (each one's number, read once from the run's shapes; a walk beside the table's numbers, both in
+  order). A followed member's own shape takes its value on its population's quantity, read alone by its id.
+- **Colour by a member's quantity:** one rule. The scale is made as any quantity's (`scaleOf`, `src/lenses/spatial_colour.js`,
+  its range from the index over both runs shown); each member's value is written as its place on the scale's table by the
+  scale's own map (`a value + b`), in 64 bits on the processor, and the graphics card reads the scale's own table there,
+  as a field's slice does. A member with no value at the time is written -1 and drawn in the look of no value (its two
+  greys in bands along the form, or a half each of a flat mark). A category is written as its place among its words, its
+  tone the scale's own. With a field shown, a quantity sampled from it is drawn on the field's scale (`shareScale`), as for
+  entities. Neither the form nor its flat marks take part in contact shade, whose stand-in materials would not place each
+  member; the forms cast shadows through a depth material of their own that places each member as the picture does.
+- **A press** meets the member nearest along its ray: a form along its line (its axis turned to its heading, half its
+  length each way) and as round as it is, a flat mark as a ball of its size on the screen. Its id is the member's,
+  `spatial:<run>:<population>:<number>`.
+
+**What the card, the panel and the list say.**
+
+- **A member's panel** (`PickedMember`): its id and its label ("Body 15"), what draws it, its life with the epoch whose
+  table gives it and whether it is alive at the time shown, its parent and its daughters (each a press away; daughters
+  found by a pass over each table's own parent column), and each of its values at the time with how it was got: its
+  population's tracks at its row, and its own where it is one of the followed few. A member is taken by its id's form
+  alone, before any table says whether it stands there, so that a member chosen stays chosen across a change of epoch and
+  from an address.
+- **The population's own entity's panel:** each member is "Body and its number", how many its table gives alive at the
+  time (the viewer's count, said so), and the first sixty alive, each a press away.
+- **The list of parts** has one line for a population, its own entity's, with its count at the playhead ("The bodies: 7
+  alive at 0.75 s (the viewer's count)"), asked again where the count changes while the list is open. A member is found
+  by its number as it is typed ("17", "body 17" or "bodies:17"), where a table read so far lists it.
+- **The card's section,** under "Colour by": what the bodies are and how they are drawn; the viewer's count in each arm
+  ("7 alive at 0.75 s, of the 8 its table (epoch p1) lists: worked out by the viewer from the run's saved lives only, of
+  the bodies the run saved. Not the run's own count."); where the run says how it recorded them (its recording reduction
+  that applies to the population's entity, its shape or the run), its words and that the count is of those saved; "Find a
+  body by its number"; the member chosen, with "Keep it in the middle" and "Chart its …" for each of its population's
+  quantities; "The viewer's own histogram of" a quantity, drawn apart from anything recorded (hatched bars in a dashed box,
+  its words "Worked out by the viewer from the saved row at 0.75 s only, not recorded: …, least …, most …, over 7, in 12
+  equal bins"); and "Lineage: the picture's own lines", off as every package opens.
+- **The viewer's own working out** never reaches past what the reader has read: the count is a pass over the table in
+  force, the histogram a pass over one saved row (between two samples, the saved row before, read alone; its time said).
+- **Lineage:** a line from where a parent was last recorded (its place on the population's position track at its death,
+  on the side before) to where each daughter is now, drawn over the bodies in the page's ink, and labelled in the legend
+  and on the card as the picture's own. A parent's last place is read only where that row is read already: nothing is
+  fetched for lineage, and the card says how many lines are not drawn for that; at most 64 times of death are read for an
+  epoch, and past them the card says so.
+- **A member's path** (section 10's rules): its saved places on its population's position track in the world, read at its
+  row of each segment's epoch's table, or, for one of the followed few, its own frame's origin at its own finer step;
+  joined only where its policy joins them. "Path of" offers the member chosen and the member whose path is drawn, never
+  every member.
+- **Charts:** a chart of a member's quantity names the member (`track@bodies:17`), read at its row of each epoch's table
+  (`memberSeries`), with no value outside its life or where no table lists it. A series on a population's track that names
+  none is left out and said ("… names one member of the population, by the member's id after the track's (sizes@bodies:…).
+  It is never spread over a population's members."). The workbench offers each of a population's quantities once, for
+  the member chosen; the command line's `--list` gives each once, with the way its members' ids are written.
+- **In a comparison:** two arms each with a population, side by side and in one space, each in its run's tone there; a
+  field drawn under them, and a quantity sampled from it on its scale.
+
+**The address's words.** `population=lineage;of=<quantity>`: lineage drawn, and the quantity of the viewer's own
+histogram, each where chosen (a word the view does not read is said on the card). A member chosen is the page's own
+`select=spatial:<run>:<population>:<number>`; its path `path=sofar@bodies:15` (a member is always named there); its chart
+`charts=line(sizes@bodies:15)`. Each stands beside `body=`, `path=`, `field=`, `charts=`, `compare=` and `space=`.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "a population drawn" and the tests after it,
+and the browser check's rows that begin "populations:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A member outside its life, or where its mask is 0 | Who is written at each time and side is the fixture's by hand (10 from 0.25 s, 6 up to the division's left limit, 15 from 0.5 s, 2 until 0.75 s, 17 from 0.75 s); in a browser at 0.75 s | The reader's answers of who is given replaced by every member of the table |
+| A member between two saved times past its policy and its `max_gap_s` | With places 1/8 s apart and a `max_gap_s` of 1/16 s, or kept at their samples only, no member is written between two samples, and each is at a saved one | Its saved place before held on across the gap |
+| A birth, a death or a division as a process | Just before 0.5 s the parent at (4, 2, 0) and no daughter; at 0.5 s the daughter there and no parent; at 0.4375 s no daughter; one size throughout | The drawing read always on the side before, which keeps the parent on past its division |
+| Lineage unlabelled | Wherever a line of lineage is drawn, the legend keys it and says it is the picture's own, and the card says so | The lens's choice of lineage let go while its lines stay drawn: the legend's key and words, and the card's line, go |
+| Members merged for speed, counted as recorded | One form or one flat mark for each member given, at 2,000 bodies far and near | Every other flat mark dropped |
+| The viewer's count as the run's | The card's count says it is the viewer's, from the saved lives, of the members saved, and not the run's own; a run that saved only some has its words repeated | A bare number in its line |
+| A density as a field | The fields offered and drawn are those the runs record | A field of the viewer's own binning offered beside the recorded one |
+| A smoothed path | A member's path is its saved places, each where it was saved | A place put in between two saved places |
+| A roll | Nothing can carry one: a member's heading is three numbers, and a heading, a capsule, a cylinder, a ring and a cone are each the same all the way round their axis. A helix turned to a heading shows a turn about it chosen by the picture (the shortest turn from its declared axis), and the legend says so | None can be planted: no number of the buffer turns a member about its heading |
+
+**For the builder who draws a large sheet and a recorded summary.**
+
+- **Until a large sheet is drawn, it is named and not played.** A run with a surface's epoch that names `face_population`,
+  or a population that `joins` another, is refused in words (`undrawnSheet` in `src/lenses/spatial_population.js`, called
+  where the lens refuses a shape it cannot draw), so that a view which draws `populations@1` never plays such a sheet with
+  its surface drawn and its junctions left out in silence. The builder who draws it removes that refusal.
+- **A large sheet** (`POPULATIONS.md`, "A large sheet"): a surface's epoch that names `face_population` has its faces in
+  its population's table order, so a quantity of the cells' population colours face *f* from row *f* of `run.entitiesAt`
+  of that epoch, with no list to map: `SurfaceDrawing.paintEntities` (`src/lenses/spatial_surface.js`) finds its slots in
+  `track.entities`, which a population's track has not, and is where that row is to be read. A face then is a member:
+  its press can give the member's page id (`spatial:<run>:<cells>:<number>`), and `PickedMember` gives its panel, its life,
+  its parent and its daughters as they are; the list of parts' line and the finding by number (`membersAsked`), the card's
+  count and histogram (`PopulationChoice`), lineage and a member's chart serve any population, whatever draws it. A
+  population of junctions joins two populations' rows: the bands on edges (`src/lenses/spatial_junctions.js`) find a
+  junction's two cells by their entities, and will find them by the `from` and `to` columns.
+- **A recorded summary** (`POPULATIONS.md`, "Summaries"): a quantity of the population's own entity, on a track that lists
+  that one entity, so the card's table already gives it under that entity's name and the charts chart it with no member
+  named. What is left: its `summary` said in words beside it (statistic, of which quantity, where); the card's count line
+  set beside a recorded count of the same population, each said for what it is, never one in place of the other; and a
+  recorded distribution, a quantity with members as bins, drawn beside the viewer's own histogram and kept apart from it.
+
+**What the reader would give that the view needs** (asked of the data's builder): a population's poses as one typed
+array (`run.entitiesAt` refuses a track of two arrays), so that a shape placed by a pose track is drawn; and, for the
+places and the charts, the reader's own word for a member's row and life in a segment, where the view now asks the
+population's reader (`tableOf`, `aliveAt`) itself.
+
+### What it costs: measured, 9 December 2026
+
+With `tools/measure_spatial.mjs` (section 6), which now takes `--packed FOLDER` (a play package packed already, served as
+it is), `--population` (what a population's drawing costs) and `--forms` (every member held drawn whole by the tool, as the
+page never holds it), and which now also counts, in each play, the frames that showed a new state. On the fixture
+`populations` (8 members) and on the same written by its maker's own `--members` at 2,000, 20,000, 65,536, 200,000 and
+2<sup>19</sup> (524,288), each packed with the packager's default target (4 MiB) and not committed. The run is 1 s long
+with nine saved times in two segments, played at its own speed, so a play is one second of the run and a few dozen
+frames. Each in a window of 1440 by 900 with one browser on processors 12 to 15 and 28 to 31, on the graphics card (the
+page reported the L4 through Vulkan in every run, the card's log said so for each browser, and no other process was on the
+card as each run began); 3 openings, 3 rounds of 20 seeks (10 with `--forms`), 3 plays and 3 more with each frame's cost.
+The machine was shared with other work, at a load average of 2.2 to 10.2 over 32 processors (8 to 10 during the two
+largest). Revision `101ce3dbe`, no change uncommitted. Measured once; no budget is set from them. An earlier session of
+the same day, on the code before its last changes, gave numbers of the same size.
+
+| Members (an epoch's most) | 8 | 2,000 | 20,000 | 65,536 | 200,000 | 524,288 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drawn at the opening view: forms, flat marks | 4, 0 | 0, 1,996 | 0, 19,996 | 0, 65,532 | 0, 199,996 | 0, 524,284 |
+| First picture, from the navigation's start: median (least to most) | 1.85 s (1.81 to 1.85) | 1.86 s (1.75 to 1.97) | 1.93 s (1.78 to 2.22) | 1.95 s (1.81 to 2.20) | 3.03 s (2.99 to 4.46) | 2.99 s (2.29 to 3.15) |
+| Fetched while opening | 8 files, 35.7 kB | 8 files, 1.32 MB | 9 files, 10.6 MB | 7 files, 7.45 MB | 7 files, 22.6 MB | 7 files, 59.3 MB |
+| Between frames while playing: median (95 in 100 under) | 16.6 ms (22.0) | 16.4 ms (20.4) | 18.7 ms (22.6) | 55.8 ms (81.0) | 39.0 ms (102) | 40.5 ms (81.9) |
+| Frames a play drew, and of them those that showed a new state (medians) | 58, 58 | 60, 60 | 52, 52 | 18, 18 | 22, 4 | 18, 1 |
+| Between two new states: median; the longest a play went without one | 16.6 ms; 33 ms | 16.4 ms; 27 ms | 18.7 ms; 32 ms | 55.8 ms; 81 ms | 132 ms; 552 ms | 690 ms; the play's one new state |
+| The page's own work in a playing frame, and its draw (finished), medians | 3.5 and 0.9 ms | 3.7 and 0.8 ms | 9.5 and 1.8 ms | 39.9 and 3.1 ms | 7.3 and 0.9 ms | 9.3 and 0.9 ms |
+| A still frame: each member's detail judged again, and the frame drawn and waited for (a pixel read back): medians (95 in 100 under, both) | 0.0 and 4.5 ms (7.5) | 0.1 and 3.9 ms (7.1) | 0.3 and 4.2 ms (8.2) | 0.9 and 5.3 ms (9.1) | 3.7 and 10.2 ms (18.6) | 7.1 and 14.2 ms (31.7) |
+| A press's ray through the picture: median (most); of 40 rays, those on a member | 0.0 ms (0.8); 1 | 0.1 ms (5.9); 4 | 0.4 ms (7.5); 4 | 1.3 ms (7.7); 4 | 3.6 ms (22.5); 4 | 5.7 ms (14.8); 4 |
+| A seek that needs no fetch, drawn: median (seeks) | 17.8 ms (59) | 17.7 ms (59) | 18.1 ms (58) | 44.5 ms (52) | 37.6 ms (2) | 87.7 ms (1) |
+| A seek that needs a fetch, drawn: median (95 in 100 under) (seeks) | none | none | 77 ms (1) | 182 ms (336) (7) | 293 ms (423) (57) | 579 ms (875) (58) |
+| Held on the processor: the drawing's buffers; the reader's stores at rest; the page's heap | 0.5 kB; 8.6 kB; 16.5 MB | 0.13 MB; 1.29 MB; 16.5 MB | 1.28 MB; 10.5 MB; 16.6 MB | 4.19 MB; 7.41 MB; 16.6 MB | 12.8 MB; 22.6 MB; 16.0 MB | 33.6 MB; 59.3 MB; 16.0 MB |
+| Given to the graphics card | 0.13 MB | 0.18 MB | 1.19 MB | 3.74 MB | 11.3 MB | 29.4 MB |
+| Draw calls and triangles in a frame (the whole stage) | 11; 9,859 | 10; 5,147 | 10; 41,147 | 10; 132,219 | 10; 401,147 | 10; 1,049,723 |
+
+With every member held drawn whole (`--forms`: a heading of 144 triangles at its coarsest level, casting shadows), the same
+session, at a load of 3.7 to 7.5:
+
+| Members, every one a form | 20,000 | 200,000 | 524,288 |
+| --- | --- | --- | --- |
+| Triangles in a frame | 5.76 million | 57.6 million | 151 million |
+| A still frame drawn and waited for: median (95 in 100 under) | 11.0 ms (25.7) | 31.3 ms (42.3) | 79.2 ms (90.9) |
+| Between frames while playing: median (95 in 100 under); frames, and new states | 25.3 ms (30.0); 39, 39 | 70.5 ms (115); 13, 5 | 119 ms (256); 8, 2 |
+
+Every play reached its run's end, the look gave up one step in two of the runs (65,536, and 200,000 with forms), and no
+run had a script error. The heap after the seeks is 16.0 to 16.6 MB at every size, and grew by at most 0.4 MB over 60
+seeks.
+
+- **No object for a member.** The page's heap is the same at 8 members and at 2<sup>19</sup>: what grows is typed, the
+  drawing's two buffers (64 bytes a member of the population's largest epoch: two buffers of seven 32-bit numbers, and a
+  number beside each), what the card is given (the two buffers whole, 56 bytes a member), and the reader's stores.
+- **The draw is not what limits playing.** Drawn as flat marks, as the opening view draws them, 2<sup>19</sup> members are
+  a frame of 14 ms waited for on the card, and the scene's own work at a still frame 7 ms (each member's detail judged
+  again). Held as forms, they are 79 ms, which is why a member of a few pixels is a flat mark: 20,000 forms fit a frame,
+  200,000 do not.
+- **Playing stops being smooth between 20,000 and 65,536 members.** Up to 20,000 every frame of a play shows a new state at
+  the screen's rate (16 to 19 ms). At 65,536 every frame still shows one, but 56 ms apart (30 ms in the earlier session,
+  at a lower load), and the page's own work in a playing frame is 40 ms: each new saved time is a resource of one row
+  (from 35,546 members a row of the three tracks passes half the 4 MiB target), fetched and held to its digest while the
+  run plays, and the reader blends two rows of places and headings between samples, beside the view's writing of its
+  buffers. At 200,000 one frame in five shows a new state, and a play goes half a second without one; at 2<sup>19</sup> a
+  play shows its first state and one more, while each 30.9 MB row arrives (a seek that fetches one takes 0.58 s).
+- **Stepping and seeking work at every size:** a seek that needs no fetch is drawn in 18 to 88 ms, one that needs a fetch
+  in 0.08 to 0.58 s, and each saved time is then shown as saved.
+- **A press's ray** costs a pass over the members drawn: 5.7 ms at 2<sup>19</sup>, never more than 30 ms.
+- **Not measured:** a laptop's card; a fetch over a network; a long run (here nine saved times); the 60 triangles a member
+  that `POPULATIONS.md` names (the coarsest heading is 144); a member's chart at the bound of what it reads.
+
+**For the lead: the limit of members an epoch.** On this machine a population plays smoothly while a resource of the
+packager's 4 MiB holds more than one row of its tracks, about 2<sup>15</sup> = 32,768 members with a place and a heading at
+64 bits and one quantity, and is drawn smoothly at any size up to 2<sup>19</sup> as flat marks. The finding is that 2<sup>19</sup>
+can stay as the most that opens, steps and seeks (each saved time shown as saved, about half a second a step at the
+limit), and that 2<sup>15</sup> is where playing at the run's own speed holds; between them a play skips states, which the
+timeline shows and the picture does not hide. What would move it: rows cut along the entity axis (`POPULATIONS.md`,
+"Past it"), places and headings at 32 bits with a stated error, the next rows fetched further ahead of the playhead, and
+the blend between two rows done on the graphics card. It is measured once, on one card, on a busy machine.

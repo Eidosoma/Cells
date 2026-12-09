@@ -123,6 +123,19 @@
 //     comparison's change, each arm's rule and each arm's picture saying the same, and one run's field at a time in one
 //     space; no fog; bodies coloured by the level met only at its saved samples; and the card and the legend on a phone's
 //     window in the dark theme. With a planted fault after each "never draw" row;
+//   - a population (revision 2.0, step 5), on the fixture populations, the same at 2,000 bodies (its maker's --members),
+//     five packages made from it (tools/lib/spatial_population_packages.mjs) and the check's own bodies in a medium in two
+//     runs (bodies-in-medium), its rows in tools/lib/spatial_population_rows.mjs: one draw for each shape, each body
+//     given where the fixture's rule puts it and heading where it points, every form a population's shape may have, and
+//     a shape not drawn yet named with why; a body followed at a finer step drawn once, by its own shape; a division as
+//     recorded and no process, and nothing between samples past the places' policy; flat marks for bodies of a few
+//     pixels, said to be the picture's detail; colour by a body's quantity on the scale's own map; a press that picks a
+//     body, its panel with its life, its parent and its daughters, kept in the middle, and its path; the list of parts'
+//     one line with the viewer's count, and a body found by its number there and on the card; a chart that names a
+//     body; the viewer's own count and histogram labelled as its own, and a run's words where it saved only some;
+//     lineage off as it opens and labelled as the picture's own; two arms each with a population, side by side and in
+//     one space, and a field under them on one scale; and the card and the legend on a phone's window in the dark
+//     theme. With a planted fault after each "never draw" row;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -143,6 +156,8 @@ import { writeTestPackages } from "./lib/spatial_test_packages.mjs";
 import { writeComparisonPackages } from "./lib/spatial_compare_packages.mjs";
 import { FIELD_VARIANTS, writeFieldPackages } from "./lib/spatial_field_packages.mjs";
 import { FIELD_PACKAGE, fieldPackage, fieldRows } from "./lib/spatial_field_rows.mjs";
+import { POPULATION_VARIANTS, populationPackage, writePopulationPackages } from "./lib/spatial_population_packages.mjs";
+import { POPULATION_MANY, POPULATION_MEDIUM, POPULATION_PACKAGE, populationRows } from "./lib/spatial_population_rows.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -173,7 +188,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "moving-rod", "schematic-mounts", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "moving-rod", "populations", "schematic-mounts", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
@@ -184,7 +199,9 @@ for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py")
 // members (no fixture has members on one part, whose chart is of one member); and "rod-among-kinds", the fixture
 // tool's moving rod with shapes of the newer kinds beside it and on it and two amounts of the rod as a quantity's
 // members (no fixture has a body a model fits together with a surface, a form or glass).
-const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds"];
+// And "bodies-in-medium", a population of 24 bodies in a medium whose level a rule states, in two runs that share their
+// coordinates (no fixture has a population in two runs, or in a field).
+const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds", POPULATION_MEDIUM];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 // The engine's real run of Milestone 0, packed here from the source package committed beside the tests: no invented
 // numbers, and nothing of it read from out/ but what this check packs there.
@@ -215,7 +232,13 @@ writeFileSync(path.join(packages, EARLIER, "experiment_package.json"), JSON.stri
 // sampled from the field.
 writeFieldPackages(path.join(packages, FIELD_PACKAGE), path.join(scratch, "fields"), FIELD_VARIANTS);
 for (const name of FIELD_VARIANTS) cpSync(path.join(scratch, "fields", name), path.join(packages, fieldPackage(name)), { recursive: true });
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), EARLIER].sort(); // what the server lists
+// And the fixture populations at 2,000 bodies (its maker's own --members), and five packages made from it
+// (tools/lib/spatial_population_packages.mjs): a shape of every kind a population's may be, places further apart than
+// they allow a value between, places kept at their samples only, a run that says it saved only some, and a see-through shape.
+if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--members", "2000").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, POPULATION_MANY), path.join(packages, POPULATION_MANY)).status !== 0) throw new Error("the fixture populations at 2,000 bodies could not be written");
+writePopulationPackages(path.join(packages, POPULATION_PACKAGE), path.join(scratch, "populations"), POPULATION_VARIANTS);
+for (const name of POPULATION_VARIANTS) cpSync(path.join(scratch, "populations", name), path.join(packages, populationPackage(name)), { recursive: true });
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), EARLIER].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -2517,6 +2540,9 @@ try {
   // ---- a field given by a rule (revision 2.0, step 3): its rows, in their own module, on this page.
   await page("Emulation.setEmulatedMedia", { features: [] });
   await fieldRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+
+  // ---- a population (revision 2.0, step 5): its rows, in their own module, on this page.
+  await populationRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

@@ -894,7 +894,7 @@ export class SurfaceDrawing {
   paintEntities(scene, mesh, time, side) {
     const { trackId, scale, track, memberAt } = scene.colouring, paints = mesh.paints;
     if (!paints.slots) {
-      const place = new Map(track.entities.map((id, k) => [id, k])), entities = this.found.faceEntityIds, own = place.get(this.shape.entity_id) ?? -1;
+      const place = new Map((track.entities ?? []).map((id, k) => [id, k])), entities = this.found.faceEntityIds, own = place.get(this.shape.entity_id) ?? -1;
       paints.slots = Int32Array.from({ length: mesh.faceCount }, (_, f) => (entities && place.has(entities[f]) ? place.get(entities[f]) : own));
     }
     const found = scene.colourRow(time, side), { values, valid, width } = found, slots = paints.slots; // read once for the scene

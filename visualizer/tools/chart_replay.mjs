@@ -135,6 +135,16 @@ export function listOffered(runs, pkg = null) {
     const series = item.parts > 1 ? `${item.track_id}@${item.entity_id}` : item.track_id, named = item.members.slice(0, 6).map((member) => `${member.member_id} (${member.label})`).join(", ");
     lines.push(`line(${series}/${item.members[0].member_id})  ${item.label}${item.unit && item.unit !== "1" ? ` (${item.unit})` : ""}${item.held ? ", held" : ""}; one member at a time, of ${item.members.length}: ${named}${item.members.length > 6 ? `, and ${item.members.length - 6} more` : ""}`);
   }
+  // A quantity of a population (populations@1) is charted one member at a time, named by its id: once, with the way its
+  // members' ids are written, never every member.
+  const crowds = new Set();
+  for (const run of runs) {
+    for (const track of run.tracks.values()) {
+      if (!track.population || crowds.has(track.id) || track.kind !== "quantity" || track.members || !(track.layout?.value === 1 && Object.keys(track.layout).length === 1)) continue;
+      crowds.add(track.id);
+      lines.push(`line(${track.id}@${track.population.id}:<number>)  ${track.label}${track.unit && track.unit !== "1" ? ` (${track.unit})` : ""}; one ${track.population.of.label.toLowerCase()} of the population ${track.population.id} at a time, by its id, never every one`);
+    }
+  }
   for (const choice of lineupsOf(runs)) lines.push(`--lineup ${choice.id}  at ${choice.events.map((event) => `${event.time} s`).join(" and ")}`);
   return lines;
 }

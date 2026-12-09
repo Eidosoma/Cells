@@ -83,7 +83,7 @@ export function bindByConvention(run) {
     const part = entities.find((item) => item.frame_id === hung.frame_id);
     const phase = run.tracks.get(hung.phase_attachment.track_id);
     if (!part || phase?.kind !== "phase" || phase.declared?.origin?.kind === "illustrative") continue;
-    turning.push({ entity: part.id, frame: hung.frame_id, phase: phase.id, state: states.find((track) => track.entities.includes(part.id))?.id ?? null, attachment: hung.phase_attachment, schematic: hung.origin?.kind === "illustrative" });
+    turning.push({ entity: part.id, frame: hung.frame_id, phase: phase.id, state: states.find((track) => track.entities?.includes(part.id))?.id ?? null, attachment: hung.phase_attachment, schematic: hung.origin?.kind === "illustrative" });
   }
   return { unit, perMicron, body: { entity: entity.id, frame: frame.frame_id, pose: pose.id, capsule }, turning, entities: [entity.id, ...turning.map((part) => part.entity)] };
 }
@@ -95,6 +95,8 @@ export function bindByConvention(run) {
 export function placeOf(binding, track) {
   // A quantity of entities only: one on a curve's points or on a surface's faces or vertices has no place on a model.
   if (!binding || binding.refused || track?.kind !== "quantity" || track.onPoints || (track.axis ?? "entity") !== "entity") return null;
+  // A quantity of a population lists no entities: the convention binds declared entities, and no member is one of them.
+  if (!track.entities) return null;
   if (track.entities.includes(binding.body.entity)) return "body";
   return binding.turning.some((part) => track.entities.includes(part.entity)) ? "turning" : null;
 }

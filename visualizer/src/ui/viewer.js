@@ -198,6 +198,8 @@ class CellsViewer extends HTMLElement {
     root.append(h("style", {}, css + ABOUT_CSS + LENSES.map((lens) => lens.styles || "").join("")), this.frame);
     const listen = (name, handler) => root.addEventListener(name, handler, { signal: this.connection.signal });
     listen("cells-select", (event) => this.select(event.detail.id, event.detail));
+    // Words typed in the list, where the view finds a part by them (a member of a population by its number): the list is asked again.
+    this.index.addEventListener("input", () => this.current?.sectionsByWords && this.renderIndex(), { signal: this.connection.signal });
     listen("cells-isolate", (event) => this.setIsolate(event.detail));
     listen("cells-together", (event) => this.current?.setTogether?.(event.detail));
     listen("cells-finding", (event) => this.current?.setFinding?.(event.detail));
@@ -362,6 +364,8 @@ class CellsViewer extends HTMLElement {
     if (query.get("path")) this.current?.setPath?.(query.get("path"));
     // And a field the runs give by a rule, with how it is drawn (`field=`: src/lenses/spatial_field.js, parseField).
     if (query.get("field")) this.current?.setField?.(query.get("field"));
+    // And what was chosen of its populations (`population=`: "lineage" and "of=<quantity>"; src/lenses/spatial_population.js).
+    if (query.get("population")) this.current?.setPopulation?.(query.get("population"));
     // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
     if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
     // And the comparison it states that is shown (`compare=<comparison id>`), its arms in one space (`space=one`; src/lenses/spatial_compare.js).
@@ -476,7 +480,11 @@ class CellsViewer extends HTMLElement {
         // folder the visitor chose has no address.
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.field || own.compare || own.space ? pack.id : undefined } });
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.field || own.compare || own.space || own.population ? pack.id : undefined } });
+        };
+        // A view whose list of parts says something of the playhead's time (a population's members alive then) asks for the list again.
+        lens.onIndex = () => {
+          if (this.current === lens) this.renderIndex();
         };
         // A view whose parts change under an open panel (another run is loaded) asks for it again.
         lens.onPanel = () => {
@@ -563,7 +571,8 @@ class CellsViewer extends HTMLElement {
   }
 
   sections() {
-    if (this.current) return this.current.sections();
+    // A view that finds a part by the words typed in the list (a member of a population by its number: src/lenses/spatial.js) is given them.
+    if (this.current) return this.current.sectionsByWords ? this.current.sections(this.index?.search?.value ?? "") : this.current.sections();
     if (this.state.lens === "experiments") return this.replays.sections();
     const text = this.views.find((view) => view.id === this.state.lens)?.textSections;
     if (text) return text(this.model.raw, this.lensSpecies());
@@ -904,7 +913,7 @@ class CellsViewer extends HTMLElement {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "compare", "space", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "population", "compare", "space", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
       // A view's own keys (a play package's `body` and `charts`): set where the view gives a value, taken away where it gives
       // none, left where it says nothing; a way back to the landing takes them away with the rest of a view's address.
       if (views) url.searchParams.delete("charts");
