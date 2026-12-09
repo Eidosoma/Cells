@@ -313,7 +313,9 @@ try {
         const card = crowds.reduce((sum, { drawing }) => sum + drawing.sets.reduce((all, set) => all + set.array.byteLength, 0) + drawing.geometries.filter(Boolean).reduce((all, geometry) => all + bytesOf(geometry), 0) + (drawing.markMesh ? bytesOf(drawing.markMesh.geometry) : 0) + drawing.table.image.data.byteLength, 0);
         // Still frames: the camera turned a little at each of 60 frames, each member's detail judged again (watch: the
         // scenes told of the screen), then drawn and finished; no run is read.
-        const rig = stage.rig, from = { target: rig.target.clone(), distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar };
+        // Each drawn frame is waited for by reading one pixel of it back (gl.finish returns as the frame is handed over,
+        // section 6), as section 10 timed a path's frames.
+        const rig = stage.rig, from = { target: rig.target.clone(), distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar }, pixel = new Uint8Array(4);
         const frameMs = [], drawMs = [], detailMs = [];
         for (let k = 0; k < 60; k += 1) {
           rig.setView({ ...from, target: from.target.clone(), azimuth: from.azimuth + (k + 1) * 0.0035 });
@@ -321,7 +323,8 @@ try {
           lens.watch();
           const judged = performance.now();
           stage.draw();
-          gl.finish();
+          stage.renderer.setRenderTarget(null);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
           const done = performance.now();
           frameMs.push(done - began);
           drawMs.push(done - judged);
@@ -442,7 +445,7 @@ try {
     population: populationShown
       ? {
           forms_held: FORMS,
-          how: "A population's drawing (--population; src/lenses/spatial_population.js), at the opening's time: each arm's shape of a population, its members drawn whole (forms) and as flat marks, the tessellation level of its form and that form's triangles; the stage's draw calls and triangles in one frame then; processor_bytes, what its buffers hold (two of seven 32-bit numbers a member, for the population's largest epoch, and a number a member beside each), card_bytes, what the graphics card is given (each buffer whole, every level of the form's triangles built, the marks' two triangles, the scale's table), store_bytes, what the reader's stores hold. still: 60 frames with the camera turned a little at each, each member's detail judged again with no run read (detail_ms), then drawn and finished (draw_ms; frame_ms the two). picks: a press's ray at 40 places across the picture, cast as the stage's pick casts it, and the member each met.",
+          how: "A population's drawing (--population; src/lenses/spatial_population.js), at the opening's time: each arm's shape of a population, its members drawn whole (forms) and as flat marks, the tessellation level of its form and that form's triangles; the stage's draw calls and triangles in one frame then; processor_bytes, what its buffers hold (two of seven 32-bit numbers a member, for the population's largest epoch, and a number a member beside each), card_bytes, what the graphics card is given (each buffer whole, every level of the form's triangles built, the marks' two triangles, the scale's table), store_bytes, what the reader's stores hold. still: 60 frames with the camera turned a little at each, each member's detail judged again with no run read (detail_ms), then drawn and waited for by reading one pixel of it back (draw_ms; frame_ms the two). picks: a press's ray at 40 places across the picture, cast as the stage's pick casts it, and the member each met.",
           ...populationShown,
           still_frame_ms: spread(populationShown.still_frame_ms),
           still_draw_ms: spread(populationShown.still_draw_ms),
