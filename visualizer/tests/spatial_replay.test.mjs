@@ -3430,7 +3430,7 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 7, "the guide prints a shared part and seven examples");
+  assert.equal(examples.length, 8, "the guide prints a shared part and eight examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
   const kinds = /^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? "";
   const has = {
@@ -3438,9 +3438,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     curves: /^class Domain\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     surfaces: /"surface"/.test(kinds),
     fields: /^class Field\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
+    grids: /^def field_track_written\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     populations: /"population"/.test(kinds),
   };
-  const needs = (example) => (/\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -3467,7 +3468,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -3489,6 +3490,15 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     return [found.status, found.value ? Array.from(found.value) : null];
   };
   assert.deepEqual([await heading(0.75), await heading(1)], [["saved", [1, 0, 0]], ["unavailable", null]]);
+  // The level solved on a grid, by hand (1 + i + 0.5 j + 0.25 k + t in cell (i, j, k)): at the middle of cell (0, 0, 0)
+  // 1.5 at 0.5 s, saved; 1.25 at 0.25 s, half way between 1 and 1.5; and no value in the cells along y = 2.
+  const solved = opened.get("medium-on-grid-example").get("solved");
+  for (const name of Object.keys(solved.store.index.resources)) await solved.store.read(name);
+  const onGrid = (place, time) => {
+    const found = solved.field("level", place, time);
+    return [found.status, found.value ?? found.why];
+  };
+  assert.deepEqual([onGrid([0.5, 0.5, 0.5], 0.5), onGrid([0.5, 0.5, 0.5], 0.25), onGrid([0.5, 2.5, 0.5], 0.5)], [["saved", 1.5], ["interpolated", 1.25], ["unavailable", "not_present"]]);
   // The medium's level, by hand: the rule's own value at a place, read with no array, and the level each body met.
   const rising = opened.get("medium-by-rule-example").get("rising");
   const level = (place, time, side = "at") => {
