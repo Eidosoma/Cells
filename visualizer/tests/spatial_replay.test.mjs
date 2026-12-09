@@ -3987,6 +3987,41 @@ test("an exchange is read over a stretch of time as typed arrays: each cell's su
   assert.deepEqual([[...three.cells], [...three.amounts]], [[113, 183], [0.625, 3.75]]);
 });
 
+test("a body's model and what models a part, as the reader keeps them: the convention's guesses each answered by a binding, a part's entries and numbers, the source, and two models paired", async () => {
+  // Its seconds: about 0.4 (five runs opened). Its reason: the reader's calls of revision 2.0's step 8 (modelled.js),
+  // which no other test reaches. By hand from the makers' words: the moving rod's model binds rod-0 and its five parts as
+  // flagella standing on their mounts, rod-level on the envelope and part-state on the filaments; the schematic mounts'
+  // stand placed. Each binding is held to what the view's convention (src/bodies/binding.js) works out where it guesses.
+  const { bindByConvention } = await import(pathToFileURL(path.join(ROOT, "src", "bodies", "binding.js")).href);
+  const rod = await open("moving-rod", "rates-1"), placed = await open("schematic-mounts", "rates-1");
+  const model = rod.bodyModel("rod-0"), parts = [0, 1, 2, 3, 4].map((k) => `part-${k}`);
+  assert.deepEqual([model.kind, model.taxon, model.pose, model.shape, model.turning.map((part) => [part.entity, part.frame, part.role, part.leaves, part.foot, part.state]), model.places], ["rod_bacterium", null, { frame: "rod-frame" }, { representation: "rod-shape", standsFor: "cell_membrane" }, parts.map((part) => [part, `${part}-frame`, "flagellum", "+axis", "mount", "part-state"]), [{ track: "rod-level", place: "envelope", of: "body", display: "tint" }, { track: "part-state", place: "filament", of: "turning", display: "tint" }]]);
+  const convention = bindByConvention(rod);
+  assert.deepEqual([convention.body.entity, convention.body.frame, convention.body.capsule.representation_id, convention.turning.map((part) => [part.entity, part.frame, part.state, part.schematic])], [model.entity, model.pose.frame, model.shape.representation, model.turning.map((part) => [part.entity, part.frame, part.state, part.foot === "placed"])]);
+  assert.deepEqual([placed.bodyModel("rod-0").turning.map((part) => part.foot), bindByConvention(placed).turning.map((part) => part.schematic)], [Array(5).fill("placed"), Array(5).fill(true)]);
+  assert.deepEqual([rod.bodyModel("part-0"), rod.bodyModels().length, rod.entitiesOfType("example.turning_part")], [null, 1, parts]);
+  // What models a part: the driven shaft's rule names its pieces and its numbers as it ran, each with its declaration;
+  // its run-wide entry, the drive, reads the angle and sets the torque the rule reads.
+  const shaft = await open("driven-shaft", "drag-1");
+  const rule = shaft.modelledEntry("speed-rule"), drive = shaft.modelledEntry("invented");
+  assert.deepEqual([rule.pieces, rule.parameters.map((item) => [item.parameter_id, item.value, item.declaration?.unit]), rule.reads, rule.sets], [[{ id: "example.model.driven_shaft@1", role: "model" }, { id: "example.law.linearDrag@2", role: "law" }], [["drag_pN_nm_s_per_rad", 1, "pN nm s/rad"], ["torque_pN_nm", 64, "pN nm"]], { tracks: ["shaft-torque"], fields: [] }, { tracks: ["shaft-speed", "shaft-heat"], event_kinds: [] }]);
+  assert.deepEqual([drive.label, drive.reads.tracks, drive.sets, shaft.physical().map((item) => item.id), shaft.modelledEntry("nothing")], ["The invented drive", ["shaft-phase"], { tracks: ["shaft-torque", "shaft-work"], event_kinds: ["example.torque_set"] }, ["invented", "speed-rule"], null]);
+  assert.deepEqual(shaft.modelledBy("shaft-0").map((item) => [item.entry.id, item.run, item.entity, item.tracks, item.shapes]), [["invented", true, false, [], []], ["speed-rule", false, false, ["shaft-speed", "shaft-work", "shaft-heat"], []]]);
+  assert.deepEqual([shaft.modelledBy("body-0").map((item) => item.entry.id), shaft.parameterOf("torque_pN_nm")?.label], [["invented"], "The size of the torque set"]);
+  // The source: the fixtures' package names none of the recorder's three forms; a snapshot's, a checkout's and a
+  // producer's, set in a copy, are answered by their fields, and anything else is passed over.
+  const pkg = await openPackage(folderResolver(path.join(play, "driven-shaft")));
+  const sourced = (source) => Object.assign(Object.create(Object.getPrototypeOf(pkg)), pkg, { manifest: { ...pkg.manifest, provenance: { source } } }).source();
+  const sha = "0".repeat(64), revision = "a".repeat(40);
+  assert.deepEqual([pkg.source(), sourced({ frozen_snapshot: false, says: "A checkout." }), sourced({ frozen_snapshot: true, git_revision: revision, clean: true, patch_sha256: sha, snapshot_manifest_sha256: sha, snapshot_name: "one" }).form, sourced({ engine: false, name: "a tool", revision: "1", clean: false, says: "Made elsewhere." }).name, sourced({ frozen_snapshot: true })], [null, { form: "checkout", says: "A checkout." }, "snapshot", "a tool", null]);
+  // Two models paired: the comparison two-models pairs the entries of one id of its two cases' first runs (as-set-0 and
+  // with-inertia), and says which only one run has.
+  const compared = await openPackage(folderResolver(path.join(play, "comparisons")));
+  const pairs = await compared.modelPairs("two-models");
+  assert.deepEqual([pairs.runs, pairs.paired.map((item) => [item.id, item.a.pieces?.[0]?.id ?? null, item.b.pieces?.[0]?.id ?? null]), pairs.only.map((item) => [item.id, item.run])], [["as-set-0", "with-inertia"], [["invented", null, null], ["shaft-model", "example.model.shaft@1", "example.model.shaft_with_inertia@1"]], [["inertia", "b"]]]);
+  assert.equal(await compared.modelPairs("held-against-changed"), null);
+});
+
 test("what the views asked of the reader: a population's poses at once, a member's rows, life, places and series, and a grid's calls in the view's spelling, a read a seek cancels among them", async () => {
   // Its seconds: about 0.3 (four runs opened). Its reason: the reader's calls the views asked for (VIEWER_AND_PACKAGER.md,
   // section 13.1, and step 6's first half), which no other test reaches. By hand: in the fixture field-exchange's run

@@ -45,6 +45,7 @@ import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, is
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
 import { GridField, verifyGrids } from "./grid_reader.js";
+import { bodyModelOf, declarationsOf, entitiesOfType, entriesOf, modelledBy, pairedEntries, physicalOf, sourceOf } from "./modelled.js";
 import { IDENTITY, arc, arcInto, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. A field given by
@@ -219,6 +220,29 @@ export class ReplayPackage {
   }
 
   /** Open one run: read and check its view and its index, held to the digests the manifest gives. No array is read. */
+  /**
+   * What made the package (revision 2.0, step 8; MODELLED_PARTS.md, answer 5), where the manifest's provenance.source has
+   * one of the recorder's three forms: { form: "snapshot" | "checkout" | "producer", ... } (modelled.js, sourceOf), or null.
+   */
+  source() {
+    return sourceOf(this.manifest);
+  }
+
+  /**
+   * Two runs of a comparison of the kind `models`, their physical approximations of one id paired and the ones only one
+   * run has (MODELLED_PARTS.md, answer 10; modelled.js, pairedEntries): { comparison, runs: [a, b], paired, only }, the
+   * first run of each of its two cases opened; or null where it names no comparison of that kind.
+   */
+  async modelPairs(comparisonId) {
+    const comparison = (Array.isArray(this.manifest?.comparisons) ? this.manifest.comparisons : []).find((item) => isObject(item) && item.comparison_id === comparisonId);
+    if (!(comparison && comparison.kind === "models" && Array.isArray(comparison.cases) && comparison.cases.length === 2)) return null;
+    const firstOf = (caseId) => this.runs.find((run) => run.case_id === caseId);
+    const entries = comparison.cases.map(firstOf);
+    if (entries.some((entry) => !entry)) return null;
+    const [a, b] = await Promise.all(entries.map((entry) => this.openRun(entry.run_id)));
+    return { comparison: comparisonId, runs: [a.id, b.id], ...pairedEntries(a.view, b.view) };
+  }
+
   openRun(runId) {
     if (!this.opened.has(runId)) this.opened.set(runId, this.readRun(runId));
     return this.opened.get(runId);
@@ -1777,6 +1801,54 @@ export class RunView {
     const grid = this.grids.get(fieldId);
     if (!grid) return { status: "unavailable", why: "no_field", reason: `The run has no readable samples of a field ${JSON.stringify(fieldId)}.` };
     return grid.rowInto(segment, row, { level, box, member, into, none });
+  }
+
+  // ---- what models a part, and a body's model (revision 2.0, step 8: modelled.js)
+
+  /**
+   * The run's physical approximations in the order written, each as the reader keeps it: { id, label, applies, says,
+   * entry, pieces, parameters (each with the manifest's declaration), reads, sets } (modelled.js, physicalOf).
+   */
+  physical() {
+    const declarations = declarationsOf(this.package?.manifest);
+    return entriesOf(this.view).map((entry) => physicalOf(entry, declarations));
+  }
+
+  /**
+   * The physical approximations that apply to an entity, to one of its tracks or to one of its shapes, each with which:
+   * [{ entry, run, entity, tracks, shapes }] (modelled.js, modelledBy), in the run's order.
+   */
+  modelledBy(entityId) {
+    return modelledBy(this.view, entityId);
+  }
+
+  /**
+   * One physical approximation by its id, as physical() keeps it, or null. (The card's `run.entry(id)`: a run's `entry`
+   * is its manifest entry already.)
+   */
+  modelledEntry(id) {
+    return this.physical().find((item) => item.id === id) ?? null;
+  }
+
+  /** The manifest's declaration of a parameter ({ parameter_id, label, unit }), or null. */
+  parameterOf(parameterId) {
+    return declarationsOf(this.package?.manifest).get(parameterId) ?? null;
+  }
+
+  /** The declared entities of a type, their ids in the run's order. */
+  entitiesOfType(type) {
+    return entitiesOfType(this.view, type);
+  }
+
+  /** A body's model (body_model@1) as the view's binding needs it, or null where the run declares none (modelled.js, bodyModelOf). */
+  bodyModel(entityId) {
+    return bodyModelOf(this.view, entityId);
+  }
+
+  /** Every body model of the run, in the order written, each as bodyModel gives it. */
+  bodyModels() {
+    const list = Array.isArray(this.view?.body_models) ? this.view.body_models : [];
+    return list.filter((model) => isObject(model) && typeof model.entity_id === "string").map((model) => bodyModelOf(this.view, model.entity_id));
   }
 
   /** The reader of an exchange, or the answer that says why there is none. */
