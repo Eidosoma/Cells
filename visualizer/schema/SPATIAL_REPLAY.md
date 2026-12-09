@@ -647,7 +647,7 @@ the run requires `lifetimes@1` too.
 | `epochs` | list of objects | required | Held as any domain's (above). Each gives `member_count`, a whole number from 1 to 524,288 (2<sup>19</sup>, provisional: answer 12), and `arrays`, the epoch's table. | `domain.field` |
 | `joins` | id | optional | A population of junctions: the population, another the view declares, whose members its junctions join ("A large sheet", below). It needs `junctions@1`. | `population.table`, `capability.undeclared` |
 | `from_entity_id`, `to_entity_id` | entity id | optional, only with `joins` | One declared entity, not a member, that is the first end, or the second, of every junction of the population, in place of that end's column. *The names are the lane's choice, open to the lead* (answer 10). | `population.table` |
-| `seam_origin` | object | required where an epoch's table gives `seam`, and only there | The origin of the seams' places, an origin as a shape's is. *The key is the lane's choice, open to the lead* (step 6's second half). | `population.table`, `origin.kind` |
+| `seam_origin` | object | required where an epoch's table gives `seam`, and only there | The origin of the seams' places, an origin as a shape's is. The key, required where a seam's columns are and only there, agreed by the lead on 9 December 2026 (step 6's second half). | `population.table`, `origin.kind` |
 
 **An epoch's table** (`arrays`): static arrays over `["entity"]`, each one chunk with `member_count` rows, no time
 bounds, no least and most, its axis not mapped, and named by nothing else. A place along the axis is a row of the
@@ -892,7 +892,8 @@ or a track is of the kind `field`, whatever it gives (`capability.undeclared`).
   `FIELDS.md`, "The limits proposed", answer 6, and "Built" for what was measured): a grid has fewer than 2<sup>32</sup>
   values (both validators, `field.grid`); one brick of one row is at most 4 MiB (both validators, `chunk.brick`); a
   run's fields over all levels, with their present masks, are at most 4 GiB (both validators, `size.cap`, and the
-  packager writes no more); the reader holds at most 256 MiB of a run's resources while a field is shown (the reader,
+  packager writes no more; provisional: about 1 GiB was measured to pass end to end on 9 December 2026, and the lead's
+  condition for promotion to `@3` stands in `FIELDS.md`, "The limits proposed"); the reader holds at most 256 MiB of a run's resources while a field is shown (the reader,
   by its budget). The working volume on the card is the view's, and is not built.
 
 **The value at a place and a time** (the reader's `RunView.field`, the engine's `grid_value` and `lerp` in the name
@@ -949,9 +950,9 @@ kind (`capability.undeclared`).
 - **Each entry** names in `topology_epoch` an epoch of its field given on a grid, a rule having no cells
   (`field.exchange`), and lies inside it (`track.epoch`). An exchange of a population's members names its population's
   epoch too, in `population_epoch`, and lies inside it, its arrays one place for each of that epoch's members in the
-  table's order (`population.track`; the key's name is the lane's choice, open to the lead).
+  table's order (`population.track`; the key's name agreed by the lead on 9 December 2026).
 - **Its arrays** (the table of track kinds, above): `cell`, `uint32` over `["sample", "entity", "slot"]`, a cell's
-  number `i + nx (j + ny k)` in the grid's C order (on a grid of nodes, a node's: the lane's choice, open to the lead);
+  number `i + nx (j + ny k)` in the grid's C order (on a grid of nodes, a node's: agreed by the lead on 9 December 2026);
   `amount`, `float64` or `float32` over the same axes, with one more, `"member"`, last where its field's quantity lists
   members, the field's members in its order, while `cell` has none, the cells a body met being the same for every
   member (agreed by the lead on 9 December 2026); and `validity`, `uint8` over `["sample", "entity"]`, always given
@@ -977,8 +978,8 @@ saves its exchange on a stream at that interval, and the contract needs nothing 
   0, of any member, names a cell where the grid's `present` is 1 (`field.exchange`). A grid with no `present` is there
   everywhere.
 - **Every amount is finite,** masked or not (`value.finite`). Each chunk of `amount` gives its least and its most over
-  the amounts read, every slot and member of each body whose row's mask is 1 (`chunk.range`); `cell` and `validity`
-  give neither.
+  the amounts read, every slot and member of each body whose row's mask is 1 (`chunk.range`; agreed by the lead on 9 December 2026); `cell`
+  and `validity` give neither.
 - **Its rows are read** only once its entry is held against its epochs and its arrays' shapes against them (D490,
   "Where the two validators differ"), as a field's track's are.
 - **The packager** carries an exchange as it carries any track, in chunks of rows and never in bricks, and writes each
@@ -995,6 +996,7 @@ member})` gives the cells one body, or every body, met in the stretch, increasin
 summed amount, signed as `positive` says, in a `Float64Array`; `run.exchangeTotals(track, from, to, {entity, member})`
 gives each body's total over the stretch, as a `Float64Array` beside its bodies (a population's member numbers as a
 `Uint32Array`). No object is made for a cell or a slot. A stretch over two grid epochs has no answer (`epochs`).
+The stretch `(from, to]`, and no answer across two grid epochs, agreed by the lead on 9 December 2026.
 
 Invented numbers (the fixture `field-exchange`, its run `taken`: seven bodies of twelve slots, one crossing four blocks
 of cells between two saved rows, one meeting three cells, one giving, one born and one retired within the run, and a
