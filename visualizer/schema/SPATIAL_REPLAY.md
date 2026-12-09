@@ -1620,6 +1620,18 @@ table, one in none and one written with a leading zero, 18 packages. No verdict 
 neither stopped. The table of breaches gains 55 rows that both read, one at least for each code a population can give
 and for each addition the answers made, and one at the source level.
 
+**Held together since 9 December 2026** on a large sheet and summaries, the second half of revision 2.0's step 5,
+outside the suite, the two run from one tree whose validators, reader and tools are the branch's head: every value of
+the play documents of the fixtures `populations` (with its three summaries) and `junctions-compact` made wrong in turn,
+16,407 and 13,530 packages (11,424 and 9,517 unreadable); every value of each column of both fixtures' tables, a
+seam's six numbers and the end columns among them, made each of a few wrong values of its dtype, 354 and 323 packages
+(235 and 180 unreadable); and every third value of every one of the twenty fixtures' play documents, 74,331 packages
+(54,254 unreadable). No verdict and no set of codes differed, and neither stopped, once the tools' validator no longer
+stopped on a population whose id is a list, which the first of these sweeps found in its check of a summary. Two
+things are held by rows and sound variants alone, which no sweep makes: a summary narrowed to a category, and a sheet
+whose domains are listed the other way round. A junction's ends across two epochs, and a face's id across two epochs
+read through members, are built in both validators alike and exercised by nothing (`POPULATIONS.md`, "Built").
+
 ## What a validator does not hold
 
 Everything below is asked of a package by the specification's sections 5 to 11 and is checked by neither validator.
