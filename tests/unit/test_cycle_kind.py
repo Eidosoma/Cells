@@ -6923,3 +6923,503 @@ def test_multi_atp_synthase_compiled_world_held_and_finite_water_closes_ledgers(
         ctrl_cl = impl_cl.Control(*(val[0] for val in control_values(spec_cl, [0.0])))
         st_cl1, ok_cl = impl_cl.imex_step(st_cl, dt, ctrl_cl, p_cl, xp=np)
         assert bool(ok_cl) and float(st_cl1.cycle_count[0, 0]) > 0.0
+
+
+def test_live_motor_session_host_contract_refusals_export_and_d148(monkeypatch):
+    """FR-87 host-only contract, single-source SPD/Cholesky parity, zero-anchored grid & D283
+    parity, strong exception guarantee, all named fail-closed refusals, fixed-dt operator guard,
+    FR-85 export round-trip, host observe/readouts parity, and D148 static-absence check.
+    Host only (zero XLA compilation): ~2 s."""
+    import json
+    from types import SimpleNamespace
+
+    from cells.definitions import energy_check_spec
+    from cells.definitions import pump_composite_spec as cs
+    from cells.definitions import surface_pump_v3_spec as v3_spec
+    from cells.execution import live_session as ls_mod
+    from cells.execution import windows as exec_windows
+    from cells.execution.grid import EventGrid
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.operators import continuum_field_exchange as cfe
+
+    SERIAL = ion_rotary_serial.DECLARED_ID
+
+    def serial_pop(name="m0", ion="X", c=60, e_kt=3.200827785449053, ki=6.705810166865249e-4,
+                   k=3.612854493341793e-5, n_end="a"):
+        return dict(
+            id=name, host="membrane_0", law=SERIAL, orientation={"N": n_end}, capacity_fmol_s=k,
+            roles={"ion": ion},
+            parameters={"steps_per_turn": c, "intermediate_energy_kT": e_kt, "inhibition_k_mM": ki},
+            held_rows=[], one_way=True,
+        )
+
+    # 1. Single-source SPD / Cholesky bitwise parity across rad_per_s and Hz,
+    #    non-monotonic coupling rotor indices ["r2", "r0"] with uncoupled "r1" in between.
+    spec_mix_last = None
+    for per in ("rad_per_s", "Hz"):
+        d0, d1, off = 0.16, 0.22, -0.015
+        r_blk0 = [[d0, off], [off, d0]]
+        r_blk1 = [[1.25 * d0, 0.8 * off], [0.8 * off, 1.15 * d0]]
+        raw_mix = trapezoid_booked(
+            rotor_world(
+                [serial_pop("m0"), serial_pop("m1"), serial_pop("m2")],
+                [
+                    shaft("r0", "m0", (d0, per), 1, external_source=None),
+                    shaft("r1", "m1", (d1, per), 1, external_source="load_1"),
+                    shaft("r2", "m2", (d0, per), 1, external_source=None),
+                ],
+                [
+                    dict(rotor_id="r1", drag=[{"time": 0.0, "drag": d1}, {"time": 0.002, "drag": 1.5 * d1}]),
+                ],
+                end=0.004,
+                x=(3.981069147e-5, 1.0e-4),
+            )
+        )
+        raw_mix["model"]["temperature_K"] = 310.15
+        raw_mix["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+            dict(id="c_nonmono", rotors=["r2", "r0"], resistance=dict(per=per, matrix=r_blk0))
+        ]
+        raw_mix["experiment"][transporter.ROTOR_COUPLING_SCHEDULE_KEY] = [
+            dict(
+                coupling_id="c_nonmono",
+                per=per,
+                resistance=[{"time": 0.0, "matrix": r_blk0}, {"time": 0.002, "matrix": r_blk1}],
+            )
+        ]
+        spec_mix_last = parse_spec(raw_mix)
+        decl_mix = dict(spec_mix_last.model.kinds)[transporter.KIND_ID]
+        cv_mix = transporter.control_values(spec_mix_last, decl_mix, [0.0, 0.002])
+        for row_idx, (d_val, blk) in enumerate(((d1, r_blk0), (1.5 * d1, r_blk1))):
+            _, sym_decl, _ = transporter.validate_live_spd_matrix(blk, 2, per, "parity")
+            r_step, c_step = transporter.assemble_coupled_resistance_step(
+                decl_mix, drag_by_id={"r1": d_val}, resistance_by_id={"c_nonmono": sym_decl}
+            )
+            assert r_step.tobytes() == cv_mix["rotor_resistance_matrix_ctrl"][row_idx].tobytes()
+            assert c_step.tobytes() == cv_mix["rotor_resistance_chol_ctrl"][row_idx].tobytes()
+
+    # Shared compact specs: coupled-only (2 shafts), coupled+uncoupled (2+1 shafts),
+    # uncoupled 1-shaft (ion_rotary_step@1), and free-rotor-only.
+    r_diag, r_off = 0.151965111605, -0.005838638395
+    r_nom2 = [[r_diag, r_off], [r_off, r_diag]]
+    r_alt2 = [[1.15 * r_diag, 0.9 * r_off], [0.9 * r_off, 1.05 * r_diag]]
+
+    def coupled_raw(*, end=0.010, with_uncoupled=False):
+        pops = [serial_pop(f"m{i}") for i in range(2 + int(with_uncoupled))]
+        rots = [shaft(f"r{i}", f"m{i}", (r_diag, "rad_per_s"), 1, external_source=None) for i in range(2)]
+        if with_uncoupled:
+            rots.append(shaft("r2", "m2", (0.20, "Hz"), 1, external_source="load_2"))
+        raw = trapezoid_booked(
+            rotor_world(pops, rots, [], end=end, x=(3.981069147e-5, 1.0e-4))
+        )
+        raw["model"]["temperature_K"] = 310.15
+        raw["execution"]["dt"] = 1e-3
+        raw["execution"]["max_steps"] = 64
+        raw["execution"]["jit"] = False
+        raw["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
+        raw["model"][transporter.MODEL_KEY][transporter.ROTOR_COUPLINGS_KEY] = [
+            dict(id="g0", rotors=["r0", "r1"], resistance=dict(per="rad_per_s", matrix=r_nom2))
+        ]
+        return raw
+
+    # 2. Capability normalization & unavailable capability refusals.
+    spec_coup_only = parse_spec(coupled_raw(end=0.004))
+    assert not dict(spec_coup_only.model.kinds)[transporter.KIND_ID].scheduled_direction
+    sess_auto = LiveMotorSession(spec_coup_only)
+    assert dict(sess_auto.capabilities) == {
+        "direction": True,
+        "resistance": True,
+        "drag": False,
+        "torque": False,
+        "locked": True,
+    }
+    assert not dict(spec_coup_only.model.kinds)[transporter.KIND_ID].scheduled_direction
+    with pytest.raises(ConfigError, match="live_session_capability_unavailable"):
+        LiveMotorSession(spec_coup_only, live_drag=True)
+
+    raw_step1 = rotor_world(
+        [rotary("m0", ion="X", k=1e-6)],
+        [shaft("r0", "m0", (0.05, "Hz"), 1, external_source="ext")],
+        [],
+        end=0.004,
+    )
+    raw_step1["execution"]["jit"] = False
+    raw_step1["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
+    spec_step1 = parse_spec(raw_step1)
+    sess_u = LiveMotorSession(spec_step1)
+    assert sess_u.capabilities["direction"] and sess_u.capabilities["drag"] and not sess_u.capabilities["resistance"]
+    with pytest.raises(ConfigError, match="live_session_capability_unavailable"):
+        LiveMotorSession(spec_step1, live_resistance=True)
+
+    raw_free = rotor_world(
+        [], [shaft("f0", None, (0.05, "rad_per_s"), 1, external_source="ext")], [], end=0.004
+    )
+    raw_free["execution"]["jit"] = False
+    raw_free["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
+    spec_free = parse_spec(raw_free)
+    sess_f = LiveMotorSession(spec_free)
+    assert not sess_f.capabilities["direction"] and sess_f.capabilities["drag"]
+    with pytest.raises(ConfigError, match="live_session_capability_unavailable"):
+        LiveMotorSession(spec_free, live_direction=True)
+    with pytest.raises(ConfigError, match="live_session_capability_not_enabled"):
+        sess_f.set_rotor_controls(directions={"f0": -1})
+
+    # 3. Coupled + uncoupled session: zero-anchored segment grid & D283 parity, atomic control
+    #    refusals, host observe/readouts, FR-85 export & round-trip, and close().
+    raw_m = coupled_raw(end=0.010, with_uncoupled=True)
+    raw_m["experiment"]["transporter_controls"] = [
+        dict(transporter_id="m0", schedule=[{"time": 0.0, "availability": 1.0}, {"time": 0.003, "availability": 0.9}]),
+        dict(transporter_id="m1", schedule=[{"time": 0.0, "availability": 1.0}]),
+        dict(transporter_id="m2", schedule=[{"time": 0.0, "availability": 1.0}]),
+    ]
+    spec_m = parse_spec(raw_m)
+    sess_m = LiveMotorSession(spec_m)
+    saved_ckpt0 = sess_m._checkpoint
+
+    # Strong exception guarantee + exhaustive set_rotor_controls refusals at t = 0.
+    before_ctrl = sess_m.current_controls
+    before_hist = sess_m.control_history
+    before_ov = {k: v.tobytes() for k, v in sess_m._rotor_overlay.items()}
+
+    non_spd_neg = [[-0.1, 0.0], [0.0, -0.1]]
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(directions={"r0": -1}, coupling_resistance=non_spd_neg)
+    assert sess_m.current_controls == before_ctrl
+    assert sess_m.control_history == before_hist
+    assert {k: v.tobytes() for k, v in sess_m._rotor_overlay.items()} == before_ov
+
+    with pytest.raises(ConfigError, match="live_session_empty_control_update"):
+        sess_m.set_rotor_controls()
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(directions={"r0": -1}, coupling_per="rad_per_s")
+
+    bad_mats = (
+        non_spd_neg,
+        [[r_diag, r_diag], [r_diag, r_diag]],
+        [[r_diag, 0.01], [-0.01, r_diag]],
+        np.eye(3),
+        np.ones(2),
+        np.ones((1, 2, 2)),
+        [[float("nan"), 0.0], [0.0, r_diag]],
+        [[float("inf"), 0.0], [0.0, r_diag]],
+        np.eye(2, dtype=bool),
+        np.eye(2, dtype=np.complex128),
+        "not_a_matrix",
+    )
+    for bad_m in bad_mats:
+        with pytest.raises(ConfigError, match="live_session_invalid_control"):
+            sess_m.set_rotor_controls(coupling_resistance=bad_m)
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(coupling_resistance={"unknown_g": r_alt2})
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(coupling_resistance=r_alt2, coupling_per="Hz")
+
+    for bad_d in (0, 2, 1.0, -1.0, True, False, None, "1"):
+        with pytest.raises(ConfigError, match="live_session_invalid_control"):
+            sess_m.set_rotor_controls(directions={"r0": bad_d})
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(directions={"no_such": -1})
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(directions=np.array([1.0, 1.0, 1.0]))
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(directions=[1, 1])
+
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(drag={"r0": 0.2})
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(drag=[0.2, 0.2, 0.2])
+    for bad_drag in (0.0, -0.1, float("nan"), float("inf"), True):
+        with pytest.raises(ConfigError, match="live_session_invalid_control"):
+            sess_m.set_rotor_controls(drag={"r2": bad_drag})
+
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(torque={"r0": 1.0})
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(torque=[0.0, 0.0, 1.0])
+    for bad_t in (float("nan"), float("inf"), True):
+        with pytest.raises(ConfigError, match="live_session_invalid_control"):
+            sess_m.set_rotor_controls(torque={"r2": bad_t})
+    for bad_l in (True, False, 2, -1, 0.5, "1"):
+        with pytest.raises(ConfigError, match="live_session_invalid_control"):
+            sess_m.set_rotor_controls(locked={"r0": bad_l})
+    with pytest.raises(ConfigError, match="live_session_invalid_control"):
+        sess_m.set_rotor_controls(locked=np.array([0.0, 0.0, 0.0]))
+
+    sess_dis = LiveMotorSession(
+        sess_m.spec, live_direction=False, live_resistance=False, live_drag=False
+    )
+    with pytest.raises(ConfigError, match="live_session_capability_not_enabled"):
+        sess_dis.set_rotor_controls(directions={"r0": -1})
+    with pytest.raises(ConfigError, match="live_session_capability_not_enabled"):
+        sess_dis.set_rotor_controls(coupling_resistance=r_alt2)
+    with pytest.raises(ConfigError, match="live_session_capability_not_enabled"):
+        sess_dis.set_rotor_controls(drag={"r2": 0.3})
+
+    for bad_time in (0.0, -1e-3, 2 * math.ulp(0.0), 0.020, float("nan"), float("inf"), True):
+        with pytest.raises(ConfigError, match="live_session_invalid_time"):
+            sess_m._segment_times(bad_time)
+    with pytest.raises(ConfigError, match="live_session_invalid_time"):
+        sess_m.advance_by(0.0)
+    with pytest.raises(ConfigError, match="live_session_invalid_time"):
+        sess_m.advance_by(-1e-3)
+    with pytest.raises(ConfigError, match="live_session_near_miss_time"):
+        sess_m._segment_times(0.004 + 5e-10)
+    with pytest.raises(ConfigError, match="live_session_near_miss_time"):
+        sess_m._segment_times(5e-10)
+    sess_m._checkpoint = dataclasses.replace(sess_m._checkpoint, step_index=62)
+    with pytest.raises(ConfigError, match="live_session_max_steps_exceeded"):
+        sess_m._segment_times(0.005)
+    sess_m._checkpoint = saved_ckpt0
+
+    # Zero-anchored segment grid, D283 snap, host observe/readouts, and FR-85 export parity.
+    obs_before = sess_m.observe()
+    rd_before = sess_m.readouts()
+    assert bool(rd_before.valid) and sess_m.compile_count == 0
+
+    snap_mark = 0.008 + 2 * math.ulp(0.008)
+    marks = [0.00437, 0.00472, 0.006, snap_mark, 0.010]
+    concat = [0.0]
+    all_snaps = []
+    obs_after = None
+    for m_t in marks:
+        t_app, seg_t, seg_s, snaps = sess_m._segment_times(m_t)
+        assert seg_t[0] == sess_m.time and seg_t[-1] == t_app and len(seg_s) == len(seg_t) - 1
+        concat.extend(float(v) for v in seg_t[1:])
+        all_snaps.extend(snaps)
+        sess_m._checkpoint = dataclasses.replace(
+            sess_m._checkpoint, time=t_app, step_index=sess_m.step_index + len(seg_s)
+        )
+        if m_t == 0.00437:
+            snap_new = sess_m.set_rotor_controls(
+                directions={"r0": -1},
+                coupling_resistance={"g0": r_alt2},
+                drag={"r2": 0.35},
+                torque={"r2": 2.5},
+                locked={"r1": 1},
+            )
+            assert snap_new.directions["r0"] == -1 and snap_new.drag["r2"] == 0.35 and snap_new.locked["r1"] == 1
+            obs_after = sess_m.observe()
+            assert bool(sess_m.readouts().valid)
+        elif m_t == 0.00472:
+            sess_m.set_rotor_controls(directions={"r0": 1}, locked={"r1": 0})
+    assert all_snaps == [(snap_mark, 8 * 1e-3)]
+    assert obs_after is not None
+    assert float(obs_before.rotor_speed_rad_s[0, 0]) > 0.0 and float(obs_after.rotor_speed_rad_s[0, 0]) < 0.0
+    assert float(obs_before.rotor_population_torque_pN_nm[0, 0]) > 0.0
+    assert float(obs_after.rotor_population_torque_pN_nm[0, 0]) < 0.0
+    assert float(obs_after.rotor_speed_rad_s[0, 1]) == 0.0  # locked r1
+
+    exported = sess_m.export_fr85_controls()
+    json.dumps(exported)
+    r2_exp = next(e for e in exported[transporter.ROTOR_SCHEDULE_KEY] if e["rotor_id"] == "r2")
+    assert r2_exp["drag"][-1] == {"time": 0.00437, "drag": 0.35}
+    replay = sess_m.export_replay_spec(end_time=0.010, exact_grid=True)
+    grid_ref = EventGrid(replay)
+    expected_times = np.fromiter(grid_ref, dtype=np.float64, count=len(grid_ref))
+    assert np.asarray(concat, dtype=np.float64).tobytes() == expected_times.tobytes()
+
+    sess_m.close()
+    assert sess_m.closed
+    for closed_call in (
+        lambda: sess_m.set_rotor_controls(directions={"r0": 1}),
+        lambda: sess_m.advance_to(0.002),
+        lambda: sess_m.advance_by(0.001),
+        lambda: sess_m.observe(),
+        lambda: sess_m.readouts(),
+        lambda: sess_m.save_snapshot("/tmp/should_never_be_created_fr87"),
+    ):
+        with pytest.raises(ConfigError, match="live_session_closed"):
+            closed_call()
+
+    # 4. Constructor preflight refusals (GPU, RK4, projective, X2, N2, fine_windows, non-@3,
+    #    rotorless @3, future offline rotor schedule, bad policy, device+jit=False, max_trace_bytes).
+    with monkeypatch.context() as mp:
+        mp.setattr(exec_windows, "_validate_simulation_spec", lambda s: s)
+        for bad_spec, pat in (
+            (
+                dataclasses.replace(
+                    spec_step1, execution=dataclasses.replace(spec_step1.execution, backend="gpu")
+                ),
+                "live_session_cpu_only",
+            ),
+            (
+                dataclasses.replace(
+                    spec_step1, execution=dataclasses.replace(spec_step1.execution, solver="rk4")
+                ),
+                "live_session_rk4_refused",
+            ),
+            (dataclasses.replace(spec_step1, projective=object()), "live_session_projective_refused"),
+            (
+                dataclasses.replace(
+                    spec_step1,
+                    energy_check=energy_check_spec.EnergyCheck(energy_check_spec.CHECK_ID, 2e-3),
+                ),
+                "live_session_energy_check_refused",
+            ),
+            (
+                dataclasses.replace(
+                    spec_step1,
+                    execution=dataclasses.replace(
+                        spec_step1.execution,
+                        solver="cells.solver.imex_ars222_implicit_conductances@1",
+                    ),
+                ),
+                "live_session_energy_check_refused",
+            ),
+            (
+                dataclasses.replace(spec_step1, fine_windows=object()),
+                "live_session_fine_windows_refused",
+            ),
+            (
+                dataclasses.replace(
+                    spec_step1,
+                    execution=dataclasses.replace(spec_step1.execution, max_trace_bytes=64),
+                ),
+                "max_trace_bytes",
+            ),
+        ):
+            with pytest.raises(ConfigError, match=pat):
+                LiveMotorSession(bad_spec)
+
+    raw_norot = copy.deepcopy(raw_step1)
+    raw_norot["model"].pop(transporter.MODEL_KEY, None)
+    raw_norot["experiment"].pop("transporter_controls", None)
+    spec_norot = parse_spec(raw_norot)
+    with pytest.raises(ConfigError, match="live_session_no_rotors"):
+        LiveMotorSession(spec_norot)
+    with pytest.raises(ConfigError, match="live_session_unsupported_model"):
+        LiveMotorSession(v3_spec.projection(spec_norot))
+    with pytest.raises(ConfigError, match="live_session_future_rotor_schedule"):
+        LiveMotorSession(spec_mix_last)
+    with pytest.raises(ConfigError, match="WindowPolicy"):
+        LiveMotorSession(spec_step1, policy="bad")  # type: ignore[arg-type]
+    with pytest.raises(ConfigError, match="jit"):
+        LiveMotorSession(spec_step1, policy=WindowPolicy(window_steps=8, row_checks="device"))
+
+    # 5. Fixed-dt operator guard (host-only, zero compile): continuum_field_exchange@1 & liquid_routing@1.
+    raw_cfe = copy.deepcopy(raw_step1)
+    raw_cfe["model"]["species"].append(dict(id="S", valence=0, standard_mu_RT=0.0))
+    for nd in (*raw_cfe["model"]["cells"], *raw_cfe["model"]["extracellular"]):
+        nd["initial_amount_fmol"]["S"] = 2.0 * nd["volume_pL"]
+    raw_cfe["model"]["membranes"][0]["permeability_m_per_s"]["S"] = 0.0
+    raw_cfe["execution"]["material_balance_atol_fmol"]["S"] = 1e-10
+    raw_cfe["model"]["extracellular"].append(
+        dict(
+            id="port_0",
+            volume_pL=1.0,
+            initial_amount_fmol={s["id"]: 1.0 for s in raw_cfe["model"]["species"]},
+            fixed_charge_equivalent_fmol=-sum(
+                s["valence"] * 1.0 for s in raw_cfe["model"]["species"]
+            ),
+            initial_charge_C=0.0,
+            reservoir=False,
+            boundary_potential_V=0.0,
+        )
+    )
+    raw_cfe["execution"]["extracellular_capacity"] = 2
+    raw_cfe["model"]["membranes"].append(
+        dict(
+            id="membrane_port",
+            inside="cell_0",
+            outside="port_0",
+            area_m2=raw_cfe["model"]["membranes"][0]["area_m2"],
+            capacitance_F=raw_cfe["model"]["membranes"][0]["capacitance_F"],
+            permeability_m_per_s={s["id"]: 0.0 for s in raw_cfe["model"]["species"]},
+            law="cells.route.constant_field@1",
+            pump=None,
+            calcium_pump=None,
+        )
+    )
+    raw_cfe["execution"]["membrane_capacity"] = 2
+    raw_cfe["experiment"]["membrane_controls"].append(
+        dict(membrane_id="membrane_port", schedule=[{"time": 0.0, "availability": 1.0}])
+    )
+    raw_cfe = cs.frozen_definition(raw_cfe)
+    raw_cfe["model"]["operators"].append(
+        {
+            "law": cfe.LAW_ID,
+            "grid": {
+                "shape": [2, 2, 1],
+                "low_m": [0.0, 0.0, 0.0],
+                "spacing_m": [10e-6, 10e-6, 10e-6],
+                "boundaries": {
+                    "x_low": {"kind": "periodic"},
+                    "x_high": {"kind": "periodic"},
+                    "y_low": {"kind": "periodic"},
+                    "y_high": {"kind": "periodic"},
+                    "z_low": {"kind": "neumann"},
+                    "z_high": {"kind": "neumann"},
+                },
+            },
+            "species": [
+                {
+                    "id": "S",
+                    "diffusivity_m2_per_s": 1e-10,
+                    "initial": {"form": "uniform", "concentration_mM": 1.0},
+                    "catalogue": None,
+                    "evidence": None,
+                }
+            ],
+            "ports": [
+                {
+                    "id": "p0",
+                    "outside_node": "port_0",
+                    "footprint": {"law": "trilinear"},
+                    "exchange_interval_steps": 2,
+                    "initial_position_m": [5e-6, 5e-6, 5e-6],
+                }
+            ],
+        }
+    )
+    raw_cfe["experiment"][cfe.TRAJECTORIES_KEY] = {
+        "p0": [
+            {"time": 0.0, "position_m": [5e-6, 5e-6, 5e-6]},
+            {"time": 0.004, "position_m": [15e-6, 5e-6, 5e-6]},
+        ]
+    }
+    spec_cfe = parse_spec(raw_cfe)
+    sess_cfe = LiveMotorSession(spec_cfe)
+    assert sess_cfe.fixed_dt_operators == (cfe.LAW_ID,)
+    assert sess_cfe._segment_times(0.002)[0] == 0.002
+    with pytest.raises(ConfigError, match="live_session_off_grid_fixed_dt_operator"):
+        sess_cfe._segment_times(0.00237)
+    # Active vs idle liquid_routing@1 detection.
+    with monkeypatch.context() as mp:
+        mp.setattr(
+            cs,
+            "entries",
+            lambda _s: (
+                (
+                    SimpleNamespace(LAW_ID="cells.operator.liquid_routing@1"),
+                    None,
+                    SimpleNamespace(events=(object(),), flows=()),
+                ),
+            ),
+        )
+        assert ls_mod._fixed_dt_operators(spec_cfe) == ("cells.operator.liquid_routing@1",)
+        mp.setattr(
+            cs,
+            "entries",
+            lambda _s: (
+                (
+                    SimpleNamespace(LAW_ID="cells.operator.liquid_routing@1"),
+                    None,
+                    SimpleNamespace(events=(), flows=()),
+                ),
+            ),
+        )
+        assert ls_mod._fixed_dt_operators(spec_cfe) == ()
+
+    # 6. D148 static-absence: observe_history(..., controls=None) == explicit controls bitwise.
+    impl_off = get_model(spec_mix_last.model)
+    st_off, p_off = impl_off.initial_values(spec_mix_last)
+    t_obs = np.array([0.0], dtype=np.float64)
+    hist_off = impl_off.STATE_TYPE(*(np.asarray(v)[None] for v in st_off))
+    obs_default = impl_off.observe_history(t_obs, hist_off, p_off, t_obs, spec_mix_last)
+    obs_explicit = impl_off.observe_history(
+        t_obs, hist_off, p_off, t_obs, spec_mix_last, controls=control_values(spec_mix_last, t_obs)
+    )
+    for k in vars(obs_default):
+        assert getattr(obs_default, k).tobytes() == getattr(obs_explicit, k).tobytes(), k
+

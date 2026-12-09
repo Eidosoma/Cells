@@ -1,6 +1,6 @@
 # FR-84: Conservative Moving-Cell ↔ 3D Reaction-Diffusion Continuum Field Exchange
 
-**Status:** Phase 1 landed (D491; specification updated with Theorem 3 degenerate-limit & FP64 single-voxel refusal boundary clarifications)  
+**Status:** Phase 1 landed (D491, hardened D493) and Phase 2a landed (D494; see [MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md](MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md))  
 **Date:** 2026-12-08 (UTC); updated 2026-12-09 (UTC)  
 **Repository path:** `docs/MOVING_FIELD_EXCHANGE_DESIGN.md`  
 **Engine models run:** `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3` (CPU FP64 in Phase 1; `ARS(2,2,2)` and IMEX Euler) with new composite operator `cells.operator.continuum_field_exchange@1`  
@@ -518,7 +518,7 @@ All energy-unit names strictly obey `contract.py:1304` (`_work_pJ` exclusively o
 }
 ```
 
-Initial condition forms supported deterministically at bind time: `"uniform"`, `"linear_gradient"` (matching `FIELDS.md`'s left-associated scalar arithmetic), `"gaussian_pulse"` (sum of analytical Gaussians on positive baseline), or `"explicit_array"` (flat `[Nz, Ny, Nx]` array). Prescribed trajectories live in `experiment["continuum_field_trajectories"]` as per-port piecewise-linear waypoints `[{time, position_m: [x, y, z]}]` (evaluated at interval start $t_m$ into `control.field_port_position_m` $[P, 3]$; omitted for stationary ports whose `initial_position_m` is fixed).
+Initial condition forms supported deterministically at bind time: `"uniform"`, `"linear_gradient"` (matching `FIELDS.md`'s left-associated scalar arithmetic), `"gaussian_pulse"` (sum of analytical Gaussians on positive baseline), or `"explicit_array"` (flat `[Nz, Ny, Nx]` array). Prescribed trajectories live in `experiment["continuum_field_trajectories"]` as per-port piecewise-linear waypoints `[{time, position_m: [x, y, z]}]` (evaluated via anchor controls `control.field_port_anchor_time_s`, `control.field_port_anchor_position_m`, and `control.field_port_velocity_m_s` $[P, 3]$ at interval start/end; omitted for stationary ports whose `initial_position_m` is fixed).
 
 ---
 
@@ -594,7 +594,7 @@ Every refusal carries the canonical prefix `"cells.operator.continuum_field_exch
 - `src/cells/numerics/continuum_grid.py` (3D/nD ADI Crank-Nicolson, Thomas/Sherman-Morrison precomputation, $\phi$-form + Bregman dissipation, `nearest`/`trilinear`/`gaussian_3x3x3` stencils, exact finite-amplitude Theorem 3 uptake & secretion unstaging + cancellation-free `secretion_jensen_f`).
 - `src/cells/operators/continuum_field_exchange.py` (`ContinuumFieldExchange(Operator)` implementing full contract, `ENTITY_WRITES`, `ROW_MOVES = "conversion"`, `sole_rows`, ledgers, audit fields, R3 `QUANTITIES`, host/device row checks, bitwise checkpoint restart).
 - Narrow guarded admission in `src/cells/models/pump_composite.py` (`rotor_errors`) for Phase 1 neutral continuum beside rotors.
-- Parametrized unit & integration test suite (reporting exact runtime in seconds per D224) + independent analytical verification harness in `validation/continuum_field_exchange/`.
+- Parametrized unit & integration test suite (`tests/unit/test_species_exchange.py`, `tests/unit/test_exchange_current_area_runs.py`, `tests/unit/test_species_reactions_view.py`, reporting exact runtimes per D224) plus independent analytical verification audits archived under `/mnt/workspaces/Cells/fr84-review-20261208/` and `/mnt/workspaces/Cells/fr84-phase2a-review-20261209/`.
 
 **Independent Acceptance Criteria (Phase 1):**
 1. **3D Cosine Eigenmode, Steady Dirichlet Slab & Gaussian Green's Function (Independent Analytical References):**

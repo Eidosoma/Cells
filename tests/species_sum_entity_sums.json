@@ -1738,6 +1738,16 @@
   ],
   [
    "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_pJ",
+   "entity_sum(bridge_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_live_volume_gauge_bridge_pJ",
+   "entity_sum(mag_p, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
    "_own_ledgers_with_energy",
    "compensated_axis_sum(dn.reshape((s_g, -1)), axis=1, xp=xp)"
   ],
@@ -1753,8 +1763,23 @@
   ],
   [
    "operators/continuum_field_exchange.py",
+   "apply_event_overlapping",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
    "ledger_terms",
    "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)"
   ],
   [
    "operators/continuum_field_exchange.py",
@@ -1765,6 +1790,11 @@
    "operators/continuum_field_exchange.py",
    "magnitude_terms",
    "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)"
   ],
   [
    "operators/continuum_field_exchange.py",

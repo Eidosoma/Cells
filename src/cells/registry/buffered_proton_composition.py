@@ -59,17 +59,49 @@ def monoprotic_buffer_closure(spec):
     return proton, binders
 
 
+def _buffered_nodes(closure):
+    if closure is None:
+        return frozenset()
+    if hasattr(closure, "buffers"):
+        if isinstance(closure.buffers, dict):
+            return frozenset(closure.buffers.keys())
+        return frozenset(node for node, _ in closure.buffers)
+    if hasattr(closure, "closure_rows"):
+        return frozenset(node for _, node in closure.closure_rows)
+    return frozenset()
+
+
+def _reaction_outside_nodes(spec):
+    nodes = set()
+    for entry in getattr(spec.model, "operators", ()):
+        if getattr(entry, "law", None) == REACTIONS_LAW_ID:
+            for route in getattr(entry, "routes", ()):
+                if getattr(route, "kind", None) == "outside":
+                    nodes.add(route.node)
+    return frozenset(nodes)
+
+
 def _volume_changing_operator(spec):
+    from cells.definitions import pump_composite_spec as composite_spec
     from cells.operators import OPERATORS
 
+    closure = _proton_buffer_declaration(spec)
+    protected = _buffered_nodes(closure) | _reaction_outside_nodes(spec)
     for entry in getattr(spec.model, "operators", ()):
         law_id = getattr(entry, "law", None)
-        op = OPERATORS.get(law_id)
-        if op is None:
+        if law_id not in OPERATORS:
             continue
-        if (VOLUME_FIELDS & set(getattr(op, "VIEW_FIELDS", ()))) or (
+        op = composite_spec.operator_for(spec.model, law_id)
+        if "volume" in getattr(op, "VIEW_FIELDS", ()) or (
             "volume_increment_pL" in getattr(op, "ENTITY_WRITES", {})
         ):
+            return op.LAW_ID
+        if "extracellular_volume" in getattr(op, "VIEW_FIELDS", ()):
+            if law_id == "cells.operator.continuum_field_exchange@1":
+                ports = {pt.outside_node for pt in getattr(entry, "ports", ())}
+                if ports & protected:
+                    return op.LAW_ID
+                continue
             return op.LAW_ID
     return None
 

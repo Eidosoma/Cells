@@ -1,5 +1,6 @@
 import HillSelection
 import CellsProofs.Transport.RegulatedAvailability
+import CellsProofs.Chemistry.HillProduct
 import Mathlib.Tactic.FieldSimp
 
 /-! Response of a Cells activating or inhibiting Hill factor in exact real
@@ -41,6 +42,20 @@ theorem ordered_factors {K n x y : ℝ} (hK : 0 < K) (hn : 0 < n) (hx : 0 < x) (
 
 #print axioms factors_eq_hill
 #print axioms ordered_factors
+
+/-- Each non-padding read in the finite transfer product specializes the two
+upstream Hill responses. A fixed positive background preserves their ordering. -/
+theorem ordered_product_read {K n x y w : ℝ} (hK : 0 < K) (hn : 0 < n) (hx : 0 < x)
+    (hxy : x ≤ y) (hw : 0 ≤ w) :
+    let a : Chemistry.HillProduct.Read := ⟨.activation, Real.log K, n⟩
+    let i : Chemistry.HillProduct.Read := ⟨.inhibition, Real.log K, n⟩
+    let scaled := fun r t => w * Real.exp (Chemistry.HillProduct.logRead r (Real.log t))
+    scaled a x ≤ scaled a y ∧ scaled i y ≤ scaled i x := by
+  obtain ⟨ha, hi⟩ := ordered_factors hK hn hx hxy
+  simpa [Chemistry.HillProduct.logRead, Chemistry.HillProduct.logResponse, factor, neg_mul] using
+    And.intro (mul_le_mul_of_nonneg_left ha hw) (mul_le_mul_of_nonneg_left hi hw)
+
+#print axioms ordered_product_read
 
 /-- A basal availability and the coupling's switch preserve each upstream dose ordering. -/
 theorem ordered_availabilities (enabled : Bool) {basal K n x y : ℝ} (hb : basal ≤ 1)

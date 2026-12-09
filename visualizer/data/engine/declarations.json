@@ -261,6 +261,13 @@
      "slot": null
     },
     {
+     "declared_id": "cells.operator.continuum_field_exchange@1",
+     "id": "cells.operator.continuum_field_exchange@1",
+     "piece": "operator",
+     "role": "operator",
+     "slot": null
+    },
+    {
      "declared_id": "cells.operator.cytoplasmic_bridge_closure@1",
      "id": "cells.operator.cytoplasmic_bridge_closure@1",
      "piece": "operator",
@@ -1457,7 +1464,8 @@
    "fields": {
     "experiment_keys": [
      "transporter_controls",
-     "rotor_controls"
+     "rotor_controls",
+     "rotor_coupling_controls"
     ],
     "hooks": [
      "book",
@@ -1528,6 +1536,7 @@
      "rotor_dissipated_energy_pJ": "cumulative",
      "rotor_energy_scale_pJ": "cumulative",
      "rotor_external_work_pJ": "cumulative",
+     "rotor_geared_turn_rad": "cumulative",
      "rotor_population_energy_pJ": "cumulative",
      "rotor_population_torque_pN_nm": "level",
      "rotor_speed_rad_s": "rate",
@@ -1561,6 +1570,7 @@
      "rotor_dissipated_energy_pJ": "pumps",
      "rotor_energy_scale_pJ": "pumps",
      "rotor_external_work_pJ": "pumps",
+     "rotor_geared_turn_rad": "pumps",
      "rotor_population_energy_pJ": "pumps",
      "rotor_population_torque_pN_nm": "pumps",
      "rotor_speed_rad_s": "pumps",
@@ -1606,7 +1616,7 @@
     "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
    ],
    "ledgers": null,
-   "line": 4930,
+   "line": 5441,
    "models": [
     "cells.model.resolved_pump_composite@1",
     "cells.model.resolved_pump_tissue@3"
@@ -1719,6 +1729,7 @@
     "rotor_dissipated_energy_pJ": "pJ",
     "rotor_energy_scale_pJ": "pJ",
     "rotor_external_work_pJ": "pJ",
+    "rotor_geared_turn_rad": "rad",
     "rotor_population_energy_pJ": "pJ",
     "rotor_population_torque_pN_nm": "pN nm",
     "rotor_speed_rad_s": "rad/s",
@@ -12575,6 +12586,243 @@
   {
    "changes": null,
    "controls": [
+    "field_port_anchor_time_s",
+    "field_port_anchor_position_m",
+    "field_port_velocity_m_per_s"
+   ],
+   "declared_host": "cells.model.resolved_pump_composite@1",
+   "declared_id": "cells.operator.continuum_field_exchange@1",
+   "doc": null,
+   "energy": {
+    "heat": [
+     "field_diff_dissipated_energy_pJ",
+     "field_stencil_dissipated_energy_pJ"
+    ],
+    "work": [
+     "field_bc_work_pJ"
+    ]
+   },
+   "family": "cells.model.resolved_pump_composite@1",
+   "fields": {
+    "class_name": "ContinuumFieldExchange",
+    "closes": [],
+    "declaration_only": false,
+    "experiment_keys": [
+     "continuum_field_trajectories"
+    ],
+    "parts": [
+     "event",
+     "split"
+    ],
+    "record_kinds": {
+     "field_amount_fmol": "amount",
+     "field_anchored_voxels": "level",
+     "field_anchored_weights": "level",
+     "field_bc_sink_fmol": "cumulative",
+     "field_bc_source_fmol": "cumulative",
+     "field_bc_work_pJ": "cumulative",
+     "field_debited_fmol": "cumulative",
+     "field_diff_dissipated_energy_pJ": "cumulative",
+     "field_energy_magnitude_pJ": "cumulative",
+     "field_half_phase": "level",
+     "field_interval_sample_time_s": "level",
+     "field_interval_uptake_fmol": "amount",
+     "field_last_interval_uptake_fmol": "level",
+     "field_post_exchange_concentration_mM": "level",
+     "field_restage_delta_fmol": "cumulative",
+     "field_restage_free_energy_pJ": "cumulative",
+     "field_sampled_concentration_mM": "level",
+     "field_stage_in_amount_fmol": "level",
+     "field_stage_inner_energy_pJ": "cumulative",
+     "field_stencil_dissipated_energy_pJ": "cumulative",
+     "field_step_count": "cumulative"
+    },
+    "record_layers": {},
+    "retires": false,
+    "step_method": "adi_cn_finite_staging_exchange@1"
+   },
+   "host": "cells.model.resolved_pump_composite@1",
+   "id": "cells.operator.continuum_field_exchange@1",
+   "interface": "cells.operator@1",
+   "kernels": null,
+   "laws": null,
+   "ledgers": [
+    "field_material",
+    "field_debit_sync",
+    "field_grid_energy"
+   ],
+   "line": 1618,
+   "models": [
+    "cells.model.resolved_pump_composite@1"
+   ],
+   "module": "cells.operators.continuum_field_exchange",
+   "module_path": "src/cells/operators/continuum_field_exchange.py",
+   "name": "continuum_field_exchange",
+   "namespace": "cells",
+   "owns": {
+    "field_amount_fmol": [
+     "field_species",
+     "field_z",
+     "field_y",
+     "field_x"
+    ],
+    "field_anchored_voxels": [
+     "field_port",
+     "field_stencil"
+    ],
+    "field_anchored_weights": [
+     "field_port",
+     "field_stencil"
+    ],
+    "field_bc_sink_fmol": [
+     "field_species"
+    ],
+    "field_bc_source_fmol": [
+     "field_species"
+    ],
+    "field_bc_work_pJ": [
+     "field_species"
+    ],
+    "field_debited_fmol": [
+     "field_species",
+     "field_port"
+    ],
+    "field_diff_dissipated_energy_pJ": [
+     "field_species"
+    ],
+    "field_energy_magnitude_pJ": [
+     "field_species"
+    ],
+    "field_half_phase": [
+     "field_clock"
+    ],
+    "field_interval_sample_time_s": [
+     "field_port"
+    ],
+    "field_interval_uptake_fmol": [
+     "field_species",
+     "field_port"
+    ],
+    "field_last_interval_uptake_fmol": [
+     "field_species",
+     "field_port"
+    ],
+    "field_post_exchange_concentration_mM": [
+     "field_species",
+     "field_port"
+    ],
+    "field_restage_delta_fmol": [
+     "field_species",
+     "field_port"
+    ],
+    "field_restage_free_energy_pJ": [
+     "field_port"
+    ],
+    "field_sampled_concentration_mM": [
+     "field_species",
+     "field_port"
+    ],
+    "field_stage_in_amount_fmol": [
+     "field_species",
+     "field_port"
+    ],
+    "field_stage_inner_energy_pJ": [
+     "field_port"
+    ],
+    "field_stencil_dissipated_energy_pJ": [
+     "field_port"
+    ],
+    "field_step_count": [
+     "field_clock"
+    ]
+   },
+   "piece": "operator",
+   "provenance": null,
+   "provides": [],
+   "reads": [
+    {
+     "mode": "fixed",
+     "name": "extracellular_volume",
+     "scoped": true,
+     "stage": "event"
+    },
+    {
+     "mode": "fixed",
+     "name": "extracellular_amount_reference",
+     "scoped": true,
+     "stage": "event"
+    },
+    {
+     "mode": "fixed",
+     "name": "outside_active",
+     "scoped": true,
+     "stage": "event"
+    }
+   ],
+   "requires": {
+    "kinds": [],
+    "laws": []
+   },
+   "signs": {
+    "field_debited_fmol": {
+     "from": "field",
+     "says": "cumulative signed net solute debited from the continuum footprint into the staging node",
+     "to": "staging"
+    },
+    "field_interval_uptake_fmol": {
+     "from": "field",
+     "says": "pending mid-interval uptake from the staging node into the cell",
+     "to": "staging"
+    },
+    "field_last_interval_uptake_fmol": {
+     "from": "field",
+     "says": "signed net transfer committed over the most recently completed exchange interval",
+     "to": "staging"
+    }
+   },
+   "status": null,
+   "status_source": null,
+   "test": null,
+   "units": {
+    "extracellular_amount_increment": null,
+    "extracellular_amount_reference": "fmol",
+    "extracellular_volume": "pL",
+    "field_amount_fmol": "fmol",
+    "field_anchored_voxels": "1",
+    "field_anchored_weights": "1",
+    "field_bc_sink_fmol": "fmol",
+    "field_bc_source_fmol": "fmol",
+    "field_bc_work_pJ": "pJ",
+    "field_debited_fmol": "fmol",
+    "field_diff_dissipated_energy_pJ": "pJ",
+    "field_energy_magnitude_pJ": "pJ",
+    "field_half_phase": "1",
+    "field_interval_sample_time_s": "s",
+    "field_interval_uptake_fmol": "fmol",
+    "field_last_interval_uptake_fmol": "fmol",
+    "field_port_anchor_position_m": "m",
+    "field_port_anchor_time_s": "s",
+    "field_port_velocity_m_per_s": "m/s",
+    "field_post_exchange_concentration_mM": "mM",
+    "field_restage_delta_fmol": "fmol",
+    "field_restage_free_energy_pJ": "pJ",
+    "field_sampled_concentration_mM": "mM",
+    "field_stage_in_amount_fmol": "fmol",
+    "field_stage_inner_energy_pJ": "pJ",
+    "field_stencil_dissipated_energy_pJ": "pJ",
+    "field_step_count": "1",
+    "outside_active": "1"
+   },
+   "version": 1,
+   "writes": {
+    "extracellular_amount_increment": [
+     "field_restage_delta_fmol"
+    ]
+   }
+  },
+  {
+   "changes": null,
+   "controls": [
     "bridge_closing",
     "junction"
    ],
@@ -13532,7 +13780,7 @@
     "routing_volume",
     "routing_ions"
    ],
-   "line": 2206,
+   "line": 2210,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -17353,5 +17601,5 @@
    "writes": null
   }
  ],
- "revision": "be5d76b46e428594008256caee1eef17ea4f4a76"
+ "revision": "8cd57e352b263754abc5ebe2b27cf44c184d3263"
 }

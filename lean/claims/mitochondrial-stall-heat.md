@@ -15,13 +15,13 @@ Each enabled mitochondrial cycle runs forward at negative full-turn ΔG, reverse
 **Proved**
 
 - [CellsProofs.Chemistry.MitochondrialStall.rate_disabled](../CellsProofs/Chemistry/MitochondrialStall.lean#L34)
-- [CellsProofs.Chemistry.MitochondrialStall.rate_eq_fractional](../CellsProofs/Chemistry/MitochondrialStall.lean#L37)
-- [CellsProofs.Chemistry.MitochondrialStall.direction](../CellsProofs/Chemistry/MitochondrialStall.lean#L53)
-- [CellsProofs.Chemistry.MitochondrialStall.voltage_stall](../CellsProofs/Chemistry/MitochondrialStall.lean#L62)
-- [CellsProofs.Chemistry.MitochondrialStall.neutral_carrier_stalls](../CellsProofs/Chemistry/MitochondrialStall.lean#L70)
-- [CellsProofs.Chemistry.MitochondrialStall.synthase_load_shift](../CellsProofs/Chemistry/MitochondrialStall.lean#L81)
-- [CellsProofs.Chemistry.MitochondrialStall.heat_nonneg](../CellsProofs/Chemistry/MitochondrialStall.lean#L92)
-- [CellsProofs.Chemistry.MitochondrialStall.heat_zero_iff](../CellsProofs/Chemistry/MitochondrialStall.lean#L96)
+- [CellsProofs.Chemistry.MitochondrialStall.rate_eq_fractional](../CellsProofs/Chemistry/MitochondrialStall.lean#L56)
+- [CellsProofs.Chemistry.MitochondrialStall.direction](../CellsProofs/Chemistry/MitochondrialStall.lean#L60)
+- [CellsProofs.Chemistry.MitochondrialStall.voltage_stall](../CellsProofs/Chemistry/MitochondrialStall.lean#L69)
+- [CellsProofs.Chemistry.MitochondrialStall.neutral_carrier_stalls](../CellsProofs/Chemistry/MitochondrialStall.lean#L77)
+- [CellsProofs.Chemistry.MitochondrialStall.synthase_load_shift](../CellsProofs/Chemistry/MitochondrialStall.lean#L88)
+- [CellsProofs.Chemistry.MitochondrialStall.heat_nonneg](../CellsProofs/Chemistry/MitochondrialStall.lean#L99)
+- [CellsProofs.Chemistry.MitochondrialStall.heat_zero_iff](../CellsProofs/Chemistry/MitochondrialStall.lean#L103)
 
 Direct proof subject `cells.cycle.nadh_ubiquinone_proton_cycle@1`, `cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1`, `cells.cycle.cytochrome_c_oxygen_proton_cycle@1`, `cells.cycle.proton_coupled_atp_synthesis_cycle@1`, `cells.cycle.electrogenic_nucleotide_exchange@1`, `cells.cycle.phosphate_proton_symport@1`, `cells.cycle.potassium_proton_exchange@1`
 

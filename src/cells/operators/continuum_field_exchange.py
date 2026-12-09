@@ -38,13 +38,14 @@ import numpy as np
 
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
+from cells.laws.electrochemistry import R
 from cells.models import surface_pump as first
 from cells.numerics import continuum_grid as cg
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
 from cells.numerics.compensated_sum import add_total_term, compensated_axis_sum
 from cells.numerics.species_sums import entity_sum, species_sum
 from cells.operators import species_common as common
-from cells.operators.contract import Operator, Read
+from cells.operators.contract import Change, Operator, Read, check_declarations
 from cells.registry import species_registry
 
 LAW_ID = "cells.operator.continuum_field_exchange@1"
@@ -60,8 +61,11 @@ WEIGHT_SUM_ULPS = 16.0
 
 FACE_KEYS = ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high")
 INITIAL_FORMS = ("uniform", "linear_gradient", "gaussian_pulse", "explicit_array")
+OVERLAP_DISJOINT = "disjoint_only"
+OVERLAP_PARTITIONED = "volume_partitioned"
+OVERLAP_MODES = (OVERLAP_DISJOINT, OVERLAP_PARTITIONED)
 
-# Named fail-closed refusal prefixes (§4.2)
+# Named fail-closed refusal prefixes (§4.2 & Phase 2a §5.4)
 CHARGED_SPECIES = "charged_species_phase1"
 STAGE_READ_SPECIES = "stage_read_species_phase1"
 PORT_MUST_BE_FINITE = "port_must_be_finite"
@@ -75,6 +79,9 @@ INVALID_INTERVAL = "invalid_exchange_interval"
 STIFF_SUBSTEPS = "stiff_diffusion_substeps"
 UNSUPPORTED_COMP = "unsupported_composition"
 OVERLAPPING_PORTS = "overlapping_port_footprints_phase1"
+PORT_NONGRID_MOVER = "port_nongrid_mover_on_overlapping_port"
+INVALID_OVERLAP_MODE = "invalid_overlap_mode"
+VOLUME_PARTITION_INVARIANT = "volume_partition_invariant"
 
 STATE_AXES = {
     "field_amount_fmol": ["field_species", "field_z", "field_y", "field_x"],
@@ -198,18 +205,56 @@ ORIENTATION = MappingProxyType(
     {
         "field_debited_fmol": {
             "from": "field",
-            "to": "staging",
-            "says": "cumulative signed net solute debited from the continuum footprint into the staging node",
+            "to": "cell",
+            "says": "positive for cumulative signed net solute uptake from the staging node into the cell (and debited from the continuum field footprint)",
         },
         "field_interval_uptake_fmol": {
-            "from": "field",
-            "to": "staging",
-            "says": "pending mid-interval uptake from the staging node into the cell",
+            "from": "staging",
+            "to": "cell",
+            "says": "positive for pending mid-interval signed net solute uptake from the staging node into the cell (to be debited from the continuum field footprint at interval end)",
         },
         "field_last_interval_uptake_fmol": {
             "from": "field",
-            "to": "staging",
-            "says": "signed net transfer committed over the most recently completed exchange interval",
+            "to": "cell",
+            "says": "positive for signed net solute uptake from the staging node into the cell (and debited from the continuum field footprint) over the most recently completed exchange interval",
+        },
+    }
+)
+
+OVERLAP_STATE_AXES = STATE_AXES | {
+    "field_stage_volume_scale": ["field_port"],
+    "field_volume_gauge_energy_pJ": ["field_port"],
+    "field_last_interval_slot_debit_fmol": ["field_species", "field_port", "field_stencil"],
+}
+
+OVERLAP_LAYOUT_FIELDS = (
+    *LAYOUT_FIELDS,
+    "field_port_outside_mask",
+)
+
+OVERLAP_RECORD_KINDS = MappingProxyType(
+    dict(RECORD_KINDS)
+    | {
+        "field_stage_volume_scale": "level",
+        "field_volume_gauge_energy_pJ": "cumulative",
+        "field_last_interval_slot_debit_fmol": "level",
+    }
+)
+
+OVERLAP_UNITS = MappingProxyType(
+    dict(UNITS)
+    | {
+        "field_stage_volume_scale": "1",
+    }
+)
+
+OVERLAP_ORIENTATION = MappingProxyType(
+    dict(ORIENTATION)
+    | {
+        "field_last_interval_slot_debit_fmol": {
+            "from": "field",
+            "to": "cell",
+            "says": "positive for signed net solute debited from this stencil slot's voxel toward the cell over the most recently completed exchange interval (positive = from_field, summing over stencil slots to field_last_interval_uptake_fmol)",
         },
     }
 )
@@ -294,6 +339,8 @@ class ContinuumFieldDeclaration:
     grid: GridSpec
     species: tuple  # (FieldSpeciesSpec, ...)
     ports: tuple  # (PortSpec, ...)
+    overlap_mode: str = OVERLAP_DISJOINT
+    explicit_overlap_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -531,9 +578,25 @@ def _initial_field_to_dict(init: InitialFieldSpec) -> dict:
 
 
 def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
-    _fields(raw, {"law", "grid", "species", "ports"}, f"{LAW_ID} declaration")
+    _fields_opt(
+        raw,
+        {"law", "grid", "species", "ports"},
+        f"{LAW_ID} declaration",
+        optional={"overlap_mode"},
+    )
     if raw["law"] != LAW_ID:
         raise refusal(INVALID_GRID, f"requires law {LAW_ID}")
+    if "overlap_mode" in raw:
+        overlap_mode = raw["overlap_mode"]
+        if type(overlap_mode) is not str or overlap_mode not in OVERLAP_MODES:
+            raise refusal(
+                INVALID_OVERLAP_MODE,
+                f"overlap_mode {overlap_mode!r} must be one of {OVERLAP_MODES}",
+            )
+        explicit_overlap_mode = True
+    else:
+        overlap_mode = OVERLAP_DISJOINT
+        explicit_overlap_mode = False
 
     # -------------------- grid --------------------
     raw_grid = raw["grid"]
@@ -738,7 +801,14 @@ def parse_declaration(raw, base) -> ContinuumFieldDeclaration:
 
         ports.append(PortSpec(pid, node_id, fp_spec, k_exch, init_pos))
 
-    return ContinuumFieldDeclaration(LAW_ID, grid, species_tuple, tuple(ports))
+    return ContinuumFieldDeclaration(
+        LAW_ID,
+        grid,
+        species_tuple,
+        tuple(ports),
+        overlap_mode=overlap_mode,
+        explicit_overlap_mode=explicit_overlap_mode,
+    )
 
 
 def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
@@ -786,7 +856,7 @@ def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
         if pt.initial_position_m is not None:
             item["initial_position_m"] = list(pt.initial_position_m)
         ports_out.append(item)
-    return {
+    out = {
         "law": declaration.law,
         "grid": {
             "shape": list(g.shape),
@@ -797,6 +867,9 @@ def declaration_to_dict(declaration: ContinuumFieldDeclaration) -> dict:
         "species": species_out,
         "ports": ports_out,
     }
+    if declaration.explicit_overlap_mode or declaration.overlap_mode != OVERLAP_DISJOINT:
+        out["overlap_mode"] = declaration.overlap_mode
+    return out
 
 
 def parse_trajectories(raw, base, declaration: ContinuumFieldDeclaration) -> TrajectorySchedule:
@@ -898,7 +971,32 @@ def _max_stencil_size(declaration: ContinuumFieldDeclaration) -> int:
     return max(cg.FOOTPRINT_SIZES[cg.FOOTPRINT_NAMES[pt.footprint.law]] for pt in declaration.ports)
 
 
+def uses_overlapping_staging(spec_model) -> bool:
+    """True iff spec_model declares continuum_field_exchange@1 with Law A* overlapping staging
+    (`overlap_mode == 'volume_partitioned'`). Returns False on every non-field and Phase 1 world
+    to preserve exact D148 static-absence."""
+    for decl in getattr(spec_model, "operators", ()):
+        if getattr(decl, "law", None) == LAW_ID:
+            return getattr(decl, "overlap_mode", OVERLAP_DISJOINT) == OVERLAP_PARTITIONED
+    return False
+
+
 # ------------------------------------------------------------------ definition & rotor checks
+
+
+def _stage_read_nodes(spec) -> set[str]:
+    """Return every node (cell or outside) named by a declared stage_read kind."""
+    from cells.registry import kind_registry
+
+    registry = kind_registry.active()
+    nodes = set()
+    for kind_id, decl in getattr(spec.model, "kinds", ()):
+        kind = registry.lookup(kind_id)
+        if kind.stage_read is not None and kind.stage_rows is not None:
+            for row in kind.stage_rows(decl):
+                if isinstance(row, (tuple, list)) and len(row) >= 2:
+                    nodes.add(row[1])
+    return nodes
 
 
 def _stage_read_species(spec) -> set[str]:
@@ -917,8 +1015,12 @@ def _stage_read_species(spec) -> set[str]:
 
 
 def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclaration):
-    """Enforce Phase 1 single-cell continuum coupling and neutral-only continuum port membranes."""
+    """Enforce neutral-only continuum port membranes, Phase 1 single-cell limit (when
+    overlap_mode == 'disjoint_only'), and Phase 2a grid-only port movers (when
+    overlap_mode == 'volume_partitioned')."""
     m = spec.model
+    overlapping = declaration.overlap_mode == OVERLAP_PARTITIONED
+    grid_species = {sp.identity.id for sp in declaration.species}
     port_nodes = {pt.outside_node for pt in declaration.ports}
     valence = dict(zip(m.species_ids, m.valence, strict=True))
     cells_touching = set()
@@ -929,7 +1031,7 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
             continue
         cells_touching.add(patch.inside)
         port_patches[patch.id] = patch
-        # Check native membrane permeability for charged species
+        # Check native membrane permeability for charged or (under Law A*) non-grid species
         for sid, perm in zip(m.species_ids, patch.permeability_m_per_s, strict=True):
             if valence[sid] != 0 and perm > 0.0:
                 raise refusal(
@@ -937,11 +1039,17 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
                     f"membrane patch {patch.id!r} on continuum port {patch.outside!r} conducts "
                     f"charged species {sid!r} (valence {valence[sid]})",
                 )
+            if overlapping and perm > 0.0 and sid not in grid_species:
+                raise refusal(
+                    PORT_NONGRID_MOVER,
+                    f"membrane patch {patch.id!r} on overlapping continuum port {patch.outside!r} "
+                    f"conducts non-grid species {sid!r}",
+                )
         if getattr(patch, "pump", None) is not None:
             raise refusal(
                 PORT_NON_NEUTRAL,
                 f"membrane patch {patch.id!r} on continuum port {patch.outside!r} declares a pump; "
-                "Phase 1 continuum ports admit neutral routes only",
+                "Phase 1/2a continuum ports admit neutral routes only",
             )
         if getattr(patch, "calcium_pump", None) is not None:
             raise refusal(
@@ -949,7 +1057,14 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
                 f"membrane patch {patch.id!r} on continuum port {patch.outside!r} declares a calcium pump",
             )
 
-    if len(cells_touching) > 1:
+    if not overlapping and len(cells_touching) > 1:
+        if declaration.explicit_overlap_mode:
+            raise refusal(
+                INVALID_OVERLAP_MODE,
+                f"cells {sorted(cells_touching)} attach to continuum ports with "
+                "overlap_mode='disjoint_only'; declare overlap_mode='volume_partitioned' for "
+                "multi-cell continuum exchange",
+            )
         raise refusal(
             MULTI_CELL,
             f"cells {sorted(cells_touching)} attach to continuum ports; Phase 1 admits at most one cell",
@@ -961,7 +1076,7 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
             raise refusal(
                 PORT_NON_NEUTRAL,
                 f"channel {ch.id!r} sits on continuum port patch {ch.membrane_id!r}; "
-                "Phase 1 continuum ports admit neutral routes only",
+                "Phase 1/2a continuum ports admit neutral routes only",
             )
 
     # Refuse any @3 extracellular face (m.faces or m.forms_faces) touching a continuum port node:
@@ -972,7 +1087,7 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
             raise refusal(
                 UNSUPPORTED_COMP,
                 f"extracellular face {face.id!r} ({face.sender!r} -> {face.receiver!r}) touches "
-                f"continuum port {touching!r}; extracellular faces on continuum ports are refused in Phase 1",
+                f"continuum port {touching!r}; extracellular faces on continuum ports are refused",
             )
 
     # Check declared kinds (cells.kind.passive_routes@1, cells.kind.transporter@1) on continuum port patches
@@ -991,6 +1106,12 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
                             f"passive route {route.id!r} on continuum port patch {route.host!r} "
                             f"carries charged species {sp!r}",
                         )
+                    if overlapping and sp is not None and sp not in grid_species:
+                        raise refusal(
+                            PORT_NONGRID_MOVER,
+                            f"passive route {route.id!r} on overlapping continuum port patch "
+                            f"{route.host!r} moves non-grid species {sp!r}",
+                        )
         elif kind_id == "cells.kind.transporter@1":
             rotors = getattr(decl, "rotors", ())
             for rotor in rotors:
@@ -998,7 +1119,7 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
                     raise refusal(
                         PORT_NON_NEUTRAL,
                         f"rotor {rotor.id!r} sits on continuum port patch {rotor.host!r}; "
-                        "Phase 1 continuum ports admit neutral routes only",
+                        "Phase 1/2a continuum ports admit neutral routes only",
                     )
             rotor_pops = {r.turned_by for r in rotors if getattr(r, "turned_by", None) is not None}
             pops = tuple(decl) if isinstance(decl, (tuple, list)) else getattr(decl, "populations", ())
@@ -1009,7 +1130,7 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
                         raise refusal(
                             PORT_NON_NEUTRAL,
                             f"rotary population {pop.id!r} sits on continuum port patch {host_patch!r}; "
-                            "Phase 1 continuum ports admit neutral routes only",
+                            "Phase 1/2a continuum ports admit neutral routes only",
                         )
                     if hasattr(pop, "roles"):
                         species_names = tuple(sp for _, sp in pop.roles)
@@ -1025,6 +1146,12 @@ def _check_port_membranes_and_multi_cell(spec, declaration: ContinuumFieldDeclar
                                 PORT_NON_NEUTRAL,
                                 f"transporter population {pop.id!r} on continuum port patch {host_patch!r} "
                                 f"moves charged species {sp!r}",
+                            )
+                        if overlapping and sp not in grid_species:
+                            raise refusal(
+                                PORT_NONGRID_MOVER,
+                                f"transporter population {pop.id!r} on overlapping continuum port "
+                                f"patch {host_patch!r} moves non-grid species {sp!r}",
                             )
 
 
@@ -1092,8 +1219,27 @@ def check_definition(spec, declaration: ContinuumFieldDeclaration, schedule: Tra
         if sp.identity.id in held_stage:
             raise refusal(
                 STAGE_READ_SPECIES,
-                f"grid species {sp.identity.id!r} is held by a stage_read closure (refused in Phase 1)",
+                f"grid species {sp.identity.id!r} is held by a stage_read closure (refused in Phase 1/2a)",
             )
+
+    if declaration.overlap_mode == OVERLAP_PARTITIONED:
+        port_nodes = {pt.outside_node for pt in declaration.ports}
+        buffered_ports = sorted(port_nodes & _stage_read_nodes(spec))
+        if buffered_ports:
+            raise refusal(
+                STAGE_READ_SPECIES,
+                f"overlapping continuum port(s) {buffered_ports} are held by a stage_read closure "
+                "(refused in Phase 2a; buffered exterior ports are Phase 2b)",
+            )
+        for decl in getattr(spec.model, "operators", ()):
+            if getattr(decl, "law", None) == "cells.operator.local_species_reactions@1":
+                for route in getattr(decl, "routes", ()):
+                    if getattr(route, "kind", None) == "outside" and route.node in port_nodes:
+                        raise refusal(
+                            UNSUPPORTED_COMP,
+                            f"reaction route {route.reaction!r} on overlapping continuum port "
+                            f"{route.node!r} is refused in Phase 2a",
+                        )
 
     _check_port_membranes_and_multi_cell(spec, declaration)
     species_registry.check_row_writers(spec, LAW_ID)
@@ -1138,7 +1284,14 @@ def admitted_beside_rotors(spec, declaration: ContinuumFieldDeclaration) -> tupl
 # ------------------------------------------------------------------ binding
 
 
-def bind(spec, declaration: ContinuumFieldDeclaration, schedule: TrajectorySchedule, inner_layout):
+def _bind_base(
+    spec,
+    declaration: ContinuumFieldDeclaration,
+    schedule: TrajectorySchedule,
+    inner_layout,
+    *,
+    check_initial_overlap: bool,
+):
     refuse_attached(spec)
     m, x = spec.model, spec.execution
     g = declaration.grid
@@ -1211,7 +1364,7 @@ def bind(spec, declaration: ContinuumFieldDeclaration, schedule: TrajectorySched
     idx0, w0 = cg.compute_stencils(
         pos0, low_m, spacing_m, g.shape, periodic_xyz, fp_kinds, fp_sigmas, k_st, xp=np
     )
-    if bool(cg.footprints_overlap(idx0, w0, xp=np)):
+    if check_initial_overlap and bool(cg.footprints_overlap(idx0, w0, xp=np)):
         raise refusal(
             OVERLAPPING_PORTS,
             "initial footprints of distinct ports overlap in Phase 1",
@@ -1298,6 +1451,31 @@ def bind(spec, declaration: ContinuumFieldDeclaration, schedule: TrajectorySched
         "field_thomas_z_sub_neg": fz.sub_neg,
         "field_initial_amount_fmol": n0_grid.copy(),
     }
+    return state, layout
+
+
+def bind(spec, declaration: ContinuumFieldDeclaration, schedule: TrajectorySchedule, inner_layout):
+    return _bind_base(spec, declaration, schedule, inner_layout, check_initial_overlap=True)
+
+
+def bind_overlapping(
+    spec, declaration: ContinuumFieldDeclaration, schedule: TrajectorySchedule, inner_layout
+):
+    """Law A* Phase 2a binding: skips O(P^2 K^2) overlap refusal, initializes sigma_p = 1.0 at
+    row 0 (step 0 event applies sigma_p(0) and books the exact restage jump), and binds
+    field_port_outside_mask for Door S scoped extracellular_volume."""
+    state, layout = _bind_base(
+        spec, declaration, schedule, inner_layout, check_initial_overlap=False
+    )
+    s_g = len(declaration.species)
+    p_cnt = len(declaration.ports)
+    k_st = _max_stencil_size(declaration)
+    state["field_stage_volume_scale"] = np.ones(p_cnt, dtype=np.float64)
+    state["field_volume_gauge_energy_pJ"] = np.zeros(p_cnt, dtype=np.float64)
+    state["field_last_interval_slot_debit_fmol"] = np.zeros((s_g, p_cnt, k_st), dtype=np.float64)
+    port_mask = np.zeros(spec.execution.extracellular_capacity, dtype=bool)
+    port_mask[layout["field_port_outside_slots"]] = True
+    layout["field_port_outside_mask"] = port_mask
     return state, layout
 
 
@@ -1531,6 +1709,239 @@ def apply_half_step(state, h, control, p, *, xp):
     )
 
 
+# ------------------------------------------------------------------ Law A* overlapping step parts
+
+
+def apply_event_overlapping(state, control, p, *, xp):
+    """Law A* start-of-step event: at interval start (step_count % K_exch == 0), compute O(V + PK)
+    overlap partitions sigma_p, sample partitioned stocks n_in = sigma_p * sum_k w_{p,k} N_{v_{p,k}},
+    re-stage o_p via ENTITY_WRITES (booking declared-V_0 restage free-energy shift), and latch
+    field_stage_volume_scale = sigma_p so Door S exposes V_{o_p}^{eff} = sigma_p V_vox."""
+    _, nz, ny, nx = state.field_amount_fmol.shape
+    n_vox = nz * ny * nx
+    shape_xyz = (nx, ny, nz)
+    p_cnt, k_st = state.field_anchored_voxels.shape
+    s_total, o_cap = state.extracellular_amount_increment.shape
+
+    step_count = state.field_step_count[0]
+    clock_ok = (state.field_half_phase[0] == 0) & (step_count >= 0)
+    t_k = step_count.astype(xp.float64) * p.field_dt_s
+    pos_m = (
+        control.field_port_anchor_position_m
+        + (t_k - control.field_port_anchor_time_s)[:, None] * control.field_port_velocity_m_per_s
+    )
+    pos_ok = xp.all(
+        xp.isfinite(pos_m)
+        & (pos_m >= p.field_low_m[None, :])
+        & (pos_m <= p.field_high_m[None, :])
+    )
+    at_start = (step_count % p.field_exchange_interval_steps) == 0
+
+    safe_pos = xp.where(
+        xp.isfinite(pos_m),
+        xp.clip(pos_m, p.field_low_m[None, :], p.field_high_m[None, :]),
+        p.field_low_m[None, :],
+    )
+    idx, w = cg.compute_stencils(
+        safe_pos,
+        p.field_low_m,
+        p.field_spacing_m,
+        shape_xyz,
+        p.field_periodic_xyz,
+        p.field_port_footprint_kind,
+        p.field_port_gaussian_sigma_m,
+        k_st,
+        xp=xp,
+    )
+    sigma, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=xp)
+    sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+
+    n_in = cg.sample_ports_partitioned(state.field_amount_fmol, idx, w, safe_sigma, xp=xp)
+    c_sample = n_in / (safe_sigma[None, :] * p.field_voxel_volume_pL)
+    sample_ok = xp.all(xp.isfinite(n_in) & (n_in > 0.0)) & xp.all(
+        xp.isfinite(c_sample) & (c_sample > 0.0)
+    )
+
+    ref_sp = _gather_species_port(
+        p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    inc_sp = _gather_species_port(
+        state.extracellular_amount_increment, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    n_prev = ref_sp + inc_sp
+    prev_ok = xp.all(xp.isfinite(n_prev) & (n_prev > 0.0))
+
+    safe_prev = xp.where(xp.isfinite(n_prev) & (n_prev > 0.0), n_prev, 1.0)
+    safe_in = xp.where(xp.isfinite(n_in) & (n_in > 0.0), n_in, 1.0)
+    dn = safe_in - safe_prev
+    restage_nonzero = dn != 0.0
+    df_restage_sp = xp.where(
+        restage_nonzero,
+        cg.ideal_dF_endpoints_pJ(safe_prev, safe_in, p.field_voxel_volume_pL, p.temperature, xp=xp),
+        0.0,
+    )
+    mag_restage_sp = xp.where(
+        restage_nonzero,
+        cg.ideal_dF_endpoints_magnitude_pJ(
+            safe_prev, safe_in, p.field_voxel_volume_pL, p.temperature, xp=xp
+        ),
+        0.0,
+    )
+    restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
+    staged_after = ref_sp + (inc_sp + dn)
+    staged_pos_ok = xp.all(xp.isfinite(staged_after) & (staged_after > 0.0))
+    df_restage_p = species_sum(df_restage_sp, xp=xp)
+    mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
+
+    delta_ext = _scatter_species_port(
+        dn, s_total, o_cap, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+
+    staged = state._replace(
+        extracellular_amount_increment=state.extracellular_amount_increment + delta_ext,
+        field_restage_delta_fmol=state.field_restage_delta_fmol + dn,
+        field_restage_free_energy_pJ=state.field_restage_free_energy_pJ + df_restage_p,
+        field_stage_in_amount_fmol=safe_in,
+        field_sampled_concentration_mM=c_sample,
+        field_interval_sample_time_s=xp.full((p_cnt,), t_k, dtype=xp.float64),
+        field_anchored_voxels=idx,
+        field_anchored_weights=w,
+        field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_restage_s,
+        field_stage_volume_scale=safe_sigma,
+    )
+
+    start_ok = sigma_ok & sample_ok & prev_ok & restage_ok & staged_pos_ok
+    valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
+    apply_mask = at_start & valid
+    out_state = type(state)(
+        *(xp.where(apply_mask, new, old) for new, old in zip(staged, state, strict=True))
+    )
+    return out_state, xp.asarray(valid, dtype=bool)
+
+
+def _second_half_boundary_overlapping(state, n_now, pending, base_valid, p, *, xp):
+    v_vox = p.field_voxel_volume_pL
+    sigma = state.field_stage_volume_scale
+    sigma_ok = xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+    ds = pending  # n_stage_in - n_stage_out
+    c_post = n_now / (safe_sigma[None, :] * v_vox)
+
+    grid_exch, q_stencil_p, df_stage_p, mag_stage_s, slot_debit, ok_exch = (
+        cg.unstage_ports_overlapping(
+            state.field_amount_fmol,
+            state.field_anchored_voxels,
+            state.field_anchored_weights,
+            sigma,
+            state.field_stage_in_amount_fmol,
+            n_now,
+            v_vox,
+            p.temperature,
+            xp=xp,
+        )
+    )
+    grid_next, q_diff_s, bc_src_s, bc_sink_s, bc_work_s, mag_diff_s, ok_diff = cg.adi_cn_3d_step(
+        grid_exch, p, p.temperature, xp=xp
+    )
+    rt = 1e-3 * R * p.temperature
+    df_vol_gauge_p = rt * species_sum(ds, xp=xp) * xp.log(safe_sigma)
+    vol_gauge_ok = xp.all(xp.isfinite(df_vol_gauge_p)) & xp.all(
+        xp.isfinite(c_post) & (c_post > 0.0)
+    )
+    valid = base_valid & sigma_ok & ok_exch & ok_diff & vol_gauge_ok
+    nxt = state._replace(
+        field_amount_fmol=grid_next,
+        field_bc_source_fmol=state.field_bc_source_fmol + bc_src_s,
+        field_bc_sink_fmol=state.field_bc_sink_fmol + bc_sink_s,
+        field_bc_work_pJ=state.field_bc_work_pJ + bc_work_s,
+        field_diff_dissipated_energy_pJ=state.field_diff_dissipated_energy_pJ + q_diff_s,
+        field_stencil_dissipated_energy_pJ=state.field_stencil_dissipated_energy_pJ + q_stencil_p,
+        field_stage_inner_energy_pJ=state.field_stage_inner_energy_pJ + df_stage_p,
+        field_post_exchange_concentration_mM=c_post,
+        field_interval_uptake_fmol=xp.zeros_like(state.field_interval_uptake_fmol),
+        field_last_interval_uptake_fmol=ds,
+        field_debited_fmol=state.field_debited_fmol + ds,
+        field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_stage_s + mag_diff_s,
+        field_step_count=state.field_step_count + 1,
+        field_half_phase=xp.zeros((1,), dtype=xp.int64),
+        field_volume_gauge_energy_pJ=state.field_volume_gauge_energy_pJ + df_vol_gauge_p,
+        field_last_interval_slot_debit_fmol=slot_debit,
+    )
+    out = type(state)(*(xp.where(valid, a, b) for a, b in zip(nxt, state, strict=True)))
+    return out, xp.asarray(valid, dtype=bool)
+
+
+def _second_half_overlapping(state, h, p, *, xp):
+    step_ok = xp.isfinite(h) & (h > 0.0) & (xp.abs(2.0 * h - p.field_dt_s) <= STEP_RTOL * p.field_dt_s)
+    phase_ok = state.field_half_phase[0] == 1
+    ref_sp = _gather_species_port(
+        p.extracellular_amount_reference, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    inc_sp = _gather_species_port(
+        state.extracellular_amount_increment, p.field_species_rows, p.field_port_outside_slots, xp=xp
+    )
+    n_now = ref_sp + inc_sp
+    now_ok = xp.all(xp.isfinite(n_now) & (n_now > 0.0))
+    pending = state.field_stage_in_amount_fmol - n_now
+    base_valid = step_ok & phase_ok & now_ok
+    at_end = ((state.field_step_count[0] + 1) % p.field_exchange_interval_steps) == 0
+
+    if xp is np:
+        if bool(at_end):
+            return _second_half_boundary_overlapping(state, n_now, pending, base_valid, p, xp=np)
+        return _second_half_mid(state, pending, base_valid, xp=np)
+
+    import jax
+
+    return jax.lax.cond(
+        at_end,
+        lambda args: _second_half_boundary_overlapping(args[0], args[1], args[2], args[3], p, xp=xp),
+        lambda args: _second_half_mid(args[0], args[2], args[3], xp=xp),
+        (state, n_now, pending, base_valid),
+    )
+
+
+def apply_half_step_overlapping(state, h, control, p, *, xp):
+    """Law A* half-step dispatch: first half-step (phase 0 -> 1) and second half-step (phase 1 -> 0)."""
+    if xp is np:
+        phase = int(state.field_half_phase[0])
+        if phase == 0:
+            return _first_half(state, h, p, xp=np)
+        if phase == 1:
+            return _second_half_overlapping(state, h, p, xp=np)
+        return state, np.asarray(False, dtype=bool)
+
+    import jax
+
+    return jax.lax.cond(
+        state.field_half_phase[0] == 0,
+        lambda s: _first_half(s, h, p, xp=xp),
+        lambda s: _second_half_overlapping(s, h, p, xp=xp),
+        state,
+    )
+
+
+def own_valid_overlapping(state, p, *, xp):
+    ok = own_valid(state, p, xp=xp)
+    sigma = state.field_stage_volume_scale
+    ok &= xp.all(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0))
+    ok &= xp.all(xp.isfinite(state.field_volume_gauge_energy_pJ))
+    ok &= xp.all(xp.isfinite(state.field_last_interval_slot_debit_fmol))
+    return ok
+
+
+def _live_volume_gauge_bridge_pJ(row, p, *, xp):
+    """Exact mid-interval volume-gauge bridge +1e-3 RT sum_{s,p} S_{s,p}^{pending} ln(sigma_p)
+    and its absolute term magnitude (both identically 0.0 at interval boundaries and when sigma == 1)."""
+    sigma = row.field_stage_volume_scale
+    safe_sigma = xp.where(xp.isfinite(sigma) & (sigma > 0.0) & (sigma <= 1.0), sigma, 1.0)
+    rt_log_sigma = (1e-3 * R * p.temperature) * xp.log(safe_sigma)
+    bridge_p = species_sum(row.field_interval_uptake_fmol, xp=xp) * rt_log_sigma
+    mag_p = species_sum(xp.abs(row.field_interval_uptake_fmol), xp=xp) * xp.abs(rt_log_sigma)
+    return entity_sum(bridge_p, axis=None, xp=xp), entity_sum(mag_p, axis=None, xp=xp)
+
+
 # ------------------------------------------------------------------ domain & ledger helpers
 
 
@@ -1701,12 +2112,17 @@ class ContinuumFieldExchange(Operator):
                 "roles": {
                     "field": "continuum voxel footprint",
                     "staging": "finite extracellular staging node",
+                    "cell": "intracellular compartment attached to the staging port",
                 },
             },
             "field_stencil": {
                 "id": "field_stencil",
                 "ids": tuple(f"slot_{k}" for k in range(k_st)),
                 "holds": "footprint stencil slot",
+                "roles": {
+                    "field": "continuum voxel addressed by the stencil slot",
+                    "cell": "intracellular compartment attached to the port",
+                },
             },
             "field_clock": {
                 "id": "field_clock",
@@ -2020,3 +2436,115 @@ class ContinuumFieldExchange(Operator):
             MATERIAL_FLOOR_FMOL + rounding * sync_mag,
             ENERGY_FLOOR_PJ + rounding * e_mag,
         )
+
+
+class OverlappingContinuumFieldExchange(ContinuumFieldExchange):
+    """FR-84 Phase 2a static variant of ``cells.operator.continuum_field_exchange@1`` selected ONLY
+    when ``overlap_mode == 'volume_partitioned'``. Implements Law A* (Volume-Partitioned
+    Simultaneous Finite Staging, docs/MOVING_FIELD_EXCHANGE_PHASE2_DESIGN.md §2.3) using Door S
+    scoped ``VIEW_FIELDS = ("extracellular_volume",)`` on continuum ports {o_p} only, exact
+    mid-interval and boundary volume-gauge telescoping, O(S_g(V + PK)) scatter-gather kernels, and
+    direct ``field_last_interval_slot_debit_fmol`` export, while preserving exact D148
+    static-absence (0-diff jaxprs) on every Phase 1 and non-field world."""
+
+    STATE_AXES = OVERLAP_STATE_AXES
+    LAYOUT_FIELDS = OVERLAP_LAYOUT_FIELDS
+    VIEW_FIELDS = ("extracellular_volume",)
+    VIEW_CHANGES = {"extracellular_volume": Change("replace", "event", scoped=True)}
+    CONFLICTS_VIEW = ("extracellular_amount_reference", "outside_active")
+    SCOPED_READS = {name: Read("fixed", "event", scoped=True) for name in CONFLICTS_VIEW}
+    UNITS = OVERLAP_UNITS
+    RECORD_KINDS = OVERLAP_RECORD_KINDS
+    ORIENTATION = OVERLAP_ORIENTATION
+
+    def batch_signature(self, declaration):
+        return (*super().batch_signature(declaration), declaration.overlap_mode)
+
+    def working_size(self, spec):
+        declaration, _ = _own_entry(spec)
+        s_g = len(declaration.species)
+        p_cnt = len(declaration.ports)
+        k_st = _max_stencil_size(declaration)
+        return super().working_size(spec) + 2 * p_cnt + s_g * p_cnt * k_st
+
+    def fixed_working_size(self, spec):
+        return super().fixed_working_size(spec) + spec.execution.extracellular_capacity
+
+    def changed_slots(self, spec, declaration):
+        outside = [c.id for c in spec.model.extracellular]
+        slots = tuple(sorted(outside.index(pt.outside_node) for pt in declaration.ports))
+        return {"extracellular_volume": slots}
+
+    def view_slots(self, p, *, xp):
+        return {"extracellular_volume": p.field_port_outside_mask}
+
+    def changed_volume_nodes(self, spec, declaration):
+        outside = [c.id for c in spec.model.extracellular]
+        return tuple(sorted(outside.index(pt.outside_node) for pt in declaration.ports))
+
+    def view(self, state, p, q, *, xp):
+        base_vol = p.extracellular_volume if q is None else q.extracellular_volume
+        eff_vol = state.field_stage_volume_scale * p.field_voxel_volume_pL
+        if xp is np:
+            out = np.asarray(base_vol, dtype=np.float64).copy()
+            out[p.field_port_outside_slots] = eff_vol
+        else:
+            out = xp.asarray(base_vol, dtype=xp.float64).at[p.field_port_outside_slots].set(eff_vol)
+        return dict(extracellular_volume=out)
+
+    def summary(self, spec, declaration, schedule, history):
+        base = super().summary(spec, declaration, schedule, history)
+        p_ids = [pt.id for pt in declaration.ports]
+        last_sigma = np.asarray(history.field_stage_volume_scale)[-1]
+        base["continuum_field_overlap_mode"] = declaration.overlap_mode
+        base["continuum_field_stage_volume_scale"] = {
+            pid: float(last_sigma[p_i]) for p_i, pid in enumerate(p_ids)
+        }
+        return base
+
+    def initial_values(self, spec, declaration, schedule, inner_state, inner_layout):
+        return bind_overlapping(spec, declaration, schedule, inner_layout)
+
+    def event(self, state, control, p, *, xp):
+        return apply_event_overlapping(state, control, p, xp=xp)
+
+    def half_step(self, state, h, control, p, *, xp):
+        return apply_half_step_overlapping(state, h, control, p, xp=xp)
+
+    def rate_checks(self, state, control, p, valid, *, xp):
+        return valid & own_valid_overlapping(state, p, xp=xp)
+
+    def domain_valid(self, state, p, valid, *, xp):
+        own = own_valid_overlapping(state, p, xp=xp)
+        return own if valid is None else valid & own
+
+    def ledger_terms(self, result, row, p, *, xp):
+        s_total, o_cap = row.extracellular_amount_increment.shape
+        out = _scatter_species_port(
+            -row.field_restage_delta_fmol,
+            s_total,
+            o_cap,
+            p.field_species_rows,
+            p.field_port_outside_slots,
+            xp=xp,
+        )
+        result["outside"] = result["outside"] + out
+        add_total_term(result, out, xp=xp)
+        grid_energy = _grid_energy_residual(row, p, xp=xp)
+        sum_restage_f = entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)
+        sum_vol_gauge = entity_sum(row.field_volume_gauge_energy_pJ, axis=None, xp=xp)
+        live_bridge, _ = _live_volume_gauge_bridge_pJ(row, p, xp=xp)
+        result["energy"] = (
+            result["energy"] - sum_restage_f + sum_vol_gauge + live_bridge + grid_energy
+        )
+        return result, self._own_ledgers_with_energy(row, p, grid_energy, xp=xp)
+
+    def magnitude_terms(self, magnitudes, row, p, *, xp):
+        magnitudes = super().magnitude_terms(magnitudes, row, p, xp=xp)
+        _, live_bridge_mag = _live_volume_gauge_bridge_pJ(row, p, xp=xp)
+        vol_gauge_mag = entity_sum(xp.abs(row.field_volume_gauge_energy_pJ), axis=None, xp=xp)
+        magnitudes[6] = magnitudes[6] + vol_gauge_mag + live_bridge_mag
+        return magnitudes
+
+
+OVERLAP_OPERATOR = check_declarations(OverlappingContinuumFieldExchange)()

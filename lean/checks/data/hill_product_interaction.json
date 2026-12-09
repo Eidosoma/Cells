@@ -1,0 +1,86 @@
+{
+  "unit": "P(open) as a fraction; concentrations in µM",
+  "order": "Rows vary calcium, columns vary IP3. Entries are rounded readings of selected mean markers.",
+  "studies": [
+    {
+      "id": "kaftan1997_ip3_ca_grid",
+      "doi": "10.1085/jgp.110.5.529",
+      "locator": "Fig. 2, filled squares and triangles; Fig. 1A–B supplies nominal calcium levels",
+      "preparation": "Canine cerebellar channels, planar bilayers",
+      "calcium_uM": [
+        0.1,
+        0.3
+      ],
+      "ip3_uM": [
+        0.2,
+        2
+      ],
+      "p_open": [
+        [
+          0.008,
+          0.0135
+        ],
+        [
+          0.0024,
+          0.026
+        ]
+      ],
+      "sem_approx": [
+        [
+          0.002,
+          0.0025
+        ],
+        [
+          0.001,
+          0.002
+        ]
+      ],
+      "replicates": "Five experiments per IP3 series. The authors correct inter-channel maximum Po variation. A constant normalization per series cancels in the four-corner comparison."
+    },
+    {
+      "id": "vais2012_ip3_ca_grid",
+      "doi": "10.1085/jgp.201210804",
+      "locator": "Fig. 1C, 3 and 10 µM IP3 markers, 70 nM luminal calcium",
+      "preparation": "Rat type-3 channels in isolated nuclei, on-nucleus recordings",
+      "calcium_uM": [
+        2,
+        5.2
+      ],
+      "ip3_uM": [
+        3,
+        10
+      ],
+      "p_open": [
+        [
+          0.44,
+          0.67
+        ],
+        [
+          0.26,
+          0.73
+        ]
+      ],
+      "sem_approx": [
+        [
+          0.03,
+          null
+        ],
+        [
+          0.07,
+          0.05
+        ]
+      ],
+      "traces": [
+        [
+          44,
+          130
+        ],
+        [
+          7,
+          17
+        ]
+      ],
+      "replicates": "SEM bars. The 10 µM IP3 bar at 2 µM Ca is obscured. Counts refer to current traces, and the second Ca coordinate is approximate."
+    }
+  ]
+}

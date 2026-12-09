@@ -61,4 +61,17 @@ theorem cycle_energy_one_offset [DecidableEq Reaction] (net : Matrix Species Rea
       offset * extent route := by
   simp [add_mul, Finset.sum_add_distrib, cycle_energy_sum net mu extent closed, ite_mul]
 
+/-- Repeated estimates for the same reaction admit one energy exactly when every
+lower endpoint is below or equal to every upper endpoint. Touching bands are allowed. -/
+theorem common_reference_iff {ι : Type*} (refs : Finset ι) (hn : refs.Nonempty)
+    (lower upper : ι → ℝ) :
+    (∃ μ : ℝ, ∀ i ∈ refs, lower i ≤ μ ∧ μ ≤ upper i) ↔
+      ∀ i ∈ refs, ∀ j ∈ refs, lower i ≤ upper j := by
+  constructor
+  · rintro ⟨μ, h⟩ i hi j hj
+    exact (h i hi).1.trans (h j hj).2
+  · intro h
+    obtain ⟨i, hi, maximal⟩ := refs.exists_max_image lower hn
+    exact ⟨lower i, fun j hj => ⟨maximal j hj, h i hi j hj⟩⟩
+
 end CellsProofs.Chemistry.ReactionCycles

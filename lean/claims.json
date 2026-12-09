@@ -17,6 +17,7 @@
     "cells.cycle.ion_rotary_step@1": "pumps-and-cotransport",
     "cells.cycle.ion_rotary_serial@1": "pumps-and-cotransport",
     "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1": "pumps-and-cotransport",
+    "cells.cycle.proton_coupled_multi_atp_synthase@1": "pumps-and-cotransport",
     "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1": "reactions-and-binding",
     "cells.cycle.quinol_oxygen_proton_cycle@1": "pumps-and-cotransport",
     "cells.cycle.pep_sugar_phosphotransferase@1": "pumps-and-cotransport",
@@ -41,6 +42,193 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "sugar-phosphotransfer-stall": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "engine_revision": "8bf7217a4b8740a871254177c89c5d2042b50342",
+      "record_revision": "f0b7267b386d2f952adc7636d236f838960065f1",
+      "laws": [
+        "cells.cycle.pep_sugar_phosphotransferase@1"
+      ],
+      "sources": {
+        "Four cycle roles, valences and saturating prefactor": "src/cells/laws/cycles/pep_sugar_phosphotransferase.py",
+        "Native transporter material rows, charge and heat": "src/cells/kinds/transporter.py#L4548",
+        "Finite tissue fixture": "tests/unit/test_cycle_kind.py#L5267"
+      },
+      "record_inputs": {
+        "Chemical stall and stoichiometric proof": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+        "Fuel and sugar observations": "lean/checks/data/sugar_phosphotransfer.json"
+      },
+      "driver": "lean/checks/sugar_phosphotransfer.py",
+      "record": "lean/PROGRESS.md#fr82-sugar-phosphotransfer"
+    },
+    "hill-product-separability": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "engine_revision": "8bf7217a4b8740a871254177c89c5d2042b50342",
+      "record_revision": "f0b7267b386d2f952adc7636d236f838960065f1",
+      "laws": [
+        "cells.transfer_factor.hill_product_factor@1"
+      ],
+      "sources": {
+        "Log product, factor and log sensitivities": "src/cells/laws/reactions/hill_product_factor.py#L51",
+        "Host reads each concentration from amounts and volume": "src/cells/kinds/species_condition.py#L265",
+        "Resolved tissue and routed concentration fixture": "tests/unit/test_species_condition_kind.py#L126"
+      },
+      "record_inputs": {
+        "Finite-product and four-corner proofs": "lean/CellsProofs/Chemistry/HillProduct.lean",
+        "Two channel-opening comparisons": "lean/checks/data/hill_product_interaction.json"
+      },
+      "driver": "lean/checks/hill/product.py",
+      "record": "lean/PROGRESS.md#hill-product-response"
+    },
+    "shared-field-trace-secretion": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "record_revision": "f0b7267b386d2f952adc7636d236f838960065f1",
+      "sources": {
+        "Heat ledger and attribution": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean"
+      },
+      "record_inputs": {
+        "Independent free-energy reference and adapter": "lean/checks/overlapping_field_heat.py",
+        "Rational volume and stock allocation": "lean/checks/overlapping_field_exchange.py"
+      },
+      "driver": "lean/checks/overlapping_field_trace_heat.py",
+      "record": "lean/PROGRESS.md#fr84-trace-secretion"
+    },
+    "shared-field-mixing-heat": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "record_revision": "2f4bc9364b9cefe98313ca4cfccb7862fea17384",
+      "sources": {
+        "Shared-voxel free-energy identity and heat attribution": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean"
+      },
+      "driver": "lean/checks/overlapping_field_heat.py",
+      "record": "lean/PROGRESS.md#fr84-shared-heat",
+      "record_inputs": {
+        "Rational allocation and voxel inventory reference": "lean/checks/overlapping_field_exchange.py"
+      }
+    },
+    "ndh-quinone-turnover": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1"
+      ],
+      "engine_revision": "8bf7217a4b8740a871254177c89c5d2042b50342",
+      "record_revision": "2f4bc9364b9cefe98313ca4cfccb7862fea17384",
+      "sources": {
+        "Nonpumping reaction, neutral charge and saturation factors": "src/cells/laws/cycles/nadh_quinone_oxidoreductase_nonpumping.py",
+        "Transporter flux, material rows, current and heat": "src/cells/kinds/transporter.py#L4548",
+        "Respiratory world and separate engine controls": "tests/unit/test_cycle_kind.py#L5267"
+      },
+      "record_inputs": {
+        "Lean proofs": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+        "Source measurements and assay scope": "lean/checks/data/respiratory_quinone.json"
+      },
+      "driver": "lean/checks/respiratory_quinone.py",
+      "record": "lean/PROGRESS.md#fr82-respiratory-quinone"
+    },
+    "quinol-oxygen-stall": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.quinol_oxygen_proton_cycle@1"
+      ],
+      "engine_revision": "8bf7217a4b8740a871254177c89c5d2042b50342",
+      "record_revision": "2f4bc9364b9cefe98313ca4cfccb7862fea17384",
+      "sources": {
+        "Four-electron oxygen reduction, translocated charge and affinity sharing": "src/cells/laws/cycles/quinol_oxygen_proton_cycle.py",
+        "Transporter flux, material rows, current and heat": "src/cells/kinds/transporter.py#L4548",
+        "Respiratory world and separate engine controls": "tests/unit/test_cycle_kind.py#L5267"
+      },
+      "record_inputs": {
+        "Lean proofs": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+        "Source measurements and assay scope": "lean/checks/data/respiratory_quinone.json"
+      },
+      "driver": "lean/checks/respiratory_quinone.py",
+      "record": "lean/PROGRESS.md#fr82-respiratory-quinone"
+    },
+    "atp-synthase-load-stall": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3",
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+        "cells.cycle.proton_coupled_multi_atp_synthase@1"
+      ],
+      "engine_revision": "de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c",
+      "record_revision": "2272788cefaa8e57b9ebcc0acf861fe1e19724e0",
+      "sources": {
+        "One-ATP proton count, rows and kinetic factors": "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py#L44",
+        "Multi-ATP rotor count, water row and affinity shares": "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py#L44",
+        "Public cycle-mode and ATP-row readout": "src/cells/kinds/transporter.py#L4548",
+        "Thermodynamic and planted-failure controls": "tests/unit/test_cycle_kind.py#L5604",
+        "Compiled bioenergetic world": "tests/unit/test_cycle_kind.py#L5964",
+        "Multi-ATP held and finite water": "tests/unit/test_cycle_kind.py#L6784"
+      },
+      "driver": "lean/checks/atp_synthase_stall.py",
+      "record": "lean/PROGRESS.md#synthase-gear-stall",
+      "record_inputs": {
+        "Synthase specialization": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+        "Positive geometric-sum prefactor": "lean/CellsProofs/Chemistry/MitochondrialStall.lean",
+        "Experimental conditions, endpoints and uncertainties": "lean/checks/data/atp_synthase_loads.json"
+      }
+    },
+    "reaction-reference-band-recheck": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "engine_revision": "de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c",
+      "record_revision": "2272788cefaa8e57b9ebcc0acf861fe1e19724e0",
+      "sources": {
+        "Joint feasibility over rational coefficients": "src/cells/registry/thermodynamic_consistency.py#L239",
+        "Public audit of parsed reaction references": "src/cells/registry/thermodynamic_consistency.py#L1002",
+        "Species and reaction fixture": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "driver": "lean/checks/thermodynamic_reference_intervals.py",
+      "record": "lean/PROGRESS.md#landed-reference-intervals",
+      "record_inputs": {
+        "Common interval characterization": "lean/CellsProofs/Chemistry/ReactionCycles.lean"
+      }
+    },
+    "finite-continuum-depletion-rounding": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c",
+      "record_revision": "2272788cefaa8e57b9ebcc0acf861fe1e19724e0",
+      "sources": {
+        "Finite endpoint-energy change": "src/cells/numerics/continuum_grid.py#L120",
+        "Finite port debit": "src/cells/numerics/continuum_grid.py#L926",
+        "Public admission and rollback": "src/cells/operators/continuum_field_exchange.py#L1514",
+        "Depletion and nonfinite controls": "tests/unit/test_species_exchange.py#L1390"
+      },
+      "driver": "lean/checks/continuum_field_exchange.py",
+      "record": "lean/PROGRESS.md#landed-field-depletion",
+      "record_inputs": {
+        "Finite-port identity": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+      }
+    },
     "serial-rotor-load": {
       "kind": "engine",
       "models": [
@@ -65,6 +253,17 @@
         "Lean proof of the load response": "lean/CellsProofs/Transport/SerialRotor.lean",
         "Finite-load figure readings, drive and stall provenance": "lean/checks/data/lo2013_rotor_loads.json"
       }
+    },
+    "shared-voxel-rational-return": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "record_revision": "611dbc848828ac93f05691c6bfcfefd08f5a3796",
+      "sources": {
+        "Exact partition, material balance and positivity": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+      },
+      "driver": "lean/checks/overlapping_field_exchange.py",
+      "record": "lean/PROGRESS.md#fr84-overlapping-partition"
     },
     "finite-continuum-port-exchange": {
       "kind": "engine",
@@ -5238,6 +5437,631 @@
   },
   "claims": [
     {
+      "id": "sugar-phosphotransfer",
+      "category": "pumps-and-cotransport",
+      "title": "Chemical stall and material balance of PEP-dependent sugar transport",
+      "statement": "One forward extent consumes external sugar and internal PEP and produces equal amounts of internal sugar phosphate and pyruvate. Each side has zero charge change. At a fixed product load, the forward/reverse ratio is the external sugar activity divided by its chemical stall activity.",
+      "assumptions": [
+        "The crossing sugar is neutral. Internal PEP, sugar phosphate and pyruvate have charge −3, −2 and −1 in the declared base forms.",
+        "Activities are positive, share a concentration standard, and the population has a positive enabled forward prefactor. Free values and standard potentials are fixed across a voltage comparison.",
+        "The saturation constants are positive. The law represents the net phosphotransfer cycle in a single step."
+      ],
+      "uses": [
+        "atp-cycle",
+        "nonpumping-nadh-quinone"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.pep_sugar_phosphotransferase@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.SugarPhosphotransfer.material_balance": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.side_charges": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.sugar_per_pep": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.energy_at_load": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.voltage_independent": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.detailed_balance": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.load_direction": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.load_shift": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.bounded_saturation": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.heat_nonneg": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean"
+        },
+        "sources": {
+          "Mathlib Real.log_mul and Real.log_div, imported for the chemical stall specialization": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125-L132",
+          "Cells reversible-flux sign and heat proofs imported here": "lean/CellsProofs/Transport/ATPCycle.lean",
+          "Cells saturation and one-way ratio proofs reused for this cycle": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "sugar-phosphotransfer-stall"
+        ],
+        "result": "The compiled transporter reproduced 36 forward, stalled and reverse states, each material row, the one-way ratio, charge and heat. All 12 external-sugar zeros matched the four synthetic roots of 0.5, 0.125, 1 and 2 mM within 10⁻¹² mM. Across −120, 0 and +60 mV the readouts were bitwise invariant for each chemical clamp."
+      },
+      "biology": {
+        "status": "supported",
+        "observable": "Uptake of a neutral sugar analogue accompanied by PEP depletion or transfer of donor phosphate into sugar phosphate.",
+        "unit": "mol sugar accumulated per mol PEP depleted in the whole-cell assay; fractional label recovery in the vesicle assay",
+        "finding": "Two independent studies support forward coupling. One gives a directly comparable early uptake/depletion ratio of 0.925 against 1.00 in Cells. A second absolute ratio, four simultaneous material rows and a measured chemical reversal remain open.",
+        "evidence": [
+          {
+            "dataset_id": "thompson1977_coupled_sugar",
+            "manifest": "lean/checks/data/sugar_phosphotransfer.json",
+            "citation": "Thompson and Thomas (1977)",
+            "doi": "10.1128/jb.130.2.583-595.1977",
+            "locator": "Fig. 4, initial tangents; Fig. 2, product identification",
+            "context": "Dairy streptococcal cells accumulated a neutral sugar analogue while depleting PEP. The reported first-minute rates were 9.9 and 10.7 µmol per g dry cells per min.",
+            "role": "descriptive",
+            "observed": 0.9252336448598132,
+            "predicted": 1,
+            "uncertainty": "The ratio uses graph tangents. A sampling error and replicate count for it are unavailable.",
+            "assessment": "The forward ratio lies about 7.5% below the ideal material ratio. No paired pyruvate series was reported.",
+            "report": "lean/PROGRESS.md#fr82-sugar-phosphotransfer"
+          },
+          {
+            "dataset_id": "kaback1968_pep_phosphate_recovery",
+            "manifest": "lean/checks/data/sugar_phosphotransfer.json",
+            "citation": "Kaback (1968)",
+            "doi": "10.1016/S0021-9258(19)34196-1",
+            "locator": "Fig. 7A–B and Table III",
+            "context": "E. coli membrane vesicles transferred labelled donor phosphate into methylglucoside phosphate. Donor plus product label approached the initial donor label in the suspension.",
+            "role": "descriptive",
+            "uncertainty": "A numeric error for the recovery ratio is unavailable. Labelled phosphoglycerate co-migrated in the donor spot.",
+            "assessment": "The isotope balance supports forward phosphate transfer. Localization was checked separately. The assay leaves the absolute uptake/depletion ratio and pyruvate balance open.",
+            "report": "lean/PROGRESS.md#fr82-sugar-phosphotransfer"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "pts-forward-phosphate-transfer",
+            "assumption": "Forward accumulation of a neutral sugar analogue is coupled to transfer of PEP phosphate into sugar phosphate.",
+            "datasets": [
+              "thompson1977_coupled_sugar",
+              "kaback1968_pep_phosphate_recovery"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate groups, organisms and preparations, with matched uptake and fuel depletion in whole cells and a phosphate-label balance in vesicles.",
+            "comparison": "The whole-cell initial-rate ratio was 9.9/10.7. The vesicle study recovered donor label in sugar phosphate. Only the whole-cell study measured the corresponding absolute rates.",
+            "replay": {
+              "status": "reproduced",
+              "assessment": "The compiled forward material rows consume external sugar and PEP together and produce sugar phosphate, reproducing the common direction. Cells gives 1.00 sugar per PEP against 0.925 in the one quantitative comparison."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "hill-product-response",
+      "category": "reactions-and-binding",
+      "title": "Bounds, sensitivity and separability of a Hill-product transfer factor",
+      "statement": "At positive concentrations, a finite product of activating and inhibiting Hill reads lies in (0, 1]. Each log-coordinate derivative is the slope of that read alone. A fixed background and two independently varied inputs obey the four-corner product identity.",
+      "assumptions": [
+        "All active reads use positive half-saturations and positive real Hill exponents. Positive free concentrations use the same mM scale as the half-saturations.",
+        "The sensitivities hold with the other log coordinates fixed. If multiple reads share a physical species, changing that species varies each of its reads.",
+        "A zero-concentration read is evaluated by the power-form extension. A physical channel-opening comparison additionally assumes a constant scale and separable calcium and IP₃ responses within each preparation."
+      ],
+      "uses": [
+        "regulated-state-response"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.transfer_factor.hill_product_factor@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.HillProduct.positive_concentration": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.zero_concentration": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.zero_activation_product": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.logResponse_nonpos": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.scalar_bounds": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.product_eq": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.product_bounds": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.read_sensitivity": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.product_sensitivity": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.slope_bounds": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.four_corners": "lean/CellsProofs/Chemistry/HillProduct.lean"
+        },
+        "sources": {
+          "Mathlib real powers imported for the positive concentration and zero specializations": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Pow/Real.lean#L46",
+          "Mathlib Real.exp_sum imported for the finite response": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L214",
+          "Mathlib bounds on finite products imported for the unit interval": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L51-L61",
+          "Pinned grn-lean monotone and antitone Hill proofs, specialized in the optional check": "https://github.com/marpaia/grn-lean/blob/070ba8da6a09bdc4b0550396c61611668768bc0b/GRN/Dynamics/Sensor.lean#L30-L69",
+          "Cells optional specialization for a fixed background": "lean/checks/hill/Response.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "hill-product-separability"
+        ],
+        "result": "Seven mixed-read compiled controls matched the independent 90-digit power form for the value, log value and per-read slopes, including fractional exponents, zero, saturation, underflow and padding. Positive finite-coordinate automatic derivatives matched. Three isolated zero reads returned 0, 1 and 1. At both experimental grids the compiled tissue host gave a ratio of gains within 4 × 10⁻¹⁶ of one."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Steady channel open probability across two IP₃ levels at each of two calcium levels, read as within-preparation fold changes.",
+        "unit": "open probability (fraction); concentrations in µM",
+        "finding": "Two independent channel preparations showed larger IP₃ gains at the higher calcium level. The published central values depart from the fixed-product prediction for the whole open probability. The engine law explicitly assumes independent reads.",
+        "evidence": [
+          {
+            "dataset_id": "kaftan1997_ip3_ca_grid",
+            "manifest": "lean/checks/data/hill_product_interaction.json",
+            "citation": "Kaftan, Ehrlich and Watras (1997)",
+            "doi": "10.1085/jgp.110.5.529",
+            "locator": "Fig. 2 markers, with nominal calcium levels from Fig. 1A–B",
+            "context": "Canine cerebellar channels in bilayers, 0.2 and 2 µM IP₃ at 0.10 and 0.30 µM free calcium.",
+            "role": "descriptive",
+            "observed": 0.026,
+            "predicted": 0.00405,
+            "uncertainty": "Approximate marker means and SEM, five experiments per IP₃ series. The paper describes a correction for between-channel maximum opening. The four observations have no reported joint covariance.",
+            "assessment": "The measured IP₃ gain rose from about 1.69 to 10.83. The three-corner prediction for the last open probability was 0.00405 against about 0.026.",
+            "report": "lean/PROGRESS.md#hill-product-response"
+          },
+          {
+            "dataset_id": "vais2012_ip3_ca_grid",
+            "manifest": "lean/checks/data/hill_product_interaction.json",
+            "citation": "Vais et al. (2012)",
+            "doi": "10.1085/jgp.201210804",
+            "locator": "Fig. 1C, 3 and 10 µM IP₃ series at 70 nM luminal calcium",
+            "context": "Rat type-3 channel nuclear patches, 2.0 and approximately 5.2 µM cytoplasmic calcium. Approximate probability means were 0.44/0.67 and 0.26/0.73.",
+            "role": "descriptive",
+            "observed": 0.73,
+            "predicted": 0.39590909090909093,
+            "uncertainty": "SEM and 44/130/7/17 analyzed current traces. The 130-trace SEM is obscured. The higher calcium level is a shared graph coordinate. A formal interval on the gain ratio is unavailable.",
+            "assessment": "The measured IP₃ gain rose from about 1.52 to 2.81. The three-corner prediction was about 0.40 against 0.73.",
+            "report": "lean/PROGRESS.md#hill-product-response"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "ip3-calcium-separable-opening",
+            "assumption": "Within a preparation, a fixed IP₃ factor multiplies the calcium response of total channel open probability.",
+            "datasets": [
+              "kaftan1997_ip3_ca_grid",
+              "vais2012_ip3_ca_grid"
+            ],
+            "outcome": "both_challenge",
+            "independence": "Disjoint authors and independent recordings of canine cerebellar channels in bilayers and rat type-3 channels in nuclear patches. Receptor context and concentration ranges differ.",
+            "comparison": "Measured ratios of the high-calcium to low-calcium IP₃ gains were approximately 6.42 and 1.84. A separable response gives 1. These are retrospective comparisons of selected mean markers.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The compiled modifier preserved a unit gain ratio in both grids. Mapping it to the full open probability predicts fourth corners of 0.405% and 39.6% against 2.6% and 73%. Full-channel kinetics and a matched-subtype replication remain open."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "overlapping-field-heat",
+      "category": "tissue-and-conservation",
+      "title": "Simultaneous returns can release heat at unchanged voxel stock",
+      "statement": "The staging free-energy change at each effective volume, summed over ports, equals the grid free-energy change plus nonnegative mixing heat. The heat of the untouched volume is shared among active ports in proportion to their allocations. Opposing transfers can restore the initial voxel stock and still release heat.",
+      "assumptions": [
+        "One ideal neutral solute, positive temperature, equal voxel volumes and positive starting and returned stocks at a single exchange boundary.",
+        "Each port has fixed nonnegative geometric weights summing to one. Its stock and volume scale together. The total active allocation in each voxel is at most one. Inactive allocations stay in the untouched portion.",
+        "Uptake draws stock proportionally. Secretion adds a common concentration increment across a port’s allocated volume. The exact-real proof uses the ideal free energy at these volumes."
+      ],
+      "uses": [
+        "overlapping-field-exchange",
+        "continuum-field-exchange"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.OverlappingFieldHeat.scaled_stage": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.voxel_heat_nonneg": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.voxel_heat_pos": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.attributed_return": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.voxel_energy_balance": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.pre_energy_balance": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.uptake_relative_le": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.pre_heat_nonneg": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.energy_balance": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.energy_drop_nonneg": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.active_allocation_cap": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.counterflow_positive": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean"
+        },
+        "sources": {
+          "Mathlib relative-entropy positivity and its equality condition, imported for each parcel": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
+          "Cells finite-volume relative energy and secretion contraction": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "Cells bound on the full geometric allocation": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [
+          "shared-field-mixing-heat",
+          "shared-field-trace-secretion"
+        ],
+        "result": "On the revised Phase 2a candidate, all 32 ordinary controls matched the per-port energies, with a maximum absolute residual of 8.33 × 10⁻¹⁷ pJ. All 12 trace-stock observations also passed. Their largest scaled port-heat error was 1.03 × 10⁻¹⁵ against a 440-digit reference. The earlier candidate underbooked one port’s heat by up to 19.94%. At 310 K the ordinary counterflow case restored exactly 1 fmol and released 0.337166 pJ. Replay on a landed multi-port engine is open."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Heat and solute inventories for separately resolved sources and the receiving field during the same overlapping exchange.",
+        "unit": "pJ and fmol over the same interval",
+        "evidence": []
+      }
+    },
+    {
+      "id": "nonpumping-nadh-quinone",
+      "category": "reactions-and-binding",
+      "title": "Nonpumping NADH oxidation stalls on chemical balance at every voltage",
+      "statement": "Type-II NADH oxidation consumes one scalar proton on N, makes one quinol, and moves zero net charge across the membrane. At positive available capacity its reversible rate has the sign opposite to the chemical free-energy change and vanishes at chemical balance for every voltage.",
+      "assumptions": [
+        "Free N-side activities are positive and share the declared chemical-potential reference. The N-side valences of NADH, NAD and the scalar proton are −2, −1 and +1.",
+        "Positive capacity, availability and substrate constants make the kinetic prefactor positive. Direct voltage independence holds with concentrations and availability fixed.",
+        "The law models the nonpumping enzyme alone. Downstream quinol oxidation and coupled native pumps have their own charge and energy budgets."
+      ],
+      "uses": [
+        "atp-cycle",
+        "mitochondrial-stall-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.RespiratoryQuinone.saturation_bounds": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_charge_per_turn": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_voltage_independent": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_stall": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_direction": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.one_way_ratio": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_heat_nonneg": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean"
+        },
+        "sources": {
+          "Mathlib pow_le_one₀ imported for the saturation bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L377",
+          "Cells locally specializes its reversible-cycle sign and heat proofs": "lean/CellsProofs/Transport/ATPCycle.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "ndh-quinone-turnover"
+        ],
+        "result": "At 310.15 K the compiled NDH extent, all five material rows, one-way ratio and heat matched the analytical reference across three NAD concentrations, three oxygen concentrations and three voltages. Transmembrane charge was zero throughout. With synthetic standard potentials, the NAD root was 1 mM at −60, 0 and +60 mV."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Turnover through NDH-2 and transmembrane protons or charge per NADH oxidized in the same defined preparation.",
+        "unit": "H⁺ per NADH for coupling and µmol NADH/min/mg for specific activity",
+        "finding": "The evidence supports quinone reduction without a sustained native gradient attributable to NDH-2. Quantitative bounds on isolated H⁺/NADH, reverse turnover and the adopted saturation formula remain open.",
+        "evidence": [
+          {
+            "dataset_id": "matsushita1987_ndh_gradient@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Matsushita, Ohnishi and Kaback (1987)",
+            "doi": "10.1021/bi00398a029",
+            "locator": "Abstract, substrate substitution and inside-out membrane vesicles",
+            "context": "NDH-II-enriched bacterial membranes showed about 100-fold higher NADH:Q1 activity and about 20-fold lower deamino-NADH:Q1 activity than the comparator.",
+            "role": "descriptive",
+            "uncertainty": "Fold changes are approximate. The public abstract gives no quantitative proton-per-turnover detection limit.",
+            "assessment": "The substrate and gradient controls distinguish the two dehydrogenase activities. Individual proton-flux and turnover measurements at the same isolated NDH-II step remain open.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          },
+          {
+            "dataset_id": "elguindy2015_ndi1_quinone@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Elguindy and Nakamaru-Ogiso (2015)",
+            "doi": "10.1074/jbc.M115.641498",
+            "locator": "Fig. 4A control with yeast Ndi1, and Fig. 7 for the coupled respiratory chain",
+            "context": "Reconstituted yeast Ndi1 gave NADH:Q1 specific activity of 23.4 µmol/min/mg.",
+            "role": "descriptive",
+            "uncertainty": "Three measurements. The absolute Fig. 4A baseline has no stated spread.",
+            "assessment": "Quinone reduction is measured directly. The separate proton-gradient experiments include downstream enzymes.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          },
+          {
+            "dataset_id": "martinez_reyes2016_ndi1_aox@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Martínez-Reyes et al. (2016)",
+            "doi": "10.1016/j.molcel.2015.12.002",
+            "locator": "Fig. 3E,G, day 9",
+            "context": "Parallel oxygen-consumption and membrane-potential measurements in a respiratory-deficient human cell line expressing yeast Ndi1 and an alternative oxidase.",
+            "role": "descriptive",
+            "uncertainty": "Mean and SEM, n = 3 in the two panels. The potential-sensitive signal is relative.",
+            "assessment": "The bypass restored oxygen consumption while membrane potential remained low. Its signal integrates the two-enzyme pathway and the rest of the cell.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "ndh2-turnover-without-gradient",
+            "assumption": "Type-II NADH oxidation alone has zero transmembrane proton cost per turnover.",
+            "datasets": [
+              "matsushita1987_ndh_gradient@1",
+              "martinez_reyes2016_ndi1_aox@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Independent groups studied a bacterial membrane preparation and a yeast-enzyme bypass in a human cell line. The preparations and measurement scales differ.",
+            "comparison": "Substrate and respiratory controls separate turnover from a sustained gradient in both studies. Neither publishes an isolated proton-flux/turnover ratio with an uncertainty bound on zero.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The compiled population moves exactly zero charge while oxidizing NADH. The two assays do not resolve an experimental upper limit for that quantity."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "quinol-oxygen-proton",
+      "category": "pumps-and-cotransport",
+      "title": "Oxygen load shifts quinol-oxidase stall according to outward proton count",
+      "statement": "One oxidase turnover reduces one O₂ with four electrons and moves the declared number of proton equivalents outward. With a positive proton count h, multiplying O₂ activity by f shifts the N-minus-P stall voltage by −RT ln(f)/(F h). A zero proton count gives a chemical stall that is independent of voltage.",
+      "assumptions": [
+        "Positive free activities at fixed temperature with a common standard frame. The oxygen shift holds the quinone ratio, standard potentials and free proton activities on both sides fixed.",
+        "The active law has positive available capacity and saturation constants and four affinity shares. One turnover oxidizes two quinols. The integer proton count is between 0 and 12 per O₂.",
+        "The P-side material row represents total outward proton equivalents in the effective cycle. An oxygen-pulse pH assay also detects protons released by quinol oxidation."
+      ],
+      "uses": [
+        "atp-cycle",
+        "mitochondrial-stall-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.quinol_oxygen_proton_cycle@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.RespiratoryQuinone.saturation_bounds": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_rate_four": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_direction": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_neutral": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_stall": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxygen_stall_shift": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.protons_per_electron": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.one_way_ratio": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_heat_nonneg": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean"
+        },
+        "sources": {
+          "Mathlib geometric-sum identity imported through the Cells affinity-share proof": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GeomSum.lean#L239",
+          "Mathlib Real.log_mul imported to express a multiplicative oxygen change": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125",
+          "Cells shared-affinity flux specialization": "lean/CellsProofs/Chemistry/MitochondrialStall.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "quinol-oxygen-stall"
+        ],
+        "result": "Compiled currents, rates, heat and complete material rows matched the reference at all 13 permitted proton counts. The 24 native O₂-row voltage roots for counts 1–12 agreed within 10⁻⁸ mV. At h = 8 a fourfold oxygen increase moved stall −4.63138 mV. At h = 0 the O₂ root was 0.125 mM at all three clamps. The compiled P-side row divided by four times the consumed O₂ gave 0, 1 and 2 H⁺/e⁻ at h = 0, 4 and 8."
+      },
+      "biology": {
+        "status": "supported",
+        "observable": "External proton equivalents released per four electron equivalents of delivered oxygen, for wild-type E. coli bo₃.",
+        "unit": "outward H⁺/e⁻ or H⁺/O₂",
+        "finding": "Both labs support ejection above the one scalar H⁺ per electron from quinol chemistry. Their central estimates correspond to 6.88–7.32 H⁺/O₂. The exact ideal eight-equivalent cycle, its oxygen-stall shift and the kinetic prefactor remain quantitatively open.",
+        "evidence": [
+          {
+            "dataset_id": "verkhovskaya1997_ecbo3_oxygen_pulse@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Verkhovskaya et al. (1997)",
+            "doi": "10.1073/pnas.94.19.10128",
+            "locator": "Fig. 1 and Table 1, wild-type proteoliposomes",
+            "context": "An oxygen pulse supplied 2.58 nmol O₂. External acidification gave 1.75 outward H⁺/e⁻, or 7.00 H⁺/O₂.",
+            "role": "descriptive",
+            "uncertainty": "±0.08 SD, 11 experiments. The electron denominator uses four equivalents per supplied O₂.",
+            "assessment": "The central value exceeds the scalar contribution by 0.75 H⁺/e⁻ and falls 0.25 H⁺/e⁻ below the ideal eight-equivalent population.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          },
+          {
+            "dataset_id": "graf2019_ecbo3_oxygen_pulse@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Graf, Brzezinski and von Ballmoos (2019)",
+            "doi": "10.1038/s41598-019-40723-2",
+            "locator": "Table 1 ecbo₃ rows, Fig. 4 potentiometric method",
+            "context": "An independent E. coli bo₃ preparation gave 1.72 outward H⁺/e⁻ in KCl and 1.83 in the sodium-containing medium. The uncoupler control gave 0.002.",
+            "role": "descriptive",
+            "uncertainty": "±0.24 and ±0.04 respectively, two independent reconstitutions per medium. The uncoupler control was ±0.0005, n = 4. Table 1 leaves the spread statistic unspecified.",
+            "assessment": "Both energized conditions exceed the scalar contribution. Their central values fall 0.28 and 0.17 H⁺/e⁻ below the ideal eight-equivalent population.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "bo3-excess-outward-protons",
+            "assumption": "Wild-type E. coli bo₃ releases more outward proton equivalents per electron than the single proton released by quinol chemistry alone.",
+            "datasets": [
+              "verkhovskaya1997_ecbo3_oxygen_pulse@1",
+              "graf2019_ecbo3_oxygen_pulse@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Different teams reconstituted the same wild-type enzyme in separate samples. The later group adapted the earlier orientation protocol. Its two media count as one study.",
+            "comparison": "The calibrated pulse assays gave 1.75 and 1.72–1.83 total outward H⁺/e⁻. Each exceeds one. Subtracting the scalar contribution infers 0.72–0.83 additional H⁺/e⁻ from the central values.",
+            "replay": {
+              "status": "reproduced",
+              "assessment": "The compiled eight-equivalent population gives 2.00 H⁺/e⁻, above the scalar-only four-equivalent population at 1.00. This reproduces the direction of the excess."
+            }
+          },
+          {
+            "id": "bo3-eight-proton-magnitude",
+            "assumption": "Effective bulk proton ejection in these proteoliposomes reaches exactly eight outward equivalents per O₂.",
+            "datasets": [
+              "verkhovskaya1997_ecbo3_oxygen_pulse@1",
+              "graf2019_ecbo3_oxygen_pulse@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "This magnitude check uses the same two independent proteoliposome datasets as the excess-ejection row.",
+            "comparison": "The means convert to 7.00, 6.88 and 7.32 H⁺/O₂. The later salt series has two reconstitutions per condition. Shared orientation and assay corrections lack an independently bounded recovery at eight.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The eight-equivalent Cells population predicts eight at each condition. All three reported central estimates are lower. The papers supply no common equivalence margin or matched correction for the fraction of oriented, coupled enzyme."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "atp-synthase-stall",
+      "category": "pumps-and-cotransport",
+      "title": "ATP-synthase stall as proton count, ATP count and nucleotide load vary",
+      "statement": "At positive capacity the net ATP rate changes sign where the available proton work per turn equals the cost of making the ATP. Changing the cost per ATP by Δc shifts the stall drive per proton by (a/h)Δc for h translocated protons and a ATP per turn.",
+      "assumptions": [
+        "Tight coupling, positive free activities, temperature and active capacity, with positive integer proton count, ATP count and kinetic affinity share. N is the catalytic side. The signed voltage is V_N minus V_P.",
+        "The one-ATP law absorbs water into its standard energy. The multi-ATP law books neutral water at P. The matched comparison holds the water activity and standard-state convention fixed.",
+        "For the wet-lab shifts, the N-side pH is fixed and the published nucleotide and phosphate concentrations stand in for free activities up to constant factors. The absolute standard reaction energy cancels in the difference."
+      ],
+      "uses": [
+        "atp-cycle",
+        "mitochondrial-stall-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.ATPSynthase.charge_on_each_side": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.affinity_eq": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.one_atp_energy": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.rate_eq_fractional": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.one_atp_rate": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.stall_iff": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.active_stall": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.synthesis_iff": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.hydrolysis_iff": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.stall_shift": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.cost_shift": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.log_load_ratio": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.MitochondrialStall.flux_eq_fractional": "lean/CellsProofs/Chemistry/MitochondrialStall.lean"
+        },
+        "about": [
+          "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+          "cells.cycle.proton_coupled_multi_atp_synthase@1"
+        ],
+        "sources": {
+          "Mathlib finite geometric sum, specialized to the affinity-share prefactor": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GeomSum.lean#L239",
+          "Mathlib log of a positive ratio, specialized to the change in nucleotide load": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "atp-synthase-load-stall"
+        ],
+        "result": "All 36 compiled ATP-row zeros for 12 gears and three chemical conditions agreed within 6.7 × 10⁻¹³ mV. The material rows, moved charge, flux signs on each side and forward/reverse rate ratios agreed. Four engine thermodynamics and compiled-world controls passed. Two within-study changes in stall were also replayed at both gear ratios."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Change in the proton gradient or total proton-motive force at zero net ATP turnover after a within-preparation change in ATP/(ADP·Pi).",
+        "unit": "pH difference at fixed voltage or mV at fixed pH difference",
+        "finding": "Both studies support the shift toward greater driving force. Tight 10:3 coupling gives a shift inside the bacterial sign bracket and slightly below the corrected yeast endpoint-fit range. Both measurements infer stall from ATP rates. The paired proton flux is unmeasured.",
+        "evidence": [
+          {
+            "dataset_id": "petersen2012_yeast_stall@1",
+            "manifest": "lean/checks/data/atp_synthase_loads.json",
+            "citation": "Petersen et al. (2012), yeast series, Tables S2–S4",
+            "doi": "10.1073/pnas.1202799109",
+            "locator": "Table S2, first and last nucleotide loads. Table S4, first and last uncorrected and corrected ATP-rate zeros.",
+            "context": "Yeast mitochondrial F-type synthase in proteoliposomes, 23 °C, catalytic-side pH 8.38 and nominal lumen-minus-bath voltage +60 mV.",
+            "role": "held_out_from_fitting",
+            "fit": [],
+            "evaluation": [
+              "Difference between the two interpolated zeros after the measured uncoupled-hydrolysis correction. Raw endpoints retained separately."
+            ],
+            "excluded": [
+              "Same-series apparent coupling and fitted standard energy."
+            ],
+            "observed": 0.74,
+            "predicted": 0.6695295001244413,
+            "uncertainty": "Each corrected endpoint has a ±0.03 pH fit extent from interpolating the rates shifted by their SDs, three measurements per point. Combining endpoint limits gives +0.68 to +0.80 pH. Total uncertainty and covariance are unreported.",
+            "assessment": "The structural 10:3 gear gives +0.6695 pH, 0.0105 pH below the endpoint range. The integer 3:1 law gives +0.7439 pH. The measured change before hydrolysis correction was +0.86 pH.",
+            "report": "lean/PROGRESS.md#synthase-gear-stall"
+          },
+          {
+            "dataset_id": "soga2017_bacillus_stall@1",
+            "manifest": "lean/checks/data/atp_synthase_loads.json",
+            "citation": "Soga et al. (2017), Table S2 rows 1 and 9 and Fig. S1A",
+            "doi": "10.1073/pnas.1700801114",
+            "locator": "At fixed pH and ATP, ADP decreased from 640 to 20 µM. The adjacent mean ATP rates of opposite sign bracket each zero.",
+            "context": "Bacillus PS3 enzyme in proteoliposomes, 25 °C, catalytic-side pH 8.04 and lumen pH 6.98, with a potassium diffusion voltage.",
+            "role": "held_out_from_fitting",
+            "fit": [],
+            "evaluation": [
+              "Change in total proton-motive force at interpolated zero net ATP rate and the bracket from sampled mean-rate signs."
+            ],
+            "excluded": [
+              "Same-series fitted slope 3.3 H⁺/ATP and fitted standard energy."
+            ],
+            "observed": 25,
+            "predicted": 26.713108168640957,
+            "uncertainty": "At least three independent preparations per point. The adjacent mean-rate signs give a +20 to +30 mV shift bracket. Its width comes from the sampled voltage grid.",
+            "assessment": "The structural 10:3 gear gives +26.71 mV against +25 mV interpolated. Both this and the 3:1 law at +29.68 mV fall inside the sampled bracket.",
+            "report": "lean/PROGRESS.md#synthase-gear-stall"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "synthase-load-stall-direction",
+            "assumption": "Raising the nucleotide load at fixed catalytic-side pH shifts zero net ATP turnover toward a larger proton-motive force.",
+            "datasets": [
+              "petersen2012_yeast_stall@1",
+              "soga2017_bacillus_stall@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Petersen and colleagues measured yeast mitochondrial enzyme. Soga and colleagues studied Bacillus PS3 enzyme in an independent laboratory. The direction and magnitude comparisons use the same two experiments.",
+            "comparison": "The bacterial stall increased by 25 mV and the corrected yeast stall by 0.74 pH units at fixed voltage. Both changes are positive before and after the yeast correction.",
+            "replay": {
+              "status": "reproduced",
+              "assessment": "The compiled ATP-row zero moved toward greater proton-motive force for both gears and both preparations."
+            }
+          },
+          {
+            "id": "synthase-ten-proton-stall-shift",
+            "assumption": "Tight coupling of ten protons per three ATP puts the within-preparation stall shift within each experiment’s published endpoint resolution.",
+            "datasets": [
+              "petersen2012_yeast_stall@1",
+              "soga2017_bacillus_stall@1"
+            ],
+            "outcome": "different_results",
+            "independence": "Petersen and colleagues measured yeast mitochondrial enzyme. Soga and colleagues studied Bacillus PS3 enzyme in an independent laboratory. The direction and magnitude comparisons use the same two experiments.",
+            "comparison": "The +26.71 mV prediction fits the +20 to +30 mV bacterial mean-sign bracket. The +0.6695 pH yeast prediction is below the +0.68 to +0.80 corrected endpoint-fit range. The two studies quantify endpoint resolution differently.",
+            "replay": {
+              "status": "partial",
+              "assessment": "Neither stall series supplied the coupling as a fit input. The yeast residual is +0.0705 pH. With unreported uncertainty in free activities and no paired proton flux, the source of this difference remains open."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "joint-reaction-reference-intervals",
+      "category": "reactions-and-binding",
+      "title": "Compatibility of independent reference intervals for the same reaction",
+      "statement": "A nonempty finite family of estimates of one reaction free energy admits a common value exactly when every lower endpoint is at or below every upper endpoint.",
+      "assumptions": [
+        "All estimates refer to the same signed stoichiometry, temperature, standard state and units. Each uncertainty band supplies inclusive endpoints. The theorem concerns one scalar reaction energy."
+      ],
+      "uses": [
+        "passive-reaction-cycles"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.ReactionCycles.common_reference_iff": "lean/CellsProofs/Chemistry/ReactionCycles.lean"
+        },
+        "sources": {
+          "Mathlib maximum of a function on a finite nonempty set, specialized to the lower endpoints": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Max.lean#L507"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "reaction-reference-band-recheck"
+        ],
+        "result": "The landed audit rejects both reference orderings of the inconsistent triplet and the two extremes on their own. Each rejecting coefficient vector closes and exceeds its combined allowance. It accepts a single touching point and a positive-width overlap. The general multireaction solver extends beyond this theorem."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Independent measurements of the same signed reaction free energy with matched standard conditions and reported uncertainty bands.",
+        "unit": "ΔG°/(RT)",
+        "finding": "The five controls use synthetic reference values. An experimental network-closure comparison has its own evidence record.",
+        "evidence": []
+      }
+    },
+    {
       "id": "serial-ion-rotor",
       "category": "pumps-and-cotransport",
       "title": "Stall and speed under load for a two-step ion-driven rotor",
@@ -5332,6 +6156,106 @@
       }
     },
     {
+      "id": "overlapping-field-exchange",
+      "category": "tissue-and-conservation",
+      "title": "Overlapping ports preserve positive stocks and share at most one voxel volume",
+      "statement": "At one neutral exchange boundary, each port draws the same fraction of its sampled stock and volume. All ports together draw at most the available fraction of each voxel. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.",
+      "assumptions": [
+        "A finite nonempty grid has equal positive voxel volumes. Each port’s nonnegative geometric weights sum to one over distinct voxels. The weights stay fixed over the exchange.",
+        "The volume divisor of a port is the largest total weight at any voxel it touches, with a lower bound of one. Its staged input is the corresponding share of the original stock. Initial voxel stocks and stage endpoints are positive.",
+        "A port taking up solute scales its drawn stock in proportion to its endpoint. A secreting port adds a uniform concentration increment to its allocated volume. The identities use exact real arithmetic."
+      ],
+      "uses": [
+        "continuum-field-exchange"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.OverlappingFieldExchange.one_le_divisor": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.share_nonneg": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.allocated_le": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.divisor_eq_one_of_no_overload": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.sample_concentration": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.share_reindex": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.returned_pos": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.shared_voxel_pos": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.return_change": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.return_reindex": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.material_balance": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.uptake_endpoint": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.secretion_endpoint": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.endpointStock_pos": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.exchange_conserves": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.nearest_two_shares": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.shared_two_endpoints": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+        },
+        "sources": {
+          "Mathlib finite supremum bounds imported to bound every port allocation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721",
+          "Mathlib Equiv.sum_comp imported to reindex finite port sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658",
+          "Local port balance and proportional-uptake specialization": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [
+          "shared-voxel-rational-return"
+        ],
+        "result": "Six exact-rational controls pass across 16 orderings. The initial Phase 2a candidate gave two different three-port allocations and an order-dependent refusal. On the subsequent candidate the allocation matched in all six orders, and both two-port orders refused and rolled back at the deep-depletion boundary. The positive exact endpoint of 3 × 2⁻⁵⁵ fmol was therefore unrecovered. A replay on a landed multi-port engine remains open."
+      },
+      "biology": {
+        "status": "not_assessable",
+        "observable": "Separately measured changes of each donor’s stock and the independently measured gain integrated over the common field in the same interval.",
+        "unit": "Amount per donor and over the receiving volume, in consistent molar units",
+        "finding": "Overlapping roots yield a directly measured oxygen field, and a separate droplet experiment tracks the sizes of two donors. The measured quantities do not determine their individual contributions to a complete common field.",
+        "evidence": [
+          {
+            "dataset_id": "koop_jakobsen2021_root_oxygen_overlap@1",
+            "manifest": "lean/checks/data/overlapping_field_exchange.json",
+            "citation": "Koop-Jakobsen, Meier and Mueller (2021), Fig. 2, LM2 and LM3",
+            "doi": "10.3389/fpls.2021.669751",
+            "locator": "Fig. 2 identifies overlapping oxygenated zones. Fig. 4 follows the aggregate response to light and dark.",
+            "context": "Oxygen released by roots of Elymus athericus enters waterlogged sediment.",
+            "role": "descriptive",
+            "uncertainty": "Two of four low-marsh preparations are identified as overlapping. Planar images resolve about five pixels per millimetre. There are no separate donor flux estimates for the overlap.",
+            "assessment": "A calibrated spatial map detects the common oxygen field. Each contributing root’s inventory change and the full field gain remain unresolved.",
+            "report": "lean/PROGRESS.md#fr84-overlapping-partition"
+          },
+          {
+            "dataset_id": "paul_dhar2022_evaporating_pair@1",
+            "manifest": "lean/checks/data/overlapping_field_exchange.json",
+            "citation": "Paul and Dhar (2022), paired evaporation series",
+            "doi": "10.1115/1.4055674",
+            "locator": "Paul’s thesis chapter 5, Figs. 5.2 and 5.4 and Table 5.2, details the paper’s optical records and inferred humidity.",
+            "context": "A 6 µL pendant and a 4 µL sessile water droplet evaporate simultaneously in air.",
+            "role": "descriptive",
+            "uncertainty": "Three runs per condition. The authors report deviations within 5% of the mean. The change in liquid volume depends on the geometry inferred from images.",
+            "assessment": "Both donor histories were observed. Local vapor humidity came from the evaporation-rate model, leaving the receiving field without an independent inventory.",
+            "report": "lean/PROGRESS.md#fr84-overlapping-partition"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "overlapping-donors-field-budget",
+            "assumption": "The sum of two donors’ stock changes can be recovered from an independent measurement of the same shared field over one interval, after accounting for other sources and sinks.",
+            "datasets": [
+              "koop_jakobsen2021_root_oxygen_overlap@1",
+              "paul_dhar2022_evaporating_pair@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Independent groups measured living roots in sediment and evaporating water droplets in air. The droplet thesis and paper use the same experiment.",
+            "comparison": "The roots supply a calibrated two-dimensional oxygen field. The droplet pair supplies two size histories and an inferred vapor field. Neither study measures both terms of the inventory balance in one preparation.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The exact model conserves material. A quantitative experimental replay requires donor-specific losses and a full field gain for the same event."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "continuum-field-exchange",
       "category": "tissue-and-conservation",
       "title": "Finite field exchange conserves stock and releases the ideal mixing heat",
@@ -5371,9 +6295,10 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
-          "finite-continuum-port-exchange"
+          "finite-continuum-port-exchange",
+          "finite-continuum-depletion-rounding"
         ],
-        "result": "Seven compiled cases matched a 70-digit endpoint reference. The composite-world conservation and depletion test passed. At a prescribed nearest-voxel endpoint of 2⁻⁵⁴ fmol from 1 fmol the candidate rounded to zero, stage energy became nonfinite and the public half-step refused. Its adjacent 2⁻⁵³ fmol control passed. Reachability of the refused endpoint in an unforced trajectory remains open."
+        "result": "Seven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Unforced trajectory reachability is open."
       },
       "biology": {
         "status": "not_assessable",
