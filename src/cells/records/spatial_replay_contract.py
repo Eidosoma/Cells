@@ -11,7 +11,10 @@ Revision 2.0's step 2 is drafted too: a package's parameters and its comparisons
 view's `fields` (visualizer/docs/spatial_replay_v2/FIELDS.md), with the one evaluation of a rule
 in Python, field_value, which the reader's src/spatial/fields.js gives to the same 64 bits; and its
 step 4, storage: each chunk's least and most (RANGE_KEYS), no map of an entity axis, and the
-layout of bricks (array_bricks@1, brick_counts, brick_extent), which no array of this step gives.
+layout of bricks (array_bricks@1, brick_counts, brick_extent), which no array of this step gives;
+and the first half of its step 5: populations (populations@1, POPULATION_COLUMNS, a member's
+derived id: member_id, member_parts, member_number), of which a large sheet and a summary are a
+later round's (LATER_POPULATION, LATER_COLUMNS, LATER_SURFACE, LATER_QUANTITY).
 Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
@@ -95,6 +98,11 @@ CAPABILITIES = {
         "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a"
         " brick at the grid's high edge holding only the cells there are"
     ),
+    "populations@1": (
+        "Many like bodies as a population: a domain whose epochs each give a table of members in"
+        " typed arrays, each member an entity whose id is the population's and its number, and"
+        " tracks and shapes that name the population in place of its members"
+    ),
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
 RESERVED_CAPABILITIES = ()
@@ -143,6 +151,88 @@ RULE_FORMS = {
 # a box from `low` to `high`, `low` below `high` in every part, its faces in it (the lane's
 # choice). Outside its region a field has no value.
 REGION_KINDS = {"everywhere": (), "box": ("low", "high")}
+
+# ------------------------------------------------- populations (revision 2.0, step 5)
+
+# A population is a domain of the kind `population` (visualizer/docs/spatial_replay_v2/
+# POPULATIONS.md): many like bodies, each a member, declared as a row of a table in each of its
+# epochs. A member is an entity: its id is derived and never stored, the population's id, the
+# mark below and the member's number, as `bodies:17`, and it is taken wherever an entity's id is.
+# A track or a shape names the population (`population_id`) in place of its entities. A run
+# requires populations@1 wherever a domain of the kind stands, or a track or a shape gives
+# `population_id`, whatever it gives.
+POPULATIONS_CAPABILITY = "populations@1"
+# The mark between a member's two parts. A population's id is of the id form, which has no colon,
+# so the first colon of a member's id parts it (answer 7). It is provisional until it is settled
+# against the viewer's address grammar (POPULATIONS.md, "A member's id").
+MEMBER_MARK = ":"
+# A member's number as its id writes it: the decimal digits of a uint32, with no sign, no space and
+# no leading zero but the number zero's own.
+MEMBER_NUMBER_PATTERN = r"^(0|[1-9][0-9]*)$"
+MEMBER_NUMBER_LIMIT = (1 << 32) - 1
+# The most members an epoch's table may hold: provisional (answer 12), until a graphics card's
+# draw and the fetch of a resource of 5 to 12 MiB are measured.
+POPULATION_LIMIT = 1 << 19
+# An epoch's table: its columns, each a static array over [entity] in one chunk, a row for each of
+# the epoch's members in the table's order, by role, with its dtype. `numbers` is required; each
+# of the others comes with the one it pairs with (POPULATION_PAIRS: its values, then its flag of 0
+# and 1), or neither. No column gives a least and a most.
+POPULATION_COLUMNS = {
+    "numbers": "uint32",
+    "birth_s": "float64",
+    "born": "uint8",
+    "death_s": "float64",
+    "retired": "uint8",
+    "parent": "uint32",
+    "has_parent": "uint8",
+}
+POPULATION_PAIRS = (("birth_s", "born"), ("death_s", "retired"), ("parent", "has_parent"))
+# What of a population belongs to a large sheet, a later round of step 5, which this revision does
+# not read yet: refused by name wherever it stands. A population's fields that join two members
+# (a population of junctions), the columns of its table that give their ends and a seam, and a
+# surface's epoch whose faces are a population's members. A quantity's `summary` over a
+# population is a later round's too (LATER_QUANTITY).
+LATER_POPULATION = ("joins", "from_entity_id", "to_entity_id")
+LATER_COLUMNS = ("from", "to", "seam", "has_seam")
+LATER_SURFACE = ("face_population",)
+LATER_QUANTITY = ("summary",)
+# The kinds of track that may name a population, each on its members' entity axis: a quantity only
+# where its values lie on its entities (never on a domain's elements). A field's track names its
+# one medium (FIELDS.md, answer 1).
+POPULATION_TRACKS = ("position", "direction", "rigid_pose", "phase", "quantity")
+# The kinds of shape a population may give, drawn once for each member alive: a mark, a sphere, a
+# capsule, a heading, and the six forms of shape_forms@1, with one set of dimensions for all.
+POPULATION_SHAPES = ("marker", "sphere", "capsule", "heading_glyph") + (
+    "ellipsoid",
+    "cylinder",
+    "ring",
+    "cone",
+    "box",
+    "helix",
+)
+
+
+def member_id(domain_id, number):
+    """A member's id: its population's id, the mark and its number in canonical decimal."""
+    return f"{domain_id}{MEMBER_MARK}{int(number)}"
+
+
+def member_parts(text):
+    """(population id, what follows the mark) of an id of a member's form: a string whose first
+    mark has an id of the id form before it; None for any other value."""
+    if not isinstance(text, str) or MEMBER_MARK not in text:
+        return None
+    domain_id, rest = text.split(MEMBER_MARK, 1)
+    return (domain_id, rest) if re.fullmatch(ID_PATTERN, domain_id) else None
+
+
+def member_number(rest):
+    """The number a member's id writes after its mark, where it writes it the one way (decimal
+    digits, no sign and no leading zero but 0's own) and a uint32 holds it; else None."""
+    if not (isinstance(rest, str) and re.fullmatch(MEMBER_NUMBER_PATTERN, rest)):
+        return None
+    number = int(rest)
+    return number if number <= MEMBER_NUMBER_LIMIT else None
 
 # ---------------------------------------------------------------- shapes (section 8.1)
 
@@ -213,8 +303,8 @@ QUANTITY_ASSOCIATIONS = {"entity": "entity_quantity@1", "material_point": "curve
 # The kinds of spatial domain this contract reads (section 8.3); the others of that section are reserved. A run with a
 # domain of a kind named in DOMAIN_CAPABILITY requires that capability of its reader, beside its tracks' own (a material
 # curve needs none of its own: its curve track does).
-DOMAIN_KINDS = ("material_curve", "surface")
-DOMAIN_CAPABILITY = {"surface": "sheet_geometry@1"}
+DOMAIN_KINDS = ("material_curve", "surface", "population")
+DOMAIN_CAPABILITY = {"surface": "sheet_geometry@1", "population": POPULATIONS_CAPABILITY}
 # What a curve's material coordinate s is (section 8.2): a length along the curve as it was made, a number from 0 to 1,
 # or the point's place in its epoch's list (and then there is no array of s).
 MATERIAL_COORDINATES = ("reference_arc_length", "normalized", "index")
@@ -532,4 +622,17 @@ def names():
             for form, spec in RULE_FORMS.items()
         },
         "region_kinds": {kind: list(fields) for kind, fields in REGION_KINDS.items()},
+        "populations_capability": POPULATIONS_CAPABILITY,
+        "member_mark": MEMBER_MARK,
+        "member_number_pattern": MEMBER_NUMBER_PATTERN,
+        "member_number_limit": MEMBER_NUMBER_LIMIT,
+        "population_limit": POPULATION_LIMIT,
+        "population_columns": dict(POPULATION_COLUMNS),
+        "population_pairs": [list(pair) for pair in POPULATION_PAIRS],
+        "later_population": list(LATER_POPULATION),
+        "later_columns": list(LATER_COLUMNS),
+        "later_surface": list(LATER_SURFACE),
+        "later_quantity": list(LATER_QUANTITY),
+        "population_tracks": list(POPULATION_TRACKS),
+        "population_shapes": list(POPULATION_SHAPES),
     }
