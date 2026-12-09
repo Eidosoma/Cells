@@ -106,6 +106,27 @@ and draws no field. (Superseded below, "Built, 9 December 2026 ... the drawing o
 of a rule is built. And the last sentence was wrong when it was written: the view did not open such a package, but
 refused it by name, since `field_rule@1` was not among the capabilities it draws.)
 
+**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: step 4, storage.** Step 4 of
+`NEXT_REVISION.md` is built as "Storage" holds it, with answers 1, 4 and 6 (and answer 12 of `POPULATIONS.md`), on the
+branch `spatial-replay-20-storage`, made from `spatial-replay-20` and to be merged into it. Each chunk of an array a
+scale is read from gives `value_min` and `value_max`, the least and the most of its values read: the recorder writes
+them (its version stays 0.3.0+lane.1), the packager writes them for each play chunk (version 0.3.0), and both
+validators hold them (`chunk.range`). Of "Which arrays give them", a quantity's values that are numbers, with or
+without members, give them, and every other array of this revision gives neither; the rows marked as the lane's choice
+stay so, open to the lead, and a field's values, a level's and an exchange's amounts wait for step 6. The reader's
+colour scale of a quantity of one number (`src/spatial/range.js`) is read from them and from no resource, however
+large the run. A member's scale stays its own: with members the pair is the whole chunk's (answer 4), and members may
+differ by orders of magnitude, so that a small one on its quantity's range would be one flat colour. The reader reads
+one member's least and most from the arrays, as revision 1.7 read them, at most 32 MiB of resources; past that the
+member is coloured on its quantity's pair, which holds the member's values, and the legend says so.
+`index_maps.entity` is removed for every track, and an index that still gives it is refused (`array.descriptor`);
+Milestone 0 was recorded again without it (`visualizer/tests/engine-packages/m0-free-rotor-lane-4`), and
+`m0-free-rotor-lane-3` was removed when the view was merged with step 4. Bricks are built as a layout for step 6 to
+call: its check in both validators (`bricks_wrong`, `bricksWrong`), its reading (`unbricked`, and the reader's
+`brickPlace`) and the packager's cut (`cut_bricks`), held by calling them directly with planted faults. No array of
+step 4 may give bricks, so both validators refuse `bricks` and `brick` by name as step 6's (`chunk.brick`), and
+`array_bricks@1`, defined in the name table, is required by their presence.
+
 **For the builder who draws a field.** The reader's one call is `run.field(fieldId, [x, y, z], time, side = "at")`.
 It answers `{ status: "stated", value, unit, epoch_id, form, origin }`, or `{ status: "unavailable", why, reason }`,
 `why` being `no_field`, `outside_run`, `outside_epochs`, `outside_region` or `malformed` (a place that is not three
@@ -337,9 +358,11 @@ It carries values only; what they mean is the field's `quantity`, as a `surface`
     comparing as numbers: `-0.0` and `0.0` are equal.
   - **With members,** they are over the whole chunk: the read entries of every member together, not a pair for each
     member.
-  - **What they serve.** A colour scale is read from the index and from no resource, however large the run: the
-    reader's range pass (`src/spatial/range.js`) reads at most 32 MiB today and then says it cannot. A pass that
-    looks for a level skips the bricks that cannot hold it.
+  - **What they serve.** The colour scale of a quantity of one number is read from the index and from no
+    resource, however large the run (`src/spatial/range.js`; before step 4 the reader's pass read at most 32 MiB and
+    then said it could not). One member's own scale is still read from the arrays, at most 32 MiB, since the pair is
+    the whole chunk's; past that it is its quantity's pair. A pass that looks for a level skips the bricks that cannot
+    hold it.
 
 **Which arrays give them.** Every array a package names is in one row. A chunk of an array that gives them has both
 (or neither, where it has no read value). A chunk of an array that omits them has neither.
@@ -664,8 +687,9 @@ kind of shape has (build, place at a state, release), entered in a table.
 - **A chunk gains `value_min` and `value_max`,** required on every chunk of every array a scale is read from: a
   field's values, a quantity's numbers with or without members, and an exchange's amounts (answer 4; "Which arrays
   give them" has every array). This reaches past fields: the chunks of every quantity of numbers in a package gain
-  them, so that the reader's range pass (`src/spatial/range.js`), which reads at most 32 MiB today and then says it
-  cannot, reads the index and no resource.
+  them, so that the reader's colour scale of a quantity of one number (`src/spatial/range.js`), whose pass read at
+  most 32 MiB and then said it could not, reads the index and no resource. One member's own scale is still read from
+  the arrays, at most 32 MiB, and past that it is its quantity's pair.
 - **Section 8.3's reserved kind "regular grids"** is not taken up as a kind of domain. It is retired (answer 1).
 - **Section 11.2's "Large static spatial tiling is reserved"** is taken up, by bricks.
 - **The reader's budget** of 64 MiB a run rises while a field is shown.
@@ -804,7 +828,9 @@ with.
   here as the answer names it. The contract's text has to say which of the two holds when revision 2.0 is written.
 - Answer 4 makes the least and the most of a quantity with members one pair for the whole chunk. `SURFACES.md` has
   the view colour by one chosen member on that member's own scale, which such a pair does not give: it bounds the
-  member's scale and is not it. Nothing is settled here on how the view then reads one member's scale.
+  member's scale and is not it. Nothing is settled here on how the view then reads one member's scale. (Step 4
+  keeps the view's reading as it was: one member's own least and most from the arrays, at most 32 MiB, and past that
+  its quantity's pair, which the legend says; "Built, 9 December 2026 ... step 4, storage", above.)
 
 ## Not in this proposal
 

@@ -347,7 +347,7 @@ The first three lines need nothing but the checkout. The fourth needs one thing 
 
 What a source package holds, for each run: `view.json` (what the run is), `source_arrays.json` (where each array
 lies, and for a quantity of numbers the least and the most of its values that are not missing, which the viewer's
-colour scale is read from), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
+colour scale of a quantity of one number is read from), `data/arrays.bin` (the numbers), `events.json` and `evidence.json`. The manifest,
 `experiment_package.json`, is at the top.
 
 ### Chart it, with no browser

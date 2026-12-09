@@ -1030,8 +1030,10 @@ values that are read, a value being read where its entry's mask is 1 (every valu
   (as a quantity's categories are held, rule 23). An array that nothing names is not held to them, as it is not to
   its time bounds (rule 1).
 - **Who writes them.** The recorder at the source level and the packager at the play level, each from the values it
-  writes; the fixtures' tool from its own. A colour scale is read from them and from no resource
-  (`src/spatial/range.js`).
+  writes; the fixtures' tool from its own. The colour scale of a quantity of one number is read from them and from
+  no resource. One member's own scale is not: the pair is the whole chunk's, so the reader reads the member's least
+  and most from the arrays, at most 32 MiB of resources, and past that colours by its quantity's pair, which holds
+  the member's values, and says so in the legend (`src/spatial/range.js`).
 - **The schema files** (`replay.schema.json`, `source_arrays.schema.json`) hold the pair's form, numbers both or
   neither, on every chunk of every array, named or not: a schema states one document's structure, and does not know
   which arrays a place names. The validators hold nothing of an array no place names.
@@ -1061,10 +1063,12 @@ their own marks; these are new):
 - The pair of an array no place names is not held, as its time bounds are not (rule 1); the schema files hold its form.
 - A chunk none of whose values is read gives neither key, and one that gives them is refused (`chunk.range`), as the
   answer has it; a malformed pair is said where the array is named, and its values are not compared.
-- With members the pair is the whole chunk's, so the reader's scale of one member is its quantity's over every member,
-  which bounds the member's own: the index holds no pair of one member (`src/spatial/range.js`).
-- A category gives no pair: its scale is its named numbers, and the reader gives them as its `codes`, with the number
-  of its chunks as its `count`.
+- With members the pair is the whole chunk's, as answer 4 has it, and gives no member's own scale. A member's scale
+  stays its own, read from the arrays as revision 1.7 read it, at most 32 MiB of resources; past that it is its
+  quantity's from the index, which holds the member's values, and the legend says so (`src/spatial/range.js`). The
+  range's `count` is the number of values it read from the arrays, 0 where the index gave its ends.
+- A category gives no pair: its scale is its named numbers, and the reader gives them as its `codes`, with ends where
+  the run saved any chunk of it.
 - `array_bricks@1` is defined in the name table now, as step 6 will need it, and required by the key `bricks`
   wherever it stands; the reader does not list it among what it plays, so a run that requires it is read and not
   played. A bricked array's chunks are in runs of rows, each run every brick once in C order.
