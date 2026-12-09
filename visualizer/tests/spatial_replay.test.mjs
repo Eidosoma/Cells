@@ -3523,7 +3523,7 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 // 0.3.0); or a field given by a rule (it gives a Field: revision 2.0's step 3, on the lane's branch). What this tree's
 // recorder has is read from its source: curves where it has the class `Domain`, surfaces where the contract's module
 // lists `surface` among its kinds of domain, fields where it has the class `Field`. Which ran is held, by name, and on
-// this branch that is all five: none is left out. Three things the guide tells a producer to look at are read by hand:
+// this branch that is every one: none is left out. Three things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
 //     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;
@@ -3533,11 +3533,11 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 //     body met: body A 2 at 0.25 s (x = 0), none just before 0.5 s (its saved row is the step's: `after`) and 3 at it
 //     (x = 2, past the plane); body B none at 0.25 s, where it has left the box (x = 5).
 // Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 2 to 4 s
-// with all five (the recorder five times, the packager five times, on packages of a few hundred bytes).
+// with all nine (the recorder nine times, the packager nine times, on packages of a few hundred bytes).
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 8, "the guide prints a shared part and eight examples");
+  assert.equal(examples.length, 9, "the guide prints a shared part and nine examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
   const kinds = /^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? "";
   const has = {
@@ -3546,9 +3546,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     surfaces: /"surface"/.test(kinds),
     fields: /^class Field\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     grids: /^def field_track_written\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
+    exchanges: /^class Exchange\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     populations: /"population"/.test(kinds),
   };
-  const needs = (example) => (/\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/\brec\.Exchange\(/.test(example) ? "exchanges" : /\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -3575,7 +3576,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "exchange-example": "exchanges", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -3606,6 +3607,12 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     return [found.status, found.value ?? found.why];
   };
   assert.deepEqual([onGrid([0.5, 0.5, 0.5], 0.5), onGrid([0.5, 0.5, 0.5], 0.25), onGrid([0.5, 2.5, 0.5], 0.5)], [["saved", 1.5], ["interpolated", 1.25], ["unavailable", "not_present"]]);
+  // The exchange, by hand: over (0, 1], two rows, body A took 0.5 and 0.25 from the cells 0 and 1 in each, 1.5 in all;
+  // body B gave 0.25 to the cell 5 in each, -0.5; every body's cells, 0, 1 and 5, with 1, 0.5 and -0.5.
+  const taken = opened.get("exchange-example").get("taken");
+  await taken.prepareExchange("uptake", 0, 1);
+  const moved = taken.exchangeCells("uptake", 0, 1), each = taken.exchangeTotals("uptake", 0, 1);
+  assert.deepEqual([[...moved.cells], [...moved.amounts], each.bodies, [...each.totals], moved.positive], [[0, 1, 5], [1, 0.5, -0.5], ["body-a", "body-b"], [1.5, -0.5], "from_field"]);
   // The medium's level, by hand: the rule's own value at a place, read with no array, and the level each body met.
   const rising = opened.get("medium-by-rule-example").get("rising");
   const level = (place, time, side = "at") => {
