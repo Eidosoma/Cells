@@ -1705,6 +1705,81 @@
    "kinds/transporter.py",
    "_population_ledger_terms",
    "compensated_axis_pair(nodes, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude",
+   "entity_sum(df_mag_vox, axis=(1, 2, 3), xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude",
+   "entity_sum(xp.abs(row.field_stage_inner_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_magnitude",
+   "entity_sum(xp.abs(row.field_stencil_dissipated_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual",
+   "compensated_axis_sum(df_vox.reshape((s_g, -1)), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual",
+   "entity_sum(row.field_stage_inner_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_grid_energy_residual",
+   "entity_sum(row.field_stencil_dissipated_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_own_ledgers_with_energy",
+   "compensated_axis_sum(dn.reshape((s_g, -1)), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "_own_ledgers_with_energy",
+   "entity_sum(row.field_debited_fmol, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "apply_event",
+   "entity_sum(mag_restage_sp, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "ledger_terms",
+   "entity_sum(row.field_restage_free_energy_pJ, axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(out_abs, axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "magnitude_terms",
+   "entity_sum(xp.abs(row.field_restage_free_energy_pJ), axis=None, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.field_amount_fmol) + xp.abs(p.field_initial_amount_fmol), axis=(1, 2, 3), xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_magnitudes",
+   "entity_sum(xp.abs(row.field_debited_fmol), axis=1, xp=xp)"
+  ],
+  [
+   "operators/continuum_field_exchange.py",
+   "own_valid",
+   "entity_sum(w, axis=1, xp=xp)"
   ]
  ]
 }
