@@ -5316,8 +5316,9 @@ def body_model_wrong(entry, kind, frames, tracks, entities, shapes, bound):
             if display["signed"]:
                 signed = is_text(quantity.get("sign")) or quantity.get("directed") is True
                 if not signed or "categories" in quantity:
-                    said = f"shows {item['track_id']!r} as beads, which takes a quantity that is"
-                    said += " signed (its sign in words) or directed, and no category"
+                    said = f"shows {item['track_id']!r} as {item['display']!r}, which takes a"
+                    said += " quantity that is signed (its sign in words) or directed, and no"
+                    said += " category"
                     return said, f"{where}.display"
     return None
 
