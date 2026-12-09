@@ -3321,6 +3321,7 @@ class PopulationDomain(Domain):
                 said += " its"
                 said += " junctions is one declared entity"
                 report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.{key}")
+        self.check_seams(domains, name)
         if not (self.held and isinstance(joined, PopulationDomain) and joined.held):
             return  # what of either is not held is said of it
         for epoch, columns in self.tables:
@@ -3335,6 +3336,37 @@ class PopulationDomain(Domain):
                     where = f"{self.at}.epochs"
                     report.add("population.table", f"{file}: {what} {said}.", file, where)
                     return
+
+    def check_seams(self, domains, name):
+        """A population of junctions that gives seams (revision 2.0, step 6): their places are in
+        the frame of the surface whose faces are the members of the population it joins (the
+        lead, 9 December 2026), so a surface's epoch names that population as its face_population
+        (where a surface names another, or one wrongly, that is said of the surface, and not here);
+        and they carry the origin it states once, seam_origin (origin.kind for its form), given
+        where an epoch's table gives seam and only there (the lane's choice). population.table."""
+        report, file, data, what = self.report, self.file, self.data, f"the population {self.id!r}"
+        seams = any(C.SEAM_PAIR[0] in epoch["arrays"] for epoch in self.epoch_list)
+        where = f"{self.at}.{C.SEAM_ORIGIN}"
+        if seams != (C.SEAM_ORIGIN in data):
+            said = "gives seams and no seam_origin" if seams else "gives seam_origin and no seam"
+            said += ": the origin its seams carry is given where its tables give seams, and"
+            said += " there only"
+            report.add("population.table", f"{file}: {what} {said}.", file, where)
+            return
+        if not seams:
+            return
+        origin(report, data[C.SEAM_ORIGIN], file, where)
+        faces = [
+            epoch.get("face_population")
+            for domain in domains.values()
+            if isinstance(domain, SurfaceDomain)
+            for epoch in domain.epoch_list
+            if "face_population" in epoch
+        ]
+        if not faces:
+            said = "gives seams, whose places are in the frame of the surface whose faces are the"
+            said += f" members of {name!r}, and no surface's faces are"
+            report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.joins")
 
     def check_entry(self, track, item, support):
         """A population's track's entry against the epoch it names: one of the population's,

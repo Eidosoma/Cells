@@ -256,9 +256,13 @@ POPULATION_PAIRS = (("birth_s", "born"), ("death_s", "retired"), ("parent", "has
 # every junction is given exactly one way: by a column of every epoch's table (`from`, `to`: the
 # members' numbers), or by one declared entity named once on the domain (JUNCTION_ENDS: the names
 # are the lane's choice, open to the lead). Where a junction has a seam, `seam` gives its two
-# places, with `has_seam`, its flag (SEAM_PAIR), over [entity, end, xyz]. A population that joins
-# needs junctions@1 as a junction's relationships do.
-JUNCTION_FIELDS = ("joins", "from_entity_id", "to_entity_id")
+# places, with `has_seam`, its flag (SEAM_PAIR), over [entity, end, xyz]: in the frame of the
+# surface whose faces are the members it joins (the surface's own frame, agreed by the lead on 9
+# December 2026), with the origin its population states once (SEAM_ORIGIN, as a declared seam's
+# segment states one: the lane's choice, open to the lead). A population that joins needs
+# junctions@1 as a junction's relationships do.
+JUNCTION_FIELDS = ("joins", "from_entity_id", "to_entity_id", "seam_origin")
+SEAM_ORIGIN = "seam_origin"
 JUNCTION_ENDS = {"from": "from_entity_id", "to": "to_entity_id"}
 JUNCTION_COLUMNS = ("from", "to", "seam", "has_seam")
 SEAM_PAIR = ("seam", "has_seam")
@@ -826,6 +830,7 @@ def names():
         "junction_ends": dict(JUNCTION_ENDS),
         "junction_columns": list(JUNCTION_COLUMNS),
         "seam_pair": list(SEAM_PAIR),
+        "seam_origin": SEAM_ORIGIN,
         "seam_ends": SEAM_ENDS,
         "population_column_axes": {
             role: list(axes) for role, axes in POPULATION_COLUMN_AXES.items()
