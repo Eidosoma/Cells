@@ -2,7 +2,8 @@
 
 From the visualizer lane, 7 December 2026. **A proposal, not part of the contract.** The contract stays frozen at
 revision 1.6: nothing here is in the specification's text, in `visualizer/schema/SPATIAL_REPLAY.md`, in the
-fixtures' contract or under `src/cells/`.
+fixtures' contract or under `src/cells/`. (So it was when this was written. Since 9 December 2026 it is in all four on
+the lane's branch of revision 2.0, step 8, not promoted: "Built", below.)
 
 **Where it stands.** The owner decided on 7 December 2026 that a replay's body may be drawn with one of the
 viewer's species models (`DECISIONS.md`, decision 15). The viewer's side of that is built on the lane's branch
@@ -16,7 +17,7 @@ the answers add"), and each tightening is written into the text where it belongs
 what is agreed. "Answer 1" to "answer 6" in this text are the lead's on these six questions. The lead also placed
 it: it is for revision 2.0 of the contract, the breaking one, whose packages write their formats as `@3` and
 `schema_version` as `3.0.0`, and it lands after populations, step 5 of the order in `NEXT_REVISION.md`. What a
-package would declare is not built, and it stays outside the contract until it is promoted.
+package would declare was not built then, and it stays outside the frozen contract until it is promoted.
 
 **Built as data, 9 December 2026** (step 8 of revision 2.0, on the lane's branch, not promoted): what a package
 declares, both validators, the registry of kinds, the recorder, the packager and the reader ("Built", below). The view

@@ -369,8 +369,9 @@ specification sections 10.2 and 10.3.
   `run.modelledBy(entityId)` the entries that apply to an entity, its tracks or its shapes, each with which;
   `run.modelledEntry(id)` one entry (the card's `run.entry`, a name a run's manifest entry holds already);
   `run.entitiesOfType(type)`; `run.physical()` every entry in the run's order with its pieces, its numbers (each with
-  the manifest's declaration), what it reads and what it sets; `run.parameterOf(id)`; and `pkg.modelPairs(id)`, two
-  models' entries of one id paired and those only one run has (answer 10).
+  the manifest's declaration), what it reads and what it sets; `run.parameterOf(id)`; and `pkg.modelPairs(id, cases)`,
+  two of a comparison's cases (its first two where none are named), their entries of one id paired and those only one
+  run has (answer 10).
 - **Milestone 0's driver** names its rotor's pieces, the model and the kind its sentence names
   (`cells.model.resolved_pump_tissue@3`, `cells.kind.transporter@1`), and no law, since its sources name no law of the
   rotor's own; and gives the drag as it ran, the run's own, with its source (answer 6). Drafted by the lane in a commit
