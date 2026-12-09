@@ -230,17 +230,20 @@ export class ReplayPackage {
 
   /**
    * Two runs of a comparison of the kind `models`, their physical approximations of one id paired and the ones only one
-   * run has (MODELLED_PARTS.md, answer 10; modelled.js, pairedEntries): { comparison, runs: [a, b], paired, only }, the
-   * first run of each of its two cases opened; or null where it names no comparison of that kind.
+   * run has (MODELLED_PARTS.md, answer 10; modelled.js, pairedEntries): { comparison, cases: [a, b], runs: [a, b],
+   * paired, only }, the first run of each case opened. `cases` names two of the comparison's cases, in the order to set
+   * them; absent, its first two. Null where the package names no comparison of that kind by the id, where `cases` are not
+   * two of its own, or where one of them has no run (a case that is a refused pick alone).
    */
-  async modelPairs(comparisonId) {
+  async modelPairs(comparisonId, cases = null) {
     const comparison = (Array.isArray(this.manifest?.comparisons) ? this.manifest.comparisons : []).find((item) => isObject(item) && item.comparison_id === comparisonId);
-    if (!(comparison && comparison.kind === "models" && Array.isArray(comparison.cases) && comparison.cases.length === 2)) return null;
-    const firstOf = (caseId) => this.runs.find((run) => run.case_id === caseId);
-    const entries = comparison.cases.map(firstOf);
+    if (!(comparison && comparison.kind === "models" && Array.isArray(comparison.cases))) return null;
+    const chosen = cases ?? comparison.cases.slice(0, 2);
+    if (!(Array.isArray(chosen) && chosen.length === 2 && chosen[0] !== chosen[1] && chosen.every((id) => comparison.cases.includes(id)))) return null;
+    const entries = chosen.map((caseId) => this.runs.find((run) => run.case_id === caseId));
     if (entries.some((entry) => !entry)) return null;
     const [a, b] = await Promise.all(entries.map((entry) => this.openRun(entry.run_id)));
-    return { comparison: comparisonId, runs: [a.id, b.id], ...pairedEntries(a.view, b.view) };
+    return { comparison: comparisonId, cases: [...chosen], runs: [a.id, b.id], ...pairedEntries(a.view, b.view) };
   }
 
   openRun(runId) {

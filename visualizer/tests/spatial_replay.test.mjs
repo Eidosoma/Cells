@@ -4022,11 +4022,26 @@ test("a body's model and what models a part, as the reader keeps them: the conve
   assert.deepEqual([drive.label, drive.reads.tracks, drive.sets, shaft.physical().map((item) => item.id), shaft.modelledEntry("nothing")], ["The invented drive", ["shaft-phase"], { tracks: ["shaft-torque", "shaft-work"], event_kinds: ["example.torque_set"] }, ["invented", "speed-rule"], null]);
   assert.deepEqual(shaft.modelledBy("shaft-0").map((item) => [item.entry.id, item.run, item.entity, item.tracks, item.shapes]), [["invented", true, false, [], []], ["speed-rule", false, false, ["shaft-speed", "shaft-work", "shaft-heat"], []]]);
   assert.deepEqual([shaft.modelledBy("body-0").map((item) => item.entry.id), shaft.parameterOf("torque_pN_nm")?.label], [["invented"], "The size of the torque set"]);
+  // Held equal to what the view's card works out from the same run (src/lenses/spatial_modelled.js, applying), for every
+  // entity of the driven shaft and of the moving rod: the same entries, in the same order, for the same reasons.
+  const card = await import(pathToFileURL(path.join(ROOT, "src", "lenses", "spatial_modelled.js")).href);
+  for (const run of [shaft, rod]) {
+    for (const entity of run.view.entities.map((item) => item.id)) {
+      const part = { entityId: entity, trackIds: run.view.tracks.filter((track) => track.entity_ids?.includes(entity)).map((track) => track.track_id), shapeIds: run.view.representations.filter((shape) => shape.entity_id === entity).map((shape) => shape.representation_id) };
+      const theirs = card.applying(run, part).map(({ entry, why }) => [entry.id, why.run, why.run ? false : why.entity, why.run ? [] : why.tracks, why.run ? [] : why.shapes]);
+      assert.deepEqual(run.modelledBy(entity).map((item) => [item.entry.id, item.run, item.entity, item.tracks, item.shapes]), theirs, `${run.id}: ${entity}`);
+    }
+  }
   // The source: the fixtures' package names none of the recorder's three forms; a snapshot's, a checkout's and a
   // producer's, set in a copy, are answered by their fields, and anything else is passed over.
   const pkg = await openPackage(folderResolver(path.join(play, "driven-shaft")));
   const sourced = (source) => Object.assign(Object.create(Object.getPrototypeOf(pkg)), pkg, { manifest: { ...pkg.manifest, provenance: { source } } }).source();
   const sha = "0".repeat(64), revision = "a".repeat(40);
+  const lane5Play = path.join(scratch, "reader-m0", "m0-free-rotor"), lane5Pack = tool("pack_replay.py", path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"), lane5Play);
+  assert.equal(lane5Pack.status, 0, lane5Pack.stdout + lane5Pack.stderr);
+  const lane5 = await openPackage(folderResolver(lane5Play));
+  assert.deepEqual([lane5.source()?.form, card.sourceOf(lane5.manifest)?.form], ["checkout", "checkout"]);
+  for (const source of [{ frozen_snapshot: false, says: "A checkout." }, { engine: false, name: "a tool", revision: "1", clean: true }, { frozen_snapshot: true }]) assert.equal(sourced(source)?.form ?? null, card.sourceOf({ provenance: { source } })?.form ?? null);
   assert.deepEqual([pkg.source(), sourced({ frozen_snapshot: false, says: "A checkout." }), sourced({ frozen_snapshot: true, git_revision: revision, clean: true, patch_sha256: sha, snapshot_manifest_sha256: sha, snapshot_name: "one" }).form, sourced({ engine: false, name: "a tool", revision: "1", clean: false, says: "Made elsewhere." }).name, sourced({ frozen_snapshot: true })], [null, { form: "checkout", says: "A checkout." }, "snapshot", "a tool", null]);
   // Two models paired: the comparison two-models pairs the entries of one id of its two cases' first runs (as-set-0 and
   // with-inertia), and says which only one run has.
@@ -4034,6 +4049,11 @@ test("a body's model and what models a part, as the reader keeps them: the conve
   const pairs = await compared.modelPairs("two-models");
   assert.deepEqual([pairs.runs, pairs.paired.map((item) => [item.id, item.a.pieces?.[0]?.id ?? null, item.b.pieces?.[0]?.id ?? null]), pairs.only.map((item) => [item.id, item.run])], [["as-set-0", "with-inertia"], [["invented", null, null], ["shaft-model", "example.model.shaft@1", "example.model.shaft_with_inertia@1"]], [["inertia", "b"]]]);
   assert.equal(await compared.modelPairs("held-against-changed"), null);
+  // The two cases named, the other way round: the entry only the run with inertia has is the first run's; a case named
+  // twice, or one not of the comparison, has no pairing.
+  const [first, second] = compared.manifest.comparisons.find((item) => item.comparison_id === "two-models").cases;
+  const turned = await compared.modelPairs("two-models", [second, first]);
+  assert.deepEqual([turned.cases, turned.runs, turned.only.map((item) => [item.id, item.run]), await compared.modelPairs("two-models", [first, first]), await compared.modelPairs("two-models", [first, "nothing"])], [[second, first], ["with-inertia", "as-set-0"], [["inertia", "a"]], null, null]);
 });
 
 test("what the views asked of the reader: a population's poses at once, a member's rows, life, places and series, and a grid's calls in the view's spelling, a read a seek cancels among them", async () => {
