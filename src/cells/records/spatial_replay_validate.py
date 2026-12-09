@@ -2816,6 +2816,7 @@ class SurfaceDomain(Domain):
                 said += f" {theirs['end_s']!r}): its time lies inside it"
                 report.add("surface.entities", f"{file}: {what} {said}.", file, at)
                 continue
+            self.faced[k] = name
             columns = population.table(theirs["epoch_id"]) if population.held else None
             if columns is None:
                 continue  # the population's own problems are said of it
@@ -2862,6 +2863,9 @@ class SurfaceDomain(Domain):
         super().__init__(data, at, report, index, file, used)
         # each epoch's face_population of a sound form, by the epoch's place
         self.face_populations = {}
+        # each epoch whose face_population is held against its population (check_faces), by its
+        # place: the population's id, the frame of a seam of junctions between its members
+        self.faced = {}
 
     def check_face_ids(self, members):
         """A face's id keeps its meaning from one epoch to the next: where two epochs both list face ids and face entities,
@@ -3300,9 +3304,11 @@ class PopulationDomain(Domain):
         report, file, data = self.report, self.file, self.data
         what = f"the population {self.id!r}"
         constants = [key for key in C.JUNCTION_ENDS.values() if key in data]
+        self.joined = None
         if "joins" not in data:
-            if constants:
-                said = f"gives {', '.join(constants)}, which only a population of junctions gives"
+            given = [*constants, *([C.SEAM_ORIGIN] if C.SEAM_ORIGIN in data else [])]
+            if given:
+                said = f"gives {', '.join(given)}, which only a population of junctions gives"
                 said += " (one that says joins)"
                 report.add("population.table", f"{file}: {what} {said}.", file, self.at)
             return
@@ -3314,6 +3320,7 @@ class PopulationDomain(Domain):
             said += " declares"
             report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.joins")
             joined = None
+        self.joined = name if isinstance(joined, PopulationDomain) else None
         known = entities.declared if isinstance(entities, Known) else entities.__contains__
         for key in constants:
             if not (isinstance(data[key], str) and known(data[key])):
@@ -3321,7 +3328,6 @@ class PopulationDomain(Domain):
                 said += " its"
                 said += " junctions is one declared entity"
                 report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.{key}")
-        self.check_seams(domains, name)
         if not (self.held and isinstance(joined, PopulationDomain) and joined.held):
             return  # what of either is not held is said of it
         for epoch, columns in self.tables:
@@ -3337,13 +3343,17 @@ class PopulationDomain(Domain):
                     report.add("population.table", f"{file}: {what} {said}.", file, where)
                     return
 
-    def check_seams(self, domains, name):
-        """A population of junctions that gives seams (revision 2.0, step 6): their places are in
-        the frame of the surface whose faces are the members of the population it joins (the
-        lead, 9 December 2026), so a surface's epoch names that population as its face_population
-        (where a surface names another, or one wrongly, that is said of the surface, and not here);
-        and they carry the origin it states once, seam_origin (origin.kind for its form), given
-        where an epoch's table gives seam and only there (the lane's choice). population.table."""
+    def check_seams(self, domains):
+        """A population of junctions that gives seams (revision 2.0, step 6), once every surface's
+        faces are held (check_faces): their places are in the frame of the surface whose faces are
+        the members of the population it joins (the lead, 9 December 2026), so some surface's
+        epoch names that population as its face_population; and they carry the origin it states
+        once, seam_origin (origin.kind for its form), given where an epoch's table gives seam and
+        only there (the lane's choice). population.table. The frame is not judged where the
+        population it joins is not sound (said of it, or of the joins), nor where a surface's
+        face_population is wrong (said of the surface: one fault, one code)."""
+        if "joins" not in self.data:
+            return  # a seam_origin there is said with the constant ends (check_joins)
         report, file, data, what = self.report, self.file, self.data, f"the population {self.id!r}"
         seams = any(C.SEAM_PAIR[0] in epoch["arrays"] for epoch in self.epoch_list)
         where = f"{self.at}.{C.SEAM_ORIGIN}"
@@ -3356,14 +3366,19 @@ class PopulationDomain(Domain):
         if not seams:
             return
         origin(report, data[C.SEAM_ORIGIN], file, where)
-        faces = [
-            epoch.get("face_population")
+        name = self.joined
+        if name is None:
+            return
+        given = [
+            (domain, k)
             for domain in domains.values()
             if isinstance(domain, SurfaceDomain)
-            for epoch in domain.epoch_list
+            for k, epoch in enumerate(domain.epoch_list)
             if "face_population" in epoch
         ]
-        if not faces:
+        if any(k not in domain.faced for domain, k in given):
+            return
+        if not any(domain.faced[k] == name for domain, k in given):
             said = "gives seams, whose places are in the frame of the surface whose faces are the"
             said += f" members of {name!r}, and no surface's faces are"
             report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.joins")
@@ -3486,6 +3501,10 @@ def check_domains(
             domain.check_faces(domains, declared, end)
         elif isinstance(domain, PopulationDomain):
             domain.check_joins(domains, declared, entities)
+    # A seam's frame, once every surface's faces are held, whatever the order of the domains.
+    for domain in domains.values():
+        if isinstance(domain, PopulationDomain):
+            domain.check_seams(domains)
     return domains
 
 
