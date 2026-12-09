@@ -429,6 +429,51 @@ into it. Nothing is drawn. What is built:
   12.6), `AMENDMENTS.md`, `NEXT_REVISION.md`'s rows, `SURFACES.md`'s paragraph on the compact tables, and a ninth
   example of the producer's guide, bodies that take from a level on a grid, run as printed by its test.
 
+**Measured: a quarter of the limit and the Large case** (the first half left both; the lead asked on 9 December 2026
+that the runtime at the 4 GiB limit be watched so that the reader's check stays responsive). Written with the recorder
+(the maker writes a grid through lists of Python numbers), packed by `pack_replay.py`, checked whole by both
+validators, and a first slice across z opened by the reader; 32-bit values; on the lane's processors under a cap of
+8 GiB; each package removed after; a script of the lane's scratch, not committed. The disk had 13 to 14 GB free.
+
+| | The Large case, one saved time (512 × 512 × 256) | A quarter of the limit (256 an axis, 12 saved times in 4 segments) |
+| --- | --- | --- |
+| The recorder writes the source | 77 s, 336 MB | 189 s, 1.02 GB |
+| The packager | 402 s, 5.0 GB at most | 1,191 s, 5.5 GB at most |
+| The play package | 384 MB: level 0 268 MB, `present` 67 MB, levels 2, 4 and 8 38 MB and their masks 9.6 MB; 587 chunks; an index of 175 KB | 1.20 GB: level 0 1.01 GB, `present` 17 MB, levels 2 and 4 142 MB and their masks 35 MB; 1,298 chunks; an index of 492 KB |
+| The tools' validator, the whole package | 215 s, 2.0 GB at most | 509 s, 3.3 GB at most |
+| The reader's whole check | 23.2 s, the page answering nothing for 20.3 s of it at once; 1.0 GB held | 58.4 s, nothing for 52.4 s at once; 2.5 GB held |
+| A slice across z at level 0: fetched; made ready; read | 17 resources, 134 MB; 0.60 s; 0.19 s | 5 resources, 34 MB; 0.15 s; 0.05 s |
+| The same at the coarsest level | level 3: 1 resource, 0.66 MB; 5 ms; 2 ms | level 2: 1 resource, 1.3 MB; 9 ms; 3 ms |
+
+- **The reader's whole check does not stay responsive.** It reads every resource without blocking, then holds a run's
+  grids in one synchronous pass (`verifyGrids`): it joins each array's bricks whole, makes each level again from level 0
+  and compares it, and holds two to two and a half times the package. The page answers nothing for nearly the whole of
+  it: 20 s at 384 MB, 52 s at 1.2 GB; at 4 GiB, in proportion, about three minutes, and 9 to 11 GB held. What would
+  make it responsive, not built: hold one saved time at a time (its level 0 joined from its bricks, its levels made
+  again and compared, its least and most), its resources read just before within the reader's budget and let go after,
+  yielding to the page between saved times and between bricks; or run the whole check in a worker that reports its
+  progress. What it holds would then be one saved time and its levels (64 MiB at 256 an axis, 256 MiB in the Large
+  case), not the run. Showing a slice needs none of this: it reads what it crosses.
+- **The packager holds an entry's values whole,** about 80 bytes a value (lists of Python numbers): an entry of three
+  saved times of the Large case passed the cap of 8 GiB and was stopped; one of one saved time took 5.0 GB, entries of
+  four saved times at 256 an axis 5.5 GB. A run near the limit packs under the cap only where its stream is cut into
+  short segments, as the measurement cut it; one long segment would need tens of GB. Packing a saved time at a time,
+  in typed arrays, would bound it; not built.
+- **The tools' validator** holds about 2.4 MB a second, about half an hour at 4 GiB, and 3.3 GB at most at a quarter
+  of it.
+- **The case at the limit itself was not run.** Its source (about 3.5 GB) and its play package (about 4.3 GB) side by
+  side, with 6 GB kept free, do not fit the 13 GB the disk had; in proportion it would take about 70 minutes to pack and
+  half an hour for the tools' validator, and the reader's whole check would hold 9 to 11 GB. The figures for 4 GiB are
+  in proportion to those above, not measured.
+- **What it means for the limit,** for the lead: a slice reads only what it crosses (34 MB at 256 an axis, 134 MB in
+  the Large case), so the 4 GiB a run's fields may hold is a limit the drawing can meet; the reader's whole check does
+  not, today, above about a gigabyte. The limit can stay provisional at 4 GiB with the whole check reworked as above,
+  or come down while it is not. Nothing is changed here.
+- **The timings' conditions:** the quarter of the limit was packed, checked and opened with this round's sweeps
+  running on three of the lane's four cores (its process on a core of its own from the packager's sixth minute); the
+  Large case's packager overlapped a measurement of one thread for about three minutes. A first try at three saved
+  times in one segment at 256 an axis ran beside the whole viewer suite, and its timings are void.
+
 **What the engine's design expects that the contract does not give** (`docs/MOVING_FIELD_EXCHANGE_DESIGN.md` on main,
 section 3.3 and Phase 3), for the lead, with the contract left as built:
 
