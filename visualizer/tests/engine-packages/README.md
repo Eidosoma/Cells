@@ -6,6 +6,7 @@ fixture with invented numbers (`tools/make_replay_fixtures.py`). These hold the 
 
 | Folder | The run | Recorded | Size |
 | --- | --- | --- | --- |
+| `m0-free-rotor-lane-3` | Milestone 0's, as below: the latest recording, which `tests/spatial_replay.test.mjs` reads | **The lane's development recording of revision 2.0 with step 3**, on its branch `spatial-replay-20-field-rule`, 9 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of that branch at `1db6d0dcb` (the engine's files as committed there: the cut, step 2 and step 3, a field given by a rule), run out of process under the lane's memory cap. Its manifest says that no frozen snapshot was used and that the run is for development only | 11 files, 73,734 bytes |
 | `m0-free-rotor-lane-2` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag, which the package states as a sweep over the drag. For development only, not judged | **The lane's development recording of revision 2.0**, on its branch `spatial-replay-20`, 8 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of the branch at `c35f20abc` (the engine's files as committed there: the cut and step 2, comparisons), run out of process as a detached unit. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 73,704 bytes |
 
 ## What reads them
@@ -33,6 +34,23 @@ No play package is committed.
 
 The repository's top `.gitignore` leaves out every folder named `runs/`, which is a package's own layout. This
 folder's packages are excepted in `visualizer/.gitignore`.
+
+## How `m0-free-rotor-lane-3` was confirmed
+
+Step 3 makes a view's `fields` a required section, possibly empty (`docs/spatial_replay_v2/FIELDS.md`), so both
+validators of the branch refuse `m0-free-rotor-lane-2`, whose views have none (`view.field`), and the recorder of step 3
+writes the section in every view. Compared with `m0-free-rotor-lane-2`, file by file: each run's data file, its events
+and its array index are the same bytes; each run's view differs in one value alone, `fields: []`, which step 3 adds;
+each run's evidence in the digest of the engine's own run manifest alone (`run_manifest_sha256`), whose run was made
+again; and the manifest in `created_utc` alone. Its parameters and its sweep over the drag are those of
+`m0-free-rotor-lane-2`, below.
+
+`m0-free-rotor-lane-2` is left in place, and is not removed with this recording as `m0-free-rotor-lane-1` was with
+it: `tools/check_spatial.mjs` and `tools/measure_spatial.mjs` still name it, and both are the files of the builder of
+the comparison's view on the same integration branch, which this step's builder does not touch. Each needs its one
+constant, `ROTOR_SOURCE`, moved to `m0-free-rotor-lane-3`; until then the browser check and the measurement pack a
+package that this branch's validators refuse. When they have moved, `m0-free-rotor-lane-2` can be removed, and stays
+in the history.
 
 ## How `m0-free-rotor-lane-2` was confirmed
 

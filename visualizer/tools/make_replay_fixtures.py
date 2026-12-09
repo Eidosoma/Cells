@@ -128,6 +128,7 @@ PARAMETERS = {
     "gate_opens_s": ("The time the gate opens at", "s"),
     "switch_s": ("The time of the switch", "s"),
     "bodies": ("Bodies in the picture", "1"),
+    "rise": ("The rise of the medium's level along x while it is a gradient", "1/nm"),
 }
 
 
@@ -190,7 +191,7 @@ def invented(follows, recording=(), rendering=(), physical=()):
     return {"physical_approximation": [entry, *physical], "recording_reduction": list(recording), "rendering_representation": list(rendering)}
 
 
-def view_of(run_id, start, end, *, capabilities, streams, tracks, detail, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=()):
+def view_of(run_id, start, end, *, capabilities, streams, tracks, detail, frames=(), entities=(), relationships=(), shapes=(), events=(), completion=None, domains=(), fields=()):
     """A run's view with every section the contract asks for, each written even where it is empty."""
     view = {
         "format": C.VIEW_FORMAT,
@@ -204,6 +205,7 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, detail, frames
         "relationships": list(relationships),
         "representations": list(shapes),
         "domains": list(domains),
+        "fields": list(fields),
         "streams": list(streams),
         "tracks": list(tracks),
         "events": events if isinstance(events, str) else list(events),
@@ -1873,7 +1875,102 @@ def comparisons(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons}
+STATED = {"kind": "prescribed", "provider_ref": "fixture", "says": "Invented numbers, written as a stated setting would be."}
+
+
+def field_rule(out):
+    """A medium whose level is given by a rule, and three bodies that move in it (docs/spatial_replay_v2/FIELDS.md).
+
+    Two runs of three bodies that move in straight lines, sampled every 1/8 s from 0 to 1 s, in the world, in nm: body-0 at
+    (-32 + 64 t, 8, 0), body-1 at (16, -40 + 80 t, 4), body-2 at (48 + 64 t, 0, -8). In the run `rising` the medium's
+    level (its unit "1") is a gradient until 0.5 s, 2 at the origin and rising 1/32 a nm along x, inside the box from
+    (-64, -64, -16) to (64, 64, 16); from 0.5 s on it is a step through the origin with the normal (0.6, -0.8, 0): 3 on the
+    normal's side and on the plane, 1 on the other, everywhere. In the run `level` it is 2 everywhere, the whole run.
+
+    Each body records the level at its place as `level-met`, sampled_from the field: the rule's own value there, as the
+    name table's field_value gives it. By hand, in `rising`: body-0 meets 1 + 2 t until 0.5 s, then 1 at 0.5 and 0.625 s
+    and 3 from 0.75 s, once it has crossed the plane; body-1 meets 2.5, then 3 at 0.5 and 0.625 s and 1 from 0.75 s;
+    body-2 meets 3.5, 3.75, and 4 at 0.25 s, on the box's face at x = 64 (a box holds its faces), then leaves the box, so
+    the rule has no value at its place at 0.375 s or just before 0.5 s, and those two samples are masked; from 0.5 s it
+    meets 3. At 0.5 s the run keeps both rows, the gradient's value just before the change and the step's after it, and an
+    exact event says that the medium changed. In `level` every body meets 2 throughout.
+
+    One comparison, a control: `level` is the control of `rising`, whose change is the gradient's rise (the parameter
+    `rise`: 1/32 against 0), with the event and the track of the level met.
+    """
+    folder, dt, change = out / "field-rule", 0.125, 0.5
+    bodies = ["body-0", "body-1", "body-2"]
+    place = {"body-0": lambda t: [-32.0 + 64.0 * t, 8.0, 0.0], "body-1": lambda t: [16.0, -40.0 + 80.0 * t, 4.0], "body-2": lambda t: [48.0 + 64.0 * t, 0.0, -8.0]}
+    quantity = {"meaning": "The level of the medium", "unit": "1", "role": "state"}
+    gradient = {"form": "gradient", "value": 2.0, "at": [0.0, 0.0, 0.0], "gradient": [0.03125, 0.0, 0.0], "region": {"kind": "box", "low": [-64.0, -64.0, -16.0], "high": [64.0, 64.0, 16.0]}, "origin": STATED}
+    step = {"form": "step", "below": 1.0, "above": 3.0, "at": [0.0, 0.0, 0.0], "normal": [0.6, -0.8, 0.0], "region": {"kind": "everywhere"}, "origin": STATED}
+    uniform = {"form": "uniform", "value": 2.0, "region": {"kind": "everywhere"}, "origin": STATED}
+    epochs = {
+        "rising": [{"epoch_id": "gradient", "start_s": 0.0, "end_s": change, "rule": gradient}, {"epoch_id": "step", "start_s": change, "end_s": None, "rule": step}],
+        "level": [{"epoch_id": "level", "start_s": 0.0, "end_s": None, "rule": uniform}],
+    }
+    maps, runs = {"entity": bodies}, []
+    entities = [{"id": "medium", "label": "The medium", "type": "example.medium", "instance_kind": "context", "lifetime": ALWAYS}]
+    entities += [{"id": body, "label": f"Body {k}", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS} for k, body in enumerate(bodies)]
+    moving = {"value": "linear", "max_gap_s": dt, "basis": "Invented: each body moves at a constant velocity"}
+    for run_id, rise in (("rising", 0.03125), ("level", 0.0)):
+        arrays, field = Arrays(run_id), {"field_id": "level", "label": "The level of the medium", "entity_id": "medium", "frame_id": "world", "quantity": quantity, "epochs": epochs[run_id]}
+        changes = run_id == "rising"
+        steps = [[0, 1, 2, 3, 4], [4, 5, 6, 7, 8]] if changes else [list(range(9))]
+        segments, times_of = cut_stream(arrays, "bodies", steps, dt)
+        places, met = [], []
+        for g, times in enumerate(times_of):
+            # The last row of a segment that ends at the change is the state just before it: the field's limit from the left.
+            sides = ["before" if changes and g == 0 and k == len(times) - 1 else "at" for k in range(len(times))]
+            found = [[C.field_value(field, place[body](t), t, side) for body in bodies] for t, side in zip(times, sides)]
+            values = [item["value"] if item["status"] == "stated" else 0.0 for row in found for item in row]
+            valid = [1 if item["status"] == "stated" else 0 for row in found for item in row]
+            position = arrays.add(f"places-s{g}", "float64", ["sample", "entity", "xyz"], [len(times), len(bodies), 3], [v for t in times for body in bodies for v in place[body](t)], index_maps={**maps, "xyz": list(C.COMPONENT_AXES["xyz"])}, times=times)
+            places.append({"segment_id": f"s{g}", "arrays": {"value": position}, "interpolation": moving})
+            named = {"value": arrays.add(f"level-met-s{g}", "float64", ["sample", "entity"], [len(times), len(bodies)], values, index_maps=maps, times=times)}
+            if not all(valid):
+                named["validity"] = arrays.add(f"level-met-valid-s{g}", "uint8", ["sample", "entity"], [len(times), len(bodies)], valid, index_maps=maps, times=times)
+            # Along a straight path through a gradient, or a level that is the same everywhere, the level met changes at a
+            # constant rate between samples; across a step it jumps where a body crosses the plane, and is read at the samples.
+            policy = {"value": "sample_only"} if changes and g == 1 else {"value": "linear", "max_gap_s": dt, "basis": "Invented: along a straight path through a gradient, or a level medium, the level met changes at a constant rate"}
+            met.append({"segment_id": f"s{g}", "arrays": named, "interpolation": policy})
+        events = []
+        if changes:
+            events = [{"event_id": "medium-changed", "kind": "example.medium_changed", "label": "The medium's level changes from a gradient to a step", "timing": {"kind": "exact", "time_s": change, "sequence": 0}, "entity_ids": ["medium"], "origin": STATED, "continuity": [{"track_id": "level-met", "continuous": False}, {"track_id": "places", "continuous": True}]}]
+        capabilities = ["raw_binary@1", "position@1", "entity_quantity@1", C.FIELD_RULE_CAPABILITY, *(["events@1"] if events else [])]
+        view = view_of(
+            run_id,
+            0.0,
+            1.0,
+            capabilities=capabilities,
+            detail=invented("The bodies move in straight lines, the medium's level is a stated rule, and the level each body met is the rule's own value at its place."),
+            entities=entities,
+            shapes=[{"representation_id": f"{body}-mark", "entity_id": body, "frame_id": "world", "kind": "marker", "position_track_id": "places", "origin": DRAWN} for body in bodies],
+            fields=[field],
+            streams=[{"stream_id": "bodies", "label": "The bodies, every 1/8 s", "segments": segments}],
+            tracks=[
+                {"track_id": "places", "kind": "position", "label": "Where the bodies are", "entity_ids": bodies, "frame_id": "world", "stream_id": "bodies", "segments": places, "origin": INVENTED},
+                {"track_id": "level-met", "kind": "quantity", "label": "The level each body met", "entity_ids": bodies, "stream_id": "bodies", "quantity": {"meaning": "The level of the medium at the body's place", "unit": "1", "role": "state", "sampled_from": {"field_id": "level"}}, "segments": met, "origin": INVENTED},
+            ],
+            events=events,
+        )
+        write_run(folder, run_id, view, arrays)
+        runs.append(run_entry(run_id, run_id, "A level that rises along x, then steps" if changes else "A level medium", {"rise": rise}))
+    comparison = {"comparison_id": "rising-against-level", "kind": "control", "label": "A rising level, and a level one", "says": "The same bodies on the same paths. In one case the medium's level rises along x, then steps across a plane at 0.5 s.", "cases": ["level", "rising"], "control": "level", "same_world": True, "changes": [{"case_id": "rising", "says": "The level rises along x by 1/32 a nm until 0.5 s, then steps from 1 to 3 across a plane.", "parameter_id": "rise", "event_ids": ["medium-changed"], "track_ids": ["level-met"]}]}
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-field-rule", "title": "A field given by a rule (conformance fixture)", "question": "Does a package state the level of a medium by a rule, and the level each body met at its place?", "description": "Three invented bodies move through an invented medium whose level a rule states, in two runs: a level that rises along x and then steps, and a level one. Nothing here is a result."},
+            [{"id": "subject-0", "label": "Invented bodies in an invented medium"}],
+            runs,
+            ["raw_binary@1", "position@1", "entity_quantity@1", C.FIELD_RULE_CAPABILITY],
+            comparisons=[comparison],
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule}
 
 
 def main(argv=None):

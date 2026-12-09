@@ -15,6 +15,7 @@
 //   run.surface("domain-id", time)                    // { status, epoch, vertexCount, faceCount, vertices, faceOffsets, faceVertices, flat, ... } of a surface, typed
 //   run.onSurface("track-id", time)                   // { status, association, values, valid, ids, epoch, ... } of a quantity on a surface, typed
 //   run.epoch("domain-id", time)                      // the epoch of a domain in force then
+//   run.field("field-id", [x, y, z], time)            // { status, value, unit, epoch_id, form, origin } of a field given by a rule, at a place of its frame
 //   run.frame("frame-id", time)                       // { available, position, orientation } in world coordinates
 //   run.alive("entity-id", time)                      // whether the entity is alive then
 //   run.junction("entity-id")                         // { id, from, to, intervals } of the junction the entity is, or null (run.junctions: all)
@@ -33,10 +34,12 @@ import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, isEarlierRevision, liesOn, membersOf, membersWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
+import { valueAt } from "./fields.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
-/** The capabilities this reader reads so far. A package that requires another is named and not played. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1"]);
+/** The capabilities this reader reads so far. A package that requires another is named and not played. A field given by
+ *  a rule (field_rule@1) is read and evaluated (RunView.field); what draws it is the view's. */
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
@@ -701,6 +704,9 @@ export class RunView {
      *  second, and when it holds ({ start_s, end_s }, a null end the run's end), frozen; only those whose two
      *  relationships are as the contract states them. */
     this.junctions = read?.junctions ?? new Map();
+    /** The run's fields given by a rule (field_rule@1), by id: each its declaration as the view gives it, with nothing
+     *  wrong in it (check.js), and nothing of it fetched, since a rule is JSON alone. RunView.field evaluates one. */
+    this.fields = read?.fields ?? new Map();
     /** The sound domains of the run, by id, each opened by the reader of its kind (READERS): where the elements a track's
      *  values lie on are, and its topology epochs. */
     this.domains = new Map();
@@ -1209,6 +1215,30 @@ export class RunView {
   }
 
   /** The epoch of a domain in force at a time, on a side (its declaration, as the view gives it), or null. */
+  /**
+   * The value of a field given by a rule at a place of the field's frame and a time, on a side, and how it was got:
+   *   { status: "stated", value, unit, epoch_id, form, origin }   the rule's own value, worked out by fields.js (valueAt)
+   *   { status: "unavailable", why, reason, epoch_id? }            none, and why: "no_field" (the run has no readable field
+   *     of that id), "outside_run" (the time is outside the run's), "outside_epochs" (no epoch of the field holds it),
+   *     "outside_region" (the place is outside the epoch's region), or "malformed" (the place is not three finite
+   *     numbers, or the side is neither "at" nor "before")
+   * The place is in the field's frame: a frame that moves carries the field with it, and run.frame says where it is. No
+   * array is read and nothing is fetched, so nothing needs preparing: a rule is JSON alone. On the side `before`, the
+   * limit from the left: at a time where one epoch ends and the next begins, the earlier one's rule.
+   */
+  field(fieldId, place, time, side = "at") {
+    const found = typeof fieldId === "string" ? this.fields.get(fieldId) : undefined;
+    if (!found) return { status: "unavailable", why: "no_field", reason: `The run has no readable field ${JSON.stringify(fieldId)}.` };
+    if (side === "before" ? !(this.start < time && time <= this.end) : !(this.start <= time && time <= this.end)) return { status: "unavailable", why: "outside_run", reason: "The time is outside the run's." };
+    try {
+      const got = valueAt(found, place, time, side);
+      return got.status === "stated" ? { ...got, unit: found.quantity.unit } : got;
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      return { status: "unavailable", why: "malformed", reason: `${error.message}.` };
+    }
+  }
+
   epoch(domainId, time, side = "at") {
     return this.domains.get(domainId)?.epochAt(time, side) ?? null;
   }

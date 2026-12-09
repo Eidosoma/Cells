@@ -614,7 +614,8 @@
      "lifetimes@1",
      "shape_forms@1",
      "quantity_members@1",
-     "junctions@1"
+     "junctions@1",
+     "field_rule@1"
     ]
    }
   },

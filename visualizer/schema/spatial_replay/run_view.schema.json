@@ -16,6 +16,7 @@
   "relationships",
   "representations",
   "domains",
+  "fields",
   "streams",
   "tracks",
   "events",
@@ -555,6 +556,371 @@
     ]
    }
   },
+  "fields": {
+   "description": "The view's fields given by a rule (field_rule@1): required, and empty where there are none.",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "field_id",
+     "label",
+     "entity_id",
+     "frame_id",
+     "quantity",
+     "epochs"
+    ],
+    "properties": {
+     "field_id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "entity_id": {
+      "description": "The declared entity the field is of: its medium.",
+      "$ref": "#/$defs/words"
+     },
+     "frame_id": {
+      "$ref": "#/$defs/id"
+     },
+     "quantity": {
+      "allOf": [
+       {
+        "type": "object",
+        "required": [
+         "meaning",
+         "unit",
+         "role"
+        ],
+        "properties": {
+         "meaning": {
+          "$ref": "#/$defs/words"
+         },
+         "unit": {
+          "$ref": "#/$defs/words"
+         },
+         "role": {
+          "enum": [
+           "state",
+           "rate",
+           "cumulative",
+           "categorical",
+           "diagnostic"
+          ]
+         },
+         "components": {
+          "const": [
+           "x",
+           "y",
+           "z"
+          ]
+         },
+         "members": {
+          "description": "The quantity's members, one more axis of its values, last (member): each an id once and a label (needs quantity_members@1).",
+          "type": "array",
+          "items": {
+           "type": "object",
+           "required": [
+            "member_id",
+            "label"
+           ],
+           "properties": {
+            "member_id": {
+             "$ref": "#/$defs/id"
+            },
+            "label": {
+             "$ref": "#/$defs/words"
+            }
+           }
+          },
+          "minItems": 1
+         },
+         "directed": {
+          "description": "How a quantity of junctions is signed (needs junctions@1); that every entity of its track is a junction is the validators'.",
+          "enum": [
+           "from_to",
+           "to_minus_from",
+           "from_minus_to"
+          ]
+         }
+        },
+        "allOf": [
+         {
+          "if": {
+           "required": [
+            "role"
+           ],
+           "properties": {
+            "role": {
+             "const": "categorical"
+            }
+           }
+          },
+          "then": {
+           "required": [
+            "categories"
+           ],
+           "properties": {
+            "categories": {
+             "type": "object",
+             "minProperties": 1,
+             "propertyNames": {
+              "pattern": "^(0|[1-9][0-9]*)$"
+             },
+             "additionalProperties": {
+              "$ref": "#/$defs/words"
+             }
+            },
+            "components": false,
+            "members": false,
+            "directed": false
+           }
+          }
+         },
+         {
+          "if": {
+           "required": [
+            "components"
+           ]
+          },
+          "then": {
+           "required": [
+            "basis_frame_id"
+           ],
+           "properties": {
+            "basis_frame_id": {
+             "$ref": "#/$defs/id"
+            },
+            "members": false,
+            "directed": false
+           }
+          }
+         }
+        ]
+       },
+       {
+        "properties": {
+         "components": false,
+         "members": false,
+         "directed": false,
+         "sampled_from": false,
+         "role": {
+          "not": {
+           "const": "categorical"
+          }
+         }
+        }
+       }
+      ]
+     },
+     "epochs": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "epoch_id",
+        "start_s",
+        "end_s",
+        "rule"
+       ],
+       "properties": {
+        "epoch_id": {
+         "$ref": "#/$defs/id"
+        },
+        "start_s": {
+         "$ref": "#/$defs/number"
+        },
+        "end_s": {
+         "$ref": "#/$defs/number_or_null"
+        },
+        "rule": {
+         "type": "object",
+         "required": [
+          "form",
+          "region",
+          "origin"
+         ],
+         "properties": {
+          "form": {
+           "enum": [
+            "uniform",
+            "gradient",
+            "step"
+           ]
+          },
+          "region": {
+           "type": "object",
+           "required": [
+            "kind"
+           ],
+           "properties": {
+            "kind": {
+             "enum": [
+              "everywhere",
+              "box"
+             ]
+            }
+           },
+           "allOf": [
+            {
+             "if": {
+              "required": [
+               "kind"
+              ],
+              "properties": {
+               "kind": {
+                "const": "everywhere"
+               }
+              }
+             },
+             "then": {
+              "required": [],
+              "properties": {
+               "low": false,
+               "high": false
+              }
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "kind"
+              ],
+              "properties": {
+               "kind": {
+                "const": "box"
+               }
+              }
+             },
+             "then": {
+              "required": [
+               "low",
+               "high"
+              ],
+              "properties": {
+               "low": {
+                "$ref": "#/$defs/triple"
+               },
+               "high": {
+                "$ref": "#/$defs/triple"
+               }
+              }
+             }
+            }
+           ]
+          },
+          "origin": {
+           "$ref": "#/$defs/origin"
+          }
+         },
+         "allOf": [
+          {
+           "if": {
+            "required": [
+             "form"
+            ],
+            "properties": {
+             "form": {
+              "const": "uniform"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "value"
+            ],
+            "properties": {
+             "value": {
+              "$ref": "#/$defs/number"
+             },
+             "at": false,
+             "gradient": false,
+             "below": false,
+             "above": false,
+             "normal": false
+            }
+           }
+          },
+          {
+           "if": {
+            "required": [
+             "form"
+            ],
+            "properties": {
+             "form": {
+              "const": "gradient"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "value",
+             "at",
+             "gradient"
+            ],
+            "properties": {
+             "value": {
+              "$ref": "#/$defs/number"
+             },
+             "at": {
+              "$ref": "#/$defs/triple"
+             },
+             "gradient": {
+              "$ref": "#/$defs/triple"
+             },
+             "below": false,
+             "above": false,
+             "normal": false
+            }
+           }
+          },
+          {
+           "if": {
+            "required": [
+             "form"
+            ],
+            "properties": {
+             "form": {
+              "const": "step"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "below",
+             "above",
+             "at",
+             "normal"
+            ],
+            "properties": {
+             "below": {
+              "$ref": "#/$defs/number"
+             },
+             "above": {
+              "$ref": "#/$defs/number"
+             },
+             "at": {
+              "$ref": "#/$defs/triple"
+             },
+             "normal": {
+              "description": "Three numbers, a unit vector (rule 7: its norm is the validators').",
+              "$ref": "#/$defs/triple"
+             },
+             "value": false,
+             "gradient": false
+            }
+           }
+          }
+         ]
+        },
+        "grid": false
+       }
+      },
+      "minItems": 1
+     }
+    }
+   }
+  },
   "streams": {
    "type": "array",
    "items": {
@@ -966,7 +1332,8 @@
      "lifetimes@1",
      "shape_forms@1",
      "quantity_members@1",
-     "junctions@1"
+     "junctions@1",
+     "field_rule@1"
     ]
    }
   },
@@ -1303,6 +1670,18 @@
            "to_minus_from",
            "from_minus_to"
           ]
+         },
+         "sampled_from": {
+          "description": "The field this quantity's values were sampled from, at each entity's place: an object that names a declared field of the same unit (the validators hold both).",
+          "type": "object",
+          "required": [
+           "field_id"
+          ],
+          "properties": {
+           "field_id": {
+            "$ref": "#/$defs/id"
+           }
+          }
          }
         },
         "allOf": [

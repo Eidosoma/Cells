@@ -14,7 +14,9 @@
 //
 // It holds the documents and the tracks of the contract as it is frozen (revision 1.7), with the cut of revision 2.0
 // drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a document of an earlier revision
-// named as such), and names a track of a kind it does not read as a problem.
+// named as such) and the steps built so far: comparisons (step 2) and a field given by a rule with a quantity's
+// sampled_from (step 3: checkFields, checkSampled). It names a track of a kind it does not read as a problem, and an
+// epoch of a field given on a grid as a later step's.
 
 import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
@@ -83,18 +85,49 @@ export const MEMBER_AXIS = "member";
  * (said by the quantity's check). Their number is the length of the list read, never a number a package declares.
  */
 export function membersOf(track) {
-  const members = ownValue(quantityOf(track), "members");
+  return listedMembers(quantityOf(track));
+}
+
+/** The ids of a quantity object's members where it lists them as the contract does (membersOf, of the object). */
+function listedMembers(quantity) {
+  const members = ownValue(quantity, "members");
   if (!(Array.isArray(members) && members.length > 0 && members.every((member) => isObject(member) && isId(member.member_id) && isText(member.label)))) return null;
   const ids = members.map((member) => member.member_id);
   return new Set(ids).size === ids.length ? ids : null;
 }
 
-/** Whether a quantity gives members it cannot have: a list that is not the contract's, or members of a vector or of a
- *  category (only a quantity of numbers has them). Its rows are not read: neither validator reads them on. */
-export function membersWrong(track) {
-  const quantity = quantityOf(track);
-  return own(quantity, "members") && (membersOf(track) === null || quantity.role === "categorical" || own(quantity, "components"));
+/** Whether a quantity object gives members it cannot have: a list that is not the contract's, or members of a vector or
+ *  of a category (only a quantity of numbers has them). */
+function wrongMembers(quantity) {
+  return own(quantity, "members") && (listedMembers(quantity) === null || quantity.role === "categorical" || own(quantity, "components"));
 }
+
+/** Whether a quantity track gives members it cannot have (wrongMembers). Its rows are not read: neither validator reads
+ *  them on. */
+export function membersWrong(track) {
+  return wrongMembers(quantityOf(track));
+}
+
+/**
+ * Whether a quantity object is the contract's: its meaning and its unit in words and a role of the table; a category's
+ * names of its numbers; a vector's components and basis frame; a quantity of numbers' members where it lists them; and
+ * how it is signed where it says. Held by one code for a quantity track's object and a field's (FIELDS.md); what is
+ * wrong is said as quantity.field by the one that holds it. The tools' validator holds the same (quantity_sound).
+ */
+function quantitySound(quantity) {
+  let ok = isObject(quantity) && isText(quantity.meaning) && isText(quantity.unit) && NAMES.quantity_roles.includes(quantity.role);
+  if (ok && quantity.role === "categorical") ok = isObject(quantity.categories) && Object.keys(quantity.categories).length > 0 && Object.entries(quantity.categories).every(([key, value]) => CATEGORY.test(key) && isText(value));
+  // A vector names its components, x, y and z, and the frame they are in (whether it is declared is held with the frames).
+  ok = ok && (!own(quantity, "components") || (JSON.stringify(quantity.components) === JSON.stringify(NAMES.component_axes.xyz) && isId(quantity.basis_frame_id) && quantity.role !== "categorical"));
+  // A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
+  ok = ok && !wrongMembers(quantity);
+  // How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships):
+  // a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
+  // names, nor on a vector, whose components say its direction in its basis frame already.
+  return ok && (!own(quantity, "directed") || (NAMES.directions.includes(quantity.directed) && quantity.role !== "categorical" && !own(quantity, "components")));
+}
+/** What a quantity object gives, in words: the sentence of quantity.field, after the thing whose quantity it is. */
+const QUANTITY_WORDS = `gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")}; a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector)`;
 
 /**
  * The number of places a track's arrays have along an axis after `sample`, where the track says it: its entities (`ids`,
@@ -804,6 +837,29 @@ function staticArray({ add, index, used, file }, key, where, { dtype, axes, rows
 const insideEpoch = (support, epoch) => epoch.start_s <= support.start_s && (epoch.end_s === null || support.end_s < epoch.end_s || (!support.end_inclusive && support.end_s === epoch.end_s));
 
 /**
+ * Whether a list of epochs is as the contract holds a domain's topology epochs (section 8.5), and a field's (FIELDS.md,
+ * held as a domain's): at least one, in time order inside the run with no gap and no overlap, each starting where the one
+ * before ends as the same number, each with an id of its own, a start_s and an end_s after it or null (the run's end, the
+ * last's only), and each giving what `more` asks of it. `time` is the run's { start_s, end_s }, null where it cannot be
+ * read. The tools' validator holds the same (epochs_in_order).
+ */
+function epochsInOrder(epochs, time, more = () => true) {
+  if (!(Array.isArray(epochs) && epochs.length > 0)) return false;
+  const names = new Set();
+  for (const [k, epoch] of epochs.entries()) {
+    let good = isObject(epoch) && isId(epoch.epoch_id) && !names.has(epoch.epoch_id) && isNumber(epoch.start_s) && own(epoch, "end_s");
+    good = good && (epoch.end_s === null || (isNumber(epoch.end_s) && epoch.start_s < epoch.end_s));
+    good = good && more(epoch);
+    // In order with no gap and no overlap: each starts where the one before ends, as the same number.
+    good = good && (k === 0 || sameTime(epoch.start_s, epochs[k - 1].end_s)) && (epoch.end_s !== null || k === epochs.length - 1);
+    good = good && (!time || (time.start_s <= epoch.start_s && (epoch.end_s === null || epoch.end_s <= time.end_s)));
+    if (!good) return false;
+    names.add(epoch.epoch_id);
+  }
+  return true;
+}
+
+/**
  * One domain of a view, of a kind this reader reads (section 8.3): where the elements a track's values lie on are, and its
  * topology epochs (section 8.5), over which the number and the meaning of its elements stay fixed: each [start_s, end_s),
  * in time order, starting where the one before ends as the same number, inside the run, a null end the run's end and the
@@ -845,20 +901,8 @@ export class Domain {
    * asks. `time` is the run's { start_s, end_s }, null where it cannot be read.
    */
   static sound(data, entities, frames, time) {
-    const epochs = data.epochs, names = new Set();
-    let good = entities.has(data.entity_id) && (data.frame_id === "world" || frames.has(data.frame_id)) && Array.isArray(epochs) && epochs.length > 0;
-    good = good && this.FLAGS.every((key) => !own(data, key) || typeof data[key] === "boolean");
-    for (const [k, epoch] of (good ? epochs : []).entries()) {
-      good = isObject(epoch) && isId(epoch.epoch_id) && !names.has(epoch.epoch_id) && isNumber(epoch.start_s) && own(epoch, "end_s");
-      good = good && (epoch.end_s === null || (isNumber(epoch.end_s) && epoch.start_s < epoch.end_s));
-      good = good && Object.values(this.ELEMENTS).every((spec) => isWhole(ownValue(epoch, spec.count)) && epoch[spec.count] >= spec.least) && this.epochFields(epoch);
-      // In order with no gap and no overlap: each starts where the one before ends, as the same number.
-      good = good && (k === 0 || sameTime(epoch.start_s, epochs[k - 1].end_s)) && (epoch.end_s !== null || k === epochs.length - 1);
-      good = good && (!time || (time.start_s <= epoch.start_s && (epoch.end_s === null || epoch.end_s <= time.end_s)));
-      if (!good) break;
-      names.add(epoch.epoch_id);
-    }
-    return good;
+    const good = entities.has(data.entity_id) && (data.frame_id === "world" || frames.has(data.frame_id)) && this.FLAGS.every((key) => !own(data, key) || typeof data[key] === "boolean");
+    return good && epochsInOrder(data.epochs, time, (epoch) => Object.values(this.ELEMENTS).every((spec) => isWhole(ownValue(epoch, spec.count)) && epoch[spec.count] >= spec.least) && this.epochFields(epoch));
   }
 
   /** Whether an epoch gives what the kind asks beyond its id, its times and its counts. */
@@ -1103,6 +1147,163 @@ const ELEMENT_AXES = Object.freeze(Object.fromEntries(Object.values(DOMAINS).fla
 /** The elements of an axis in words: a curve's points; a track's entities. */
 const elementsWords = (axis) => (own(ELEMENT_AXES, axis) ? ELEMENT_AXES[axis].spec.words : "its entities");
 
+// ---------------------------------------------------------------- fields given by a rule (revision 2.0, step 3)
+
+/** The capabilities a field needs of its reader, decided by its declaration alone, sound or not: field_rule@1 wherever
+ *  one of its epochs gives the key `rule`, whatever it gives. The tools' validator holds the same (field_needs). */
+export function fieldNeeds(field) {
+  const epochs = ownValue(field, "epochs");
+  return Array.isArray(epochs) && epochs.some((epoch) => own(epoch, "rule")) ? [NAMES.field_rule_capability] : [];
+}
+
+/** What a rule's value is as a number: "finite", "infinite" (a number of JSON too large for 64 bits), or null (no number:
+ *  true and false are none). */
+const numberKind = (value) => (typeof value === "number" ? (Number.isFinite(value) ? "finite" : "infinite") : null);
+// Every field of a rule's forms, and of its region's kinds, in the table's order: a field of another form, or of another
+// kind, is no field of this one.
+const RULE_FIELDS = Object.freeze([...new Set(Object.values(NAMES.rule_forms).flatMap((spec) => Object.keys(spec.fields)))]);
+const REGION_FIELDS = Object.freeze([...new Set(Object.values(NAMES.region_kinds).flat())]);
+// What the quantity of a field given by a rule does not give: a rule's value is one number at a place, in the quantity's
+// unit. A vector field is field_vector@1's, a later step's; members and a sign are not a field's; sampled_from is said of
+// a quantity of an entity. Nor is a field a category.
+const FIELD_NOT = Object.freeze(["components", "members", "directed", "sampled_from"]);
+
+/** What is wrong with a rule's number, or its three numbers (`kind`: "number", "triple" or "unit"), as [code, words], or
+ *  null: as the tools' validator says it (numbers_wrong). */
+function numbersWrong(value, kind, what) {
+  if (kind === "number") {
+    const found = numberKind(value);
+    if (found === null) return ["field.rule", `its ${what} is not a number`];
+    return found === "infinite" ? ["value.finite", `its ${what} is not finite`] : null;
+  }
+  if (!(Array.isArray(value) && value.length === 3 && value.every((item) => numberKind(item) !== null))) return ["field.rule", `its ${what} is not three numbers`];
+  if (value.some((item) => numberKind(item) === "infinite")) return ["value.finite", `its ${what} holds a number that is not finite`];
+  const bound = NAMES.unit_norm_bound.json;
+  if (kind === "unit" && Math.abs(norm(value) - 1) > bound) return ["unit.norm", `its ${what} has the norm ${norm(value)}, further from 1 than ${bound}`];
+  return null;
+}
+
+/**
+ * What is wrong with an epoch's rule, each [code, words], in this order: its form, a field of another form, each of its
+ * form's fields; its region's kind, a field of another kind, each corner of a box, and a box whose low is not below its
+ * high in every part (held only where its six numbers are finite). Its origin is its caller's (origin.kind). The tools'
+ * validator holds the same, in the same order (rule_problems).
+ */
+export function ruleProblems(rule) {
+  if (!isObject(rule)) return [["field.rule", "is not an object"]];
+  const out = [], form = ownValue(rule, "form"), spec = typeof form === "string" ? ownValue(NAMES.rule_forms, form) ?? null : null;
+  if (spec === null) out.push(["field.rule", `is of the form ${JSON.stringify(form)}, not one of ${Object.keys(NAMES.rule_forms).join(", ")}`]);
+  else {
+    const stray = RULE_FIELDS.filter((name) => own(rule, name) && !own(spec.fields, name));
+    if (stray.length) out.push(["field.rule", `is a ${form} and gives ${stray.join(", ")}, of another form`]);
+    for (const [name, kind] of Object.entries(spec.fields)) {
+      const wrong = numbersWrong(ownValue(rule, name), kind, name);
+      if (wrong) out.push(wrong);
+    }
+  }
+  const region = ownValue(rule, "region"), kind = isObject(region) ? ownValue(region, "kind") : null;
+  if (!(typeof kind === "string" && own(NAMES.region_kinds, kind))) return [...out, ["field.rule", `has no region of the kind ${Object.keys(NAMES.region_kinds).join(" or ")}`]];
+  const stray = REGION_FIELDS.filter((name) => own(region, name) && !NAMES.region_kinds[kind].includes(name));
+  if (stray.length) out.push(["field.rule", `has a region ${kind} that gives ${stray.join(", ")}`]);
+  const corners = NAMES.region_kinds[kind].map((name) => {
+    const wrong = numbersWrong(ownValue(region, name), "triple", `region's ${name}`);
+    if (wrong) out.push(wrong);
+    return wrong ? null : region[name];
+  });
+  if (corners.length && corners.every((corner) => corner !== null) && !corners[0].every((low, k) => low < corners[1][k])) out.push(["field.rule", "has a box whose low is not below its high in every part"]);
+  return out;
+}
+
+/**
+ * The fields of a view (FIELDS.md), each in the order the tools' validator holds them (check_fields): the capability it
+ * needs (capability.undeclared); its id, label, entity and frame (field.field); its quantity, held by the code that holds
+ * a quantity track's (quantitySound: quantity.field), and what a field given by a rule does not give (field.field); its
+ * epochs, held as a domain's are (epochsInOrder), each giving exactly one of rule and grid, a grid not read yet
+ * (field.epoch); the rule of each epoch that gives a rule alone (ruleProblems; its origin, origin.kind). Returns
+ * { declared, sound }: each field with an id of its own, by id; and the fields with nothing wrong, by id, which the
+ * reader evaluates (fields.js).
+ */
+function checkFields(add, view, entities, frames, file, time, required) {
+  const declared = new Map(), sound = new Map();
+  for (const [f, field] of listOf(view, "fields").entries()) {
+    const at = `fields[${f}]`;
+    for (const need of fieldNeeds(field)) if (!required.has(need)) add("capability.undeclared", `${file}: the field at ${at} has an epoch given by a rule, which needs ${need}, and the run does not require it.`, file, at);
+    if (!(isObject(field) && isId(field.field_id) && !declared.has(field.field_id))) {
+      add("field.field", `${file}: the field at ${at} has no id of its own among the view's fields.`, file, at);
+      continue;
+    }
+    const name = field.field_id;
+    let good = true;
+    declared.set(name, field);
+    const placed = typeof field.entity_id === "string" && entities.has(field.entity_id) && typeof field.frame_id === "string" && (field.frame_id === "world" || frames.has(field.frame_id));
+    if (!(isText(field.label) && placed)) {
+      add("field.field", `${file}: the field ${JSON.stringify(name)} needs a label in words, a declared entity (its medium) and a declared frame or world.`, file, at);
+      good = false;
+    }
+    const quantity = ownValue(field, "quantity");
+    if (!quantitySound(quantity)) {
+      add("quantity.field", `${file}: the quantity of the field ${JSON.stringify(name)} ${QUANTITY_WORDS}.`, file, `${at}.quantity`);
+      good = false;
+    }
+    const given = FIELD_NOT.filter((key) => own(quantity, key));
+    if (isObject(quantity) && quantity.role === "categorical") given.push("the role categorical");
+    if (given.length) {
+      add("field.field", `${file}: the quantity of the field ${JSON.stringify(name)} gives ${given.join(", ")}: a field given by a rule is one number at a place, in its quantity's unit.`, file, `${at}.quantity`);
+      good = false;
+    }
+    const epochs = ownValue(field, "epochs");
+    if (!epochsInOrder(epochs, time)) {
+      add("field.epoch", `${file}: the epochs of the field ${JSON.stringify(name)} are not a list of at least one in time order inside the run with no gap and no overlap, each with an id of its own, start_s and end_s (null: the run's end, the last only), as a domain's are.`, file, `${at}.epochs`);
+      good = false;
+    }
+    for (const [k, epoch] of (Array.isArray(epochs) ? epochs : []).entries()) {
+      const here = `${at}.epochs[${k}]`;
+      if (!isObject(epoch)) continue; // said of the epochs, above
+      const ways = NAMES.field_ways.filter((way) => own(epoch, way));
+      if (!(ways.length === 1 && ways[0] === "rule")) {
+        const says = ways.length === 1 ? "gives its values on a grid, which is a later step's and is not read yet" : `gives ${ways.length ? "both" : "neither"} of rule and grid: exactly one`;
+        add("field.epoch", `${file}: the epoch at ${here} ${says}.`, file, here);
+        good = false;
+        continue;
+      }
+      const rule = epoch.rule;
+      for (const [code, words] of ruleProblems(rule)) {
+        add(code, `${file}: the rule of the epoch at ${here} ${words}.`, file, `${here}.rule`);
+        good = false;
+      }
+      if (isObject(rule)) {
+        origin(add, rule.origin, file, `${here}.rule.origin`);
+        good = good && isObject(rule.origin) && NAMES.origins.includes(rule.origin.kind);
+      }
+    }
+    if (good) sound.set(name, field);
+  }
+  return { declared, sound };
+}
+
+/**
+ * Each quantity's sampled_from (FIELDS.md, "The field as a body met it"): an object whose field_id names a declared field
+ * whose quantity's unit is the quantity's, word for word; on a quantity that is one number on each of its track's
+ * entities (no category, no vector, no members). Said as field.field. Whether the values recorded are the field's is held
+ * by neither validator. `tracks` is checkView's, `fields` the declared ones.
+ */
+function checkSampled(add, view, tracks, fields, file) {
+  for (const [t, track] of listOf(view, "tracks").entries()) {
+    const quantity = isObject(track) && typeof track.track_id === "string" && tracks.get(track.track_id)?.track === track ? quantityOf(track) : {};
+    if (!own(quantity, "sampled_from")) continue;
+    const at = `tracks[${t}].quantity.sampled_from`, name = JSON.stringify(track.track_id), given = quantity.sampled_from;
+    const named = isObject(given) ? ownValue(given, "field_id") : null, field = typeof named === "string" ? fields.get(named) : undefined;
+    if (!field) {
+      add("field.field", `${file}: the quantity of the track ${name} is sampled_from ${JSON.stringify(given)}, which names no declared field (field_id).`, file, at);
+      continue;
+    }
+    const one = (own(track, "association") ? track.association : "entity") === "entity" && quantity.role !== "categorical";
+    if (!(one && !own(quantity, "components") && !own(quantity, "members"))) add("field.field", `${file}: the quantity of the track ${name} is sampled_from a field, and is not one number on each of its track's entities.`, file, at);
+    const theirs = isObject(field.quantity) ? field.quantity.unit : null;
+    if (isText(quantity.unit) && isText(theirs) && quantity.unit !== theirs) add("field.field", `${file}: the quantity of the track ${name} is in ${JSON.stringify(quantity.unit)}, and the field ${JSON.stringify(named)} it is sampled_from in ${JSON.stringify(theirs)}.`, file, at);
+  }
+}
+
 /**
  * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities, lives,
  * shapes }, each a Map, or null where the view cannot be read at all. `example` says whether the package's manifest
@@ -1110,13 +1311,14 @@ const elementsWords = (axis) => (own(ELEMENT_AXES, axis) ? ELEMENT_AXES[axis].sp
  *   streams: id -> Map(segment id -> { segment, timeId } or null where its times cannot be read)
  *   tracks: id -> { track, entries: Map(segment id -> { arrays, policy, at } or null where it cannot be read), sound }
  *   lives: entity id -> its lifetime { birth_s, death_s }, for each entity that is sound
+ *   fields: field id -> its declaration, for each field given by a rule with nothing wrong (revision 2.0, step 3)
  */
 export function checkView(add, view, index, file, runId, { example = false, asked = null } = {}) {
   if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
   if (view.format !== FORMATS.view) return add("view.format", `${file} gives the format ${JSON.stringify(view.format)}, not ${FORMATS.view}.${namedFormat(view.format)}`, file, "format"), null;
   checkVersion(add, view, file);
   if (view.run_id !== runId) add("view.run", `${file} gives the run ${JSON.stringify(view.run_id)}; the manifest names it for ${JSON.stringify(runId)}.`, file, "run_id");
-  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, domains: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray, detail: isObject };
+  const kinds = { time: isObject, completion: isObject, coordinates: isObject, frames: Array.isArray, entities: Array.isArray, relationships: Array.isArray, representations: Array.isArray, domains: Array.isArray, fields: Array.isArray, streams: Array.isArray, tracks: Array.isArray, events: (value) => Array.isArray(value) || typeof value === "string", provenance: isObject, unavailable: Array.isArray, detail: isObject };
   for (const [key, is] of Object.entries(kinds)) if (!is(view[key])) add("view.field", `${file}: the section ${key} is missing or of the wrong type.`, file, key);
   checkCapabilities(add, view, file);
   // A capability the manifest requires, every run requires (section 5.6).
@@ -1222,17 +1424,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       if (words != null && !(isObject(words) && ["positive", "negative", "seen_from"].every((key) => isText(words[key])))) add("track.field", `${file}: direction_words gives positive, negative and seen_from, each in words.`, file, `${at}.direction_words`);
     }
     if (kind === "quantity") {
-      const quantity = track.quantity;
-      let ok = isObject(quantity) && isText(quantity.meaning) && isText(quantity.unit) && NAMES.quantity_roles.includes(quantity.role);
-      if (ok && quantity.role === "categorical") ok = isObject(quantity.categories) && Object.keys(quantity.categories).length > 0 && Object.entries(quantity.categories).every(([key, value]) => CATEGORY.test(key) && isText(value));
-      // A vector names its components, x, y and z, and the frame they are in (whether it is declared is held with the frames).
-      ok = ok && (!own(quantity, "components") || (JSON.stringify(quantity.components) === JSON.stringify(NAMES.component_axes.xyz) && isId(quantity.basis_frame_id) && quantity.role !== "categorical"));
-      // A quantity of numbers may list its members, each an id once with a label in words; a vector or a category none.
-      ok = ok && listed;
-      // How a quantity of junctions is signed, where it says (that its entities are junctions is held with the relationships):
-      // a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
-      // names, nor on a vector, whose components say its direction in its basis frame already.
-      ok = ok && (!own(quantity, "directed") || (NAMES.directions.includes(quantity.directed) && quantity.role !== "categorical" && !own(quantity, "components")));
+      // The quantity object, held by the code that holds a field's (quantitySound), and where its values lie.
+      let ok = quantitySound(track.quantity);
       const said = own(track, "association") ? track.association : "entity";
       ok = ok && typeof said === "string" && Object.hasOwn(NAMES.quantity_associations, said);
       if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector).`, file, `${at}.quantity`);
@@ -1538,6 +1731,10 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     }
   }
 
+  // ---- fields given by a rule (revision 2.0, step 3: docs/spatial_replay_v2/FIELDS.md), and each quantity sampled from one.
+  const { declared: declaredFields, sound: fields } = checkFields(add, view, entities, frames, file, timed ? time : null, required);
+  checkSampled(add, view, tracks, declaredFields, file);
+
   // A shape's track: a declared track of the kind it needs that records the shape's entity, in the shape's frame. A
   // track expressed in a frame that is not declared is said once, of the track (track.field), and not again here.
   const drawnBy = (shape, key, kind) => {
@@ -1619,7 +1816,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     const stray = track.entity_ids.find((id) => typeof id === "string" && entities.has(id) && !named.has(id));
     if (stray !== undefined) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(track.track_id)} says how it is signed (directed), and its entity ${JSON.stringify(stray)} is no junction (an entity with a relationship of the kind ${NAMES.junction_kinds[0]} and one of the kind ${NAMES.junction_kinds[1]}).`, file, `tracks[${t}].quantity.directed`);
   }
-  return { streams, tracks, frames, entities, lives, shapes, domains, junctions, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
+  return { streams, tracks, frames, entities, lives, shapes, domains, fields, junctions, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
 }
 
 /** The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given (the

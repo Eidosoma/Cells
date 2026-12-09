@@ -61,7 +61,8 @@
   "lifetimes@1": "Entities that are born or retired within the run",
   "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
   "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
-  "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge"
+  "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
+  "field_rule@1": "A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box"
  },
  "reserved_capabilities": [],
  "dtypes": {
@@ -296,5 +297,42 @@
  "sweep_parameters": [
   1,
   2
- ]
+ ],
+ "field_rule_capability": "field_rule@1",
+ "field_ways": [
+  "rule",
+  "grid"
+ ],
+ "rule_forms": {
+  "uniform": {
+   "fields": {
+    "value": "number"
+   },
+   "says": "value"
+  },
+  "gradient": {
+   "fields": {
+    "value": "number",
+    "at": "triple",
+    "gradient": "triple"
+   },
+   "says": "(((value + gx*(px-ax)) + gy*(py-ay)) + gz*(pz-az))"
+  },
+  "step": {
+   "fields": {
+    "below": "number",
+    "above": "number",
+    "at": "triple",
+    "normal": "unit"
+   },
+   "says": "above where ((nx*(px-ax) + ny*(py-ay)) + nz*(pz-az)) >= 0.0; else below"
+  }
+ },
+ "region_kinds": {
+  "everywhere": [],
+  "box": [
+   "low",
+   "high"
+  ]
+ }
 }

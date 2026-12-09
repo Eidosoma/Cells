@@ -2,7 +2,8 @@
 //
 // The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md, with the
 // breaking cut of revision 2.0 drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a
-// package of revision 1.6 or 1.7, @2, refused by its format, in words): the
+// package of revision 1.6 or 1.7, @2, refused by its format, in words), with its steps built so far (comparisons; a field
+// given by a rule, whose forms are a table here, rule_forms, and whose evaluation is src/spatial/fields.js): the
 // engine's lead agreed its names, and a name changes in the engine's table first
 // (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
 // reader uses is written here once, so that a renamed format, capability or field is changed in one place, and
@@ -72,7 +73,8 @@ export const NAMES = Object.freeze({
     "lifetimes@1": "Entities that are born or retired within the run",
     "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
     "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
-    "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge"
+    "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
+    "field_rule@1": "A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box"
   },
   "reserved_capabilities": [],
   "dtypes": {
@@ -284,7 +286,44 @@ export const NAMES = Object.freeze({
   "sweep_parameters": [
     1,
     2
-  ]
+  ],
+  "field_rule_capability": "field_rule@1",
+  "field_ways": [
+    "rule",
+    "grid"
+  ],
+  "rule_forms": {
+    "uniform": {
+      "fields": {
+        "value": "number"
+      },
+      "says": "value"
+    },
+    "gradient": {
+      "fields": {
+        "value": "number",
+        "at": "triple",
+        "gradient": "triple"
+      },
+      "says": "(((value + gx*(px-ax)) + gy*(py-ay)) + gz*(pz-az))"
+    },
+    "step": {
+      "fields": {
+        "below": "number",
+        "above": "number",
+        "at": "triple",
+        "normal": "unit"
+      },
+      "says": "above where ((nx*(px-ax) + ny*(py-ay)) + nz*(pz-az)) >= 0.0; else below"
+    }
+  },
+  "region_kinds": {
+    "everywhere": [],
+    "box": [
+      "low",
+      "high"
+    ]
+  }
 });
 
 export const FORMATS = NAMES.formats;

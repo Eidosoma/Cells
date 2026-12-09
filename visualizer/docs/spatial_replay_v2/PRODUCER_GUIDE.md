@@ -9,7 +9,7 @@ capture from a run. This guide says how to hand it over.
 
 ## Where each part stands
 
-8 December 2026.
+9 December 2026.
 
 | What you record | The contract | The recorder that writes it |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ capture from a run. This guide says how to hand it over.
 | A curve, its material frames, a quantity at a curve's points | Since revision 1.6 | Since version 0.2.0 |
 | A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape | Since revision 1.7, which promoted them on 7 December 2026 (`SURFACES.md`, `SHAPES.md`) | Since version 0.3.0. Version 0.2.0 refuses each of them by name |
 | The formats `@3` and `schema_version` `3.0.0`; the parameters a run gives, declared in the package, a run's repeat number, and how the runs relate (comparisons) | In the draft of revision 2.0 on the lane's branch `spatial-replay-20`, not promoted (`COMPARISONS.md`; `NEXT_REVISION.md`) | Version 0.3.0+lane.1 on that branch. On main, version 0.3.0 writes `@2` and `2.0.0`, and writes a run's parameters unread |
+| A field given by a rule: a level of a medium stated as a uniform value, a gradient or a step, in a region, changing at stated times; and a quantity of a body `sampled_from` it | In the same draft, its step 3, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 3. A field given on a grid is a later step's, and the recorder refuses it by name |
 
 Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
 writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
@@ -51,7 +52,7 @@ pieces of Cells can call it too, with the checkout's `src` on its path.
 - **It checks before it leaves anything.** The package is built beside its destination and checked by the
   contract's validator. One that fails is removed.
 
-Four classes carry your arrays, and one function writes the package:
+Four classes carry your arrays, a fifth a field's rule, and one function writes the package:
 
 | | What it carries |
 | --- | --- |
@@ -59,6 +60,7 @@ Four classes carry your arrays, and one function writes the package:
 | `Track` | One thing recorded over a stream: its declared fields, its arrays, what holds between samples, and which row a cut's saved value is |
 | `Run` | One run: its view, its streams, tracks and events, and its evidence |
 | `Domain` | A curve's points, where their number can change; and, since version 0.3.0, a surface's faces and vertices, with the arrays that say what joins what |
+| `Field` | On the lane's branch of revision 2.0: a field given by a rule, its declaration, its epochs and each epoch's rule. `rec.field_value` gives its value at a place and a time |
 | `write(...)` | Writes one package of one or several runs, and returns the validator's report |
 
 ## What every package states
@@ -770,6 +772,92 @@ package(sys.argv[1], "joined-cells-example", "Two joined cells",
 - **How large.** Each cell and junction is declared in the view's JSON, which is capped at 8 MiB. That is reached
   at about 8,000 cells with a junction on every shared edge. Larger sheets wait for a compact form (`SURFACES.md`,
   answer 11).
+
+## A level of a medium, given by a rule
+
+*Needs the fifth row: revision 2.0's step 3, on the lane's branch, and its recorder. A recorder of the other rows has
+no `Field`.*
+
+A field is a quantity in space: a level of a medium, known at every place and not only where a body is. Here the
+run states it by a rule, in a few numbers: a level that rises along x inside a box, then, half way through, a step
+across a plane. Two bodies move through it, and each records the level it met, as the rule gives it at its place.
+
+```python
+# A medium whose level a rule states, and two bodies that move through it.
+# Until 0.5 s the level rises along x inside a box, 2 at the origin and 1/4 more each nm; from
+# 0.5 s it steps across the plane x = 1: 3 on the plane and past it along +x, 1 before it.
+box = {"kind": "box", "low": [-4.0, -4.0, -4.0], "high": [4.0, 4.0, 4.0]}
+rising = {"form": "gradient", "value": 2.0, "at": [0.0, 0.0, 0.0], "gradient": [0.25, 0.0, 0.0],
+          "region": box, "origin": SET}
+stepped = {"form": "step", "below": 1.0, "above": 3.0, "at": [1.0, 0.0, 0.0],
+           "normal": [1.0, 0.0, 0.0], "region": {"kind": "everywhere"}, "origin": SET}
+level = rec.Field(
+    {"field_id": "level", "label": "The level of the medium", "entity_id": "medium",
+     "frame_id": "world",
+     "quantity": {"meaning": "The level of the medium", "unit": "1", "role": "state"}},
+    rule={"rising": rising, "stepped": stepped},
+    epochs=[("rising", 0.0, 0.5), ("stepped", 0.5, None)],  # None: to the run's end
+)
+
+# Where the bodies are [time, body, xyz]: the first crosses the box along x, the second leaves it.
+where = np.zeros((5, 2, 3))
+where[:, 0, 0] = -2.0 + 8.0 * TIMES
+where[:, 1, 0] = 3.0 + 8.0 * TIMES
+
+# The level each body met, as the rule gives it at its place: the engine's own evaluation of the
+# rule, the same to the last bit as the viewer's. Where the rule gives none, outside its box, the
+# sample is marked missing and never filled in.
+found = [[rec.field_value(level, place, t) for place in row] for t, row in zip(TIMES, where)]
+met = np.array([[f["value"] if f["status"] == "stated" else 0.0 for f in row] for row in found])
+valid = np.array([[f["status"] == "stated" for f in row] for row in found], dtype=np.uint8)
+
+on = {"entity_ids": ["body-a", "body-b"], "stream_id": "steps", "origin": INVENTED}
+met_there = {"meaning": "The level of the medium at the body's place", "unit": "1",
+             "role": "state", "sampled_from": {"field_id": "level"}}
+tracks = (
+    rec.Track({"track_id": "places", "kind": "position", "frame_id": "world", **on},
+              {"value": where}, {"value": "linear", **LINEAR}),
+    # The level met jumps when the rule changes and where a body crosses the step, so it is read
+    # at its samples only; the row saved at 0.5 s is the new rule's (`after`).
+    rec.Track({"track_id": "level-met", "kind": "quantity", "label": "The level each body met",
+               "quantity": met_there, **on},
+              {"value": met, "validity": valid}, {"value": "sample_only"}, "after"),
+)
+entities = [
+    entity("medium", "The medium", "example.medium", "context"),
+    entity("body-a", "Body A", "example.body"),
+    entity("body-b", "Body B", "example.body"),
+]
+marks = [{"representation_id": f"{name}-mark", "entity_id": name, "frame_id": "world",
+          "kind": "marker", "position_track_id": "places", "origin": DRAWN}
+         for name in ("body-a", "body-b")]
+run = rec.Run(
+    "rising",
+    "rising",
+    "A level that rises, then steps",
+    view_of(entities, shapes=marks),
+    (rec.Stream("steps", "Every saved step", TIMES, (0.5,)),),  # cut where the rule changes
+    tracks,
+    evidence={"made_by": "The producer guide"},
+    fields=(level,),
+)
+package(sys.argv[1], "medium-by-rule-example", "A level a rule states",
+        "Does each body record the level of the medium it met, as the rule gives it?", [run])
+```
+
+- **A field** names its entity, the medium it is a level of, and the frame its places are in. Its `quantity` is a
+  quantity's own object, one number at a place in its unit: no components, no members, no sign, no category.
+- **A rule** is one of three forms: `uniform` (a `value`), `gradient` (a `value` at a place `at`, and how much it
+  rises along each axis, `gradient`) and `step` (`below` and `above`, either side of the plane through `at` across a
+  unit `normal`; on the plane, `above`). Its `region` is `everywhere` or a `box` from `low` to `high`, its faces in
+  it. Outside its region the field has no value. Every number is finite.
+- **It changes at stated times**, as a new epoch: the epochs follow each other with no gap, as a domain's do, and a
+  rule does not change within one. A field that a model solved on a grid comes in a later step.
+- **`sampled_from`** says that a quantity of a body is the field's value at its place, as the run had it. The
+  validators hold that it names a field of the run in the same unit; whether the values agree with the rule they
+  leave to you. `rec.field_value` is the engine's own evaluation, the one the viewer's gives to the same 64 bits:
+  ask it, as here, and what you record is the rule's own.
+- **The capability** `field_rule@1` is worked out where a run has a field given by a rule.
 
 ## More shapes, and seeing inside
 

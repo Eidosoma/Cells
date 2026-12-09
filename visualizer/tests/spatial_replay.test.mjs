@@ -9,7 +9,7 @@
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
-// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-2), held to numbers derived by hand from its own
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-3), held to numbers derived by hand from its own
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
@@ -21,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
 import { apply } from "../src/spatial/math.js";
 import { DIMENSIONS, HANDS, SHAPES } from "../src/spatial/check.js";
@@ -45,7 +45,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -176,6 +176,7 @@ const breaker = (folder, run) => ({
   manifest: (change) => edit(path.join(folder, NAMES.manifest_file), change),
   manifestFile: () => path.join(folder, NAMES.manifest_file),
   view: (change) => edit(path.join(folder, "runs", run, "view.json"), change),
+  viewFile: () => path.join(folder, "runs", run, "view.json"),
   index: (change) => edit(path.join(folder, "runs", run, "replay.json"), change),
   events: (change) => edit(path.join(folder, "runs", run, "events.json"), change),
   /** The document the run's provenance names (its evidence). */
@@ -296,6 +297,7 @@ const dropped = (name) => (b) => [b.manifest, b.view].forEach((change) => change
 const JOINED = { of: "junctions", run: "junctions-a" }, FLAT_BODY = { of: "junctions", run: "members-b" };
 const FLAT_EPOCHS = { of: "flat-epochs", run: "flat-a" };
 const COMPARED = { of: "comparisons", run: "as-set-0" }, COMPARED_INERTIA = { of: "comparisons", run: "with-inertia" };
+const RISING = { of: "field-rule", run: "rising" }, LEVEL_RUN = { of: "field-rule", run: "level" };
 const membersOf = (view, id) => trackOf(view, id).quantity.members;
 /** Another declared entity, for a track that is given two. */
 const ANOTHER = { label: "Another", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } };
@@ -744,6 +746,53 @@ const BREACHES = [
   { ...COMPARED, name: "a pair of a track that a run of its case does not declare", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons[2].pairs.tracks[0]["with-inertia"] = "speed")) },
   { ...COMPARED_INERTIA, name: "paired quantities of two units", code: "comparison.pair", make: (b) => b.view((v) => (trackOf(v, "spin").quantity.unit = "rad/min")) },
   { ...COMPARED, name: "pairs of a kind that is neither tracks nor entities", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons[2].pairs = { shapes: [] })) },
+  // A field given by a rule (revision 2.0, step 3: docs/spatial_replay_v2/FIELDS.md). The fixture field-rule: in the run
+  // rising the field `level` of the entity `medium`, in the world, its quantity in "1", has the epoch `gradient` (0 to
+  // 0.5 s: a gradient in a box) and the epoch `step` (from 0.5 s: a step everywhere); in the run level, the one epoch
+  // `level` (a uniform level everywhere). The bodies' track level-met is sampled_from it, in "1". Every view has fields.
+  { ...TURNS, name: "a view with no fields", code: "view.field", make: (b) => b.view((v) => delete v.fields) },
+  { ...TURNS, name: "fields that are not a list", code: "view.field", make: (b) => b.view((v) => (v.fields = {})) },
+  { ...RISING, name: "a field given by a rule and no field_rule@1", code: "capability.undeclared", make: dropped("field_rule@1") },
+  { ...RISING, name: "two fields with one id", code: "field.field", make: (b) => b.view((v) => v.fields.push(structuredClone(v.fields[0]))) },
+  { ...RISING, name: "a field whose entity is not declared", code: "field.field", make: (b) => b.view((v) => (v.fields[0].entity_id = "nowhere")) },
+  { ...RISING, name: "a field in a frame that is not declared", code: "field.field", make: (b) => b.view((v) => (v.fields[0].frame_id = "nowhere")) },
+  { ...RISING, name: "a field with no label", code: "field.field", make: (b) => b.view((v) => delete v.fields[0].label) },
+  // The field's quantity is held by the code that holds a quantity track's: what is wrong with the object stays quantity.field.
+  { ...RISING, name: "a field's quantity with no unit", code: "quantity.field", make: (b) => b.view((v) => delete v.fields[0].quantity.unit) },
+  // What a field given by a rule does not give (the lane's choice): one number at a place, in its quantity's unit.
+  { ...RISING, name: "a field's quantity that is a vector", code: "field.field", make: (b) => b.view((v) => Object.assign(v.fields[0].quantity, { components: ["x", "y", "z"], basis_frame_id: "world" })) },
+  { ...RISING, name: "a field's quantity of a category", code: "field.field", make: (b) => b.view((v) => Object.assign(v.fields[0].quantity, { role: "categorical", categories: { 1: "low", 3: "high" } })) },
+  { ...RISING, name: "a field's quantity with members", code: "field.field", make: (b) => b.view((v) => (v.fields[0].quantity.members = [{ member_id: "m0", label: "First" }])) },
+  { ...RISING, name: "a field's quantity that is itself sampled_from a field", code: "field.field", make: (b) => b.view((v) => (v.fields[0].quantity.sampled_from = { field_id: "level" })) },
+  // Epochs held as a domain's are, each giving exactly one of rule and grid (answers 1 and 3); a grid is a later step's.
+  { ...RISING, name: "a field with no epochs", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs = [])) },
+  { ...RISING, name: "a field's epochs that do not meet", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].start_s = 0.625)) },
+  { ...RISING, name: "a field's epoch that ends after the run", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].end_s = 2)) },
+  { ...RISING, name: "two epochs of a field with one id", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].epoch_id = "gradient")) },
+  { ...RISING, name: "an epoch with both rule and grid", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].grid = { shape: [2, 2, 2] })) },
+  { ...RISING, name: "an epoch with neither rule nor grid", code: "field.epoch", make: (b) => b.view((v) => delete v.fields[0].epochs[1].rule) },
+  { ...RISING, name: "an epoch given on a grid", code: "field.epoch", make: (b) => b.view((v) => { const epoch = v.fields[0].epochs[1]; epoch.grid = { shape: [2, 2, 2] }; delete epoch.rule; }) },
+  // A rule: a form of the table with its fields and no other form's; a region of a known kind; every number finite
+  // (value.finite), a normal of unit norm (unit.norm), and its origin (origin.kind).
+  { ...RISING, name: "a rule that is not an object", code: "field.rule", make: (b) => b.view((v) => (v.fields[0].epochs[1].rule = "step")) },
+  { ...RISING, name: "a rule of a form not in the table", code: "field.rule", make: (b) => b.view((v) => (v.fields[0].epochs[0].rule.form = "exponential")) },
+  { ...LEVEL_RUN, name: "a uniform rule that gives a field of another form", code: "field.rule", make: (b) => b.view((v) => (v.fields[0].epochs[0].rule.at = [0, 0, 0])) },
+  { ...RISING, name: "a gradient of two numbers", code: "field.rule", make: (b) => b.view((v) => v.fields[0].epochs[0].rule.gradient.pop()) },
+  { ...RISING, name: "a step with no value above", code: "field.rule", make: (b) => b.view((v) => delete v.fields[0].epochs[1].rule.above) },
+  { ...RISING, name: "a step whose normal is not a unit vector", code: "unit.norm", make: (b) => b.view((v) => (v.fields[0].epochs[1].rule.normal = [0.6, 0.6, 0])) },
+  // A number of JSON too large for a 64-bit number, written as text: value.finite, as answer 3 names it, and nothing more.
+  { ...RISING, name: "a rule's number that is not finite", code: "value.finite", make: (b) => (b.view((v) => (v.fields[0].epochs[0].rule.value = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
+  { ...RISING, name: "a box's corner of a number that is not finite", code: "value.finite", make: (b) => (b.view((v) => (v.fields[0].epochs[0].rule.region.low[0] = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "-1e400"))) },
+  { ...RISING, name: "a box whose low is not below its high", code: "field.rule", make: (b) => b.view((v) => (v.fields[0].epochs[0].rule.region.low[2] = 16)) },
+  { ...RISING, name: "a box with no high", code: "field.rule", make: (b) => b.view((v) => delete v.fields[0].epochs[0].rule.region.high) },
+  { ...RISING, name: "a region of a kind not known", code: "field.rule", make: (b) => b.view((v) => (v.fields[0].epochs[1].rule.region.kind = "sphere")) },
+  { ...RISING, name: "a region everywhere that gives a box's corner", code: "field.rule", make: (b) => b.view((v) => (v.fields[0].epochs[1].rule.region.low = [0, 0, 0])) },
+  { ...RISING, name: "a rule whose origin is not one of the six", code: "origin.kind", make: (b) => b.view((v) => (v.fields[0].epochs[1].rule.origin.kind = "made_up")) },
+  // A quantity's sampled_from names a declared field of the same unit, word for word, on one number for each entity.
+  { ...RISING, name: "a quantity sampled_from a field the run does not declare", code: "field.field", make: (b) => b.view((v) => (trackOf(v, "level-met").quantity.sampled_from.field_id = "nowhere")) },
+  { ...RISING, name: "a quantity sampled_from that is no object", code: "field.field", make: (b) => b.view((v) => (trackOf(v, "level-met").quantity.sampled_from = "level")) },
+  { ...RISING, name: "a quantity sampled_from a field of another unit", code: "field.field", make: (b) => b.view((v) => (trackOf(v, "level-met").quantity.unit = "1/nm")) },
+  { ...RISING, name: "a quantity with members sampled_from a field", code: "field.field", also: ["capability.undeclared", "track.array"], make: (b) => b.view((v) => (trackOf(v, "level-met").quantity.members = [{ member_id: "m0", label: "First" }])) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -1887,6 +1936,29 @@ const SCHEMA_BREACHES = {
   "same_world in words": "manifest",
   "a comparison of one case": "manifest",
   "pairs of a kind that is neither tracks nor entities": "manifest",
+  // A field given by a rule (revision 2.0, step 3).
+  "a view with no fields": "view",
+  "fields that are not a list": "view",
+  "a field with no label": "view",
+  "a field's quantity with no unit": "view",
+  "a field's quantity that is a vector": "view",
+  "a field's quantity of a category": "view",
+  "a field's quantity with members": "view",
+  "a field's quantity that is itself sampled_from a field": "view",
+  "a field with no epochs": "view",
+  "an epoch with both rule and grid": "view",
+  "an epoch with neither rule nor grid": "view",
+  "an epoch given on a grid": "view",
+  "a rule that is not an object": "view",
+  "a rule of a form not in the table": "view",
+  "a uniform rule that gives a field of another form": "view",
+  "a gradient of two numbers": "view",
+  "a step with no value above": "view",
+  "a box with no high": "view",
+  "a region of a kind not known": "view",
+  "a region everywhere that gives a box's corner": "view",
+  "a rule whose origin is not one of the six": "view",
+  "a quantity sampled_from that is no object": "view",
 };
 const SOURCE_SCHEMA_BREACHES = {
   "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
@@ -2161,6 +2233,166 @@ test("a whole number written with a fraction part changes no verdict, and one ma
   assert.deepEqual(wrong, []);
 });
 
+// ---------------------------------------------------------------- a field given by a rule: one evaluation, two languages
+//
+// The engine's evaluation of a rule (field_value, src/cells/records/spatial_replay_contract.py) and the reader's
+// (valueAt, src/spatial/fields.js) must give the same 64 bits for the same rule at the same place and time
+// (docs/spatial_replay_v2/FIELDS.md, answer 3), compared as bits and never as printed numbers. Every number crosses from
+// here to Python as its 16 hexadecimal digits: JSON.stringify writes -0 as 0. The plants, each named: a uniform -0.0; a
+// gradient whose three terms cancel, ((1 + 1e16) - 1e16) + 1, which is 1 from the left and 2 or 0 in another order; a
+// gradient of -0.0; a step's sum of -0.0 and of 0.0, both above, and of the smallest numbers either side of 0; a step whose
+// three terms cancel, below from the left and above in another order; places on a box's faces and corners and one step of
+// a 64-bit number outside them; an epoch's first instant and its end, on both sides, -0.0 among the times. Then 400 rules
+// at places made deterministically of awkward numbers (no sum or product overflows, so no NaN, whose bits no language
+// fixes). Planted faults, each in a copy of the module's own source, and each must change the bits of the plant named
+// for it: in the reader's, the gradient's sums in another order, the step's sums in another order, and `>` in place of
+// `>=`; in the engine's, `>` in place of `>=`.
+// Its seconds: under one (two Python processes of the standard library, three modules imported). Its reason: the one
+// claim answer 3 makes of the two readers, which no other test reaches.
+const bitsOf = (value) => {
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  return [...new Uint8Array(view.buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+/** The next 64-bit number after `value` toward `toward`. */
+const stepFrom = (value, toward) => {
+  if (value === toward) return toward;
+  if (value === 0) return toward > 0 ? 5e-324 : -5e-324;
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  const bits = view.getBigUint64(0);
+  view.setBigUint64(0, toward > value === value > 0 ? bits + 1n : bits - 1n); // its bits grow where its size does
+  return view.getFloat64(0);
+};
+/** A JSON value with each number as { bits }: its own 64 bits, for the way to Python. */
+const asBits = (value) => (typeof value === "number" ? { bits: bitsOf(value) } : Array.isArray(value) ? value.map(asBits) : isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, asBits(item)])) : value);
+const RULED = { kind: "prescribed", says: "Invented." }, EVERYWHERE = { kind: "everywhere" };
+const fieldOf = (...epochs) => ({ epochs: epochs.map(([epoch_id, start_s, end_s, rule]) => ({ epoch_id, start_s, end_s, rule: { region: EVERYWHERE, ...rule, origin: RULED } })) });
+const once = (rule) => fieldOf(["e0", 0, null, rule]);
+const SIGNS = once({ form: "step", below: 1, above: 2, at: [0, 0, 0], normal: [1, 0, 0] });
+const BOXED = once({ form: "uniform", value: 3, region: { kind: "box", low: [-2, -2, -2], high: [2, 2, 2] } });
+const TWO = fieldOf(["first", 0, 0.5, { form: "gradient", value: 5, at: [0, 0, 0], gradient: [1, 0, 0] }], ["second", 0.5, 1, { form: "step", below: -1, above: 1, at: [0, 0, 0], normal: [0, 1, 0] }]);
+const PLANTS = [
+  ["a uniform -0.0", once({ form: "uniform", value: -0 }), [1, 2, 3], 0, "at"],
+  ["a gradient whose terms cancel", once({ form: "gradient", value: 1, at: [0, 0, 0], gradient: [1, 1, 1] }), [1e16, -1e16, 1], 0, "at"],
+  ["a gradient of -0.0", once({ form: "gradient", value: -0, at: [0, 0, 0], gradient: [-1, -1, -1] }), [0, 0, 0], 0, "at"],
+  ["a step's sum of -0.0", SIGNS, [-0, -0, -0], 0, "at"],
+  ["a step's sum of 0.0", SIGNS, [0, 0, 0], 0, "at"],
+  ["a step's sum the smallest above 0", SIGNS, [5e-324, 0, 0], 0, "at"],
+  ["a step's sum the smallest below 0", SIGNS, [-5e-324, 0, 0], 0, "at"],
+  ["a step whose terms cancel", once({ form: "step", below: 1, above: 2, at: [0, 0, 0], normal: [2 / 3, 2 / 3, 1 / 3] }), [1.5e16, -1.5e16, -3], 0, "at"],
+  ["on a box's face", BOXED, [2, 0, 0], 0, "at"],
+  ["one step past a box's face", BOXED, [stepFrom(2, 3), 0, 0], 0, "at"],
+  ["on a box's low corner", BOXED, [-2, -2, -2], 0, "at"],
+  ["one step past a box's low face", BOXED, [0, stepFrom(-2, -3), 0], 0, "at"],
+  ["on a box's top face", BOXED, [0, 0, 2], 0, "at"],
+  ["one step past a box's top face", BOXED, [0, 0, stepFrom(2, 3)], 0, "at"],
+  ["an epoch's first instant", TWO, [0.25, 0.75, 0], 0, "at"],
+  ["an epoch's first instant at -0.0", TWO, [0.25, 0.75, 0], -0, "at"],
+  ["before the first epoch's first instant", TWO, [0.25, 0.75, 0], 0, "before"],
+  ["one step before an epoch's end", TWO, [0.25, 0.75, 0], stepFrom(0.5, 0), "at"],
+  ["an epoch's end, after it", TWO, [0.25, 0.75, 0], 0.5, "at"],
+  ["an epoch's end, before it", TWO, [0.25, 0.75, 0], 0.5, "before"],
+  ["the last epoch's end, after it", TWO, [0.25, 0.75, 0], 1, "at"],
+  ["the last epoch's end, before it", TWO, [0.25, 0.75, 0], 1, "before"],
+];
+// The bits each of these must have, by hand (the others are held between the two languages).
+const BY_HAND = { "a uniform -0.0": bitsOf(-0), "a gradient whose terms cancel": bitsOf(1), "a gradient of -0.0": bitsOf(-0), "a step's sum of -0.0": bitsOf(2), "a step's sum of 0.0": bitsOf(2), "a step's sum the smallest above 0": bitsOf(2), "a step's sum the smallest below 0": bitsOf(1), "a step whose terms cancel": bitsOf(1), "on a box's face": bitsOf(3), "one step past a box's face": null, "an epoch's first instant": bitsOf(5.25), "an epoch's first instant at -0.0": bitsOf(5.25), "before the first epoch's first instant": null, "an epoch's end, after it": bitsOf(1), "an epoch's end, before it": bitsOf(5.25), "the last epoch's end, after it": null, "the last epoch's end, before it": bitsOf(1) };
+{
+  // 400 rules at places made of awkward numbers, the same every time (a linear congruential sequence).
+  const AWKWARD = [0, -0, 1, -1, 0.1, -0.1, 1 / 3, -2 / 3, 0.5, 3, 1e16, -1e16, 1e-300, -1e-300, 5e-324, -5e-324, 2 ** 53, -(2 ** 53 + 2), 123.456, -7.25, 1e15 + 0.5];
+  const UNITS = [[1, 0, 0], [0, 1, 0], [0, 0, -1], [0.6, 0.8, 0], [2 / 3, 2 / 3, 1 / 3], [-0.6, 0, 0.8], [Math.SQRT1_2, -Math.SQRT1_2, 0]];
+  let seed = 12345;
+  const next = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648), seed % n);
+  const pick = () => AWKWARD[next(AWKWARD.length)], three = () => [pick(), pick(), pick()];
+  for (let k = 0; k < 400; k += 1) {
+    const form = ["uniform", "gradient", "step"][next(3)];
+    const rule = form === "uniform" ? { form, value: pick() } : form === "gradient" ? { form, value: pick(), at: three(), gradient: three() } : { form, below: pick(), above: pick(), at: three(), normal: UNITS[next(UNITS.length)] };
+    if (next(3) === 0) {
+      const [a, b] = [three(), three()];
+      rule.region = { kind: "box", low: a.map((x, i) => Math.min(x, b[i])), high: a.map((x, i) => Math.max(x, b[i])) };
+    }
+    PLANTS.push([`made ${k}`, once(rule), three(), 0, "at"]);
+  }
+}
+// The engine's evaluation, run over the plants in Python: the contract module's own source, read and run as it is or with
+// one text of it replaced (a planted fault), and, of JSON's integer -0, the 64 bits Python's json reader gives it as it
+// is and with parse_int=float.
+const FIELD_VALUES = `
+import json, struct, sys, types
+path, old, new = sys.argv[1:4]
+source = open(path, encoding="utf-8").read()
+if old:
+    assert source.count(old) == 1, f"the planted text stands {source.count(old)} times"
+    source = source.replace(old, new)
+module = types.ModuleType("contract")
+exec(compile(source, path, "exec"), module.__dict__)
+bits = lambda value: struct.pack(">d", value).hex()
+def numbers(value):
+    if isinstance(value, dict) and set(value) == {"bits"}:
+        return struct.unpack(">d", bytes.fromhex(value["bits"]))[0]
+    if isinstance(value, dict):
+        return {key: numbers(item) for key, item in value.items()}
+    return [numbers(item) for item in value] if isinstance(value, list) else value
+out = []
+for case in json.load(sys.stdin):
+    field, place, time, side = numbers(case)
+    found = module.field_value(field, place, time, side)
+    out.append([found["status"], found.get("why"), found.get("epoch_id"), found.get("form"), bits(found["value"]) if "value" in found else None])
+zero = [bits(float(json.loads("-0"))), bits(json.loads("-0", parse_int=float))]
+print(json.dumps({"found": out, "integer_zero": zero}))
+`;
+
+test("a rule's value is the same 64 bits from the engine's evaluation and the reader's, and a planted fault in either is caught", async (t) => {
+  const contract = path.join(ROOT, "..", "src", "cells", "records", "spatial_replay_contract.py"), module = path.join(ROOT, "src", "spatial", "fields.js");
+  const engine = (old = "", replacement = "") => {
+    const said = python(["-c", FIELD_VALUES, contract, old, replacement], { input: JSON.stringify(PLANTS.map(([, ...asked]) => asBits(asked))) });
+    assert.equal(said.status, 0, said.stderr);
+    return JSON.parse(said.stdout);
+  };
+  const reader = (valueAt) => PLANTS.map(([, field, place, time, side]) => {
+    const got = valueAt(field, place, time, side);
+    return [got.status, got.why ?? null, got.epoch_id ?? null, got.form ?? null, "value" in got ? bitsOf(got.value) : null];
+  });
+  /** The reader's module with one text of its source replaced, written beside this test's packages and imported. */
+  let planted = 0;
+  const readerWith = async (old, replacement) => {
+    const source = readFileSync(module, "utf8");
+    assert.equal(source.split(old).length, 2, `the planted text stands once in fields.js: ${old}`);
+    const file = path.join(scratch, `fields-planted-${(planted += 1)}.mjs`);
+    writeFileSync(file, source.replace(old, replacement).replace('from "./contract.js"', `from ${JSON.stringify(pathToFileURL(path.join(ROOT, "src", "spatial", "contract.js")).href)}`));
+    return (await import(pathToFileURL(file).href)).valueAt;
+  };
+  const differ = (ours, theirs) => PLANTS.filter((_, k) => JSON.stringify(ours[k]) !== JSON.stringify(theirs[k])).map(([name]) => name);
+  const { valueAt } = await import(pathToFileURL(module).href);
+  const { found: theirs, integer_zero: zero } = engine();
+  const ours = reader(valueAt);
+  // One evaluation: every plant the same in both, as bits, and the named ones as written down by hand.
+  assert.equal(theirs.length, PLANTS.length);
+  assert.deepEqual(differ(ours, theirs), []);
+  for (const [name, wanted] of Object.entries(BY_HAND)) assert.equal(ours[PLANTS.findIndex(([plant]) => plant === name)][4], wanted, name);
+  const stated = ours.filter((found) => found[0] === "stated").length;
+  t.diagnostic(`${PLANTS.length} plants, ${stated} of them with a value, the same bits from both`);
+  assert.ok(stated > PLANTS.length / 2, "most of the plants have a value");
+  // Each planted fault changes the bits of the plant named for it, and so fails the comparison.
+  const faults = [
+    ["the gradient's sums in another order", "return ((value + gx * (px - ax)) + gy * (py - ay)) + gz * (pz - az);", "return value + ((gx * (px - ax) + gy * (py - ay)) + gz * (pz - az));", ["a gradient whose terms cancel"]],
+    ["the step's sums in another order", "const total = (nx * (px - ax) + ny * (py - ay)) + nz * (pz - az);", "const total = nx * (px - ax) + (ny * (py - ay) + nz * (pz - az));", ["a step whose terms cancel"]],
+    ["> in place of >=", "return total >= 0.0 ? above : below;", "return total > 0.0 ? above : below;", ["a step's sum of -0.0", "a step's sum of 0.0"]],
+  ];
+  for (const [what, old, replacement, caught] of faults) {
+    const found = differ(reader(await readerWith(old, replacement)), theirs);
+    t.diagnostic(`the reader with ${what}: ${found.length} of ${PLANTS.length} plants differ`);
+    for (const name of caught) assert.ok(found.includes(name), `the reader with ${what}: ${JSON.stringify(found)}`);
+  }
+  const engineFault = differ(ours, engine("return above if total >= 0.0 else below", "return above if total > 0.0 else below").found);
+  t.diagnostic(`the engine with > in place of >=: ${engineFault.length} of ${PLANTS.length} plants differ`);
+  for (const name of ["a step's sum of -0.0", "a step's sum of 0.0"]) assert.ok(engineFault.includes(name), `the engine with > in place of >=: ${JSON.stringify(engineFault)}`);
+  // JSON's integer -0: JavaScript reads -0.0; Python's json reader the integer 0, and -0.0 with parse_int=float, which is
+  // how a Python reader that evaluates a package's rules reads its numbers (the recorder and the fixtures write -0.0).
+  assert.deepEqual([bitsOf(JSON.parse("-0")), ...zero], ["8000000000000000", "0000000000000000", "8000000000000000"]);
+});
+
 // ---------------------------------------------------------------- the engine's recorder, held from outside it
 
 // A toy source package written by the engine's recorder alone (src/cells/records/spatial_replay.py: NumPy only, no
@@ -2361,7 +2593,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-2"); // the latest recording (its README)
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-3"); // the latest recording (its README)
 
 test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
   // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.
@@ -2413,6 +2645,8 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
     const run = await pkg.openRun(id), speed = TORQUE / drag, power = TORQUE * speed; // 32 or 16 rad/s; 256 or 128 pN nm a second
     assert.equal(run.blocked, null);
     assert.deepEqual([run.start, run.end, run.entities.get("rotor").type], [0, 3.5, "cells.rotor"]);
+    // It states no field (revision 2.0, step 3): its view's fields are there, and empty.
+    assert.deepEqual([run.view.fields, run.fields.size], [[], 0]);
     // Its shapes, and the frame they turn in, are drawn for the picture: the model has no geometry.
     assert.ok([...run.shapes.values()].every((shape) => shape.origin.kind === "illustrative") && run.view.frames.every((frame) => frame.origin.kind === "illustrative"));
     assert.deepEqual(run.events.map((event) => [event.event_id, event.kind, event.time, event.label, event.origin.kind]), [["torque-1", "cells.control_set", 2, "The torque is reversed", "prescribed"], ["torque-2", "cells.control_set", 3, "The torque is taken away", "prescribed"]]);
@@ -2448,28 +2682,34 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 // The producer's guide (docs/spatial_replay_v2/PRODUCER_GUIDE.md) prints one shared part and an example for each kind
 // of run. Each example is run here as the guide prints it: the guide's first Python block, then the example's own, as
 // one file, with the engine's recorder. The package it writes is packed, passes the reader's own validator and opens.
-// Each example needs one of three things of the recorder, read from its own text: nothing beyond tracks on entities
-// (version 0.1.0); curves (it gives a domain: version 0.2.0); or what revision 1.7 added (it gives a surface: version
-// 0.3.0). What this tree's recorder has is read from its source: curves where it has the class `Domain`, surfaces where
-// the contract's module lists `surface` among its kinds of domain. Which ran is held, by name, and since revision 1.7
-// that is all four: none is left out. Two things the guide tells a producer to look at are read by hand:
+// Each example needs one of four things of the recorder, read from its own text: nothing beyond tracks on entities
+// (version 0.1.0); curves (it gives a domain: version 0.2.0); what revision 1.7 added (it gives a surface: version
+// 0.3.0); or a field given by a rule (it gives a Field: revision 2.0's step 3, on the lane's branch). What this tree's
+// recorder has is read from its source: curves where it has the class `Domain`, surfaces where the contract's module
+// lists `surface` among its kinds of domain, fields where it has the class `Field`. Which ran is held, by name, and on
+// this branch that is all five: none is left out. Three things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
 //     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;
-//   - the particle's heading, (1, 0, 0) while it moves and missing at 1 s, where it rests.
-// Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 1.5 to 3 s
-// with all four (the recorder four times, the packager four times, on packages of a few hundred bytes).
+//   - the particle's heading, (1, 0, 0) while it moves and missing at 1 s, where it rests;
+//   - the medium's level: 2 at the origin at 0.25 s, by the gradient, and none at x = 5, outside its box; at 0.5 s the
+//     gradient's 2 just before and the step's 1 after it, the origin being before the plane x = 1; and the level each
+//     body met: body A 2 at 0.25 s (x = 0), none just before 0.5 s (its saved row is the step's: `after`) and 3 at it
+//     (x = 2, past the plane); body B none at 0.25 s, where it has left the box (x = 5).
+// Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 2 to 4 s
+// with all five (the recorder five times, the packager five times, on packages of a few hundred bytes).
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 4, "the guide prints a shared part and four examples");
+  assert.equal(examples.length, 5, "the guide prints a shared part and five examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
   const has = {
     entities: true,
     curves: /^class Domain\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     surfaces: /"surface"/.test(/^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? ""),
+    fields: /^class Field\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
   };
-  const needs = (example) => (/"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/\brec\.Field\(/.test(example) ? "fields" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -2496,7 +2736,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -2518,4 +2758,17 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     return [found.status, found.value ? Array.from(found.value) : null];
   };
   assert.deepEqual([await heading(0.75), await heading(1)], [["saved", [1, 0, 0]], ["unavailable", null]]);
+  // The medium's level, by hand: the rule's own value at a place, read with no array, and the level each body met.
+  const rising = opened.get("medium-by-rule-example").get("rising");
+  const level = (place, time, side = "at") => {
+    const found = rising.field("level", place, time, side);
+    return [found.status, found.value ?? found.why];
+  };
+  assert.deepEqual([level([0, 0, 0], 0.25), level([5, 0, 0], 0.25), level([0, 0, 0], 0.5, "before"), level([0, 0, 0], 0.5)], [["stated", 2], ["unavailable", "outside_region"], ["stated", 2], ["stated", 1]]);
+  const met = async (body, time, side) => {
+    await rising.prepare(time, { side });
+    const found = rising.sample("level-met", time, side, { entity: body });
+    return [found.status, found.value ?? null];
+  };
+  assert.deepEqual([await met("body-a", 0.25, "at"), await met("body-a", 0.5, "before"), await met("body-a", 0.5, "at"), await met("body-b", 0.25, "at")], [["saved", 2], ["unavailable", null], ["saved", 3], ["unavailable", null]]);
 });

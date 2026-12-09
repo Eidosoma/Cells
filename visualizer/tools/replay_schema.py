@@ -263,6 +263,31 @@ def lies_on_domain(place):
     return {"required": [place["by"]], "properties": {"entity_ids": {"maxItems": 1}, place["by"]: ref("id"), "segments": {"items": {"required": ["topology_epoch"], "properties": {"topology_epoch": {"type": "string"}}}}}}
 
 
+def quantity_schema():
+    """A quantity object, as the validators hold one by one code (quantity_sound), a track's and a field's alike: its meaning,
+    unit and role. A category's names are held only where the role is categorical, and a basis frame only where there are
+    components. Members, where a quantity of numbers lists them: a list of at least one, each a member_id and a label (that
+    each id stands once is the validators'); never on a category or a vector. How a quantity is signed, on numbers only (a
+    quantity of members' too): never on a category or a vector."""
+    categorical = "categorical"
+    member = obj(["member_id", "label"], {"member_id": ref("id"), "label": ref("words")})
+    return obj(
+        ["meaning", "unit", "role"],
+        {
+            "meaning": ref("words"),
+            "unit": ref("words"),
+            "role": {"enum": list(C.QUANTITY_ROLES)},
+            "components": {"const": list(C.COMPONENT_AXES["xyz"])},
+            "members": {"description": f"The quantity's members, one more axis of its values, last ({checker.MEMBER_AXIS}): each an id once and a label (needs {C.QUANTITY_FIELD_CAPABILITY['members']}).", **array_of(member, minItems=1)},
+            "directed": {"description": f"How a quantity of junctions is signed (needs {C.QUANTITY_FIELD_CAPABILITY['directed']}); that every entity of its track is a junction is the validators'.", "enum": list(C.DIRECTIONS)},
+        },
+        allOf=[
+            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False, "directed": False}}),
+            when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id"), "members": False, "directed": False}}),
+        ],
+    )
+
+
 def track_schema():
     """A track: what every kind gives, then each kind's own fields and arrays, from the validator's table (TRACKS)."""
     base = obj(
@@ -307,26 +332,10 @@ def track_schema():
     category_roles = roles({"kind": "quantity", "quantity": {"role": categorical}})
     vector_roles = roles({"kind": "quantity", "quantity": {"role": "state", "components": list(C.COMPONENT_AXES["xyz"])}})
     assert number_roles[1] == vector_roles[1], "a vector quantity has the policies of a number"
-    # A category's names are held only where the role is categorical, and a basis frame only where there are components.
-    # Members, where a quantity of numbers lists them: a list of at least one, each a member_id and a label (that each id
-    # stands once is the validators'); never on a category or a vector. How a quantity is signed, on numbers only (a quantity
-    # of members' too): never on a category or a vector.
-    member = obj(["member_id", "label"], {"member_id": ref("id"), "label": ref("words")})
-    quantity = obj(
-        ["meaning", "unit", "role"],
-        {
-            "meaning": ref("words"),
-            "unit": ref("words"),
-            "role": {"enum": list(C.QUANTITY_ROLES)},
-            "components": {"const": list(C.COMPONENT_AXES["xyz"])},
-            "members": {"description": f"The quantity's members, one more axis of its values, last ({checker.MEMBER_AXIS}): each an id once and a label (needs {C.QUANTITY_FIELD_CAPABILITY['members']}).", **array_of(member, minItems=1)},
-            "directed": {"description": f"How a quantity of junctions is signed (needs {C.QUANTITY_FIELD_CAPABILITY['directed']}); that every entity of its track is a junction is the validators'.", "enum": list(C.DIRECTIONS)},
-        },
-        allOf=[
-            when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False, "directed": False}}),
-            when({"required": ["components"]}, {"required": ["basis_frame_id"], "properties": {"basis_frame_id": ref("id"), "members": False, "directed": False}}),
-        ],
-    )
+    # A quantity of an entity may say it is a field's value at its place (sampled_from: FIELDS.md): an object that names a
+    # field of the view (that the field is declared, and of the same unit, is the validators').
+    quantity = quantity_schema()
+    quantity["properties"]["sampled_from"] = {"description": "The field this quantity's values were sampled from, at each entity's place: an object that names a declared field of the same unit (the validators hold both).", **obj(["field_id"], {"field_id": ref("id")})}
     kind("quantity", {
         "required": ["quantity"],
         "properties": {"quantity": quantity, "association": {"enum": list(C.QUANTITY_ASSOCIATIONS)}},
@@ -491,6 +500,36 @@ def domain_schema():
     )
 
 
+def field_schema():
+    """A field given by a rule (revision 2.0, step 3: docs/spatial_replay_v2/FIELDS.md): its id, label, entity (its medium)
+    and frame; its quantity, a quantity object that is one number at a place (no components, members, sign, sampled_from
+    or category: the validators' check_fields); and its epochs, at least one, each giving a rule of a form of the name
+    table with that form's fields and no other form's, in a region of a kind of the table, with its origin. An epoch given
+    on a grid is a later step's, and is not read yet. That the epochs meet in time order inside the run, that a box's low
+    is below its high, that every number is finite and a normal a unit vector, are the validators'."""
+    kinds = {"number": ref("number"), "triple": ref("triple"), "unit": {"description": "Three numbers, a unit vector (rule 7: its norm is the validators').", **ref("triple")}}
+    every = list(dict.fromkeys(name for spec in C.RULE_FORMS.values() for name in spec["fields"]))
+    forms = [when(has("form", {"const": form}), {"required": list(spec["fields"]), "properties": {**{name: kinds[kind] for name, kind in spec["fields"].items()}, **{name: False for name in every if name not in spec["fields"]}}}) for form, spec in C.RULE_FORMS.items()]
+    corners = list(dict.fromkeys(name for names in C.REGION_KINDS.values() for name in names))
+    regions = [when(has("kind", {"const": kind}), {"required": list(names), "properties": {**{name: ref("triple") for name in names}, **{name: False for name in corners if name not in names}}}) for kind, names in C.REGION_KINDS.items()]
+    region = obj(["kind"], {"kind": {"enum": list(C.REGION_KINDS)}}, allOf=regions)
+    rule = obj(["form", "region", "origin"], {"form": {"enum": list(C.RULE_FORMS)}, "region": region, "origin": ref("origin")}, allOf=forms)
+    grid, ruled = C.FIELD_WAYS[1], C.FIELD_WAYS[0]
+    epoch = obj(["epoch_id", "start_s", "end_s", ruled], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null"), ruled: rule, grid: False})
+    one_number = {"properties": {**{key: False for key in ("components", "members", "directed", "sampled_from")}, "role": {"not": {"const": "categorical"}}}}
+    return obj(
+        ["field_id", "label", "entity_id", "frame_id", "quantity", "epochs"],
+        {
+            "field_id": ref("id"),
+            "label": ref("words"),
+            "entity_id": {"description": "The declared entity the field is of: its medium.", **ref("words")},
+            "frame_id": ref("id"),
+            "quantity": {"allOf": [quantity_schema(), one_number]},
+            "epochs": array_of(epoch, minItems=1),
+        },
+    )
+
+
 def view_schema():
     defs = common_defs()
     defs.update(track=track_schema(), shape=shape_schema(), event=event_schema())
@@ -545,7 +584,7 @@ def view_schema():
             when(has("status", {"enum": ["partial", "failed"]}), {"required": ["reason"], "properties": {"reason": ref("words")}}),
         ],
     )
-    sections = ["format", "schema_version", "run_id", "time", "completion", "coordinates", "frames", "entities", "relationships", "representations", "domains", "streams", "tracks", "events", "provenance", "unavailable", "detail", "required_capabilities", "optional_capabilities"]
+    sections = ["format", "schema_version", "run_id", "time", "completion", "coordinates", "frames", "entities", "relationships", "representations", "domains", "fields", "streams", "tracks", "events", "provenance", "unavailable", "detail", "required_capabilities", "optional_capabilities"]
     body = obj(
         sections,
         {
@@ -560,6 +599,7 @@ def view_schema():
             "relationships": array_of(relationship),
             "representations": array_of(ref("shape")),
             "domains": array_of(domain),
+            "fields": {"description": "The view's fields given by a rule (field_rule@1): required, and empty where there are none.", **array_of(field_schema())},
             "streams": array_of(obj(["stream_id", "segments"], {"stream_id": ref("id"), "segments": array_of(segment, minItems=1)})),
             "tracks": array_of(ref("track")),
             "events": {"anyOf": [array_of(ref("event")), ref("path")]},

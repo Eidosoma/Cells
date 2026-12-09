@@ -2,15 +2,17 @@
 
 Status: frozen — revision 1.7 (2026-12-07, D484; revision 1.6 of 2026-12-01, D456/D457/D458, with the promoted rows of `SURFACES.md` and `SHAPES.md`: `sheet_geometry@1`, `surface_quantity@1`, `shape_forms@1`, `quantity_members@1`, `junctions@1`; recorder 0.3.0 landed on `main` at `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`; engine Milestone 0 landed on `main` at `7f0d364004bc`, tag `spatial-replay-m0-landed-2026-12-02`). Additive over revision 1.6 but for the five cases named under "What revision 1.7 holds that revision 1.6 passed over". Changes to the frozen core require a new dated decision and revision bump; camera presets are not part of this contract (they left the run's view on 2026-12-07 and return with the document of hints in a later revision).
 
-**On this branch, 8 December 2026: a draft of revision 2.0, not promoted.** The status line above is the lead's and
-holds for main. This branch, the lane's `spatial-replay-20`, carries a draft of revision 2.0 ahead of the contract,
-and this text describes what the branch reads. It holds so far the breaking cut: the four formats are `@3` and
-`schema_version` is `3.0.0` (the lead's ruling on versions, 7 December 2026), and a package of revision 1.6 or 1.7
-(`@2`) is refused by its format and named as one of an earlier revision. And it holds step 2, comparisons
-(`docs/spatial_replay_v2/COMPARISONS.md`, with the lead's answers 13 to 18): the manifest's `parameters` and
-`comparisons`, a run's `parameters` and `replicate` ("Parameters and comparisons", below). Steps 3 to 7 of
-`NEXT_REVISION.md`, and body models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft
-changed.
+**On this branch, 9 December 2026: a draft of revision 2.0, not promoted.** The status line above is the lead's and
+holds for main. This branch, the lane's `spatial-replay-20` (with step 3 on `spatial-replay-20-field-rule`, to be
+merged into it), carries a draft of revision 2.0 ahead of the contract, and this text describes what the branch reads.
+It holds so far the breaking cut: the four formats are `@3` and `schema_version` is `3.0.0` (the lead's ruling on
+versions, 7 December 2026), and a package of revision 1.6 or 1.7 (`@2`) is refused by its format and named as one of
+an earlier revision. It holds step 2, comparisons (`docs/spatial_replay_v2/COMPARISONS.md`, with the lead's answers
+13 to 18): the manifest's `parameters` and `comparisons`, a run's `parameters` and `replicate` ("Parameters and
+comparisons", below). And it holds step 3, a field given by a rule (`docs/spatial_replay_v2/FIELDS.md`, with the
+lead's answers 1 to 3): a view's `fields`, required and possibly empty, each epoch given by a rule (`field_rule@1`),
+and a quantity's `sampled_from` ("Fields given by a rule", below). Steps 4 to 7 of `NEXT_REVISION.md`, and body
+models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -329,13 +331,14 @@ empty. A run whose array index cannot be read is checked no further than its vie
 | `relationships` | list | required | The relationships (below). | `view.field` |
 | `representations` | list | required | The shapes (below). | `view.field` |
 | `domains` | list | required | Where a curve's points, or a surface's vertices and faces, lie (below); empty where the run has neither. | `view.field` |
+| `fields` | list | required | The fields given by a rule (below, revision 2.0's step 3); empty where the run has none. | `view.field` |
 | `streams` | list | required | The sampling schedules (below). | `view.field` |
 | `tracks` | list | required | The recorded values (below). | `view.field` |
 | `events` | list, or path | required | The events (below), or the path of the events file, from the view's folder. | `view.field`, `path.form` |
 | `provenance` | object | required | Its `reference`, where it is a string, is the path of a JSON document from the view's folder (below). Its other fields are not read. | `view.field`, `path.form` |
 | `unavailable` | list | required | What the run did not model or record. Its entries are not read. | `view.field` |
 | `detail` | object | required | The three declarations of detail (below). | `view.field`, `detail.field` |
-| `required_capabilities` | list of capabilities | required | What a reader must have to play this run: every track's capability, a surface's, a shape's form's and `see_through`'s, a quantity's members' and a junction's (rule 17 lists what needs which), `lifetimes@1` where an entity is born or retired, `events@1` where the run has an event, `raw_binary@1` where its index holds an array, and every capability the manifest requires. | `view.field`, `capability.form`, `capability.unknown`, `capability.undeclared`, `capability.scope` |
+| `required_capabilities` | list of capabilities | required | What a reader must have to play this run: every track's capability, a surface's, a shape's form's and `see_through`'s, a quantity's members' and a junction's (rule 17 lists what needs which), a field given by a rule's (`field_rule@1`), `lifetimes@1` where an entity is born or retired, `events@1` where the run has an event, `raw_binary@1` where its index holds an array, and every capability the manifest requires. | `view.field`, `capability.form`, `capability.unknown`, `capability.undeclared`, `capability.scope` |
 | `optional_capabilities` | list of capabilities | required | As the manifest's. | `view.field`, `capability.form`, `capability.optional` |
 | `laws`, `constants`, `unstated` | any | optional | Not read by a validator. | |
 
@@ -591,6 +594,66 @@ Invented numbers (the fixture `junctions`: a flat sheet of four cells, each face
 A division, a death, an exchange of neighbours or a new mesh is a new epoch, with new arrays and new ids for what is
 new; nothing is interpolated across the change. A lifetime says when a cell is there and an event what happened, as
 for any entity.
+
+### Fields given by a rule (`fields[]`)
+
+*Revision 2.0, step 3, on this branch (`docs/spatial_replay_v2/FIELDS.md`, with the lead's answers 1 to 3).* A field
+is a quantity in space: a level of a medium, known at every place of its region and not only where an entity is. In
+each epoch its values are given one way; in this step, by a rule: a few numbers, exact at any place. A run with an
+epoch that gives the key `rule` requires `field_rule@1` (`capability.undeclared`), whatever it gives.
+
+| Field | Type | Required | What it means | Code |
+| --- | --- | --- | --- | --- |
+| `field_id` | id | required | Once among the view's fields. | `field.field` |
+| `label` | words | required | Its name in the view. | `field.field` |
+| `entity_id` | entity id | required | A declared entity: the medium the field is of. | `field.field` |
+| `frame_id` | id | required | A declared frame, or `world`. A place of the field is in it, and a field in a frame that moves goes with it. | `field.field` |
+| `quantity` | object | required | A quantity's object, held by the code that holds a quantity track's (`meaning`, `unit`, `role`, ...): one number at a place, in its unit. It gives no `components` (a vector field is a later step's), no `members`, no `directed`, no `sampled_from`, and its role is not `categorical`. | `quantity.field`, `field.field` |
+| `epochs` | list | required | At least one, held as a domain's epochs are: each `{epoch_id, start_s, end_s}` with an id of its own, in time order inside the run with no gap and no overlap, a null `end_s` the run's end and the last's only. Each gives exactly one of `rule` and `grid`; a `grid` is a later step's, and is refused as not read yet. | `field.epoch` |
+
+**A rule** (an epoch's `rule`) is an object of `form`, the form's fields, `region` and `origin`. Lengths are in the run's
+length unit, values in the quantity's unit. It gives its own form's fields and no other form's (`field.rule`).
+
+| `form` | Its fields | The value at a place *p* of the field's frame |
+| --- | --- | --- |
+| `uniform` | `value` (a number) | `value` |
+| `gradient` | `value` (a number), `at` (three numbers), `gradient` (three numbers, the unit over a length) | `(((value + gx*(px-ax)) + gy*(py-ay)) + gz*(pz-az))` |
+| `step` | `below`, `above` (numbers), `at` (three numbers), `normal` (three numbers, a unit vector, rule 7) | `above` where `((nx*(px-ax) + ny*(py-ay)) + nz*(pz-az)) >= 0.0`; else `below` |
+
+- **The arithmetic is stated** (answer 3). Each form is worked out in scalar 64-bit numbers, one operation at a time,
+  strictly from the left as the brackets show: each difference, product and sum rounded on its own, no product and
+  sum fused into one operation. A step's sum is compared with `>= 0.0`: a sum of `-0.0` is not below zero, and gives
+  `above`. The engine's `field_value` (`src/cells/records/spatial_replay_contract.py`) and the reader's `valueAt`
+  (`src/spatial/fields.js`) give the same 64 bits, which a test holds as bits.
+- **Every number is finite**: a number of JSON that is not finite is `value.finite`, and nothing more is held of it.
+  A `normal` whose norm is further from 1 than the bound of rule 7 is `unit.norm`.
+- **`region`** is `{"kind": "everywhere"}` or `{"kind": "box", "low": [x, y, z], "high": [x, y, z]}`, `low` below
+  `high` in every part, and gives no field of the other kind (`field.rule`). A box is closed: a place on its faces is
+  in it. Outside its region a field has no value.
+- **`origin`** is an origin, as a track's (`origin.kind`): a stated rule is usually `prescribed`.
+- **In time.** At a time where one epoch ends and the next begins, the later epoch's rule holds; the limit from the
+  left is the earlier's. Outside every epoch a field has no value.
+
+**A quantity sampled from a field.** A quantity of an entity may say `sampled_from: {"field_id": ...}`: its values
+are the field's value at the entity's place, as the run had it. It names a declared field of the same `unit`, word for
+word, and is one number on each of its track's entities: not a category, a vector or a quantity of members
+(`field.field`). It needs no capability. Whether its values are the field's is held by neither validator.
+
+Invented numbers (the fixture `field-rule`, its run `rising`):
+
+```json
+{"field_id": "level", "label": "The level of the medium", "entity_id": "medium", "frame_id": "world",
+ "quantity": {"meaning": "The level of the medium", "unit": "1", "role": "state"},
+ "epochs": [
+  {"epoch_id": "gradient", "start_s": 0.0, "end_s": 0.5,
+   "rule": {"form": "gradient", "value": 2.0, "at": [0.0, 0.0, 0.0], "gradient": [0.03125, 0.0, 0.0],
+    "region": {"kind": "box", "low": [-64.0, -64.0, -16.0], "high": [64.0, 64.0, 16.0]},
+    "origin": {"kind": "prescribed", "provider_ref": "fixture", "says": "Invented numbers, written as a stated setting would be."}}},
+  {"epoch_id": "step", "start_s": 0.5, "end_s": null,
+   "rule": {"form": "step", "below": 1.0, "above": 3.0, "at": [0.0, 0.0, 0.0], "normal": [0.6, -0.8, 0.0],
+    "region": {"kind": "everywhere"},
+    "origin": {"kind": "prescribed", "provider_ref": "fixture", "says": "Invented numbers, written as a stated setting would be."}}}]}
+```
 
 ### Streams (`streams[]`) and their segments
 
@@ -1033,6 +1096,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
     - `quantity_members@1`: a quantity that gives `members`;
     - `junctions@1`: a relationship of the kind `junction_from` or `junction_to`, a quantity that gives `directed`, or
       a shape of the kind `segment`;
+    - `field_rule@1` (revision 2.0, step 3): a field one of whose epochs gives the key `rule`, whatever it gives;
     - `lifetimes@1`: an entity that is born or retired (rule 5);
     - `events@1`: at least one event, in the view or in its events file;
     - `raw_binary@1`: at least one array in the run's index, at either level.
@@ -1159,6 +1223,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `shape_forms@1` | Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen |
 | `quantity_members@1` | Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together |
 | `junctions@1` | Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge |
+| `field_rule@1` | A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box |
 <!-- end of capabilities -->
 
 **Reserved** (`reserved_capabilities`): none at this revision. Revision 1.6 reserved `sheet_geometry@1`, with no
@@ -1280,6 +1345,10 @@ A package that breaks it passes both.
 - Of the six forms: a helix's pitch against its tube (its coils may overlap); that a shape that says `see_through`
   has anything inside it; that a shape no run records is declared an illustration (an origin is held to its list of
   kinds only).
+- Of a field given by a rule (revision 2.0, step 3): that a rule's numbers are in its quantity's unit and lengths in
+  the run's; that a field's entity is a medium, or its frame where the bodies are; that a quantity `sampled_from` a
+  field holds the field's values at its entities' places (the engine's `field_value` gives a producer the rule's own);
+  that a stream is cut where a field's epoch changes.
 
 **Time, events and validity (section 9).**
 
@@ -1367,7 +1436,7 @@ makes a package unreadable; a note does not.
 | `capability.form` | problem | A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1. |
 | `capability.unknown` | problem | A required capability is not one this contract defines; a reserved one is named as reserved. |
 | `capability.optional` | note | An optional capability is not one this contract defines: what needs it is left out. |
-| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
+| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
 | `capability.scope` | problem | The manifest requires a capability that one of its runs does not require: a package requires only what every run requires. |
 | `run.entry` | problem | A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level. |
 | `run.twice` | problem | Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused. |
@@ -1428,12 +1497,15 @@ makes a package unreadable; a note does not.
 | `surface.faces` | problem | A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face. |
 | `surface.vertices` | problem | A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch; or a surface that says it is flat has a vertex, static or sampled and not masked, at another height (z in its frame, as a 64-bit number) than the others. |
 | `surface.entities` | problem | A surface's epoch does not name one declared entity for each face, each once (face_entity_ids), or one of them is not alive throughout the epoch; or a face id that two of its epochs both list names another entity in the later one. |
+| `field.field` | problem | A field has no id of its own among the view's fields, no label in words, or an entity or a frame that is not declared; or its quantity gives what a field given by a rule has not (components, members, a sign, sampled_from, or the role of a category); or a quantity's sampled_from does not name a declared field of the same unit, word for word, or stands on a quantity that is not one number on each of its track's entities. |
+| `field.epoch` | problem | A field's epochs are not a list of at least one, in time order inside the run with no gap and no overlap, each with an id of its own, its start_s and its end_s (null: the run's end, the last only), as a domain's are; or an epoch does not give exactly one of rule and grid; or it gives a grid, which is a later step's and which this reader does not read yet. |
+| `field.rule` | problem | An epoch's rule is not an object of a form of the table (uniform, gradient, step) with that form's fields, each a number or three numbers, and no field of another form; or its region is not everywhere, or a box with three numbers in its low and its high, its low below its high in every part, and no field of another kind. |
 | `event.field` | problem | An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared. |
 | `event.timing` | problem | An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run. |
 | `event.boundary` | problem | A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number. |
 | `event.interval` | problem | An event known only within an interval is given a track to break: it cannot drive a switch. |
 | `events.file` | problem | A run's events file is not an object with the run's id and a list of events. |
-| `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value is a number of JSON that is not finite (too large for a 64-bit number). |
+| `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value, or a number of a field's rule or of its box, is a number of JSON that is not finite (too large for a 64-bit number). |
 | `index.format` | problem | A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such. |
 | `index.field` | problem | A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view. |
 | `array.descriptor` | problem | An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes. |
