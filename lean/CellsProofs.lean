@@ -9,6 +9,7 @@ import CellsProofs.Chemistry.BindingVertices
 import CellsProofs.Chemistry.Enzyme
 import CellsProofs.Chemistry.GardCache
 import CellsProofs.Chemistry.GardRange
+import CellsProofs.Chemistry.HillProduct
 import CellsProofs.Chemistry.RateEquations
 import CellsProofs.Chemistry.ReactionCycles
 import CellsProofs.Chemistry.RosenbrockInventory
@@ -28,6 +29,7 @@ import CellsProofs.Chemistry.MitochondrialCharge
 import CellsProofs.Chemistry.MitochondrialReactions
 import CellsProofs.Chemistry.MitochondrialStall
 import CellsProofs.Chemistry.RespiratoryQuinone
+import CellsProofs.Chemistry.SugarPhosphotransfer
 import CellsProofs.Chemistry.ATPSynthase
 import CellsProofs.Chemistry.Polymerisation
 import CellsProofs.Chemistry.ProducerReplacement

@@ -1,0 +1,23 @@
+{
+  "studies": [
+    {
+      "id": "thompson1977_coupled_sugar",
+      "doi": "10.1128/jb.130.2.583-595.1977",
+      "locator": "Fig. 4, first-minute tangents, and Fig. 2, product identification in a separate arm",
+      "preparation": "Streptococcus lactis ML3 whole cells",
+      "sugar_uptake": 9.9,
+      "pep_depletion": 10.7,
+      "rate_unit": "µmol per g dry cells per min",
+      "uncertainty": "No n or uncertainty reported for the ratio of tangents.",
+      "limit": "There is no matched pyruvate series."
+    },
+    {
+      "id": "kaback1968_pep_phosphate_recovery",
+      "doi": "10.1016/S0021-9258(19)34196-1",
+      "locator": "Fig. 7A–B, donor and sugar-phosphate label; Table III, product localization",
+      "preparation": "E. coli membrane vesicles, separate laboratory and preparation",
+      "observation": "Label leaves the donor pool and appears in methylglucoside phosphate. Their combined label approached the starting donor label.",
+      "limit": "The donor spot includes labeled phosphoglycerate. The isotope balance covers the suspension. Intravesicular localization was assayed separately, and pyruvate was unmeasured."
+    }
+  ]
+}

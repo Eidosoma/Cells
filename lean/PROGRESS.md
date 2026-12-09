@@ -1,5 +1,38 @@
 # Cells proof comparisons
 
+<a id="fr82-sugar-phosphotransfer"></a>
+
+## 9 December 2026 · PEP-dependent sugar transport
+
+The four signed rates for a forward cycle are −1 external sugar, −1 internal PEP, +1 internal sugar phosphate and +1 internal pyruvate per unit extent. With the declared base-form charges, charge balances separately on each side. For positive activities and a positive forward prefactor, the external sugar at stall is exp(g₀) × sugar phosphate × pyruvate / PEP. Multiplying PEP by four divides this root by four. Multiplying pyruvate by four multiplies the root by four. The forward/reverse ratio is external sugar divided by its stall value. [Proof](CellsProofs/Chemistry/SugarPhosphotransfer.lean)
+
+The compiled transporter on the resolved pump tissue model matched uptake, reversal and equilibrium across four chemical loads and three voltages. Its 36 states had zero charge and external work. The largest absolute rate error was 2.61 × 10⁻¹⁸ fmol/s. The external sugar row crossed zero at 0.5, 0.125, 1 and 2 mM, respectively, at −120, 0 and +60 mV under synthetic standards. Each root was within 10⁻¹² mM of its prediction. Changing voltage left the rates, material rows and heat bitwise identical within each chemical clamp. [Compiled replay](checks/sugar_phosphotransfer.py)
+
+Two independent labs observed forward sugar uptake coupled to PEP phosphate. In whole cells, Thompson and Thomas measured first-minute tangents of 9.9 for sugar uptake and 10.7 for PEP depletion, both in µmol per gram dry cells per minute. Their ratio was 0.925 against the compiled 1.00. The paper provides no error for that ratio. In membrane vesicles, Kaback recovered donor label in sugar phosphate. Combined donor and product label approached the initial donor label, with a co-migrating phosphoglycerate contribution to the donor spot. The latter assay measures label recovery. A second absolute uptake/depletion ratio, paired pyruvate and a biochemical reversal series remain open. [Thompson and Thomas, Figs. 2 and 4](https://doi.org/10.1128/jb.130.2.583-595.1977) · [Kaback, Fig. 7 and Table III](https://doi.org/10.1016/S0021-9258(19)34196-1)
+
+<a id="hill-product-response"></a>
+
+## 9 December 2026 · Independent Hill reads and channel opening
+
+For any finite set of reads at positive concentrations, Lean proves that the dimensionless product lies in (0, 1] and gives the signed derivative of its logarithm with respect to each log concentration. A padded read contributes one and has zero slope. At zero concentration an activating read with positive exponent sets the product to zero and an inhibiting read has unit factor. The optional grn-lean check specializes the two upstream dose-ordering proofs to a read with fixed background. Seven compiled mixed-read controls matched a 90-digit power-form reference to 1.12 × 10⁻¹⁶ absolute factor error. Three single-read zero controls returned 0, 1 and 1 for activation, inhibition and padding. [Proof](CellsProofs/Chemistry/HillProduct.lean) · [Optional upstream check](checks/hill/Response.lean) · [Compiled replay](checks/hill/product.py)
+
+If steady channel open probability is a fixed scale times independent IP₃ and calcium factors, raising IP₃ must give the same fold change at either calcium level. Three corners of a positive concentration grid then determine the fourth. The compiled tissue host preserved this identity at the concentrations of both papers. The comparison below uses published mean markers retrospectively. It assumes a constant background within each preparation and uses no fitted Hill parameters.
+
+| Preparation | Calcium levels (µM) | Measured IP₃ gain at low and high calcium | Fourth opening probability from three corners | Measured fourth |
+| --- | ---: | ---: | ---: | ---: |
+| Canine cerebellar channels, IP₃ 0.2 to 2 µM | 0.10, 0.30 | ≈1.69, 10.83 | ≈0.405% | ≈2.6% |
+| Rat type-3 channels, IP₃ 3 to 10 µM | 2.0, ≈5.2 | ≈1.52, 2.81 | ≈39.6% | ≈73% |
+
+The first series reports SEM for five experiments at each IP₃ level and corrects between-channel variation in maximum opening. A constant multiplier per IP₃ series cancels in the gain ratio. The second reports SEM and 44, 130, 7 and 17 analyzed current traces across the four points. The 130-trace SEM is obscured in the artwork. Neither grid supplies the covariance for uncertainty on the four-corner ratio. Both central-value comparisons challenge assigning the whole response to a separable factor. The preparations have different receptor contexts, and the host exposes a modifier of transfer. A full native channel replay and a matched-subtype replication remain open. [Kaftan et al., Figs. 1–2](https://pmc.ncbi.nlm.nih.gov/articles/PMC2229389/#F2) · [Vais et al., Fig. 1C](https://pmc.ncbi.nlm.nih.gov/articles/PMC3514735/#fig1)
+
+<a id="fr84-trace-secretion"></a>
+
+## 9 December 2026 · Heat of secretion into a trace-loaded voxel
+
+The trace-stock check compares each port’s heat and stage energy, both final stocks and the normalized total energy residual with a 440-digit free-energy reference. A first voxel starts at 10⁻³⁰⁰ fmol. At stocks of 10¹⁰ and 10³⁰ fmol in the second voxel, the secreting port returns ten times its start. A third control at 10³⁰ fmol returns 1 + 10⁻¹⁰ times its start. The checks use the binary64 input values, both port orders and both NumPy and compiled CPU JAX. Each port is scored on its own scale. [Replay and tolerance](checks/overlapping_field_trace_heat.py)
+
+The earlier candidate passed two of twelve observations and underbooked one port’s heat by as much as 19.94%. The revised candidate passed all twelve. The largest scaled per-port heat error was 1.03 × 10⁻¹⁵, and the largest normalized balance residual was 3.11 × 10⁻¹⁶, both below 10⁻¹³. All 32 ordinary backend/order observations still passed. These results concern numerical heat on the reviewed candidate. The exact positive-endpoint admission control and qualification on a published multi-port engine are separate checks. [Ordinary cases](#fr84-shared-heat) · [Endpoint and order control](#fr84-overlapping-partition)
+
 <a id="fr84-shared-heat"></a>
 
 ## 9 December 2026 · Heat from simultaneous field returns
