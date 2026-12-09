@@ -1,0 +1,80 @@
+{
+  "yeast": {
+    "dataset_id": "petersen2012_yeast_stall@1",
+    "doi": "10.1073/pnas.1202799109",
+    "source": "https://www.atpase.uni-freiburg.de/dokumente/publikationen/2012_petersen_pnas.pdf#page=9",
+    "locator": "Supplementary Tables S2 and S4, lowest and highest Q in the yeast series. S2 gives the assay concentrations. S4 gives the uncorrected and hydrolysis-corrected interpolated zeros.",
+    "structural_doi": "10.1074/jbc.M110.124529",
+    "structural_context": "Yeast mitochondrial F1c10 X-ray structure with three catalytic sites. The rotor model used a ten-subunit molecular-replacement template. The count is independent of these ATP-rate data.",
+    "temperature_C": 23,
+    "pH_N": 8.38,
+    "voltage_P_minus_N_mV": 60,
+    "readout": "pH_N_minus_pH_P",
+    "shared": "Assay medium is N, the catalytic face. Lumen is P. The bath pH was 8.38 ± 0.02. Nominal voltage comes from the potassium diffusion potential.",
+    "conditions": [
+      {
+        "label": "low_Q",
+        "atp_nM": 49,
+        "adp_uM": 51.4,
+        "pi_mM": 10,
+        "reported_Q": 0.095,
+        "raw_zero": 0.96,
+        "raw_fit_extent": 0.03,
+        "corrected_zero": 0.96,
+        "corrected_fit_extent": 0.03
+      },
+      {
+        "label": "high_Q",
+        "atp_nM": 751,
+        "adp_uM": 4.62,
+        "pi_mM": 10,
+        "reported_Q": 16.3,
+        "raw_zero": 1.82,
+        "raw_fit_extent": 0.03,
+        "corrected_zero": 1.7,
+        "corrected_fit_extent": 0.03
+      }
+    ],
+    "uncertainty": "Limits on interpolated zeros come from fitting the mean initial rates shifted by their SDs. The high-Q hydrolysis correction used 0.037 s⁻¹. Rates are from three measurements per point. The reported overall 2.9 ± 0.2 H⁺/ATP slope uses this series."
+  },
+  "bacillus": {
+    "dataset_id": "soga2017_bacillus_stall@1",
+    "doi": "10.1073/pnas.1700801114",
+    "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5441743/#t02",
+    "locator": "Table S2 rows 1 and 9, Fig. S1A panels 1 and 9. Neighboring mean rates with opposite signs bracket the zero. Voltages in these brackets are rounded graph readings on the imposed 5 mV grid.",
+    "structural_doi": "10.7554/eLife.43128",
+    "structural_context": "Bacillus PS3 ATP synthase structure with a ten-subunit c ring and three catalytic sites. Structural coupling assumes tight operation.",
+    "temperature_C": 25,
+    "pH_N": 8.04,
+    "pH_P": 6.98,
+    "readout": "total_pmf_mV",
+    "shared": "Bacillus PS3 enzyme in proteoliposomes. Total pmf adds the chemical potential term at the fixed pH difference to the lumen-minus-bath potassium diffusion voltage. The ATP value measured by the authors is 513 nM, and the figure labels 512 nM.",
+    "conditions": [
+      {
+        "label": "low_Q",
+        "atp_nM": 513,
+        "adp_uM": 640,
+        "pi_mM": 10,
+        "reported_Q": 0.0802,
+        "interpolated_zero_mV": 105,
+        "mean_sign_bracket_mV": [
+          102.9,
+          107.9
+        ]
+      },
+      {
+        "label": "high_Q",
+        "atp_nM": 513,
+        "adp_uM": 20,
+        "pi_mM": 10,
+        "reported_Q": 2.57,
+        "interpolated_zero_mV": 130,
+        "mean_sign_bracket_mV": [
+          127.9,
+          132.9
+        ]
+      }
+    ],
+    "uncertainty": "At least three independent preparations per plotted point. The adjacent signs are signs of the means. These brackets describe the spacing of sampled conditions. They are not confidence intervals. The overall apparent 3.3 ± 0.1 H⁺/ATP and standard energy were fitted to the same stall series."
+  }
+}

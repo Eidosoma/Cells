@@ -27,6 +27,7 @@ import CellsProofs.Chemistry.MitochondrialCycles
 import CellsProofs.Chemistry.MitochondrialCharge
 import CellsProofs.Chemistry.MitochondrialReactions
 import CellsProofs.Chemistry.MitochondrialStall
+import CellsProofs.Chemistry.ATPSynthase
 import CellsProofs.Chemistry.Polymerisation
 import CellsProofs.Chemistry.ProducerReplacement
 import CellsProofs.Chemistry.TerminalRelease

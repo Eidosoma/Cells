@@ -33,22 +33,29 @@ def rate (c : Cycle) (enabled : Bool) (logK x : ℝ) : ℝ :=
 
 theorem rate_disabled (c : Cycle) (logK x : ℝ) : rate c false logK x = 0 := rfl
 
-/-- The complete-turn implementation recovers the source exponent, including at stall. -/
-theorem rate_eq_fractional (c : Cycle) (logK x : ℝ) :
-    rate c true logK x = Real.exp logK * (1 - Real.exp (x / share c)) := by
-  have hn : (share c : ℝ) ≠ 0 := by exact_mod_cast (share_pos c).ne'
-  have hw := weight_pos (share_pos c) x
-  have hpow : Real.exp (x / share c) ^ share c = Real.exp x := by
+/-- A positive integer affinity share changes the rate exponent while retaining the
+full-turn forward/reverse ratio, including at stall. -/
+theorem flux_eq_fractional {m : ℕ} (hm : 0 < m) (logK x : ℝ) :
+    ATPCycle.flux true (logK - Real.log (weight m x)) x =
+      Real.exp logK * (1 - Real.exp (x / m)) := by
+  have hn : (m : ℝ) ≠ 0 := by exact_mod_cast hm.ne'
+  have hw := weight_pos hm x
+  have hpow : Real.exp (x / m) ^ m = Real.exp x := by
     rw [← Real.exp_nat_mul]
     congr 1
     field_simp
-  have hsum := geom_sum_mul_neg (Real.exp (x / share c)) (share c)
+  have hsum := geom_sum_mul_neg (Real.exp (x / m)) m
   rw [hpow] at hsum
-  change weight (share c) x * _ = _ at hsum
-  rw [rate, ATPCycle.flux_eq_mass_action, Real.exp_sub, Real.exp_log hw,
+  change weight m x * _ = _ at hsum
+  rw [ATPCycle.flux_eq_mass_action, Real.exp_sub, Real.exp_log hw,
     ← hsum]
   field_simp
   ring
+
+/-- The complete-turn implementation recovers the source exponent, including at stall. -/
+theorem rate_eq_fractional (c : Cycle) (logK x : ℝ) :
+    rate c true logK x = Real.exp logK * (1 - Real.exp (x / share c)) :=
+  flux_eq_fractional (share_pos c) logK x
 
 theorem direction (c : Cycle) (logK x : ℝ) :
     (0 < rate c true logK x ↔ x < 0) ∧ (rate c true logK x < 0 ↔ 0 < x) ∧
