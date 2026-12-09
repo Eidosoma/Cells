@@ -19,7 +19,8 @@ capture from a run. This guide says how to hand it over.
 | The formats `@3` and `schema_version` `3.0.0`; the parameters a run gives, declared in the package, a run's repeat number, and how the runs relate (comparisons) | In the draft of revision 2.0 on the lane's branch `spatial-replay-20`, not promoted (`COMPARISONS.md`; `NEXT_REVISION.md`) | Version 0.3.0+lane.1 on that branch. On main, version 0.3.0 writes `@2` and `2.0.0`, and writes a run's parameters unread |
 | A field given by a rule: a level of a medium stated as a uniform value, a gradient or a step, in a region, changing at stated times; and a quantity of a body `sampled_from` it | In the same draft, its step 3, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 3. A field given on a grid is a later step's, and the recorder refuses it by name |
 | Nothing new to hand in. Each chunk of a quantity of numbers states its least and its most, and no array lists a track's entities again (step 4, storage) | In the same draft, its step 4, not promoted (`FIELDS.md`, "Storage") | Version 0.3.0+lane.1 on that branch, since step 4: it works both out itself. It refuses a value that is not finite, masked or not |
-| Many like bodies as a population: a table of members for each epoch, a track and a shape of the population, a member named `<population>:<number>` wherever an entity is | In the same draft, the first half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5. A large sheet as populations and a summary over a population are a later round's, and the recorder refuses each by name |
+| Many like bodies as a population: a table of members for each epoch, a track and a shape of the population, a member named `<population>:<number>` wherever an entity is | In the same draft, the first half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5 |
+| A large sheet stated as tables (its cells a population the surface names for its faces, its junctions a population that joins them), and a summary recorded over a population | In the same draft, the second half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5's second half |
 
 Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
 writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
@@ -969,9 +970,98 @@ package(sys.argv[1], "many-bodies-example", "Many like bodies",
   shape, a relationship, an event. A pose of the population drives no frame.
 - **The capabilities** `populations@1`, and `lifetimes@1` where a member is born or retired within the run, are
   worked out.
-- **Not yet:** a large sheet's cells and junctions as populations (`face_population`, `joins`, the columns `from`,
-  `to` and `seam`) and summaries recorded over a population (`summary`) are a later round's. The recorder refuses
-  each by name.
+- **A large sheet and a summary** are the next section's.
+
+## A sheet stated as tables, and a summary
+
+*Needs the eighth row: revision 2.0's step 5, its second half, on the lane's branch, and its recorder.*
+
+A sheet of a few cells declares each cell and each junction in the view, as the fourth example does. A sheet of many
+states them as tables: its cells a population that the surface names for its faces, and its junctions a population that
+joins the cells, each junction's two ends numbers of cells. A number worked out over the members, such as their mean,
+is recorded as a summary.
+
+```python
+# A sheet of four square cells, two by two, stated as tables: its cells a population that the
+# surface names for its faces, its junctions (walls) a population that joins the cells, and the
+# mean of the cells' amounts recorded over them.
+corners = [(float(x), float(y), 0.0) for y in range(3) for x in range(3)]  # a 3 by 3 grid
+faces = [(0, 1, 4, 3), (1, 2, 5, 4), (3, 4, 7, 6), (4, 5, 8, 7)]  # cell n's corners
+surface = rec.Domain(
+    {"domain_id": "sheet-surface", "kind": "surface", "entity_id": "sheet", "frame_id": "world",
+     "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": 9,
+                 "face_count": 4, "face_population": {"domain_id": "cells", "epoch_id": "c0"}}]},
+    {"e0": {"face_offsets": np.arange(0, 17, 4, dtype=np.uint32),  # face f is row f of the table
+            "face_vertices": np.array(faces, dtype=np.uint32).reshape(-1),
+            "vertices": np.array(corners)}},
+)
+cells = rec.Domain(
+    {"domain_id": "cells", "kind": "population", "entity_id": "sheet",
+     "of": {"type": "example.cell", "label": "Cell"},
+     "epochs": [{"epoch_id": "c0", "start_s": 0.0, "end_s": None, "member_count": 4}]},
+    {"c0": {"numbers": np.arange(4, dtype=np.uint32)}},
+)
+# The four walls across the shared edges, each from one cell to another: 0 to 1 and 2 to 3 along
+# x, 0 to 2 and 1 to 3 along y.
+walls = rec.Domain(
+    {"domain_id": "walls", "kind": "population", "entity_id": "sheet", "joins": "cells",
+     "of": {"type": "example.wall", "label": "Wall"},
+     "epochs": [{"epoch_id": "w0", "start_s": 0.0, "end_s": None, "member_count": 4}]},
+    {"w0": {"numbers": np.arange(4, dtype=np.uint32),
+            "from": np.array([0, 2, 0, 1], dtype=np.uint32),
+            "to": np.array([1, 3, 2, 3], dtype=np.uint32)}},
+)
+on = {"stream_id": "steps", "origin": INVENTED}
+amount = np.array([[n + t for n in range(4)] for t in TIMES])  # cell n holds n + t
+tracks = (
+    rec.Track({"track_id": "amounts", "kind": "quantity", "population_id": "cells",
+               "quantity": {"meaning": "An amount in each cell", "unit": "amol", "role": "state"},
+               **on},
+              {"value": {"c0": amount}}, {"value": "linear", **LINEAR}),
+    rec.Track({"track_id": "flows", "kind": "quantity", "population_id": "walls",
+               "quantity": {"meaning": "The flow through each wall, from its first cell to its second",
+                            "unit": "amol/s", "role": "rate", "directed": "from_to"}, **on},
+              {"value": {"w0": np.ones((5, 4))}}, {"value": "linear", **LINEAR}),
+    # The mean amount, recorded over the cells: a quantity of the sheet, (0 + 1 + 2 + 3) / 4 + t.
+    rec.Track({"track_id": "mean-amount", "kind": "quantity", "entity_ids": ["sheet"],
+               "quantity": {"meaning": "The cells' mean amount", "unit": "amol", "role": "state",
+                            "summary": {"population_id": "cells", "statistic": "mean",
+                                        "of_track_id": "amounts"}}, **on},
+              {"value": (1.5 + TIMES)[:, None]}, {"value": "linear", **LINEAR}),
+)
+drawn = {"representation_id": "sheet-faces", "entity_id": "sheet", "frame_id": "world",
+         "kind": "surface", "domain_id": "sheet-surface", "origin": DRAWN}
+run = rec.Run(
+    "tabled",
+    "tabled",
+    "Four cells stated as tables",
+    view_of([entity("sheet", "The sheet", "example.sheet", "context")], shapes=[drawn]),
+    (rec.Stream("steps", "Every saved step", TIMES, ()),),
+    tracks,
+    evidence={"made_by": "The producer guide"},
+    domains=(surface, cells, walls),
+)
+package(sys.argv[1], "sheet-tables-example", "A sheet stated as tables",
+        "Do four cells and their walls play from tables, with a mean recorded over the cells?", [run])
+```
+
+- **A surface's faces as a population.** An epoch gives `face_population: {domain_id, epoch_id}` in place of
+  `face_entity_ids`: face *f* is the member of row *f* of that epoch's table. That epoch has as many members as the
+  surface's epoch has faces, its time holds the surface epoch's, and each of its members is alive throughout it.
+- **Junctions as a population.** A population that says `joins` is of junctions between members of the population it
+  names. Each end of every junction is given one way: a column of members' numbers (`from`, `to`) or one declared
+  entity on the domain (`from_entity_id`, `to_entity_id`, such as a bath that every junction of the population ends
+  at). Where both ends are columns, a junction's two are different members. Where two cells share no edge, `seam` with
+  `has_seam` gives the junction's two places. A quantity of the junctions may say how it is signed (`directed`).
+- **Small sheets** may still declare each cell and junction in the view, as the fourth example does; one epoch of a
+  surface gives its faces' entities one way.
+- **A summary** is a quantity of the population's own entity whose `quantity` says what it summarises: a statistic
+  (`count`, `sum`, `mean`, `least`, `most`, `quantile` with `q`, `distribution`), the population's quantity it is of
+  (all but a count), and, if it is narrower, `where`: a box of a frame or one category of a categorical quantity of
+  the population. A distribution's bins are its quantity's members, each giving `low` and `high`, half open, in order.
+  The validators hold what a summary says it is, and never work its numbers out again: they are yours to state.
+- **The capabilities** `populations@1`, `sheet_geometry@1` and `junctions@1` (where a population joins another) are
+  worked out.
 
 ## More shapes, and seeing inside
 

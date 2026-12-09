@@ -338,7 +338,9 @@ merge `076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`). From 
 | Junctions | `junctions@1` | Two kinds of relationship that are held, `junction_from` and `junction_to`; `directed` on a quantity; a shape of the kind `segment`; the code `junction.ends` |
 
 Four codes are new, 91 in all. The view's JSON keeps its cap of 8 MiB, and a large sheet waits for the compact
-form (answer 11).
+form (answer 11). (Built since as data, on the lane's branch of revision 2.0 and not promoted: `POPULATIONS.md`, "A large
+sheet" and "Built", 9 December 2026. A sheet's cells are a population that a surface's epoch names for its faces, and
+its junctions a population that joins it; declaring each in JSON stays for a small sheet.)
 
 **What revision 1.7 holds that revision 1.6 passed over.** Revision 1.7 adds to revision 1.6, and a package that
 revision 1.6 read is read as it was, with these exceptions, each as the lead agreed it:

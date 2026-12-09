@@ -34,7 +34,8 @@ and "Where it stands" above speaks of the day it was written. A large sheet as p
   and `lifetimes@1` where a member is born or retired within the run; the limit of 524,288 members an epoch. The three
   codes "What the validators would hold" names for these are built: `population.table`, `population.track` and
   `population.shape`; and `entity.id`, `lifetime.sample`, `domain.field`, `frame.track` and `capability.undeclared` say
-  more than they said. The names of a large sheet and of a summary are refused by name, as a later round's (below).
+  more than they said. The names of a large sheet and of a summary are refused by name, as a later round's (below;
+  superseded by the second round, "Built, 9 December 2026 ... a large sheet and summaries").
   The reader's validator reads a table's values in its whole check, as it reads every array's: a document alone holds
   their form. A population all of whose tables are read and sound is held; only a held population gives its members'
   lives and numbers to the checks of a member's id and of a member's samples, so that nothing is said twice of one
@@ -105,6 +106,8 @@ each with one verdict and the same codes from both validators.
 | The entities a comparison pairs (`pairs`, in the manifest) | Yes, by its form alone: its number is not held there | No | Not exercised: no fixture compares runs with a population | `comparison.pair` for an id of no entity and of no member's form |
 | A population's own `entity_id` | No: the bodies as a whole are a declared entity | | A row for a declared entity of another instance kind; a member there is not exercised | `domain.field` |
 | A surface's `face_entity_ids` | No: a face's entity is declared | | Not exercised with a member | `surface.entities` |
+| A population of junctions' `from_entity_id` and `to_entity_id` (the second round) | No: a constant end is one declared entity | | Rows of the table of breaches, a member there and an entity not declared | `population.table` |
+| A large sheet's faces (`face_population`, the second round) | Its members, each by its row, not by an id | Yes: `faceNumbers` | The fixture `junctions-compact`; rows | `surface.entities` |
 | An entity's own `id` | No: no declared entity has a member's form | | A row of the table of breaches | `entity.id` |
 | The reader's own calls: `run.member`, `run.sample` with `{ entity }` | Yes | Yes | The reader's test, by hand | Unavailable, with words: no such member |
 
@@ -204,6 +207,132 @@ when it draws one.
 
 **For the lead.** Confirmation of the choices above; and whether the limit of 2<sup>19</sup> stays with resources of
 30.9 MB, or waits for rows cut along the entity axis and a static resource for each epoch.
+
+**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the second half of step 5, a large
+sheet and summaries as data, drawing nothing.** On the branch `spatial-replay-20-sheet-summaries`, made from
+`spatial-replay-20` at `34d229972` and to be merged into it, with answers 10 and 11 and what they add. What the first
+round refused by name as a later round's is now read: each of those refusals, its rows of the table of breaches and of
+the schemas' breaches, and the recorder's row, is replaced by the rules below and rows for each, not dropped.
+
+- **A large sheet, in both validators, code for code** ("A large sheet" in `schema/SPATIAL_REPLAY.md` has the rules): a
+  surface's epoch that names `face_population: {domain_id, epoch_id}` in place of `face_entity_ids`, face *f* the
+  population's row *f*; a population of junctions that says `joins`, with its columns `from` and `to`, `seam` and
+  `has_seam`; a constant end, `from_entity_id` or `to_entity_id`, each end given exactly one way; a quantity of junctions
+  on the junctions' rows, `directed` as built. The lead's two checks are built: a surface's `face_count` is the
+  population epoch's `member_count` and its time lies inside that epoch's (`surface.entities`), and two ends in one
+  population are two members (`population.table`). Both forms of a sheet pass, and one surface's epoch gives its faces'
+  entities one way. The reader's validator holds a face's member alive throughout its epoch, a face id across epochs, and
+  an end against the population it joins, in its whole check, once the tables are read; both hold a surface listed
+  before its population, and junctions before the cells they join (a sound variant and rows in the other order).
+- **Summaries recorded over a population, in both validators**: `summary: {population_id, statistic, of_track_id, q,
+  where}` on a quantity of the population's own entity; the statistics as a table in the name table
+  (`summary_statistics`); `where` a box or a category; a distribution's bins its quantity's members, half open, in order
+  and not overlapping. The code the document names, `quantity.summary`, is new.
+- **What the validators hold of a summary's numbers, and what they do not.** They hold the declaration above, and of the
+  numbers only what any quantity's values are held to: finite, masked where missing, each chunk's least and most. They
+  never work a count, a mean or a bin out again from the members' rows, though both may be in the package: "What the
+  validators would hold" chose so ("Neither validator would hold ... that a recorded summary is what the members give"),
+  and this is built as it chose. A summary whose numbers are not its members' passes both. *Flagged for the lead*, with
+  what working them out again would cost, measured on the fixture `populations` at 2,000 and 524,288 members (its count
+  in a box, its mean size and its five bins, at every saved time; the lane's machine, processors 12 to 15 and 28 to 31
+  shared with other work, once):
+
+  | Members | What must be read, each saved time | The tools' validator (Python, standard library), each saved time | The reader's validator (typed arrays), each saved time |
+  | --- | --- | --- | --- |
+  | 2,000 | 68 KB: the places, the sizes and their masks | 4.9 ms | 1.9 ms |
+  | 524,288 | 17.8 MB | 1.23 s | 0.16 s |
+
+  Both agree with the numbers the fixture records, at every row they read. Over a run it scales with the saved times: at
+  524,288 members and 2,000 saved times, the case "The sizes, for three cases" calls large, 35.6 GB read and about 41
+  minutes in the tools' validator, where its whole check of the fixture today takes 14 s. That is the cost of the choice
+  not taken; a validator that worked summaries out again would also have to say which rows a run that saved every tenth
+  member summarised, which it cannot.
+- **The recorder** (version kept, 0.3.0+lane.1) takes both as "What a producer would write" shows: a surface's epoch with
+  `face_population`, a population `Domain` that joins another with its end columns, constants and seam, and a quantity
+  whose `quantity` gives `summary`. It works out `junctions@1` where a population joins another, and refuses with words,
+  before anything is written, what a validator would refuse: an end given no way or both ways, two ends at one member,
+  an end no number of the population joined, a constant end that is no declared entity, a surface's epoch of another
+  number of faces than its population's epoch has members, outside it, or with a member not alive throughout it, faces
+  named both ways, and a summary that is not the contract's. Its test gains a sheet whose cells are a population and
+  three summaries, each written, six new rows of refusals, and its two rows that refused a large sheet and a summary by
+  name rewritten to what they now find wrong.
+- **The packager** carries both as it is: a seam is a static array of the run, and a summary a quantity. Its code is not
+  changed and its version stays 0.3.0.
+- **The reader** keeps them with nothing made for a face or a junction: `run.surface(id, time)` gives a large sheet's
+  `facePopulation` ({ population, epoch }) and `faceNumbers`, the table's own column of numbers (face *f* is
+  `<population>:<faceNumbers[f]>`), beside the faces as before; `run.population(id, time)` gives a population of
+  junctions' columns `from`, `to`, `seam` and `has_seam` typed, and `joins`, `fromEntity` and `toEntity`; `run.member(id,
+  time)` of a junction gives its two ends, each a member's id or the constant entity, and its seam's two places or null.
+  A summary is read as the quantity it is (`run.sample`), its declaration beside it on the track (`run.tracks.get(id)
+  .summary`, frozen), and a distribution's bins as its members, each with `low` and `high`.
+- **The two forms of a sheet, shown equal.** The fixture `junctions-compact` states the sheet of the fixture `junctions`
+  through populations: its four cells the population `cells`, named by the surface for its faces; its seven junctions
+  three populations that join it (five between two cells, the fifth with its seam; one from the bath, its first end the
+  constant `bath-0`; one to the node, its second the constant `node-0`). The junctions test reads both side by side at
+  six times, saved and between two, and holds them the same: the surface's vertices and what joins what, each face's
+  entity (`cell-k` and `cells:k`), each junction's two ends and seam, and the values of the cells' amounts, the flows,
+  the differences, the flows of each member, the vectors and the categories of the junctions, and the bath's, the
+  node's and the sheet's.
+- **The fixture `populations`** gains three summaries whose numbers are its members' own: how many bodies lie in a box,
+  the mean of their sizes, and their sizes in five bins `[k, k + 1)`. They are appended: its other arrays are the same
+  bytes and its other tracks the same declarations as the first round's, and its run requires `quantity_members@1` as
+  well (the bins are members). A test reads them by hand at two times and between them.
+- **For measuring,** the maker's `--cells` writes a square sheet stated as tables (never committed). At 2<sup>19</sup>
+  cells a square sheet has nearly twice as many junctions as cells, past the limit of members an epoch: the maker
+  states them as two populations, those across x and those across y. Measured once, as above:
+
+  | Cells | The play package | Its static resource; a row of the three tracks | Checked whole: the tools' validator, the reader's | The reader's first frame: fetched; made ready; read | The reader's heap |
+  | --- | --- | --- | --- | --- | --- |
+  | 19,881 | 2.88 MB | 1.43 MB; all three rows in one resource of 1.42 MB | 0.35 s, 0.15 s | 2.86 MB; 12 ms; 13 ms | 6.1 MB |
+  | 524,176 | 75.5 MB | 37.8 MB; 12.6 MB a row | 6.0 s, 1.6 s | 50.3 MB; 177 ms; 64 ms | 6.1 MB |
+
+- **The arc's bits in the suite.** The comparison of `arcInto` with `arc` and `slerp` that the first round held in a
+  scratch script is now rows of the test of a heading: 1,212 pairs, equal, opposite, near and nearly opposite, with
+  signed zeros and of no length, and two planted faults, each caught.
+
+**The choices this round made, each the lane's, open to the lead.** The document's own marks stay ("open to the lead",
+the names `from_entity_id` and `to_entity_id` among them). These are new, each made by holding of the compact form what
+the explicit form holds, and nothing where it holds nothing:
+
+- **A face's member alive throughout its surface's epoch**, as a face's declared entity is (`surface.entities`); and a
+  face id that two epochs list names one entity, a member where an epoch names a population.
+- **`junctions@1` where a population joins another**, as a junction's relationships need it.
+- **One pair of ends for a junction in every epoch it stands in**, as its two relationships are one pair; a seam is not
+  held across epochs.
+- **A constant end is a declared entity, never a member**, as the document says "a declared entity"; `from_entity_id`
+  and `to_entity_id` are places that take no member's id.
+- **A population does not join itself**, and joins one the view declares; one that is declared and not sound is said
+  of itself only.
+- **A seam's axes:** `["entity", "end", "xyz"]`, its two places of three numbers after its rows, the end axis not
+  mapped (place 0 the first end's side).
+- **What is held only where the tables are read:** an end against the population it joins needs both held; a face's
+  member's life needs its population held. In the reader's validator these are its whole check's.
+- **A summary's code for a number that is not finite** is `value.finite`, as a rule's and a parameter's are.
+- **A summary's `of_track_id`** names a quantity track of the population of one number; what else is wrong with that
+  track is said of it (`population.track`), not of the summary.
+- **A category `where`** gives the stored number its categories name (a whole number), not the category's word.
+- **A bin's edge on a quantity that is no distribution is refused** (`quantity.summary`), so that no edge is passed over
+  in silence; any statistic but a distribution is one number.
+- **No unit and no whole count are held** of a summary: a count's unit, a mean's against its quantity's, and a count's
+  being a whole number from 0 are the run's statement, and open to the lead.
+- **A summary on a field's quantity** is `field.field`, as the other keys a field's quantity cannot give.
+
+**For the builder who draws a large sheet and a recorded summary.** The calls above. A face of a large sheet is coloured
+by a quantity of its population read with `run.entitiesAt(track, time)` on the population's track, whose places are the
+table's rows in order, and `faceNumbers[f]` is the number of row *f*, so a face's value is at place *f*: nothing has to
+be looked up for a face. A junction's two ends are the columns `from` and `to` of `run.population(junctions, time)`,
+numbers of the population it `joins`, read with `standsIn` (bisection) where a cell's place is wanted, or the constant
+entity where `fromEntity` or `toEntity` is given; its seam's places are the six numbers of `seam` at its row where
+`has_seam` is 1. A summary is a quantity of the population's own entity: it stands on the card and charts with no
+`entity_id`, `track.summary` says what it is of, and a distribution's `members` are its bins. The cost at 2<sup>19</sup>
+cells is in the table above: 50 MB and 177 ms for a first frame. **What the merge must do in the view's files:** today
+the page refuses both new fixtures by `populations@1`, a capability's name, which its list of what it draws (`DRAWS`, in
+`src/lenses/spatial.js`) lacks: "This viewer does not play populations@1 yet, which the package requires." Once the
+drawing of a population adds `populations@1` to that list, nothing refuses a large sheet's `face_population` or `joins`,
+or a summary: the view would open them and draw them as it draws a population and a sheet, passing over what it does
+not read. The merge must either draw them, or refuse them by presence in the view (a surface's epoch with
+`face_population`, a population with `joins`, a quantity with `summary`), or the lead may give them capabilities of
+their own, which the proposal does not name.
 
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
 proposal's six questions are 7 to 12 there, and "answer 7" to "answer 12" in this text are the lead's on them. An

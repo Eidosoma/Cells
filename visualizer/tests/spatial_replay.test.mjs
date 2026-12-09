@@ -3348,7 +3348,7 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 6, "the guide prints a shared part and six examples");
+  assert.equal(examples.length, 7, "the guide prints a shared part and seven examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
   const kinds = /^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? "";
   const has = {
@@ -3385,7 +3385,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "many-bodies-example": "populations" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -3434,4 +3434,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   await many.prepare(0.125);
   const early = many.entitiesAt("places", 0.125);
   assert.deepEqual([early.epoch, early.count, early.valid[3], early.valid[7], many.sample("pull", 0.125, "at", { entity: "bodies:2000" }).status], ["e0", 2000, 0, 1, "unavailable"]);
+  // The sheet stated as tables, by hand: face f is the cell cells:f; the wall walls:2 runs from cells:0 to cells:2; cell n
+  // holds n + t; the mean recorded over the cells is 1.5 + t, a summary of the amounts.
+  const tabled = opened.get("sheet-tables-example").get("tabled");
+  await tabled.prepare(0.5);
+  const sheet = tabled.surface("sheet-surface", 0.5), wall = tabled.member("walls:2", 0.5);
+  assert.deepEqual([sheet.facePopulation, Array.from(sheet.faceNumbers), wall.from, wall.to, tabled.sample("amounts", 0.5, "at", { entity: "cells:3" }).value, tabled.sample("mean-amount", 0.5).value, tabled.tracks.get("mean-amount").summary.of_track_id], [{ population: "cells", epoch: "c0" }, [0, 1, 2, 3], "cells:0", "cells:2", 3.5, 2, "amounts"]);
 });

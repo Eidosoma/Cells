@@ -19,10 +19,12 @@ this revision gives yet ("The array indexes", below). And it holds the first hal
 branch `spatial-replay-20-populations` on 9 December 2026 (`docs/spatial_replay_v2/POPULATIONS.md`, with answers 7 to
 9 and 12): a domain of the kind `population` whose epochs each give a table of members, a member's id
 `<population>:<number>` taken wherever an entity's is, a track and a shape that name a population, and
-`populations@1` ("Populations", below). The rest of step 5 (a large sheet as populations, summaries over a population,
-and the drawing of a population), steps 6 and 7 of `NEXT_REVISION.md`, and body models, are not in it yet; the
-validators refuse each name of a large sheet and of a summary as a later round's. `docs/spatial_replay_v2/AMENDMENTS.md`
-lists what the draft changed.
+`populations@1` ("Populations", below). And it holds the rest of step 5 as data, built on the branch
+`spatial-replay-20-sheet-summaries` on 9 December 2026 (`POPULATIONS.md`, with answers 10 and 11): a large sheet stated
+through populations (a surface's `face_population`, a population of junctions that `joins` another) and summaries
+recorded over a population (a quantity's `summary`, `quantity.summary`) ("A large sheet" and "Summaries", below). The
+drawing of a population, of a large sheet and of a summary, steps 6 and 7 of `NEXT_REVISION.md`, and body models, are not
+in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -624,7 +626,8 @@ the run requires `lifetimes@1` too.
 | `entity_id` | entity id | required | A declared entity of the instance kind `context`: the population as a whole. Never a member. | `domain.field` |
 | `of` | object | required | What each member is: `type`, written `<namespace>.<word>` (a name of the engine's own only where it has registered it, as an entity's type: `name.reserved`), and `label`, words. A member is shown as the label and its number, "Body 17". | `domain.field`, `name.reserved` |
 | `epochs` | list of objects | required | Held as any domain's (above). Each gives `member_count`, a whole number from 1 to 524,288 (2<sup>19</sup>, provisional: answer 12), and `arrays`, the epoch's table. | `domain.field` |
-| `joins`, `from_entity_id`, `to_entity_id` | | never, yet | A large sheet's: a later round's of step 5, refused by name. | `population.table` |
+| `joins` | id | optional | A population of junctions: the population, another the view declares, whose members its junctions join ("A large sheet", below). It needs `junctions@1`. | `population.table`, `capability.undeclared` |
+| `from_entity_id`, `to_entity_id` | entity id | optional, only with `joins` | One declared entity, not a member, that is the first end, or the second, of every junction of the population, in place of that end's column. *The names are the lane's choice, open to the lead* (answer 10). | `population.table` |
 
 **An epoch's table** (`arrays`): static arrays over `["entity"]`, each one chunk with `member_count` rows, no time
 bounds, no least and most, its axis not mapped, and named by nothing else. A place along the axis is a row of the
@@ -636,7 +639,8 @@ table, in its order, and the same place along every array of the epoch's tracks.
 | `birth_s`, with `born` | `float64`, `uint8` | optional, together | When each member was born; `born` 0 for one there at the run's start, whose `birth_s` is not read. |
 | `death_s`, with `retired` | `float64`, `uint8` | optional, together | When each was retired; `retired` 0 for one there at the run's end. A member is alive over `[birth_s, death_s)`. |
 | `parent`, with `has_parent` | `uint32`, `uint8` | optional, together | The number of the member each descends from; `has_parent` 0 for none. |
-| `from`, `to`, `seam`, `has_seam` | | never, yet | A large sheet's junctions: a later round's, refused by name. |
+| `from`, `to` | `uint32`, `uint32` | each, in a population that joins, unless its end is a constant | Each junction's first end and second: numbers of the population it joins. |
+| `seam`, with `has_seam` | `float64` over `[entity, end, xyz]` (two places of three numbers after its rows), `uint8` | optional, together, in a population that joins | A junction's seam, from one place to another, where its two ends share no edge; `has_seam` 0 where it has none, whose places are not read. |
 
 Held of each table, in this order, each `population.table`: the columns it gives (`numbers`, each other with its
 pair, no other), each of its form; its numbers increase strictly; each flag is 0 or 1; a `birth_s` or `death_s` whose
@@ -681,10 +685,54 @@ that has an `axis` may.
 **The followed few** are members named by their ids, as any entity: a pose track of their own that drives a frame
 each, a shape on that frame, a quantity of their own. Nothing new is held of them.
 
-**Not read yet, a later round's of step 5, each refused by name:** a surface's epoch whose faces are a population
-(`face_population`, `surface.entities`); a summary recorded over a population (a quantity's `summary`,
-`quantity.field`); and a population of junctions (`joins`, `from_entity_id`, `to_entity_id`, and the columns `from`,
-`to`, `seam` and `has_seam`, `population.table`).
+**A large sheet** (revision 2.0, step 5; `POPULATIONS.md`, "A large sheet", with the lead's answer 10, and answer 11 on
+`SURFACES.md`): its cells are a population, and its junctions another that joins it. Declaring each cell and junction in
+JSON (`face_entity_ids`, a junction's two relationships) stays for a small sheet: both forms pass, and a surface's epoch
+gives its faces' entities one way at most.
+
+- **Its faces.** A surface's epoch may give `face_population: {domain_id, epoch_id}` in place of `face_entity_ids`: face
+  *f* is the member of row *f* of that epoch's table. Held (`surface.entities`): an object of those two ids and nothing
+  more, never beside `face_entity_ids`; a population the view declares and one of its epochs; that epoch's
+  `member_count` equal to the surface epoch's `face_count`, and its time holding the surface epoch's (the lead's check);
+  each of its members alive throughout the surface's epoch, as a face's declared entity is (the lane's choice); and a face
+  id that two epochs both list names the same entity, a member where an epoch names a population.
+- **Its junctions.** A population that says `joins` is of junctions between members of the population it names, another
+  that the view declares. Each end of every junction is given exactly one way: by its column (`from`, `to`) in every
+  epoch's table, or by one declared entity named once on the domain (`from_entity_id`, `to_entity_id`), never both and
+  never neither. Held (`population.table`): a population that joins none gives none of these columns or fields; an end's
+  number stands in a table of the population it joins; where both ends are columns, a row's two are different numbers
+  (the lead's check); a seam's two places are not one place, compared as numbers; a junction that stands in two epochs
+  has the same two ends in both. A population that joins another needs `junctions@1` (`capability.undeclared`), as a
+  junction's relationships do. Which population's tables are read decides what is held of them: an end against the
+  population it joins only where both are held.
+- **A quantity of junctions** lies on the junctions' rows: a track of the population that joins, which may say
+  `directed` as a quantity of declared junctions may; a member of such a population is a junction where an entity's id
+  is taken. A track of a population that joins none may not say it (`quantity.field`).
+- **In any order.** A surface may be listed before the population its faces are, and a population of junctions before
+  the one it joins: both validators hold them once every domain is read.
+
+**Summaries** (revision 2.0, step 5; `POPULATIONS.md`, "Summaries", with the lead's answer 11): a quantity of a
+population's own entity whose `quantity` gives `summary`, what it summarises. It is read as the quantity it is.
+
+| Field of `summary` | Type | Required | What it means |
+| --- | --- | --- | --- |
+| `population_id` | id | required | A population the view declares; the track is a quantity of that population's own entity alone, on its entities. |
+| `statistic` | a statistic of the name table | required | `count`, `sum`, `mean`, `least`, `most`, `quantile` or `distribution` (`summary_statistics`). |
+| `of_track_id` | id | all but a `count` | A quantity track of the population, one number for each member (no components, no members, no category): what the statistic is of. A count names none. |
+| `q` | number | a `quantile`'s alone | From 0 to 1. |
+| `where` | object | optional | The members it is over: `{"kind": "box", "frame_id", "low", "high"}`, those in a box of a frame the view declares (or world), its low below its high in each part; or `{"kind": "category", "track_id", "value"}`, those in one category of a categorical quantity of the population, a number its categories name. Each with its kind's fields and nothing more. |
+
+- **A distribution's bins** are its quantity's members (`quantity_members@1`), each giving `low` and `high`, two numbers:
+  the bin `[low, high)`, half open (answer 11), each low below its high, in order and not overlapping (no low below the
+  high of the bin before it). A member that gives a bin's edge on a quantity that is no distribution is refused, so that
+  no edge is passed over in silence (the lane's choice). Any other statistic is one number.
+- **Held** (`quantity.summary`): the declaration, as above. A number of a summary that is not finite (a `q`, a box's
+  corner, a bin's edge) is `value.finite`, and nothing more is said of it.
+- **Not held: the numbers.** A recorded summary is the run's statement (answer 11; "What the validators would hold"):
+  neither validator works a count, a mean or a bin out again from the members' rows, though both may be in the package,
+  and a summary whose numbers are not what its members give passes both. Its values are held as any quantity's: finite,
+  masked where missing, each chunk's least and most. What working them out again would cost is in `POPULATIONS.md`
+  ("Built").
 
 Invented numbers (the fixture `populations`: eight bodies over two epochs, one of which divides at 0.5 s into two
 new members, 13 and 15, whose parent is member 6):
@@ -1784,7 +1832,7 @@ makes a package unreadable; a note does not.
 | `track.field` | problem | A required field of a track is missing or of the wrong type. |
 | `array.shared` | problem | An array is named by two entries: an array belongs to one segment through the one entry that names it. |
 | `mask.values` | problem | A validity mask holds a value other than 0 and 1. |
-| `quantity.field` | problem | A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a category or a vector, or on a track with an entity that is no junction (a declared entity with a junction's relationships, or a member of a population that joins another) or of a population that joins none; or a quantity gives a summary over a population, which is a later round's of revision 2.0 and is not read yet. |
+| `quantity.field` | problem | A quantity does not say what it means, its unit, whether it is a state, a rate, a total or a category, a category's names, or where it lies (entity, material_point, face or vertex); or a vector does not give its components as x, y, z and a declared frame (or world) they are in; or a quantity lists members other than as a list of at least one, each a member_id once and a label in words, or lists them on a vector or a category; or a quantity says how it is signed (directed) other than as from_to, to_minus_from or from_minus_to, or on a category or a vector, or on a track with an entity that is no junction (a declared entity with a junction's relationships, or a member of a population that joins another) or of a population that joins none. (A summary over a population is quantity.summary's.) |
 | `quantity.category` | problem | A categorical quantity stores a number that has no name in its categories (a masked one is exempt). |
 | `domain.field` | problem | A domain has no id of its own, a kind this reader does not read, an entity or a frame that is not declared, or topology epochs that are not in time order inside the run without gaps or overlap, each with an id, its start, its end (null: the run's end) and what its kind counts (a curve's points; a surface's vertices and faces, the ids of each where it lists them, and its arrays of what joins what; a population's members, from 1 to 524,288, and its table's arrays); or a surface says whether it is flat other than as true or false; or a population's entity is not a declared entity of the instance kind context, or it does not say what each member is (of: a type written <namespace>.<word> and a label in words). |
 | `track.epoch` | problem | A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there). |

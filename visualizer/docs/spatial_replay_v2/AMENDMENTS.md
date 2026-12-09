@@ -414,7 +414,7 @@ branch `spatial-replay-20-populations`, 9 December 2026, to be merged into `spat
 | Rule 18's one exception: a population's pose gives `parent_frame_id` and no `frame_ids`, and drives no frame (answer 9) | §7.2 |
 | A shape of a population, drawn once for each member alive: a mark, a sphere, a capsule, a heading glyph or one of the six forms, placed by exactly one track of the population, a heading glyph turned by a direction track of it | §8.3 |
 | `populations@1`, required by a domain of the kind, or a track or a shape that names one; `lifetimes@1` where a member is born or retired within the run | §12.6 |
-| A large sheet's cells and junctions as populations (`face_population`, `joins`, `from_entity_id`, `to_entity_id`, the columns `from`, `to`, `seam`, `has_seam`) and a summary over a population (`summary`) are a later round's, refused by name | §8.3 |
+| A large sheet's cells and junctions as populations (`face_population`, `joins`, `from_entity_id`, `to_entity_id`, the columns `from`, `to`, `seam`, `has_seam`) and a summary over a population (`summary`) are a later round's, refused by name (built since: below) | §8.3 |
 
 Three codes are new: `population.table`, `population.track` and `population.shape`. `entity.id` says more than it
 said (a member's id), as do `domain.field` (a population's fields), `lifetime.sample` (a member's life, read from its
@@ -425,3 +425,21 @@ limit, the table's columns and pairs, the kinds of track and of shape a populati
 round will read. One more fixture, `populations`, is the worked example: eight bodies over two epochs with a division,
 two of them followed at a finer step. No other fixture changes, and Milestone 0's package is not recorded again: no
 section it writes is new or required.
+
+**Step 5, its second half: a large sheet and summaries** (`POPULATIONS.md`, with the lead's answers 10 and 11), drafted on
+the branch `spatial-replay-20-sheet-summaries`, 9 December 2026, to be merged into `spatial-replay-20`:
+
+| Settled | Where |
+| --- | --- |
+| A surface's epoch may name the population its faces are the members of, `face_population: {domain_id, epoch_id}`, face f its row f, in place of `face_entity_ids` (one way at most); that epoch of as many members as the surface's epoch has faces, its time holding the surface epoch's (answer 10); each member alive throughout the surface's epoch, as a face's declared entity is | §8.3 |
+| A population of junctions says `joins`, naming another population the view declares; each end of every junction given exactly one way, a `uint32` column (`from`, `to`) of members' numbers of that population or one declared entity on the domain (`from_entity_id`, `to_entity_id`, the names open to the lead); two ends in one population two members (answer 10); a seam, `float64` over `[entity, end, xyz]` with `has_seam`, its two places apart; one pair of ends for a junction in every epoch it stands in; `junctions@1` needed by a population that joins | §6.3, §8.3, §12.6 |
+| A quantity of junctions lies on the junctions' rows, `directed` as built; a member of a population that joins is a junction | §6.3 |
+| A summary recorded over a population: `summary: {population_id, statistic, of_track_id, q, where}` on a quantity of the population's own entity alone; the statistics of the name table; `where` a box of a frame or a category of a categorical quantity of the population; a distribution's bins its quantity's members, `[low, high)`, in order and not overlapping (answer 11). The numbers recorded are the run's: no validator works them out again | §10 |
+
+One code is new: `quantity.summary`. `population.table`, `surface.entities`, `quantity.field` (a sign on a population of
+junctions) and `capability.undeclared` (`junctions@1` for a population that joins) say more than they said, and
+`field.field` refuses a summary on a field's quantity. The name table loses the names it refused as a later round's and
+gains `junction_fields`, `junction_ends`, `junction_columns`, `seam_pair`, `seam_ends`, `population_column_axes`,
+`face_population_keys`, `summary_keys`, `summary_statistics`, `summary_where` and `bin_keys`. One more fixture,
+`junctions-compact`, states the sheet of the fixture `junctions` through populations; the fixture `populations` gains
+three summaries, appended. No other fixture changes, and Milestone 0's package is not recorded again.
