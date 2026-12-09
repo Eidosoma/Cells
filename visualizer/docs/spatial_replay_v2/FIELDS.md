@@ -205,9 +205,12 @@ merged into it. An exchange between bodies and a field (`field_exchange@1`) is t
   with `src/spatial/grid_reader.js`), one verdict and the same codes on every package: an epoch given on a `grid`
   (`field.grid`, a new code), `field_grid@1` by presence, a track of kind `field` held to its grid epoch, the
   `present` mask, each chunk's least and most over a field's values read where its mask and `present` are both 1, and
-  each level held against level 0 (`field.level`, a new code). 53 rows of the table of breaches both read, and one at
+  each level held against level 0 (`field.level`, a new code). 52 rows of the table of breaches both read, and one at
   the source level, one at least for each code a grid, a field's track, a brick or a level can give and for each
-  addition the answers made. Three rows of the suite moved: the test of the same bytes packs `field-grid` as the suite
+  addition the answers made, and the sweeps outside the suite of every value of the fixture's documents made wrong, of
+  its whole numbers, of its keys, shapes, bricks and binary values (`schema/SPATIAL_REPLAY.md`, "Where the two
+  validators differ"): no verdict differed, and three faults they found on the way are fixed and held by rows. Three
+  rows of the suite moved: the test of the same bytes packs `field-grid` as the suite
   does; the row of an epoch with both a rule and a grid requires `field_grid@1`, so that its one code stays
   `field.epoch`; and the row of an epoch given on a grid, refused by name until now, holds its capability. Two rows
   left the schemas' list, since the schemas now let a grid and a field's members pass. The tools' validator holds a field's values in its pass over the
