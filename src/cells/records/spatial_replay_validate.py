@@ -269,8 +269,8 @@ CODES = {
         " quantity says how it is signed (directed) other than as from_to, to_minus_from or"
         " from_minus_to, or on a category or a vector, or on a track with an entity that is no"
         " junction (a declared entity with a junction's relationships, or a member of a population"
-        " that joins another) or of a population that joins none; or a quantity gives a summary"
-        " over a population, which is a later round's of revision 2.0 and is not read yet.",
+        " that joins another) or of a population that joins none. (A summary over a population is"
+        " quantity.summary's.)",
     ),
     "quantity.category": ("problem", "A categorical quantity stores a number that has no name in its categories (a masked one is exempt)."),
     # domains: curves and surfaces (sections 8.2, 8.3 and 8.5)
