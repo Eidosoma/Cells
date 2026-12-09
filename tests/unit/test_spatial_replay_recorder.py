@@ -108,10 +108,15 @@ What revision 2.0's step 5 adds on the viewer lane's branch (POPULATIONS.md), wr
    epoch, masked where a member is not alive, read from its table (a segment's last row before a
    cut on the side before), against masks written down by hand; a followed member's own track
    masked until its birth; populations@1 and lifetimes@1 worked out. Planted: a mask of the
-   producer's that gives a member a value before its birth, refused with nothing written. Six rows
-   of claim 2 refuse what a validator would refuse: a number used twice in a table, a member its
-   own parent, an epoch of more members than the limit, a pose of a population that gives frames;
-   and by name, as a later round's, a population that joins another and a summary.
+   producer's that gives a member a value before its birth, refused with nothing written. Rows of
+   claim 2 refuse what a validator would refuse: a number used twice in a table, a member its own
+   parent, an epoch of more members than the limit, a pose of a population that gives frames; a
+   junction's end given no way, both its ends at one member, an end no number of the population
+   it joins, a surface's epoch of more faces than its population's members, and one that names
+   its faces both ways; and by name, as a later round's, a summary. A large sheet (revision 2.0,
+   step 5, its second half) is written through its populations: a surface's epochs naming the
+   cells' population for their faces, a population of junctions joining it by its columns, and
+   junctions@1 worked out.
 
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
@@ -715,6 +720,58 @@ def swarm(*, tables=None, fields=None, track=None, validity=None, extra=(), coun
     return replace(run, view={**run.view, "entities": [everyone]})
 
 
+OTHER_FACES = {"domain_id": "cells", "epoch_id": "p1"}  # an epoch of three cells, for two faces
+
+
+def cells_sheet(*, faces=None, walls=None, cells=None):
+    """The sheet above, its cells stated as a table (a large sheet's compact form, revision 2.0,
+    step 5): the population `cells` (c0 to c3 its members 0 to 3: 1 retired at 0.5 s, 2 and 3
+    born then with the parent 1), each surface epoch naming its epoch of it for its faces; and one
+    junction between cells 0 and 1, the population `walls`, which joins `cells`. The cells' area
+    is a track of the population."""
+    base = sheet()
+    surface, arrays = base.domains[0].fields, base.domains[0].arrays
+    epochs = [dict(epoch) for epoch in surface["epochs"]]
+    for epoch, named in zip(epochs, ("p0", "p1"), strict=True):
+        del epoch["face_entity_ids"]
+        epoch["face_population"] = {"domain_id": "cells", "epoch_id": named}
+    for k, given in (faces or {}).items():
+        epochs[k] |= given
+    tables = {
+        "p0": {"numbers": u32(0, 1), "death_s": np.array([0.0, 0.5])},
+        "p1": {"numbers": u32(0, 2, 3), "birth_s": np.array([0.0, 0.5, 0.5])},
+    }
+    tables["p0"] |= {"retired": np.uint8([0, 1])}
+    tables["p1"] |= {"born": np.uint8([0, 1, 1]), "parent": u32(0, 1, 1)}
+    tables["p1"] |= {"has_parent": np.uint8([0, 1, 1])}
+    tables["p1"] |= {"death_s": np.zeros(3), "retired": np.uint8([0, 0, 0])}
+    tables["p0"] |= {"birth_s": np.zeros(2), "born": np.uint8([0, 0])}
+    tables["p0"] |= {"parent": u32(0, 0), "has_parent": np.uint8([0, 0])}
+    of = {"kind": "population", "entity_id": "sheet"}
+    of |= {"of": {"type": "example.cell", "label": "Cell"}}
+    stated = [
+        {"epoch_id": "p0", "start_s": 0.0, "end_s": 0.5, "member_count": 2},
+        {"epoch_id": "p1", "start_s": 0.5, "end_s": None, "member_count": 3},
+    ]
+    population = rec.Domain({"domain_id": "cells", **of, "epochs": stated}, cells or tables)
+    joined = {"domain_id": "walls", **of, "of": {"type": "example.wall", "label": "Wall"}}
+    joined |= {"joins": "cells", "epochs": [{"epoch_id": "w0", "start_s": 0.0, "end_s": None}]}
+    joined["epochs"][0]["member_count"] = 1
+    wall = rec.Domain(joined, walls or {"w0": {"numbers": u32(0), "from": u32(0), "to": u32(1)}})
+    area = {"e0": np.ones((3, 2)), "e1": np.array([[1.0, 0.5, 0.5]] * 3)}
+    meaning = {"meaning": "An invented area of each cell", "unit": "nm2", "role": "state"}
+    held = {"value": "hold", "basis": "Invented: an area is set at each sample"}
+    on_cells = {"population_id": "cells", "quantity": meaning}
+    values = {"value": {"p0": area["e0"], "p1": area["e1"]}}
+    track = on("cell-area", "quantity", values, held, "same", **on_cells)
+    surface = rec.Domain({**surface, "epochs": epochs}, arrays)
+    sections = {"representations": base.view["representations"]}
+    run = on_domains("sheet", [], (surface, population, wall), (track,), **sections)
+    sheet_entity = {"id": "sheet", "label": "A sheet", "type": "example.sheet"}
+    sheet_entity |= {"instance_kind": "context", "lifetime": {"birth_s": None, "death_s": None}}
+    return replace(run, view={**run.view, "entities": [sheet_entity]})
+
+
 def write(folder, run=None, *, leave_out=(), **changes):
     words = {
         "id": "toy",
@@ -906,7 +963,25 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
             ),
             "it drives no frame",
         ),
-        (dict(run=swarm(fields={"joins": "swarm"})), "joins, a large sheet's, which is a later"),
+        # A large sheet: each end of its junctions one way, two members, of the population it
+        # joins; and its faces' population of as many members as faces, named one way.
+        (dict(run=swarm(fields={"joins": "swarm"})), "neither by its column nor by from_entity_id"),
+        (
+            dict(run=cells_sheet(walls={"w0": {"numbers": u32(0), "from": u32(1), "to": u32(1)}})),
+            "has both its ends at the member 1",
+        ),
+        (
+            dict(run=cells_sheet(walls={"w0": {"numbers": u32(0), "from": u32(0), "to": u32(9)}})),
+            "end to is 9, which is no number of the population 'cells'",
+        ),
+        (
+            dict(run=cells_sheet(faces={0: {"face_population": OTHER_FACES}})),
+            "has 2 faces, and the epoch it names has 3 members",
+        ),
+        (
+            dict(run=cells_sheet(faces={1: {"face_entity_ids": ["c0", "c2", "c3"]}})),
+            "in place of face_entity_ids",
+        ),
         (
             dict(
                 run=swarm(
@@ -1760,7 +1835,8 @@ def test_a_population_is_written_as_one_table_and_masked_outside_each_life(tmp_p
     assert [domain["domain_id"] for domain in view["domains"]] == ["swarm"]
     assert [shape["representation_id"] for shape in view["representations"]] == ["swarm-marks"]
     named = view["domains"][0]["epochs"][1]["arrays"]
-    assert named == {role: f"swarm-e1-{role}" for role in C.POPULATION_COLUMNS}
+    lives = [role for role in C.POPULATION_COLUMNS if role not in C.JUNCTION_COLUMNS]
+    assert named == {role: f"swarm-e1-{role}" for role in lives}
     assert stored(folder, "swarm-e1-numbers", "swarm").tolist() == [1, 5, 7, 8]
     assert stored(folder, "swarm-e1-parent", "swarm").tolist() == [0, 0, 3, 3]
     assert {"populations@1", "lifetimes@1"} <= set(view["required_capabilities"])
@@ -1782,3 +1858,26 @@ def test_a_population_is_written_as_one_table_and_masked_outside_each_life(tmp_p
     with pytest.raises(rec.RecordingRefused, match="outside its life"):
         write(tmp_path / "planted", swarm(validity=given), parameters=[])
     assert sorted(p.name for p in tmp_path.iterdir()) == ["swarm"]
+
+
+def test_a_large_sheet_is_written_through_its_populations(tmp_path):
+    folder = tmp_path / "sheet"
+    report = write(folder, cells_sheet(), parameters=[])
+    assert report["problems"] == []
+    tracks, view = entries(folder, "sheet")
+    # The surface's faces are the cells' members, epoch by epoch; the wall joins two of them by
+    # its columns; and the capabilities of a surface, a population and junctions are worked out.
+    surface, cells, walls = view["domains"]
+    named = [epoch["face_population"] for epoch in surface["epochs"]]
+    assert named == [{"domain_id": "cells", "epoch_id": e} for e in ("p0", "p1")]
+    assert "face_entity_ids" not in surface["epochs"][0] and walls["joins"] == "cells"
+    columns = walls["epochs"][0]["arrays"]
+    assert columns == {role: f"walls-w0-{role}" for role in ("numbers", "from", "to")}
+    ends = [stored(folder, columns[end], "sheet").tolist() for end in ("from", "to")]
+    assert ends == [[0], [1]]
+    needed = {"sheet_geometry@1", "populations@1", "junctions@1", "lifetimes@1"}
+    assert needed <= set(view["required_capabilities"])
+    # The cells' area: masked where a cell is not alive (1 on the last row of p0 is, just before
+    # its retirement; 2 and 3 from their birth).
+    masks = [entry["arrays"].get("validity") for entry in tracks["cell-area"]]
+    assert masks == [None, None] and cells["epochs"][1]["member_count"] == 3

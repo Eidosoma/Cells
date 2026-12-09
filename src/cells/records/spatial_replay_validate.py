@@ -181,9 +181,9 @@ CODES = {
         " (junctions@1), a shape of a form that needs one or a shape that says see_through"
         " (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an array whose"
         " descriptor gives bricks (array_bricks@1), a domain of the kind population or a track or"
-        " a shape that names a population (populations@1), an entity or a member of a population"
-        " born or retired within it, an event or an array, and does not require lifetimes@1,"
-        " events@1 or raw_binary@1 for it.",
+        " a shape that names a population (populations@1), a population that joins another"
+        " (junctions@1), an entity or a member of a population born or retired within it, an"
+        " event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it.",
     ),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
@@ -268,8 +268,9 @@ CODES = {
         " each a member_id once and a label in words, or lists them on a vector or a category; or a"
         " quantity says how it is signed (directed) other than as from_to, to_minus_from or"
         " from_minus_to, or on a category or a vector, or on a track with an entity that is no"
-        " junction; or a quantity gives a summary over a population, which is a later round's of"
-        " revision 2.0 and is not read yet.",
+        " junction (a declared entity with a junction's relationships, or a member of a population"
+        " that joins another) or of a population that joins none; or a quantity gives a summary"
+        " over a population, which is a later round's of revision 2.0 and is not read yet.",
     ),
     "quantity.category": ("problem", "A categorical quantity stores a number that has no name in its categories (a masked one is exempt)."),
     # domains: curves and surfaces (sections 8.2, 8.3 and 8.5)
@@ -293,9 +294,13 @@ CODES = {
         "problem",
         "A surface's epoch does not name one declared entity for each face, each once"
         " (face_entity_ids), or one of them is not alive throughout the epoch; or a face id that"
-        " two of its epochs both list names another entity in the later one; or a surface's epoch"
-        " names a population for its faces (face_population), a large sheet's, which is a later"
-        " round's of revision 2.0 and is not read yet.",
+        " two of its epochs both list names another entity in the later one, a member where an"
+        " epoch names a population for its faces. Or a surface's epoch names the population its"
+        " faces are the members of (face_population, a large sheet's) other than as an object of"
+        " its domain_id and epoch_id, beside face_entity_ids, or names no population and epoch of"
+        " it that the view declares; or that epoch has another number of members than the"
+        " surface's epoch has faces, or its time does not hold the surface's epoch's; or one of"
+        " its members is not alive throughout the surface's epoch.",
     ),
     # populations (revision 2.0, step 5: docs/spatial_replay_v2/POPULATIONS.md)
     "population.table": (
@@ -306,10 +311,15 @@ CODES = {
         " parent with has_parent), static arrays of the same rows and of their dtypes, their flags"
         " 0 and 1; a birth strictly before its death where a member is both born and retired"
         " within the run; a parent that is not the member's own number; every member alive at some"
-        " time in its epoch. Or a member that stands in two epochs has another birth, death or"
-        " parent in one; or a parent is no number of the population. Or a population gives what is"
-        " a large sheet's (joins, from_entity_id, to_entity_id, and the columns from, to, seam and"
-        " has_seam), a later round's of revision 2.0 that is not read yet.",
+        " time in its epoch. Or a member that stands in two epochs has another birth, death,"
+        " parent or end in one; or a parent is no number of the population. Or, of a large"
+        " sheet's junctions: a population gives the columns from, to, seam or has_seam, or"
+        " from_entity_id or to_entity_id, and joins no other population; or it joins itself or"
+        " one the view does not declare; or an end of its junctions is not given exactly one way,"
+        " its column (a uint32 number of the population it joins) or its constant (one declared"
+        " entity); or a junction has both its ends at one member, or an end at no number of the"
+        " population it joins; or a seam (float64 over [entity, end, xyz], with has_seam) has its"
+        " two places at one place.",
     ),
     "population.track": (
         "problem",
@@ -1951,12 +1961,18 @@ def inside_epoch(support, epoch):
     return support["end_s"] < epoch["end_s"] or (not support["end_inclusive"] and support["end_s"] == epoch["end_s"])
 
 
-def static_array(report, index, key, used, where, file, *, dtype, axes, rows=None, mapped=(), code="track.array", what="a static array"):
-    """A static array a domain names (an epoch's own, or a curve entry's material coordinates), held to its form: declared,
-    named once, `dtype` over `axes` with `rows` rows (None: any), each axis of `mapped` mapped to a list of ids, a
-    component axis to its components and no other axis mapped, in one chunk (large static tiling is reserved, section
-    11.2), and no time bounds on it (no time indexes it). Its descriptor, or None where it cannot be read on, said as
-    `code` (a descriptor that cannot be read is said with the index, and an array named twice as array.shared)."""
+def static_array(
+    report, index, key, used, where, file, *, dtype, axes, rows=None, mapped=(),
+    code="track.array", what="a static array", tail=None,
+):
+    """A static array a domain names (an epoch's own, or a curve entry's material coordinates),
+    held to its form: declared, named once, `dtype` over `axes` with `rows` rows (None: any) and,
+    where `tail` is given, that shape after its rows (a seam's two places of three numbers), each
+    axis of `mapped` mapped to a list of ids, a component axis to its components and no other axis
+    mapped, in one chunk (large static tiling is reserved, section 11.2), and no time bounds on it
+    (no time indexes it). Its descriptor, or None where it cannot be read on, said as `code` (a
+    descriptor that cannot be read is said with the index, and an array named twice as
+    array.shared)."""
     if isinstance(key, str) and key in index.broken:
         return None
     d = index.arrays.get(key) if isinstance(key, str) else None
@@ -1969,10 +1985,15 @@ def static_array(report, index, key, used, where, file, *, dtype, axes, rows=Non
     used[key] = where
     maps = d.get("index_maps", {})
     fits = d["dtype"] == dtype and d["axes"] == list(axes) and (rows is None or d["shape"][0] == rows) and len(d["chunks"]) == 1
+    fits = fits and (tail is None or d["shape"][1:] == list(tail))
     fits = fits and all(isinstance(maps.get(axis), list) if axis in mapped else maps.get(axis) == list(C.COMPONENT_AXES[axis]) if axis in C.COMPONENT_AXES else axis not in maps for axis in axes)
     if not fits:
         named = "".join(f", its {axis} axis mapped to the ids of its places" if axis in mapped else f", its {axis} axis mapped to {list(C.COMPONENT_AXES[axis])}" if axis in C.COMPONENT_AXES else f", its {axis} axis not mapped" for axis in axes)
-        report.add(code, f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']} in {len(d['chunks'])} chunks; {what} is a static {dtype} array over {list(axes)}{'' if rows is None else f' of {rows} rows'}{named}, in one chunk.", file, where)
+        shaped = "" if rows is None else f" of {rows} rows"
+        shaped += "" if tail is None else f" ({list(tail)} after its rows)"
+        given = f"{d['dtype']} {d['axes']} {d['shape']} in {len(d['chunks'])} chunks"
+        said = f"{what} is a static {dtype} array over {list(axes)}{shaped}{named}, in one chunk"
+        report.add(code, f"{file}: the array {key!r} is {given}; {said}.", file, where)
         return None
     for k, chunk in enumerate(d["chunks"]):
         if "time_min_s" in chunk or "time_max_s" in chunk:
@@ -2087,7 +2108,13 @@ class Domain:
             if role not in named:
                 continue
             where, rows = f"{self.at}.epochs[{k}].arrays.{role}", spec["rows"](epoch) if spec["rows"] else None
-            d = static_array(self.report, self.index, named[role], self.used, where, self.file, dtype=spec["dtype"], axes=spec["axes"], rows=rows, code=spec["code"], what=f"the {spec['words']} of the epoch {epoch['epoch_id']!r} of the domain {self.id!r}")
+            what = f"the {spec['words']} of the epoch {epoch['epoch_id']!r}"
+            what += f" of the domain {self.id!r}"
+            d = static_array(
+                self.report, self.index, named[role], self.used, where, self.file,
+                dtype=spec["dtype"], axes=spec["axes"], rows=rows, code=spec["code"], what=what,
+                tail=spec.get("tail"),
+            )
             out[role] = self.index.read(named[role]) if d is not None else None
         return out
 
@@ -2277,18 +2304,95 @@ class SurfaceDomain(Domain):
                 report.add("surface.faces", f"{file}: the epoch {epoch['epoch_id']!r} of the surface {self.id!r} does not say what joins what: {wrong}.", file, f"{at}.arrays")
         if "face_entity_ids" in epoch:
             self.check_entities(epoch, at, entities, lives, end)
-        later = [key for key in C.LATER_SURFACE if key in epoch]
-        if later:
-            said = f"gives {', '.join(later)}, a large sheet's, which is a later round's of"
-            said += " revision 2.0 and is not read yet"
+        if "face_population" in epoch:
+            self.check_face_population(epoch, k, at)
+
+    def check_face_population(self, epoch, k, at):
+        """A large sheet's epoch (revision 2.0, step 5) names the population its faces are the
+        members of, face f its row f (face_population): here its form, and that the epoch gives its
+        faces' entities one way at most; against the population, once every domain is read
+        (check_faces). Each is surface.entities."""
+        report, file, named = self.report, self.file, epoch["face_population"]
+        what = f"the epoch {epoch['epoch_id']!r} of the surface {self.id!r}"
+        if "face_entity_ids" in epoch:
+            said = "gives both face_entity_ids and face_population: its faces' entities one way"
+            report.add("surface.entities", f"{file}: {what} {said}.", file, f"{at}.face_population")
+            return
+        keys = C.FACE_POPULATION_KEYS
+        form = isinstance(named, dict) and set(named) == set(keys)
+        if not (form and all(is_id(named[key]) for key in keys)):
+            said = "gives face_population, which is an object of the id of a population"
+            said += " (domain_id) and of one of its epochs (epoch_id), and nothing more"
+            report.add("surface.entities", f"{file}: {what} {said}.", file, f"{at}.face_population")
+            return
+        self.face_populations[k] = named
+
+    def check_faces(self, domains, declared, end):
+        """A large sheet's faces against the population each epoch names (face_population), once
+        every domain of the view is read, in whatever order the view lists them: a population of
+        the view (one that is declared and not sound is said of itself), one of its epochs, of as
+        many members as the epoch has faces, whose time holds the epoch's (the lead's answer 10);
+        and, where the population is held, every member of that epoch's table alive throughout the
+        epoch, as a face's declared entity is (the lane's choice). Then a face's id across the
+        epochs (check_face_ids), a face's entity read from its population's table. Each is
+        surface.entities."""
+        report, file, members = self.report, self.file, {}
+        for k, named in sorted(self.face_populations.items()):
+            epoch, at = self.epoch_list[k], f"{self.at}.epochs[{k}].face_population"
             what = f"the epoch {epoch['epoch_id']!r} of the surface {self.id!r}"
-            report.add("surface.entities", f"{file}: {what} {said}.", file, at)
+            name = named["domain_id"]  # an id, held by check_face_population
+            population = domains.get(name)
+            if not isinstance(population, PopulationDomain):
+                if name not in declared:
+                    said = f"names for its faces the population {name!r}, which the view does"
+                    said += " not declare"
+                    report.add("surface.entities", f"{file}: {what} {said}.", file, at)
+                continue
+            theirs = population.epochs.get(named["epoch_id"])
+            if theirs is None:
+                said = f"names the epoch {named['epoch_id']!r} of the population {name!r}, which it"
+                said += f" does not have ({sorted(population.epochs)})"
+                report.add("surface.entities", f"{file}: {what} {said}.", file, at)
+                continue
+            if theirs["member_count"] != epoch["face_count"]:
+                said = f"has {epoch['face_count']} faces, and the epoch {theirs['epoch_id']!r} of"
+                said += f" the population {name!r} {theirs['member_count']} members: a face for"
+                said += " each"
+                report.add("surface.entities", f"{file}: {what} {said}.", file, at)
+                continue
+            start, stop = epoch["start_s"], epoch["end_s"]
+            last = theirs["end_s"]
+            inside = last is None or (stop is not None and stop <= last)
+            if not (theirs["start_s"] <= start and inside):
+                said = f"runs from {float(start)!r} to {stop!r}, outside the epoch"
+                said += f" {theirs['epoch_id']!r} of the population {name!r},"
+                said += f" [{float(theirs['start_s'])!r},"
+                said += f" {theirs['end_s']!r}): its time lies inside it"
+                report.add("surface.entities", f"{file}: {what} {said}.", file, at)
+                continue
+            columns = population.table(theirs["epoch_id"]) if population.held else None
+            if columns is None:
+                continue  # the population's own problems are said of it
+            limit = stop if stop is not None else end
+            for row, number in enumerate(columns["numbers"]):
+                birth, death = life_of(columns, row)[:2]
+                late = death is not None and limit is not None and death < limit
+                if (birth is not None and birth > start) or late:
+                    said = f"has the member {C.member_id(name, number)!r} for its face {row}, which"
+                    said += " is"
+                    said += f" not alive throughout the epoch, [{float(start)!r}, {limit!r}): its"
+                    said += f" lifetime is [{birth!r}, {death!r})"
+                    report.add("surface.entities", f"{file}: {what} {said}.", file, at)
+                    break
+            else:
+                members[k] = MemberNames(name, columns)
+        self.check_face_ids(members)
 
     def check_entities(self, epoch, at, entities, lives, end):
         """The entity of each face (a sheet whose faces are entities): one declared entity for each face, each once, each
         alive throughout the epoch, [start_s, end_s) (the last's: to the run's end), compared
         exactly as numbers. A member of a population is no declared entity here: a large sheet
-        names its population, a later round's."""
+        names its population (face_population)."""
         report, file, named = self.report, self.file, epoch["face_entity_ids"]
         known = entities.declared if isinstance(entities, Known) else entities.__contains__
         if not (
@@ -2308,18 +2412,22 @@ class SurfaceDomain(Domain):
                 report.add("surface.entities", f"{file}: the face of {entity!r} in the epoch {epoch['epoch_id']!r} of the surface {self.id!r} is not alive throughout the epoch, [{float(start)!r}, {limit!r}): its lifetime is [{birth!r}, {death!r}).", file, f"{at}.face_entity_ids")
                 return
 
-    def check_epochs(self, entities, lives, end):
-        """Each epoch as every kind's is held, then the ids of its faces across the epochs (check_face_ids)."""
-        super().check_epochs(entities, lives, end)
-        self.check_face_ids()
+    def __init__(self, data, at, report, index, file, used):
+        super().__init__(data, at, report, index, file, used)
+        # each epoch's face_population of a sound form, by the epoch's place
+        self.face_populations = {}
 
-    def check_face_ids(self):
+    def check_face_ids(self, members):
         """A face's id keeps its meaning from one epoch to the next: where two epochs both list face ids and face entities,
         an id that stands in both names the same entity in both (said once for each later epoch, as surface.entities).
-        Nothing is held where an epoch lists either not, nor of vertex ids."""
+        A face's entity is its face_entity_ids', or its member's, where its epoch names a population
+        that is held and the face is its member's (`members`: the members' ids of such an epoch, by
+        the epoch's place). Nothing is held where an epoch lists either not, nor of vertex ids."""
         seen = {}  # a face id -> (the entity it names, the epoch that first gave it)
         for k, epoch in enumerate(self.epoch_list):
             ids, named = epoch.get("face_ids"), epoch.get("face_entity_ids")
+            if k in members and isinstance(ids, list):
+                named = [members[k][place] for place in range(len(ids))]
             if not (isinstance(ids, list) and isinstance(named, list) and len(named) == len(ids) and all(isinstance(item, str) for item in named)):
                 continue
             pairs = list(zip(ids, named, strict=False))  # two lists of one length, held just above
@@ -2471,7 +2579,7 @@ def table_wrong(columns, epoch, end):
         if not numbers[k] > numbers[k - 1]:
             said = f"{numbers[k - 1]} at row {k - 1} and {numbers[k]} at row {k}"
             return f"its numbers do not increase strictly: {said}"
-    for _, flag in C.POPULATION_PAIRS:
+    for _, flag in (*C.POPULATION_PAIRS, C.SEAM_PAIR):
         values = columns.get(flag) or ()
         bad = next((k for k, value in enumerate(values) if value > 1), None)
         if bad is not None:
@@ -2489,6 +2597,22 @@ def table_wrong(columns, epoch, end):
         bad = next((k for k in range(len(numbers)) if has[k] and parent[k] == numbers[k]), None)
         if bad is not None:
             return f"the member {numbers[bad]} is its own parent"
+    # A junction's two ends in one population are two members (answer 10); a seam's two places
+    # are not one place, compared as numbers (+0 and -0 are one), as a segment's two ends are.
+    first, second = columns.get("from"), columns.get("to")
+    if first is not None and second is not None:
+        bad = next((k for k in range(len(numbers)) if first[k] == second[k]), None)
+        if bad is not None:
+            said = f"has both its ends at the member {first[bad]}"
+            return f"the junction {numbers[bad]} {said}: a junction joins two different members"
+    has, seam, size = columns.get("has_seam"), columns.get("seam"), 3 * C.SEAM_ENDS
+    if has is not None:
+        one = (k for k in range(len(numbers)) if has[k])
+        start = (size * k for k in one)
+        same = (at // size for at in start if seam[at : at + 3] == seam[at + 3 : at + size])
+        bad = next(same, None)
+        if bad is not None:
+            return f"the seam of the junction {numbers[bad]} has its two places at one place"
     for k in range(len(numbers)):
         if not alive_in(epoch, end, columns, k):
             return f"the member {numbers[k]} is alive at no time of the epoch"
@@ -2517,6 +2641,12 @@ def life_of(columns, k):
     return tuple(out)
 
 
+def ends_of(columns, k):
+    """A junction's two ends, as row k of a table gives them by its columns: each None where its
+    column is not given (a constant end, or no junction)."""
+    return tuple(columns[end][k] if end in columns else None for end in C.JUNCTION_ENDS)
+
+
 def tables_wrong(tables, end):
     """What is wrong across the epochs' tables of a population, in words, or None, held in this
     order: a member that stands in two epochs has the same birth, death and parent in both (the
@@ -2533,9 +2663,10 @@ def tables_wrong(tables, end):
                 found = stands_in(other["numbers"], number)
                 if found is None:
                     continue
-                if life_of(other, found) != life_of(columns, k):
+                same = life_of(other, found) == life_of(columns, k)
+                if not (same and ends_of(other, found) == ends_of(columns, k)):
                     both = f"{earlier['epoch_id']!r} and {epoch['epoch_id']!r}"
-                    said = "with another birth, death or parent in one"
+                    said = "with another birth, death, parent or end in one"
                     return f"the member {number} stands in the epochs {both} {said}"
                 break
     for epoch, columns in tables:
@@ -2577,11 +2708,13 @@ class PopulationDomain(Domain):
     STATICS = {
         role: {
             "dtype": dtype,
-            "axes": ("entity",),
+            "axes": C.POPULATION_COLUMN_AXES.get(role, ("entity",)),
             "rows": lambda epoch: epoch["member_count"],
             "required": role == "numbers",
             "code": "population.table",
             "words": f"column {role}",
+            # a seam's two places of three numbers, after its rows
+            **({"tail": (C.SEAM_ENDS, 3)} if role in C.POPULATION_COLUMN_AXES else {}),
         }
         for role, dtype in C.POPULATION_COLUMNS.items()
     }
@@ -2639,17 +2772,14 @@ class PopulationDomain(Domain):
         all that is sound and each column is read, its values (table_wrong). Then the tables
         across the epochs (tables_wrong). The population is held where nothing is wrong."""
         tables, whole, file = [], True, self.file
+        joining = "joins" in self.data
         for k, epoch in enumerate(self.epoch_list):
             at, named = f"{self.at}.epochs[{k}].arrays", epoch["arrays"]
             what = f"the epoch {epoch['epoch_id']!r} of the population {self.id!r}"
-            later = [role for role in named if role in C.LATER_COLUMNS]
             stray = [role for role in named if role not in C.POPULATION_COLUMNS]
-            stray = [role for role in stray if role not in later]
-            unpaired = [(a, b) for a, b in C.POPULATION_PAIRS if (a in named) != (b in named)]
+            pairs = (*C.POPULATION_PAIRS, C.SEAM_PAIR)
+            unpaired = [(a, b) for a, b in pairs if (a in named) != (b in named)]
             wrong = []
-            if later:
-                said = f"gives {', '.join(later)}, a large sheet's columns, which are a later"
-                wrong.append(f"{said} round's of revision 2.0 and are not read yet")
             if stray:
                 columns = ", ".join(C.POPULATION_COLUMNS)
                 said = f"gives {', '.join(map(repr, stray))}, which is no column of a table"
@@ -2659,6 +2789,18 @@ class PopulationDomain(Domain):
             if unpaired:
                 pairs = " and ".join(f"one of {a} and {b} without the other" for a, b in unpaired)
                 wrong.append(f"gives {pairs}")
+            # A large sheet's junctions (answer 10): their columns in a population that joins, and
+            # each of its ends given exactly one way, its column or its constant on the domain.
+            junction = [role for role in C.JUNCTION_COLUMNS if role in named]
+            if junction and not joining:
+                said = f"gives {', '.join(junction)}, which only a population of junctions gives"
+                wrong.append(f"{said} (one that says joins)")
+            for side, constant in C.JUNCTION_ENDS.items() if joining else ():
+                if (side in named) == (constant in self.data):
+                    ways = "both by its column and by" if side in named else "neither by its column"
+                    ways += "" if side in named else " nor by"
+                    said = f"gives the end {side} of its junctions {ways} {constant}: one way"
+                    wrong.append(said)
             for words in wrong:
                 self.report.add("population.table", f"{file}: {what} {words}.", file, at)
             columns = self.check_statics(epoch, k)
@@ -2700,6 +2842,53 @@ class PopulationDomain(Domain):
         tables = [columns for _, columns in self.tables]
         flags = (columns.get(flag) or () for columns in tables for flag in ("born", "retired"))
         return any(any(values) for values in flags)
+
+    def check_joins(self, domains, declared, entities):
+        """A population of junctions (a large sheet's, answer 10), once every domain of the view is
+        read, in whatever order the view lists them: `joins` names a population the view declares,
+        not itself (one that is declared and not sound is said of itself); a constant end
+        (from_entity_id, to_entity_id) is given only where it joins, and names a declared entity,
+        not a member; and, where both populations are held, every number of its `from` and `to`
+        columns is a number of the population it joins. A population that does not join gives
+        neither constant. Each is population.table."""
+        report, file, data = self.report, self.file, self.data
+        what = f"the population {self.id!r}"
+        constants = [key for key in C.JUNCTION_ENDS.values() if key in data]
+        if "joins" not in data:
+            if constants:
+                said = f"gives {', '.join(constants)}, which only a population of junctions gives"
+                said += " (one that says joins)"
+                report.add("population.table", f"{file}: {what} {said}.", file, self.at)
+            return
+        name = data["joins"]
+        joined = domains.get(name) if isinstance(name, str) else None
+        ours = is_id(name) and (isinstance(joined, PopulationDomain) or name in declared)
+        if not (ours and name != self.id):
+            said = f"joins {name!r}: a population of junctions joins another population the view"
+            said += " declares"
+            report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.joins")
+            joined = None
+        known = entities.declared if isinstance(entities, Known) else entities.__contains__
+        for key in constants:
+            if not (isinstance(data[key], str) and known(data[key])):
+                said = f"gives {key} {data[key]!r}, which is no declared entity: a constant end of"
+                said += " its"
+                said += " junctions is one declared entity"
+                report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.{key}")
+        if not (self.held and isinstance(joined, PopulationDomain) and joined.held):
+            return  # what of either is not held is said of it
+        for epoch, columns in self.tables:
+            for end in (end for end in C.JUNCTION_ENDS if end in columns):
+                stray = (k for k, number in enumerate(columns[end]) if joined.find(number) is None)
+                row = next(stray, None)
+                if row is not None:
+                    said = f"has the junction {columns['numbers'][row]} in its epoch"
+                    said += f" {epoch['epoch_id']!r}"
+                    said += f" with its end {end} at {columns[end][row]}, which is no number of the"
+                    said += f" population {name!r} it joins"
+                    where = f"{self.at}.epochs"
+                    report.add("population.table", f"{file}: {what} {said}.", file, where)
+                    return
 
     def check_entry(self, track, item, support):
         """A population's track's entry against the epoch it names: one of the population's,
@@ -2764,10 +2953,11 @@ def check_domains(
 ):
     """The domains of a view: each one's declaration and epochs (Domain.sound), and the capability its kind needs, decided
     by its kind alone; then the static arrays and the kind's own rules of each sound one's epochs. Returns {id: Domain}
-    of the sound ones. A population (revision 2.0, step 5) is refused what is a large sheet's by
-    name (population.table), its members' type is held to the engine's own names as an entity's
-    is, each held one is given to `lives`, and a run any of whose members is born or retired within
-    it needs lifetimes@1, as an entity's lifetime does."""
+    of the sound ones. A population (revision 2.0, step 5) has its members' type held to the
+    engine's own names as an entity's is, each held one is given to `lives`, a run any of whose
+    members is born or retired within it needs lifetimes@1, as an entity's lifetime does, and one
+    that joins another (a large sheet's junctions) needs junctions@1. Then a large sheet's faces
+    and junctions are held against the populations they name (check_faces, check_joins)."""
     domains, seen = {}, set()
     if not isinstance(view.get("domains"), list):
         return domains  # a required section, said with the others (check_run)
@@ -2781,11 +2971,13 @@ def check_domains(
         if kind is not None and kind.CAPABILITY is not None and kind.CAPABILITY not in required:
             report.add("capability.undeclared", f"{file}: the domain {data['domain_id']!r} is a {kind.KIND}, which needs {kind.CAPABILITY}, and the run does not require it.", file, f"{at}.kind")
         name = data["domain_id"]
-        later = [key for key in C.LATER_POPULATION if key in data]
-        if kind is PopulationDomain and later:
-            said = f"gives {', '.join(later)}, a large sheet's, which is a later round's of"
-            said += " revision 2.0 and is not read yet"
-            report.add("population.table", f"{file}: the population {name!r} {said}.", file, at)
+        if kind is PopulationDomain and "joins" in data and C.JUNCTIONS_CAPABILITY not in required:
+            # A population of junctions needs what a junction's relationships need (the lane's
+            # choice).
+            said = "joins another, a population of junctions, which needs"
+            said += f" {C.JUNCTIONS_CAPABILITY}, and the run does not require it"
+            words = f"{file}: the population {name!r} {said}."
+            report.add("capability.undeclared", words, file, f"{at}.joins")
         if kind is None or not kind.sound(data, entities, frames, start, end):
             wants = kind.wants() if kind is not None else "what its kind asks"
             placed = (kind or Domain).PLACED
@@ -2808,6 +3000,14 @@ def check_domains(
                 said += f" {C.LIFETIME_CAPABILITY}, and the run does not require it"
                 words = f"{file}: the population {domain.id!r} {said}."
                 report.add("capability.undeclared", words, file, at)
+    # A large sheet (revision 2.0, step 5): a surface's faces against the population they are the
+    # members of, and junctions against the population they join, once every domain is read.
+    declared = declared_populations(view)
+    for domain in domains.values():
+        if isinstance(domain, SurfaceDomain):
+            domain.check_faces(domains, declared, end)
+        elif isinstance(domain, PopulationDomain):
+            domain.check_joins(domains, declared, entities)
     return domains
 
 
@@ -3570,12 +3770,35 @@ def check_relationships(report, view, entities, file, required):
 def check_directed(report, view, tracks, entities, named, file):
     """A quantity that says how it is signed (directed) is of junctions: each declared entity of its track is one by its
     declaration (`named`: the `from` of a relationship of a junction's kinds). A word other than the contract's is said
-    by the quantity's own check, and an entity that is not declared by the track's."""
+    by the quantity's own check, and an entity that is not declared by the track's. A large
+    sheet's junctions (revision 2.0, step 5) are the members of a population that joins another,
+    by its declaration, sound or not: a track of such a population may say it, and so may a track
+    of such members by their ids; a track of a population that joins none may not."""
+    joining = {
+        item["domain_id"]
+        for item in section(view, "domains")
+        if isinstance(item, dict) and item.get("kind") == "population"
+        and is_id(item.get("domain_id"))
+        and "joins" in item
+    }
+    populations = declared_populations(view)
     for t, track in enumerate(section(view, "tracks")):
         mine = isinstance(track, dict) and isinstance(track.get("track_id"), str) and tracks.get(track["track_id"]) is track
-        if not (mine and "directed" in quantity_of(track) and isinstance(track.get("entity_ids"), list)):
+        if not (mine and "directed" in quantity_of(track)):
             continue
-        stray = next((item for item in track["entity_ids"] if isinstance(item, str) and item in entities and item not in named), None)
+        named_population = track.get("population_id") if "entity_ids" not in track else None
+        if isinstance(named_population, str) and named_population in populations - joining:
+            said = "says how it is signed (directed), and its population"
+            said += f" {named_population!r} is of no junctions (a population that says joins)"
+            where = f"tracks[{t}].quantity.directed"
+            words = f"{file}: the quantity of the track {track['track_id']!r} {said}."
+            report.add("quantity.field", words, file, where)
+            continue
+        if not isinstance(track.get("entity_ids"), list):
+            continue
+        stray = (item for item in track["entity_ids"] if isinstance(item, str) and item in entities)
+        stray = (item for item in stray if item not in named)
+        stray = next((item for item in stray if population_of(item, joining) is None), None)
         if stray is not None:
             report.add("quantity.field", f"{file}: the quantity of the track {track['track_id']!r} says how it is signed (directed), and its entity {stray!r} is no junction (an entity with a relationship of the kind {C.JUNCTION_KINDS[0]} and one of the kind {C.JUNCTION_KINDS[1]}).", file, f"tracks[{t}].quantity.directed")
 

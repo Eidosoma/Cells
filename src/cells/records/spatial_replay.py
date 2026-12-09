@@ -224,8 +224,7 @@ VIEW_OPTIONAL = ("laws", "constants", "unstated")  # Shown by a reader, drawn fr
 # Fields revision 1.7 does not have, which its reader would pass over in silence, by the kind of
 # domain that gives them: a curve said to be flat (a surface may say it). Refused by name. A
 # quantity's members and directed, a shape's see_through and a junction's two kinds of relationship
-# are revision 1.7's, and are written. A population's fields of a large sheet are a later round's
-# of revision 2.0, refused by name too (C.LATER_POPULATION).
+# are revision 1.7's, and are written; so are a large sheet's (revision 2.0, step 5).
 UNREAD = {"material_curve": ("flat",), "surface": (), "population": ()}
 # The static arrays of a track's entry, beside its arrays over time, by the track's kind: a curve's
 # material coordinates (section 8.2), float64 over its points, their ids mapped; none where its
@@ -893,25 +892,6 @@ def domain_written(domain, view, arrays, populations=()):
         raise RecordingRefused("a run's domains are Domain carriers of the contract's fields")
     fields = plain(domain.fields, "a domain")
     name, said, epochs = fields.get("domain_id"), fields.get("kind"), fields.get("epochs")
-    later = [key for key in C.LATER_POPULATION if key in fields] if said == "population" else []
-    later += [
-        key
-        for epoch in (epochs if said == "surface" and isinstance(epochs, list) else [])
-        for key in C.LATER_SURFACE
-        if isinstance(epoch, dict) and key in epoch
-    ]
-    later += [
-        role
-        for tables in domain.arrays.values()
-        for role in (tables if said == "population" and isinstance(tables, dict) else ())
-        if role in C.LATER_COLUMNS
-    ]
-    if later:
-        raise RecordingRefused(
-            f"the domain {name!r} gives {', '.join(dict.fromkeys(later))}, a large sheet's, which "
-            "is a later round's of revision 2.0 of the contract and which this recorder does not "
-            "write"
-        )
     if not (isinstance(said, str) and said in C.DOMAIN_KINDS):
         raise RecordingRefused(
             f"the domain {name!r} is of the kind {said!r}, which revision 1.7 of the contract does "
@@ -949,13 +929,16 @@ def domain_written(domain, view, arrays, populations=()):
                 f"{list(kind.STATICS)}, of which {required} are required, and the epoch names "
                 "none itself (the recorder names them)"
             )
-        unpaired = [(a, b) for a, b in C.POPULATION_PAIRS if (a in statics) != (b in statics)]
+        pairs = (*C.POPULATION_PAIRS, C.SEAM_PAIR)
+        unpaired = [(a, b) for a, b in pairs if (a in statics) != (b in statics)]
         if said == "population" and unpaired:
             raise RecordingRefused(
                 f"the epoch {eid!r} of the population {name!r} gives one of "
                 f"{' and '.join(f'{a} and {b}' for a, b in unpaired)} without the other: each "
                 "column of a table comes with the one it pairs with, or neither"
             )
+        if said == "population":
+            junction_columns(fields, eid, name, statics)
         roles = {role: f"{name}-{eid}-{role}" for role in kind.STATICS if role in statics}
         written.append({**epoch, "arrays": roles} if roles else epoch)
     fields = {**fields, "epochs": written}
@@ -979,6 +962,7 @@ def domain_written(domain, view, arrays, populations=()):
             spec = kind.STATICS[role]
             rows = spec["rows"](epoch) if spec["rows"] else None
             want = [rows] + [len(C.COMPONENT_AXES.get(a, ())) or None for a in spec["axes"][1:]]
+            want = [rows, *spec["tail"]] if "tail" in spec else want  # a seam's two places of three
             counts = [f"{e['count']} of {epoch[e['count']]}" for e in axes.values()]
             why = f", from its {' and '.join(counts)}" + (" (None: any)" if None in want else "")
             values = fitted(values, (spec["dtype"],), want, f"the {spec['words']} of {what}", why)
@@ -991,6 +975,108 @@ def domain_written(domain, view, arrays, populations=()):
     return fields, Epochs(name, tuple(counted), listed, said, tables)
 
 
+def large_sheet(domains, laid, view):
+    """A large sheet's cells and junctions (revision 2.0, step 5) against the populations they
+    name, once every domain is laid, as the validator holds them (check_faces, check_joins):
+    a population of junctions joins another population of the run, its constant ends are declared
+    entities, and every number of its end columns stands in a table of the one it joins; a
+    surface's epoch that names a population for its faces names it alone, of an epoch of the run's
+    with as many members as it has faces, whose time holds its own, each member alive throughout
+    it. Refused, in words, where any is not."""
+    declared = {item.get("id") for item in view.get("entities") or [] if isinstance(item, dict)}
+    for data in domains:
+        name, laid_here = data["domain_id"], laid[data["domain_id"]]
+        if data["kind"] == "population" and "joins" in data:
+            joined = laid.get(data["joins"]) if isinstance(data["joins"], str) else None
+            if joined is None or joined.kind != "population" or data["joins"] == name:
+                raise RecordingRefused(
+                    f"the population {name!r} joins {data['joins']!r}: a population of junctions "
+                    "joins another population of the run"
+                )
+            for key in (key for key in C.JUNCTION_ENDS.values() if key in data):
+                if data[key] not in declared:
+                    raise RecordingRefused(
+                        f"the population {name!r} gives {key} {data[key]!r}, which is no declared "
+                        "entity: a constant end of its junctions is one declared entity"
+                    )
+            for eid, columns in laid_here.tables.items():
+                for end in (end for end in C.JUNCTION_ENDS if end in columns):
+                    stray = [int(n) for n in columns[end] if joined.life(int(n)) is None]
+                    if stray:
+                        raise RecordingRefused(
+                            f"the population {name!r} has in its epoch {eid!r} a junction whose "
+                            f"end {end} is {stray[0]}, which is no number of the population "
+                            f"{data['joins']!r} it joins"
+                        )
+        for epoch in data["epochs"] if data["kind"] == "surface" else ():
+            if "face_population" in epoch:
+                faces_named(name, epoch, laid, view)
+
+
+def faces_named(name, epoch, laid, view):
+    """A surface's epoch that names the population its faces are the members of (face_population),
+    against that population, as the validator holds it (check_face_population, check_faces)."""
+    what = f"the epoch {epoch['epoch_id']!r} of the surface {name!r}"
+    named, keys = epoch["face_population"], C.FACE_POPULATION_KEYS
+    form = isinstance(named, dict) and set(named) == set(keys)
+    if "face_entity_ids" in epoch or not (form and all(isinstance(named[k], str) for k in keys)):
+        raise RecordingRefused(
+            f"{what} gives face_population, an object of the id of a population (domain_id) and of "
+            "one of its epochs (epoch_id) and nothing more, in place of face_entity_ids"
+        )
+    population = laid.get(named["domain_id"])
+    ours = population is not None and population.kind == "population"
+    theirs = [e for e in population.epochs if e["epoch_id"] == named["epoch_id"]] if ours else []
+    if not theirs:
+        raise RecordingRefused(
+            f"{what} names for its faces {named!r}, which is no epoch of a population of the run"
+        )
+    theirs, end, stop = theirs[0], (view.get("time") or {}).get("end_s"), epoch["end_s"]
+    if theirs["member_count"] != epoch["face_count"]:
+        raise RecordingRefused(
+            f"{what} has {epoch['face_count']} faces, and the epoch it names has "
+            f"{theirs['member_count']} members: a face for each"
+        )
+    inside = theirs["end_s"] is None or (stop is not None and stop <= theirs["end_s"])
+    if not (theirs["start_s"] <= epoch["start_s"] and inside):
+        raise RecordingRefused(
+            f"{what} runs outside the epoch of the population it names: its time lies inside it"
+        )
+    columns, limit = population.tables[theirs["epoch_id"]], stop if stop is not None else end
+    for row, number in enumerate(columns["numbers"]):
+        birth, death = V.life_of(columns, row)[:2]
+        late = limit is not None and death is not None and death < limit
+        if (birth is not None and birth > epoch["start_s"]) or late:
+            raise RecordingRefused(
+                f"{what} has the member {C.member_id(named['domain_id'], number)!r} for its face "
+                f"{row}, which is not alive throughout the epoch"
+            )
+
+
+def junction_columns(fields, eid, name, statics):
+    """A large sheet's junctions (revision 2.0, step 5): their columns only in a population that
+    joins another, and there each end of its junctions given exactly one way, by its column or by
+    one declared entity on the domain (from_entity_id, to_entity_id). Refused, in words, where it
+    is not, as the validator refuses it (population.table)."""
+    what = f"the epoch {eid!r} of the population {name!r}"
+    given = [role for role in C.JUNCTION_COLUMNS if role in statics]
+    if "joins" not in fields:
+        constants = [key for key in C.JUNCTION_ENDS.values() if key in fields]
+        if given or constants:
+            raise RecordingRefused(
+                f"{what} gives {', '.join(given + constants)}, which only a population of "
+                "junctions gives (one that says joins)"
+            )
+        return
+    for end, constant in C.JUNCTION_ENDS.items():
+        if (end in statics) == (constant in fields):
+            ways = "both by its column and by" if end in statics else "neither by its column nor by"
+            raise RecordingRefused(
+                f"{what} gives the end {end} of its junctions {ways} {constant}: each end is given "
+                "one way"
+            )
+
+
 def population_tables(name, epochs, tables, end):
     """A population's tables held by the validator's own rules, before anything is written: each
     epoch's (table_wrong: its numbers in order and each once, its flags 0 and 1, a birth before its
@@ -1000,7 +1086,8 @@ def population_tables(name, epochs, tables, end):
     read = []
     for epoch in epochs:
         given = tables[epoch["epoch_id"]].items()
-        read.append((epoch, {role: values.tolist() for role, values in given}))
+        # Each column as the validator reads it: a seam's, flat, its two places of three in a row.
+        read.append((epoch, {role: values.reshape(-1).tolist() for role, values in given}))
     for epoch, columns in read:
         wrong = V.table_wrong(columns, epoch, end)
         if wrong:
@@ -1364,6 +1451,9 @@ def capabilities_of(view, tracks, events, arrays, domains, fields=(), population
     needed |= {need for item in fields for need in V.field_needs(item)}
     needed |= V.relationship_needs(view)
     needed |= {V.DOMAINS[domain["kind"]].CAPABILITY for domain in domains} - {None}
+    # A population of junctions (a large sheet's) needs what a junction's relationships need.
+    if any(domain["kind"] == "population" and "joins" in domain for domain in domains):
+        needed.add(C.JUNCTIONS_CAPABILITY)
     shapes = V.section(view, "representations")
     needed |= {need for shape in shapes for need in V.shape_needs(shape)}
     needed |= {C.ARRAYS_CAPABILITY} if arrays.items else set()
@@ -1411,6 +1501,7 @@ def run_files(run):
             raise RecordingRefused(f"the domain {epochs.domain_id!r} is given twice")
         domains.append(data)
         laid[epochs.domain_id] = epochs
+    large_sheet(domains, laid, view)
     fields = [field_written(item) for item in run.fields]
     streams, of_stream = [], {}
     for stream in run.streams:

@@ -12,9 +12,9 @@ view's `fields` (visualizer/docs/spatial_replay_v2/FIELDS.md), with the one eval
 in Python, field_value, which the reader's src/spatial/fields.js gives to the same 64 bits; and its
 step 4, storage: each chunk's least and most (RANGE_KEYS), no map of an entity axis, and the
 layout of bricks (array_bricks@1, brick_counts, brick_extent), which no array of this step gives;
-and the first half of its step 5: populations (populations@1, POPULATION_COLUMNS, a member's
-derived id: member_id, member_parts, member_number), of which a large sheet and a summary are a
-later round's (LATER_POPULATION, LATER_COLUMNS, LATER_SURFACE, LATER_QUANTITY).
+and its step 5: populations (populations@1, POPULATION_COLUMNS, a member's derived id: member_id,
+member_parts, member_number) and a large sheet stated through them (JUNCTION_FIELDS,
+JUNCTION_COLUMNS, FACE_POPULATION_KEYS), of which a summary is a later round's (LATER_QUANTITY).
 Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
@@ -174,10 +174,12 @@ MEMBER_NUMBER_LIMIT = (1 << 32) - 1
 # The most members an epoch's table may hold: provisional (answer 12), until a graphics card's
 # draw and the fetch of a resource of 5 to 12 MiB are measured.
 POPULATION_LIMIT = 1 << 19
-# An epoch's table: its columns, each a static array over [entity] in one chunk, a row for each of
-# the epoch's members in the table's order, by role, with its dtype. `numbers` is required; each
-# of the others comes with the one it pairs with (POPULATION_PAIRS: its values, then its flag of 0
-# and 1), or neither. No column gives a least and a most.
+# An epoch's table: its columns, each a static array in one chunk, a row for each of the epoch's
+# members in the table's order, by role, with its dtype, over [entity] (POPULATION_COLUMN_AXES
+# gives the one that is not). `numbers` is required; each of the three of a member's life comes
+# with the one it pairs with (POPULATION_PAIRS: its values, then its flag of 0 and 1), or neither.
+# The last four are a population of junctions' alone (JUNCTION_COLUMNS). No column gives a least
+# and a most.
 POPULATION_COLUMNS = {
     "numbers": "uint32",
     "birth_s": "float64",
@@ -186,16 +188,29 @@ POPULATION_COLUMNS = {
     "retired": "uint8",
     "parent": "uint32",
     "has_parent": "uint8",
+    "from": "uint32",
+    "to": "uint32",
+    "seam": "float64",
+    "has_seam": "uint8",
 }
 POPULATION_PAIRS = (("birth_s", "born"), ("death_s", "retired"), ("parent", "has_parent"))
-# What of a population belongs to a large sheet, a later round of step 5, which this revision does
-# not read yet: refused by name wherever it stands. A population's fields that join two members
-# (a population of junctions), the columns of its table that give their ends and a seam, and a
-# surface's epoch whose faces are a population's members. A quantity's `summary` over a
-# population is a later round's too (LATER_QUANTITY).
-LATER_POPULATION = ("joins", "from_entity_id", "to_entity_id")
-LATER_COLUMNS = ("from", "to", "seam", "has_seam")
-LATER_SURFACE = ("face_population",)
+# A large sheet (POPULATIONS.md, "A large sheet"; the lead's answer 10 on it, and answer 11 on
+# SURFACES.md): its cells a population, which a surface's epoch names for its faces in place of
+# face_entity_ids (face_population, an object of FACE_POPULATION_KEYS), face f being its row f; and
+# its junctions a population that names the one its ends are members of (`joins`). Each end of
+# every junction is given exactly one way: by a column of every epoch's table (`from`, `to`: the
+# members' numbers), or by one declared entity named once on the domain (JUNCTION_ENDS: the names
+# are the lane's choice, open to the lead). Where a junction has a seam, `seam` gives its two
+# places, with `has_seam`, its flag (SEAM_PAIR), over [entity, end, xyz]. A population that joins
+# needs junctions@1 as a junction's relationships do.
+JUNCTION_FIELDS = ("joins", "from_entity_id", "to_entity_id")
+JUNCTION_ENDS = {"from": "from_entity_id", "to": "to_entity_id"}
+JUNCTION_COLUMNS = ("from", "to", "seam", "has_seam")
+SEAM_PAIR = ("seam", "has_seam")
+SEAM_ENDS = 2
+POPULATION_COLUMN_AXES = {"seam": ("entity", "end", "xyz")}
+FACE_POPULATION_KEYS = ("domain_id", "epoch_id")
+# A quantity's `summary` over a population is a later round's of step 5, refused by name.
 LATER_QUANTITY = ("summary",)
 # The kinds of track that may name a population, each on its members' entity axis: a quantity only
 # where its values lie on its entities (never on a domain's elements). A field's track names its
@@ -630,9 +645,15 @@ def names():
         "population_limit": POPULATION_LIMIT,
         "population_columns": dict(POPULATION_COLUMNS),
         "population_pairs": [list(pair) for pair in POPULATION_PAIRS],
-        "later_population": list(LATER_POPULATION),
-        "later_columns": list(LATER_COLUMNS),
-        "later_surface": list(LATER_SURFACE),
+        "junction_fields": list(JUNCTION_FIELDS),
+        "junction_ends": dict(JUNCTION_ENDS),
+        "junction_columns": list(JUNCTION_COLUMNS),
+        "seam_pair": list(SEAM_PAIR),
+        "seam_ends": SEAM_ENDS,
+        "population_column_axes": {
+            role: list(axes) for role, axes in POPULATION_COLUMN_AXES.items()
+        },
+        "face_population_keys": list(FACE_POPULATION_KEYS),
         "later_quantity": list(LATER_QUANTITY),
         "population_tracks": list(POPULATION_TRACKS),
         "population_shapes": list(POPULATION_SHAPES),
