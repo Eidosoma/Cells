@@ -35,7 +35,7 @@ Proof sources [Mathlib klFun and its convexity, imported for the secretion contr
 
 ## Numerical comparison
 
-**Failed.** Seven compiled cases matched a 70-digit endpoint reference. The composite-world conservation and depletion test passed. At a prescribed nearest-voxel endpoint of 2⁻⁵⁴ fmol from 1 fmol the candidate rounded to zero, stage energy became nonfinite and the public half-step refused. Its adjacent 2⁻⁵³ fmol control passed. Reachability of the refused endpoint in an unforced trajectory remains open.
+**Failed.** Seven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Unforced trajectory reachability is open.
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.model.resolved_pump_tissue@3`
 
@@ -44,6 +44,14 @@ Proof sources [Mathlib klFun and its convexity, imported for the secretion contr
 [Positive amounts, finite-debit kernel and pivot updates](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/src/cells/numerics/continuum_grid.py#L850) · [Stable relative-entropy kernels](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/src/cells/numerics/continuum_grid.py#L107) · [Port boundary admission and rollback](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/src/cells/operators/continuum_field_exchange.py#L1438) · [Parsed port fixture for the prescribed-endpoint controls](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/tests/unit/test_species_exchange.py#L300) · [Existing finite-amplitude and zero-transfer test](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/tests/unit/test_species_exchange.py#L757) · [Compiled composite moving-port and ledger controls](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/tests/unit/test_exchange_current_area_runs.py#L306) · [Theorem 3 and its uniform-field clause](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/docs/MOVING_FIELD_EXCHANGE_DESIGN.md#L190) · [Finite-port proof](https://github.com/Eidosoma/Cells/blob/ce1cd856717c298fec3e65a44cc417f8520996e1/lean/CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/ce1cd856717c298fec3e65a44cc417f8520996e1/lean/checks/continuum_field_exchange.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/ce1cd856717c298fec3e65a44cc417f8520996e1/lean/PROGRESS.md#fr84-finite-exchange)
 
 [Tested engine 8cd57e352b26](https://github.com/Eidosoma/Cells/commit/8cd57e352b263754abc5ebe2b27cf44c184d3263) · [Evidence checkpoint ce1cd856717c](https://github.com/Eidosoma/Cells/commit/ce1cd856717c298fec3e65a44cc417f8520996e1)
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Finite endpoint-energy change](https://github.com/Eidosoma/Cells/blob/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c/src/cells/numerics/continuum_grid.py#L120) · [Finite port debit](https://github.com/Eidosoma/Cells/blob/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c/src/cells/numerics/continuum_grid.py#L926) · [Public admission and rollback](https://github.com/Eidosoma/Cells/blob/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c/src/cells/operators/continuum_field_exchange.py#L1514) · [Depletion and nonfinite controls](https://github.com/Eidosoma/Cells/blob/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c/tests/unit/test_species_exchange.py#L1390) · [Finite-port identity](https://github.com/Eidosoma/Cells/blob/2272788cefaa8e57b9ebcc0acf861fe1e19724e0/lean/CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2272788cefaa8e57b9ebcc0acf861fe1e19724e0/lean/checks/continuum_field_exchange.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2272788cefaa8e57b9ebcc0acf861fe1e19724e0/lean/PROGRESS.md#landed-field-depletion)
+
+[Tested engine de9bfe8a617f](https://github.com/Eidosoma/Cells/commit/de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c) · [Evidence checkpoint 2272788cefaa](https://github.com/Eidosoma/Cells/commit/2272788cefaa8e57b9ebcc0acf861fe1e19724e0)
 
 ## Biological evidence
 

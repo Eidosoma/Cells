@@ -17,6 +17,7 @@
     "cells.cycle.ion_rotary_step@1": "pumps-and-cotransport",
     "cells.cycle.ion_rotary_serial@1": "pumps-and-cotransport",
     "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1": "pumps-and-cotransport",
+    "cells.cycle.proton_coupled_multi_atp_synthase@1": "pumps-and-cotransport",
     "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1": "reactions-and-binding",
     "cells.cycle.quinol_oxygen_proton_cycle@1": "pumps-and-cotransport",
     "cells.cycle.pep_sugar_phosphotransferase@1": "pumps-and-cotransport",
@@ -41,6 +42,76 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "atp-synthase-load-stall": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3",
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+        "cells.cycle.proton_coupled_multi_atp_synthase@1"
+      ],
+      "engine_revision": "de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c",
+      "record_revision": "2272788cefaa8e57b9ebcc0acf861fe1e19724e0",
+      "sources": {
+        "One-ATP proton count, rows and kinetic factors": "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py#L44",
+        "Multi-ATP rotor count, water row and affinity shares": "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py#L44",
+        "Public cycle-mode and ATP-row readout": "src/cells/kinds/transporter.py#L4548",
+        "Thermodynamic and planted-failure controls": "tests/unit/test_cycle_kind.py#L5604",
+        "Compiled bioenergetic world": "tests/unit/test_cycle_kind.py#L5964",
+        "Multi-ATP held and finite water": "tests/unit/test_cycle_kind.py#L6784"
+      },
+      "driver": "lean/checks/atp_synthase_stall.py",
+      "record": "lean/PROGRESS.md#synthase-gear-stall",
+      "record_inputs": {
+        "Synthase specialization": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+        "Positive geometric-sum prefactor": "lean/CellsProofs/Chemistry/MitochondrialStall.lean",
+        "Experimental conditions, endpoints and uncertainties": "lean/checks/data/atp_synthase_loads.json"
+      }
+    },
+    "reaction-reference-band-recheck": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "engine_revision": "de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c",
+      "record_revision": "2272788cefaa8e57b9ebcc0acf861fe1e19724e0",
+      "sources": {
+        "Joint feasibility over rational coefficients": "src/cells/registry/thermodynamic_consistency.py#L239",
+        "Public audit of parsed reaction references": "src/cells/registry/thermodynamic_consistency.py#L1002",
+        "Species and reaction fixture": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "driver": "lean/checks/thermodynamic_reference_intervals.py",
+      "record": "lean/PROGRESS.md#landed-reference-intervals",
+      "record_inputs": {
+        "Common interval characterization": "lean/CellsProofs/Chemistry/ReactionCycles.lean"
+      }
+    },
+    "finite-continuum-depletion-rounding": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "de9bfe8a617fc92bdc5b24fa39ef89bd3e8ac81c",
+      "record_revision": "2272788cefaa8e57b9ebcc0acf861fe1e19724e0",
+      "sources": {
+        "Finite endpoint-energy change": "src/cells/numerics/continuum_grid.py#L120",
+        "Finite port debit": "src/cells/numerics/continuum_grid.py#L926",
+        "Public admission and rollback": "src/cells/operators/continuum_field_exchange.py#L1514",
+        "Depletion and nonfinite controls": "tests/unit/test_species_exchange.py#L1390"
+      },
+      "driver": "lean/checks/continuum_field_exchange.py",
+      "record": "lean/PROGRESS.md#landed-field-depletion",
+      "record_inputs": {
+        "Finite-port identity": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+      }
+    },
     "serial-rotor-load": {
       "kind": "engine",
       "models": [
@@ -5238,6 +5309,171 @@
   },
   "claims": [
     {
+      "id": "atp-synthase-stall",
+      "category": "pumps-and-cotransport",
+      "title": "ATP-synthase stall as proton count, ATP count and nucleotide load vary",
+      "statement": "At positive capacity the net ATP rate changes sign where the available proton work per turn equals the cost of making the ATP. Changing the cost per ATP by Δc shifts the stall drive per proton by (a/h)Δc for h translocated protons and a ATP per turn.",
+      "assumptions": [
+        "Tight coupling, positive free activities, temperature and active capacity, with positive integer proton count, ATP count and kinetic affinity share. N is the catalytic side. The signed voltage is V_N minus V_P.",
+        "The one-ATP law absorbs water into its standard energy. The multi-ATP law books neutral water at P. The matched comparison holds the water activity and standard-state convention fixed.",
+        "For the wet-lab shifts, the N-side pH is fixed and the published nucleotide and phosphate concentrations stand in for free activities up to constant factors. The absolute standard reaction energy cancels in the difference."
+      ],
+      "uses": [
+        "atp-cycle",
+        "mitochondrial-stall-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.ATPSynthase.charge_on_each_side": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.affinity_eq": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.one_atp_energy": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.rate_eq_fractional": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.one_atp_rate": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.stall_iff": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.active_stall": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.synthesis_iff": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.hydrolysis_iff": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.stall_shift": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.cost_shift": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.ATPSynthase.log_load_ratio": "lean/CellsProofs/Chemistry/ATPSynthase.lean",
+          "CellsProofs.Chemistry.MitochondrialStall.flux_eq_fractional": "lean/CellsProofs/Chemistry/MitochondrialStall.lean"
+        },
+        "about": [
+          "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1",
+          "cells.cycle.proton_coupled_multi_atp_synthase@1"
+        ],
+        "sources": {
+          "Mathlib finite geometric sum, specialized to the affinity-share prefactor": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GeomSum.lean#L239",
+          "Mathlib log of a positive ratio, specialized to the change in nucleotide load": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "atp-synthase-load-stall"
+        ],
+        "result": "All 36 compiled ATP-row zeros for 12 gears and three chemical conditions agreed within 6.7 × 10⁻¹³ mV. The material rows, moved charge, flux signs on each side and forward/reverse rate ratios agreed. Four engine thermodynamics and compiled-world controls passed. Two within-study changes in stall were also replayed at both gear ratios."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Change in the proton gradient or total proton-motive force at zero net ATP turnover after a within-preparation change in ATP/(ADP·Pi).",
+        "unit": "pH difference at fixed voltage or mV at fixed pH difference",
+        "finding": "Both studies support the shift toward greater driving force. Tight 10:3 coupling gives a shift inside the bacterial sign bracket and slightly below the corrected yeast endpoint-fit range. Both measurements infer stall from ATP rates. The paired proton flux is unmeasured.",
+        "evidence": [
+          {
+            "dataset_id": "petersen2012_yeast_stall@1",
+            "manifest": "lean/checks/data/atp_synthase_loads.json",
+            "citation": "Petersen et al. (2012), yeast series, Tables S2–S4",
+            "doi": "10.1073/pnas.1202799109",
+            "locator": "Table S2, first and last nucleotide loads. Table S4, first and last uncorrected and corrected ATP-rate zeros.",
+            "context": "Yeast mitochondrial F-type synthase in proteoliposomes, 23 °C, catalytic-side pH 8.38 and nominal lumen-minus-bath voltage +60 mV.",
+            "role": "held_out_from_fitting",
+            "fit": [],
+            "evaluation": [
+              "Difference between the two interpolated zeros after the measured uncoupled-hydrolysis correction. Raw endpoints retained separately."
+            ],
+            "excluded": [
+              "Same-series apparent coupling and fitted standard energy."
+            ],
+            "observed": 0.74,
+            "predicted": 0.6695295001244413,
+            "uncertainty": "Each corrected endpoint has a ±0.03 pH fit extent from interpolating the rates shifted by their SDs, three measurements per point. Combining endpoint limits gives +0.68 to +0.80 pH. Total uncertainty and covariance are unreported.",
+            "assessment": "The structural 10:3 gear gives +0.6695 pH, 0.0105 pH below the endpoint range. The integer 3:1 law gives +0.7439 pH. The measured change before hydrolysis correction was +0.86 pH.",
+            "report": "lean/PROGRESS.md#synthase-gear-stall"
+          },
+          {
+            "dataset_id": "soga2017_bacillus_stall@1",
+            "manifest": "lean/checks/data/atp_synthase_loads.json",
+            "citation": "Soga et al. (2017), Table S2 rows 1 and 9 and Fig. S1A",
+            "doi": "10.1073/pnas.1700801114",
+            "locator": "At fixed pH and ATP, ADP decreased from 640 to 20 µM. The adjacent mean ATP rates of opposite sign bracket each zero.",
+            "context": "Bacillus PS3 enzyme in proteoliposomes, 25 °C, catalytic-side pH 8.04 and lumen pH 6.98, with a potassium diffusion voltage.",
+            "role": "held_out_from_fitting",
+            "fit": [],
+            "evaluation": [
+              "Change in total proton-motive force at interpolated zero net ATP rate and the bracket from sampled mean-rate signs."
+            ],
+            "excluded": [
+              "Same-series fitted slope 3.3 H⁺/ATP and fitted standard energy."
+            ],
+            "observed": 25,
+            "predicted": 26.713108168640957,
+            "uncertainty": "At least three independent preparations per point. The adjacent mean-rate signs give a +20 to +30 mV shift bracket. Its width comes from the sampled voltage grid.",
+            "assessment": "The structural 10:3 gear gives +26.71 mV against +25 mV interpolated. Both this and the 3:1 law at +29.68 mV fall inside the sampled bracket.",
+            "report": "lean/PROGRESS.md#synthase-gear-stall"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "synthase-load-stall-direction",
+            "assumption": "Raising the nucleotide load at fixed catalytic-side pH shifts zero net ATP turnover toward a larger proton-motive force.",
+            "datasets": [
+              "petersen2012_yeast_stall@1",
+              "soga2017_bacillus_stall@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Petersen and colleagues measured yeast mitochondrial enzyme. Soga and colleagues studied Bacillus PS3 enzyme in an independent laboratory. The direction and magnitude comparisons use the same two experiments.",
+            "comparison": "The bacterial stall increased by 25 mV and the corrected yeast stall by 0.74 pH units at fixed voltage. Both changes are positive before and after the yeast correction.",
+            "replay": {
+              "status": "reproduced",
+              "assessment": "The compiled ATP-row zero moved toward greater proton-motive force for both gears and both preparations."
+            }
+          },
+          {
+            "id": "synthase-ten-proton-stall-shift",
+            "assumption": "Tight coupling of ten protons per three ATP puts the within-preparation stall shift within each experiment’s published endpoint resolution.",
+            "datasets": [
+              "petersen2012_yeast_stall@1",
+              "soga2017_bacillus_stall@1"
+            ],
+            "outcome": "different_results",
+            "independence": "Petersen and colleagues measured yeast mitochondrial enzyme. Soga and colleagues studied Bacillus PS3 enzyme in an independent laboratory. The direction and magnitude comparisons use the same two experiments.",
+            "comparison": "The +26.71 mV prediction fits the +20 to +30 mV bacterial mean-sign bracket. The +0.6695 pH yeast prediction is below the +0.68 to +0.80 corrected endpoint-fit range. The two studies quantify endpoint resolution differently.",
+            "replay": {
+              "status": "partial",
+              "assessment": "Neither stall series supplied the coupling as a fit input. The yeast residual is +0.0705 pH. With unreported uncertainty in free activities and no paired proton flux, the source of this difference remains open."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "joint-reaction-reference-intervals",
+      "category": "reactions-and-binding",
+      "title": "Compatibility of independent reference intervals for the same reaction",
+      "statement": "A nonempty finite family of estimates of one reaction free energy admits a common value exactly when every lower endpoint is at or below every upper endpoint.",
+      "assumptions": [
+        "All estimates refer to the same signed stoichiometry, temperature, standard state and units. Each uncertainty band supplies inclusive endpoints. The theorem concerns one scalar reaction energy."
+      ],
+      "uses": [
+        "passive-reaction-cycles"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.ReactionCycles.common_reference_iff": "lean/CellsProofs/Chemistry/ReactionCycles.lean"
+        },
+        "sources": {
+          "Mathlib maximum of a function on a finite nonempty set, specialized to the lower endpoints": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Max.lean#L507"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "reaction-reference-band-recheck"
+        ],
+        "result": "The landed audit rejects both reference orderings of the inconsistent triplet and the two extremes on their own. Each rejecting coefficient vector closes and exceeds its combined allowance. It accepts a single touching point and a positive-width overlap. The general multireaction solver extends beyond this theorem."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Independent measurements of the same signed reaction free energy with matched standard conditions and reported uncertainty bands.",
+        "unit": "ΔG°/(RT)",
+        "finding": "The five controls use synthetic reference values. An experimental network-closure comparison has its own evidence record.",
+        "evidence": []
+      }
+    },
+    {
       "id": "serial-ion-rotor",
       "category": "pumps-and-cotransport",
       "title": "Stall and speed under load for a two-step ion-driven rotor",
@@ -5371,9 +5607,10 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
-          "finite-continuum-port-exchange"
+          "finite-continuum-port-exchange",
+          "finite-continuum-depletion-rounding"
         ],
-        "result": "Seven compiled cases matched a 70-digit endpoint reference. The composite-world conservation and depletion test passed. At a prescribed nearest-voxel endpoint of 2⁻⁵⁴ fmol from 1 fmol the candidate rounded to zero, stage energy became nonfinite and the public half-step refused. Its adjacent 2⁻⁵³ fmol control passed. Reachability of the refused endpoint in an unforced trajectory remains open."
+        "result": "Seven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Unforced trajectory reachability is open."
       },
       "biology": {
         "status": "not_assessable",
