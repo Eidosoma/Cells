@@ -114,7 +114,7 @@ import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
 import { COMPARE_STYLES, ComparisonChoice } from "./spatial_compare.js";
 import { FIELD_STYLES, FieldChoice, ROOM, SIGHT } from "./spatial_field.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
-import { PopulationChoice, isMemberOf, rowOf, undrawnSheet } from "./spatial_population.js";
+import { PopulationChoice, isMemberOf, rowOf } from "./spatial_population.js";
 import { sourceOf } from "./spatial_path.js";
 import { parseId } from "./spatial_ids.js";
 
@@ -232,9 +232,6 @@ export class SpatialLens {
       // named, with why, and the package is not played.
       const undrawn = undrawnShape(this.runs);
       if (undrawn) return this.fail(`${undrawn.run.label}: ${undrawn.why}.`);
-      // And a large sheet whose cells and junctions are populations, which waits for its drawing (spatial_population.js).
-      const sheet = this.runs.map((run) => [run, undrawnSheet(run)]).find(([, why]) => why);
-      if (sheet) return this.fail(`${sheet[0].label}: ${sheet[1]}.`);
       // The picks a check refused are no runs: each is read for its reason alone, and one that cannot be read says so.
       this.refusals = await Promise.all(this.pkg.refused.map((entry) => this.pkg.refusal(entry.run_id).catch((error) => ({ run_id: entry.run_id, case_id: entry.case_id, reason: null, unread: String(error?.says || error?.message || error) }))));
       // The opening, from the manifest alone (src/spatial/comparisons.js): the two arms of the package's first comparison,

@@ -33,6 +33,8 @@ import { SurfaceDrawing, firstStart, sheetDepth, slabbed } from "./spatial_surfa
 import { sheetJoins } from "./spatial_junctions.js";
 import { SweptBody, SweptMark } from "./spatial_swept.js";
 import { CrowdDrawing, isMemberOf } from "./spatial_population.js";
+import { LINE, ROD, ROD_DART, seamSize, seamTurn } from "./spatial_segment.js";
+import { facePopulationsOf, joinTables, joiningOf } from "./spatial_sheet.js";
 
 const UP = new T.Vector3(0, 1, 0); // a unit form's own axis
 /** A marker's radius in the picture where the scene is given no view of a screen. */
@@ -47,7 +49,7 @@ export const MARKER_PIXELS = 6;
 export const MARK_FLOOR = 2;
 /** A mark's radius on the screen, in pixels, where the part it marks is `thick` pixels in radius there (null: it has no other shape). */
 export const markPixels = (thick) => Math.max(MARK_FLOOR, Math.min(MARKER_PIXELS, thick ?? Infinity));
-const LINE = 0.045; // a polyline's thickness in the picture: a line has no width in the run
+// A polyline's thickness in the picture (a line has no width in the run), and a segment's rod and dart (spatial_segment.js).
 const TICK = 3; // a material frame's tick, in the tube's radii: it points along the frame's own +y
 const AXIS = 0.025; // the thickness of frame axes, in their length
 
@@ -622,6 +624,19 @@ class SurfaceKind extends ShapeKind {
       toPicture(frame, vertices[k * 3], vertices[k * 3 + 1], vertices[k * 3 + 2] - depth, ORIGIN, 1, at);
       out.push(at.x, at.y, at.z, 0);
     }
+    // A large sheet's seams (spatial_sheet.js): each end of each a row states, as a segment's two ends are (SegmentKind).
+    if (!found.facePopulation) return;
+    for (const { table } of joinTables(run, joiningOf(run, this.facePopulations(run)), time, "at") ?? []) {
+      if (!table.seam || !table.has_seam) continue;
+      for (let row = 0; row < table.count; row += 1) {
+        if (!table.has_seam[row]) continue;
+        for (let end = 0; end < 2; end += 1) {
+          const p = 6 * row + 3 * end;
+          toPicture(frame, table.seam[p], table.seam[p + 1], table.seam[p + 2], ORIGIN, 1, at);
+          out.push(at.x, at.y, at.z, 0);
+        }
+      }
+    }
   }
 
   /** Drawn as a slab, the time its depth is read at: the start of its first epoch (sheetDepth). */
@@ -653,29 +668,28 @@ class SurfaceKind extends ShapeKind {
     return this.faces;
   }
 
+  /** The populations whose members its faces are, in any epoch (a large sheet's: spatial_sheet.js). Read once. */
+  facePopulations(run) {
+    return (this.members ??= facePopulationsOf(this.domainOf(run)));
+  }
+
   covers(track, run) {
     if (track.axis === "face" || track.axis === "vertex") return track.domain?.id === this.shape.domain_id;
-    if (track.axis !== "entity" || !track.entities) return false; // a population's members are no sheet's faces
+    if (track.axis !== "entity") return false;
+    if (track.population) return this.facePopulations(run).has(track.population.id); // a large sheet's cells, each its face
     const faces = this.faceEntities(run);
     return track.entities.includes(this.shape.entity_id) || track.entities.some((id) => faces.has(id));
   }
 
-  /** Its faces, or the junctions drawn on its edges (spatial_junctions.js, sheetJoins), which a quantity of them colours. */
+  /** Its faces, or the junctions drawn on its edges (spatial_junctions.js, sheetJoins; a large sheet's rows), which a quantity of them colours. */
   colours(track, run) {
     if (this.covers(track, run)) return true;
-    if (track.axis !== "entity" || !track.entities) return false;
+    if (track.axis !== "entity") return false;
+    if (track.population) return joiningOf(run, this.facePopulations(run)).includes(track.population);
     this.joins ??= new Set(sheetJoins(run, this.faceEntities(run)).map((junction) => junction.id));
     return track.entities.some((id) => this.joins.has(id));
   }
 }
-
-/**
- * A segment's rod in the picture's units, as a polyline's line is (LINE); its dart's length along it and width across
- * it, in rods, and how far above the rod's top (and below its bottom) the dart lies, in rods.
- */
-const ROD = LINE * 1.5;
-const ROD_DART = Object.freeze({ length: 5, width: 3.5, lift: 0.1 });
-const FLAT = new T.Vector3(), ACROSS = new T.Vector3(), BASIS = new T.Matrix4(); // a segment's turn, found in place
 
 /**
  * A segment (junctions@1): a straight line from its first end to its second, in its frame, drawn as a thin rod between
@@ -725,14 +739,8 @@ class SegmentKind extends ShapeKind {
    * its +z onto the frame's +z made square to that way (its +x where the segment runs along z): the dart's flat side.
    */
   locate(scene, i, frame, origin) {
-    const ends = this.shape.ends, a = ends[0], b = ends[1], q = frame.orientation;
-    toPicture(frame, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, origin, scene.scale, scene.at[i]);
-    const along = scene.along.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-    FLAT.set(-along.z * along.x, -along.z * along.y, 1 - along.z * along.z);
-    if (FLAT.lengthSq() < 1e-12) FLAT.set(1 - along.x * along.x, -along.x * along.y, -along.x * along.z);
-    FLAT.normalize();
-    BASIS.makeBasis(ACROSS.crossVectors(along, FLAT), along, FLAT);
-    scene.turnAt[i].set(q[0], q[1], q[2], q[3]).multiply(scene.align.setFromRotationMatrix(BASIS));
+    const ends = this.shape.ends;
+    seamTurn(frame, ends[0], ends[1], origin, scene.scale, scene.at[i], scene.turnAt[i], scene.along, scene.align);
     return true;
   }
 
@@ -743,11 +751,8 @@ class SegmentKind extends ShapeKind {
   placePart(scene, item) {
     const ends = this.shape.ends, a = ends[0], b = ends[1];
     scene.turn.copy(scene.turnAt[item.si]);
-    if (item.part === "rod") scene.size.set(ROD, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * scene.scale, ROD);
-    else {
-      if (item.sign < 0) scene.turn.multiply(scene.flip);
-      scene.size.set(ROD * ROD_DART.width, ROD * ROD_DART.length, 2 * ROD * (1 + ROD_DART.lift));
-    }
+    if (item.part !== "rod" && item.sign < 0) scene.turn.multiply(scene.flip);
+    seamSize(item.part !== "rod", Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * scene.scale, scene.size);
     scene.matrix.compose(scene.at[item.si], scene.turn, scene.size);
     return true;
   }

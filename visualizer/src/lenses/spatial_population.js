@@ -90,17 +90,13 @@ export function followedOf(run, populationId) {
 }
 
 /**
- * Why a run's large sheet (POPULATIONS.md, "A large sheet": a surface whose cells are a population's members, named by
- * an epoch's `face_population`, and a population of junctions that `joins` another) is not drawn yet, in words, or null.
- * This viewer draws a population's shapes and not yet a sheet's cells and junctions as populations: such a package is
- * named and not played, never played with its junctions left out in silence.
+ * A member's name on the page: what its population calls a member and its number ("Cell 17"), with the population's id
+ * where another population of the run calls its members the same ("Junction 0 (bath-joins)"), so that no two members of
+ * a run are named alike.
  */
-export function undrawnSheet(run) {
-  for (const domain of run.view?.domains ?? []) {
-    if (domain?.kind === "surface" && (domain.epochs ?? []).some((epoch) => epoch?.face_population !== undefined)) return `this viewer does not draw a large sheet yet (${domain.domain_id}): its cells are the members of a population, and their junctions another's`;
-    if (domain?.kind === "population" && domain.joins !== undefined) return `this viewer does not draw a large sheet yet (${domain.domain_id}): its junctions are the members of a population that joins another's`;
-  }
-  return null;
+export function memberName(run, population, number) {
+  const label = population.of.label, alike = [...(run.populations?.values() ?? [])].some((other) => other !== population && other.of.label === label);
+  return `${label} ${number}${alike ? ` (${population.id})` : ""}`;
 }
 
 /** The most members any epoch of a population holds, from the run's own declaration. */
@@ -110,18 +106,33 @@ export function mostOf(run, populationId) {
 }
 
 /**
- * How many members a population's table gives alive at a time, on a side (section 6.2, read from the recorded lives:
- * [birth_s, death_s), a member born at the run's start or there at its end having no birth or death of its own): the
- * viewer's own count, of the members the run saved. `table` is what RunView.population gives. Nothing is made.
+ * The life rule, the view's one statement of it (section 6.2): whether row `k` of a population's table (what
+ * RunView.population gives) is alive at a time, on a side. A member lives over [birth_s, death_s): one born within the
+ * run is alive from its birth (just after it, on the side before), one retired within it until its death (and at it, on
+ * the side before); one born at the run's start, or there at its end, has no birth or death of its own (its flag 0). The
+ * viewer's count, a member's panel, a sheet's faces and its junctions each ask it. Nothing is made.
+ */
+export function livingAt(table, k, time, side = "at") {
+  const before = side === "before";
+  if (table.born && table.born[k] && !(before ? table.birth_s[k] < time : table.birth_s[k] <= time)) return false;
+  return !(table.retired && table.retired[k] && !(before ? time <= table.death_s[k] : time < table.death_s[k]));
+}
+
+/** Row `k`'s life as its table gives it: { birth_s, death_s }, a null where it is born at the run's start or there at its end. */
+export function lifeOf(table, k) {
+  return { birth_s: table.born && table.born[k] ? table.birth_s[k] : null, death_s: table.retired && table.retired[k] ? table.death_s[k] : null };
+}
+
+/** Whether a table gives any member born or retired within the run: where none is, every row is alive throughout its epoch. */
+export const livesChange = (table) => Boolean((table.born && table.born.includes(1)) || (table.retired && table.retired.includes(1)));
+
+/**
+ * How many members a population's table gives alive at a time, on a side, by the life rule (livingAt): the viewer's own
+ * count, of the members the run saved. `table` is what RunView.population gives. Nothing is made.
  */
 export function aliveCount(table, time, side = "at") {
-  const { count, born, birth_s: birth, retired, death_s: death } = table, before = side === "before";
   let alive = 0;
-  for (let k = 0; k < count; k += 1) {
-    if (born && born[k] && !(before ? birth[k] < time : birth[k] <= time)) continue;
-    if (retired && retired[k] && !(before ? time <= death[k] : time < death[k])) continue;
-    alive += 1;
-  }
+  for (let k = 0; k < table.count; k += 1) if (livingAt(table, k, time, side)) alive += 1;
   return alive;
 }
 

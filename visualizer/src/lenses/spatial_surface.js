@@ -42,6 +42,7 @@ import { ringSpacing } from "./spatial_finish.js";
 import { toPicture, unitForm } from "./spatial_forms.js";
 import { entityId, faceId } from "./spatial_ids.js";
 import { EdgeJunctions, sheetJoins, wayOf } from "./spatial_junctions.js";
+import { SeamRods, TableJoins, faceIdOf, faceLives, facePopulationsOf, faceTable, facesNamed, joinTables, joiningOf, junctionPick } from "./spatial_sheet.js";
 
 /** The seams' tone and how strongly they are drawn, in each theme: a thin line a little darker than any face. */
 const SEAM = { light: { colour: "#1f262d", opacity: 0.55 }, dark: { colour: "#020405", opacity: 0.7 } };
@@ -52,8 +53,8 @@ const CUTS = new WeakMap();
 /** How thick a flat sheet's slab is drawn, in the size of its cells (`sheetDepth`): the picture's own choice. */
 export const SLAB = 1 / 8;
 
-/** Whether a surface's domain (its declaration, as the view gives it) is drawn as a slab: it says it is flat, and its faces are entities in some epoch. */
-export const slabbed = (domain) => domain?.flat === true && (domain.epochs ?? []).some((epoch) => Array.isArray(epoch.face_entity_ids));
+/** Whether a surface's domain (its declaration, as the view gives it) is drawn as a slab: it says it is flat, and its faces are entities, or a population's members, in some epoch. */
+export const slabbed = (domain) => domain?.flat === true && (domain.epochs ?? []).some(facesNamed);
 
 /** When a sheet's depth is read: the start of its first epoch. */
 export const firstStart = (domain) => Math.min(...(domain?.epochs ?? []).map((epoch) => epoch.start_s));
@@ -232,7 +233,7 @@ export class EpochMesh {
    * folded to one point, so that it is not drawn. Its bounds follow, for picking.
    */
   write(vertices, valid) {
-    const { faceOffsets, faceVertices, position, centre, scale } = this, per = this.layout === "regions" ? 4 : 1, masked = valid ?? null;
+    const { faceOffsets, faceVertices, position, centre, scale } = this, per = this.layout === "regions" ? 4 : 1, masked = valid ?? null, alive = this.faceMask ?? null;
     const cx = centre[0], cy = centre[1], cz = centre[2], corners = faceVertices.length, step = per * 3;
     // Every corner's place, in one pass.
     for (let c = 0, g = 0; c < corners; c += 1, g += step) {
@@ -241,11 +242,12 @@ export class EpochMesh {
       position[g + 1] = (vertices[p + 1] - cy) * scale;
       position[g + 2] = (vertices[p + 2] - cz) * scale;
     }
-    // A face with a corner not given at the time folded to one point; the regions of the others' corners.
-    if (masked !== null || per === 4) {
+    // A face with a corner not given at the time folded to one point, and a large sheet's face whose member is not alive
+    // then (`faceMask`, SurfaceDrawing.read); the regions of the others' corners.
+    if (masked !== null || per === 4 || alive !== null) {
       for (let f = 0, faces = this.faceCount; f < faces; f += 1) {
         const start = faceOffsets[f], end = faceOffsets[f + 1];
-        let given = true;
+        let given = alive === null || alive[f] !== 0;
         if (masked !== null) for (let c = start; c < end && given; c += 1) given = masked[faceVertices[c]] !== 0;
         if (!given) position.fill(0, start * step, end * step);
         else if (per === 4) this.regions(vertices, start, end);
@@ -701,19 +703,26 @@ export class SurfaceDrawing {
     // Whether its faces' seams are drawn in some epoch: where its faces are entities, as a sheet's cells are; and whether
     // it is drawn as a slab, where it says it is flat too, and how deep (sheetDepth, found once for the run's sheet).
     const domain = (run.view?.domains ?? []).find((item) => item.domain_id === shape.domain_id);
-    this.seamed = (domain?.epochs ?? []).some((epoch) => Array.isArray(epoch.face_entity_ids));
+    this.seamed = (domain?.epochs ?? []).some(facesNamed);
     this.slab = slabbed(domain);
     this.Mesh = this.slab ? SlabMesh : EpochMesh;
     this.depth = this.slab ? sheetDepth(run, shape.domain_id) : 0;
     // The junctions it draws on its edges: those whose two ends are its cells and that have no shape of their own; each
-    // epoch's, once it is shown.
+    // epoch's, once it is shown. A large sheet's (spatial_sheet.js): the rows of the populations that join its cells
+    // (`joining`), each epoch's with their tables then, on its edges and by their seams.
     this.joins = this.seamed ? sheetJoins(run, new Set((domain?.epochs ?? []).flatMap((epoch) => epoch.face_entity_ids ?? []))) : [];
+    this.facePopulations = facePopulationsOf(domain);
+    this.joining = this.seamed ? joiningOf(run, this.facePopulations) : [];
     this.edges = new Map();
     this.edgesNow = null;
+    this.rods = new Map(); // a large sheet's seams (SeamRods), by the same key as its edges'
+    this.rodsNow = null;
     this.units = null; // the unit forms its junctions are drawn with: { box, cone }
     this.size = null; // its cells' size (sheetSize), for its junctions' sizes
     this.bandTone = new T.Color(1, 1, 1); // its junctions' bands' tone where nothing colours them, and their arrows' (tint)
     this.wayTone = new T.Color(0, 0, 0);
+    this.seamTone = new T.Color(1, 1, 1); // a large sheet's seams' tone where nothing colours them: what the run records'
+    this.valueColour = new T.Color(); // scratch: a seam's colour by value
   }
 
   /**
@@ -737,12 +746,13 @@ export class SurfaceDrawing {
     // (`alsoPainted`), its faces drawn as faint glass. Their bands are in its own finish where they are coloured or nothing
     // is, faint glass where another quantity colours the picture; a quantity that is directed gives each an arrow.
     const colouring = scene.colouring, ofJunctions = colouring && colouring.memberAt >= 0 && colouring.track?.axis === "entity" ? colouring.track : null;
-    const recorded = ofJunctions ? new Set(ofJunctions.entities) : null;
-    this.junctionTrack = recorded && this.joins.some((junction) => recorded.has(junction.id)) ? ofJunctions : null;
+    const recorded = ofJunctions?.entities ? new Set(ofJunctions.entities) : null;
+    this.junctionTrack = (recorded && this.joins.some((junction) => recorded.has(junction.id))) || (ofJunctions?.population && this.joining.includes(ofJunctions.population)) ? ofJunctions : null;
     this.alsoPainted = Boolean(this.junctionTrack);
     this.bandFinish = colouring && !this.junctionTrack ? "faded" : this.own;
     this.way = wayOf(this.junctionTrack);
-    if (this.joins.length) {
+    this.scene = scene; // a large sheet's seams are made in it as their tables are read (seamsOf)
+    if (this.joins.length || this.joining.length) {
       this.bandMaterial = scene.material(this.bandFinish, false, true);
       this.arrowMaterial = scene.material("ink", false, true);
       this.units = { box: unitForm("box", 0), dart: unitForm("dart", 0) }; // a dart is flat: one form at every level
@@ -792,24 +802,79 @@ export class SurfaceDrawing {
       this.current = null;
       return false;
     }
-    let mesh = this.meshes.get(found.epoch), edges = this.edges.get(found.epoch);
+    // A large sheet's junctions (spatial_sheet.js): the rows of the tables in force of the populations that join its
+    // cells, found again only where one of their epochs changed.
+    const joined = found.facePopulation && this.joining.length ? this.joinedAt(time, side) : null;
+    if (joined === undefined) {
+      this.current = null;
+      return false;
+    }
+    const key = joined ? `${found.epoch}|${joined.key}` : found.epoch;
+    let mesh = this.meshes.get(found.epoch), edges = this.edges.get(key), made = false;
     if (!mesh) {
       if (this.slab) this.depth ??= sheetDepth(this.run, this.domainId, found); // a scene made before the sheet's first epoch was read
-      this.meshes.set(found.epoch, (mesh = new this.Mesh(found, { layout: this.layout, seams: Boolean(found.faceEntityIds), scale: this.scale, tone: this.tone, depth: this.depth, folds: this.slab && this.folds(found) })));
-      if (this.joins.length) {
-        this.size ??= sheetSize(this.run, this.domainId, found);
-        this.edges.set(found.epoch, (edges = new EdgeJunctions(found, this.joins, { mesh, slab: this.slab, run: this.run, size: this.size, way: this.way, band: this.bandMaterial, arrow: this.arrowMaterial, units: this.units })));
-        edges.tint(this.bandTone, this.wayTone);
-        this.mesh.add(edges.group);
-        edges.place(found, time, side);
-      }
-    } else if (found.status !== "static") {
-      mesh.write(found.vertices, found.valid);
-      edges?.place(found, time, side);
-    } else if (edges && !edges.fixed) edges.place(found, time, side); // a junction that holds at some times only
+      // A large sheet's faces are its population's members: the table the epoch names, read once, gives their lives.
+      const lives = found.facePopulation ? faceTable(this.run, found, time, side) : null;
+      this.meshes.set(found.epoch, (mesh = new this.Mesh(found, { layout: this.layout, seams: Boolean(found.faceEntityIds || found.facePopulation), scale: this.scale, tone: this.tone, depth: this.depth, folds: this.slab && (this.folds(found) || Boolean(found.facePopulation && (!lives || lives.changes))) })));
+      mesh.lives = lives;
+      made = true;
+    }
+    if (!edges && (this.joins.length || joined)) {
+      this.size ??= sheetSize(this.run, this.domainId, found);
+      this.edges.set(key, (edges = new EdgeJunctions(found, joined ? joined.junctions : this.joins, { mesh, slab: this.slab, run: this.run, size: this.size, way: this.way, band: this.bandMaterial, arrow: this.arrowMaterial, units: this.units })));
+      edges.tint(this.bandTone, this.wayTone);
+      this.mesh.add(edges.group);
+      edges.place(found, time, side);
+      if (joined) this.rods.set(key, this.seamsOf(joined.junctions));
+    } else if (!made && edges && (found.status !== "static" || !edges.fixed)) edges.place(found, time, side); // a sheet that moves, or a junction that holds at some times only
+    // A face whose member is not alive at the time is not drawn (faceMask): its mesh is written again where that changed.
+    let rewrite = !made && found.status !== "static";
+    if (found.facePopulation) {
+      const alive = (mesh.alive ??= new Uint8Array(mesh.faceCount)), all = faceLives(this.run, found, mesh.lives, time, side, alive);
+      if (!all || mesh.faceMask) rewrite = true;
+      mesh.faceMask = all ? null : alive;
+    }
+    if (rewrite) mesh.write(found.vertices, found.valid);
     this.current = mesh;
     this.edgesNow = edges ?? null;
+    this.rodsNow = joined ? (this.rods.get(key) ?? null) : null;
+    if (this.rodsNow) for (const rods of this.rodsNow) rods.live(time, side);
     return true;
+  }
+
+  /**
+   * The rows of the populations of junctions that join a large sheet's cells, at a time, on a side: { epochs, key,
+   * junctions } (spatial_sheet.js, TableJoins), held and made again only where the epoch in force of one of them changed;
+   * undefined while one's table is not read.
+   */
+  joinedAt(time, side) {
+    const held = this.joined, run = this.run;
+    let same = Boolean(held);
+    for (let p = 0; same && p < this.joining.length; p += 1) same = run.epoch(this.joining[p].id, time, side)?.epoch_id === held.epochs[p];
+    if (same) return held;
+    const tables = joinTables(run, this.joining, time, side);
+    if (!tables) return undefined;
+    const junctions = new TableJoins(tables);
+    return (this.joined = { epochs: this.joining.map((population) => run.epoch(population.id, time, side)?.epoch_id), key: junctions.key, junctions });
+  }
+
+  /**
+   * The seams of a large sheet's junctions (SeamRods): one mesh for each population of them that states any, added to the
+   * scene; in the finish of what the run records where nothing colours the picture or a quantity of that population
+   * does, faint glass where another quantity does.
+   */
+  seamsOf(junctions) {
+    const out = [];
+    junctions.tables.forEach(({ population }, p) => {
+      const rods = new SeamRods(junctions, p);
+      if (!rods.count) return;
+      const coloured = this.junctionTrack?.population === population;
+      rods.make(this.scene, this.scene.colouring && !coloured ? "faded" : "recorded", coloured ? this.way : 0, junctionPick(this.run, junctions));
+      rods.tint(this.seamTone, this.wayTone);
+      if (this.pixels) rods.setView(this.pixels);
+      out.push(rods);
+    });
+    return out;
   }
 
   /** In the picture at the time: the epoch's mesh, about the frame's place, turned as the frame is. */
@@ -817,6 +882,7 @@ export class SurfaceDrawing {
     const mesh = this.current, i = this.index;
     if (!mesh || !scene.shown[i]) {
       this.mesh.visible = false;
+      this.showRods(null);
       return;
     }
     if (this.mesh.geometry !== mesh.geometry) {
@@ -833,16 +899,26 @@ export class SurfaceDrawing {
         this.bottom.position.set(0, 0, -mesh.depth);
       }
     }
-    // The junctions of its epoch then, and no other epoch's.
+    // The junctions of its epoch then, and no other epoch's; a large sheet's seams too, placed in its frame.
     if (this.shownEdges !== this.edgesNow) {
       if (this.shownEdges) this.shownEdges.group.visible = false;
       if (this.edgesNow) this.edgesNow.group.visible = true;
       this.shownEdges = this.edgesNow;
     }
     const frame = scene.frameAt[i], c = mesh.centre, q = frame.orientation;
+    this.showRods(this.rodsNow);
+    if (this.rodsNow) for (const rods of this.rodsNow) rods.place(scene, frame, origin);
     toPicture(frame, c[0], c[1], c[2], origin, this.scale, this.mesh.position);
     this.mesh.quaternion.set(q[0], q[1], q[2], q[3]);
     this.mesh.visible = true;
+  }
+
+  /** Show a large sheet's seams of the epoch shown (`now`, SeamRods each), and no other's. */
+  showRods(now) {
+    if (this.shownRods === now) return;
+    if (this.shownRods) for (const rods of this.shownRods) rods.show(false);
+    if (now) for (const rods of now) rods.show(true);
+    this.shownRods = now;
   }
 
   /**
@@ -852,7 +928,16 @@ export class SurfaceDrawing {
   paint(scene, time, side) {
     const mesh = this.current;
     if (!mesh) return;
-    if (this.junctionTrack) this.edgesNow?.paint(scene.colourRow(time, side), scene.colouring);
+    if (this.junctionTrack) {
+      const row = scene.colourRow(time, side);
+      this.edgesNow?.paint(row, scene.colouring);
+      // A large sheet's seams of the population the quantity is of, each by its junction's row.
+      for (const rods of this.rodsNow ?? []) {
+        if (rods.population !== this.junctionTrack.population) continue;
+        this.rodSlots = this.joined.junctions.slotsFor(this.junctionTrack, row, this.rodSlots?.length === this.joined.junctions.count ? this.rodSlots : new Int32Array(this.joined.junctions.count));
+        rods.paint(row, this.rodSlots, scene.colouring, scene.blankColour, this.valueColour);
+      }
+    }
     if (!scene.covered[this.index]) return;
     if (this.by === "entity") this.paintEntities(scene, mesh, time, side);
     else this.paintElements(scene, mesh, time, side);
@@ -893,6 +978,7 @@ export class SurfaceDrawing {
    */
   paintEntities(scene, mesh, time, side) {
     const { trackId, scale, track, memberAt } = scene.colouring, paints = mesh.paints;
+    if (track.population) return this.paintMembers(scene, mesh, time, side);
     if (!paints.slots) {
       const place = new Map((track.entities ?? []).map((id, k) => [id, k])), entities = this.found.faceEntityIds, own = place.get(this.shape.entity_id) ?? -1;
       paints.slots = Int32Array.from({ length: mesh.faceCount }, (_, f) => (entities && place.has(entities[f]) ? place.get(entities[f]) : own));
@@ -906,11 +992,25 @@ export class SurfaceDrawing {
     mesh.paintedTrack = null;
   }
 
-  /** What a press on the mesh picks: the face it falls on, as its entity where it is one, else by its epoch and its place. */
+  /**
+   * A quantity of the population a large sheet's faces are (spatial_sheet.js): face f takes row f's value of the row read
+   * (RunView.entitiesAt, every member's at once, typed), where that row is of the epoch of the population the surface's
+   * epoch names; no value where it is not. Nothing is looked up for a face, and nothing is made.
+   */
+  paintMembers(scene, mesh, time, side) {
+    const { scale, track, memberAt } = scene.colouring, paints = mesh.paints, found = scene.colourRow(time, side), named = this.found.facePopulation;
+    const fits = Boolean(found?.values && named && track.population.id === named.population && found.epoch === named.epoch && found.count === mesh.faceCount);
+    const { values, valid, width } = found ?? {};
+    for (let f = 0; f < mesh.faceCount; f += 1) paints.faceBlank[f] = fits && valid[f] !== 0 && scale.linear(values[f * width + memberAt], paints.faceRGB, f * 3) ? 0 : 1;
+    mesh.apply("face");
+    mesh.paintedTrack = null;
+  }
+
+  /** What a press on the mesh picks: the face it falls on, as its entity or its member where it is one, else by its epoch and its place. */
   pick(scene, hit, wall = false) {
     const mesh = this.current;
     if (!mesh || !hit?.face) return scene.idOf(this.shape);
-    const f = (wall ? mesh.wallFaceOf : mesh.faceOf)[hit.face.a], entity = this.found.faceEntityIds?.[f];
+    const f = (wall ? mesh.wallFaceOf : mesh.faceOf)[hit.face.a], entity = faceIdOf(this.found, f);
     return entity ? entityId(this.run.id, entity) : faceId(this.run.id, this.domainId, mesh.epoch, f);
   }
 
@@ -921,15 +1021,25 @@ export class SurfaceDrawing {
   tint(tone, colours = null) {
     this.tone.copy(tone);
     for (const mesh of this.meshes.values()) mesh.tint(tone);
-    if (!colours || !this.joins.length) return;
+    if (!colours || !(this.joins.length || this.joining.length)) return;
     this.bandTone.copy(colours.junction ?? colours.context);
     this.wayTone.copy(colours.way ?? colours.mark);
+    this.seamTone.copy(colours.simulated); // what the run records' (SpatialScene.toneOf)
     for (const edges of this.edges.values()) edges.tint(this.bandTone, this.wayTone);
+    for (const list of this.rods.values()) for (const rods of list) rods.tint(this.seamTone, this.wayTone);
   }
 
-  /** A surface has no tessellation of its own to choose: its faces are as they were recorded. */
-  setView() {
-    return false;
+  /** Whether it draws junctions: on its edges (declared, or a large sheet's rows), or by a large sheet's seams. */
+  get drawsJunctions() {
+    return this.joins.length > 0 || this.joining.length > 0;
+  }
+
+  /** A surface has no tessellation of its own to choose: its faces are as they were recorded. A large sheet's seams take a segment's (SeamRods). */
+  setView(pixels) {
+    this.pixels = pixels;
+    let changed = false;
+    for (const list of this.rods.values()) for (const rods of list) if (rods.setView(pixels)) changed = true;
+    return changed;
   }
 
   /** The page's theme: its seams' tone. */
@@ -942,6 +1052,7 @@ export class SurfaceDrawing {
   dispose() {
     for (const mesh of this.meshes.values()) mesh.dispose();
     for (const edges of this.edges.values()) edges.dispose();
+    for (const list of this.rods.values()) for (const rods of list) rods.dispose();
     if (this.units) for (const unit of Object.values(this.units)) unit.dispose();
     this.empty.dispose();
     this.seamMaterial.dispose();

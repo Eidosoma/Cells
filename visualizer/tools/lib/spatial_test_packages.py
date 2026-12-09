@@ -488,7 +488,81 @@ def bodies_in_medium(out, count=24):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many, "bodies-in-medium": bodies_in_medium}
+def renamed(made, folder, title):
+    """A package the fixture tool's own function wrote, moved to `folder` and given its own experiment id and title."""
+    source = made.parent
+    made.rename(folder)
+    source.rmdir()
+    manifest_file = folder / F.C.MANIFEST_FILE
+    manifest = json.loads(manifest_file.read_text())
+    manifest["experiment"].update({"id": f"fixture-{folder.name}", "title": title})
+    F.write_json(manifest_file, manifest)
+    return folder
+
+
+def patched(folder, run_id, arrays):
+    """Write new values into a source package's arrays in place (`arrays`: id -> values, of the array's own dtype and
+    length), and give its resource its new digest: nothing else of the package changes."""
+    import hashlib
+    import struct
+
+    index_file = folder / "runs" / run_id / "source_arrays.json"
+    index = json.loads(index_file.read_text())
+    codes = {"uint8": "B", "uint32": "I", "float64": "d"}
+    for array_id, values in arrays.items():
+        array = index["arrays"][array_id]
+        (chunk,) = array["chunks"]
+        source = chunk["source"]
+        resource = folder / "runs" / run_id / source["resource"]
+        data = bytearray(resource.read_bytes())
+        packed = struct.pack(f"<{len(values)}{codes[array['dtype']]}", *values)
+        assert len(packed) == source["byte_length"], array_id
+        data[source["byte_offset"] : source["byte_offset"] + len(packed)] = packed
+        resource.write_bytes(bytes(data))
+        index["resources"][source["resource"]] = {"byte_length": len(data), "sha256": hashlib.sha256(bytes(data)).hexdigest()}
+    F.write_json(index_file, index)
+
+
+# The cells of the fixture junctions-compact numbered apart from their faces' places: cell k is the member RENUMBERED[k].
+RENUMBERED = (10, 13, 17, 20)
+
+
+def sheet_renumbered(out):
+    """The fixture tool's large sheet junctions-compact (tools/make_replay_fixtures.py, `junctions_compact`), written by
+    that tool's own function, with its four cells numbered 10, 13, 17 and 20 in place of 0 to 3, and each junction's ends
+    with them: face f is still its table's row f, and cell 17 is face 2. A view that took a cell's number for its face's
+    place would draw a junction between the wrong cells, or none. Nothing else differs but the package's name and title."""
+    folder = renamed(F.junctions_compact(out / "sheet-renumbered-source"), out / "sheet-renumbered", "A large sheet whose cells' numbers are not their places (a test's own package)")
+    to = lambda ends: [RENUMBERED[end] for end in ends]  # noqa: E731
+    patched(folder, "junctions-a", {"cells-c0-numbers": list(RENUMBERED), "joins-j0-from": to([0, 0, 1, 2, 0]), "joins-j0-to": to([1, 2, 3, 3, 3]), "bath-joins-j0-to": to([0]), "node-joins-j0-from": to([3])})
+    return folder
+
+
+def junctions_recorded(out):
+    """The fixture tool's sheet of junctions (tools/make_replay_fixtures.py, `junctions`), written by that tool's own
+    function, with the seam of j-0-3 (its shape of kind segment) declared as what the run states rather than an
+    illustration, as a large sheet's seam in its junctions' table is: the sheet junctions-compact states with tables,
+    stated so that the two say the same of every part, for a check that holds their two pictures the same. Its one run is
+    the sheet's: the fixture's second, a flat body (members-b), is left out, as the compact package has none."""
+    folder = renamed(F.junctions(out / "junctions-recorded-source"), out / "junctions-recorded", "Cells and their junctions, the seam stated as recorded (a test's own package)")
+    manifest_file = folder / F.C.MANIFEST_FILE
+    manifest = json.loads(manifest_file.read_text())
+    manifest["runs"] = [run for run in manifest["runs"] if run["run_id"] == "junctions-a"]
+    manifest["subjects"] = manifest["subjects"][:1]
+    F.write_json(manifest_file, manifest)
+    for item in sorted((folder / "runs" / "members-b").rglob("*"), reverse=True):
+        item.unlink() if item.is_file() else item.rmdir()
+    (folder / "runs" / "members-b").rmdir()
+    view_file = folder / "runs" / "junctions-a" / "view.json"
+    view = json.loads(view_file.read_text())
+    for shape in view["representations"]:
+        if shape["kind"] == "segment":
+            shape["origin"] = {"kind": "prescribed", "provider_ref": "fixture", "says": "Invented places, given as the junctions' table of the same sheet gives them."}
+    F.write_json(view_file, view)
+    return folder
+
+
+PACKAGES = {"sheet-renumbered": sheet_renumbered, "junctions-recorded": junctions_recorded, "lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many, "bodies-in-medium": bodies_in_medium}
 
 
 def main(argv):

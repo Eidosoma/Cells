@@ -83,8 +83,8 @@ export function legendOf(view) {
   const seeThrough = arms.some((arm) => arm.scene?.seeing.some(Boolean));
   // Junctions drawn: on a sheet's edges (spatial_junctions.js), or as a segment; and, coloured by a quantity that is
   // directed, the darts that say which way it counts positive (a band's, or a segment's, the scene's form "dart:ink").
-  const junctions = arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.joins.length)) || all.some((shape) => shape.kind === "segment");
-  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.joins.length) || arm.scene?.forms.has("dart:ink"));
+  const junctions = arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.drawsJunctions)) || all.some((shape) => shape.kind === "segment");
+  const arrows = Boolean(colouring) && arms.some((arm) => arm.scene?.surfaces.some((surface) => surface.way && surface.drawsJunctions) || arm.scene?.forms.has("dart:ink"));
   // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
   const kept = colouring && arms.some((arm) => arm.scene?.shapes.some((shape, i) => arm.scene.kinds[i].mark && !arm.scene.covered[i] && !arm.scene.modelled[i]));
   const markForm = colouring && !kept ? "-form" : "";

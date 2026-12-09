@@ -381,12 +381,17 @@ export class ArmScene {
     return this.colouring && !this.covered[i] && !this.kinds[i].mark ? "faded" : finishOf(this.shapes[i]);
   }
 
+  /** A unit form at a level (spatial_forms.js), made the first time it is wanted and held for the scene (a sheet's seams take the scene's own). */
+  unit(name, level) {
+    const key = `${name}:${level}`;
+    if (!this.units.has(key)) this.units.set(key, unitForm(name, level));
+    return this.units.get(key);
+  }
+
   /** The geometry of a form at a level: the unit form's, with the form's own look of each instance beside it. */
   formGeometry(form, level) {
     if (form.geometries[level]) return form.geometries[level];
-    const key = `${form.unit}:${level}`;
-    if (!this.units.has(key)) this.units.set(key, unitForm(form.unit, level));
-    const unit = this.units.get(key), geometry = new T.BufferGeometry();
+    const unit = this.unit(form.unit, level), geometry = new T.BufferGeometry();
     if (unit.index) geometry.setIndex(unit.index);
     for (const [name, attribute] of Object.entries(unit.attributes)) geometry.setAttribute(name, attribute);
     geometry.setAttribute("aSpLook", form.look);
