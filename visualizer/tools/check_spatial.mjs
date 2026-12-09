@@ -99,6 +99,16 @@
 //     takes the model's body; the member chosen of a quantity colours the model's envelope and the rod's path by the
 //     rule that colours a shape; a value on a surface's faces colours the faces and leaves the model faint; and the
 //     workbench charts two members of one quantity, asked for by the address;
+//   - comparisons (revision 2.0, step 2), on the fixture comparisons and four packages made from it
+//     (tools/lib/spatial_compare_packages.mjs): the opening on the first comparison; the card's list of comparisons, a
+//     choice that sets the arms and the address that carries it; what was changed in the package's words, its event
+//     marked on the timeline and its track charted first; repeats a press away and each a line in its case's tone; the
+//     difference, said to be the viewer's; one space where the package says the runs share their coordinates, each in
+//     its tone named in the legend, a press picking from either, and side by side where it does not; two models named
+//     from their own views with their pairs; a sweep's chart at the playhead with its refused point; no run where
+//     neither arm is one, or where the first comparison cannot be read; the page of a package of an earlier revision;
+//     no cause and no verdict in the card's own words; and the card and the legend on a phone's window in the dark
+//     theme. With a planted fault after each;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.

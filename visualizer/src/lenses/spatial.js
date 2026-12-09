@@ -62,6 +62,11 @@
 //                                           index's list of parts
 //   ids             spatial_ids.js          the page's ids of an entity, a curve's point and a surface's face, and
 //                                           their reader
+//   ComparisonChoice spatial_compare.js     the comparison a package states that is shown (revision 2.0, step 2): its arms
+//                                           by the opening's one rule (src/spatial/comparisons.js), a case's repeats, one
+//                                           space where the package says the runs share their world, the card's section
+//                                           with what each kind adds (KINDS), a sweep's chart and the difference, and the
+//                                           address's `compare` and `space`; where no arm is a run, no run is open (`idle`)
 //   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
 //   words           spatial_words.js        how numbers, times and a track's value at a time are written
 //   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples
@@ -1044,7 +1049,10 @@ export class SpatialLens {
    */
   setBody(id) {
     if (!this.bodies.choose(id || null)) return;
-    this.rescale(true);
+    // In one space a body model is not drawn (spatial_compare.js: overlayable): the arms then stand side by side again,
+    // each about its own middle, so the picture is made anew from what was looked at; and back in one space with none.
+    if (this.comparing.space === "one" && this.built) this.build(this.arms.map((arm) => arm.surveyed ?? []));
+    else this.rescale(true);
     if (this.active) {
       this.stage.rig.limits.minDistance = this.bodies.closest() ?? CLOSEST;
       this.names();

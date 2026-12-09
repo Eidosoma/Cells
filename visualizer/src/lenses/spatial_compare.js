@@ -517,7 +517,7 @@ export class ComparisonChoice {
  * A sweep's chart on the card: a quantity, chosen among the tracks of one number the sweep's runs record, against the
  * parameter at the playhead's time, a mark for each run at its own value under its own policy (src/charts/compare.js).
  * Its elements are made once; `move(time)` places its marks, and reads what a run needs at that time where it has not
- * been read, with nothing made.
+ * been read. No element is made at a move: each mark's place is worked out anew, and written where it changed.
  */
 class SweepChart {
   constructor(choice, shown) {
@@ -638,19 +638,23 @@ class SweepChart {
         }
       } else this.values.set(run.id, found.value !== undefined && found.status !== "unavailable" ? { value: found.value } : { why: found.reason || "no value at this time" });
     }
+    // Each mark's place worked out anew (a small list, src/charts/compare.js: sweepPlace); an element's attribute or its
+    // words written only where they changed, and no element made.
     const placed = sweepPlace(this.model, this.values, { width: W, height: H, low: this.range.low, high: this.range.high, dark: this.dark });
+    const put = (element, name, value) => element.getAttribute(name) !== value && element.setAttribute(name, value);
     for (const [n, mark] of placed.marks.entries()) {
       const item = this.marks[n];
       if (mark.kind === "refused") {
-        item.element.setAttribute("d", `M${(mark.x - 4).toFixed(1)} ${(mark.y - 4).toFixed(1)}L${(mark.x + 4).toFixed(1)} ${(mark.y + 4).toFixed(1)}M${(mark.x - 4).toFixed(1)} ${(mark.y + 4).toFixed(1)}L${(mark.x + 4).toFixed(1)} ${(mark.y - 4).toFixed(1)}`);
+        put(item.element, "d", `M${(mark.x - 4).toFixed(1)} ${(mark.y - 4).toFixed(1)}L${(mark.x + 4).toFixed(1)} ${(mark.y + 4).toFixed(1)}M${(mark.x - 4).toFixed(1)} ${(mark.y + 4).toFixed(1)}L${(mark.x + 4).toFixed(1)} ${(mark.y - 4).toFixed(1)}`);
         continue;
       }
-      item.element.setAttribute("cx", mark.x.toFixed(1));
-      item.element.setAttribute("cy", mark.y.toFixed(1));
-      item.element.classList.toggle("sp-sweep-none", mark.kind === "none");
-      if (this.model.two) item.element.setAttribute("fill", mark.fill ?? "none");
-      item.element.dataset.value = mark.value === null ? "" : String(mark.value);
-      item.title.textContent = `${mark.point.label}: ${mark.kind === "value" ? `${number(mark.value)}${unitWords(this.quantity.unit)}` : mark.why ?? "no value at this time"}`;
+      put(item.element, "cx", mark.x.toFixed(1));
+      put(item.element, "cy", mark.y.toFixed(1));
+      if (item.element.classList.contains("sp-sweep-none") !== (mark.kind === "none")) item.element.classList.toggle("sp-sweep-none", mark.kind === "none");
+      if (this.model.two) put(item.element, "fill", mark.fill ?? "none");
+      put(item.element, "data-value", mark.value === null ? "" : String(mark.value));
+      const words = `${mark.point.label}: ${mark.kind === "value" ? `${number(mark.value)}${unitWords(this.quantity.unit)}` : mark.why ?? "no value at this time"}`;
+      if (item.title.textContent !== words) item.title.textContent = words;
     }
     const said = waiting ? `${waiting} of the runs charted are being read.` : "";
     if (this.said.textContent !== said) this.said.textContent = said;

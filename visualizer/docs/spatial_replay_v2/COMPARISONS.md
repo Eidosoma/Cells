@@ -90,6 +90,12 @@ why:**
   of that form and is left to the lead.
 - **Repeats as lines in their case's tone: on the card's chart.** The workbench and the command line chart the runs
   shown in space, one repeat of each case, as before; the command line says so where an arm's case has repeats.
+- **`pairs` decides what is charted against what on the card only,** for its chart and its difference. The workbench
+  and the command line chart a track by its id in every run, so that two models' `speed` is charted in the first run
+  and said not saved in the second, whose partner is `spin`. `pairs.entities` is read by nothing in the view: no chart
+  or part of the view yet sets one run's entity beside another's.
+- **Two arms in space** is held by there being two places in the view and no control that offers a third; the lens
+  keeps the first two runs it is given, and says nothing of a third, which only code can ask for.
 - **One timeline for both arms.** A change's events are marked on the one timeline the view has, named with the arm that
   has them, and not on a timeline of each arm. Its hatch, which was the first arm's alone, is now where any arm shown
   has no state, so that a changed case standing second is never shown whole.

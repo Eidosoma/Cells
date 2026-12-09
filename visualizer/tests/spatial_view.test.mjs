@@ -32,6 +32,7 @@ import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { armsOf, casesOf, openingOf, pairedTrack } from "../src/spatial/comparisons.js";
 import { LIMITS, differenceOf, differenceRefusal, sweepModel, sweepPlace, sweepScene } from "../src/charts/compare.js";
 import { THEMES, svgOf } from "../src/charts/scene.js";
+import { Series } from "../src/spatial/series.js";
 import { lengthFactor } from "../src/lenses/spatial_compare.js";
 import { legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
@@ -2617,6 +2618,25 @@ test("a difference is the viewer's: of tracks that correspond, of one unit, a po
   const kept = standIn("kept", [0, 0.5, 1], [10, 20, 30], "sample_only", [[0, 1]]);
   const sampled = await differenceOf({ a: { run: kept, trackId: "x", shift: 0 }, b: { run: partial, trackId: "x", shift: 0.25 }, series });
   assert.deepEqual([[...sampled.t], [...sampled.v], [...sampled.blended]], [[0.5], [-18], [0]]);
+  // Through the reader itself. The driven shaft (speed = torque / drag, held; 64 pN nm to 2 s and -64 after, every 1/64
+  // s; drag 1 and 2), the second run moved by 1/128 s, off the first's samples: every point is blended, the other run's
+  // value its held speed. At 1/128 s: 32 less 64; at 1/64 s: the same; at 2 s the first saved -64 after the reversal
+  // and the second still holds 32 (96); at 2 + 1/128 s the second saved -32 and the first holds -64 (32). At 0 the
+  // second, at its own -1/128 s, has no state: no point.
+  const shaft = await openPackage(folderResolver(path.join(packages, "driven-shaft")));
+  const [one, two] = await Promise.all(["drag-1", "drag-2"].map((id) => shaft.openRun(id)));
+  const read = new Series();
+  const shifted = await differenceOf({ a: { run: one, trackId: "shaft-speed", shift: 0 }, b: { run: two, trackId: "shaft-speed", shift: 1 / 128 }, series: read });
+  const at = (time) => [...shifted.t].indexOf(time);
+  assert.deepEqual([shifted.t[0], shifted.mixed === shifted.n, [1 / 128, 1 / 64, 2 - 1 / 128, 2, 2 + 1 / 128].map((time) => shifted.v[at(time)])], [1 / 128, true, [-32, -32, -32, 96, 32]]);
+  // The gaps fixture (n at sample n, every 1/8 s, linear): the run with samples 3 and 4 masked less the run that stopped
+  // at 0.5 s. Both saved 0, 0.125 and 0.25 s: nought. At 0.375 and 0.5 s the masked run has no value, and from 0.625 s
+  // the stopped run has no state: no point there.
+  const gapsPackage = await openPackage(folderResolver(path.join(packages, "gaps")));
+  const [masked, stopped] = await Promise.all(["masked", "stopped"].map((id) => gapsPackage.openRun(id)));
+  const gapped = await differenceOf({ a: { run: masked, trackId: "ramp", shift: 0 }, b: { run: stopped, trackId: "ramp", shift: 0 }, series: read });
+  assert.deepEqual([[...gapped.t], [...gapped.v], [...gapped.blended]], [[0, 0.125, 0.25], [0, 0, 0], [0, 0, 0]]);
+  assert.deepEqual(NEVER.partialWhole(gapped, [[[0, 0.25], [0.625, 1]], [[0, 0.5]]]), []);
 });
 
 test("in one space only where the package says the runs share their coordinates: one origin, each run in its tone, lengths in one known unit", async () => {

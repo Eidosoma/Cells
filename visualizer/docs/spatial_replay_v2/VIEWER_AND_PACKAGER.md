@@ -719,7 +719,8 @@ node tools/chart_replay.mjs out/packages/driven-shaft --list
 node tools/chart_replay.mjs out/packages/driven-shaft --charts 'line(shaft-speed);(shaft-phase~turns)' --out out/charts/shaft.svg --csv out/charts/shaft.csv
 ```
 
-It reads a play package through the reader, takes one run or two (`--runs`; the first two unless said), a lineup
+It reads a play package through the reader, takes one run or two (`--runs`; unless said, the runs the page opens on,
+or a comparison's arms by `--compare`: section 11), a lineup
 (`--lineup`), a width and a plot's height (`--size`, 960x120 unless said) and a theme, and writes the sheet. It
 refuses what the reader refuses, and what a kind refuses: it ends with 2 and the reasons where what is asked for
 cannot be drawn, and with 1 where the package cannot be read. A sheet carries no cursor: where the playhead stands
@@ -1190,7 +1191,7 @@ never draw"). It reads what step 2 of revision 2.0 holds (the manifest's `parame
   ring, its title saying why; a refused pick a cross at its own place, its reason in its title and under the chart.
   With two parameters, a grid: across and up the two parameters, each mark's fill the value on a scale of tones of the
   viewer's own, repeats side by side at one place. The marks are made once for a choice and placed at each move of the
-  playhead.
+  playhead, with no element made then.
 - **Two models:** each run's model in its own view's words (each physical approximation that applies to the whole run:
   its `model`, else its `says`), never the manifest's parameters; "What they were given alike", the package's `same`;
   and the pairs: a track charted, or differenced, against its partner in the other run.
@@ -1276,7 +1277,8 @@ Every play reached its run's end (5 of 5 in each column), the look gave up no st
   (side by side the slower while playing, one space the slower to open), as the load rose from 3 to 10: one opening and
   one play of each is no finding.
 - **The sweep's chart costs a fifth of a millisecond at a move of the playhead,** for three runs, a sample read of each
-  by the reader's own rule and four marks placed; nothing is made. Its range is read once, when the chart is made. Its
+  by the reader's own rule and four marks placed: no element is made, each mark's place is worked out anew (a small
+  list) and written only where it changed. Its range is read once, when the chart is made. Its
   opening fetched one file and 54 bytes more than the control's, whose arms and charted runs are others, and it added
   nothing to a frame that the measurement could tell.
 - **Nothing but the heap grew over the seeks,** and the heap by what it grows for the rotor (section 6).
