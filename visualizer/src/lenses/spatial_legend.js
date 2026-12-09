@@ -112,9 +112,7 @@ export function legendOf(view) {
   const scenes = arms.map((arm) => arm.scene).filter(Boolean);
   if (colouring) {
     items.push({ label: "No value at this time", swatch: "sp-blank", passive: true });
-    // How the quantity that colours is modelled, as each run says it: a press opens that entry's card (MODELLED_PARTS.md,
-    // "Three ways to reach it": from what it gives).
-    for (const arm of arms) for (const entry of entriesOf(arm.run).filter((one) => Array.isArray(one.applies_to?.tracks) && one.applies_to.tracks.includes(colouring.track.id))) items.push({ label: `How it is modelled${arms.length > 1 ? ` in ${arm.label}` : ""}: ${entry.id}`, swatch: "sp-modelled", select: entryCardId(arm.run.id, entry.id) });
+
     // A model is faint glass wherever the quantity is not recorded for the place that takes its colour.
     if (Boolean(model) || scenes.some((scene) => scene.shapes.some((shape, i) => !scene.covered[i] && !scene.kinds[i].mark && !scene.modelled[i]))) items.push({ label: "Glass: not recorded here", swatch: "sp-faded", passive: true });
   }
@@ -149,7 +147,12 @@ export function legendOf(view) {
   // With nothing chosen to colour by, the legend's scale is the key to a recorded state's tones on a model's turning parts.
   // A field shown takes the picture's one scale, which a quantity sampled from it shares (spatial.js, shareScale).
   const legend = { title: "Reading the picture", items, note: model || path ? withBody(said) : { text: said }, example: picture.example };
-  return field ? { ...legend, scale: view.fields.scale.legend } : colouring ? { ...legend, scale: colouring.scale.legend } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  // How the quantity that colours is modelled, as the first run that states an entry of it says (its card sets the runs
+  // side by side): a press in the scale's head opens that entry's card (MODELLED_PARTS.md, "Three ways to reach it": from
+  // what it gives). In the head, so that the legend takes no more room.
+  const modelledBy = colouring ? arms.map((arm) => ({ arm, entry: entriesOf(arm.run).find((one) => Array.isArray(one.applies_to?.tracks) && one.applies_to.tracks.includes(colouring.track.id)) })).find((item) => item.entry) : null;
+  const colourScale = colouring ? { ...colouring.scale.legend, ...(modelledBy ? { select: entryCardId(modelledBy.arm.run.id, modelledBy.entry.id), selectWords: "How it is modelled" } : {}) } : null;
+  return field ? { ...legend, scale: view.fields.scale.legend } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
 
   /**
    * The legend's note where a body model or a part's path is drawn: not the list of short notes, but one note that
@@ -183,8 +186,7 @@ export const LEGEND_STYLES = `
 .swatch-sp-mark-form{background:radial-gradient(circle at 35% 32%,#fff 0 14%,var(--muted) 56%);border-radius:50%}
 .swatch-sp-surface{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 70%,#fff) 0 50%,var(--accent) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .swatch-sp-surface-form{background:linear-gradient(135deg,var(--plate-edge) 0 50%,var(--muted) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
-.swatch-sp-modelled{border-radius:3px;background:transparent;box-shadow:inset 0 0 0 2px var(--accent)}
-.legend-select{cursor:pointer}
+.legend-scale-more{margin-left:8px;font-size:11.5px}
 .swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 .swatch-sp-model{background:radial-gradient(circle at 36% 32%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 30%,#fff) 0 20%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 55%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bio-membrane,var(--accent)) 80%,transparent);border-radius:40%}

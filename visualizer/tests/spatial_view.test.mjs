@@ -1391,11 +1391,11 @@ test("colour by value: the quantities offered, the range of each over both runs,
   for (let k = 0; k < 388 && !lens.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   await lens.setColour("shaft-speed");
   const legend = lens.chrome().legend;
-  assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-modelled", "sp-modelled", "sp-faded"]]);
-  // How the quantity that colours is modelled, in each run: a key a press on which opens that entry's card.
-  assert.deepEqual(legend.items.filter((item) => item.select).map((item) => [item.label, item.select]), [["How it is modelled in Drag 1 pN nm s/rad: speed-rule", "spatial-entry:drag-1:speed-rule"], ["How it is modelled in Drag 2 pN nm s/rad: speed-rule", "spatial-entry:drag-2:speed-rule"]]);
+  assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
+  // How the quantity that colours is modelled: a press in the scale's head opens the first run's entry of it.
+  assert.deepEqual([legend.scale.select, legend.scale.selectWords], ["spatial-entry:drag-1:speed-rule", "How it is modelled"]);
   assert.ok(legend.note.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration."), legend.note.text.join(" | "));
-  assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "How it is modelled in Drag 1 pN nm s/rad: speed-rule", "How it is modelled in Drag 2 pN nm s/rad: speed-rule", "Glass: not recorded here"]);
+  assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
   await lens.setColour(null);
   assert.equal(lens.chrome().legend.scale, undefined);
   lens.dispose();

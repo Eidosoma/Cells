@@ -2093,8 +2093,8 @@ the reader keeps them (`run.view`, `pkg.manifest`). It reads none of the fields 
 | Each part's card led by how it is modelled (`modelledPart`), then how it was recorded and drawn, its state, and what is drawn for context; an entry's own card (`PickedEntry`); the list of parts with what each run models | `src/lenses/spatial_inspector.js` |
 | The lens's side: what is under the pointer and what is chosen outlined (`setHover`, `outlined`), a body's charts and its neighbours (`partTools`), the next and the one before (`step`, the page's ] and [), the address's `select`, `time` and `side` | `src/lenses/spatial.js` |
 | The list of what the runs model and the source of the run, on the run's card | `src/lenses/spatial_card.js` (`modelledControl`) |
-| How the quantity that colours is modelled, a key of the legend; and of a chart's series, on the workbench | `src/lenses/spatial_legend.js`, `src/lenses/spatial_workbench.js` |
-| A lead the panel draws before its facts; a key of the legend that chooses | `src/ui/panel.js`, `src/ui/legend.js` |
+| How the quantity that colours is modelled, a press in the legend's scale; and of a chart's series, on the workbench | `src/lenses/spatial_legend.js`, `src/lenses/spatial_workbench.js` |
+| A lead the panel draws before its facts; a press in a scale's head that chooses | `src/ui/panel.js`, `src/ui/legend.js` |
 | The packages its checks read (five made from `driven-shaft`; 32 rods, `rods-many`), its rows of the browser check, the outline's measures (`--outline`) | `tools/lib/spatial_modelled_packages.mjs`, `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_modelled_rows.mjs`, `tools/measure_spatial.mjs` |
 
 **A part's card.** A press on a part (an entity, a member of a population, a face, a point of a curve) opens its card.
@@ -2128,9 +2128,9 @@ An entry one run alone states is that run's: the other's column says that it sta
 the first stands in its place. Nothing says which is the better.
 
 **Three ways to a component with no shape.** From the body it belongs to: its card lists every entry that applies to it.
-From what it gives: where the quantity that colours is one an entry applies to, the legend keys "How it is modelled:
-<entry>", a press on which opens the entry; a chart's series on the workbench says "How it is modelled" beside its
-name; and the list of parts has a section of what each run models, each entry a press away. From the list of what the
+From what it gives: where the quantity that colours is one an entry applies to, the scale's head in the legend says "How
+it is modelled", a press on which opens the first run's entry of it (its card sets the runs side by side), in the head so
+that the legend takes no more room; a chart's series on the workbench says "How it is modelled" beside its name; and the list of parts has a section of what each run models, each entry a press away. From the list of what the
 run models, on the run's card: each entry by its id (a `label` will come), with what it applies to in words and counts
 in each run shown. **Not built:** a press on an event's mark on the timeline. The timeline's own press on a stop goes
 to its time, and a view that takes that press over turns every replay's timeline into a strip of stages (its dots in

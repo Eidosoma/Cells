@@ -139,8 +139,8 @@ export async function modelledRows(t) {
   await picture("spatial-modelled-list");
   await evaluate(`(${LENS}.setColour("shaft-speed"), true)`);
   await atRest();
-  const keyed = await evaluate(`[...${ROOT_}.querySelectorAll("cells-legend .legend-select")].map((item) => item.dataset.select)`);
-  await evaluate(`${ROOT_}.querySelector("cells-legend .legend-select").click()`);
+  const keyed = await evaluate(`[...${ROOT_}.querySelectorAll("cells-legend .legend-scale-more")].map((item) => item.dataset.select)`);
+  await evaluate(`${ROOT_}.querySelector("cells-legend .legend-scale-more").click()`);
   await atRest();
   const fromLegend = await evaluate(`${VIEWER}.state.selected`);
   await evaluate(`(() => { const bench = ${LENS}.workbench; bench.add({ kind: "line", series: [{ track_id: "shaft-speed", entity_id: "shaft-0", member_id: null, worked: null }] }); bench.toggle(true); return true; })()`);
@@ -150,7 +150,7 @@ export async function modelledRows(t) {
   await evaluate(`${ROOT_}.querySelector(".sp-bench-modelled")?.click()`);
   await atRest();
   const fromChart = await evaluate(`${VIEWER}.state.selected`);
-  check("modelled: 4. from what it gives: a press on the colour's legend and on a chart's series opens the entry that applies to that quantity", same(keyed, ["spatial-entry:drag-1:speed-rule", "spatial-entry:drag-2:speed-rule"]) && fromLegend === "spatial-entry:drag-1:speed-rule" && fromChart === "spatial-entry:drag-1:speed-rule", JSON.stringify({ keyed, fromLegend, fromChart }));
+  check("modelled: 4. from what it gives: a press on the colour's legend and on a chart's series opens the entry that applies to that quantity", same(keyed, ["spatial-entry:drag-1:speed-rule"]) && fromLegend === "spatial-entry:drag-1:speed-rule" && fromChart === "spatial-entry:drag-1:speed-rule", JSON.stringify({ keyed, fromLegend, fromChart }));
 
   // ---- 5. Two runs side by side: an entry's card sets each run's own entry of that id under its own name; an entry one
   // run alone states is that run's, and the other says it states none. Never the other's in its place.

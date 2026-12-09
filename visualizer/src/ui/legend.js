@@ -111,10 +111,7 @@ class CellsLegend extends HTMLElement {
         )
       : null;
     const rows = items.map((item) =>
-      // A key that opens a part of the view's own (the spatial replay's: how a track is modelled) is a press that chooses it.
-      item.select
-        ? h("button", { class: "legend-item legend-select", type: "button", title: item.description, dataset: { select: item.select }, onclick: () => emit(this, "cells-select", { id: item.select }) }, statusSwatch(item.swatch), h("span", { class: "legend-label" }, item.label))
-        : h(
+      h(
         item.passive ? "div" : "button",
         {
           // A key with no count (a model system's view, src/ui/entry_views.js) is neither empty nor counted.
@@ -223,7 +220,9 @@ CellsLegend.prototype.notes = function ({ swatch, text }) {
 
 /** The ramp of a magnitude: the colours, the limits in the shown unit, and any marked value. */
 CellsLegend.prototype.scale = function (scale) {
-  const head = h("p", { class: "legend-scale-title" }, scale.label, scale.unit ? h("span", { class: "legend-unit" }, scale.unit) : null);
+  // A scale whose quantity a view can say more of (the spatial replay: how the run models it) has a press for it in its head.
+  const more = scale.select ? h("button", { class: "link-button legend-scale-more", type: "button", dataset: { select: scale.select }, onclick: () => emit(this, "cells-select", { id: scale.select }) }, scale.selectWords || "More") : null;
+  const head = h("p", { class: "legend-scale-title" }, scale.label, scale.unit ? h("span", { class: "legend-unit" }, scale.unit) : null, more);
   if (scale.steps) {
     // A count: one swatch per step, not a continuous ramp.
     return [head, h("div", { class: "ramp-steps" }, scale.steps.map((step) => h("span", { class: "ramp-step" }, h("i", { style: `background:${step.colour}` }), step.text)))];
