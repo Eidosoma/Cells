@@ -137,8 +137,13 @@ export class SpatialWorkbench {
     const unit = (item) => (item.unit && item.unit !== "1" ? ` (${item.unit})` : ""), workedWords = (kind) => (kind === "turns" ? "turns a second" : "rate of change");
     // One member of a quantity: the quantity of a part once, named with the member it starts with and how many there are.
     const members = ofMembers.map((item) => ({ item, member: this.memberFor(item) })).map(({ item, member }) => ({ item, member, series: { ...item.series, member_id: member.member_id }, label: `${item.label}: ${member.label}` }));
+    // A population's quantity: one line for each, of the member chosen (found by its number on the card or in the list of
+    // parts), never of every member. With none chosen it is not offered, and says how one is chosen.
+    const chosen = view.chosenMember?.() ?? null, crowd = view.crowd?.quantities() ?? [];
+    const ofMember = chosen ? crowd.filter((item) => chosen.arm.run.tracks.get(item.id)?.population && chosen.member.startsWith(`${item.population}:`)).map((item) => ({ label: `${item.label}${item.unit ? ` (${item.unit})` : ""} · ${view.describe?.(view.selected)?.label ?? chosen.member}, the one chosen`, form: { kind: "line", series: [{ track_id: item.id, entity_id: chosen.member, member_id: null, worked: null }] } })) : [];
     const groups = [
       { label: "A quantity over time", options: items.map((item) => ({ label: `${item.label}${unit(item)}`, form: { kind: item.category ? "strip" : "line", series: [item.series] } })) },
+      { label: "A member of a population, the one chosen", options: ofMember },
       { label: "One member of a quantity, chosen under Change", options: members.map(({ item, series, label }) => ({ label: `${label}${unit(item)} · one of ${item.members.length} members`, form: { kind: "line", series: [series] }, edit: true })) },
       { label: "Worked out by the viewer from saved samples", options: [...items.flatMap((item) => item.worked.map((kind) => ({ label: `${item.label}: ${workedWords(kind)}`, form: { kind: "line", series: [{ ...item.series, worked: kind }] } }))), ...members.flatMap(({ item, series, label }) => item.worked.map((kind) => ({ label: `${label}: ${workedWords(kind)}`, form: { kind: "line", series: [{ ...series, worked: kind }] }, edit: true })))] },
     ];

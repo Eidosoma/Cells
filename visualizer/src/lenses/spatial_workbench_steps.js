@@ -78,7 +78,7 @@ export class StepChoice {
     const arms = view.arms, lining = view.lining, at = new Map(); // a playhead time -> who changes there
     for (const arm of arms) {
       for (const state of chosen.states) {
-        if (!arm.run.tracks.get(state.track_id)?.entities.includes(state.entity_id)) continue;
+        if (!arm.run.tracks.get(state.track_id)?.entities?.includes(state.entity_id)) continue;
         const series = await view.series.read(arm.run, state.track_id, state.entity_id, state.member_id ?? null);
         for (const own of changesOf(series)) {
           const time = lining.stop(arm.k, own);

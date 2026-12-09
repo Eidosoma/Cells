@@ -65,6 +65,8 @@ import { SweptBody, SweptMark } from "./spatial_swept.js";
 
 export { MARKER_PIXELS, MARK_FLOOR, markPixels } from "./spatial_kinds.js";
 const ORIGIN = Object.freeze([0, 0, 0]);
+/** A shape's slot of the colour's row where it is a followed member of the colour's population: its value is read alone, by its id. */
+const MEMBER = -2;
 
 /** Put the first `count` rows of `width` numbers of an array into the order `perm` gives (row k takes row perm[k]), through `scratch`. */
 function gather(array, perm, count, width, scratch) {
@@ -88,7 +90,15 @@ function anchorOf(run, shape, time, side) {
 export function extentOf(run, time) {
   let extent = 0;
   for (const shape of run.shapes.values()) {
-    const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
+    const frame = run.frame(shape.frame_id, time);
+    if (shape.population_id !== undefined) {
+      // A population's shape: as far as the farthest corner of the box of its members (spatial_kinds.js, CrowdKind.spots).
+      const spots = [];
+      if (frame.available) kindOf(shape).spots(run, frame, null, time, spots);
+      for (let k = 0; k < spots.length; k += 4) extent = Math.max(extent, Math.hypot(spots[k], spots[k + 1], spots[k + 2]) + spots[k + 3]);
+      continue;
+    }
+    const anchor = anchorOf(run, shape, time, "at");
     if (frame.available && anchor) extent = Math.max(extent, Math.hypot(...apply(frame, anchor)) + kindOf(shape).reach());
   }
   return extent;
@@ -103,6 +113,12 @@ export function extentOf(run, time) {
 export function boundsOf(run, time) {
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity], spots = [];
   for (const shape of run.shapes.values()) {
+    if (shape.population_id !== undefined) {
+      // A population's shape reaches as far as the box of its members given then (spatial_kinds.js, CrowdKind.spots).
+      const frame = run.frame(shape.frame_id, time);
+      if (frame.available) kindOf(shape).spots(run, frame, null, time, spots);
+      continue;
+    }
     if (run.alive && !run.alive(shape.entity_id, time)) continue;
     const frame = run.frame(shape.frame_id, time), anchor = anchorOf(run, shape, time, "at");
     if (!frame.available || !anchor) continue;
@@ -132,11 +148,12 @@ export class ArmScene {
    * model's scene for this run: the declared shapes of the entities it draws are then not drawn (`modelled`), while
    * their places are still read. The scene's root is `group`.
    */
-  constructor(run, { scale, colours, numbers = null, dark = false, colouring = null, body = null }) {
+  constructor(run, { scale, colours, numbers = null, dark = false, colouring = null, body = null, lineage = false }) {
     this.run = run;
     this.scale = scale;
     this.numbers = numbers;
     this.dark = dark;
+    this.lineage = Boolean(lineage); // whether a population's lineage is drawn: the picture's own lines (spatial_population.js)
     this.group = new T.Group();
     this.shapes = [...run.shapes.values()];
     this.shapeIndex = new Map(this.shapes.map((shape, i) => [shape.representation_id, i]));
@@ -164,9 +181,11 @@ export class ArmScene {
     this.covered = new Uint8Array(this.shapes.length);
     this.kinds.forEach((kind, i) => (this.covered[i] = track && memberAt >= 0 && kind.covers(track, run) ? 1 : 0));
     // Each shape's entity's place in the list of the quantity that colours the picture, found once, for reading every
-    // entity's value at once (paint); and what the reader is asked of a shape's own value where it is read alone.
-    const places = track ? new Map(track.entities.map((id, k) => [id, k])) : null;
-    this.colourSlots = Int32Array.from(this.shapes, (shape) => places?.get(shape.entity_id) ?? -1);
+    // entity's value at once (paint); and what the reader is asked of a shape's own value where it is read alone. A
+    // quantity of a population lists no entities: a followed member's own shape takes its value alone, by its id
+    // (MEMBER, read one by one: they are few), and the population's own shape every member's at once (its drawing).
+    const places = track?.entities ? new Map(track.entities.map((id, k) => [id, k])) : null;
+    this.colourSlots = Int32Array.from(this.shapes, (shape, i) => (track?.population && this.covered[i] && !this.kinds[i].crowd ? MEMBER : (places?.get(shape.entity_id) ?? -1)));
     this.colourAsked = this.shapes.map((shape) => asked.ask(shape.entity_id));
     // A mark on a part that is coloured keeps its own tone, so that it can still be followed on that part; a point that is
     // all an entity has to show takes the colour.
@@ -200,6 +219,7 @@ export class ArmScene {
     this.drawingOf = new Array(this.shapes.length).fill(null);
     this.sweeps = []; // the curves' tubes among them (spatial_kinds.js, CurveSweep)
     this.surfaces = []; // and the surfaces' faces (spatial_surface.js, SurfaceDrawing)
+    this.crowds = []; // and the populations' shapes (spatial_population.js, CrowdDrawing)
     // The radius in the picture of the thinnest shape of each part that is not a mark and has an inside: no mark of the
     // part is drawn wider.
     const thinnest = new Map();
@@ -214,6 +234,7 @@ export class ArmScene {
       this.drawings.push(drawing);
       this.drawingOf[i] = drawing;
       if (drawing instanceof CurveSweep) this.sweeps.push(drawing);
+      else if (drawing.crowd) this.crowds.push(drawing);
       else this.surfaces.push(drawing);
     });
     // The materials of the finishes, one for the instanced forms and one for the tubes, which carry their colour in their vertices.
@@ -575,7 +596,11 @@ export class ArmScene {
       if (!this.covered[i] || !this.shown[i] || this.drawingOf[i]) continue; // a drawing of its own colours itself
       const all = this.colourRow(time, side), values = all?.values ?? null;
       let ok;
-      if (all) {
+      if (this.colourSlots[i] === MEMBER) {
+        // A followed member's own shape, by its id: its value on its population's quantity, read alone.
+        const found = run.sample(trackId, time, side, this.colourAsked[i]);
+        ok = found.value !== undefined && scale.at(found.value, rgb) !== null;
+      } else if (all) {
         const k = this.colourSlots[i];
         ok = values !== null && k >= 0 && all.valid[k] !== 0 && scale.at(values[k * all.width + memberAt], rgb) !== null;
       } else {
@@ -637,7 +662,7 @@ export class ArmScene {
   /** The number of the quantity that colours the picture of shape `i`'s entity at the time placed (its member's), or undefined. */
   colourValue(i, time, side) {
     const all = this.colourRow(time, side), k = this.colourSlots[i];
-    if (!all) return this.run.sample(this.colouring.trackId, time, side, this.colourAsked[i]).value;
+    if (!all || k === MEMBER) return this.run.sample(this.colouring.trackId, time, side, this.colourAsked[i]).value;
     return all.values && k >= 0 && all.valid[k] !== 0 ? all.values[k * all.width + this.colouring.memberAt] : undefined;
   }
 
@@ -663,7 +688,7 @@ export class ArmScene {
       form.mesh.geometry = this.formGeometry(form, level);
       changed = true;
     }
-    for (const drawing of this.drawings) if (drawing.setView(pixels)) changed = true;
+    for (const drawing of this.drawings) if (drawing.setView(pixels, this)) changed = true;
     this.resizeMarks();
     // What the lens lends: a body model shows the level of detail its size on the screen asks for, a path keeps its width.
     for (const guest of this.lent) if (guest.fit(this)) changed = true;
@@ -756,13 +781,14 @@ export class ArmScene {
     for (let i = 0; i < this.shapes.length; i += 1) {
       const shape = this.shapes[i], kind = this.kinds[i];
       this.shown[i] = 0;
-      this.alive[i] = !run.alive || run.alive(shape.entity_id, time, side) ? 1 : 0;
+      // A population's shape is no entity's: each of its members is drawn only while it is alive (its drawing reads them).
+      this.alive[i] = kind.crowd || !run.alive || run.alive(shape.entity_id, time, side) ? 1 : 0;
       if (!this.alive[i]) {
         gone += 1; // an entity outside its life is not there to draw, whatever its arrays hold
         continue;
       }
       const frame = (this.frameAt[i] = this.frameOf(shape.frame_id, time, side));
-      this.anchorAt[i] = shape.position_track_id ? this.placeAt(i, shape, time, side) : (shape.position ?? ORIGIN);
+      this.anchorAt[i] = kind.crowd ? ORIGIN : shape.position_track_id ? this.placeAt(i, shape, time, side) : (shape.position ?? ORIGIN);
       const ready = kind.read(this, i, time, side);
       if (!(frame.available && this.anchorAt[i] && ready)) {
         missing += 1;

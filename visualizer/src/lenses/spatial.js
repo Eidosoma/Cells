@@ -106,6 +106,9 @@ import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
 import { COMPARE_STYLES, ComparisonChoice } from "./spatial_compare.js";
 import { FIELD_STYLES, FieldChoice, ROOM, SIGHT } from "./spatial_field.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
+import { PopulationChoice, isMemberOf, rowOf } from "./spatial_population.js";
+import { sourceOf } from "./spatial_path.js";
+import { parseId } from "./spatial_ids.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
@@ -131,7 +134,7 @@ const SECOND_ARM = "#c5771f";
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1"]);
 
 export class SpatialLens {
   /**
@@ -198,6 +201,9 @@ export class SpatialLens {
     this.idle = null; // where no run is open (neither arm of a comparison is a run): { words }, and the visitor chooses runs
     // A field the runs give by a rule, where one is shown: drawn as a slice or a level surface (spatial_field.js).
     this.fields = new FieldChoice(this);
+    // What the visitor chose of the populations shown: lineage drawn, and the quantity of the viewer's own histogram (spatial_population.js).
+    this.crowd = new PopulationChoice(this);
+    this.sectionsByWords = true; // the list of parts finds a member of a population by the number typed (sections)
     mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
@@ -215,9 +221,10 @@ export class SpatialLens {
       this.runs = await Promise.all(this.pkg.runs.map((entry) => this.pkg.openRun(entry.run_id)));
       const unread = this.runs.find((run) => run.blocked);
       if (unread) return this.fail(`${unread.label}: ${unread.blocked}`, unread.problems);
-      // A shape of a kind the picture has no class for (spatial_kinds.js) is named, and the package is not played.
+      // A shape of a kind the picture has no class for (spatial_kinds.js), or a population's shape it cannot draw yet, is
+      // named, with why, and the package is not played.
       const undrawn = undrawnShape(this.runs);
-      if (undrawn) return this.fail(`${undrawn.run.label}: this viewer does not draw a shape of the kind ${JSON.stringify(undrawn.shape.kind)} yet (${undrawn.shape.representation_id}).`);
+      if (undrawn) return this.fail(`${undrawn.run.label}: ${undrawn.why}.`);
       // The picks a check refused are no runs: each is read for its reason alone, and one that cannot be read says so.
       this.refusals = await Promise.all(this.pkg.refused.map((entry) => this.pkg.refusal(entry.run_id).catch((error) => ({ run_id: entry.run_id, case_id: entry.case_id, reason: null, unread: String(error?.says || error?.message || error) }))));
       // The opening, from the manifest alone (src/spatial/comparisons.js): the two arms of the package's first comparison,
@@ -413,7 +420,7 @@ export class SpatialLens {
         arm.scene.dispose();
       }
       // In one space both arms stand about one origin, each in its own tone, the second's lengths in the first's unit.
-      arm.scene = new ArmScene(arm.run, { scale: this.scale * this.unitScale(arm), colours: this.colours(one ? k : null), numbers: this.stage?.numbers ?? null, dark: Boolean(this.stage?.palette?.dark), colouring: this.colouring, body: this.bodies.of(arm) });
+      arm.scene = new ArmScene(arm.run, { scale: this.scale * this.unitScale(arm), colours: this.colours(one ? k : null), numbers: this.stage?.numbers ?? null, dark: Boolean(this.stage?.palette?.dark), colouring: this.colouring, body: this.bodies.of(arm), lineage: this.crowd.lineage });
       arm.offset = one ? 0 : (k - (this.arms.length - 1) / 2) * GAP;
       arm.scene.group.position.x = arm.offset;
       this.root.add(arm.scene.group);
@@ -899,7 +906,31 @@ export class SpatialLens {
     }
     const frameId = follow ? arm.run.entities.get(follow)?.frame_id : null;
     const frame = frameId ? arm.run.frame(frameId, time, side) : null;
-    return frame?.available ? frame.position : arm.centre;
+    if (frame?.available) return frame.position;
+    // A member of a population kept in the middle: where the run records it then (its own frame, or its place on its
+    // population's position track); where it has no place then, the picture stays about the arm's middle.
+    if (follow && !frameId) return this.memberPlace(arm, follow, time, side) ?? arm.centre;
+    return arm.centre;
+  }
+
+  /** Where the run records a member of a population at a time, in the world, in the run's length unit; null where it has no place then. */
+  memberPlace(arm, id, time, side) {
+    const run = arm.run, source = run.entities.get(id) ? null : sourceOf(run, id); // the reader's `has` takes a member's form too
+    if (!source || source.none) return null;
+    if (source.role === "position") {
+      const frame = run.frame(source.track.frames[source.place], time, side);
+      return frame.available ? frame.position : null;
+    }
+    // On the population's position track in the world: its row of the time's every member, read typed.
+    const found = run.entitiesAt(source.track.id, time, side), k = found.values ? rowOf(found.numbers, source.member) : -1;
+    return k >= 0 && found.valid[k] ? [found.values[3 * k], found.values[3 * k + 1], found.values[3 * k + 2]] : null;
+  }
+
+  /** The member of a population chosen on the page, where one is: { arm, member } (the member's id), else null. */
+  chosenMember() {
+    const named = this.selected ? parseId(this.selected) : null, arm = named ? this.arms.find((item) => item.run.id === named.runId) : null;
+    if (!arm || !named.entityId || arm.run.entities.get(named.entityId)) return null; // a declared entity: `has` takes a member's form too
+    return [...(arm.run.populations?.values() ?? [])].some((population) => isMemberOf(named.entityId, population.id)) ? { arm, member: named.entityId } : null;
   }
 
   /**
@@ -1061,8 +1092,9 @@ export class SpatialLens {
     return this.sections().flatMap((section) => section.entities);
   }
 
-  sections() {
-    return this.inspector.sections();
+  /** The list of parts (spatial_inspector.js); `query`, the words typed in it, finds a member of a population by its number. */
+  sections(query = "") {
+    return this.inspector.sections(query);
   }
 
   describe(id) {
@@ -1151,7 +1183,36 @@ export class SpatialLens {
    */
   address() {
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
-    return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), charts: this.workbench.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}) };
+    return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}) };
+  }
+
+  // ------------------------------------------------------------ a population (spatial_population.js)
+
+  /** What the address says of the populations shown (`population=`: "lineage", "of=<quantity>"): taken up at once, kept for runs read later. */
+  setPopulation(words) {
+    if (!this.crowd.choose(words)) return void this.onChrome?.();
+    if (this.built) this.recolour(); // lineage is drawn by the scenes, made again
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /** Draw a population's lineage, the picture's own lines from a parent's last place to its daughters, or not. */
+  setLineage(on) {
+    this.setPopulation([on ? "lineage" : null, this.crowd.of ? `of=${this.crowd.of}` : null].filter(Boolean).join(";"));
+  }
+
+  /** The quantity of a population the viewer's own histogram is of (its track's id), or none (null). */
+  setHistogram(trackId) {
+    this.setPopulation([this.crowd.lineage ? "lineage" : null, trackId ? `of=${trackId}` : null].filter(Boolean).join(";"));
+  }
+
+  /**
+   * A member of a population found by its number, in the first arm that holds it in a table read so far: its page id,
+   * or null. The page chooses it (the card emits it, as the list does).
+   */
+  findMember(number) {
+    for (const arm of this.arms) for (const found of this.inspector.membersAsked(arm.run, String(number))) return found.id;
+    return null;
   }
 
   // ------------------------------------------------------------ a field given by a rule (spatial_field.js)

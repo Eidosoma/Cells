@@ -21,6 +21,8 @@
 // A sheet carries no cursor: where the playhead stands is the page's, not the chart's.
 
 import { lineupWords, number, seconds } from "../lenses/spatial_words.js";
+import { isMemberOf, numberOf } from "../lenses/spatial_population.js";
+import { memberSeries } from "./members.js";
 import { timelineRun } from "../spatial/playhead.js";
 import { sampledName } from "../spatial/fields.js";
 import { TURNS, extentOf, rateOf } from "../spatial/series.js";
@@ -75,10 +77,13 @@ export const workedOf = (track) => (samplesOnly(track) ? [] : worksOf(track));
 /**
  * The population a track is of, by the population's id, or null for a track that lists its entities. A track of a
  * population names it in place of its entities (docs/spatial_replay_v2/POPULATIONS.md: `population_id`), and may have
- * twenty thousand members and more. No reader reads a population yet, so this looks at the track's own declaration;
- * when the reader has a word of its own for such a track, this is the one place that asks it.
+ * twenty thousand members and more. The reader's own word for such a track is its population (`track.population`, the
+ * population it holds); a track made by hand with its declaration alone is still known by that declaration. This is
+ * the one place that asks.
  */
-export const populationOf = (track) => track.declared?.population_id ?? null;
+export const populationOf = (track) => track.population?.id ?? track.declared?.population_id ?? null;
+/** How a member of a population is named in a row: what the population calls a member, and its number ("Body 17"). */
+const memberLabel = (run, track, memberId) => `${track.population?.of?.label ?? "Member"} ${numberOf(memberId)}`;
 /** How many of a quantity's members a refusal names before it says how many more there are. */
 const MEMBERS_SAID = 6;
 const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId)) ?? null;
@@ -172,14 +177,22 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
     // What the quantity is called in a row: with the member's label, where one member of it is charted; with its field's,
     // where it is sampled from a field the run gives by a rule (charted as recorded, named with the field it was met in).
     const said = member ? `${track.label}: ${member.label}` : sampledName(home, track);
-    // A series is never spread over a population: on a population's track it names one member, by the member's id.
-    // (With one named there is still no row: no reader reads a population's members yet.)
+    // A series is never spread over a population: on a population's track it names one member, by the member's id, and
+    // is read at the member's row of each epoch's table (members.js). One that names none is left out, and said.
     const population = populationOf(track);
-    if (population) {
-      problems.push(asked.entity_id ? `${track.label} is a track of the population ${JSON.stringify(population)}, and this viewer reads no population's members yet: ${JSON.stringify(asked.entity_id)} is not charted.` : `${track.label} is a track of the population ${JSON.stringify(population)}: a series of it names one member of the population, by the member's id after the track's (${track.id}@…). It is never spread over a population's members.`);
+    if (population && !asked.entity_id) {
+      problems.push(`${track.label} is a track of the population ${JSON.stringify(population)}: a series of it names one member of the population, by the member's id after the track's (${track.id}@${population}:…). It is never spread over a population's members.`);
       continue;
     }
-    if (asked.entity_id && !track.entities.includes(asked.entity_id)) {
+    if (population && !isMemberOf(asked.entity_id, population)) {
+      problems.push(`${track.label} is a track of the population ${JSON.stringify(population)}: ${JSON.stringify(asked.entity_id)} is no member's id of it, written the one way (as ${population}:17).`);
+      continue;
+    }
+    if (population && !track.population) {
+      problems.push(`${track.label} is a track of the population ${JSON.stringify(population)}, which the reader does not hold: ${JSON.stringify(asked.entity_id)} is not charted.`);
+      continue;
+    }
+    if (!population && asked.entity_id && !track.entities.includes(asked.entity_id)) {
       problems.push(`${track.label} records no part ${JSON.stringify(asked.entity_id)}.`);
       continue;
     }
@@ -194,9 +207,11 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
       continue;
     }
     for (const entity of asked.entity_id ? [asked.entity_id] : track.entities) {
-      const name = track.entities.length > 1 ? `${said} · ${home.entities.get(entity)?.label ?? entity}` : said;
+      // A member of a population is named as the population calls a member, with its number: a row names its member.
+      const part = population ? memberLabel(home, track, entity) : (home.entities.get(entity)?.label ?? entity);
+      const name = population || track.entities.length > 1 ? `${said} · ${part}` : said;
       const unit = track.unit ?? "1", plain = unit && unit !== "1" ? unit : "";
-      const row = { of: place, track_id: track.id, entity_id: entity, member_id: member?.member_id ?? null, member: member?.label ?? null, worked: asked.worked, quantity: track.label, part: home.entities.get(entity)?.label ?? entity, label: name, unit, categories: asked.worked ? null : track.categories, said: null, lacking: [], parts: [] };
+      const row = { of: place, track_id: track.id, entity_id: entity, member_id: member?.member_id ?? null, member: member?.label ?? null, worked: asked.worked, quantity: track.label, part, label: name, unit, categories: asked.worked ? null : track.categories, said: null, lacking: [], parts: [] };
       // What the row is called with no part named: the quantity's own name, and what was worked out of it.
       row.name = asked.worked ? `${said}: ${asked.worked === "turns" ? "turns a second" : "rate of change"}` : said;
       if (asked.worked) {
@@ -206,7 +221,8 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
       }
       for (const [arm, run] of runs.entries()) {
         const mine = run.tracks.get(track.id);
-        if (!mine || !mine.entities.includes(entity)) {
+        // A member is asked of the run's own population (by its form, the population's id; whether a table lists it, the read says).
+        if (!mine || (population ? populationOf(mine) !== population || !mine.population : !mine.entities?.includes(entity))) {
           row.lacking.push(`${arms[arm].label}: this run did not save ${name}.`);
           continue;
         }
@@ -214,7 +230,7 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
           row.lacking.push(`${arms[arm].label}: this run keeps ${name} at its saved samples only, and nothing is worked out of it.`);
           continue;
         }
-        const read = await series.read(run, track.id, entity, member?.member_id ?? null), shown = asked.worked ? workedCached(read, asked.worked) : read;
+        const read = population ? await memberSeries(series, run, track.id, entity) : await series.read(run, track.id, entity, member?.member_id ?? null), shown = asked.worked ? workedCached(read, asked.worked) : read;
         if (read.note) row.lacking.push(`${arms[arm].label}: ${read.note}`);
         else if (shown.note) row.lacking.push(`${arms[arm].label}: ${shown.note}`);
         row.parts.push({ arm, run: run.id, series: shown, shift: shifts[arm] ?? 0, extent: extentCached(shown) });

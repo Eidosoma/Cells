@@ -14,6 +14,8 @@ import { DETAIL, STATUS, holds, memberWords, number, originWords, positiveWords,
 import { junctionIndex, sharedEdges } from "./spatial_junctions.js";
 import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
 import { ruleOrigin, ruleWords } from "./spatial_field.js";
+import { aliveCount, isMemberOf, numberOf, rowOf } from "./spatial_population.js";
+import { sourceOf } from "./spatial_path.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
 const POINTS_LISTED = 60; // the points of a curve, or the faces of a surface, its panel lists at most; the rest are counted
@@ -305,6 +307,10 @@ class PickedEntity extends Picked {
     const edge = junction && !shapes.length ? edgeOf(run, junction, time, side) : null;
     const named = [...shapes.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`), ...sheets.map((shape) => `a face of the surface of ${run.entities.get(shape.entity_id)?.label ?? shape.entity_id}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`)];
     if (edge?.sheet) named.push(`a band on the edge between ${name(junction.from)} and ${name(junction.to)}, a form of the picture's own`);
+    // A population's own entity (populations@1): the bodies as a whole, drawn as each of its members by its shapes.
+    const population = [...(run.populations?.values() ?? [])].find((item) => item.checked?.data?.entity_id === id) ?? null;
+    const crowd = population ? [...run.shapes.values()].filter((shape) => shape.population_id === population.id) : [];
+    if (crowd.length) named.push(`each of its members, ${crowd.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`).join(", ")}`);
     const drawn = named.length ? named.join(", ") : `Not drawn: ${edge?.why ?? "the run gives it no shape"}`;
     const ends = junction ? [["Its first end", name(junction.from)], ["Its second end", name(junction.to)]] : [];
     const signs = junction ? tracks.filter((track) => track.directed).map((track) => [`${track.label}, counted positive`, positiveWords(track.directed, name(junction.from), name(junction.to))]) : [];
@@ -339,6 +345,14 @@ class PickedEntity extends Picked {
       facts.push([`${track.label}, point by point`, `${shown.join(" · ")}${along.ids.length > 12 ? ` · and ${along.ids.length - 12} more` : ""}`]);
     }
     facts.push(...this.life(id, time, side));
+    // Its members at the time shown: how many its table in force gives alive, worked out by the viewer from the run's
+    // saved lives only (the run's own count, where it records one, is one of its quantities above); each a press away.
+    const members = population ? run.population(population.id, time, side) : null;
+    if (population) {
+      facts.push(["Each member is", `${population.of.label} and its number (${population.of.type})`]);
+      if (members.status === "read") facts.push(["Its members at the time shown", `${aliveCount(members, time, side).toLocaleString("en-US")} alive, of the ${members.count.toLocaleString("en-US")} its table of the epoch ${members.epoch} lists: worked out by the viewer from the run's saved lives only, of the members the run saved`]);
+      else facts.push(["Its members at the time shown", members.status === "loading" ? "Being read" : `No table: ${stopped(members.reason ?? "")}`]);
+    }
     const frame = entity.frame_id ? run.frames.get(entity.frame_id)?.frame : null;
     if (frame?.phase_attachment) {
       const words = run.tracks.get(frame.phase_attachment.track_id)?.declared.direction_words;
@@ -351,6 +365,16 @@ class PickedEntity extends Picked {
     const opens = [];
     // A junction's two ends, each to be chosen; and an end's junctions, each with the part at its other end.
     if (junction) opens.push({ title: "Its two ends", items: [junction.from, junction.to].map((end) => ({ id: entityId(run.id, end), label: name(end) })), count: null });
+    // A population's members alive at the time, the first POINTS_LISTED, each a press away: found by number otherwise.
+    if (members?.status === "read") {
+      const items = [], before = side === "before";
+      for (let k = 0; k < members.count && items.length < POINTS_LISTED; k += 1) {
+        if (members.born && members.born[k] && !(before ? members.birth_s[k] < time : members.birth_s[k] <= time)) continue;
+        if (members.retired && members.retired[k] && !(before ? time <= members.death_s[k] : time < members.death_s[k])) continue;
+        items.push({ id: entityId(run.id, `${population.id}:${members.numbers[k]}`), label: `${population.of.label} ${members.numbers[k]}` });
+      }
+      if (items.length) opens.push({ title: `${items.length < aliveCount(members, time, side) ? `The first ${items.length} of its members` : "Its members"} alive at this time (any other is found by its number in the list of parts)`, items, count: aliveCount(members, time, side) });
+    }
     const joined = junctionIndex(run).ends.get(id) ?? [];
     if (joined.length) opens.push({ title: "Its junctions", items: joined.map(({ junction: item, other }) => ({ id: entityId(run.id, item.id), label: `${name(item.id)}, with ${name(other)}` })), count: joined.length });
     for (const shape of shapes.filter((item) => item.domain_id)) {
@@ -535,6 +559,111 @@ class PickedField extends Picked {
 /** Three numbers of a place, in words. */
 const placeWords = (at) => `(${at.map(number).join(", ")})`;
 
+/** The population of a run a member's id names, by its form (`<population>:<number>`, written the one way), or null. */
+function populationOfMember(run, id) {
+  const parts = typeof id === "string" ? id.split(":") : [];
+  const population = parts.length === 2 ? run.populations?.get(parts[0]) : null;
+  return population && isMemberOf(id, population.id) ? population : null;
+}
+
+/**
+ * A member's row in the tables the reader holds of its population: { epoch, table, row } of the epoch in force at a time
+ * where it lists the member, else of the first epoch read that does; null where no table read lists it. Its life and
+ * its parent are the same in every table that lists it (both validators hold it), so either says them.
+ */
+function memberRow(run, population, number, time, side) {
+  const now = run.population(population.id, time, side);
+  if (now.status === "read") {
+    const row = rowOf(now.numbers, number);
+    if (row >= 0) return { epoch: now.epoch, table: now, row, now: true };
+  }
+  for (const epoch of population.epochs) {
+    const table = population.tables.get(epoch.epoch_id), row = table ? rowOf(table.numbers, number) : -1;
+    if (row >= 0) return { epoch: epoch.epoch_id, table, row, now: false };
+  }
+  return null;
+}
+
+/**
+ * The daughters of a member in the tables the reader holds of its population: each member whose parent is its number,
+ * once, in order. A pass over each table's own columns: nothing is made for a member that is no daughter.
+ */
+function daughtersOf(population, number) {
+  const found = new Set();
+  for (const epoch of population.epochs) {
+    const table = population.tables.get(epoch.epoch_id);
+    if (!table?.has_parent) continue;
+    for (let k = 0; k < table.count; k += 1) if (table.has_parent[k] && table.parent[k] === number) found.add(table.numbers[k]);
+  }
+  return [...found].sort((a, b) => a - b);
+}
+
+/**
+ * A member of a population (populations@1), by its id (`bodies:17`), chosen by a press on its population's shape or by
+ * its number: its life, its parent and its daughters from its population's tables, each a press away, and each of its
+ * values at the time shown, how it was got, from the population's tracks at its row, and from its own where it is one
+ * of the followed few. No entity stands for it: everything is read from the tables and the tracks when it is asked for.
+ */
+class PickedMember extends Picked {
+  constructor(view, arm, id, population, memberId) {
+    super(view, arm, id);
+    this.population = population;
+    this.member = memberId;
+    this.number = numberOf(memberId);
+  }
+
+  get label() {
+    return `${this.population.of.label} ${this.number}`;
+  }
+
+  /** Its recorded place: on its population's position track in the world, or its own frame's origin where it is followed. */
+  place(time, side) {
+    const run = this.run, source = sourceOf(run, this.member);
+    if (source.none) return { none: source.none };
+    if (source.role === "position") {
+      const frameId = source.track.frames[source.place], found = inWorld(run, frameId, [0, 0, 0], time, side);
+      return found.none ? found : { ...found, what: `the origin of its own recorded frame, “${frameId}”` };
+    }
+    const found = run.vector(source.track.id, time, side, { entity: this.member });
+    if (!found.value) return { none: found.status === "loading" ? "it is being read" : `it has no recorded position at this time (${plainly(found.reason)})` };
+    return { at: [...found.value], what: `its recorded position, “${source.track.label}”` };
+  }
+
+  describe() {
+    const { run, population, member, number } = this, { time, side } = this.view.readAt(this.arm);
+    const found = memberRow(run, population, number, time, side), name = (n) => `${population.of.label} ${n}`;
+    const entity = run.entities.get(population.checked?.data?.entity_id);
+    const facts = [...this.head(time, side), ["Its id", member], ["Kind", population.of.type], ["Counted as", `One individual, a member of ${entity?.label ?? population.id} (the population “${population.id}”)`]];
+    // What draws it: a shape of its own (one of the followed few), else its population's shapes.
+    const own = [...run.shapes.values()].filter((shape) => shape.entity_id === member), crowd = [...run.shapes.values()].filter((shape) => shape.population_id === population.id);
+    const shown = (shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`;
+    facts.push(["Drawn as", own.length ? `${own.map(shown).join(", ")}: its own, from its own tracks; its population's shape does not draw it again` : crowd.length ? `${crowd.map(shown).join(", ")}, its population's, one for each member` : "Not drawn: its population has no shape"]);
+    facts.push(...illustrationFacts(run, own.length ? own : crowd));
+    if (!found) facts.push(["Its life in the run", "No table of its population read so far lists it."]);
+    else {
+      const life = { birth_s: found.table.born && found.table.born[found.row] ? found.table.birth_s[found.row] : null, death_s: found.table.retired && found.table.retired[found.row] ? found.table.death_s[found.row] : null };
+      const alive = run.alive(member, time, side);
+      facts.push(["Its life in the run", `${life.birth_s === null ? "From the start" : `From ${seconds(life.birth_s)}`} ${life.death_s === null ? "to the end" : `until ${seconds(life.death_s)}`} · ${alive ? "alive at the time shown" : "not alive at the time shown"} · its population's table: ${found.now ? `the epoch ${found.epoch}, in force` : `the epoch ${found.epoch}; it is in no table at this time`}`]);
+      const parent = found.table.has_parent && found.table.has_parent[found.row] ? found.table.parent[found.row] : null;
+      facts.push(["Its parent", parent === null ? "None recorded" : name(parent)]);
+    }
+    const daughters = daughtersOf(population, number);
+    facts.push(["Its daughters", daughters.length ? daughters.map(name).join(", ") : "None in the tables read"]);
+    // Its values at the time shown, each with how it was got: its population's tracks at its row, and its own tracks.
+    const tracks = [...run.tracks.values()].filter((track) => track.population === population || track.entities?.includes(member));
+    for (const track of tracks) {
+      const said = valueWords(run, track, time, side, track.population ? member : track.entities.indexOf(member), this.chosen(track));
+      facts.push([`${track.label}${track.population ? "" : " (its own)"}`, `${said.text} · ${track.declared.origin.kind}${said.title ? ` · ${said.title}` : ""}`]);
+    }
+    facts.push(...this.detailFacts(member, tracks, own.length ? own : crowd));
+    const opens = [];
+    if (found?.table.has_parent && found.table.has_parent[found.row]) opens.push({ title: "Its parent", items: [{ id: entityId(run.id, `${population.id}:${found.table.parent[found.row]}`), label: name(found.table.parent[found.row]) }], count: null });
+    if (daughters.length) opens.push({ title: "Its daughters", items: daughters.map((n) => ({ id: entityId(run.id, `${population.id}:${n}`), label: name(n) })), count: daughters.length });
+    if (entity) opens.push({ title: "Its population", items: [{ id: entityId(run.id, entity.id), label: entity.label }], count: null });
+    return this.panel(this.label, facts, "A member of a population, by its number: its life, its parent and its values are its population's tables' and tracks', read at its row.", { opens });
+  }
+}
+
 export class SpatialInspector {
   /** `view` is the lens: its arms, its `readAt(arm)`, its package (`pkg`) and its name (`name`), read as they are. */
   constructor(view) {
@@ -566,7 +695,11 @@ export class SpatialInspector {
       return known ? new PickedPoint(this.view, arm, id, track, named.pointId) : null;
     }
     const entity = arm.run.entities.get(named.entityId);
-    return entity ? new PickedEntity(this.view, arm, id, entity) : null;
+    if (entity) return new PickedEntity(this.view, arm, id, entity);
+    // A member of a population, by its id's form alone: what its tables say of it is read when it is asked for, so that
+    // a member chosen stays chosen across a change of epoch and from an address, before its tables are read.
+    const population = populationOfMember(arm.run, named.entityId);
+    return population ? new PickedMember(this.view, arm, id, population, named.entityId) : null;
   }
 
   has(id) {
@@ -576,11 +709,43 @@ export class SpatialInspector {
   /**
    * The parts of each arm, for the page's index: an arm's label over its parts where two are shown. Each part is listed
    * by its id and its label, which is all the list reads (src/ui/index.js); its panel is made when it is chosen. A run of
-   * many parts (a sheet of thousands of cells) has its first LISTED shown, and typing searches all of them.
+   * many parts (a sheet of thousands of cells) has its first LISTED shown, and typing searches all of them. A population
+   * is one line, its own entity's, with how many of its members are alive at the playhead (the viewer's count, from the
+   * saved lives); its members are never listed one by one. `query`, the words typed in the list (where the page gives
+   * them), finds a member by its number: "17", "body 17" or "bodies:17", listed where a table read holds it.
    */
-  sections() {
+  sections(query = "") {
     const view = this.view;
-    return view.arms.map((arm) => ({ label: view.arms.length > 1 ? arm.label : "Parts", limit: LISTED, entities: Array.from(arm.run.entities.values(), (entity) => ({ id: entityId(arm.run.id, entity.id), label: entity.label, kind: "part" })) }));
+    return view.arms.map((arm) => {
+      const run = arm.run, { time, side } = view.readAt(arm);
+      const entities = Array.from(run.entities.values(), (entity) => ({ id: entityId(run.id, entity.id), label: this.partWords(run, entity, time, side), kind: "part" }));
+      for (const found of this.membersAsked(run, query)) entities.unshift(found);
+      return { label: view.arms.length > 1 ? arm.label : "Parts", limit: LISTED, entities };
+    });
+  }
+
+  /** A part's line in the list: its label, and for a population's own entity, its members alive at the time (the viewer's count). */
+  partWords(run, entity, time, side) {
+    const population = [...(run.populations?.values() ?? [])].find((item) => item.checked?.data?.entity_id === entity.id);
+    if (!population) return entity.label;
+    const table = run.population(population.id, time, side);
+    return table.status === "read" ? `${entity.label}: ${aliveCount(table, time, side).toLocaleString("en-US")} alive at ${seconds(time)} (the viewer's count)` : entity.label;
+  }
+
+  /**
+   * The members of a run's populations a typed query names by number, each a line of the list: { id, label, kind }.
+   * A member is found where a table of its population read so far lists it; nothing is made for any other member.
+   */
+  membersAsked(run, query) {
+    const words = String(query ?? "").trim().toLowerCase(), out = [];
+    for (const population of run.populations?.values() ?? []) {
+      const said = new RegExp(`^(?:${population.id.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:|${population.of.label.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+)?(0|[1-9][0-9]{0,9})$`).exec(words);
+      if (!said) continue;
+      const number = Number(said[1]);
+      if (!population.epochs.some((epoch) => population.tables.get(epoch.epoch_id) && rowOf(population.tables.get(epoch.epoch_id).numbers, number) >= 0)) continue;
+      out.push({ id: entityId(run.id, `${population.id}:${number}`), label: `${population.of.label} ${number}`, kind: "part", keywords: words });
+    }
+    return out;
   }
 
   describe(id) {

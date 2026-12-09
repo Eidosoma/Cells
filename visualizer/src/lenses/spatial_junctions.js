@@ -289,7 +289,7 @@ export class EdgeJunctions {
    */
   paint(found, { track, scale, memberAt }) {
     if (!this.slots) {
-      const places = new Map(track.entities.map((id, k) => [id, k]));
+      const places = new Map((track.entities ?? []).map((id, k) => [id, k]));
       this.slots = Int32Array.from(this.joins, (junction) => places.get(junction.id) ?? -1);
     }
     const values = found?.values ?? null, valid = found?.valid, width = found?.width;

@@ -220,7 +220,7 @@ export class BodyScene {
     for (let k = 0; k < model.count; k += 1) {
       const part = binding.turning[k];
       let tone; // undefined: the part's own dress
-      if (port === "turning") tone = colouring.track.entities.includes(part.entity) ? this.toneOf(colouring.scale, run.sample(colouring.trackId, time, side, colouring.ask(part.entity))) : undefined;
+      if (port === "turning") tone = colouring.track.entities?.includes(part.entity) ? this.toneOf(colouring.scale, run.sample(colouring.trackId, time, side, colouring.ask(part.entity))) : undefined;
       else if (!port && part.state && this.stateScale) tone = this.toneOf(this.stateScale, run.sample(part.state, time, side, this.ask[k])) ?? undefined;
       if (places.turning) model.paint(places.turning, k, tone);
       this.swept[k]?.tint(tone === undefined ? this.ghost : tone);
