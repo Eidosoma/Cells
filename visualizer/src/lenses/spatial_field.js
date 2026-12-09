@@ -1,6 +1,8 @@
-// A field given by a rule, drawn in the spatial replay's view (src/lenses/spatial.js; docs/spatial_replay_v2/FIELDS.md,
-// "How the view would draw it" and "What the view must never draw"; VIEWER_AND_PACKAGER.md, section 12): the level of
-// a medium around the moving bodies, as the run states it, rule by rule, epoch by epoch.
+// A field given by a rule or on a grid, drawn in the spatial replay's view (src/lenses/spatial.js;
+// docs/spatial_replay_v2/FIELDS.md, "How the view would draw it" and "What the view must never draw";
+// VIEWER_AND_PACKAGER.md, sections 12 and 14): the level of a medium around the moving bodies, as the run states it,
+// rule by rule or from its saved values, epoch by epoch. An epoch on a grid takes its values from spatial_field_grid.js
+// (GridSource: the rows the playhead needs, read and awaited, on the card as textures, and the shader's one rule).
 //
 //   FieldChoice   the lens's one: the field shown ("Field" on the card, beside "Colour by"), how it is drawn, the slice's
 //                 place and turn, the level surface's value, the scale's ends (the rule's own, or the visitor's), whose
@@ -15,7 +17,9 @@
 //                           value at each of its points, worked out by the card in 32 bits from the epoch's numbers
 //                   level   FieldLevel: where the field equals a chosen value. For a gradient, the plane where it does,
 //                           cut to the region; for a step, the plane of the step, shown as a jump (a face of each of its
-//                           two values, hatched), never as a level; for a uniform field, none, and the card says why
+//                           two values, hatched), never as a level; for a uniform field, none, and the card says why; on a
+//                           grid, marched along the line of sight to the first crossing (MarchedBox), lit
+//                   volume  FieldVolume: on a grid only, see-through, its opacity the picture's own and the visitor's
 //   the words     what the card, the legend and a probe say of a rule (ruleWords, fieldLegend)
 //
 // What is drawn, and what never is.
@@ -25,7 +29,8 @@
 //     outside the run) the slice is drawn over the scene in sight in the look of no value, never in a colour of the scale.
 //   - Nothing between epochs: the epoch at a time is the reader's own (epochAt, on the playhead's side), so the picture
 //     changes at an epoch's first instant, from one rule to the next, with no blend.
-//   - No fog: no volume is drawn, so none of its opacity can pass for an amount.
+//   - No fog that passes for an amount: a volume is drawn only of a grid, and the legend says that how opaque it is is
+//     the picture's own and no amount. A rule is never drawn as a volume.
 //   - The picture and the number. The card works a slice's colours out in 32 bits; every number the view shows (a probe,
 //     the legend's ends, the card's words) is the reader's own, `run.field`, in 64 bits. The legend says so.
 //
@@ -52,6 +57,7 @@ import { scaleOf } from "./spatial_colour.js";
 import { hasEnds } from "../spatial/range.js";
 import { fieldId as probeId } from "./spatial_ids.js";
 import { number, stopped } from "./spatial_words.js";
+import { BUDGET, GRID_COMMON, GridSource, LEVEL_FRAGMENT, MARCH_COMMON, VOLUME_FRAGMENT, boxGeometry, gridBox, levelNote, levelWords, marchLevel } from "./spatial_field_grid.js";
 
 export const AXES = Object.freeze(["x", "y", "z"]);
 /** How far a slice may be turned from square across its axis, in degrees, either way. */
@@ -106,8 +112,15 @@ const timeIn = (run, epoch) => Math.max(epoch.start_s, run.start);
 /** The eight corners of a box. */
 export const corners = (low, high) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k & 1 ? high[0] : low[0], k & 2 ? high[1] : low[1], k & 4 ? high[2] : low[2]]);
 
-/** The box an epoch's rule is drawn in: its own, or for a rule that holds everywhere, the scene in sight (`room`). */
-export const boxOf = (rule, room) => (rule.region?.kind === "box" ? { low: rule.region.low, high: rule.region.high } : room);
+/**
+ * The box an epoch is drawn in: a grid's own (spatial_field_grid.js, gridBox: to the far face of its last cell, or its
+ * last node), a rule's own, or for a rule that holds everywhere, the scene in sight (`room`). `given` is an epoch's rule,
+ * or an epoch on a grid.
+ */
+export const boxOf = (given, room) => (given?.grid ? gridBox(given.grid) : given?.region?.kind === "box" ? { low: given.region.low, high: given.region.high } : room);
+
+/** What an epoch is drawn from: its grid (the epoch itself, for boxOf), its rule, or nothing. */
+export const givenOf = (epoch) => (epoch?.grid ? epoch : (epoch?.rule ?? null));
 
 /**
  * The least and the most a field's rules give over the boxes they are drawn in (each box's own, or `room` where a rule
@@ -117,6 +130,11 @@ export const boxOf = (rule, room) => (rule.region?.kind === "box" ? { low: rule.
  */
 export function ruleEnds(run, field, room) {
   let low = Infinity, high = -Infinity, count = 0;
+  // The epochs on a grid: the least and the most of its saved values at level 0, from the chunks' own (RunView.fieldRange),
+  // read and not worked out, whichever level is drawn (`grid` says how many chunks gave them).
+  const range = field.epochs.some((epoch) => epoch.grid) ? run.fieldRange?.(field.field_id, { level: 0 }) : null;
+  const grid = range && range.chunks > 0 ? { low: range.low, high: range.high, chunks: range.chunks } : null;
+  if (grid) (low = grid.low), (high = grid.high), (count += grid.chunks);
   for (const epoch of field.epochs) {
     if (!epoch.rule || !(epoch.end_s === null || epoch.end_s > run.start) || epoch.start_s > run.end) continue;
     const box = boxOf(epoch.rule, room), time = timeIn(run, epoch);
@@ -128,7 +146,7 @@ export function ruleEnds(run, field, room) {
       if (found.value > high) high = found.value;
     }
   }
-  return { low, high, count };
+  return { low, high, count, grid };
 }
 
 /**
@@ -179,6 +197,8 @@ export function sliceNormal(axis, turn) {
  * level between them has); { kind: "none", why } where there is none: a uniform field, a gradient of zero.
  */
 export function levelOf(rule, value, box, unit) {
+  // An epoch on a grid (`rule` the epoch itself, givenOf): found by a march along the line of sight, on the card, at each frame.
+  if (rule?.grid) return { kind: "march", why: null };
   if (rule.form === "uniform") return { kind: "none", why: `the field is ${number(rule.value)}${unitWords(unit)} everywhere in this epoch: a uniform field has no level surface` };
   if (rule.form === "step") return { kind: "jump", point: rule.at, normal: rule.normal, polygon: cutBox(box, rule.at, rule.normal) };
   if (rule.form === "gradient") {
@@ -215,8 +235,20 @@ vec3 spRamp(float value) {
   int k = min(int(floor(x)), ${TABLE - 1});
   return mix(texelFetch(uSpTable, ivec2(k, 0), 0).rgb, texelFetch(uSpTable, ivec2(k + 1, 0), 0).rgb, x - float(k));
 }
+uniform float uSpLoading;
+${GRID_COMMON}
+vec3 spBlank(float band) {
+  return fract((vSpField.x + vSpField.y + vSpField.z) / band) < 0.5 ? uSpBlankA : uSpBlankB;
+}
 vec3 spField() {
   vec3 d = vSpField + uSpShift;
+  // Being read: the look of loading, fine bands both ways, never a picture of another time, level or field.
+  if (uSpLoading > 0.5) return fract((vSpField.x - vSpField.y) / (0.25 * uSpBand)) < 0.5 ? uSpBlankA : uSpBlankB;
+  if (uSpForm == 4) {
+    bool ok;
+    float v = spGrid(vSpField, ok);
+    return ok ? spRamp(v) : spBlank(uSpBand);
+  }
   if (uSpForm == 1) return spRamp(uSpA);
   if (uSpForm == 2) return spRamp(((uSpA + uSpVec.x * d.x) + uSpVec.y * d.y) + uSpVec.z * d.z);
   if (uSpForm == 3) return spRamp(((uSpVec.x * d.x + uSpVec.y * d.y) + uSpVec.z * d.z) >= 0.0 ? uSpB : uSpA);
@@ -310,9 +342,10 @@ export class FieldSlice {
     this.table = new T.DataTexture(new Float32Array(4 * (TABLE + 1)), TABLE + 1, 1, T.RGBAFormat, T.FloatType);
     this.table.minFilter = this.table.magFilter = T.NearestFilter;
     this.table.generateMipmaps = false;
-    this.uniforms = { uSpForm: { value: 0 }, uSpA: { value: 0 }, uSpB: { value: 0 }, uSpVec: { value: new T.Vector3() }, uSpShift: { value: new T.Vector3() }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpBlankA: { value: new T.Color() }, uSpBlankB: { value: new T.Color() }, uSpBand: { value: 1 } };
+    this.uniforms = { uSpForm: { value: 0 }, uSpA: { value: 0 }, uSpB: { value: 0 }, uSpVec: { value: new T.Vector3() }, uSpShift: { value: new T.Vector3() }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpBlankA: { value: new T.Color() }, uSpBlankB: { value: new T.Color() }, uSpBand: { value: 1 }, uSpLoading: { value: 0 } };
     this.material = fieldMaterial(SLICE_COMMON, "spField()", "sp-field-slice");
-    Object.assign(this.material.userData.field, this.uniforms);
+    // An epoch on a grid: the guest's source's textures and their place (spatial_field_grid.js), shared by every drawing.
+    Object.assign(this.material.userData.field, this.uniforms, guest.source.uniforms);
     this.mesh = new T.Mesh(this.polygon.geometry, this.material);
     this.mesh.userData.pick = (hit) => guest.probe(hit.point);
     this.mesh.castShadow = this.mesh.receiveShadow = false;
@@ -328,7 +361,7 @@ export class FieldSlice {
   /** Place at a state: the epoch's rule (null: no value) into the uniforms, and the plane cut to the epoch's box. */
   setEpoch(epoch) {
     const u = this.uniforms, rule = epoch?.rule ?? null, base = this.guest.base;
-    u.uSpForm.value = !rule ? 0 : rule.form === "uniform" ? 1 : rule.form === "gradient" ? 2 : rule.form === "step" ? 3 : 0;
+    u.uSpForm.value = epoch?.grid ? 4 : !rule ? 0 : rule.form === "uniform" ? 1 : rule.form === "gradient" ? 2 : rule.form === "step" ? 3 : 0;
     if (rule?.form === "uniform") u.uSpA.value = rule.value;
     if (rule?.form === "gradient") (u.uSpA.value = rule.value), u.uSpVec.value.fromArray(rule.gradient);
     if (rule?.form === "step") (u.uSpA.value = rule.below), (u.uSpB.value = rule.above), u.uSpVec.value.fromArray(rule.normal);
@@ -339,10 +372,15 @@ export class FieldSlice {
 
   /** The slice's plane cut to its box: the epoch's own, or the scene in sight where its rule holds everywhere or there is none. */
   lay(epoch = this.guest.epoch) {
-    const guest = this.guest, box = epoch?.rule ? boxOf(epoch.rule, guest.room) : guest.room;
+    const guest = this.guest, given = givenOf(epoch), box = given ? boxOf(given, guest.room) : guest.room;
     this.shown = this.polygon.lay(box ? cutBox(box, guest.slicePoint, guest.sliceNormal) : null, guest.base);
     this.mesh.visible = this.edge.visible = this.shown;
     this.uniforms.uSpBand.value = guest.band;
+  }
+
+  /** A grid's state at the time (GridSource.draw): the look of loading while what the playhead needs is being read. */
+  setGrid(state) {
+    this.uniforms.uSpLoading.value = state?.status === "loading" ? 1 : 0;
   }
 
   /** The scale's colours (its table, linear) and the look of no value in the page's theme. */
@@ -367,6 +405,126 @@ export class FieldSlice {
   }
 }
 
+/**
+ * A box marched along the line of sight (spatial_field_grid.js): a grid's volume or its level surface, drawn by its far
+ * faces (so that a camera inside the box still sees it), the camera's place and the picture's projection given to the
+ * card before each draw, in the guest's frame. `fragment` is its main; `uniforms` its own, with the source's.
+ */
+class MarchedBox {
+  constructor(guest, fragment, uniforms, { transparent }) {
+    this.guest = guest;
+    this.uniforms = { uSpBoxLow: { value: new T.Vector3() }, uSpBoxHigh: { value: new T.Vector3() }, uSpEye: { value: new T.Vector3() }, uSpToClip: { value: new T.Matrix4() }, ...uniforms, ...guest.source.uniforms };
+    this.material = new T.ShaderMaterial({
+      uniforms: this.uniforms,
+      vertexShader: "varying vec3 vSpRay;\nvoid main() {\n  vSpRay = position;\n  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n}",
+      fragmentShader: `${GRID_COMMON}\n${MARCH_COMMON}\n${fragment}`,
+      side: T.BackSide,
+      transparent,
+      depthWrite: !transparent,
+      toneMapped: false,
+    });
+    this.material.userData.noContact = true;
+    this.mesh = new T.Mesh(new T.BufferGeometry(), this.material);
+    this.mesh.castShadow = this.mesh.receiveShadow = false;
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    if (transparent) this.mesh.renderOrder = 5;
+    // Before each draw: the camera's place in the guest's frame, and the frame's matrix into clip space (for a level's depth).
+    const eye = new T.Vector3(), inverse = new T.Matrix4();
+    this.mesh.onBeforeRender = (renderer, scene, camera) => {
+      inverse.copy(this.mesh.matrixWorld).invert();
+      this.uniforms.uSpEye.value.copy(eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inverse));
+      this.uniforms.uSpToClip.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.mesh.matrixWorld);
+    };
+    guest.group.add(this.mesh);
+    this.grid = null;
+  }
+
+  /** Its box: the grid's of the epoch, about the guest's base; none where the epoch is no grid. */
+  setEpoch(epoch) {
+    const grid = epoch?.grid ?? null;
+    if (grid !== this.grid) {
+      this.grid = grid;
+      this.mesh.geometry.dispose();
+      if (grid) {
+        const { geometry, low, high } = boxGeometry(grid, this.guest.base);
+        this.mesh.geometry = geometry;
+        this.uniforms.uSpBoxLow.value.fromArray(low);
+        this.uniforms.uSpBoxHigh.value.fromArray(high);
+      } else this.mesh.geometry = new T.BufferGeometry();
+    }
+    this.mesh.visible = Boolean(grid);
+  }
+
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.material.dispose();
+  }
+}
+
+/**
+ * A see-through volume of a field on a grid (spatial_field_grid.js, VOLUME_FRAGMENT): each step along the line of sight
+ * coloured by the value there, how opaque a value is drawn the picture's own (the visitor's `opacity`, an opacity for each
+ * of the run's length units, no amount), and the legend says so. A field on one layer is drawn as a slice and is not
+ * offered as a volume; an epoch by a rule has none. Nothing is probed in a volume: a press names no depth.
+ */
+export class FieldVolume {
+  static id = "volume";
+  static label = "Volume";
+
+  constructor(guest) {
+    this.guest = guest;
+    this.table = new T.DataTexture(new Float32Array(4 * (TABLE + 1)), TABLE + 1, 1, T.RGBAFormat, T.FloatType);
+    this.table.minFilter = this.table.magFilter = T.NearestFilter;
+    this.box = new MarchedBox(guest, VOLUME_FRAGMENT, { uSpOpacity: { value: 0.1 }, uSpSteps: { value: 64 }, uSpMap: { value: new T.Vector2(0, 0.5) }, uSpTable: { value: this.table }, uSpLoading: { value: 0 } }, { transparent: true });
+    this.box.mesh.userData.unpickable = true; // a press names no depth in a see-through volume
+    this.box.mesh.raycast = noRaycast;
+  }
+
+  get mesh() {
+    return this.box.mesh;
+  }
+
+  get materials() {
+    return [this.box.material];
+  }
+
+  setEpoch(epoch) {
+    this.box.setEpoch(epoch);
+    this.lay(epoch);
+  }
+
+  /** The steps along the line of sight: the box's diagonal in the level's cells, at most 2,048; the opacity, the visitor's. */
+  lay(epoch = this.guest.epoch) {
+    const grid = epoch?.grid, u = this.box.uniforms, factor = this.guest.source.factor;
+    // Found again only where the grid or the level read changed: nothing is made at a frame.
+    if (grid && (grid !== this.stepsOf || factor !== this.stepsAt)) {
+      this.stepsOf = grid;
+      this.stepsAt = factor;
+      u.uSpSteps.value = Math.min(2048, Math.max(8, Math.ceil(Math.hypot(grid.shape[0] / factor, grid.shape[1] / factor, grid.shape[2] / factor) * 1.5)));
+    }
+    u.uSpOpacity.value = this.guest.opacity;
+  }
+
+  setGrid(state) {
+    this.box.uniforms.uSpLoading.value = state?.status === "drawn" ? 0 : 1;
+    if (state?.status === "drawn") this.lay();
+  }
+
+  paint(scale, dark) {
+    const table = scale?.table?.(), data = this.table.image.data;
+    if (table) for (let k = 0; k <= TABLE; k += 1) (data[4 * k] = table[3 * k]), (data[4 * k + 1] = table[3 * k + 1]), (data[4 * k + 2] = table[3 * k + 2]), (data[4 * k + 3] = 1);
+    this.table.needsUpdate = true;
+    this.box.uniforms.uSpMap.value.set(scale?.map?.a ?? 0, scale?.map?.b ?? 0.5);
+  }
+
+  dispose() {
+    this.box.dispose();
+    this.table.dispose();
+  }
+}
+
 /** Where the field equals a chosen value: a gradient's level plane, a step's plane as a jump, or nothing. */
 export class FieldLevel {
   static id = "level";
@@ -386,24 +544,36 @@ export class FieldLevel {
     // Its edge, in the page's ink: where it is cut by its box.
     this.edge = this.polygon.edge(new T.LineBasicMaterial({ color: 0x000000, toneMapped: false }));
     guest.group.add(this.mesh, this.edge);
+    // On a grid: the first place along the line of sight where the field crosses the value, marched on the card
+    // (spatial_field_grid.js, LEVEL_FRAGMENT), lit by its normal, at its own depth. A press on it is marched again on the
+    // processor by the same rule (probe), since the box it is drawn on is not where the surface is.
+    this.marched = new MarchedBox(guest, LEVEL_FRAGMENT, { uSpLevel: { value: 0 }, uSpColour: { value: new T.Color() }, uSpLight: { value: new T.Vector3(0.36, 0.48, 0.8).normalize() }, uSpLoading: { value: 0 } }, { transparent: false });
+    this.marched.mesh.userData.pick = (hit) => guest.probeLevel(hit.point, this.marched.uniforms.uSpEye.value);
     this.found = { kind: "none", why: null }; // what the level is in the epoch shown
     this.scale = null;
   }
 
   get materials() {
-    return [this.flat, this.jump, this.edge.material];
+    return [this.flat, this.jump, this.edge.material, this.marched.material];
   }
 
   setEpoch(epoch) {
+    this.marched.setEpoch(epoch);
     this.lay(epoch);
+  }
+
+  setGrid(state) {
+    this.marched.uniforms.uSpLoading.value = state?.status === "drawn" ? 0 : 1;
   }
 
   /** The level surface of the epoch's rule at the guest's value, cut to the epoch's box; its colour from the scale. */
   lay(epoch = this.guest.epoch) {
-    const guest = this.guest, rule = epoch?.rule ?? null;
+    const guest = this.guest, rule = givenOf(epoch);
     this.found = !rule ? { kind: "none", why: "no epoch of the field holds this time" } : guest.value === null && rule.form === "gradient" ? { kind: "none", why: "no value is chosen" } : levelOf(rule, guest.value ?? 0, boxOf(rule, guest.room), guest.unit);
-    const drawn = this.found.kind !== "none" && this.polygon.lay(this.found.polygon, guest.base);
-    if (this.found.kind !== "none" && !drawn) this.found = { ...this.found, why: this.found.kind === "level" ? `the field is never ${number(guest.value)}${unitWords(guest.unit)} in its region in this epoch` : "the step's plane does not cross the box it is drawn in" };
+    this.marched.uniforms.uSpLevel.value = guest.value ?? 0;
+    this.marched.mesh.visible = this.found.kind === "march";
+    const drawn = this.found.kind !== "none" && this.found.kind !== "march" && this.polygon.lay(this.found.polygon, guest.base);
+    if (this.found.kind !== "none" && this.found.kind !== "march" && !drawn) this.found = { ...this.found, why: this.found.kind === "level" ? `the field is never ${number(guest.value)}${unitWords(guest.unit)} in its region in this epoch` : "the step's plane does not cross the box it is drawn in" };
     this.mesh.visible = this.edge.visible = drawn;
     this.mesh.material = this.found.kind === "jump" ? this.jump : this.flat;
     this.rule = rule;
@@ -415,9 +585,10 @@ export class FieldLevel {
   colour() {
     const scale = this.scale, rgb = [0, 0, 0], rule = this.rule;
     if (!scale?.linear) return;
-    if (this.found.kind === "level") {
-      scale.linear(this.guest.value, rgb, 0);
+    if (this.found.kind === "level" || this.found.kind === "march") {
+      scale.linear(this.guest.value ?? 0, rgb, 0);
       this.flat.color.setRGB(rgb[0], rgb[1], rgb[2]);
+      this.marched.uniforms.uSpColour.value.setRGB(rgb[0], rgb[1], rgb[2]);
     }
     if (this.found.kind === "jump") {
       scale.linear(rule.above, rgb, 0);
@@ -438,12 +609,13 @@ export class FieldLevel {
     this.mesh.removeFromParent();
     this.edge.removeFromParent();
     this.polygon.dispose();
+    this.marched.dispose();
     for (const material of this.materials) material.dispose();
   }
 }
 
 /** The ways a field is drawn, by the name the card and the address give each. */
-export const DRAWINGS = Object.freeze({ slice: FieldSlice, level: FieldLevel });
+export const DRAWINGS = Object.freeze({ slice: FieldSlice, level: FieldLevel, volume: FieldVolume });
 
 /**
  * One arm's field, lent to its scene (spatial_scene.js: `setField`): its drawings in one group, placed with the shapes at
@@ -465,7 +637,13 @@ export class FieldGuest {
     this.slicePoint = [0, 0, 0];
     this.sliceNormal = [0, 0, 1];
     this.value = null; // the level surface's value
+    this.opacity = 0.1; // a volume's opacity for each of the run's length units: the picture's own, the visitor's to change
     this.pose = { position: new T.Vector3(), quaternion: new T.Quaternion() };
+    // An epoch on a grid (spatial_field_grid.js): the source of its values at the playhead, shared by every drawing, and
+    // what to do once a read it asked for is done (the lens's: show the playhead again).
+    this.source = new GridSource(this);
+    this.onRead = null;
+    this.wanted = null; // what the playhead wanted at the last placing
   }
 
   /** Which drawings are made (their names), each built once and released when it is no longer asked for. */
@@ -482,6 +660,7 @@ export class FieldGuest {
     this.slicePoint = point;
     this.sliceNormal = normal;
     this.value = value;
+    this.shape();
     for (const drawing of this.drawings.values()) drawing.setEpoch(this.epoch ?? null);
   }
 
@@ -499,8 +678,43 @@ export class FieldGuest {
       }
   }
 
-  fit() {
+  /**
+   * The picture's size on the screen, from the scene (spatial_scene.js: setView): where it changes the level a grid is
+   * read at (spatial_field_grid.js, GridSource.levelFor), the level is chosen again at the next placing. Returns false:
+   * nothing of the scene's own changes.
+   */
+  fit(scene) {
+    const pixels = scene.pixelsPerUnit?.() ?? 0;
+    if (Math.abs(pixels - this.source.pixels) > 1e-9 * Math.max(1, pixels)) {
+      this.source.pixels = pixels;
+      if (this.epoch?.grid) queueMicrotask(() => this.onRead?.()); // placed again: the level may change with the size
+    }
     return false;
+  }
+
+  /** Which drawings need the grid's whole box (a volume, a level surface, a turned slice), and the slice's slab otherwise. */
+  shape() {
+    const square = this.sliceNormal.filter((n) => Math.abs(n) > 1 - 1e-12).length === 1;
+    const whole = this.drawings.has("volume") || this.drawings.has("level") || !square;
+    const axis = square ? this.sliceNormal.findIndex((n) => Math.abs(n) > 1 - 1e-12) : -1;
+    if (whole !== this.source.whole) this.source.whole = whole;
+    const slab = whole ? null : this.source.slab?.axis === axis && this.source.slab?.at === this.slicePoint[axis] ? this.source.slab : { axis, at: this.slicePoint[axis] };
+    if (slab !== this.source.slab) this.source.slab = slab;
+  }
+
+  /**
+   * Whether the field waits for a read at a time, on a side (the lens's `show`: no arm is placed until every arm has
+   * what the time needs). Where it does, the read is asked for (GridSource.request) and, once done, `onRead`. The
+   * resources the time needs are put in `keep`, so that the lens's store keeps them.
+   */
+  waits(time, side, keep) {
+    const epoch = epochOf(this.run, this.field, time, side);
+    if (!epoch?.grid || !this.drawings.size) return false;
+    const wanted = this.source.want(epoch, time, side);
+    this.source.keeps(wanted, keep);
+    if (this.source.held(wanted)) return false;
+    this.source.request(wanted).then(() => this.onRead?.());
+    return true;
   }
 
   /**
@@ -512,6 +726,22 @@ export class FieldGuest {
     if (epoch !== this.epoch) {
       this.epoch = epoch;
       for (const drawing of this.drawings.values()) drawing.setEpoch(epoch);
+      if (!epoch?.grid) for (const drawing of this.drawings.values()) drawing.setGrid?.(null);
+    }
+    // An epoch on a grid: its values at the playhead, or the look of loading while they are read, never another time's.
+    if (epoch?.grid) {
+      const wanted = (this.wanted = this.source.want(epoch, time, side)), state = this.source.draw(wanted);
+      if (state.status === "loading") this.source.request(wanted).then(() => this.onRead?.());
+      for (const drawing of this.drawings.values()) drawing.setGrid?.(state);
+      // The legend and the card say the level read, a time a value was saved at and being read: told where that changed.
+      const said = this.said ?? (this.said = { status: null, factor: 0, shownAs: undefined, over: null });
+      if (said.status !== state.status || said.factor !== this.source.factor || said.shownAs !== state.shownAs || said.over !== this.source.over) {
+        said.status = state.status;
+        said.factor = this.source.factor;
+        said.shownAs = state.shownAs;
+        said.over = this.source.over;
+        queueMicrotask(() => this.onSaid?.());
+      }
     }
     const frame = this.field.frame_id === "world" ? null : this.run.frame(this.field.frame_id, time, side);
     const scale = scene.scale, base = this.base, group = this.group;
@@ -532,15 +762,33 @@ export class FieldGuest {
     return probeId(this.run.id, this.field.field_id, [local.x + this.base[0], local.y + this.base[1], local.z + this.base[2]]);
   }
 
-  /** What is drawn of each drawing now, for a check: { slice: polygon, level: { kind, polygon } }. */
+  /**
+   * A press on a level surface marched on a grid (FieldLevel): the ray of the press (in the picture), marched again on the
+   * processor by the card's rule from the same 32-bit numbers (spatial_field_grid.js, marchLevel); the probe's id at the
+   * place it meets the surface, or null where it meets none.
+   */
+  probeLevel(point, eye) {
+    if (!point || !this.epoch?.grid || this.source.state.status !== "drawn") return null;
+    // The line of sight the surface was drawn along: from the camera's place in the guest's frame (the march's own) through the press.
+    const local = this.group.worldToLocal(point.clone());
+    const from = [eye.x + this.base[0], eye.y + this.base[1], eye.z + this.base[2]], direction = [local.x - eye.x, local.y - eye.y, local.z - eye.z];
+    const place = marchLevel(this.source, from, direction, this.value ?? 0, gridBox(this.epoch.grid));
+    return place ? probeId(this.run.id, this.field.field_id, place) : null;
+  }
+
+  /** What is drawn of each drawing now, for a check: { slice: polygon, level: { kind, polygon }, grid: the source's state }. */
   drawn() {
-    const slice = this.drawings.get("slice"), level = this.drawings.get("level");
-    return { epoch: this.epoch?.epoch_id ?? null, slice: slice?.shown ? slice.polygon.drawn : null, level: level ? { kind: level.found.kind, why: level.found.why ?? null, polygon: level.mesh.visible ? level.polygon.drawn : null } : null };
+    const slice = this.drawings.get("slice"), level = this.drawings.get("level"), state = this.source.state;
+    const found = { epoch: this.epoch?.epoch_id ?? null, slice: slice?.shown ? slice.polygon.drawn : null, level: level ? { kind: level.found.kind, why: level.found.why ?? null, polygon: level.mesh.visible ? level.polygon.drawn : null } : null };
+    // A field with an epoch on a grid: its volume and what its source shows now (a rule's field says what it said).
+    if (!this.source.reader) return found;
+    return { ...found, volume: this.drawings.has("volume") ? Boolean(this.drawings.get("volume").mesh.visible) : null, grid: this.epoch?.grid ? { status: state.status, factor: this.source.factor, how: state.how ?? null, sampleTime: state.sampleTime ?? null, nextTime: state.nextTime ?? null, shownAs: state.shownAs ?? null, u: state.u ?? null, key: this.source.key, why: state.why ?? null } : null };
   }
 
   dispose() {
     for (const drawing of this.drawings.values()) drawing.dispose();
     this.drawings.clear();
+    this.source.dispose();
     this.group.removeFromParent();
   }
 }
@@ -557,6 +805,7 @@ export class FieldGuest {
 export function parseField(text) {
   const [id, ...rest] = String(text ?? "").split(";");
   if (!id) return null;
+  // A grid's words (opacity, factor, member) are given only where the address says them: a rule's reading is as it was.
   const found = { id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, unknown: [] };
   const numberOf = (words) => (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(words) ? Number(words) : NaN);
   for (const item of rest) {
@@ -568,6 +817,10 @@ export function parseField(text) {
     else if (key === "value" && Number.isFinite(numberOf(words))) found.value = numberOf(words);
     else if (key === "ends" && words.split(":").length === 2 && words.split(":").map(numberOf).every(Number.isFinite) && numberOf(words.split(":")[1]) > numberOf(words.split(":")[0])) found.ends = words.split(":").map(numberOf);
     else if (key === "of" && words) found.of = words;
+    else if (key === "opacity" && Number.isFinite(numberOf(words)) && numberOf(words) > 0) found.opacity = numberOf(words);
+    else if (key === "factor" && /^(1|2|4|8|16|32|64)$/.test(words)) found.factor = Number(words);
+    else if (key === "member" && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(words)) found.member = words;
+    else if (key === "along" && /^[A-Za-z0-9]+([._:-][A-Za-z0-9]+)*$/.test(words)) found.along = words;
     else found.unknown.push(item);
   }
   return found;
@@ -589,6 +842,11 @@ export class FieldChoice {
     this.value = null; // the level surface's value; null: the middle of the scale
     this.ends = null; // the visitor's ends of the scale, or null: the rule's own
     this.whose = null; // in one space, whose field is drawn (a run's id; null: the first arm's)
+    this.opacity = null; // a volume's opacity for each of the run's length units, the visitor's; null: the view's own
+    this.factor = null; // the level of a grid read, by its factor, the visitor's; null: chosen by size and budget
+    this.member = null; // the member drawn of a field that lists members (its id); null: its first
+    this.along = null; // the body whose path the field's value is charted along, worked out by the viewer (its id), or null
+    this.alongRead = null; // those workings out, by run, field, body and member: Map of promises, made once each
     this.guests = new Map(); // a run -> its FieldGuest
     this.scale = null; // the scale the field is drawn on, once a field is shown
     this.found = null; // { low, high, count, sampled } the rule's own ends and what joined them
@@ -650,24 +908,31 @@ export class FieldChoice {
         if (parsed.value !== null) this.value = parsed.value;
         if (parsed.ends) this.ends = parsed.ends;
         if (parsed.of) this.whose = parsed.of;
+        if (parsed.opacity != null) this.opacity = parsed.opacity;
+        if (parsed.factor != null) this.factor = parsed.factor;
+        if (parsed.member != null) this.member = parsed.member;
+        if (parsed.along != null) this.along = parsed.along;
+        if (this.drawn.has("volume") && !this.volumeOffered()) this.drawn.delete("volume"), this.drawn.size || this.drawn.add("slice");
         if (parsed.unknown.length) this.refusal = `The address's ${parsed.unknown.map((item) => JSON.stringify(item)).join(", ")} ${parsed.unknown.length > 1 ? "are" : "is"} not read: the field is drawn as the view would draw it.`;
       }
     }
-    if (!this.id) this.release();
+    if (!this.id) (this.release(), (this.along = null), (this.alongRead = null));
     return this.key() !== before || this.refusal !== said;
   }
 
   /** The runs shown are read (or others are shown): a field asked for meanwhile is taken up, and guests of runs no longer shown are let go. */
   settle() {
     for (const run of [...this.guests.keys()]) if (!this.view.arms.some((arm) => arm.run === run)) this.drop(run);
-    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, unknown: [] } : null);
+    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, along: null, unknown: [] } : null);
     this.wanted = null;
     this.id = null;
     if (wanted) this.choose(wanted, true);
   }
 
   key() {
-    return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}` : "";
+    // A grid's choices are keyed only where one is made: a rule's key is as it was.
+    const grid = this.opacity === null && this.factor === null && this.member === null && this.along === null ? "" : `|${this.opacity}|${this.factor}|${this.member}|${this.along}`;
+    return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}${grid}` : "";
   }
 
   /** The scene in sight in an arm, in its field's frame (the lens's `sightOf`, brought into a frame of the field's own as that frame stands at the run's start). */
@@ -688,7 +953,7 @@ export class FieldChoice {
       const field = this.fieldOf(arm), room = field ? this.rooms.get(arm.run) : null, factor = this.view.unitScale?.(arm) ?? 1;
       if (!field || !room) continue;
       // Each box where the rule is drawn, or the scene in sight where it holds everywhere, in the first arm's length unit.
-      const boxes = field.epochs.map((epoch) => (epoch.rule ? boxOf(epoch.rule, room) : room));
+      const boxes = field.epochs.map((epoch) => (givenOf(epoch) ? boxOf(givenOf(epoch), room) : room));
       for (const box of boxes.length ? boxes : [room]) (low = Math.min(low, box.low[this.axis] * factor)), (high = Math.max(high, box.high[this.axis] * factor));
     }
     return Number.isFinite(low) ? [low, high] : null;
@@ -700,7 +965,7 @@ export class FieldChoice {
     // The middle of every box a rule of the field is given in, in any arm shown (in the first arm's length unit); where
     // none is, the middle of the first arm's scene in sight.
     const arms = this.view.arms.filter((one) => this.fieldOf(one)), axis = this.axis;
-    const boxes = arms.flatMap((arm) => this.fieldOf(arm).epochs.filter((epoch) => epoch.rule?.region?.kind === "box").map((epoch) => [epoch.rule.region.low[axis], epoch.rule.region.high[axis]].map((value) => value * (this.view.unitScale?.(arm) ?? 1))));
+    const boxes = arms.flatMap((arm) => this.fieldOf(arm).epochs.filter((epoch) => epoch.grid || epoch.rule?.region?.kind === "box").map((epoch) => { const box = boxOf(givenOf(epoch), null); return [box.low[axis], box.high[axis]].map((value) => value * (this.view.unitScale?.(arm) ?? 1)); }));
     const room = arms.length ? this.rooms.get(arms[0].run) : null, list = boxes.length ? boxes : room ? [[room.low[axis], room.high[axis]]] : [];
     return list.length ? (Math.min(...list.map((pair) => pair[0])) + Math.max(...list.map((pair) => pair[1]))) / 2 : 0;
   }
@@ -715,7 +980,7 @@ export class FieldChoice {
     this.rooms.clear();
     if (!this.id) return void (this.scale = null);
     const view = this.view, dark = Boolean(view.stage?.palette?.dark);
-    let low = Infinity, high = -Infinity, count = 0;
+    let low = Infinity, high = -Infinity, count = 0, grid = false;
     for (const arm of view.arms) {
       const field = arm.run.fields?.get(this.id);
       if (!field) continue;
@@ -726,13 +991,14 @@ export class FieldChoice {
       count += ends.count;
       low = Math.min(low, ends.low);
       high = Math.max(high, ends.high);
+      if (ends.grid) grid = true;
     }
     // A sampled quantity's range counts where it has ends: one of one number is read from the run's index, whose `count` of
     // values read is 0 (src/spatial/range.js), so what was found is told by its ends, never by its count.
     const colouring = view.colouring, sampled = colouring && this.shares(colouring.track) ? colouring.ranges.filter(hasEnds) : [];
-    const rule = { low, high, count };
+    const rule = { low, high, count, grid: null };
     for (const range of sampled) (low = Math.min(low, range.low)), (high = Math.max(high, range.high)), (count += range.count);
-    this.found = { rule, low, high, count, sampled: sampled.length ? colouring.track : null };
+    this.found = { rule, low, high, count, sampled: sampled.length ? colouring.track : null, grid };
     const first = view.arms.map((arm) => arm.run.fields?.get(this.id)).find(Boolean);
     const track = { id: `field:${this.id}`, label: first.label, unit: first.quantity?.unit ?? "1", declared: { origin: {} } };
     const ranges = this.ends ? [{ count: 1, low: this.ends[0], high: this.ends[1] }] : [{ count, low, high }];
@@ -743,10 +1009,45 @@ export class FieldChoice {
       const field = this.fieldOf(arm), guest = field ? this.guestOf(arm, field) : null;
       if (!guest) continue;
       guest.draw(this.drawn);
+      guest.opacity = this.opacity ?? this.opacityFor(field);
+      guest.source.asked = this.factor;
+      guest.source.member = this.memberOf(field);
+      guest.onRead = () => view.built && view.show(true);
+      guest.onSaid = () => view.onChrome?.();
       guest.set({ room: this.rooms.get(arm.run), point: this.pointFor(arm), normal: sliceNormal(this.axis, this.turn), value: this.value });
       guest.paint(this.scale, dark);
     }
     for (const [run, guest] of [...this.guests]) if (!view.arms.some((arm) => arm.run === run && this.fieldOf(arm) === guest.field)) this.drop(run);
+  }
+
+  /** Whether a field on a grid is being read in some arm (a read in flight, or the look of loading drawn): the lens is not at rest. */
+  get busy() {
+    for (const guest of this.guests.values()) if (guest.source.reading || guest.source.state.status === "loading") return true;
+    return false;
+  }
+
+  /** Whether the field shown can be drawn as a volume: an epoch of it on a grid of values on more than one layer along every axis. */
+  volumeOffered() {
+    return this.view.arms.some((arm) => (this.fieldOf(arm) ?? arm.run.fields?.get(this.id))?.epochs.some((epoch) => epoch.grid && epoch.grid.shape.every((n) => n > 1)));
+  }
+
+  /** Whether any arm's field shown has an epoch on a grid. */
+  gridded() {
+    return this.view.arms.some((arm) => this.fieldOf(arm)?.epochs.some((epoch) => epoch.grid));
+  }
+
+  /** A volume's opacity where the visitor sets none: two over the diagonal of its first grid (so that a line across it is about 86% opaque), the picture's own. */
+  opacityFor(field) {
+    const grid = field.epochs.find((epoch) => epoch.grid)?.grid;
+    if (!grid) return 0.1;
+    const box = gridBox(grid);
+    return Number((2 / Math.hypot(...box.high.map((h, a) => h - box.low[a]))).toPrecision(3));
+  }
+
+  /** The member drawn of a field that lists members: its place in the list (the visitor's, by its id), else the first. */
+  memberOf(field) {
+    const members = field.quantity?.members ?? [];
+    return Math.max(0, members.findIndex((member) => member.member_id === this.member));
   }
 
   /** The middle of the scale: where a level surface is drawn until the visitor chooses its value. */
@@ -804,6 +1105,10 @@ export class FieldChoice {
     if (this.ends) return `Set by hand: ${number(this.ends[0])} to ${number(this.ends[1])}${unit}; a value past an end takes that end's colour. ${precision}`;
     if (!hasEnds(found)) return `The rule gives no value over the region in sight: it is drawn in the look of no value. ${precision}`;
     const sampled = found.sampled ? ` and the recorded ${found.sampled.label}` : "";
+    // On a grid: the saved values' least and most at level 0, from the chunks' own (RunView.fieldRange), read and not
+    // worked out, whichever level is drawn; of a field that lists members, every member's together.
+    const members = this.view.arms.some((arm) => this.fieldOf(arm)?.quantity?.members?.length) ? " (every member's together, as the package's chunks give them)" : "";
+    if (found.grid) return `From the least to the most saved at level 0${members}, read from the package's chunks and not worked out, whichever level is drawn${found.rule.count > found.rule.grid?.chunks ? ", with the least and the most the rules give over their boxes" : ""}, in every epoch ${arms}${sampled}: ${number(found.low)} to ${number(found.high)}${unit}. ${precision}`;
     return `From the least to the most the rule gives over the region in sight, in every epoch ${arms}${sampled}: ${number(found.low)} to ${number(found.high)}${unit}, read at the corners of each box by the reader's own call. ${precision}`;
   }
 
@@ -818,6 +1123,10 @@ export class FieldChoice {
     if (this.value !== null && this.drawn.has("level")) words.push(`value=${this.value}`);
     if (this.ends) words.push(`ends=${this.ends[0]}:${this.ends[1]}`);
     if (this.whose && this.view.comparing?.overlaid) words.push(`of=${this.whose}`);
+    if (this.opacity !== null && this.drawn.has("volume")) words.push(`opacity=${this.opacity}`);
+    if (this.factor !== null) words.push(`factor=${this.factor}`);
+    if (this.member !== null) words.push(`member=${this.member}`);
+    if (this.along !== null) words.push(`along=${this.along}`);
     return words.join(";");
   }
 
@@ -853,8 +1162,29 @@ export class FieldChoice {
     const { time, side } = this.view.readAt(arm), epoch = epochOf(arm.run, field, time, side);
     // Read at each frame by the card: written once for each epoch of each field, and kept.
     const said = (this.said ??= new WeakMap()), key = epoch ?? field;
+    if (epoch?.grid) return this.gridWords(arm, field, epoch);
     if (!said.has(key)) said.set(key, epoch ? `Epoch “${epoch.epoch_id}”: ${ruleWords(epoch.rule, field.quantity?.unit, arm.run.view.coordinates.length_unit)}. Origin: ${ruleOrigin(epoch.rule?.origin)}` : "No epoch of the field holds this time: it has no value anywhere, and the slice is drawn in the look of no value.");
     return said.get(key);
+  }
+
+  /**
+   * An arm's epoch on a grid at the playhead, in words: the grid (its cells or nodes, how values lie between them), the
+   * level read, the saved time or the blend between two, or why nothing is drawn, and its origin. Written again only
+   * where what the picture shows changed (its key, its status, the saved times), never at a frame of a blend.
+   */
+  gridWords(arm, field, epoch) {
+    const guest = this.of(arm), state = guest?.source.state ?? { status: "none" }, grid = epoch.grid, length = arm.run.view.coordinates.length_unit;
+    const key = `${epoch.epoch_id}|${state.status}|${guest?.source.key}|${state.how}|${state.sampleTime}|${state.nextTime}|${state.shownAs}|${state.why}|${guest?.source.factor}`;
+    const held = (this.gridSaid ??= new WeakMap()).get(arm.run);
+    if (held?.key === key) return held.words;
+    const cells = `${grid.shape.join(" by ")} ${grid.values_at === "cell" ? "cells" : "nodes"} of ${grid.spacing.map(number).join(" by ")} ${length} from ${three(grid.low)} ${length}`;
+    const between = grid.values_at === "cell" ? "each cell's value its own, nothing blended between cells" : grid.between === "linear" ? "blended between its nodes, as the run states (linear)" : "known at its nodes only (sample_only): each node's value drawn about it, nothing blended";
+    const when = state.status === "loading" ? "being read" : state.status === "none" ? `no value now: ${stopped(state.reason ?? state.why ?? "none")}` : state.shownAs !== undefined ? `as saved at ${number(state.shownAs)} s, shown until its next saved time: kept at its saved samples only, it has no value between them` : state.how === "interpolated" ? `blended between its saved times ${number(state.sampleTime)} s and ${number(state.nextTime)} s by the track's policy` : state.how === "held" ? `held from its saved time ${number(state.sampleTime)} s by the track's policy` : `as saved at ${number(state.sampleTime)} s`;
+    const level = guest ? levelWords(grid, guest.source.factor) : "";
+    const origin = arm.run.grids?.get(field.field_id)?.track.origin;
+    const words = `Epoch “${epoch.epoch_id}”: on a grid of ${cells}, ${between}; ${when}; read at ${level}. Origin: ${ruleOrigin(origin)}`;
+    this.gridSaid.set(arm.run, { key, words });
+    return words;
   }
 
   /** Why an arm draws no level surface now, in words, or null where it draws one (or none is asked for). */
@@ -884,6 +1214,9 @@ export function fieldLegend(view) {
   // at each time): a gradient's level, where one is not zero, and a step's plane.
   const forms = new Set(shown.flatMap((arm) => fields.fieldOf(arm).epochs.map((epoch) => (epoch.rule?.form === "gradient" && !epoch.rule.gradient.some((part) => part !== 0) ? "flat" : epoch.rule?.form))));
   const level = fields.drawn.has("level");
+  // A field with an epoch on a grid: its own keys and notes (gridLegend), the rule's kept for its epochs by rules.
+  const grids = shown.flatMap((arm) => fields.fieldOf(arm).epochs.filter((epoch) => epoch.grid).map((epoch) => ({ arm, epoch })));
+  if (grids.length) return gridLegend(view, shown, first, grids, forms, everywhere);
   const items = [
     ...(fields.drawn.has("slice") ? [{ label: `${first.label}: a slice, coloured by the rule's value`, swatch: "sp-field-slice", passive: true }] : []),
     ...(level && forms.has("gradient") ? [{ label: `Where it is ${number(fields.value)}${unitWords(first.quantity?.unit)}: a level surface`, swatch: "sp-field-level", passive: true }] : []),
@@ -902,7 +1235,43 @@ export function fieldLegend(view) {
   return { items, notes };
 }
 
+/**
+ * The legend of a field with an epoch on a grid (fieldLegend): what each drawing is, the level read (which a coarser one
+ * is: the packager's, never the recording), how values lie between the grid's places and between saved times, a
+ * volume's opacity said to be the picture's own and no amount, and the rule's notes for its epochs by rules. Built when a
+ * choice changes or what the picture shows changes (its level, a time it was saved at): not at a frame.
+ */
+function gridLegend(view, shown, first, grids, forms, everywhere) {
+  const fields = view.fields, unit = unitWords(first.quantity?.unit), rules = shown.some((arm) => fields.fieldOf(arm).epochs.some((epoch) => epoch.rule));
+  const states = shown.map((arm) => ({ arm, guest: fields.of(arm) })).filter((item) => item.guest?.epoch?.grid);
+  const cells = grids.some(({ epoch }) => epoch.grid.values_at === "cell"), linear = grids.some(({ epoch }) => epoch.grid.between === "linear"), nearest = grids.some(({ epoch }) => epoch.grid.values_at === "node" && epoch.grid.between !== "linear");
+  const items = [
+    ...(fields.drawn.has("slice") ? [{ label: `${first.label}: a slice, coloured by its saved values`, swatch: "sp-field-slice", passive: true }] : []),
+    ...(fields.drawn.has("volume") ? [{ label: "A see-through volume: how opaque is the picture's own, no amount", swatch: "sp-field-volume", passive: true }] : []),
+    ...(fields.drawn.has("level") ? [{ label: `Where it is ${number(fields.value ?? 0)}${unit}: a level surface${cells || nearest ? ", along cell faces" : ""}`, swatch: "sp-field-level", passive: true }] : []),
+    ...(view.colouring ? [] : [{ label: "No value here", swatch: "sp-blank", passive: true }]),
+    ...(states.some((item) => item.guest.source.state.status === "loading") ? [{ label: "Being read", swatch: "sp-field-loading", passive: true }] : []),
+  ];
+  const notes = [
+    `${first.label} is drawn from its saved values${rules ? ", and from its rule in an epoch given by one" : ""}: nothing is drawn where the grid gives no value, outside it, or where the run masks a value or leaves the medium out.`,
+    ...(cells ? ["Each cell is drawn in its own value's colour: nothing is blended between cells."] : []),
+    ...(linear ? ["Between nodes the run says the field is linear: the picture blends the eight nodes about each place, on the graphics card."] : []),
+    ...(nearest ? ["A value kept at its nodes only is known at its node and nowhere else: each node's value is drawn about it, nothing blended, and a probe between nodes gives none."] : []),
+    ...states.map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}${levelNote(guest.epoch.grid, guest.source.factor, guest.source.over, guest.source.asked)}`),
+    ...states.filter((item) => item.guest.source.state.shownAs !== undefined).map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}Kept at its saved samples only, the field has no value between them: what is shown is as saved at ${number(guest.source.state.shownAs)} s.`),
+    "Between two saved times the picture follows the track's policy: blended where the run says it is linear and the times are no further apart than it allows, held where it says held, and no value past its largest gap.",
+    ...(fields.drawn.has("volume") ? [`How opaque each value is drawn in the volume is the picture's own, ${number(fields.opacity ?? fields.opacityFor(first))} for each ${view.arms[0].run.view.coordinates.length_unit} of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded. Nothing is probed in a volume.`] : []),
+    ...(everywhere ? ["A rule that holds everywhere has no edge: it is drawn over the scene in sight, which is all the picture shows of it."] : []),
+    ...(view.comparing?.overlaid ? [`In one space one run's field is drawn at a time: this is ${view.arms.find((arm) => arm.run.id === fields.ofRun())?.label}'s.`] : view.arms.length > 1 ? ["Both runs' fields are drawn on one scale."] : []),
+    "A press on the slice or a level surface gives the reader's own value there, at level 0.",
+  ];
+  void forms;
+  return { items, notes };
+}
+
 export const FIELD_STYLES = `
+.swatch-sp-field-volume{background:radial-gradient(circle at 40% 40%,color-mix(in srgb,#256abf 70%,transparent),color-mix(in srgb,#6da7ec 25%,transparent))}
+.swatch-sp-field-loading{background:repeating-linear-gradient(45deg,#cdd2d8 0 3px,#eef1f4 3px 6px)}
 .swatch-sp-field-slice{background:linear-gradient(90deg,#6da7ec,#256abf,#0d366b)}
 .swatch-sp-field-level{background:linear-gradient(90deg,transparent 0 30%,var(--fg) 30% 36%,#256abf 36% 100%)}
 .swatch-sp-field-jump{background:repeating-linear-gradient(135deg,var(--fg) 0 1.5px,transparent 1.5px 5px),linear-gradient(90deg,#6da7ec 0 50%,#0d366b 50%)}
@@ -915,4 +1284,8 @@ export const FIELD_STYLES = `
 .sp-field-slider output{font-variant-numeric:tabular-nums;min-width:5.5em;text-align:right}
 .sp-field-ends{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
 .sp-field-ends input,.sp-field-value input{width:6.5em}
+.sp-field-along{display:grid;gap:4px;margin:4px 0}
+.sp-field-along .pill-button{font-size:12px;padding:3px 10px;justify-self:start;text-align:left}
+.sp-field-along-chart{margin:0;padding:4px 6px;border:1px dashed var(--line);border-radius:6px}
+.sp-field-opacity output{min-width:9em}
 `;

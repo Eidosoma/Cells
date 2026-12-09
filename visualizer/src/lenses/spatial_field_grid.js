@@ -1,0 +1,673 @@
+// A field given on a grid, drawn in the spatial replay's view (revision 2.0, step 6; docs/spatial_replay_v2/FIELDS.md,
+// "An epoch given on a grid", "How the view would draw it" and "What the view must never draw"; VIEWER_AND_PACKAGER.md,
+// section 14). The rule's drawings (spatial_field.js: FieldSlice, FieldLevel) take a grid's values from here, and a grid
+// alone is drawn as a see-through volume (FieldVolume, there).
+//
+//   GridSource   one arm's grid at the playhead: which epoch, which level of the packager's (by the picture's size on the
+//                screen and the reader's budget), which box of cells, which saved rows and the weight between them, by
+//                the track's own policy (the reader's GridField.when); each saved row held on the graphics card as a 3D
+//                texture of 32-bit values, read once from the reader (RunView.fieldBox) where its bricks are held, and
+//                kept while play moves between the same two saved times (only the weight changes), each row under its own
+//                key, so that a new pair of saved times reads only the row the card lacks. What a time needs
+//                is asked of the reader (fieldNeeds, prepareField: one read in flight, the latest want kept), and the
+//                lens waits for it as it waits for shapes. A texture carries the key of what it holds; a key that is not
+//                the playhead's own is never drawn: the look of loading is.
+//   GRID_COMMON  the shader's one rule for a value at a place (spGrid): a cell's own value in the cell, nothing blended;
+//                a `sample_only` node's value in the region nearest it, nothing blended (the legend says it is known at
+//                its node only); `linear` nodes blended in the cell between eight nodes; and between two saved times the
+//                two rows blended by the weight. No value (the look of no value) where the grid gives none at either
+//                row, outside the grid, or where `present` or the mask is 0.
+//   march        the level surface's march along the line of sight to the first crossing, on the card (LEVEL_MARCH) and
+//                on the processor for a probe (marchLevel), by one rule: across cell faces for cells and `sample_only`
+//                nodes, smooth through `linear` nodes only.
+//
+// Nothing is made at a frame and nothing for a cell: a row's values go to the card once, as the reader gives them, copied
+// to 32 bits in one pass; a frame between the same two saved times changes one number.
+
+import * as T from "../three.js";
+import { number } from "./spatial_words.js";
+
+/** No value, on the card: a 32-bit number no field's value is (a value is finite, and this is past -1e38). */
+export const NONE = -3.0e38;
+/** The reader's budget for a field shown, in bytes (contract.js: grid_limits.held). */
+export const BUDGET = 256 * 1024 * 1024;
+/** The ways a grid's values lie between its places, for the shader: a cell's, a `sample_only` node's, a `linear` node's. */
+export const MODES = Object.freeze({ cell: 0, nearest: 1, linear: 2 });
+
+/** A grid's mode: cells, nodes known at the node only, or nodes blended between. */
+export const modeOf = (grid) => (grid.values_at === "cell" ? MODES.cell : grid.between === "linear" ? MODES.linear : MODES.nearest);
+
+/** The box a grid covers in its field's frame: a grid of cells to the far face of its last cell; one of nodes to its last node. */
+export function gridBox(grid) {
+  const reach = grid.values_at === "cell" ? grid.shape : grid.shape.map((n) => n - 1);
+  return { low: [...grid.low], high: grid.low.map((value, a) => value + reach[a] * grid.spacing[a]) };
+}
+
+/** The values along each axis at a level of factor `factor` (each axis's number divided by the factor, rounded up). */
+export const levelCells = (grid, factor) => grid.shape.map((n) => Math.ceil(n / factor));
+
+/** A whole number's ordinal in words' figures: 2nd, 4th, 8th. */
+export const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+
+/** A level in words: level 0 as saved; a coarser one as the packager's, by what its values are. */
+export function levelWords(grid, factor) {
+  if (factor === 1) return "level 0, the values as saved";
+  return grid.values_at === "cell" ? `the packager's level of factor ${factor}: each value the mean of the saved values of ${factor} by ${factor} by ${factor} cells, never the recording` : `the packager's level of factor ${factor}: every ${ordinal(factor)} saved node, never the recording between them`;
+}
+
+/**
+ * The shader's one rule for a field's value at a place (in the guest's frame about its base, `vSpField`'s), from the two
+ * saved rows' textures and the weight between them. `spGrid(p, ok)` gives the value, `ok` false where there is none.
+ */
+export const GRID_COMMON = `
+uniform highp sampler3D uSpGridA;
+uniform highp sampler3D uSpGridB;
+uniform vec3 uSpGridLow;
+uniform vec3 uSpGridStep;
+uniform ivec3 uSpGridSize;
+uniform ivec3 uSpGridFrom;
+uniform int uSpGridMode;
+uniform float uSpGridU;
+uniform int uSpGridTwo;
+float spGridAt(ivec3 c, out bool ok) {
+  ivec3 k = c - uSpGridFrom;
+  if (any(lessThan(k, ivec3(0))) || any(greaterThanEqual(k, uSpGridSize))) { ok = false; return 0.0; }
+  float a = texelFetch(uSpGridA, k, 0).r;
+  if (a < -1.0e38) { ok = false; return 0.0; }
+  if (uSpGridTwo == 0) { ok = true; return a; }
+  float b = texelFetch(uSpGridB, k, 0).r;
+  if (b < -1.0e38) { ok = false; return 0.0; }
+  ok = true;
+  return mix(a, b, uSpGridU);
+}
+float spGrid(vec3 p, out bool ok) {
+  vec3 g = (p - uSpGridLow) / uSpGridStep;
+  if (uSpGridMode == 0) return spGridAt(ivec3(floor(g)), ok);
+  if (uSpGridMode == 1) return spGridAt(ivec3(floor(g + 0.5)), ok);
+  ivec3 last = uSpGridFrom + uSpGridSize - 1;
+  ivec3 i0 = clamp(ivec3(floor(g)), uSpGridFrom, max(uSpGridFrom, last - 1));
+  vec3 f = clamp(g - vec3(i0), 0.0, 1.0);
+  if (any(lessThan(g, vec3(uSpGridFrom) - 1.0e-4)) || any(greaterThan(g, vec3(last) + 1.0e-4))) { ok = false; return 0.0; }
+  float v = 0.0;
+  for (int n = 0; n < 8; n++) {
+    ivec3 o = ivec3(n & 1, (n >> 1) & 1, (n >> 2) & 1);
+    ivec3 c = min(i0 + o, last);
+    vec3 w = mix(vec3(1.0) - f, f, vec3(o));
+    float weight = w.x * w.y * w.z;
+    bool one;
+    float value = spGridAt(c, one);
+    if (!one) { ok = false; return 0.0; }
+    v += weight * value;
+  }
+  ok = true;
+  return v;
+}`;
+
+/**
+ * One arm's grid at the playhead (the module's head). `guest` is the arm's FieldGuest: its run, field and base.
+ */
+export class GridSource {
+  constructor(guest) {
+    this.guest = guest;
+    this.run = guest.run;
+    this.field = guest.field;
+    this.reader = this.run.grids?.get(this.field.field_id) ?? null; // the reader's GridField (its policy, `when`)
+    this.textures = [null, null]; // two saved rows on the card, each { texture, data, rowKey, size, low }: either may be the earlier
+    this.slotA = 0; // the texture of the earlier saved row drawn (or the one row), and of the later
+    this.slotB = 0;
+    this.key = null; // what the textures hold: epoch, level, box, member and rows
+    this.reading = null; // the one read in flight: { key, promise }
+    this.after = null; // the want that came while a read was in flight, read next
+    this.factor = 1; // the level drawn, by its factor
+    this.asked = null; // the visitor's level (a factor), or null: chosen by size and budget
+    this.pixels = 0; // the picture's pixels to one of the run's units, as the scene last said (fit)
+    this.whole = false; // whether the drawings need the whole box (a volume, a level surface, a turned slice), or a slab
+    this.slab = null; // the slice's slab: its axis and the place it crosses it, in the field's frame
+    this.member = 0; // the member drawn, for a field that lists members
+    this.over = null; // where the reader's budget made the level coarser: { factor, bytes, budget } of the level asked
+    this.budget = BUDGET; // the reader's budget for this field, in bytes (a check may lower it)
+    this.lastRead = null; // the last read's want and answer: { key, result }
+    this.needs = new Set(); // the stream's resources a time needs, filled again at each want (no Set made at a frame)
+    this.kept = { key: null, names: [] }; // the resources the drawn want needs, found once for each want
+    this.uniforms = {
+      uSpGridA: { value: null },
+      uSpGridB: { value: null },
+      uSpGridLow: { value: new T.Vector3() },
+      uSpGridStep: { value: new T.Vector3(1, 1, 1) },
+      uSpGridSize: { value: new T.Vector3(1, 1, 1) },
+      uSpGridFrom: { value: new T.Vector3() },
+      uSpGridMode: { value: 0 },
+      uSpGridU: { value: 0 },
+      uSpGridTwo: { value: 0 },
+    };
+    this.empty = blank3D();
+    this.uniforms.uSpGridA.value = this.uniforms.uSpGridB.value = this.empty;
+    this.levels = this.countLevels();
+    this.state = { status: "none" }; // what the picture shows now: { status: "drawn" | "loading" | "none", why, ... }
+  }
+
+  /** How many levels the packager made of the field (0 the saved one), from the first entry's declaration. */
+  countLevels() {
+    const entry = this.reader?.entries.values().next().value;
+    return 1 + (entry?.levels?.length ?? 0);
+  }
+
+  /** The factor of each level, finest first. */
+  get factors() {
+    return Array.from({ length: this.levels }, (_, k) => 2 ** k);
+  }
+
+  /**
+   * The level to read at a picture of `pixels` to the run's unit: the visitor's where asked, else the finest whose values
+   * along the grid's longest side are not more than twice the pixels the grid spans (a finer level shows nothing more),
+   * then coarser while what it needs is over the reader's budget (`over`, said).
+   */
+  levelFor(grid, epoch, time, side) {
+    // Found again only where the epoch, the picture's size, the visitor's level or the box asked changed: not at a frame.
+    const last = (this.levelAsked ??= { epoch: null, pixels: NaN, asked: null, whole: null, slab: null });
+    if (last.epoch === epoch && last.pixels === this.pixels && last.asked === this.asked && last.whole === this.whole && last.slab === this.slab) return this.levelNow;
+    Object.assign(last, { epoch, pixels: this.pixels, asked: this.asked, whole: this.whole, slab: this.slab });
+    this.levelNow = this.levelFound(grid, epoch, time, side);
+    return this.levelNow;
+  }
+
+  levelFound(grid, epoch, time, side) {
+    const box = gridBox(grid), span = Math.max(...box.high.map((h, a) => h - box.low[a])) * (this.pixels || 1);
+    const factors = this.factors;
+    let k = this.asked ? Math.max(0, factors.indexOf(this.asked)) : 0;
+    if (!this.asked) while (k < factors.length - 1 && Math.max(...levelCells(grid, factors[k])) > 2 * Math.max(span, 1)) k += 1;
+    this.over = null;
+    for (; k < factors.length; k += 1) {
+      const need = this.run.fieldNeeds(this.field.field_id, time, { side, level: k, box: this.boxAt(grid, factors[k]) });
+      if (need.status !== "grid") break;
+      const total = need.resources.reduce((sum, name) => sum + (this.run.store.index.resources[name]?.byte_length ?? 0), 0);
+      if (total <= this.budget) break;
+      this.over ??= { factor: factors[k], bytes: total, budget: this.budget };
+    }
+    return Math.min(k, factors.length - 1);
+  }
+
+  /** The box of cells (or nodes) the drawings need at a level: the whole grid, or the slice's slab where only a square slice is drawn. */
+  boxAt(grid, factor) {
+    const cells = levelCells(grid, factor);
+    if (this.whole || !this.slab) return null;
+    const { axis, at } = this.slab, step = grid.spacing[axis] * factor, g = (at - grid.low[axis]) / step;
+    const low = [0, 0, 0], high = [...cells];
+    const first = grid.values_at === "cell" ? Math.floor(g) : modeOf(grid) === MODES.nearest ? Math.floor(g + 0.5) : Math.floor(g);
+    low[axis] = Math.max(0, Math.min(cells[axis] - 1, first));
+    high[axis] = Math.min(cells[axis], low[axis] + (modeOf(grid) === MODES.linear ? 2 : 1));
+    return { low, high };
+  }
+
+  /**
+   * What the playhead wants at a time, on a side: the epoch on a grid, its level, its box and the saved rows by the track's
+   * policy; or why nothing is drawn. Nothing is read: the reader's own rule (`when`) finds the rows from the stream's
+   * times alone. Returns { status, key, ... }: "grid" (rows to draw), "none" (no value, and why), "times" (the stream's
+   * times are being read).
+   */
+  want(epoch, time, side) {
+    if (!epoch?.grid || !this.reader) return { status: "none", why: epoch?.grid ? "its samples cannot be read" : "rule" };
+    const grid = epoch.grid, needs = this.needs;
+    needs.clear();
+    const found = this.reader.when(time, side, needs, null);
+    if (found.result) {
+      const result = found.result;
+      if (result.status === "loading") return { status: "times", needs: new Set(needs) };
+      // A field kept at its saved samples only stays on the screen between them with the time it was saved at.
+      if (result.why === "between_samples" && Number.isFinite(result.sampleTime)) return this.wantAt(epoch, result.sampleTime, "at", { shownAs: result.sampleTime });
+      return { status: "none", why: result.why, reason: result.reason, sampleTime: result.sampleTime, nextTime: result.nextTime };
+    }
+    if (found.entry.epoch !== epoch.epoch_id) return { status: "none", why: "unsaved", reason: "No saved sample of the field holds this time." };
+    const level = this.levelFor(grid, epoch, time, side), factor = this.factors[level];
+    // The same rows at the same level, box and member as the last want: that want, its weight and time moved on (no key made).
+    const last = this.lastWant, r0 = found.rows[0], r1 = found.rows.length > 1 ? found.rows[1] : -1;
+    if (last && last.epoch === epoch && last.level === level && last.member === this.member && last.segment === found.segment.id && last.r0 === r0 && last.r1 === r1 && last.whole === this.whole && last.slab === this.slab) {
+      last.u = found.u ?? 0;
+      last.time = time;
+      last.side = side;
+      last.how = found.how;
+      last.shownAs = undefined;
+      return last;
+    }
+    const box = this.boxAt(grid, factor), rows = `${epoch.epoch_id}|${factor}|${JSON.stringify(box)}|${this.member}|${found.segment.id}`;
+    this.lastWant = { status: "grid", epoch, grid, level, factor, box, how: found.how, u: found.u ?? 0, sampleTime: found.sampleTime, nextTime: found.nextTime, time, side, member: this.member, segment: found.segment.id, r0, r1, whole: this.whole, slab: this.slab, shownAs: undefined, rows, key: `${rows}#${r0},${r1}` };
+    return this.lastWant;
+  }
+
+  /** What a saved time wants, shown at another (`shownAs`): a `sample_only` field kept on the screen between its saved times. */
+  wantAt(epoch, time, side, more) {
+    const found = this.want(epoch, time, side);
+    if (found.status === "grid") Object.assign(found, more, { how: "saved" });
+    return found;
+  }
+
+  /** Whether what `wanted` needs is held by the reader now (its bricks, the times' rows): the lens waits until it is. */
+  held(wanted) {
+    if (wanted.status === "times") return false;
+    if (wanted.status !== "grid" || wanted.key === this.key) return true;
+    // Read and refused (over the budget, failed): nothing more is waited for; the picture says why (draw).
+    if (this.lastRead?.key === wanted.key && this.lastRead.result?.status !== "read") return true;
+    const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
+    return need.status === "grid" ? need.bytes === 0 : need.status !== "loading";
+  }
+
+  /** The names of the resources the textures' rows need, for the lens to keep. */
+  keeps(wanted, into) {
+    if (wanted?.status !== "grid") return;
+    // Found once for each want: a frame that plays between the same two saved times asks nothing of the reader.
+    if (this.kept.key !== wanted.key) {
+      const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
+      this.kept = { key: wanted.key, names: need.status === "grid" ? need.resources : [] };
+    }
+    for (const name of this.kept.names) into.add(name);
+  }
+
+  /**
+   * Ask the reader for what `wanted` needs (prepareField, within the budget): one read at a time; a want that comes while
+   * one is in flight is kept and read after it, the latest only. Resolves once the read in flight and any after it end.
+   */
+  request(wanted) {
+    if (wanted.status === "times") {
+      const names = [...wanted.needs];
+      return Promise.all(names.map((name) => this.run.store.read(name))).catch(() => {});
+    }
+    if (wanted.status !== "grid") return Promise.resolve();
+    if (this.reading) {
+      if (this.reading.key !== wanted.key) this.after = wanted;
+      return this.reading.promise;
+    }
+    // Rows no longer needed are let go before others are read: the reader keeps only what this want needs, and the store
+    // lets go of the least lately used past the budget, so that what is held stays flat over a long play.
+    if (this.readKey !== undefined && this.readKey !== wanted.key) this.run.releaseField(this.field.field_id, { budget: BUDGET });
+    this.readKey = wanted.key;
+    const promise = this.run
+      .prepareField(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box, budget: this.budget })
+      .catch((error) => ({ status: "failed", reason: String(error?.message || error) }))
+      .then((result) => {
+        this.reading = null;
+        this.lastRead = { key: wanted.key, result };
+        const next = this.after;
+        this.after = null;
+        return next ? this.request(next) : result;
+      });
+    this.reading = { key: wanted.key, promise };
+    return promise;
+  }
+
+  /**
+   * Draw what the playhead wants, where its rows are held: the two saved rows read from the reader (fieldBox at each saved
+   * time), copied to 32 bits, sent to the card; or only the weight, where the textures already hold those rows. Where they
+   * are not held, the look of loading: a texture of another time, level, box or field is never drawn as the playhead's.
+   */
+  draw(wanted) {
+    const u = this.uniforms;
+    if (wanted.status !== "grid") {
+      // No value now (past the largest gap, outside every saved time, an epoch by a rule): the rows held are not the
+      // playhead's, and the card is given none, so that the one rule draws the look of no value everywhere.
+      if (wanted.status === "none") this.forget();
+      this.state = { status: wanted.status === "times" ? "loading" : "none", why: wanted.why ?? null, reason: wanted.reason ?? null, sampleTime: wanted.sampleTime, nextTime: wanted.nextTime };
+      return this.state;
+    }
+    if (wanted.key !== this.key) {
+      // A read that ended without the rows (over the budget, failed): no value, and why; never the look of loading for ever.
+      const refused = this.lastRead?.key === wanted.key && this.lastRead.result?.status !== "read" ? this.lastRead.result : null;
+      if (refused) {
+        this.forget();
+        this.state = { status: "none", why: refused.status, reason: refused.status === "over_budget" ? `What this time needs at this level, ${number(refused.bytes / 1048576)} MiB, is past the reader's budget of ${number(refused.budget / 1048576)} MiB.` : `The reader could not read it: ${refused.reason ?? refused.why ?? refused.status}.`, wanted };
+        return this.state;
+      }
+      if (!this.held(wanted)) {
+        this.state = { status: "loading", wanted };
+        return this.state;
+      }
+      // Each saved row the want needs, by its own key: one the card holds already (the later row of the pair before, as
+      // play moves on) is kept and not read again; only the row it lacks is read.
+      const times = wanted.how === "interpolated" ? [[wanted.sampleTime, "at"], [wanted.nextTime, "before"]] : [[wanted.shownAs ?? wanted.time, wanted.shownAs !== undefined ? "at" : wanted.side]];
+      const rowKeys = times.map((_, k) => `${wanted.rows}#${k ? wanted.r1 : wanted.r0}`), slots = [-1, -1];
+      rowKeys.forEach((rowKey, k) => {
+        const at = this.textures.findIndex((held) => held?.rowKey === rowKey);
+        if (at >= 0 && !slots.includes(at)) slots[k] = at;
+      });
+      rowKeys.forEach((_, k) => slots[k] < 0 && (slots[k] = [0, 1].find((slot) => !slots.includes(slot))));
+      const read = times.map(([time, side], k) => (this.textures[slots[k]]?.rowKey === rowKeys[k] ? null : this.run.fieldBox(this.field.field_id, time, { side, level: wanted.level, box: wanted.box, member: this.member })));
+      if (read.some((one) => one && !one.values)) {
+        // Still loading once its read has ended: said as no value, so that the view never waits for it again and again.
+        const loading = read.some((one) => one?.status === "loading"), readAlready = loading && this.lastRead?.key === wanted.key, missing = read.find((one) => one && !one.values);
+        if (readAlready) this.forget();
+        this.state = { status: loading && !readAlready ? "loading" : "none", why: readAlready ? "unread" : (missing?.why ?? null), reason: readAlready ? "The reader read what this time needs and still gives no values." : (missing?.reason ?? null), wanted };
+        if (readAlready) this.lastRead = { key: wanted.key, result: { status: "unread", reason: this.state.reason } };
+        return this.state;
+      }
+      read.forEach((one, k) => one && this.upload(slots[k], one, rowKeys[k]));
+      const first = this.textures[slots[0]], grid = wanted.grid, step = grid.spacing.map((s) => s * wanted.factor), base = this.guest.base;
+      this.slotA = slots[0];
+      this.slotB = rowKeys.length > 1 ? slots[1] : slots[0];
+      u.uSpGridA.value = this.textures[this.slotA].texture;
+      u.uSpGridB.value = this.textures[this.slotB].texture;
+      u.uSpGridLow.value.set(grid.low[0] - base[0], grid.low[1] - base[1], grid.low[2] - base[2]);
+      u.uSpGridStep.value.set(step[0], step[1], step[2]);
+      u.uSpGridSize.value.set(first.size[0], first.size[1], first.size[2]);
+      u.uSpGridFrom.value.set(first.low[0], first.low[1], first.low[2]);
+      u.uSpGridMode.value = modeOf(grid);
+      u.uSpGridTwo.value = rowKeys.length > 1 ? 1 : 0;
+      this.key = wanted.key;
+      this.factor = wanted.factor;
+      this.box = { size: first.size, low: first.low };
+    }
+    u.uSpGridU.value = uniformsU(wanted);
+    this.factor = wanted.factor;
+    // What the picture shows, written in place: nothing is made at a frame.
+    const state = this.drawnState ?? (this.drawnState = { status: "drawn" });
+    state.wanted = wanted;
+    state.how = wanted.how;
+    state.factor = wanted.factor;
+    state.sampleTime = wanted.sampleTime;
+    state.nextTime = wanted.nextTime;
+    state.shownAs = wanted.shownAs;
+    state.u = uniformsU(wanted);
+    this.state = state;
+    return state;
+  }
+
+  /** The card given no rows: every place out of the box, so that nothing is drawn as a value; the textures kept for the next rows. */
+  forget() {
+    const u = this.uniforms;
+    u.uSpGridA.value = u.uSpGridB.value = this.empty;
+    u.uSpGridTwo.value = 0;
+    u.uSpGridSize.value.set(0, 0, 0);
+    this.key = null;
+  }
+
+  /**
+   * One saved row to the card: the reader's 64-bit values, given where `valid` is 1, copied once to 32 bits with NONE
+   * where there is no value, into the texture of that slot (made again only where the box's size changed), which then
+   * holds that row's key, its box's size and its first cell.
+   */
+  upload(slot, found, rowKey) {
+    const [nx, ny, nz] = found.size, count = nx * ny * nz;
+    let held = this.textures[slot];
+    if (!held || held.count !== count || held.nx !== nx || held.ny !== ny) {
+      held?.texture.dispose();
+      const data = new Float32Array(Math.max(1, count)), texture = new T.Data3DTexture(data, Math.max(1, nx), Math.max(1, ny), Math.max(1, nz));
+      texture.format = T.RedFormat;
+      texture.type = T.FloatType;
+      texture.minFilter = texture.magFilter = T.NearestFilter;
+      texture.unpackAlignment = 1;
+      texture.generateMipmaps = false;
+      this.textures[slot] = held = { texture, data, count, nx, ny };
+    }
+    const { values, valid } = found, data = held.data;
+    for (let n = 0; n < count; n += 1) data[n] = valid[n] ? values[n] : NONE;
+    held.texture.needsUpdate = true;
+    held.rowKey = rowKey;
+    held.size = found.size;
+    held.low = found.low;
+  }
+
+  /** The value the card draws at a place of the field's frame, worked out here by the same rule from the same 32-bit numbers: for a check and the probe's march. */
+  valueAt(place) {
+    if (!this.key) return null;
+    const u = this.uniforms, base = this.guest.base, low = u.uSpGridLow.value, step = u.uSpGridStep.value;
+    const g = [0, 1, 2].map((a) => (place[a] - base[a] - low.getComponent(a)) / step.getComponent(a));
+    return gridRule(g, u.uSpGridMode.value, this.box, (k) => this.fetch(k));
+  }
+
+  /** The 32-bit value of a place of the box's texture (k in cells of the level), blended by the weight; null where none. */
+  fetch(k) {
+    const { size, low } = this.box, i = k.map((c, a) => c - low[a]);
+    if (i.some((c, a) => c < 0 || c >= size[a])) return null;
+    const n = (i[2] * size[1] + i[1]) * size[0] + i[0], a = this.textures[this.slotA].data[n];
+    if (a < -1e38) return null;
+    if (!this.uniforms.uSpGridTwo.value) return a;
+    const b = this.textures[this.slotB].data[n];
+    if (b < -1e38) return null;
+    return Math.fround(a + (b - a) * this.uniforms.uSpGridU.value);
+  }
+
+  /** Let go of what the field asked the reader to keep, and of the textures. */
+  dispose() {
+    for (const held of this.textures) held?.texture.dispose();
+    this.textures = [null, null];
+    this.empty.dispose();
+    // The store's budget back to the reader's own while no field is shown.
+    this.run.releaseField?.(this.field.field_id);
+  }
+}
+
+const uniformsU = (wanted) => (wanted.how === "interpolated" ? wanted.u : 0);
+
+/** A 1 by 1 by 1 texture of no value: what a grid's samplers hold before a row is read. */
+function blank3D() {
+  const texture = new T.Data3DTexture(new Float32Array([NONE]), 1, 1, 1);
+  texture.format = T.RedFormat;
+  texture.type = T.FloatType;
+  texture.minFilter = texture.magFilter = T.NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * The shader's rule (GRID_COMMON's spGrid) on the processor: the value at a place `g` in the level's cells (or nodes), by
+ * `mode`, from `fetch` (a value at a cell, or null); null where there is none.
+ */
+export function gridRule(g, mode, box, fetch) {
+  if (mode === MODES.cell) return fetch(g.map(Math.floor));
+  if (mode === MODES.nearest) return fetch(g.map((c) => Math.floor(c + 0.5)));
+  const from = box.low, last = box.low.map((l, a) => l + box.size[a] - 1);
+  if (g.some((c, a) => c < from[a] - 1e-4 || c > last[a] + 1e-4)) return null;
+  const i0 = g.map((c, a) => Math.min(Math.max(Math.floor(c), from[a]), Math.max(from[a], last[a] - 1))), f = g.map((c, a) => Math.min(1, Math.max(0, c - i0[a])));
+  let v = 0;
+  for (let n = 0; n < 8; n += 1) {
+    const o = [n & 1, (n >> 1) & 1, (n >> 2) & 1], c = i0.map((i, a) => Math.min(i + o[a], last[a]));
+    const w = o.reduce((product, bit, a) => product * (bit ? f[a] : 1 - f[a]), 1), value = fetch(c);
+    if (value === null) return null;
+    v += w * value;
+  }
+  return v;
+}
+
+/** The volume's and the level surface's box, in the guest's frame about its base: the grid's box. */
+export function boxGeometry(grid, base) {
+  const box = gridBox(grid), size = box.high.map((h, a) => Math.max(h - box.low[a], 1e-9));
+  const geometry = new T.BoxGeometry(size[0], size[1], size[2]);
+  geometry.translate(...[0, 1, 2].map((a) => (box.low[a] + box.high[a]) / 2 - base[a]));
+  return { geometry, low: box.low.map((l, a) => l - base[a]), high: box.high.map((h, a) => h - base[a]) };
+}
+
+/**
+ * The march along the line of sight through a box (the shader's common part): the ray from the camera, in the guest's
+ * frame, entering and leaving the box. `uSpBoxLow`, `uSpBoxHigh` the box about the base; `vSpRay` the fragment's place.
+ */
+export const MARCH_COMMON = `
+uniform vec3 uSpBoxLow;
+uniform vec3 uSpBoxHigh;
+uniform vec3 uSpEye;
+varying vec3 vSpRay;
+bool spEnter(vec3 o, vec3 d, out float t0, out float t1) {
+  vec3 inv = 1.0 / d;
+  vec3 a = (uSpBoxLow - o) * inv, b = (uSpBoxHigh - o) * inv;
+  vec3 lo = min(a, b), hi = max(a, b);
+  t0 = max(max(lo.x, lo.y), max(lo.z, 0.0));
+  t1 = min(min(hi.x, hi.y), hi.z);
+  return t1 > t0;
+}`;
+
+/** A see-through volume: front to back along the ray, each step's opacity the picture's own (uSpOpacity), its colour the value's. */
+export const VOLUME_FRAGMENT = `
+uniform float uSpOpacity;
+uniform int uSpSteps;
+uniform vec2 uSpMap;
+uniform sampler2D uSpTable;
+uniform float uSpLoading;
+vec3 spRamp(float value) {
+  float t = clamp(uSpMap.x * value + uSpMap.y, 0.0, 1.0);
+  float x = t * 3072.0;
+  int k = min(int(floor(x)), 3071);
+  return mix(texelFetch(uSpTable, ivec2(k, 0), 0).rgb, texelFetch(uSpTable, ivec2(k + 1, 0), 0).rgb, x - float(k));
+}
+void main() {
+  vec3 o = uSpEye, d = normalize(vSpRay - uSpEye);
+  float t0, t1;
+  if (uSpLoading > 0.5 || !spEnter(o, d, t0, t1)) discard;
+  float dt = (t1 - t0) / float(uSpSteps);
+  vec3 colour = vec3(0.0);
+  float alpha = 0.0;
+  for (int s = 0; s < 2048; s++) {
+    if (s >= uSpSteps || alpha > 0.98) break;
+    vec3 p = o + d * (t0 + (float(s) + 0.5) * dt);
+    bool ok;
+    float v = spGrid(p, ok);
+    if (!ok) continue;
+    float a = 1.0 - exp(-uSpOpacity * dt);
+    colour += (1.0 - alpha) * a * spRamp(v);
+    alpha += (1.0 - alpha) * a;
+  }
+  if (alpha < 0.004) discard;
+  // The scale's colours are linear: the page's, as every material of the view gives them.
+  gl_FragColor = linearToOutputTexel(vec4(colour / max(alpha, 1e-6), alpha));
+}`;
+
+/**
+ * A level surface: the first place along the ray where the field crosses `uSpLevel`, lit by its normal, at its own depth.
+ * Across cell faces for cells and `sample_only` nodes (a walk from cell to cell, the crossing on the face between two cells
+ * whose values lie on either side of the level), smooth through `linear` nodes only (steps of a quarter cell, the crossing
+ * found by halving). Where none is met, nothing is drawn.
+ */
+export const LEVEL_FRAGMENT = `
+uniform float uSpLevel;
+uniform vec3 uSpColour;
+uniform vec3 uSpLight;
+uniform float uSpLoading;
+uniform mat4 uSpToClip;
+void spHit(vec3 p, vec3 n) {
+  float shade = 0.35 + 0.65 * abs(dot(normalize(n), uSpLight));
+  gl_FragColor = linearToOutputTexel(vec4(uSpColour * shade, 1.0));
+  vec4 clip = uSpToClip * vec4(p, 1.0);
+  gl_FragDepth = 0.5 * (clip.z / clip.w) + 0.5;
+}
+void main() {
+  vec3 o = uSpEye, d = normalize(vSpRay - uSpEye);
+  float t0, t1;
+  if (uSpLoading > 0.5 || !spEnter(o, d, t0, t1)) discard;
+  if (uSpGridMode == 2) {
+    float dt = 0.25 * min(uSpGridStep.x, min(uSpGridStep.y, uSpGridStep.z));
+    bool okA;
+    float a = spGrid(o + d * t0, okA) - uSpLevel;
+    for (int s = 1; s < 4096; s++) {
+      float t = t0 + float(s) * dt;
+      if (t > t1) break;
+      bool okB;
+      float b = spGrid(o + d * t, okB) - uSpLevel;
+      if (okA && okB && (a <= 0.0) != (b <= 0.0)) {
+        float lo = t - dt, hi = t;
+        for (int k = 0; k < 10; k++) {
+          float mid = 0.5 * (lo + hi);
+          bool okM;
+          float m = spGrid(o + d * mid, okM) - uSpLevel;
+          if ((m <= 0.0) == (a <= 0.0)) lo = mid; else hi = mid;
+        }
+        vec3 p = o + d * hi, e = 0.5 * uSpGridStep, gr;
+        bool o1, o2;
+        gr.x = spGrid(p + vec3(e.x, 0.0, 0.0), o1) - spGrid(p - vec3(e.x, 0.0, 0.0), o2);
+        gr.y = spGrid(p + vec3(0.0, e.y, 0.0), o1) - spGrid(p - vec3(0.0, e.y, 0.0), o2);
+        gr.z = spGrid(p + vec3(0.0, 0.0, e.z), o1) - spGrid(p - vec3(0.0, 0.0, e.z), o2);
+        spHit(p, length(gr) > 0.0 ? gr : d);
+        return;
+      }
+      okA = okB;
+      a = b;
+    }
+    discard;
+  }
+  // Cells (and sample_only nodes, each a cell about its node): a walk from cell to cell along the ray.
+  vec3 shift = uSpGridMode == 1 ? 0.5 * uSpGridStep : vec3(0.0);
+  vec3 g0 = (o + d * (t0 + 1.0e-4 * length(uSpGridStep)) - uSpGridLow + shift) / uSpGridStep;
+  ivec3 c = ivec3(floor(g0));
+  vec3 gd = d / uSpGridStep;
+  ivec3 stepOf = ivec3(sign(gd));
+  vec3 next = (vec3(c) + max(vec3(stepOf), 0.0) - g0) / gd;
+  vec3 delta = abs(1.0 / gd);
+  next = mix(vec3(1.0e30), next, vec3(notEqual(stepOf, ivec3(0))));
+  delta = mix(vec3(1.0e30), delta, vec3(notEqual(stepOf, ivec3(0))));
+  bool okA;
+  float a = spGridAt(c, okA) - uSpLevel;
+  for (int s = 0; s < 4096; s++) {
+    int axis = next.x < next.y ? (next.x < next.z ? 0 : 2) : (next.y < next.z ? 1 : 2);
+    float at = axis == 0 ? next.x : axis == 1 ? next.y : next.z;
+    float t = t0 + 1.0e-4 * length(uSpGridStep) + at;
+    if (t > t1) break;
+    c[axis] += stepOf[axis];
+    if (axis == 0) next.x += delta.x; else if (axis == 1) next.y += delta.y; else next.z += delta.z;
+    bool okB;
+    float b = spGridAt(c, okB) - uSpLevel;
+    if (okA && okB && (a <= 0.0) != (b <= 0.0)) {
+      vec3 n = vec3(0.0);
+      n[axis] = 1.0;
+      spHit(o + d * t, n);
+      return;
+    }
+    okA = okB;
+    a = b;
+  }
+  discard;
+}`;
+
+/**
+ * The level surface's march on the processor, by the shader's rule, from the same 32-bit numbers (GridSource.fetch): the
+ * first place along a ray (origin and direction in the field's frame) where the field crosses `level` inside `box` ({ low,
+ * high } in the field's frame), or null. For a probe: a press on the surface names a place on it.
+ */
+export function marchLevel(source, origin, direction, level, box) {
+  if (!source.key) return null;
+  const u = source.uniforms, base = source.guest.base, step = [0, 1, 2].map((a) => u.uSpGridStep.value.getComponent(a)), low = [0, 1, 2].map((a) => u.uSpGridLow.value.getComponent(a) + base[a]);
+  const size = Math.hypot(...direction), d = direction.map((v) => v / size);
+  let t0 = 0, t1 = Infinity;
+  for (let a = 0; a < 3; a += 1) {
+    const inv = 1 / d[a], ta = (box.low[a] - origin[a]) * inv, tb = (box.high[a] - origin[a]) * inv;
+    t0 = Math.max(t0, Math.min(ta, tb));
+    t1 = Math.min(t1, Math.max(ta, tb));
+  }
+  if (!(t1 > t0)) return null;
+  const at = (t) => origin.map((o, a) => o + d[a] * t), valueAt = (p) => source.valueAt(p);
+  const mode = u.uSpGridMode.value;
+  if (mode === MODES.linear) {
+    const dt = 0.25 * Math.min(...step);
+    let a = valueAt(at(t0));
+    for (let t = t0 + dt; t <= t1; t += dt) {
+      const b = valueAt(at(t));
+      if (a !== null && b !== null && (a <= level) !== (b <= level)) {
+        let lo = t - dt, hi = t;
+        for (let k = 0; k < 30; k += 1) {
+          const mid = (lo + hi) / 2, m = valueAt(at(mid));
+          if (m !== null && (m <= level) === (a <= level)) lo = mid;
+          else hi = mid;
+        }
+        return at(hi);
+      }
+      a = b;
+    }
+    return null;
+  }
+  // Cells: from cell to cell; the crossing on the face between two cells whose values lie on either side of the level.
+  const shift = mode === MODES.nearest ? step.map((s) => s / 2) : [0, 0, 0], eps = 1e-6 * Math.hypot(...step);
+  const g = at(t0 + eps).map((p, a) => (p - low[a] + shift[a]) / step[a]), c = g.map(Math.floor), gd = d.map((v, a) => v / step[a]);
+  const stepOf = gd.map(Math.sign), next = gd.map((v, a) => (v ? (c[a] + Math.max(stepOf[a], 0) - g[a]) / v : Infinity)), delta = gd.map((v) => (v ? Math.abs(1 / v) : Infinity));
+  let a = source.fetch(c) === null ? null : source.fetch(c) - level;
+  for (let s = 0; s < 1 << 14; s += 1) {
+    const axis = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2, t = t0 + eps + next[axis];
+    if (t > t1) return null;
+    c[axis] += stepOf[axis];
+    next[axis] += delta[axis];
+    const value = source.fetch(c), b = value === null ? null : value - level;
+    if (a !== null && b !== null && (a <= 0) !== (b <= 0)) return at(t);
+    a = b;
+  }
+  return null;
+}
+
+/** A level's words for the legend: which level is read, and what a coarser one is. */
+export function levelNote(grid, factor, over, asked = null) {
+  const budget = over ? `the reader's budget (level ${Math.log2(over.factor)} would read ${number(over.bytes / 1048576)} MiB, past its ${number(over.budget / 1048576)} MiB)` : "";
+  if (factor === 1) return "Read at level 0: the values as saved.";
+  return `Read at ${levelWords(grid, factor)}: ${asked === factor ? "the visitor's choice" : asked ? `coarser than the visitor's choice, by ${budget}` : `chosen by the picture's size on the screen${over ? ` and ${budget}` : ""}`}.`;
+}

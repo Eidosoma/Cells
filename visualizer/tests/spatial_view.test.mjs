@@ -38,6 +38,8 @@ import { legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
 import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { cutBox, levelOf, parseField, sliceNormal } from "../src/lenses/spatial_field.js";
+import { BUDGET, gridBox, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
+import { workedAlong } from "../src/lenses/spatial_field_path.js";
 import { fieldId, parseId } from "../src/lenses/spatial_ids.js";
 import { sampledName } from "../src/spatial/fields.js";
 import { armsAsked, openRuns } from "../tools/chart_replay.mjs";
@@ -3011,6 +3013,106 @@ test("a field given by a rule: its slice and its level surface cut from the read
   unsampled.setField("level");
   assert.deepEqual([unsampled.colourChoices().find((choice) => choice.id === "level-met").offered, sampledName(unsampled.arms[0].run, unsampled.arms[0].run.tracks.get("level-met"))], [false, "The level each body met"]);
   unsampled.dispose();
+});
+
+// A field given on a grid, drawn (revision 2.0, step 6: src/lenses/spatial_field_grid.js): the fixture field-grid packed
+// with bricks of 4 cells, as the suite packs it, so that its levels and bricks are read; the view's own rule (the shader's,
+// on the processor, from the same 32-bit rows) held to the reader's own value at every cell's middle and between, at level
+// 0 and level 1, at a saved time and between two; the level surface's march held to the cells' own crossing; the level
+// chosen by the picture's size; a volume offered only where the grid is more than one layer deep; the address's words;
+// and the field along a body's path held to the reader. The browser check reads the picture itself
+// (tools/lib/spatial_grid_rows.mjs). About 1 s: one package of 33 resources is packed, and the lens is opened once.
+test("a field given on a grid: the view's own rule gives the reader's value at each place, level and time, cells never blended, its level surface along cell faces, its level chosen by size", async () => {
+  const gridded = path.join(scratch, "grids", "field-grid");
+  assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "field-grid"), gridded, "--brick", "4").status, 0);
+  const lens = await viewOf(gridded);
+  const at = async (time, side = "at") => {
+    lens.player.seek(time, side);
+    for (let k = 0; k < 100; k += 1) {
+      await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm), { side })));
+      lens.show(true);
+      if (!lens.pending) return;
+      await pause(5);
+    }
+    assert.fail(`the view did not come to rest at ${time} s`);
+  };
+  // The address's words of a grid, read and written; a rule's reading is as it was.
+  assert.deepEqual(parseField("solved-level;drawn=slice+volume;opacity=0.05;factor=2;member=m1;along=body-0"), { id: "solved-level", drawn: ["slice", "volume"], axis: null, at: null, turn: null, value: null, ends: null, of: null, unknown: [], opacity: 0.05, factor: 2, member: "m1", along: "body-0" });
+  assert.deepEqual(parseField("solved-level;factor=3;opacity=-1").unknown, ["factor=3", "opacity=-1"]);
+  lens.setField("solved-level;drawn=slice+volume");
+  await at(0.25);
+  const arm = lens.arms[0], run = arm.run, guest = arm.scene.field, source = guest.source;
+  assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume", 3, [1, 2, 4], "drawn", 1, true]);
+  // Every cell's middle and four places in each cell, at level 0 and at level 1, at a saved time and between two: the
+  // view's rule gives the reader's own value in 32 bits, and none where the reader gives none.
+  const f32 = (value) => Math.fround(value);
+  const places = [];
+  for (let i = 0; i < 10; i += 1) for (let j = 0; j < 7; j += 1) for (let k = 0; k < 5; k += 1) for (const d of [[0, 0, 0], [-4, 3, 2], [4, -3, -2]]) places.push([-45 + 10 * i + d[0], -30 + 10 * j + d[1], -20 + 10 * k + d[2]]);
+  const disagree = (time, level) => {
+    const out = [];
+    for (const place of places) {
+      const found = run.field("solved-level", place, time, "at", { level }), mine = source.valueAt(place);
+      const wanted = found.value === undefined ? null : found.status === "interpolated" ? null : f32(found.value);
+      if (found.value === undefined ? mine !== null : found.status === "interpolated" ? Math.abs(mine - found.value) > 1e-6 * Math.abs(found.value) : mine !== wanted) out.push({ place, found: found.value ?? found.why, mine });
+    }
+    return out;
+  };
+  assert.deepEqual(disagree(0.25, 0), []);
+  await at(0.375);
+  assert.deepEqual([guest.drawn().grid.how, guest.drawn().grid.u, disagree(0.375, 0)], ["interpolated", 0.5, []]);
+  // On to the next pair of saved times: the row the card holds (0.5 s's) is kept, now the earlier, and only 0.75 s's read.
+  let boxes = 0;
+  const box = run.fieldBox;
+  run.fieldBox = (...args) => ((boxes += 1), box.apply(run, args));
+  await at(0.625);
+  run.fieldBox = box;
+  assert.deepEqual([boxes, source.slotA, source.slotB, disagree(0.625, 0)], [1, 1, 0, []]);
+  lens.setFieldFactor(2);
+  await at(0.25);
+  assert.deepEqual([guest.drawn().grid.factor, disagree(0.25, 1), lens.fields.found.low, lens.fields.found.high], [2, [], run.fieldRange("solved-level", { level: 0 }).low, run.fieldRange("solved-level", { level: 0 }).high]);
+  lens.setFieldFactor(null);
+  // The level chosen by the picture's size: a grid that spans a few pixels is read at its coarsest level.
+  source.pixels = 0.01;
+  source.levelAsked = null;
+  assert.equal(source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at"), 2);
+  source.pixels = 10;
+  assert.equal(source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at"), 0);
+  // Over the reader's budget (lowered here to 1,000 bytes): a coarser level, and the legend says which and why.
+  source.budget = 1000;
+  const over = source.levelFound(guest.epoch.grid, guest.epoch, 0.25, "at");
+  assert.ok(over > 0 && source.over?.factor === 1 && source.over.budget === 1000, JSON.stringify(source.over));
+  assert.match(levelNote(guest.epoch.grid, source.factors[over], source.over), /chosen by the picture's size on the screen and the reader's budget \(level 0 would read [0-9.e-]+ MiB, past its [0-9.e-]+ MiB\)\.$/);
+  source.budget = BUDGET;
+  source.over = null;
+  // Cells never blended: planted, the rule for linear nodes given to cells, the view's rule disagrees with the reader.
+  await at(0.25);
+  source.uniforms.uSpGridMode.value = 2;
+  assert.ok(disagree(0.25, 0).length > 100);
+  source.uniforms.uSpGridMode.value = 0;
+  assert.deepEqual(disagree(0.25, 0), []);
+  // The level surface along cell faces: a ray along x through a row of cells meets the level first on the face between
+  // the first two cells, along the row, whose values lie on either side of it; nowhere for a level no cell crosses.
+  const level = 1.3, row = [-10, -20], marchedAt = (value) => marchLevel(source, [-80, ...row], [1, 0, 0], value, gridBox(guest.epoch.grid));
+  const cells = Array.from({ length: 10 }, (_, i) => source.valueAt([-45 + 10 * i, ...row]));
+  const first = cells.findIndex((value, i) => i > 0 && value !== null && cells[i - 1] !== null && (cells[i - 1] <= level) !== (value <= level));
+  assert.ok(first > 0);
+  near(marchedAt(level), [-50 + 10 * first, ...row], 1e-9);
+  assert.equal(marchedAt(1e6), null);
+  // A volume is offered only where a grid is more than one layer deep along every axis.
+  const shape = guest.epoch.grid.shape;
+  guest.epoch.grid.shape = [10, 7, 1];
+  assert.equal(lens.fields.volumeOffered(), false);
+  guest.epoch.grid.shape = shape;
+  // The field along a body's path, worked out by the viewer: the reader's own value at each saved time at the body's place.
+  const worked = await workedAlong(lens, arm, run.fields.get("solved-level"), "body-2");
+  const reader = Array.from(worked.series.t, (time) => run.field("solved-level", lens.inspector.find("spatial:solved:body-2").place(time, "at").at, time, "at", { level: 0 }).value ?? null);
+  assert.deepEqual([worked.series.sampleOnly, Array.from(worked.series.v).map((value, k) => (worked.series.ok[k] ? value : null))], [true, reader]);
+  // Never more than the budget: with nothing held and a budget of 100 bytes, nothing is read and it says where it stopped.
+  run.releaseField("solved-level", { budget: 0 });
+  const stopped = await workedAlong(lens, arm, run.fields.get("solved-level"), "body-2", { budget: 100 });
+  assert.deepEqual([stopped.read, stopped.stopped, Array.from(stopped.series.ok).every((ok) => ok === 0)], [0, 0, true]);
+  run.releaseField("solved-level", { budget: BUDGET });
+  lens.dispose();
 });
 
 // ---------------------------------------------------------------- a population drawn (revision 2.0, step 5)
