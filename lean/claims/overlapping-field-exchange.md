@@ -40,7 +40,7 @@ Uses [Finite field exchange conserves stock and releases the ideal mixing heat](
 
 ## Numerical comparison
 
-**Open.** Six exact-rational controls pass across 16 orderings. The initial Phase 2a candidate gave two different three-port allocations. In the two-port return it preserved 2⁻⁵⁴ fmol in one order and refused the same positive endpoints in the other. The compiled tests score port order and recovery of the exact 3 × 2⁻⁵⁵ fmol independently. The published engine at the recorded baseline exposes the single-port mode. A corrected multi-port engine replay remains open.
+**Open.** Six exact-rational controls pass across 16 orderings. The initial Phase 2a candidate gave two different three-port allocations and an order-dependent refusal. On the subsequent candidate the allocation matched in all six orders, and both two-port orders refused and rolled back at the deep-depletion boundary. The positive exact endpoint of 3 × 2⁻⁵⁵ fmol was therefore unrecovered. A replay on a landed multi-port engine remains open.
 
 **Reference calculation**
 

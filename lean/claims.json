@@ -42,6 +42,64 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "shared-field-mixing-heat": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "record_revision": "2f4bc9364b9cefe98313ca4cfccb7862fea17384",
+      "sources": {
+        "Shared-voxel free-energy identity and heat attribution": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean"
+      },
+      "driver": "lean/checks/overlapping_field_heat.py",
+      "record": "lean/PROGRESS.md#fr84-shared-heat",
+      "record_inputs": {
+        "Rational allocation and voxel inventory reference": "lean/checks/overlapping_field_exchange.py"
+      }
+    },
+    "ndh-quinone-turnover": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1"
+      ],
+      "engine_revision": "8bf7217a4b8740a871254177c89c5d2042b50342",
+      "record_revision": "2f4bc9364b9cefe98313ca4cfccb7862fea17384",
+      "sources": {
+        "Nonpumping reaction, neutral charge and saturation factors": "src/cells/laws/cycles/nadh_quinone_oxidoreductase_nonpumping.py",
+        "Transporter flux, material rows, current and heat": "src/cells/kinds/transporter.py#L4548",
+        "Respiratory world and separate engine controls": "tests/unit/test_cycle_kind.py#L5267"
+      },
+      "record_inputs": {
+        "Lean proofs": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+        "Source measurements and assay scope": "lean/checks/data/respiratory_quinone.json"
+      },
+      "driver": "lean/checks/respiratory_quinone.py",
+      "record": "lean/PROGRESS.md#fr82-respiratory-quinone"
+    },
+    "quinol-oxygen-stall": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.quinol_oxygen_proton_cycle@1"
+      ],
+      "engine_revision": "8bf7217a4b8740a871254177c89c5d2042b50342",
+      "record_revision": "2f4bc9364b9cefe98313ca4cfccb7862fea17384",
+      "sources": {
+        "Four-electron oxygen reduction, translocated charge and affinity sharing": "src/cells/laws/cycles/quinol_oxygen_proton_cycle.py",
+        "Transporter flux, material rows, current and heat": "src/cells/kinds/transporter.py#L4548",
+        "Respiratory world and separate engine controls": "tests/unit/test_cycle_kind.py#L5267"
+      },
+      "record_inputs": {
+        "Lean proofs": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+        "Source measurements and assay scope": "lean/checks/data/respiratory_quinone.json"
+      },
+      "driver": "lean/checks/respiratory_quinone.py",
+      "record": "lean/PROGRESS.md#fr82-respiratory-quinone"
+    },
     "atp-synthase-load-stall": {
       "kind": "engine",
       "models": [
@@ -5320,6 +5378,269 @@
   },
   "claims": [
     {
+      "id": "overlapping-field-heat",
+      "category": "tissue-and-conservation",
+      "title": "Simultaneous returns can release heat at unchanged voxel stock",
+      "statement": "The staging free-energy change at each effective volume, summed over ports, equals the grid free-energy change plus nonnegative mixing heat. The heat of the untouched volume is shared among active ports in proportion to their allocations. Opposing transfers can restore the initial voxel stock and still release heat.",
+      "assumptions": [
+        "One ideal neutral solute, positive temperature, equal voxel volumes and positive starting and returned stocks at a single exchange boundary.",
+        "Each port has fixed nonnegative geometric weights summing to one. Its stock and volume scale together. The total active allocation in each voxel is at most one. Inactive allocations stay in the untouched portion.",
+        "Uptake draws stock proportionally. Secretion adds a common concentration increment across a port’s allocated volume. The exact-real proof uses the ideal free energy at these volumes."
+      ],
+      "uses": [
+        "overlapping-field-exchange",
+        "continuum-field-exchange"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.OverlappingFieldHeat.scaled_stage": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.voxel_heat_nonneg": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.voxel_heat_pos": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.attributed_return": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.voxel_energy_balance": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.pre_energy_balance": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.uptake_relative_le": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.pre_heat_nonneg": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.energy_balance": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.energy_drop_nonneg": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.active_allocation_cap": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean",
+          "CellsProofs.Tissue.OverlappingFieldHeat.counterflow_positive": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean"
+        },
+        "sources": {
+          "Mathlib relative-entropy positivity and its equality condition, imported for each parcel": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
+          "Cells finite-volume relative energy and secretion contraction": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "Cells bound on the full geometric allocation": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [
+          "shared-field-mixing-heat"
+        ],
+        "result": "Six reference cases calculate per-port heat independently from the grid and staging free energies. Across 16 port orderings on each of two CPU backends, the Phase 2a candidate matched the per-port reference with a 2 × 10⁻¹⁴ pJ absolute tolerance and a 2 × 10⁻¹⁴ relative tolerance. The largest absolute balance residual was 8.33 × 10⁻¹⁷ pJ. The counterflow case restored exactly 1 fmol and released 0.337166 pJ at 310 K. Replay on a landed multi-port engine is open."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Heat and solute inventories for separately resolved sources and the receiving field during the same overlapping exchange.",
+        "unit": "pJ and fmol over the same interval",
+        "evidence": []
+      }
+    },
+    {
+      "id": "nonpumping-nadh-quinone",
+      "category": "reactions-and-binding",
+      "title": "Nonpumping NADH oxidation stalls on chemical balance at every voltage",
+      "statement": "Type-II NADH oxidation consumes one scalar proton on N, makes one quinol, and moves zero net charge across the membrane. At positive available capacity its reversible rate has the sign opposite to the chemical free-energy change and vanishes at chemical balance for every voltage.",
+      "assumptions": [
+        "Free N-side activities are positive and share the declared chemical-potential reference. The N-side valences of NADH, NAD and the scalar proton are −2, −1 and +1.",
+        "Positive capacity, availability and substrate constants make the kinetic prefactor positive. Direct voltage independence holds with concentrations and availability fixed.",
+        "The law models the nonpumping enzyme alone. Downstream quinol oxidation and coupled native pumps have their own charge and energy budgets."
+      ],
+      "uses": [
+        "atp-cycle",
+        "mitochondrial-stall-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.RespiratoryQuinone.saturation_bounds": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_charge_per_turn": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_voltage_independent": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_stall": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_direction": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.one_way_ratio": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.ndh_heat_nonneg": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean"
+        },
+        "sources": {
+          "Mathlib pow_le_one₀ imported for the saturation bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L377",
+          "Cells locally specializes its reversible-cycle sign and heat proofs": "lean/CellsProofs/Transport/ATPCycle.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "ndh-quinone-turnover"
+        ],
+        "result": "At 310.15 K the compiled NDH extent, all five material rows, one-way ratio and heat matched the analytical reference across three NAD concentrations, three oxygen concentrations and three voltages. Transmembrane charge was zero throughout. With synthetic standard potentials, the NAD root was 1 mM at −60, 0 and +60 mV."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Turnover through NDH-2 and transmembrane protons or charge per NADH oxidized in the same defined preparation.",
+        "unit": "H⁺ per NADH for coupling and µmol NADH/min/mg for specific activity",
+        "finding": "The evidence supports quinone reduction without a sustained native gradient attributable to NDH-2. Quantitative bounds on isolated H⁺/NADH, reverse turnover and the adopted saturation formula remain open.",
+        "evidence": [
+          {
+            "dataset_id": "matsushita1987_ndh_gradient@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Matsushita, Ohnishi and Kaback (1987)",
+            "doi": "10.1021/bi00398a029",
+            "locator": "Abstract, substrate substitution and inside-out membrane vesicles",
+            "context": "NDH-II-enriched bacterial membranes showed about 100-fold higher NADH:Q1 activity and about 20-fold lower deamino-NADH:Q1 activity than the comparator.",
+            "role": "descriptive",
+            "uncertainty": "Fold changes are approximate. The public abstract gives no quantitative proton-per-turnover detection limit.",
+            "assessment": "The substrate and gradient controls distinguish the two dehydrogenase activities. Individual proton-flux and turnover measurements at the same isolated NDH-II step remain open.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          },
+          {
+            "dataset_id": "elguindy2015_ndi1_quinone@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Elguindy and Nakamaru-Ogiso (2015)",
+            "doi": "10.1074/jbc.M115.641498",
+            "locator": "Fig. 4A control with yeast Ndi1, and Fig. 7 for the coupled respiratory chain",
+            "context": "Reconstituted yeast Ndi1 gave NADH:Q1 specific activity of 23.4 µmol/min/mg.",
+            "role": "descriptive",
+            "uncertainty": "Three measurements. The absolute Fig. 4A baseline has no stated spread.",
+            "assessment": "Quinone reduction is measured directly. The separate proton-gradient experiments include downstream enzymes.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          },
+          {
+            "dataset_id": "martinez_reyes2016_ndi1_aox@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Martínez-Reyes et al. (2016)",
+            "doi": "10.1016/j.molcel.2015.12.002",
+            "locator": "Fig. 3E,G, day 9",
+            "context": "Parallel oxygen-consumption and membrane-potential measurements in a respiratory-deficient human cell line expressing yeast Ndi1 and an alternative oxidase.",
+            "role": "descriptive",
+            "uncertainty": "Mean and SEM, n = 3 in the two panels. The potential-sensitive signal is relative.",
+            "assessment": "The bypass restored oxygen consumption while membrane potential remained low. Its signal integrates the two-enzyme pathway and the rest of the cell.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "ndh2-turnover-without-gradient",
+            "assumption": "Type-II NADH oxidation alone has zero transmembrane proton cost per turnover.",
+            "datasets": [
+              "matsushita1987_ndh_gradient@1",
+              "martinez_reyes2016_ndi1_aox@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Independent groups studied a bacterial membrane preparation and a yeast-enzyme bypass in a human cell line. The preparations and measurement scales differ.",
+            "comparison": "Substrate and respiratory controls separate turnover from a sustained gradient in both studies. Neither publishes an isolated proton-flux/turnover ratio with an uncertainty bound on zero.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The compiled population moves exactly zero charge while oxidizing NADH. The two assays do not resolve an experimental upper limit for that quantity."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "quinol-oxygen-proton",
+      "category": "pumps-and-cotransport",
+      "title": "Oxygen load shifts quinol-oxidase stall according to outward proton count",
+      "statement": "One oxidase turnover reduces one O₂ with four electrons and moves the declared number of proton equivalents outward. With a positive proton count h, multiplying O₂ activity by f shifts the N-minus-P stall voltage by −RT ln(f)/(F h). A zero proton count gives a chemical stall that is independent of voltage.",
+      "assumptions": [
+        "Positive free activities at fixed temperature with a common standard frame. The oxygen shift holds the quinone ratio, standard potentials and free proton activities on both sides fixed.",
+        "The active law has positive available capacity and saturation constants and four affinity shares. One turnover oxidizes two quinols. The integer proton count is between 0 and 12 per O₂.",
+        "The P-side material row represents total outward proton equivalents in the effective cycle. An oxygen-pulse pH assay also detects protons released by quinol oxidation."
+      ],
+      "uses": [
+        "atp-cycle",
+        "mitochondrial-stall-heat"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.quinol_oxygen_proton_cycle@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.RespiratoryQuinone.saturation_bounds": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_rate_four": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_direction": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_neutral": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_stall": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxygen_stall_shift": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.protons_per_electron": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.one_way_ratio": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+          "CellsProofs.Chemistry.RespiratoryQuinone.oxidase_heat_nonneg": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean"
+        },
+        "sources": {
+          "Mathlib geometric-sum identity imported through the Cells affinity-share proof": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GeomSum.lean#L239",
+          "Mathlib Real.log_mul imported to express a multiplicative oxygen change": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125",
+          "Cells shared-affinity flux specialization": "lean/CellsProofs/Chemistry/MitochondrialStall.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "quinol-oxygen-stall"
+        ],
+        "result": "Compiled currents, rates, heat and complete material rows matched the reference at all 13 permitted proton counts. The 24 native O₂-row voltage roots for counts 1–12 agreed within 10⁻⁸ mV. At h = 8 a fourfold oxygen increase moved stall −4.63138 mV. At h = 0 the O₂ root was 0.125 mM at all three clamps. The compiled P-side row divided by four times the consumed O₂ gave 0, 1 and 2 H⁺/e⁻ at h = 0, 4 and 8."
+      },
+      "biology": {
+        "status": "supported",
+        "observable": "External proton equivalents released per four electron equivalents of delivered oxygen, for wild-type E. coli bo₃.",
+        "unit": "outward H⁺/e⁻ or H⁺/O₂",
+        "finding": "Both labs support ejection above the one scalar H⁺ per electron from quinol chemistry. Their central estimates correspond to 6.88–7.32 H⁺/O₂. The exact ideal eight-equivalent cycle, its oxygen-stall shift and the kinetic prefactor remain quantitatively open.",
+        "evidence": [
+          {
+            "dataset_id": "verkhovskaya1997_ecbo3_oxygen_pulse@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Verkhovskaya et al. (1997)",
+            "doi": "10.1073/pnas.94.19.10128",
+            "locator": "Fig. 1 and Table 1, wild-type proteoliposomes",
+            "context": "An oxygen pulse supplied 2.58 nmol O₂. External acidification gave 1.75 outward H⁺/e⁻, or 7.00 H⁺/O₂.",
+            "role": "descriptive",
+            "uncertainty": "±0.08 SD, 11 experiments. The electron denominator uses four equivalents per supplied O₂.",
+            "assessment": "The central value exceeds the scalar contribution by 0.75 H⁺/e⁻ and falls 0.25 H⁺/e⁻ below the ideal eight-equivalent population.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          },
+          {
+            "dataset_id": "graf2019_ecbo3_oxygen_pulse@1",
+            "manifest": "lean/checks/data/respiratory_quinone.json",
+            "citation": "Graf, Brzezinski and von Ballmoos (2019)",
+            "doi": "10.1038/s41598-019-40723-2",
+            "locator": "Table 1 ecbo₃ rows, Fig. 4 potentiometric method",
+            "context": "An independent E. coli bo₃ preparation gave 1.72 outward H⁺/e⁻ in KCl and 1.83 in the sodium-containing medium. The uncoupler control gave 0.002.",
+            "role": "descriptive",
+            "uncertainty": "±0.24 and ±0.04 respectively, two independent reconstitutions per medium. The uncoupler control was ±0.0005, n = 4. Table 1 leaves the spread statistic unspecified.",
+            "assessment": "Both energized conditions exceed the scalar contribution. Their central values fall 0.28 and 0.17 H⁺/e⁻ below the ideal eight-equivalent population.",
+            "report": "lean/PROGRESS.md#fr82-respiratory-quinone"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "bo3-excess-outward-protons",
+            "assumption": "Wild-type E. coli bo₃ releases more outward proton equivalents per electron than the single proton released by quinol chemistry alone.",
+            "datasets": [
+              "verkhovskaya1997_ecbo3_oxygen_pulse@1",
+              "graf2019_ecbo3_oxygen_pulse@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Different teams reconstituted the same wild-type enzyme in separate samples. The later group adapted the earlier orientation protocol. Its two media count as one study.",
+            "comparison": "The calibrated pulse assays gave 1.75 and 1.72–1.83 total outward H⁺/e⁻. Each exceeds one. Subtracting the scalar contribution infers 0.72–0.83 additional H⁺/e⁻ from the central values.",
+            "replay": {
+              "status": "reproduced",
+              "assessment": "The compiled eight-equivalent population gives 2.00 H⁺/e⁻, above the scalar-only four-equivalent population at 1.00. This reproduces the direction of the excess."
+            }
+          },
+          {
+            "id": "bo3-eight-proton-magnitude",
+            "assumption": "Effective bulk proton ejection in these proteoliposomes reaches exactly eight outward equivalents per O₂.",
+            "datasets": [
+              "verkhovskaya1997_ecbo3_oxygen_pulse@1",
+              "graf2019_ecbo3_oxygen_pulse@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "This magnitude check uses the same two independent proteoliposome datasets as the excess-ejection row.",
+            "comparison": "The means convert to 7.00, 6.88 and 7.32 H⁺/O₂. The later salt series has two reconstitutions per condition. Shared orientation and assay corrections lack an independently bounded recovery at eight.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The eight-equivalent Cells population predicts eight at each condition. All three reported central estimates are lower. The papers supply no common equivalence margin or matched correction for the fraction of oriented, coupled enzyme."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "atp-synthase-stall",
       "category": "pumps-and-cotransport",
       "title": "ATP-synthase stall as proton count, ATP count and nucleotide load vary",
@@ -5626,7 +5947,7 @@
         "comparisons": [
           "shared-voxel-rational-return"
         ],
-        "result": "Six exact-rational controls pass across 16 orderings. The initial Phase 2a candidate gave two different three-port allocations. In the two-port return it preserved 2⁻⁵⁴ fmol in one order and refused the same positive endpoints in the other. The compiled tests score port order and recovery of the exact 3 × 2⁻⁵⁵ fmol independently. The published engine at the recorded baseline exposes the single-port mode. A corrected multi-port engine replay remains open."
+        "result": "Six exact-rational controls pass across 16 orderings. The initial Phase 2a candidate gave two different three-port allocations and an order-dependent refusal. On the subsequent candidate the allocation matched in all six orders, and both two-port orders refused and rolled back at the deep-depletion boundary. The positive exact endpoint of 3 × 2⁻⁵⁵ fmol was therefore unrecovered. A replay on a landed multi-port engine remains open."
       },
       "biology": {
         "status": "not_assessable",

@@ -6,23 +6,25 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [69 of 75 laws](COVERAGE.md#registered-laws) and [37 of 37 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [71 of 75 laws](COVERAGE.md#registered-laws) and [37 of 37 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 16 of 17 | 16 of 16 | 16 checked | 15 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 22 of 24 | 17 of 17 | 16 checked · 1 open | 17 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 4 of 6 | 20 of 20 | 18 checked · 1 failed · 1 open | 16 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 23 of 24 | 18 of 18 | 17 checked · 1 open | 18 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 5 of 6 | 21 of 21 | 19 checked · 1 failed · 1 open | 17 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 50 of 50 | 48 checked · 1 failed · 1 open | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 32 of 32 | 30 checked · 1 failed · 1 open | 25 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 33 of 33 | 30 checked · 1 failed · 2 open | 25 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 56 of 151 claims. Across 82 comparisons, two independent studies support the stated assumption in 43 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 58 of 154 claims. Across 85 comparisons, two independent studies support the stated assumption in 44 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+
+The nonpumping NADH law consumes a chemical proton at zero membrane current. The quinol oxidase’s oxygen-dependent stall was replayed at every allowed proton count. Two labs measured 6.88–7.32 outward H⁺ per O₂ in the same wild-type oxidase. Both support ejection above the four equivalents from quinol chemistry alone. The ideal eight-equivalent population predicts a larger magnitude than all three experimental means. [NADH oxidation](claims/nonpumping-nadh-quinone.md) · [Quinol oxidase](claims/quinol-oxygen-proton.md) · [Two-lab magnitude comparison](WET_LAB_EVIDENCE.md#pair-bo3-eight-proton-magnitude)
 
 Both ATP-synthase laws now have proofs of the direction of ATP turnover and its stall as fuel load changes. Independent bacterial and yeast experiments both required more proton drive at higher load. At ten protons per three ATP, Cells predicts +26.71 mV inside the bacterial +20 to +30 mV bracket. In yeast it predicts +0.6695 pH, just below the corrected +0.68 to +0.80 endpoint-fit range. [Proof and 36 compiled checks](claims/atp-synthase-stall.md) · [Two-lab comparison](WET_LAB_EVIDENCE.md#pair-synthase-ten-proton-stall-shift)
 
@@ -30,7 +32,7 @@ The two-step rotor stalls when opposing work per step equals the energy supplied
 
 The finite-field exchange proof accounts for heat when a changed staging volume mixes back into a uniform field. At extreme single-voxel depletion, all nine cases follow float64 rounding and rollback. Only three reach the requested endpoint exactly. Two experiments resolve local release, with complete donor-to-field recovery still open. [Field proof and numerical finding](claims/continuum-field-exchange.md) · [Paired measurements](WET_LAB_EVIDENCE.md#pair-finite-donor-field-recovery)
 
-When several ports share a voxel, Lean proves they can allocate at most its whole volume and that positive returned stocks conserve the total. The CPU replay distinguishes an order-dependent refusal from loss of the exact endpoint. Root oxygen maps and paired droplet measurements leave the common field budget open. [Shared-voxel proof and controls](claims/overlapping-field-exchange.md) · [Experimental scope](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget)
+Several ports can return exactly a voxel’s initial stock and still release heat. At 310 K two ports returned 0.25 and 0.75 fmol to their shared 1 fmol voxel, releasing 0.337166 pJ. The Phase 2a candidate reproduced the per-port heat and passed the declaration-order controls. Both orderings still refused the extreme positive endpoint. The multi-port engine comparison awaits a landed revision. [Allocation and conservation](claims/overlapping-field-exchange.md) · [Heat balance and counterflow](claims/overlapping-field-heat.md) · [Experimental scope](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget)
 
 The thermodynamic audit now rejects incompatible reference intervals in either ordering. Five controls exercise incompatibility, a single touching point and positive-width overlap. [Interval proof and audit results](claims/joint-reaction-reference-intervals.md)
 
@@ -291,6 +293,14 @@ The shared-voxel driver runs six exact reference cases. On a Phase 2a engine, `-
 "$cells_python" -B checks/overlapping_field_exchange.py --reference-only
 "$cells_python" -B checks/overlapping_field_exchange.py --port-order
 "$cells_python" -B checks/overlapping_field_exchange.py
+```
+
+The heat replay compares six controls with an independent free-energy ledger. The respiratory replay checks both compiled laws and converts the oxidase measurements to outward equivalents per O₂. [Heat results](PROGRESS.md#fr84-shared-heat) · [Respiratory results](PROGRESS.md#fr82-respiratory-quinone)
+
+```bash
+"$cells_python" -B checks/overlapping_field_heat.py --reference-only
+"$cells_python" -B checks/overlapping_field_heat.py  # requires Phase 2a
+"$cells_python" -B checks/respiratory_quinone.py
 ```
 
 These commands locate the compiled ATP-row zeros under both experimental load changes and check the five reference-interval controls. [Stall measurements](PROGRESS.md#synthase-gear-stall) · [Interval results](PROGRESS.md#landed-reference-intervals)
