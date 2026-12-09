@@ -2108,10 +2108,36 @@ def populations(out, most=POPULATION_MEMBERS):
         {"track_id": "sizes", "kind": "quantity", "label": "The bodies' sizes", "quantity": {"meaning": "The size of a body", "unit": "nm", "role": "state"}, **of, "segments": entries["sizes"]},
         {"track_id": "followed-poses", "kind": "rigid_pose", "label": "Two bodies followed", "entity_ids": [member(n) for n in followed], "frame_ids": [f"body-{n}-frame" for n in followed], "parent_frame_id": "world", "stream_id": "fine", "origin": INVENTED, "segments": [{"segment_id": "s0", "arrays": poses, "interpolation": {"position": "linear", "orientation": "slerp", "max_gap_s": fine, "basis": "Invented: each body moves at a constant velocity and keeps its heading"}}]},
     ]
+    # Three summaries recorded over the population (revision 2.0, step 5), each a quantity of all-bodies read at its samples
+    # only, its numbers the members' own at each saved time (a segment's last row the state just before the cut): how many
+    # bodies given there lie in the box BOX, the mean of their sizes, and how many of their sizes lie in each bin [k, k + 1)
+    # for k from 1 to 5. Added after every other array, so that nothing of the rest changes.
+    box = {"kind": "box", "frame_id": "world", "low": [-16.0, -1.0, -1.0], "high": [0.0, 9.0, 1.0]}
+    bins = [{"member_id": f"b{k}", "label": f"From {k} nm to {k + 1} nm", "low": float(k), "high": float(k + 1)} for k in range(1, 6)]
+    summaries = {"count-in-box": [], "mean-size": [], "size-bins": []}
+    for g, (times, epoch_id) in enumerate(zip(times_of, ("p0", "p1"))):
+        numbers, last, rows = tables[epoch_id], len(times) - 1, {"count-in-box": [], "mean-size": [], "size-bins": []}
+        for row, t in enumerate(times):
+            given = [n for n in numbers if alive(n, t, g == 0 and row == last)]
+            inside = [n for n in given if all(box["low"][c] <= place(n, t)[c] <= box["high"][c] for c in range(3))]
+            sizes = [1.0 + n % 4 + t for n in given]
+            rows["count-in-box"].append(float(len(inside)))
+            rows["mean-size"].append(sum(sizes) / len(sizes))
+            rows["size-bins"] += [float(sum(1 for size in sizes if b["low"] <= size < b["high"])) for b in bins]
+        for track_id, values in rows.items():
+            shape = [len(times), 1, len(bins)] if track_id == "size-bins" else [len(times), 1]
+            key = arrays.add(f"{track_id}-s{g}", "float64", ["sample", "entity", "member"] if track_id == "size-bins" else ["sample", "entity"], shape, values, times=times)
+            summaries[track_id].append({"segment_id": f"s{g}", "arrays": {"value": key}, "interpolation": {"value": "sample_only"}})
+    stated = {"entity_ids": ["all-bodies"], "stream_id": "steps", "origin": INVENTED}
+    tracks += [
+        {"track_id": "count-in-box", "kind": "quantity", "label": "Bodies in the box", "quantity": {"meaning": "How many bodies lie in a box of the world", "unit": "1", "role": "state", "summary": {"population_id": "bodies", "statistic": "count", "where": box}}, **stated, "segments": summaries["count-in-box"]},
+        {"track_id": "mean-size", "kind": "quantity", "label": "The bodies' mean size", "quantity": {"meaning": "The mean of the bodies' sizes", "unit": "nm", "role": "state", "summary": {"population_id": "bodies", "statistic": "mean", "of_track_id": "sizes"}}, **stated, "segments": summaries["mean-size"]},
+        {"track_id": "size-bins", "kind": "quantity", "label": "The bodies' sizes, in bins", "quantity": {"meaning": "How many bodies' sizes lie in each bin", "unit": "1", "role": "state", "members": bins, "summary": {"population_id": "bodies", "statistic": "distribution", "of_track_id": "sizes"}}, **stated, "segments": summaries["size-bins"]},
+    ]
     divided = [member(n) for n in (6, *daughters)]
     events = [{"event_id": "body-6-divided", "kind": "example.body_divided", "label": "A body divides into two", "timing": {"kind": "exact", "time_s": change, "sequence": 0}, "entity_ids": divided, "origin": INVENTED, "state_change": {"retired": divided[:1], "born": divided[1:]}, "continuity": [{"track_id": "places", "continuous": False}]}]
     followed_detail = {"id": "followed-finer", "applies_to": {"entities": [member(n) for n in followed]}, "says": "Two bodies are saved every 1/32 s on a stream of their own, beside every 1/8 s for all of them.", "sampling": "Every 1/32 s for the two followed; every 1/8 s for the population"}
-    capabilities = ["raw_binary@1", "position@1", "direction@1", "entity_quantity@1", "rigid_pose@1", "events@1", C.LIFETIME_CAPABILITY, C.POPULATIONS_CAPABILITY]
+    capabilities = ["raw_binary@1", "position@1", "direction@1", "entity_quantity@1", "rigid_pose@1", "events@1", C.LIFETIME_CAPABILITY, C.POPULATIONS_CAPABILITY, "quantity_members@1"]
     view = view_of(
         run_id,
         0.0,

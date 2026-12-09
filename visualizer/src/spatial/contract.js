@@ -366,7 +366,18 @@ export const NAMES = Object.freeze({
   "seam_ends": 2,
   "population_column_axes": { "seam": ["entity", "end", "xyz"] },
   "face_population_keys": ["domain_id", "epoch_id"],
-  "later_quantity": ["summary"],
+  "summary_keys": ["population_id", "statistic", "of_track_id", "q", "where"],
+  "summary_statistics": {
+    "count": { "of_track": false, "says": "the number of members" },
+    "sum": { "of_track": true, "says": "the sum of a quantity over the members" },
+    "mean": { "of_track": true, "says": "the mean of a quantity over the members" },
+    "least": { "of_track": true, "says": "the least of a quantity over the members" },
+    "most": { "of_track": true, "says": "the most of a quantity over the members" },
+    "quantile": { "of_track": true, "says": "the q-quantile of a quantity over the members" },
+    "distribution": { "of_track": true, "says": "how many members' values lie in each bin" }
+  },
+  "summary_where": { "box": ["frame_id", "low", "high"], "category": ["track_id", "value"] },
+  "bin_keys": ["low", "high"],
   "population_tracks": ["position", "direction", "rigid_pose", "phase", "quantity"],
   "population_shapes": ["marker", "sphere", "capsule", "heading_glyph", "ellipsoid", "cylinder", "ring", "cone", "box", "helix"]
 });

@@ -270,7 +270,22 @@ def quantity_schema():
     each id stands once is the validators'); never on a category or a vector. How a quantity is signed, on numbers only (a
     quantity of members' too): never on a category or a vector."""
     categorical = "categorical"
-    member = obj(["member_id", "label"], {"member_id": ref("id"), "label": ref("words")})
+    # A member is a bin of a distribution where it gives low and high (revision 2.0, step 5): both or neither (that only a
+    # distribution's give them, in order and half open, is the validators').
+    bin_edges = {key: {"description": f"A distribution's bin: its {key} edge, the bin [low, high).", **ref("number")} for key in C.BIN_KEYS}
+    member = obj(["member_id", "label"], {"member_id": ref("id"), "label": ref("words"), **bin_edges}, allOf=[when({"required": [a]}, {"required": [b]}) for a, b in (C.BIN_KEYS, C.BIN_KEYS[::-1])])
+    # A summary over a population (revision 2.0, step 5): its keys, a statistic of the table, a quantile's q from 0 to 1, a
+    # where of a kind of the table with its fields; which statistic names a quantity it is of, and that it is one of the
+    # population's, are the validators'.
+    wheres = {"box": {"frame_id": ref("id"), "low": ref("triple"), "high": ref("triple")}, "category": {"track_id": ref("id"), "value": {"type": "integer", "minimum": 0}}}
+    assert set(wheres) == set(C.SUMMARY_WHERE) and all(list(wheres[k]) == list(f) for k, f in C.SUMMARY_WHERE.items())
+    where = {"oneOf": [obj(["kind", *fields], {"kind": {"const": kind}, **wheres[kind]}, additionalProperties=False) for kind, fields in C.SUMMARY_WHERE.items()]}
+    summary = obj(
+        ["population_id", "statistic"],
+        {"population_id": ref("id"), "statistic": {"enum": list(C.SUMMARY_STATISTICS)}, "of_track_id": ref("id"), "q": {"type": "number", "minimum": 0, "maximum": 1}, "where": where},
+        additionalProperties=False,
+        description="A summary recorded over a population (needs populations@1): what this quantity of the population's own entity is a statistic of.",
+    )
     return obj(
         ["meaning", "unit", "role"],
         {
@@ -280,8 +295,7 @@ def quantity_schema():
             "components": {"const": list(C.COMPONENT_AXES["xyz"])},
             "members": {"description": f"The quantity's members, one more axis of its values, last ({checker.MEMBER_AXIS}): each an id once and a label (needs {C.QUANTITY_FIELD_CAPABILITY['members']}).", **array_of(member, minItems=1)},
             "directed": {"description": f"How a quantity of junctions is signed (needs {C.QUANTITY_FIELD_CAPABILITY['directed']}); that every entity of its track is a junction is the validators'.", "enum": list(C.DIRECTIONS)},
-            # A summary over a population is a later round's of revision 2.0 (step 5): refused by name.
-            **{key: False for key in C.LATER_QUANTITY},
+            "summary": summary,
         },
         allOf=[
             when(has("role", {"const": categorical}), {"required": ["categories"], "properties": {"categories": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": C.CATEGORY_PATTERN}, "additionalProperties": ref("words")}, "components": False, "members": False, "directed": False}}),

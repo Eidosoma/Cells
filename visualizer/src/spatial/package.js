@@ -267,10 +267,20 @@ function layoutOf(track) {
 }
 
 /** A quantity's members as the reader gives them: a frozen list of { member_id, label }, the same at every call; null
- *  where it lists none, or lists them where it cannot have them (and then no entry of it is read). */
+ *  where it lists none, or lists them where it cannot have them (and then no entry of it is read). A distribution's bins
+ *  (revision 2.0, step 5) give `low` and `high` too: a member is the bin [low, high). */
 function membersList(track) {
   if (membersOf(track) === null || membersWrong(track)) return null;
-  return Object.freeze(track.quantity.members.map((member) => Object.freeze({ member_id: member.member_id, label: member.label })));
+  const binned = track.quantity.summary?.statistic === "distribution";
+  return Object.freeze(track.quantity.members.map((member) => Object.freeze({ member_id: member.member_id, label: member.label, ...(binned ? { low: member.low, high: member.high } : {}) })));
+}
+
+/** What a quantity recorded over a population summarises (revision 2.0, step 5), as the reader gives it: a frozen copy of
+ *  its `summary` ({ population_id, statistic, of_track_id?, q?, where? }), the run's statement, read as given; null where
+ *  it gives none. Whether it is the contract's is held by the validators (quantity.summary). */
+function summaryOf(track) {
+  const summary = track.kind === "quantity" ? track.quantity?.summary : undefined;
+  return summary && typeof summary === "object" ? Object.freeze(structuredClone(summary)) : null;
 }
 
 const LOADING = Object.freeze({ status: "loading" });
@@ -974,7 +984,7 @@ export class RunView {
       // lists (each entry's `count`), read with its population's reader; it lists none of its own.
       const population = found.population ? this.domains.get(found.population) ?? null : null;
       if (found.population && !population) continue; // its population is not sound: nothing of the track can be read (said of the domain)
-      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities: population ? null : entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" && !population ? declared.frame_ids : null, frame: frame ?? (population && declared.kind === "rigid_pose" ? declared.parent_frame_id : null), axis, onPoints, curve: curveId, domain, population, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null, members, directed });
+      this.tracks.set(id, { id, kind: declared.kind, label: declared.label || id, unit: declared.unit ?? declared.quantity?.unit ?? null, stream: declared.stream_id, entities: population ? null : entities, entries: found.entries, declared, layout, unitRole, frames: declared.kind === "rigid_pose" && !population ? declared.frame_ids : null, frame: frame ?? (population && declared.kind === "rigid_pose" ? declared.parent_frame_id : null), axis, onPoints, curve: curveId, domain, population, role: Object.keys(layout)[0], categories: declared.kind === "quantity" ? categoriesOf(declared) : null, members, directed, summary: summaryOf(declared) });
       for (const entry of found.entries.values()) {
         // A mask is 0 or 1 and nothing else, held when a chunk of it is first read.
         const mask = entry?.arrays.validity;

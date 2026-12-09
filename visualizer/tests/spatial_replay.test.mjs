@@ -241,6 +241,17 @@ const reordered = path.join(play, "junctions-compact-reordered");
 cpSync(path.join(play, "junctions-compact"), reordered, { recursive: true });
 edit(path.join(reordered, "runs", "junctions-a", "view.json"), (v) => v.domains.reverse());
 restamp(reordered);
+// And once more with a summary narrowed to a category (revision 2.0, step 5): the bath's level read as a count of the open
+// junctions between two cells, a quantity of their population's own entity, junctions-0. A sound package (no validator
+// works the count out again, so its numbers, the bath's, are not held).
+const categorised = path.join(play, "junctions-compact-category");
+cpSync(path.join(play, "junctions-compact"), categorised, { recursive: true });
+edit(path.join(categorised, "runs", "junctions-a", "view.json"), (v) => {
+  const bath = v.tracks.find((track) => track.track_id === "bath-level");
+  bath.entity_ids = ["junctions-0"];
+  bath.quantity = { meaning: "How many junctions between two cells are open", unit: "1", role: "state", summary: { population_id: "joins", statistic: "count", where: { kind: "category", track_id: "joins-state", value: 1 } } };
+});
+restamp(categorised);
 // The forms once more, with what else a package may say: the body seen through says false, the helix is left-handed,
 // and the view carries `camera_presets`, a section the contract does not name (camera presets left the run's view on
 // 7 December 2026: docs/spatial_replay_v2/SHAPES.md). It is passed over as any field the contract does not name is,
@@ -941,7 +952,30 @@ const BREACHES = [
   { ...COMPACT, name: "a population that joins another, in a run that does not require junctions@1", code: "capability.undeclared", make: withoutJunctions },
   { ...BODIES, name: "a quantity of a population of no junctions that says how it is signed", code: "quantity.field", make: (b) => (b.manifest((m) => m.required_capabilities.push("junctions@1")), b.view((v) => (v.required_capabilities.push("junctions@1"), (trackOf(v, "sizes").quantity.directed = "from_to")))) },
   { ...COMPACT, name: "a member of no junctions on a track that says how it is signed", code: "quantity.field", make: (b) => b.view((v) => Object.assign(trackOf(v, "node-content"), { entity_ids: ["cells:0"], quantity: { ...trackOf(v, "node-content").quantity, directed: "from_to" } })) },
-  { ...BODIES, name: "a summary over a population, a later round's", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "sizes").quantity.summary = { population_id: "bodies", statistic: "count" })) },
+  // A summary recorded over a population (quantity.summary; revision 2.0, step 5, with answer 11): an object of its keys,
+  // of a declared population, a quantity of its own entity alone, a statistic of the table, of a quantity of one number for
+  // each member where the statistic needs one, q a quantile's alone, from 0 to 1, a where of its kind (a box of a declared
+  // frame, its low below its high; a category a categorical quantity of the population names), a distribution's bins half
+  // open, in order and not overlapping, any other statistic one number; and a bin's edges on no distribution.
+  { ...BODIES, name: "a summary with a key of no name", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.weight = 1)) },
+  { ...BODIES, name: "a summary of a population the view does not declare", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.population_id = "others")) },
+  { ...BODIES, name: "a summary on a track of a member, not of the population's own entity", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").entity_ids = ["bodies:4"])) },
+  { ...BODIES, name: "a summary of a statistic not in the table", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.statistic = "median")) },
+  { ...BODIES, name: "a count that names a quantity it is of", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "count-in-box").quantity.summary.of_track_id = "sizes")) },
+  { ...BODIES, name: "a mean that names no quantity it is of", code: "quantity.summary", make: (b) => b.view((v) => delete trackOf(v, "mean-size").quantity.summary.of_track_id) },
+  { ...BODIES, name: "a mean of a quantity that is not one number for each member", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.of_track_id = "places")) },
+  { ...BODIES, name: "a quantile without its q", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.statistic = "quantile")) },
+  { ...BODIES, name: "a quantile whose q is past 1", code: "quantity.summary", make: (b) => b.view((v) => Object.assign(trackOf(v, "mean-size").quantity.summary, { statistic: "quantile", q: 1.5 })) },
+  { ...BODIES, name: "a mean that gives q", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "mean-size").quantity.summary.q = 0.5)) },
+  { ...BODIES, name: "a where of another kind", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "count-in-box").quantity.summary.where = { kind: "sphere", frame_id: "world" })) },
+  { ...BODIES, name: "a box in a frame the view does not declare", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "count-in-box").quantity.summary.where.frame_id = "elsewhere")) },
+  { ...BODIES, name: "a box whose low is not below its high", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "count-in-box").quantity.summary.where.low[0] = 1)) },
+  { ...BODIES, name: "a category of a quantity that is no category of the population", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "count-in-box").quantity.summary.where = { kind: "category", track_id: "sizes", value: 1 })) },
+  { of: "junctions-compact-category", run: "junctions-a", name: "a category its quantity does not name", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "bath-level").quantity.summary.where.value = 7)) },
+  { ...BODIES, name: "a distribution whose bins overlap", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "size-bins").quantity.members[1].low = 1.5)) },
+  { ...BODIES, name: "a distribution with a bin of no low", code: "quantity.summary", make: (b) => b.view((v) => delete trackOf(v, "size-bins").quantity.members[0].low) },
+  { ...BODIES, name: "a distribution whose bin's low is its high", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "size-bins").quantity.members[2].high = 3)) },
+  { ...COMPACT, name: "a bin's edge on a member of a quantity that is no distribution", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "cell-amount").quantity.members[0].low = 0)) },
   // Each column is an array of the table (rule 14), with no least and most, never NaN.
   { ...BODIES, name: "a table's column named by another column too", code: "array.shared", make: (b) => b.view((v) => (tableOf(v, "p0").born = "bodies-p0-retired")) },
   { ...BODIES, name: "a least and a most on a table's column", code: "chunk.range", make: (b) => b.index((i) => Object.assign(i.arrays["bodies-p0-birth_s"].chunks[0], { value_min: 0, value_max: 0.25 })) },
@@ -958,7 +992,8 @@ const BREACHES = [
   // a population's track may be, a pose that drives no frame (answer 9), and each entry in an epoch of it, its places the
   // epoch's members.
   { ...BODIES, name: "a track that names both its entities and a population", code: "population.track", make: (b) => b.view((v) => (trackOf(v, "sizes").entity_ids = ["all-bodies"])) },
-  { ...BODIES, name: "a track of a population the view does not declare", code: "population.track", make: (b) => b.view((v) => (trackOf(v, "sizes").population_id = "others")) },
+  // (The two summaries of the sizes, of the population `bodies`, are then of no quantity of it: quantity.summary too.)
+  { ...BODIES, name: "a track of a population the view does not declare", code: "population.track", also: ["quantity.summary"], make: (b) => b.view((v) => (trackOf(v, "sizes").population_id = "others")) },
   { ...BODIES, name: "a quantity of a population on faces", code: "population.track", make: (b) => b.view((v) => (Object.assign(trackOf(v, "sizes"), { association: "face" }), v.required_capabilities.push("surface_quantity@1"))) },
   { ...BODIES, name: "a population's pose that gives frames", code: "population.track", make: (b) => b.view((v) => v.tracks.push({ ...POSE_OF_BODIES, frame_ids: ["body-4-frame"] })) },
   { ...BODIES, name: "a population's pose that gives no parent frame", code: "population.track", make: (b) => b.view((v) => v.tracks.push((({ parent_frame_id, ...rest }) => rest)(POSE_OF_BODIES))) },
@@ -1020,7 +1055,7 @@ const SOURCE_BREACHES = [
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32", "junctions-compact-reordered"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32", "junctions-compact-reordered", "junctions-compact-category"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -2073,6 +2108,22 @@ test("a population: its table at a time, every member's state as one typed array
   await run.prepare(0.75);
   const S = Math.SQRT1_2, pose = run.pose("followed-poses", 0.75, "at", { entity: 1 }), frame = run.frame("body-13-frame", 0.75);
   near([...pose.position, ...pose.orientation, ...frame.position], [4, 4, 0, 0, 0, S, S, 4, 4, 0]);
+  // Three summaries recorded over the population (revision 2.0, step 5), read as the quantities they are, each with what it
+  // summarises beside it, by hand. At 0 s bodies 0, 2, 4, 6 and 8 are given: their sizes 1, 3, 1, 3, 1 (mean 1.8; three in
+  // [1, 2), two in [3, 4)), all five in the box (x from -16 to 0). At 0.25 s body 10 is born: sizes 1.25, 3.25, 1.25, 3.25,
+  // 1.25, 3.25 (mean 2.25), and four in the box (bodies 8 and 10 have left it, at x = 4 and 8). Between two samples none is
+  // given: a summary is read at its samples only.
+  const told = async (time) => {
+    await run.prepare(time);
+    const [count, mean, bins] = ["count-in-box", "mean-size", "size-bins"].map((id) => run.sample(id, time));
+    return [count.value ?? count.status, mean.value ?? mean.status, bins.values ? Array.from(bins.values) : bins.status];
+  };
+  assert.deepEqual(await told(0), [5, 1.8, [3, 0, 2, 0, 0]]);
+  assert.deepEqual(await told(0.25), [4, 2.25, [3, 0, 3, 0, 0]]);
+  assert.deepEqual(await told(0.3125), ["unavailable", "unavailable", "unavailable"]);
+  const [count, mean, bins] = ["count-in-box", "mean-size", "size-bins"].map((id) => run.tracks.get(id));
+  assert.deepEqual([count.summary.statistic, count.summary.where.kind, mean.summary.of_track_id, bins.summary.statistic, bins.members.map((bin) => [bin.low, bin.high])], ["count", "box", "sizes", "distribution", [[1, 2], [2, 3], [3, 4], [4, 5], [5, 6]]]);
+  assert.deepEqual([run.tracks.get("sizes").summary, Object.isFrozen(mean.summary)], [null, true]);
 });
 
 test("an event known only within an interval stays an interval, and breaks nothing", async () => {
@@ -2524,7 +2575,11 @@ const SCHEMA_BREACHES = {
   "a constant end in a population that joins none": "view",
   "a surface's epoch that names its faces both ways": "view",
   "a face_population of another form": "view",
-  "a summary over a population, a later round's": "view",
+  "a summary with a key of no name": "view",
+  "a summary of a statistic not in the table": "view",
+  "a quantile whose q is past 1": "view",
+  "a where of another kind": "view",
+  "a distribution with a bin of no low": "view",
   "an epoch of more members than the limit": "view",
   "an epoch of no member": "view",
   "a population that does not say what a member is called": "view",

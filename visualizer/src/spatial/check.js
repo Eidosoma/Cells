@@ -135,11 +135,12 @@ function quantitySound(quantity) {
   // a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
   // names, nor on a vector, whose components say its direction in its basis frame already.
   ok = ok && (!own(quantity, "directed") || (NAMES.directions.includes(quantity.directed) && quantity.role !== "categorical" && !own(quantity, "components")));
-  // A summary over a population (POPULATIONS.md, "Summaries") is a later round's of revision 2.0: refused by name.
-  return ok && !NAMES.later_quantity.some((key) => own(quantity, key));
+  // A summary over a population (revision 2.0, step 5) is held with the view's populations and tracks (quantity.summary:
+  // summaryProblem).
+  return ok;
 }
 /** What a quantity object gives, in words: the sentence of quantity.field, after the thing whose quantity it is. */
-const QUANTITY_WORDS = `gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")}; a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector); and no summary over a population, which is a later round's of revision 2.0 and is not read yet`;
+const QUANTITY_WORDS = `gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")}; a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector)`;
 
 /**
  * The number of places a track's arrays have along an axis after `sample`, where the track says it: its entities (`ids`,
@@ -1596,6 +1597,89 @@ export class PopulationDomain extends Domain {
 }
 
 /**
+ * What is wrong with a summary's `where`, as [code, words], or null: a box of a frame the view declares (or world), its low
+ * and high three numbers each, the low below the high in each part; or one category of a categorical quantity of the
+ * population, a number its categories name; each with its kind's fields and nothing more. A number of JSON that is not
+ * finite is value.finite, and nothing more is said of it. The tools' validator holds the same (where_problem).
+ */
+function whereProblem(where, population, tracks, frames) {
+  const kind = isObject(where) ? where.kind : undefined, fields = typeof kind === "string" ? ownValue(NAMES.summary_where, kind) : undefined;
+  if (!fields || Object.keys(where).length !== fields.length + 1 || !fields.every((key) => own(where, key))) return ["quantity.summary", `narrows it by a where that is not ${Object.entries(NAMES.summary_where).map(([k, f]) => `a ${k} (${f.join(", ")})`).join(" or ")}, and nothing more`];
+  if (kind === "box") {
+    const corners = [where.low, where.high], three = corners.every((corner) => Array.isArray(corner) && corner.length === 3 && corner.every((item) => numberKind(item)));
+    if (three && corners.some((corner) => corner.some((item) => numberKind(item) === "infinite"))) return ["value.finite", "narrows it by a box with a number that is not finite"];
+    const frame = where.frame_id;
+    if (!(typeof frame === "string" && (frame === "world" || frames.has(frame)))) return ["quantity.summary", `narrows it by a box in ${JSON.stringify(frame)}, no frame of the view`];
+    if (!(three && [0, 1, 2].every((c) => where.low[c] < where.high[c]))) return ["quantity.summary", "narrows it by a box whose low and high are not three numbers each, the low below the high in each"];
+    return null;
+  }
+  const track = typeof where.track_id === "string" ? tracks.get(where.track_id)?.track : undefined, quantity = isObject(track) ? quantityOf(track) : {};
+  const names = quantity.role === "categorical" ? quantity.categories : undefined;
+  if (!(isObject(track) && track.population_id === population && !own(track, "entity_ids") && isObject(names))) return ["quantity.summary", `narrows it by the category of ${JSON.stringify(where.track_id)}, which is no categorical quantity of the population ${JSON.stringify(population)}`];
+  if (!(isWhole(where.value) && own(names, String(where.value)))) return ["quantity.summary", `narrows it by the category ${JSON.stringify(where.value)}, which is no number ${JSON.stringify(where.track_id)} names`];
+  return null;
+}
+
+/**
+ * What is wrong with a distribution's bins, its quantity's members, as [code, words], or null: each gives low and high,
+ * two numbers, half open [low, high), each low below its high, in order and not overlapping (no low below the high of the
+ * bin before it); a number that is not finite is value.finite. Members the quantity does not list as the contract does are
+ * said by its own check (quantity.field). The tools' validator holds the same (bins_problem).
+ */
+function binsProblem(quantity) {
+  const members = quantity.members;
+  if (own(quantity, "members") && listedMembers(quantity) === null) return null;
+  if (!Array.isArray(members)) return ["quantity.summary", "is a distribution, whose bins are its quantity's members"];
+  const edges = members.map((member) => NAMES.bin_keys.map((key) => member[key]));
+  if (!edges.every((pair) => pair.every((item) => numberKind(item)))) return ["quantity.summary", "is a distribution, each of whose bins gives low and high"];
+  if (edges.some((pair) => pair.some((item) => numberKind(item) === "infinite"))) return ["value.finite", "is a distribution with a bin's edge that is not finite"];
+  const bad = edges.findIndex(([low, high], k) => !(low < high) || (k > 0 && low < edges[k - 1][1]));
+  return bad < 0 ? null : ["quantity.summary", `is a distribution whose bin ${JSON.stringify(members[bad].member_id)} is [${edges[bad][0]}, ${edges[bad][1]}): each bin's low below its high, the bins in order and not overlapping`];
+}
+
+/**
+ * What is wrong with a summary recorded over a population (revision 2.0, step 5; POPULATIONS.md, "Summaries", with answer
+ * 11), as [code, words], or null, held in this order: an object of the contract's keys; a population the view declares,
+ * by its declaration; a quantity of that population's own entity alone, on its entities; a statistic of the table; the
+ * quantity of the population it is of, where the statistic needs one (all but a count), one number for each member; q, a
+ * quantile's alone, from 0 to 1; its `where`; and a distribution's bins, or, of any other statistic, one number (no
+ * members, no components, no category). Its numbers are the run's: no validator works one out again from the members' rows.
+ * The tools' validator holds the same (summary_problem).
+ */
+function summaryProblem(track, view, tracks, frames) {
+  const quantity = quantityOf(track), summary = quantity.summary;
+  if (!(isObject(summary) && Object.keys(summary).every((key) => NAMES.summary_keys.includes(key)))) return ["quantity.summary", `gives a summary that is not an object of ${NAMES.summary_keys.join(", ")}`];
+  const declared = new Map(listOf(view, "domains").filter((item) => isObject(item) && item.kind === "population" && isId(item.domain_id)).map((item) => [item.domain_id, item]));
+  const name = summary.population_id, population = typeof name === "string" ? declared.get(name) : undefined;
+  if (!population) return ["quantity.summary", `summarises ${JSON.stringify(name)}, which is no population the view declares`];
+  const ownEntity = population.entity_id;
+  if (!(Array.isArray(track.entity_ids) && track.entity_ids.length === 1 && track.entity_ids[0] === ownEntity && (own(track, "association") ? track.association : "entity") === "entity")) return ["quantity.summary", `is not a quantity of the population's own entity ${JSON.stringify(ownEntity)} alone`];
+  const statistic = summary.statistic, spec = typeof statistic === "string" ? ownValue(NAMES.summary_statistics, statistic) : undefined;
+  if (!spec) return ["quantity.summary", `gives the statistic ${JSON.stringify(statistic)}, none of ${Object.keys(NAMES.summary_statistics).join(", ")}`];
+  if (spec.of_track !== own(summary, "of_track_id")) return ["quantity.summary", `is a ${statistic}, which ${spec.of_track ? "names the quantity it is of (of_track_id)" : "names no quantity it is of"}`];
+  if (spec.of_track) {
+    const named = summary.of_track_id, of = typeof named === "string" ? tracks.get(named)?.track : undefined, theirs = isObject(of) ? quantityOf(of) : {};
+    const one = !own(theirs, "components") && !own(theirs, "members") && theirs.role !== "categorical";
+    // What else is wrong with that track (both its entities and its population, or a quantity not on its entities) is said
+    // by its own check (population.track), and nothing more here.
+    if (!(isObject(of) && of.kind === "quantity" && of.population_id === name && one)) return ["quantity.summary", `is of ${JSON.stringify(named)}, which is no quantity of one number for each member of ${JSON.stringify(name)}`];
+  }
+  if ((statistic === "quantile") !== own(summary, "q")) return ["quantity.summary", "gives q where it is a quantile, and only there"];
+  if (own(summary, "q")) {
+    const kind = numberKind(summary.q);
+    if (kind === "infinite") return ["value.finite", "gives a q that is not finite"];
+    if (kind === null || !(summary.q >= 0 && summary.q <= 1)) return ["quantity.summary", "gives a q that is not a number from 0 to 1"];
+  }
+  if (own(summary, "where")) {
+    const found = whereProblem(summary.where, name, tracks, frames);
+    if (found) return found;
+  }
+  if (statistic === "distribution") return binsProblem(quantity);
+  if (own(quantity, "members") || own(quantity, "components") || quantity.role === "categorical") return ["quantity.summary", `is a ${statistic}, one number: no members, components or category`];
+  return null;
+}
+
+/**
  * What is wrong with a track that names a population (POPULATIONS.md, "A track of a population"), in words, or null: it
  * gives no entity_ids beside it; it names a population the view declares; its kind is one a population's track may be (a
  * quantity on its entities); and a pose gives the frame its poses are in and no frames (rule 18's one exception, answer
@@ -1740,7 +1824,7 @@ const REGION_FIELDS = Object.freeze([...new Set(Object.values(NAMES.region_kinds
 // What the quantity of a field given by a rule does not give: a rule's value is one number at a place, in the quantity's
 // unit. A vector field is field_vector@1's, a later step's; members and a sign are not a field's; sampled_from is said of
 // a quantity of an entity. Nor is a field a category.
-const FIELD_NOT = Object.freeze(["components", "members", "directed", "sampled_from"]);
+const FIELD_NOT = Object.freeze(["components", "members", "directed", "sampled_from", "summary"]);
 
 /** What is wrong with a rule's number, or its three numbers (`kind`: "number", "triple" or "unit"), as [code, words], or
  *  null: as the tools' validator says it (numbers_wrong). */
@@ -2017,7 +2101,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       let ok = quantitySound(track.quantity);
       const said = own(track, "association") ? track.association : "entity";
       ok = ok && typeof said === "string" && Object.hasOwn(NAMES.quantity_associations, said);
-      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector); and no summary over a population, which is a later round's of revision 2.0 and is not read yet.`, file, `${at}.quantity`);
+      if (!ok) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(name)} gives its meaning and its unit in words, a role of ${NAMES.quantity_roles.join(", ")} and where it lies (${Object.keys(NAMES.quantity_associations).join(" or ")}); a category names each of its numbers, and a vector (not a category) its components ${JSON.stringify(NAMES.component_axes.xyz)} and its basis frame; a quantity of numbers its members, where it lists them, as a list of at least one, each a member_id once and a label in words; and how it is signed, where it says, as one of ${NAMES.directions.join(", ")}, on a quantity of numbers (not a category or a vector).`, file, `${at}.quantity`);
     }
     // A track on a domain's elements names the domain's one entity and where it lies (its domain, or the track whose
     // elements it shares).
@@ -2454,6 +2538,16 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (!Array.isArray(track.entity_ids)) continue;
     const stray = track.entity_ids.find((id) => typeof id === "string" && entities.has(id) && !named.has(id) && populationOf(id, joining) === null);
     if (stray !== undefined) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(track.track_id)} says how it is signed (directed), and its entity ${JSON.stringify(stray)} is no junction (an entity with a relationship of the kind ${NAMES.junction_kinds[0]} and one of the kind ${NAMES.junction_kinds[1]}).`, file, `tracks[${t}].quantity.directed`);
+  }
+  // ---- each summary recorded over a population (revision 2.0, step 5; summaryProblem), said once for its track; and a bin's
+  // low and high on the members of a quantity that is no distribution, which would be passed over in silence (the lane's
+  // choice). The tools' validator holds the same (check_summaries).
+  for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
+    const mine = isObject(track) && tracks.get(track.track_id)?.track === track, quantity = mine ? quantityOf(track) : {};
+    let found = own(quantity, "summary") ? summaryProblem(track, view, tracks, frames) : null;
+    const members = Array.isArray(quantity.members) ? quantity.members : [];
+    if (!own(quantity, "summary") && members.some((member) => isObject(member) && NAMES.bin_keys.some((key) => own(member, key)))) found = ["quantity.summary", "gives a member a bin's low or high, and is no distribution"];
+    if (found) add(found[0], `${file}: the quantity of the track ${JSON.stringify(track.track_id)} ${found[1]}.`, file, `tracks[${t}].quantity`);
   }
   // ---- a member's id where an entity's is taken (revision 2.0, step 5): written the one way, said here; standing in its
   // population's tables, held when they are read (package.js, RunView.verify).

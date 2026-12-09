@@ -820,8 +820,42 @@
             },
             "label": {
              "$ref": "#/$defs/words"
+            },
+            "low": {
+             "description": "A distribution's bin: its low edge, the bin [low, high).",
+             "$ref": "#/$defs/number"
+            },
+            "high": {
+             "description": "A distribution's bin: its high edge, the bin [low, high).",
+             "$ref": "#/$defs/number"
             }
-           }
+           },
+           "allOf": [
+            {
+             "if": {
+              "required": [
+               "low"
+              ]
+             },
+             "then": {
+              "required": [
+               "high"
+              ]
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "high"
+              ]
+             },
+             "then": {
+              "required": [
+               "low"
+              ]
+             }
+            }
+           ]
           },
           "minItems": 1
          },
@@ -833,7 +867,88 @@
            "from_minus_to"
           ]
          },
-         "summary": false
+         "summary": {
+          "type": "object",
+          "required": [
+           "population_id",
+           "statistic"
+          ],
+          "properties": {
+           "population_id": {
+            "$ref": "#/$defs/id"
+           },
+           "statistic": {
+            "enum": [
+             "count",
+             "sum",
+             "mean",
+             "least",
+             "most",
+             "quantile",
+             "distribution"
+            ]
+           },
+           "of_track_id": {
+            "$ref": "#/$defs/id"
+           },
+           "q": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+           },
+           "where": {
+            "oneOf": [
+             {
+              "type": "object",
+              "required": [
+               "kind",
+               "frame_id",
+               "low",
+               "high"
+              ],
+              "properties": {
+               "kind": {
+                "const": "box"
+               },
+               "frame_id": {
+                "$ref": "#/$defs/id"
+               },
+               "low": {
+                "$ref": "#/$defs/triple"
+               },
+               "high": {
+                "$ref": "#/$defs/triple"
+               }
+              },
+              "additionalProperties": false
+             },
+             {
+              "type": "object",
+              "required": [
+               "kind",
+               "track_id",
+               "value"
+              ],
+              "properties": {
+               "kind": {
+                "const": "category"
+               },
+               "track_id": {
+                "$ref": "#/$defs/id"
+               },
+               "value": {
+                "type": "integer",
+                "minimum": 0
+               }
+              },
+              "additionalProperties": false
+             }
+            ]
+           }
+          },
+          "additionalProperties": false,
+          "description": "A summary recorded over a population (needs populations@1): what this quantity of the population's own entity is a statistic of."
+         }
         },
         "allOf": [
          {
@@ -1854,8 +1969,42 @@
             },
             "label": {
              "$ref": "#/$defs/words"
+            },
+            "low": {
+             "description": "A distribution's bin: its low edge, the bin [low, high).",
+             "$ref": "#/$defs/number"
+            },
+            "high": {
+             "description": "A distribution's bin: its high edge, the bin [low, high).",
+             "$ref": "#/$defs/number"
             }
-           }
+           },
+           "allOf": [
+            {
+             "if": {
+              "required": [
+               "low"
+              ]
+             },
+             "then": {
+              "required": [
+               "high"
+              ]
+             }
+            },
+            {
+             "if": {
+              "required": [
+               "high"
+              ]
+             },
+             "then": {
+              "required": [
+               "low"
+              ]
+             }
+            }
+           ]
           },
           "minItems": 1
          },
@@ -1867,7 +2016,88 @@
            "from_minus_to"
           ]
          },
-         "summary": false,
+         "summary": {
+          "type": "object",
+          "required": [
+           "population_id",
+           "statistic"
+          ],
+          "properties": {
+           "population_id": {
+            "$ref": "#/$defs/id"
+           },
+           "statistic": {
+            "enum": [
+             "count",
+             "sum",
+             "mean",
+             "least",
+             "most",
+             "quantile",
+             "distribution"
+            ]
+           },
+           "of_track_id": {
+            "$ref": "#/$defs/id"
+           },
+           "q": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+           },
+           "where": {
+            "oneOf": [
+             {
+              "type": "object",
+              "required": [
+               "kind",
+               "frame_id",
+               "low",
+               "high"
+              ],
+              "properties": {
+               "kind": {
+                "const": "box"
+               },
+               "frame_id": {
+                "$ref": "#/$defs/id"
+               },
+               "low": {
+                "$ref": "#/$defs/triple"
+               },
+               "high": {
+                "$ref": "#/$defs/triple"
+               }
+              },
+              "additionalProperties": false
+             },
+             {
+              "type": "object",
+              "required": [
+               "kind",
+               "track_id",
+               "value"
+              ],
+              "properties": {
+               "kind": {
+                "const": "category"
+               },
+               "track_id": {
+                "$ref": "#/$defs/id"
+               },
+               "value": {
+                "type": "integer",
+                "minimum": 0
+               }
+              },
+              "additionalProperties": false
+             }
+            ]
+           }
+          },
+          "additionalProperties": false,
+          "description": "A summary recorded over a population (needs populations@1): what this quantity of the population's own entity is a statistic of."
+         },
          "sampled_from": {
           "description": "The field this quantity's values were sampled from, at each entity's place: an object that names a declared field of the same unit (the validators hold both).",
           "type": "object",
