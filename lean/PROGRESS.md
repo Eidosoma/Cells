@@ -1,5 +1,19 @@
 # Cells proof comparisons
 
+<a id="fr84-finite-exchange"></a>
+
+## 9 December 2026 · Finite material and heat exchange with a continuum field
+
+For a single neutral species and one finite port, fourteen Lean theorems relate the change in the staging volume to the amounts debited or credited across its voxels. The same ideal free energy and voxel volume apply on both sides. The stage free-energy change minus the summed field change equals the heat of pre-mixing and return mixing. Both uptake and secretion have nonnegative heat. Mathlib supplies convexity of relative entropy and strict convexity of the ideal mixing energy. The axiom reports contain only `propext`, `Classical.choice` and `Quot.sound`. [Proof](CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Engine kernel](../src/cells/numerics/continuum_grid.py#L850)
+
+At `8cd57e352`, seven compiled CPU FP64 cases matched a 70-digit independent endpoint calculation. The largest material residual was 6.7 × 10⁻¹⁶ fmol and the largest heat difference was 3.6 × 10⁻¹⁵ pJ. The compiled composite-world test also passed through moving and stationary depletion, secretion and the shared-stock ledger. [Replay](checks/continuum_field_exchange.py) · [Composite-world controls](../tests/unit/test_exchange_current_area_runs.py#L306)
+
+**Correction to Theorem 3, item 3(ii).** With two equal weights, each voxel initially at 1 fmol in 1 pL at 310 K, reducing the stage from 1 to 0.5 fmol leaves 0.75 fmol per voxel and releases 0.218956 pJ. Raising it to 1.5 fmol leaves 1.25 fmol per voxel and releases 0.129747 pJ. In a uniform field the pre-mixing term vanishes. Mixing the returned fraction with the untouched stock gives strictly positive heat whenever the stage stock changes and any weight lies strictly between zero and one. Zero transfer and a single active voxel give zero heat in exact arithmetic. The compiled kernel agrees. [Design statement](../docs/MOVING_FIELD_EXCHANGE_DESIGN.md#L224)
+
+**Numerical finding for Cells.** At a one-voxel footprint starting at 1 fmol, a prescribed positive end stock of 2⁻⁵³ fmol was accepted. At 2⁻⁵⁴ fmol, float64 rounds the debit `1 − end` to 1. Subtracting it from the voxel produces zero, and the kernel's stage free-energy change becomes nonfinite. The public operator half-step refuses the exchange and retains the original voxel. The controls use the same parsed moving-port world, whose 0.25 fmol reference represents both prescribed endpoints exactly. They exercise the exchange boundary directly. Whether an unforced inner trajectory reaches the failing endpoint remains open. [Operator boundary](../src/cells/operators/continuum_field_exchange.py#L1438) · [Replay and controls](checks/continuum_field_exchange.py)
+
+Chabanon et al. imaged a dye plume leaving a single vesicle. Kursula et al. calibrated the dissolved oxygen field around a shrinking bubble, with a detection limit near 3.5 mg/L. The measurements establish localized release. The paired donor loss, complete field gain and heat for one finite exchange remain open. [Vesicle, Fig. 4C–D](https://doi.org/10.1016/j.bpj.2017.03.018) · [Oxygen field, Figs. 5–8](https://doi.org/10.1007/s12650-026-01115-7) · [Oxygen images and calibration](https://doi.org/10.15480/882.15833)
+
 <a id="fr68-reference-intervals"></a>
 
 ## 9 December 2026 · FR-68 audit of independent reaction references

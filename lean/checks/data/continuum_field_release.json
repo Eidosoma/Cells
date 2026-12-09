@@ -1,0 +1,12 @@
+{
+  "kursula2026_bubble_oxygen_field@1": {
+    "doi": "10.1007/s12650-026-01115-7",
+    "data_doi": "10.15480/882.15833",
+    "preparation": "One finite oxygen bubble at a capillary in initially degassed water per recording.",
+    "locator": "Figures 3 and 4 calibrate liquid oxygen. Figures 5 and 7 give fields and radial profiles. Figure 8 estimates dissolved mass above the detection limit.",
+    "initial_diameter_um": {"mean": 223, "sd": 4, "n": 3},
+    "concentration_uncertainty_mg_per_L_approx": 2.0,
+    "concentration_detection_limit_mg_per_L_approx": 3.5,
+    "scope": "Bubble outlines and liquid fields were imaged in the same series. Geometry is a proxy for the gas inventory. The field integral assumes spatial symmetry and excludes an obscured sector and concentrations below detection. No heat was measured."
+  }
+}

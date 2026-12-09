@@ -56,6 +56,7 @@ import CellsProofs.Tissue.BathSchedule
 import CellsProofs.Tissue.CellReplacement
 import CellsProofs.Tissue.ChargeAnchor
 import CellsProofs.Tissue.CompartmentWash
+import CellsProofs.Tissue.ContinuumFieldExchange
 import CellsProofs.Tissue.CurrentInjection
 import CellsProofs.Tissue.DivisionBridge
 import CellsProofs.Tissue.IntegerSegregation
