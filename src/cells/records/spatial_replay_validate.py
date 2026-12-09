@@ -3775,6 +3775,30 @@ def level_values(report, index, item, levels, cells, per, keep, values, file):
         check_grid_range(report, index, value_key, stored, mask, shape, per)
 
 
+def may_give_bricks(view):
+    """The arrays a view names in a role that may give bricks (C.BRICKED_ROLES), whether or not
+    what names them is sound: each field track's values and mask, each of its levels' values and
+    mask, and each grid's present mask."""
+    out = set()
+    for field in section(view, "fields"):
+        for epoch in field.get("epochs", []) if isinstance(field, dict) else []:
+            grid = epoch.get("grid") if isinstance(epoch, dict) else None
+            arrays = grid.get("arrays") if isinstance(grid, dict) else None
+            if isinstance(arrays, dict) and isinstance(arrays.get("present"), str):
+                out.add(arrays["present"])
+    for track in section(view, "tracks"):
+        if not isinstance(track, dict) or track.get("kind") != "field":
+            continue
+        for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
+            named = entry.get("arrays") if isinstance(entry, dict) else None
+            levels = entry.get("levels") if isinstance(entry, dict) else None
+            for item in [named, *(levels if isinstance(levels, list) else [])]:
+                for role in ("value", "validity"):
+                    if isinstance(item, dict) and isinstance(item.get(role), str):
+                        out.add(item[role])
+    return out
+
+
 def check_on_fields(
     report, view, index, tracks, grids, fields, sound, entities, file, used, ranged, sampled
 ):
@@ -3789,7 +3813,8 @@ def check_on_fields(
     named where none may be (chunk.brick), and the bytes of the run's fields over all levels
     (size.cap). A field that is not sound is said of the field, and its track is not held."""
     supports = segment_supports(view)
-    presents, ok_bricks, total = {}, set(), 0
+    presents, total = {}, 0
+    ok_bricks = may_give_bricks(view)
     for name in sorted(sound):
         field = fields[name]
         for k, epoch in enumerate(field["epochs"]):
