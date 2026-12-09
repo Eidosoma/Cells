@@ -1,5 +1,17 @@
 # Cells proof comparisons
 
+<a id="fr84-overlapping-partition"></a>
+
+## 9 December 2026 · Several ports drawing on one field voxel
+
+For each port, divide its footprint weights by the largest total load among the voxels it touches, with a divisor of at least one. The sum allocated in each voxel is then at most one and at most its original load. Scaling the sampled amount and volume together preserves the concentration seen by the port. Lean proves that positive stocks stay positive, even at full allocation, and that the change across the grid equals the sum of the individual stage changes. Renaming the ports preserves the exact allocations and voxel return. These results cover simultaneous uptake and secretion of a neutral species at fixed footprints. [Lean theorems](CellsProofs/Tissue/OverlappingFieldExchange.lean)
+
+Six controls use rational arithmetic on the input values and cover 16 declaration orderings. In the three-port partial-overlap case, an initial grid of (1, 2, 4) fmol ends at (0.85, 1.95, 4) fmol in all six orders. Two nearest ports that fully occupy one voxel must return the sum of their endpoints. Starting at 1 fmol, positive endpoints of 2⁻⁵⁵ and 2⁻⁵⁴ therefore leave exactly 3 × 2⁻⁵⁵ fmol. Rounding each debit to binary64, then their sum, then adding it to the initial stock gives zero in this case. Both results are reproducible without an engine run. [Exact inputs and reference calculation](checks/overlapping_field_exchange.py)
+
+The CPU driver judges declaration order and endpoint recovery separately. It compares the grid, admission decision and slot debits aligned by port name on NumPy and compiled JAX. A refusal must restore the entire input state. In the initial Phase 2a candidate, the ordinary mixed-exchange endpoints 0.60 and 0.35 fmol differed by one ULP after port reversal. Under deep depletion one order accepted 2⁻⁵⁴ fmol and the other refused. A nearby control recovered both endpoints' sum in both orders. These inputs prescribe stage endpoints at the public operator boundary. Whether an unforced trajectory reaches the extreme case is open. A second control permutes three legal weight rows. At one voxel they contribute 1, 2⁻⁵³ and 2⁻⁵³. In the initial candidate four of six orders gave a load of 1, and two gave the exact 1 + 2⁻⁵² on both backends. This tests the allocation before any material is returned. [CPU replay](checks/overlapping_field_exchange.py)
+
+Two experiments measure complementary parts of a shared-field exchange. Koop-Jakobsen et al. resolve overlapping oxygenated zones around roots in two low-marsh preparations. Their calibrated images give the oxygen distribution in a plane. Paul and Dhar track both droplets of an evaporating pair, using shape to estimate each one's loss. They infer the local vapor humidity from that loss. Measuring each donor's inventory change and the independently calibrated gain in the full shared field during the same interval remains open. [Root oxygen maps, Fig. 2](https://doi.org/10.3389/fpls.2021.669751) · [Paired droplet measurements](https://doi.org/10.1115/1.4055674) · [Measurement details](checks/data/overlapping_field_exchange.json)
+
 <a id="synthase-gear-stall"></a>
 
 ## 9 December 2026 · ATP-synthase stall under a change in nucleotide load
