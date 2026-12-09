@@ -211,6 +211,13 @@ from cells.records import spatial_replay_validate as V
 RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
 LEVEL = "source"
 DATA_FILE = "data/arrays.bin"
+
+
+def data_file(number):
+    """The name of a run's data file by its number: data/arrays.bin, the first and, below the cap of
+    a data file (C.RESOURCE_LIMIT), the only one; then data/arrays-0001.bin and so on (the scale
+    round)."""
+    return DATA_FILE if number == 0 else f"data/arrays-{number:04d}.bin"
 AT_BOUNDARY = ("same", "after", "before")
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 NO_SNAPSHOT = (
@@ -711,11 +718,14 @@ def unread(fields, what, name):
 
 
 class Arrays:
-    """The arrays of one run, laid out in one raw data file: each little-endian, in C order, at an
-    8-byte boundary."""
+    """The arrays of one run, laid out in raw data files: each little-endian, in C order, at an
+    8-byte boundary, whole in one file. A run whose arrays would pass the cap of a data file
+    (C.RESOURCE_LIMIT) has more than one file, a further one begun where the next array would pass
+    it (data_file); an array over the cap is refused, and its stream is cut into shorter
+    segments."""
 
     def __init__(self):
-        self.items, self.size = [], 0
+        self.items, self.size, self.number, self.sizes = [], 0, 0, [0]
 
     def add(self, array_id, values, axes, index_maps=None, *, times=None, scale=None):
         """One array, in one chunk. `scale`: the least and the most of its values that are read,
@@ -732,11 +742,20 @@ class Arrays:
             # most that is not a number has no JSON.
             raise RecordingRefused(f"the array {array_id!r} holds a value that is not finite")
         data = np.ascontiguousarray(values, dtype=NUMPY_DTYPES[name])  # Little-endian, same values.
+        if data.nbytes > C.RESOURCE_LIMIT:
+            raise RecordingRefused(
+                f"the array {array_id!r} is {data.nbytes:,} bytes, over the"
+                f" {C.RESOURCE_LIMIT:,} one data file may hold: cut its stream into shorter"
+                " segments, so that each is one array"
+            )
         self.size += -self.size % C.RESOURCE_ALIGN
+        if self.items and self.size + data.nbytes > C.RESOURCE_LIMIT:
+            self.number, self.size = self.number + 1, 0  # a further data file
+            self.sizes.append(0)
         chunk = {
             "source": {
                 "kind": "raw",
-                "resource": DATA_FILE,
+                "resource": data_file(self.number),
                 "byte_offset": self.size,
                 "byte_length": data.nbytes,
             },
@@ -757,35 +776,46 @@ class Arrays:
             "index_maps": index_maps or {},
             "chunks": [chunk],
         }
-        self.items.append((array_id, data, descriptor, self.size))
+        self.items.append((array_id, data, descriptor, self.size, self.number))
         self.size += data.nbytes
+        self.sizes[self.number] = self.size
         return array_id
 
-    def index(self, run_id, sha256):
-        resources = {DATA_FILE: {"byte_length": self.size, "sha256": sha256}} if self.items else {}
+    def index(self, run_id, digests):
+        """The run's array index; `digests`, each data file's SHA-256 by its name (write)."""
+        resources = {
+            data_file(n): {"byte_length": size, "sha256": digests[data_file(n)]}
+            for n, size in enumerate(self.sizes)
+        } if self.items else {}
         return {
             "format": C.SOURCE_ARRAYS_FORMAT,
             "schema_version": C.SCHEMA_VERSION,
             "run_id": run_id,
-            "arrays": {array_id: descriptor for array_id, _, descriptor, _ in self.items},
+            "arrays": {array_id: descriptor for array_id, _, descriptor, *_ in self.items},
             "resources": resources,
         }
 
-    def write(self, path):
-        """Write the data file (none for a run with no array); returns its SHA-256."""
-        if not self.items:
-            return None
-        digest, written = hashlib.sha256(), 0
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("xb") as stream:
-            for _, data, _, offset in self.items:
-                pad = bytes(offset - written)
-                raw = data.tobytes(order="C")
-                for part in (pad, raw):
-                    stream.write(part)
-                    digest.update(part)
-                written = offset + len(raw)
-        return digest.hexdigest()
+    def write(self, folder):
+        """Write the run's data files under its folder (none for a run with no array); returns each
+        one's SHA-256 by its name. Each array is written, and digested, from its own buffer (C
+        order, little-endian), with no copy of it made."""
+        digests = {}
+        for number in range(len(self.sizes) if self.items else 0):
+            name, digest, written = data_file(number), hashlib.sha256(), 0
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as stream:
+                for _, data, _, offset, at in self.items:
+                    if at != number:
+                        continue
+                    pad = bytes(offset - written)
+                    raw = memoryview(data.reshape(-1)).cast("B")
+                    for part in (pad, raw):
+                        stream.write(part)
+                        digest.update(part)
+                    written = offset + data.nbytes
+            digests[name] = digest.hexdigest()
+        return digests
 
 
 def roles_of(fields):
@@ -2144,9 +2174,9 @@ def write(
         building.mkdir()
         for run_id, (files, arrays) in folders.items():
             folder = building / "runs" / run_id
-            digest = arrays.write(folder / DATA_FILE)
+            digests = arrays.write(folder)
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "source_arrays.json").write_bytes(document(arrays.index(run_id, digest)))
+            (folder / "source_arrays.json").write_bytes(document(arrays.index(run_id, digests)))
             for name, raw in files.items():
                 (folder / name).write_bytes(raw)
         (building / C.MANIFEST_FILE).write_bytes(raw_manifest)
