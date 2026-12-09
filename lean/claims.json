@@ -42,6 +42,65 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "sugar-phosphotransfer-stall": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "engine_revision": "8bf7217a4b8740a871254177c89c5d2042b50342",
+      "record_revision": "f0b7267b386d2f952adc7636d236f838960065f1",
+      "laws": [
+        "cells.cycle.pep_sugar_phosphotransferase@1"
+      ],
+      "sources": {
+        "Four cycle roles, valences and saturating prefactor": "src/cells/laws/cycles/pep_sugar_phosphotransferase.py",
+        "Native transporter material rows, charge and heat": "src/cells/kinds/transporter.py#L4548",
+        "Finite tissue fixture": "tests/unit/test_cycle_kind.py#L5267"
+      },
+      "record_inputs": {
+        "Chemical stall and stoichiometric proof": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+        "Fuel and sugar observations": "lean/checks/data/sugar_phosphotransfer.json"
+      },
+      "driver": "lean/checks/sugar_phosphotransfer.py",
+      "record": "lean/PROGRESS.md#fr82-sugar-phosphotransfer"
+    },
+    "hill-product-separability": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "engine_revision": "8bf7217a4b8740a871254177c89c5d2042b50342",
+      "record_revision": "f0b7267b386d2f952adc7636d236f838960065f1",
+      "laws": [
+        "cells.transfer_factor.hill_product_factor@1"
+      ],
+      "sources": {
+        "Log product, factor and log sensitivities": "src/cells/laws/reactions/hill_product_factor.py#L51",
+        "Host reads each concentration from amounts and volume": "src/cells/kinds/species_condition.py#L265",
+        "Resolved tissue and routed concentration fixture": "tests/unit/test_species_condition_kind.py#L126"
+      },
+      "record_inputs": {
+        "Finite-product and four-corner proofs": "lean/CellsProofs/Chemistry/HillProduct.lean",
+        "Two channel-opening comparisons": "lean/checks/data/hill_product_interaction.json"
+      },
+      "driver": "lean/checks/hill/product.py",
+      "record": "lean/PROGRESS.md#hill-product-response"
+    },
+    "shared-field-trace-secretion": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "record_revision": "f0b7267b386d2f952adc7636d236f838960065f1",
+      "sources": {
+        "Heat ledger and attribution": "lean/CellsProofs/Tissue/OverlappingFieldHeat.lean"
+      },
+      "record_inputs": {
+        "Independent free-energy reference and adapter": "lean/checks/overlapping_field_heat.py",
+        "Rational volume and stock allocation": "lean/checks/overlapping_field_exchange.py"
+      },
+      "driver": "lean/checks/overlapping_field_trace_heat.py",
+      "record": "lean/PROGRESS.md#fr84-trace-secretion"
+    },
     "shared-field-mixing-heat": {
       "kind": "reference",
       "models": [],
@@ -5378,6 +5437,202 @@
   },
   "claims": [
     {
+      "id": "sugar-phosphotransfer",
+      "category": "pumps-and-cotransport",
+      "title": "Chemical stall and material balance of PEP-dependent sugar transport",
+      "statement": "One forward extent consumes external sugar and internal PEP and produces equal amounts of internal sugar phosphate and pyruvate. Each side has zero charge change. At a fixed product load, the forward/reverse ratio is the external sugar activity divided by its chemical stall activity.",
+      "assumptions": [
+        "The crossing sugar is neutral. Internal PEP, sugar phosphate and pyruvate have charge −3, −2 and −1 in the declared base forms.",
+        "Activities are positive, share a concentration standard, and the population has a positive enabled forward prefactor. Free values and standard potentials are fixed across a voltage comparison.",
+        "The saturation constants are positive. The law represents the net phosphotransfer cycle in a single step."
+      ],
+      "uses": [
+        "atp-cycle",
+        "nonpumping-nadh-quinone"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.pep_sugar_phosphotransferase@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.SugarPhosphotransfer.material_balance": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.side_charges": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.sugar_per_pep": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.energy_at_load": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.voltage_independent": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.detailed_balance": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.load_direction": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.load_shift": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.bounded_saturation": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean",
+          "CellsProofs.Chemistry.SugarPhosphotransfer.heat_nonneg": "lean/CellsProofs/Chemistry/SugarPhosphotransfer.lean"
+        },
+        "sources": {
+          "Mathlib Real.log_mul and Real.log_div, imported for the chemical stall specialization": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125-L132",
+          "Cells reversible-flux sign and heat proofs imported here": "lean/CellsProofs/Transport/ATPCycle.lean",
+          "Cells saturation and one-way ratio proofs reused for this cycle": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "sugar-phosphotransfer-stall"
+        ],
+        "result": "The compiled transporter reproduced 36 forward, stalled and reverse states, each material row, the one-way ratio, charge and heat. All 12 external-sugar zeros matched the four synthetic roots of 0.5, 0.125, 1 and 2 mM within 10⁻¹² mM. Across −120, 0 and +60 mV the readouts were bitwise invariant for each chemical clamp."
+      },
+      "biology": {
+        "status": "supported",
+        "observable": "Uptake of a neutral sugar analogue accompanied by PEP depletion or transfer of donor phosphate into sugar phosphate.",
+        "unit": "mol sugar accumulated per mol PEP depleted in the whole-cell assay; fractional label recovery in the vesicle assay",
+        "finding": "Two independent studies support forward coupling. One gives a directly comparable early uptake/depletion ratio of 0.925 against 1.00 in Cells. A second absolute ratio, four simultaneous material rows and a measured chemical reversal remain open.",
+        "evidence": [
+          {
+            "dataset_id": "thompson1977_coupled_sugar",
+            "manifest": "lean/checks/data/sugar_phosphotransfer.json",
+            "citation": "Thompson and Thomas (1977)",
+            "doi": "10.1128/jb.130.2.583-595.1977",
+            "locator": "Fig. 4, initial tangents; Fig. 2, product identification",
+            "context": "Dairy streptococcal cells accumulated a neutral sugar analogue while depleting PEP. The reported first-minute rates were 9.9 and 10.7 µmol per g dry cells per min.",
+            "role": "descriptive",
+            "observed": 0.9252336448598132,
+            "predicted": 1,
+            "uncertainty": "The ratio uses graph tangents. A sampling error and replicate count for it are unavailable.",
+            "assessment": "The forward ratio lies about 7.5% below the ideal material ratio. No paired pyruvate series was reported.",
+            "report": "lean/PROGRESS.md#fr82-sugar-phosphotransfer"
+          },
+          {
+            "dataset_id": "kaback1968_pep_phosphate_recovery",
+            "manifest": "lean/checks/data/sugar_phosphotransfer.json",
+            "citation": "Kaback (1968)",
+            "doi": "10.1016/S0021-9258(19)34196-1",
+            "locator": "Fig. 7A–B and Table III",
+            "context": "E. coli membrane vesicles transferred labelled donor phosphate into methylglucoside phosphate. Donor plus product label approached the initial donor label in the suspension.",
+            "role": "descriptive",
+            "uncertainty": "A numeric error for the recovery ratio is unavailable. Labelled phosphoglycerate co-migrated in the donor spot.",
+            "assessment": "The isotope balance supports forward phosphate transfer. Localization was checked separately. The assay leaves the absolute uptake/depletion ratio and pyruvate balance open.",
+            "report": "lean/PROGRESS.md#fr82-sugar-phosphotransfer"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "pts-forward-phosphate-transfer",
+            "assumption": "Forward accumulation of a neutral sugar analogue is coupled to transfer of PEP phosphate into sugar phosphate.",
+            "datasets": [
+              "thompson1977_coupled_sugar",
+              "kaback1968_pep_phosphate_recovery"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate groups, organisms and preparations, with matched uptake and fuel depletion in whole cells and a phosphate-label balance in vesicles.",
+            "comparison": "The whole-cell initial-rate ratio was 9.9/10.7. The vesicle study recovered donor label in sugar phosphate. Only the whole-cell study measured the corresponding absolute rates.",
+            "replay": {
+              "status": "reproduced",
+              "assessment": "The compiled forward material rows consume external sugar and PEP together and produce sugar phosphate, reproducing the common direction. Cells gives 1.00 sugar per PEP against 0.925 in the one quantitative comparison."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "hill-product-response",
+      "category": "reactions-and-binding",
+      "title": "Bounds, sensitivity and separability of a Hill-product transfer factor",
+      "statement": "At positive concentrations, a finite product of activating and inhibiting Hill reads lies in (0, 1]. Each log-coordinate derivative is the slope of that read alone. A fixed background and two independently varied inputs obey the four-corner product identity.",
+      "assumptions": [
+        "All active reads use positive half-saturations and positive real Hill exponents. Positive free concentrations use the same mM scale as the half-saturations.",
+        "The sensitivities hold with the other log coordinates fixed. If multiple reads share a physical species, changing that species varies each of its reads.",
+        "A zero-concentration read is evaluated by the power-form extension. A physical channel-opening comparison additionally assumes a constant scale and separable calcium and IP₃ responses within each preparation."
+      ],
+      "uses": [
+        "regulated-state-response"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.transfer_factor.hill_product_factor@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.HillProduct.positive_concentration": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.zero_concentration": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.zero_activation_product": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.logResponse_nonpos": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.scalar_bounds": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.product_eq": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.product_bounds": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.read_sensitivity": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.product_sensitivity": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.slope_bounds": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "CellsProofs.Chemistry.HillProduct.four_corners": "lean/CellsProofs/Chemistry/HillProduct.lean"
+        },
+        "sources": {
+          "Mathlib real powers imported for the positive concentration and zero specializations": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Pow/Real.lean#L46",
+          "Mathlib Real.exp_sum imported for the finite response": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L214",
+          "Mathlib bounds on finite products imported for the unit interval": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L51-L61",
+          "Pinned grn-lean monotone and antitone Hill proofs, specialized in the optional check": "https://github.com/marpaia/grn-lean/blob/070ba8da6a09bdc4b0550396c61611668768bc0b/GRN/Dynamics/Sensor.lean#L30-L69",
+          "Cells optional specialization for a fixed background": "lean/checks/hill/Response.lean"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "hill-product-separability"
+        ],
+        "result": "Seven mixed-read compiled controls matched the independent 90-digit power form for the value, log value and per-read slopes, including fractional exponents, zero, saturation, underflow and padding. Positive finite-coordinate automatic derivatives matched. Three isolated zero reads returned 0, 1 and 1. At both experimental grids the compiled tissue host gave a ratio of gains within 4 × 10⁻¹⁶ of one."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Steady channel open probability across two IP₃ levels at each of two calcium levels, read as within-preparation fold changes.",
+        "unit": "open probability (fraction); concentrations in µM",
+        "finding": "Two independent channel preparations showed larger IP₃ gains at the higher calcium level. The published central values depart from the fixed-product prediction for the whole open probability. The engine law explicitly assumes independent reads.",
+        "evidence": [
+          {
+            "dataset_id": "kaftan1997_ip3_ca_grid",
+            "manifest": "lean/checks/data/hill_product_interaction.json",
+            "citation": "Kaftan, Ehrlich and Watras (1997)",
+            "doi": "10.1085/jgp.110.5.529",
+            "locator": "Fig. 2 markers, with nominal calcium levels from Fig. 1A–B",
+            "context": "Canine cerebellar channels in bilayers, 0.2 and 2 µM IP₃ at 0.10 and 0.30 µM free calcium.",
+            "role": "descriptive",
+            "observed": 0.026,
+            "predicted": 0.00405,
+            "uncertainty": "Approximate marker means and SEM, five experiments per IP₃ series. The paper describes a correction for between-channel maximum opening. The four observations have no reported joint covariance.",
+            "assessment": "The measured IP₃ gain rose from about 1.69 to 10.83. The three-corner prediction for the last open probability was 0.00405 against about 0.026.",
+            "report": "lean/PROGRESS.md#hill-product-response"
+          },
+          {
+            "dataset_id": "vais2012_ip3_ca_grid",
+            "manifest": "lean/checks/data/hill_product_interaction.json",
+            "citation": "Vais et al. (2012)",
+            "doi": "10.1085/jgp.201210804",
+            "locator": "Fig. 1C, 3 and 10 µM IP₃ series at 70 nM luminal calcium",
+            "context": "Rat type-3 channel nuclear patches, 2.0 and approximately 5.2 µM cytoplasmic calcium. Approximate probability means were 0.44/0.67 and 0.26/0.73.",
+            "role": "descriptive",
+            "observed": 0.73,
+            "predicted": 0.39590909090909093,
+            "uncertainty": "SEM and 44/130/7/17 analyzed current traces. The 130-trace SEM is obscured. The higher calcium level is a shared graph coordinate. A formal interval on the gain ratio is unavailable.",
+            "assessment": "The measured IP₃ gain rose from about 1.52 to 2.81. The three-corner prediction was about 0.40 against 0.73.",
+            "report": "lean/PROGRESS.md#hill-product-response"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "ip3-calcium-separable-opening",
+            "assumption": "Within a preparation, a fixed IP₃ factor multiplies the calcium response of total channel open probability.",
+            "datasets": [
+              "kaftan1997_ip3_ca_grid",
+              "vais2012_ip3_ca_grid"
+            ],
+            "outcome": "both_challenge",
+            "independence": "Disjoint authors and independent recordings of canine cerebellar channels in bilayers and rat type-3 channels in nuclear patches. Receptor context and concentration ranges differ.",
+            "comparison": "Measured ratios of the high-calcium to low-calcium IP₃ gains were approximately 6.42 and 1.84. A separable response gives 1. These are retrospective comparisons of selected mean markers.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The compiled modifier preserved a unit gain ratio in both grids. Mapping it to the full open probability predicts fourth corners of 0.405% and 39.6% against 2.6% and 73%. Full-channel kinetics and a matched-subtype replication remain open."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "overlapping-field-heat",
       "category": "tissue-and-conservation",
       "title": "Simultaneous returns can release heat at unchanged voxel stock",
@@ -5419,9 +5674,10 @@
       "numerical": {
         "status": "open",
         "comparisons": [
-          "shared-field-mixing-heat"
+          "shared-field-mixing-heat",
+          "shared-field-trace-secretion"
         ],
-        "result": "Six reference cases calculate per-port heat independently from the grid and staging free energies. Across 16 port orderings on each of two CPU backends, the Phase 2a candidate matched the per-port reference with a 2 × 10⁻¹⁴ pJ absolute tolerance and a 2 × 10⁻¹⁴ relative tolerance. The largest absolute balance residual was 8.33 × 10⁻¹⁷ pJ. The counterflow case restored exactly 1 fmol and released 0.337166 pJ at 310 K. Replay on a landed multi-port engine is open."
+        "result": "On the revised Phase 2a candidate, all 32 ordinary controls matched the per-port energies, with a maximum absolute residual of 8.33 × 10⁻¹⁷ pJ. All 12 trace-stock observations also passed. Their largest scaled port-heat error was 1.03 × 10⁻¹⁵ against a 440-digit reference. The earlier candidate underbooked one port’s heat by up to 19.94%. At 310 K the ordinary counterflow case restored exactly 1 fmol and released 0.337166 pJ. Replay on a landed multi-port engine is open."
       },
       "biology": {
         "status": "open",

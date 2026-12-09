@@ -35,13 +35,19 @@ Uses [Overlapping ports preserve positive stocks and share at most one voxel vol
 
 ## Numerical comparison
 
-**Open.** Six reference cases calculate per-port heat independently from the grid and staging free energies. Across 16 port orderings on each of two CPU backends, the Phase 2a candidate matched the per-port reference with a 2 × 10⁻¹⁴ pJ absolute tolerance and a 2 × 10⁻¹⁴ relative tolerance. The largest absolute balance residual was 8.33 × 10⁻¹⁷ pJ. The counterflow case restored exactly 1 fmol and released 0.337166 pJ at 310 K. Replay on a landed multi-port engine is open.
+**Open.** On the revised Phase 2a candidate, all 32 ordinary controls matched the per-port energies, with a maximum absolute residual of 8.33 × 10⁻¹⁷ pJ. All 12 trace-stock observations also passed. Their largest scaled port-heat error was 1.03 × 10⁻¹⁵ against a 440-digit reference. The earlier candidate underbooked one port’s heat by up to 19.94%. At 310 K the ordinary counterflow case restored exactly 1 fmol and released 0.337166 pJ. Replay on a landed multi-port engine is open.
 
 **Reference calculation**
 
 [Shared-voxel free-energy identity and heat attribution](https://github.com/Eidosoma/Cells/blob/2f4bc9364b9cefe98313ca4cfccb7862fea17384/lean/CellsProofs/Tissue/OverlappingFieldHeat.lean) · [Rational allocation and voxel inventory reference](https://github.com/Eidosoma/Cells/blob/2f4bc9364b9cefe98313ca4cfccb7862fea17384/lean/checks/overlapping_field_exchange.py) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2f4bc9364b9cefe98313ca4cfccb7862fea17384/lean/checks/overlapping_field_heat.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2f4bc9364b9cefe98313ca4cfccb7862fea17384/lean/PROGRESS.md#fr84-shared-heat)
 
 [Evidence checkpoint 2f4bc9364b9c](https://github.com/Eidosoma/Cells/commit/2f4bc9364b9cefe98313ca4cfccb7862fea17384)
+
+**Reference calculation**
+
+[Heat ledger and attribution](https://github.com/Eidosoma/Cells/blob/f0b7267b386d2f952adc7636d236f838960065f1/lean/CellsProofs/Tissue/OverlappingFieldHeat.lean) · [Independent free-energy reference and adapter](https://github.com/Eidosoma/Cells/blob/f0b7267b386d2f952adc7636d236f838960065f1/lean/checks/overlapping_field_heat.py) · [Rational volume and stock allocation](https://github.com/Eidosoma/Cells/blob/f0b7267b386d2f952adc7636d236f838960065f1/lean/checks/overlapping_field_exchange.py) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/f0b7267b386d2f952adc7636d236f838960065f1/lean/checks/overlapping_field_trace_heat.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/f0b7267b386d2f952adc7636d236f838960065f1/lean/PROGRESS.md#fr84-trace-secretion)
+
+[Evidence checkpoint f0b7267b386d](https://github.com/Eidosoma/Cells/commit/f0b7267b386d2f952adc7636d236f838960065f1)
 
 ## Biological evidence
 
