@@ -1559,6 +1559,19 @@ differ; and, on the tree before, each whole number of seven fixtures' documents 
 2,958 packages. No other verdict and no other set of codes differed, and neither stopped. On the tree before, the
 sweeps of every third value and of keys gave the same counts, with no difference.
 
+**Held together since 9 December 2026** on populations, the first half of revision 2.0's step 5, outside the suite,
+the two run from one tree, whose validators, reader and tools are the branch's head: every value of the fixture
+`populations`' play documents made wrong in turn, 13,325 packages (9,135 unreadable); every third value of every one
+of the nineteen fixtures' play documents, 68,794 packages of 206,363 (50,321 unreadable); every value of each column
+of the fixture's tables, in its play package's static resource, made each of a few wrong values of its dtype (0, 1,
+7, 17 and 2<sup>32</sup> - 1 for a number or a parent; NaN, infinity, -1, 0, 0.5 and 2 for a birth or a death; 0, 1
+and 2 for a flag), its digests written anew, 354 packages (235 unreadable), which no sweep of documents reaches; and
+a member's id planted at six places where the fixture puts none or puts one sound (a field's entity, a curve's, a
+relationship's end, what a declaration of detail applies to, a shape's entity, an event's), each as a member in a
+table, one in none and one written with a leading zero, 18 packages. No verdict and no set of codes differed, and
+neither stopped. The table of breaches gains 55 rows that both read, one at least for each code a population can give
+and for each addition the answers made, and one at the source level.
+
 ## What a validator does not hold
 
 Everything below is asked of a package by the specification's sections 5 to 11 and is checked by neither validator.

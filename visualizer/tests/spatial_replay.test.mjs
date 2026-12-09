@@ -3236,6 +3236,9 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   // The two thousand bodies, by hand: body n at (n/2 + 2t, 0, 0); body 3 born at 0.25 s; body 7 divided at 0.5 s into 2000
   // and 2001, from (4.5, 0, 0) along +y and -y; the pull on the followed 2000, 1 + t, from its birth.
   const many = opened.get("many-bodies-example").get("many");
+  // Two thousand bodies are one declaration and one shape, and the view the recorder wrote lists none of them.
+  const manyView = readFileSync(path.join(folder, "source", "many-bodies-example", "runs", "many", "view.json"));
+  assert.deepEqual([many.view.entities.length, many.view.domains.length, many.view.representations.length, many.view.domains[0].epochs.map((epoch) => epoch.member_count), manyView.byteLength < 16384], [1, 1, 1, [2000, 2001], true], `the view is ${manyView.byteLength} bytes`);
   await many.prepare(0.75);
   const late = many.entitiesAt("places", 0.75), last = late.count - 1;
   assert.deepEqual([late.epoch, late.count, late.numbers[last], Array.from(late.values.subarray(3 * last, 3 * last + 3)), Array.from(late.values.subarray(9, 12)), late.valid.every((flag) => flag === 1)], ["e1", 2001, 2001, [4.5, -0.5, 0], [3, 0, 0], true]);

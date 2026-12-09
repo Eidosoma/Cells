@@ -39,9 +39,10 @@ and "Where it stands" above speaks of the day it was written. A large sheet as p
   their form. A population all of whose tables are read and sound is held; only a held population gives its members'
   lives and numbers to the checks of a member's id and of a member's samples, so that nothing is said twice of one
   fault. The two give one verdict and the same codes on every package: 55 rows of the table of breaches that both
-  read, one at least for each code and for each addition the answers made; 21 rows of the schemas' breaches; and the
-  sweeps (`schema/SPATIAL_REPLAY.md`, "Where the two validators differ"), among them every value of the fixture's
-  tables made wrong in turn, which the sweeps of documents never reach.
+  read, one at least for each code and for each addition the answers made, and one more at the source level, which
+  the tools' validator alone reads; 21 rows of the schemas' breaches; 18 plants of a member's id where the fixture puts
+  none, or puts a sound one (below); and the sweeps (`schema/SPATIAL_REPLAY.md`, "Where the two validators differ"),
+  among them every value of the fixture's tables made wrong in turn, which the sweeps of documents never reach.
 - **The recorder** (version 0.3.0+lane.1, kept, as steps 2 to 4 kept it) takes a population as "What a producer would
   write" shows: a `Domain` of the kind `population` with each epoch's table by its id, and a `Track` that names
   `population_id`, its arrays one for each epoch by its id. It masks each member outside its life, from the table;
@@ -51,8 +52,9 @@ and "Where it stands" above speaks of the day it was written. A large sheet as p
   before its death, a member its own parent, a member alive at no time of its epoch, two lives for one member), a pair
   of columns given half, a track of a population that the validator would refuse, a member named on a track that no
   table lists, and each name of a later round. Two thousand bodies are one declaration and one shape: the producer's
-  guide's sixth example records them so, and its test runs it as printed and reads them back by hand. The view's
-  document does not grow with the members: 9.7 KB at 2,000 and 9.8 KB at 524,288 (the fixture's).
+  guide's sixth example records them so, and its test runs it as printed, holds that the view the recorder wrote gives
+  one entity, one domain and one shape, and reads the bodies back by hand. That view is 5.3 KB. A view does not grow
+  with the members: the fixture's is 9.7 KB at 2,000 and 9.8 KB at 524,288.
 - **The packager** carries a population's tables as static arrays and cuts its tracks' arrays at the rows of any
   track's. Nothing it writes for a source without a population changes, so its version stays 0.3.0 and its code is
   not changed.
@@ -80,24 +82,28 @@ and "Where it stands" above speaks of the day it was written. A large sheet as p
   populations@1 yet, which the run requires."), seen on the page in a browser on the lane's graphics card.
 
 **A member's id, where it is taken** (answer 7). Each place of a package where an entity's id is taken, whether it
-takes a member's id now, and what refuses a wrong one. A member's id is taken by its form, `<population>:`, the id of
-a population the view declares and a colon; whether its number is written the one way, and, once the population is
-held, stands in one of its tables, is held once, as `entity.id`, whatever the place.
+takes a member's id now, whether anything reads it there beyond the check, and what refuses a wrong one. A member's
+id is taken by its form, `<population>:`, the id of a population the view declares and a colon; whether its number is
+written the one way, and, once the population is held, stands in one of its tables, is held once, as `entity.id`,
+whatever the place. The view reads none of them yet: it refuses a package that requires `populations@1`. "Held" is
+by the fixture `populations` (sound) or by a plant of a member in a table, one in none and one written `bodies:04`,
+each with one verdict and the same codes from both validators.
 
-| Where | Takes a member's id | A wrong one is refused by |
-| --- | --- | --- |
-| A track's `entity_ids` (a member's own track) | Yes, and read: its samples are held to the member's life | `entity.id`; an id of no entity and of no member's form, `track.entity` as before |
-| A shape's `entity_id` | Yes | `entity.id`; otherwise `representation.field` as before |
-| A curve's or a surface's `entity_id` (a member's own curve or skin) | Yes | `entity.id`; otherwise `domain.field` |
-| A field's `entity_id` (its medium) | Yes | `entity.id`; otherwise `field.field` |
-| A relationship's `from` and `to` (a daughter's `descends_from`) | Yes | `entity.id`; otherwise `relationship.field` |
-| An event's `entity_ids`, in the view or its events file | Yes | `entity.id`; otherwise `event.field` |
-| What a declaration of detail applies to (`applies_to.entities`) | Yes | `entity.id`; otherwise `detail.applies` as before |
-| The entities a comparison pairs (`pairs`, in the manifest) | Yes, by its form alone: its number is not held there | `comparison.pair` for an id of no entity and of no member's form |
-| A population's own `entity_id` | No: the bodies as a whole are a declared entity | `domain.field` |
-| A surface's `face_entity_ids` | No: a face's entity is declared | `surface.entities` |
-| An entity's own `id` | No: no declared entity has a member's form | `entity.id` |
-| The reader: `run.sample`, `run.member`, a member's life | Yes | Unavailable, with words: no such member |
+| Where | Takes a member's id | Read beyond the check | Held by | A wrong one is refused by |
+| --- | --- | --- | --- | --- |
+| A track's `entity_ids` (a member's own track) | Yes | Yes, by the reader: `run.sample` and its kin by the member's id, its samples held to its life (`liveAt`) | The fixture; rows of the table of breaches | `entity.id`; an id of no entity and of no member's form, `track.entity` as before |
+| A shape's `entity_id` | Yes | No: the view, which would draw it, refuses the package | The fixture; plants | `entity.id`; otherwise `representation.field` as before |
+| A curve's `entity_id` (a member's own curve) | Yes | Only as an entity's: the curve's life is its entity's | Plants | `entity.id`; otherwise `domain.field` |
+| A surface's `entity_id` (a member's own skin) | Yes, by the same line of code as a curve's | As a curve's | Not planted on its own | `entity.id`; otherwise `domain.field` |
+| A field's `entity_id` (its medium) | Yes | No | Plants | `entity.id`; otherwise `field.field` |
+| A relationship's `from` and `to` (a daughter's `descends_from`) | Yes | No | The fixture; plants | `entity.id`; otherwise `relationship.field` |
+| An event's `entity_ids`, in the view or its events file | Yes | No: carried as words | The fixture; plants | `entity.id`; otherwise `event.field` |
+| What a declaration of detail applies to (`applies_to.entities`) | Yes | No: carried as words | The fixture; plants | `entity.id`; otherwise `detail.applies` as before |
+| The entities a comparison pairs (`pairs`, in the manifest) | Yes, by its form alone: its number is not held there | No | Not exercised: no fixture compares runs with a population | `comparison.pair` for an id of no entity and of no member's form |
+| A population's own `entity_id` | No: the bodies as a whole are a declared entity | | A row for a declared entity of another instance kind; a member there is not exercised | `domain.field` |
+| A surface's `face_entity_ids` | No: a face's entity is declared | | Not exercised with a member | `surface.entities` |
+| An entity's own `id` | No: no declared entity has a member's form | | A row of the table of breaches | `entity.id` |
+| The reader's own calls: `run.member`, `run.sample` with `{ entity }` | Yes | Yes | The reader's test, by hand | Unavailable, with words: no such member |
 
 **The mark between the two parts, settled: the colon stands** (answer 7). Checked against the viewer's own code,
 with the view not changed: the address grammar of the charts (`series = track [ "@" entity ] [ "/" member ] [ "~"
@@ -105,14 +111,25 @@ worked ]`, `src/charts/request.js`) keeps eight marks for itself, `;`, `(`, `)`,
 colon; its check of an entity's id already takes `bodies:17` and refuses `bodies:017`. A pick's id
 (`spatial:<run>:<entity>`) takes the entity as all that follows the run's id, and gives `bodies:17` back whole; a
 point's (`spatial-point:<run>:<track>:<point>`) likewise. A path (`path=<mode>@<entity>`) takes all that follows its
-first `@`. A field's address uses a colon only inside the value of `ends`, never beside an entity. Each was run on
-member ids, and each read the id back as written, through an address encoded and read again. No change to the view,
-and no new mark, is needed.
+first `@`. A field's address uses a colon only inside the value of `ends`, never beside an entity. Of the ids of the
+view's picks (`src/lenses/spatial_ids.js`), an entity's and a point's take the id as their tail, and a face's and a
+place of a field's carry no entity's id. Elsewhere in the view's code (`src/lenses`, `src/charts`, `src/ui`), a colon
+is split on only in a field's `ends` and in the charts' check of a member's form; the other splits on a colon are of
+other tabs' own ids. Each of the grammars and ids above was run on member ids, and each read the id back as written,
+through an address encoded and read again. No change to the view, and no new mark, is needed.
 
-**What it measured** (point 4 of the brief; the lane's machine, its processors 12 to 15 and 28 to 31, shared with
-other work; local disk; measured once; the fixture written with `--members`, packed with a target of 4 MiB). Each
-member has a place and a heading at 64 bits and a size at 64 bits, each with a mask of a byte: 59 bytes at a saved
-time. The table is 27 bytes a member, as "The sizes, for three cases" says.
+**What it measured** (the lane's machine, its processors 12 to 15 and 28 to 31, shared with other work; local disk;
+measured once; the fixture written with `--members`, packed with a target of 4 MiB). Each member has a place and a
+heading at 64 bits and a size at 64 bits, each with a mask of a byte: 59 bytes at a saved time. The table is 27 bytes
+a member, as "The sizes, for three cases" says. The three cases' numbers of members are measured, and the limit; their
+numbers of saved times are not: the fixture has nine, in two segments, and not 500, 1,000 or 2,000. What a frame
+fetches and holds is a resource or two of rows about the playhead and the table in force, which a longer run does not
+change where a resource holds one row (from 35,546 members with these three tracks; past 71,089 a row is itself more
+than 4 MiB). Below that a resource holds as many rows as fit in 4 MiB: at 2,000 members, 35 rows of a long run, so that
+a frame would fetch about 4 MiB and not the 589 KB measured here. Against "The sizes, for three cases": an epoch's
+table is as predicted, 27 bytes a member (53,946, 539,946 and 5,399,946 bytes for 1,998, 19,998 and 199,998 members);
+a saved time is 59 bytes a member here where that table counts 57 (a size at 64 bits, in place of a number at 32 bits
+and a category in a byte), 11.8 MB at 200,000 against its 10.9 MiB.
 
 | Members (an epoch's most) | 2,000 | 20,000 | 200,000 | 524,288 |
 | --- | --- | --- | --- | --- |
@@ -168,6 +185,8 @@ the lead", it is built as the document makes it, and the mark is kept. These are
 - **The last epoch, ending at `null`,** holds the run's end, so that a member born at the run's last time is alive in
   it.
 - **The recorder's version stays 0.3.0+lane.1** and the packager's 0.3.0, as earlier steps kept them.
+- **The new fixture is swept outside the suite** (every value of its play documents, and every value of its tables),
+  as steps 2 and 3's were, and is not among the nine packages the suite itself sweeps.
 
 **For the next builder, who draws a population.** The reader's calls are those above. `run.entitiesAt(track, time,
 side)` on a population's track answers `{ status, epoch, count, width, numbers, values, valid, population, ... }`;
