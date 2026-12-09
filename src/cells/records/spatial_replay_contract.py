@@ -14,7 +14,7 @@ step 4, storage: each chunk's least and most (RANGE_KEYS), no map of an entity a
 layout of bricks (array_bricks@1, brick_counts, brick_extent), which no array of this step gives;
 and its step 5: populations (populations@1, POPULATION_COLUMNS, a member's derived id: member_id,
 member_parts, member_number) and a large sheet stated through them (JUNCTION_FIELDS,
-JUNCTION_COLUMNS, FACE_POPULATION_KEYS), of which a summary is a later round's (LATER_QUANTITY).
+JUNCTION_COLUMNS, FACE_POPULATION_KEYS) and a summary over one (SUMMARY_STATISTICS).
 Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
@@ -210,8 +210,27 @@ SEAM_PAIR = ("seam", "has_seam")
 SEAM_ENDS = 2
 POPULATION_COLUMN_AXES = {"seam": ("entity", "end", "xyz")}
 FACE_POPULATION_KEYS = ("domain_id", "epoch_id")
-# A quantity's `summary` over a population is a later round's of step 5, refused by name.
-LATER_QUANTITY = ("summary",)
+# A summary recorded over a population (POPULATIONS.md, "Summaries"; the lead's answer 11): a
+# quantity of the population's own entity whose `quantity` gives `summary`, an object of
+# SUMMARY_KEYS: the population, a statistic of the table below, the population's quantity it is
+# a statistic of (of_track_id: all but a count), `q` (a quantile's alone, from 0 to 1), and
+# `where`, optional, which narrows it to the members in a box of a frame or in one category of a
+# categorical quantity of the population (SUMMARY_WHERE: each kind's fields). A distribution's
+# bins are its quantity's members, each giving `low` and `high` (BIN_KEYS), half open [low, high),
+# each low below its high, in order and not overlapping. What the members give is the run's to
+# state: no validator works a summary out again (POPULATIONS.md, "What the validators would hold").
+SUMMARY_KEYS = ("population_id", "statistic", "of_track_id", "q", "where")
+SUMMARY_STATISTICS = {
+    "count": {"of_track": False, "says": "the number of members"},
+    "sum": {"of_track": True, "says": "the sum of a quantity over the members"},
+    "mean": {"of_track": True, "says": "the mean of a quantity over the members"},
+    "least": {"of_track": True, "says": "the least of a quantity over the members"},
+    "most": {"of_track": True, "says": "the most of a quantity over the members"},
+    "quantile": {"of_track": True, "says": "the q-quantile of a quantity over the members"},
+    "distribution": {"of_track": True, "says": "how many members' values lie in each bin"},
+}
+SUMMARY_WHERE = {"box": ("frame_id", "low", "high"), "category": ("track_id", "value")}
+BIN_KEYS = ("low", "high")
 # The kinds of track that may name a population, each on its members' entity axis: a quantity only
 # where its values lie on its entities (never on a domain's elements). A field's track names its
 # one medium (FIELDS.md, answer 1).
@@ -654,7 +673,12 @@ def names():
             role: list(axes) for role, axes in POPULATION_COLUMN_AXES.items()
         },
         "face_population_keys": list(FACE_POPULATION_KEYS),
-        "later_quantity": list(LATER_QUANTITY),
+        "summary_keys": list(SUMMARY_KEYS),
+        "summary_statistics": {
+            name: dict(spec) for name, spec in SUMMARY_STATISTICS.items()
+        },
+        "summary_where": {kind: list(fields) for kind, fields in SUMMARY_WHERE.items()},
+        "bin_keys": list(BIN_KEYS),
         "population_tracks": list(POPULATION_TRACKS),
         "population_shapes": list(POPULATION_SHAPES),
     }

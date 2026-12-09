@@ -721,6 +721,35 @@ def swarm(*, tables=None, fields=None, track=None, validity=None, extra=(), coun
 
 
 OTHER_FACES = {"domain_id": "cells", "epoch_id": "p1"}  # an epoch of three cells, for two faces
+OVERLAPPING = ((0.0, 2.0), (1.5, 3.0))  # two bins, the second's low below the first's high
+SIZES = on(
+    "sizes",
+    "quantity",
+    {"value": {"e0": np.full((3, 3), 2.0), "e1": np.full((3, 4), 3.0)}},
+    {"value": "linear", **LINEAR},
+    "same",
+    population_id="swarm",
+    quantity={"meaning": "A size", "unit": "nm", "role": "state"},
+)
+
+
+def summarised(statistic, *, bins=None, **summary):
+    """A summary recorded over the swarm (revision 2.0, step 5): a quantity of its own entity, all,
+    `statistic` of its sizes (SIZES) where it is of a quantity; a distribution's bins its members.
+    Its numbers are invented: no validator works one out again."""
+    summary = {"population_id": "swarm", "statistic": statistic, **summary}
+    if statistic != "count":
+        summary.setdefault("of_track_id", "sizes")
+    quantity = {"meaning": f"The {statistic} of the bodies", "unit": "1", "role": "state"}
+    values = TIMES[:, None]
+    if bins is not None:
+        quantity["members"] = [
+            {"member_id": f"b{k}", "label": f"Bin {k}", "low": low, "high": high}
+            for k, (low, high) in enumerate(bins)
+        ]
+        values = np.ones((len(TIMES), 1, len(bins)))
+    quantity["summary"] = summary
+    return on(statistic, "quantity", {"value": values}, HOLD, entity_ids=["all"], quantity=quantity)
 
 
 def cells_sheet(*, faces=None, walls=None, cells=None):
@@ -997,7 +1026,12 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
                     )
                 )
             ),
-            "a summary over a population, which is a later round's",
+            "gives the statistic None, none of count",
+        ),
+        (dict(run=swarm(extra=(summarised("mean", of_track_id="nowhere"),))), "is of 'nowhere'"),
+        (
+            dict(run=swarm(extra=(SIZES, summarised("distribution", bins=OVERLAPPING)))),
+            "each bin's low below its high, the bins in order and not overlapping",
         ),
     ],
 )
@@ -1858,6 +1892,26 @@ def test_a_population_is_written_as_one_table_and_masked_outside_each_life(tmp_p
     with pytest.raises(rec.RecordingRefused, match="outside its life"):
         write(tmp_path / "planted", swarm(validity=given), parameters=[])
     assert sorted(p.name for p in tmp_path.iterdir()) == ["swarm"]
+
+
+def test_a_summary_is_written_as_the_quantity_it_is(tmp_path):
+    # A count of the bodies in a box, the mean of their sizes and a distribution of them, each a
+    # quantity of the population's own entity that says what it summarises, written as given.
+    box = {"kind": "box", "frame_id": "world", "low": [0.0, 0.0, -1.0], "high": [4.0, 4.0, 1.0]}
+    bins = ((1.0, 2.0), (2.0, 4.0))
+    given = (summarised("count", where=box), summarised("mean"))
+    given += (summarised("distribution", bins=bins),)
+    report = write(tmp_path / "swarm", swarm(extra=(SIZES, *given)), parameters=[])
+    assert report["problems"] == []
+    tracks, view = entries(tmp_path / "swarm", "swarm")
+    stated = [t for t in view["tracks"] if "summary" in t.get("quantity", {})]
+    said = {t["track_id"]: t["quantity"]["summary"] for t in stated}
+    assert said["count"] == {"population_id": "swarm", "statistic": "count", "where": box}
+    assert said["mean"]["of_track_id"] == "sizes"
+    assert said["distribution"]["statistic"] == "distribution"
+    binned = next(t for t in view["tracks"] if t["track_id"] == "distribution")
+    lows = [member["low"] for member in binned["quantity"]["members"]]
+    assert lows == [1.0, 2.0] and "quantity_members@1" in view["required_capabilities"]
 
 
 def test_a_large_sheet_is_written_through_its_populations(tmp_path):

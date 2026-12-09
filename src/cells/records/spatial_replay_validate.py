@@ -339,6 +339,21 @@ CODES = {
         " follows a direction track that is not one of that population in its frame (a heading"
         " glyph follows one, and a form with an axis may).",
     ),
+    "quantity.summary": (
+        "problem",
+        "A quantity's summary over a population is not an object of population_id, statistic,"
+        " of_track_id, q and where; or it names no population the view declares; or its track is"
+        " not a quantity of that population's own entity alone; or its statistic is none of count,"
+        " sum, mean, least, most, quantile and distribution; or it names a quantity it is of where"
+        " it is a count, or none, or one that is not a quantity of one number for each member of"
+        " the population, where it is not; or it gives q (from 0 to 1) other than where it is a"
+        " quantile; or its where is not a box of a declared frame, its low below its high in each"
+        " part, or a number a categorical quantity of the population names; or it is a"
+        " distribution whose bins, its quantity's members, do not each give low below high, in"
+        " order and not overlapping, or another statistic that is not one number. Or a member of"
+        " a quantity that is no distribution gives a bin's low or high. The numbers recorded are"
+        " not worked out again.",
+    ),
     # fields given by a rule (revision 2.0, step 3: docs/spatial_replay_v2/FIELDS.md)
     "field.field": (
         "problem",
@@ -1346,9 +1361,8 @@ def quantity_sound(quantity):
     # a sign has a meaning on numbers, each member of a quantity of members alike; none on a category, whose numbers are
     # names, nor on a vector, whose components say its direction in its basis frame already.
     good = good and ("directed" not in quantity or (quantity["directed"] in C.DIRECTIONS and quantity["role"] != "categorical" and "components" not in quantity))
-    # A summary over a population (POPULATIONS.md, "Summaries") is a later round's of revision 2.0:
-    # refused by name.
-    good = good and not any(key in quantity for key in C.LATER_QUANTITY)
+    # A summary over a population (revision 2.0, step 5) is held with the view's populations and
+    # tracks (quantity.summary: summary_problem).
     return bool(good)
 
 
@@ -1359,8 +1373,7 @@ QUANTITY_WORDS = (
     f" {list(C.COMPONENT_AXES['xyz'])} and its basis frame; a quantity of numbers its members,"
     " where it lists them, as a list of at least one, each a member_id once and a label in words;"
     f" and how it is signed, where it says, as one of {', '.join(C.DIRECTIONS)}, on a quantity of"
-    " numbers (not a category or a vector); and no summary over a population, which is a later"
-    " round's of revision 2.0 and is not read yet"
+    " numbers (not a category or a vector)"
 )
 
 
@@ -1376,8 +1389,7 @@ def check_quantity(report, track, at, file):
         said += " of numbers its members, where it lists them, as a list of at least one, each a"
         said += " member_id once and a label in words; and how it is signed, where it says, as one"
         said += f" of {', '.join(C.DIRECTIONS)}, on a quantity of numbers (not a category or a"
-        said += " vector); and no summary over a population, which is a later round's of revision"
-        said += " 2.0 and is not read yet"
+        said += " vector)"
         words = f"{file}: the quantity of the track {track.get('track_id')!r} {said}."
         report.add("quantity.field", words, file, f"{at}.quantity")
     check_lies(report, track, at, file)
@@ -3036,9 +3048,9 @@ RULE_FIELDS = tuple(dict.fromkeys(key for spec in C.RULE_FORMS.values() for key 
 REGION_FIELDS = tuple(dict.fromkeys(name for names in C.REGION_KINDS.values() for name in names))
 # What the quantity of a field given by a rule does not give: a rule's value is one number at a
 # place, in the quantity's unit. A vector field is field_vector@1's, a later step's; members and a
-# sign are not a field's; sampled_from is said of a quantity of an entity. Nor is a field of a
-# category.
-FIELD_NOT = ("components", "members", "directed", "sampled_from")
+# sign are not a field's; sampled_from is said of a quantity of an entity; a summary of a
+# population's (revision 2.0, step 5). Nor is a field of a category.
+FIELD_NOT = ("components", "members", "directed", "sampled_from", "summary")
 
 
 def numbers_wrong(value, kind, what):
@@ -3237,8 +3249,9 @@ def population_problems(view):
     """The problems of a view's populations that its declarations alone show, as the checks above
     find them, for a writer that holds the view before it writes anything (the recorder; revision
     2.0, step 5): each track that names a population (population_track_wrong), each shape of one
-    (check_population_shape), and each declared entity whose id is of a member's form. Its tables
-    are the writer's to hold (table_wrong, tables_wrong)."""
+    (check_population_shape), each declared entity whose id is of a member's form, and each summary
+    recorded over a population (check_summaries). Its tables are the writer's to hold (table_wrong,
+    tables_wrong)."""
     report, file = Report("view"), "view.json"
     populations = declared_populations(view)
 
@@ -3263,6 +3276,7 @@ def population_problems(view):
             said = f"has the id {entity['id']!r}, of a member's form: no declared entity has one"
             at = f"entities[{e}]"
             report.add("entity.id", f"{file}: the entity at {at} {said}.", file, at)
+    check_summaries(report, view, tracks, frames, file)
     return report.problems
 
 
@@ -3803,6 +3817,160 @@ def check_directed(report, view, tracks, entities, named, file):
             report.add("quantity.field", f"{file}: the quantity of the track {track['track_id']!r} says how it is signed (directed), and its entity {stray!r} is no junction (an entity with a relationship of the kind {C.JUNCTION_KINDS[0]} and one of the kind {C.JUNCTION_KINDS[1]}).", file, f"tracks[{t}].quantity.directed")
 
 
+def where_problem(where, population, tracks, frames):
+    """What is wrong with a summary's `where`, as (code, words), or None: a box of a frame the view
+    declares (or world), its low and high three numbers each, the low below the high in each part;
+    or one category of a categorical quantity of the population, a number its categories name;
+    each with its kind's fields and nothing more. A number of JSON that is not finite is
+    value.finite, and nothing more is said of it. The reader's validator holds the same
+    (whereProblem)."""
+    kind = where.get("kind") if isinstance(where, dict) else None
+    fields = C.SUMMARY_WHERE.get(kind) if isinstance(kind, str) else None
+    if fields is None or set(where) != {"kind", *fields}:
+        kinds = " or ".join(f"a {k} ({', '.join(f)})" for k, f in C.SUMMARY_WHERE.items())
+        return ("quantity.summary", f"narrows it by a where that is not {kinds}, and nothing more")
+    if kind == "box":
+        corners = [where["low"], where["high"]]
+        three = all(isinstance(c, list) and len(c) == 3 for c in corners)
+        three = three and all(map(number_kind, corners[0] + corners[1]))
+        if three and any(number_kind(item) == "infinite" for c in corners for item in c):
+            return ("value.finite", "narrows it by a box with a number that is not finite")
+        frame = where["frame_id"]
+        if not (isinstance(frame, str) and (frame == "world" or frame in frames)):
+            return ("quantity.summary", f"narrows it by a box in {frame!r}, no frame of the view")
+        if not (three and all(a < b for a, b in zip(*corners, strict=True))):
+            said = "narrows it by a box whose low and high are not three numbers each, the low"
+            return ("quantity.summary", f"{said} below the high in each")
+        return None
+    track = tracks.get(where["track_id"]) if isinstance(where["track_id"], str) else None
+    quantity = quantity_of(track) if isinstance(track, dict) else {}
+    names = quantity.get("categories") if quantity.get("role") == "categorical" else None
+    ours = isinstance(track, dict) and track.get("population_id") == population
+    if not (ours and "entity_ids" not in track and isinstance(names, dict)):
+        said = f"narrows it by the category of {where['track_id']!r}, which is no categorical"
+        return ("quantity.summary", f"{said} quantity of the population {population!r}")
+    value = where["value"]
+    if not (C.whole(value) and str(int(value)) in names):
+        said = f"narrows it by the category {value!r}, which is no number {where['track_id']!r}"
+        return ("quantity.summary", f"{said} names")
+    return None
+
+
+def bins_problem(quantity):
+    """What is wrong with a distribution's bins, its quantity's members, as (code, words), or None:
+    each gives low and high, two numbers, half open [low, high), each low below its high, in order
+    and not overlapping (no low below the high of the bin before it); a number that is not finite
+    is value.finite. Members the quantity does not list as the contract does are said by its own
+    check (quantity.field), and nothing more here. The reader's validator holds the same
+    (binsProblem)."""
+    members = quantity.get("members")
+    if "members" in quantity and listed_members(quantity) is None:
+        return None
+    if not isinstance(members, list):
+        return ("quantity.summary", "is a distribution, whose bins are its quantity's members")
+    edges = [[member.get(key) for key in C.BIN_KEYS] for member in members]
+    if not all(all(map(number_kind, pair)) for pair in edges):
+        return ("quantity.summary", "is a distribution, each of whose bins gives low and high")
+    if any(number_kind(item) == "infinite" for pair in edges for item in pair):
+        return ("value.finite", "is a distribution with a bin's edge that is not finite")
+    for k, (low, high) in enumerate(edges):
+        if not low < high or (k and low < edges[k - 1][1]):
+            said = f"is a distribution whose bin {members[k]['member_id']!r} is"
+            said += f" [{low!r}, {high!r}): each bin's low below its high, the bins in order and"
+            return ("quantity.summary", f"{said} not overlapping")
+    return None
+
+
+def summary_problem(track, view, tracks, frames):
+    """What is wrong with a summary recorded over a population (revision 2.0, step 5;
+    POPULATIONS.md, "Summaries", with answer 11), as (code, words), or None, held in this order:
+    an object of the contract's keys; a population the view declares, by its declaration; a
+    quantity of that population's own entity alone, on its entities; a statistic of the table; the
+    quantity of the population it is of, where the statistic needs one (all but a count), one
+    number for each member; q, a quantile's alone, from 0 to 1; its `where`; and a distribution's
+    bins, or, of any other statistic, one number (no members, no components, no category). Its
+    numbers are the run's: no validator works one out again from the members' rows. The reader's
+    validator holds the same (summaryProblem)."""
+    quantity, summarised = quantity_of(track), "quantity.summary"
+    summary = quantity.get("summary")
+    if not (isinstance(summary, dict) and set(summary) <= set(C.SUMMARY_KEYS)):
+        keys = ", ".join(C.SUMMARY_KEYS)
+        return (summarised, f"gives a summary that is not an object of {keys}")
+    domains = [d for d in section(view, "domains") if isinstance(d, dict)]
+    declared = {d["domain_id"]: d for d in domains if d.get("kind") == "population"}
+    declared = {key: d for key, d in declared.items() if is_id(key)}
+    name = summary.get("population_id")
+    population = declared.get(name) if isinstance(name, str) else None
+    if population is None:
+        return (summarised, f"summarises {name!r}, which is no population the view declares")
+    own = population.get("entity_id")
+    alone = track.get("entity_ids") == [own] and track.get("association", "entity") == "entity"
+    if not alone:
+        return (summarised, f"is not a quantity of the population's own entity {own!r} alone")
+    statistic = summary.get("statistic")
+    spec = C.SUMMARY_STATISTICS.get(statistic) if isinstance(statistic, str) else None
+    if spec is None:
+        table = ", ".join(C.SUMMARY_STATISTICS)
+        return (summarised, f"gives the statistic {statistic!r}, none of {table}")
+    if spec["of_track"] != ("of_track_id" in summary):
+        said = "names no quantity it is of"
+        said = "names the quantity it is of (of_track_id)" if spec["of_track"] else said
+        return (summarised, f"is a {statistic}, which {said}")
+    if spec["of_track"]:
+        named = summary["of_track_id"]
+        of = tracks.get(named) if isinstance(named, str) else None
+        theirs = quantity_of(of) if isinstance(of, dict) else {}
+        one = "components" not in theirs and "members" not in theirs
+        one = one and theirs.get("role") != "categorical"
+        # What else is wrong with that track (both its entities and its population, or a quantity
+        # not on its entities) is said by its own check (population.track), and nothing more here.
+        ours = isinstance(of, dict) and of.get("kind") == "quantity"
+        if not (ours and of.get("population_id") == name and one):
+            said = f"is of {named!r}, which is no quantity of one number for each member of"
+            return (summarised, f"{said} {name!r}")
+    if (statistic == "quantile") != ("q" in summary):
+        return (summarised, "gives q where it is a quantile, and only there")
+    if "q" in summary:
+        kind = number_kind(summary["q"])
+        if kind == "infinite":
+            return ("value.finite", "gives a q that is not finite")
+        if kind is None or not 0 <= summary["q"] <= 1:
+            return (summarised, "gives a q that is not a number from 0 to 1")
+    if "where" in summary:
+        found = where_problem(summary["where"], name, tracks, frames)
+        if found:
+            return found
+    if statistic == "distribution":
+        return bins_problem(quantity)
+    many = any(key in quantity for key in ("members", "components"))
+    if many or quantity.get("role") == "categorical":
+        return (summarised, f"is a {statistic}, one number: no members, components or category")
+    return None
+
+
+def check_summaries(report, view, tracks, frames, file):
+    """Each summary recorded over a population (summary_problem), said once for its track. A bin's
+    low and high on the members of a quantity that is no distribution would be passed over in
+    silence: they are quantity.summary too (the lane's choice). The reader's validator holds the
+    same."""
+    for t, track in enumerate(section(view, "tracks")):
+        mine = isinstance(track, dict) and isinstance(track.get("track_id"), str)
+        mine = mine and tracks.get(track["track_id"]) is track
+        quantity = quantity_of(track) if mine else {}
+        at, found = f"tracks[{t}].quantity", None
+        if "summary" in quantity:
+            found = summary_problem(track, view, tracks, frames)
+        members = quantity.get("members") if isinstance(quantity.get("members"), list) else []
+        edged = any(isinstance(m, dict) and any(k in m for k in C.BIN_KEYS) for m in members)
+        if "summary" not in quantity and edged:
+            said = "gives a member a bin's low or high, and is no distribution"
+            found = ("quantity.summary", said)
+        if found:
+            code, said = found
+            words = f"{file}: the quantity of the track {track['track_id']!r} {said}."
+            report.add(code, words, file, at)
+
+
 def detail_entry(entry, name, seen, level):
     """What is wrong with one entry of a view's detail, in words; None where nothing is."""
     named = C.DETAIL[name]
@@ -3987,6 +4155,8 @@ def check_run(package, manifest, k, run, ids):
     check_shapes(report, view, entities, frames, tracks, domains, file, required)
     _, named = check_relationships(report, view, entities, file, required)
     check_directed(report, view, tracks, entities, named, file)
+    # Revision 2.0, step 5: each summary recorded over a population.
+    check_summaries(report, view, tracks, frames, file)
     events, events_file = read_events(package, view, file, run_id)
     package.seen[run_id] = {"view": view, "events": events}  # what the comparisons hold across runs
     # A run with an event needs the reader of events (section 5.6).

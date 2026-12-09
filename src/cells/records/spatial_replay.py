@@ -1544,16 +1544,8 @@ def run_files(run):
         stream_id = track.fields.get("stream_id") if isinstance(track.fields, dict) else None
         if not isinstance(stream_id, str) or stream_id not in of_stream:
             raise RecordingRefused(f"the track {track.fields!r:.80} is on no stream of the run")
-        # What revision 2.0's later rounds add is refused by name; a track of a population is held
-        # as the validator holds one before its arrays are laid (population_track_wrong).
-        quantity = track.fields.get("quantity") if track.fields.get("kind") == "quantity" else None
-        later = [key for key in C.LATER_QUANTITY if isinstance(quantity, dict) and key in quantity]
-        if later:
-            raise RecordingRefused(
-                f"the quantity of the track {track.fields.get('track_id')!r} gives "
-                f"{', '.join(later)}, a summary over a population, which is a later round's of "
-                "revision 2.0 of the contract and which this recorder does not write"
-            )
+        # A track of a population is held as the validator holds one before its arrays are laid
+        # (population_track_wrong); a summary over one with the view (population_problems).
         if "population_id" in track.fields:
             wrong = V.population_track_wrong(track.fields, populations)
             if wrong:
