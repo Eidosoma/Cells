@@ -1926,6 +1926,12 @@ test("a large sheet: its cells a population's faces and its junctions found in t
   assert.deepEqual([facts("joins:4")["Drawn as"], facts("joins:4")["Its seam"], facts("bath-joins:0")["Drawn as"], facts("bath-joins:0")["Its first end"]], ["its seam: a rod from one place to the other, as a segment is drawn, its width the picture's own", "From (1, 1, 0.5) to (3, 3, 0.5) nm, as its junctions' table states it", "Not drawn: one of its ends is A bath, a declared part and no cell of the sheet, and it states no seam", "A bath"]);
   assert.deepEqual(lens.sections("")[0].entities.slice(0, 2).map((item) => item.label), ["A sheet of cells: 4 alive at 0.25 s (the viewer's count)", "The sheet's junctions: 5 (joins), 1 (bath-joins), 1 (node-joins) alive at 0.25 s (the viewer's count)"]);
   assert.deepEqual(lens.sections("junction 0")[0].entities.slice(0, 3).map((item) => item.id).sort(), [id("bath-joins:0"), id("joins:0"), id("node-joins:0")]);
+  // The steps offer a member's state as an entity's: node-joins:0's flow, held, turns from 2 to -2 amol/s at 0.5 s.
+  lens.selected = id("node-joins:0");
+  const steps = lens.workbench.steps;
+  assert.ok(steps.choices().some((item) => item.id === "node-joins-flow@node-joins:0" && item.label === "Changes of The flow through each junction · Junction 0 (node-joins)"), JSON.stringify(steps.choices().map((item) => item.id)));
+  steps.set("node-joins-flow@node-joins:0");
+  assert.deepEqual((await steps.changes()).map((item) => item.time), [0.5]);
   lens.dispose();
   const again = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "sheet-renumbered")), document: null, autoplay: false });
   await again.ready;

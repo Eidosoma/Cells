@@ -136,6 +136,14 @@
 //     lineage off as it opens and labelled as the picture's own; two arms each with a population, side by side and in
 //     one space, and a field under them on one scale; and the card and the legend on a phone's window in the dark
 //     theme. With a planted fault after each "never draw" row;
+//   - a large sheet and a recorded summary (revision 2.0, step 5), their rows in tools/lib/spatial_sheet_rows.mjs: the
+//     fixture junctions-compact is the picture of the fixture junctions' sheet stated entity by entity, pixel for pixel,
+//     at five times, uncoloured and coloured (against the check's own junctions-recorded, whose seam is stated as the
+//     compact form's is), and so is it with its cells numbered apart from their places (sheet-renumbered); a sheet's
+//     cells are members, a press away, in the list, charted and counted by the viewer as its own; the fixture
+//     populations' summaries said as what they are, the recorded count beside the viewer's and the recorded distribution
+//     beside the viewer's histogram, its bins half open; and the card and the legend on a phone's window in the dark
+//     theme. With a planted fault after each "never draw" row;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -158,6 +166,7 @@ import { FIELD_VARIANTS, writeFieldPackages } from "./lib/spatial_field_packages
 import { FIELD_PACKAGE, fieldPackage, fieldRows } from "./lib/spatial_field_rows.mjs";
 import { POPULATION_VARIANTS, populationPackage, writePopulationPackages } from "./lib/spatial_population_packages.mjs";
 import { POPULATION_MANY, POPULATION_MEDIUM, POPULATION_PACKAGE, populationRows } from "./lib/spatial_population_rows.mjs";
+import { SHEET_RECORDED, SHEET_RENUMBERED, sheetRows } from "./lib/spatial_sheet_rows.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -188,7 +197,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "moving-rod", "populations", "schematic-mounts", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "junctions-compact", "lives", "many-turns", "moving-rod", "populations", "schematic-mounts", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
@@ -200,8 +209,10 @@ for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py")
 // tool's moving rod with shapes of the newer kinds beside it and on it and two amounts of the rod as a quantity's
 // members (no fixture has a body a model fits together with a surface, a form or glass).
 // And "bodies-in-medium", a population of 24 bodies in a medium whose level a rule states, in two runs that share their
-// coordinates (no fixture has a population in two runs, or in a field).
-const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds", POPULATION_MEDIUM];
+// coordinates (no fixture has a population in two runs, or in a field). And "junctions-recorded", the fixture junctions'
+// sheet alone with its seam stated as recorded, as the compact form's is, and "sheet-renumbered", the fixture
+// junctions-compact with its cells numbered apart from their faces' places (no fixture states one sheet both ways alike).
+const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds", POPULATION_MEDIUM, SHEET_RECORDED, SHEET_RENUMBERED];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 // The engine's real run of Milestone 0, packed here from the source package committed beside the tests: no invented
 // numbers, and nothing of it read from out/ but what this check packs there.
@@ -2543,6 +2554,9 @@ try {
 
   // ---- a population (revision 2.0, step 5): its rows, in their own module, on this page.
   await populationRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+
+  // ---- a large sheet and a recorded summary (revision 2.0, step 5): their rows, in their own module, on this page.
+  await sheetRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

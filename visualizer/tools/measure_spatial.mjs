@@ -34,8 +34,14 @@
 // detail held by this tool, as the page never holds it), so that the most a population's forms cost is measured.
 // Each play also says which of its frames showed a new state (`new_states`), and the longest stretch without one.
 //
-// --population, --forms and --packed were added for step 5 of revision 2.0 (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md,
-// section 13).
+// --sheet: what a large sheet's drawing costs (revision 2.0, step 5; src/lenses/spatial_sheet.js): at the opening's time,
+// each arm's faces, its junctions' bands and seams, the stage's draw calls and triangles; a still frame's cost, the camera
+// turned a little at each of 60 frames; a press's time, at 40 places across the picture, and what each picked; and the
+// bytes its arrays hold on the processor, with what the graphics card is given of them. The package is one a maker's
+// --cells writes (tools/make_replay_fixtures.py), packed once beside it and given with --packed.
+//
+// --population, --forms, --packed and --sheet were added for step 5 of revision 2.0
+// (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 13).
 //
 // It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
 // (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
@@ -75,6 +81,8 @@ const FIELD = option("--field");
 // --packed: a play package packed already, served from its own folder; --population: a population's own costs; --forms:
 // every member drawn whole, never as a flat mark (each drawing's detail held so by this tool, from the opening's end on).
 const PACKED = option("--packed") ? path.resolve(option("--packed")) : null, POPULATION = args.includes("--population"), FORMS = args.includes("--forms");
+// --sheet: a large sheet's own costs (its faces, its junctions' bands and seams).
+const SHEET = args.includes("--sheet");
 const NAME = PACKED ? path.basename(PACKED) : (FIXTURE ?? "m0-free-rotor");
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-4";
@@ -346,6 +354,61 @@ try {
       })()`)
     : null;
   if (POPULATION && !populationShown?.drawn.length) throw new Error("no population's shape is drawn in this package");
+  // A large sheet's drawing (--sheet): what it draws at the opening's time (its faces, bands and seams), its still frames,
+  // a press's ray, and its bytes on the processor and on the card.
+  const sheetShown = SHEET
+    ? await evaluate(`(async () => {
+        const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext(), info = stage.renderer.info.render;
+        const sheets = lens.arms.flatMap((arm) => (arm.scene?.surfaces ?? []).map((drawing) => ({ arm, drawing })));
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        const bytesOf = (geometry) => (geometry ? Object.values(geometry.attributes).reduce((sum, attribute) => sum + attribute.array.byteLength, geometry.index ? geometry.index.array.byteLength : 0) : 0);
+        const typed = (object, names) => names.reduce((sum, name) => sum + (object?.[name]?.byteLength ?? 0), 0);
+        stage.draw();
+        gl.finish();
+        const drawn = sheets.map(({ arm, drawing }) => ({ run: arm.run.id, shape: drawing.shape.representation_id, faces: drawing.current?.faceCount ?? 0, slab: drawing.slab, bands: drawing.edgesNow?.count ?? 0, seams: (drawing.rodsNow ?? []).reduce((sum, rods) => sum + rods.count, 0), junctions: drawing.joined?.junctions.count ?? drawing.joins.length }));
+        const calls = info.calls, triangles = info.triangles;
+        // On the processor: each epoch's mesh's own arrays (its places, normals, colours, looks, walls and seams' lines, and
+        // each vertex's face), each epoch's bands' arrays and their instances' (written in place), and the junctions' rows.
+        // On the card: each geometry whole as it is given (the mesh's, its walls', its outlines'), and the bands' instances.
+        let processor = 0, card = 0;
+        for (const { drawing } of sheets) {
+          for (const mesh of drawing.meshes.values()) {
+            processor += typed(mesh, ["position", "normal", "colour", "look", "lines", "faceOf", "wallPosition", "wallNormal", "wallColour", "wallLook", "wallFaceOf", "wallSource", "wallStart", "faceRGB", "faceBlank", "vertexRGB", "vertexBlank", "shownBlank", "alive"]);
+            card += bytesOf(mesh.geometry) + bytesOf(mesh.walls) + bytesOf(mesh.seams);
+          }
+          for (const edges of drawing.edges.values()) {
+            const instanced = [edges.bands, edges.arrows].filter(Boolean).reduce((sum, mesh) => sum + mesh.instanceMatrix.array.byteLength + (mesh.instanceColor?.array.byteLength ?? 0) + mesh.geometry.attributes.aSpLook.array.byteLength, 0);
+            processor += instanced + typed(edges, ["joinOf", "from", "to", "fa", "fb", "always", "slots"]);
+            card += instanced;
+          }
+          if (drawing.joined) processor += typed(drawing.joined.junctions, ["popOf", "rowAt", "always"]);
+        }
+        const rig = stage.rig, from = { target: rig.target.clone(), distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar }, pixel = new Uint8Array(4);
+        const frameMs = [];
+        for (let k = 0; k < 60; k += 1) {
+          rig.setView({ ...from, target: from.target.clone(), azimuth: from.azimuth + (k + 1) * 0.0035 });
+          const began = performance.now();
+          lens.watch();
+          stage.draw();
+          stage.renderer.setRenderTarget(null);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          frameMs.push(performance.now() - began);
+          await frame();
+        }
+        rig.setView({ ...from, target: from.target.clone() });
+        lens.watch();
+        const picks = [], ray = stage.raycaster;
+        for (let k = 0; k < 40; k += 1) {
+          const x = -0.6 + 1.2 * ((k % 8) / 7), y = -0.5 + (Math.floor(k / 8) / 4);
+          ray.setFromCamera({ x, y }, stage.camera);
+          const began = performance.now(), hits = ray.intersectObjects(lens.pickRoots, true), ms = performance.now() - began;
+          const hit = hits.find((item) => item.object.userData.pick), id = hit ? hit.object.userData.pick(hit) : null;
+          picks.push({ ms, id });
+        }
+        return { drawn, calls, triangles, processor_bytes: processor, card_bytes: card, store_bytes: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().bytes, 0), still_frame_ms: frameMs, picks };
+      })()`)
+    : null;
+  if (SHEET && !sheetShown?.drawn.length) throw new Error("no sheet is drawn in this package");
   // A body model drawn: which, at which level of detail, and how much the stage then draws. With --near the camera is
   // first brought to where the first arm's model shows its finest level, that arm's body in the middle of the picture.
   const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
@@ -452,6 +515,17 @@ try {
           detail_ms: spread(populationShown.detail_ms),
           pick_ms: spread(populationShown.picks.map((item) => item.ms)),
           picks_on_a_member: populationShown.picks.filter((item) => item.member).length,
+          picks: undefined,
+        }
+      : null,
+    sheet: sheetShown
+      ? {
+          how: "A large sheet's drawing (--sheet; src/lenses/spatial_surface.js, spatial_junctions.js, spatial_sheet.js), at the opening's time: each arm's surface, its faces, whether a slab, its junctions' bands and seams; the stage's draw calls and triangles in one frame then; processor_bytes, what its own arrays hold (each epoch's mesh, walls and outlines, its bands' instances and arrays, its junctions' rows), card_bytes, what the graphics card is given (each geometry whole, the bands' instances), store_bytes, what the reader's stores hold. still: 60 frames with the camera turned a little at each, no run read, each drawn and waited for by reading one pixel of it back. picks: a press's ray at 40 places across the picture, and what each picked (a cell, a junction, or a face).",
+          ...sheetShown,
+          still_frame_ms: spread(sheetShown.still_frame_ms),
+          pick_ms: spread(sheetShown.picks.map((item) => item.ms)),
+          picks_on_a_cell: sheetShown.picks.filter((item) => /:cells:\d+$/.test(item.id ?? "")).length,
+          picks_on_a_junction: sheetShown.picks.filter((item) => /:across-[xy]:\d+$|:joins:\d+$/.test(item.id ?? "")).length,
           picks: undefined,
         }
       : null,
