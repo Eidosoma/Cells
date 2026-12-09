@@ -131,6 +131,26 @@ grid, a later step's, by name. The engine's one evaluation of a rule is ``field_
 table's), which a producer may ask for its rule's value at a body's place; the recorder holds no
 recorded value to the rule.
 
+**A population** (revision 2.0, step 5, on the viewer lane's branch; visualizer/docs/
+spatial_replay_v2/POPULATIONS.md). Many like bodies are one ``Domain`` of the kind ``population``:
+its declaration (``entity_id``, the bodies as a whole, of the instance kind context; ``of``, what
+each member is; its epochs, each with its ``member_count``) and each epoch's table beside it by
+the epoch's id (``Domain.arrays``: ``numbers``, uint32 and strictly increasing, and each other
+column with the one it pairs with: ``birth_s`` and ``born``, ``death_s`` and ``retired``,
+``parent`` and ``has_parent``), each column one chunk named by the recorder. A track of the
+population gives ``population_id`` in place of ``entity_ids`` and one array for each epoch it has
+values in, by the epoch's id, ``[rows, member, ...]`` in its table's order, laid as a curve's are;
+a shape of it gives ``population_id`` too. A member's id is derived, ``<population>:<number>``, and
+is taken wherever an entity's is: a member followed at a finer step is named by it. The recorder
+masks a member outside its life, from the table, on the population's tracks and on a followed
+member's own: that is mechanical. It refuses, before anything is written, a table the validator
+would refuse (table_wrong, tables_wrong: a number used twice or out of order, a flag other than
+0 and 1, a birth not before its death, a member its own parent or alive in an epoch whose table
+does not list it), a mask of the producer's that gives a member a value outside its life, a
+population's track or shape the validator would refuse, and by name what is a later round's: a
+large sheet's fields and columns, and a summary over a population. populations@1 is worked out,
+and lifetimes@1 where a member is born or retired within the run.
+
 **Finalization.** The package is built beside its destination (``.<name>.recording``), checked
 there by the validator, and moved into place only where it passes. On any failure what was written
 is removed, with any folder above the destination made for it, and nothing that was there before
@@ -165,8 +185,9 @@ from cells.records import spatial_replay_validate as V
 # cut, the formats @3 and the schema version 3.0.0, and step 2: a package's parameters and its
 # comparisons, and a run's replicate; and step 3: a field given by a rule, in the view's `fields`
 # (written, empty, in every view); and step 4: each chunk's least and most of an array a scale is
-# read from, and no map of an entity axis, in every index it writes. A later merge of main's next
-# version makes it <that version>+lane.N.
+# read from, and no map of an entity axis, in every index it writes; and the first half of step 5:
+# a population, which no run written before held, so that what it writes of any other run does
+# not change. A later merge of main's next version makes it <that version>+lane.N.
 RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
 LEVEL = "source"
 DATA_FILE = "data/arrays.bin"
@@ -203,8 +224,9 @@ VIEW_OPTIONAL = ("laws", "constants", "unstated")  # Shown by a reader, drawn fr
 # Fields revision 1.7 does not have, which its reader would pass over in silence, by the kind of
 # domain that gives them: a curve said to be flat (a surface may say it). Refused by name. A
 # quantity's members and directed, a shape's see_through and a junction's two kinds of relationship
-# are revision 1.7's, and are written.
-UNREAD = {"material_curve": ("flat",), "surface": ()}
+# are revision 1.7's, and are written. A population's fields of a large sheet are a later round's
+# of revision 2.0, refused by name too (C.LATER_POPULATION).
+UNREAD = {"material_curve": ("flat",), "surface": (), "population": ()}
 # The static arrays of a track's entry, beside its arrays over time, by the track's kind: a curve's
 # material coordinates (section 8.2), float64 over its points, their ids mapped; none where its
 # coordinate is the point's index. The validator holds them in CurveDomain.entry_ids, in no table,
@@ -218,9 +240,12 @@ ELEMENTS = {
     "point": {"count": "point_count", "words": "a curve's points"},
     "vertex": {"count": "vertex_count", "words": "a surface's vertices", "ids": "vertex_ids"},
     "face": {"count": "face_count", "words": "a surface's faces", "ids": "face_ids"},
+    # A population's members (revision 2.0, step 5) lie on its tracks' entity axis, a row of its
+    # epoch's table each: no array maps them, as no array maps an entity axis.
+    "entity": {"count": "member_count", "words": "a population's members", "ids": None},
 }
 # The element axes of each kind of domain, in order.
-AXES_OF = {"material_curve": ("point",), "surface": ("vertex", "face")}
+AXES_OF = {"material_curve": ("point",), "surface": ("vertex", "face"), "population": ("entity",)}
 SNAPSHOT_KEYS = (
     "git_revision",
     "clean",
@@ -730,12 +755,41 @@ def padded(values, rows, short):
 @dataclass(frozen=True)
 class Epochs:
     """A domain as the tracks on it are laid: its id, its epochs in order (their counts as the
-    integers they are), by epoch the ids its arrays list, and its kind."""
+    integers they are), by epoch the ids its arrays list, and its kind; and a population's tables,
+    by epoch, each column a NumPy array as handed in (``tables``; none for another kind)."""
 
     domain_id: str
     epochs: tuple
     ids: dict
     kind: str
+    tables: dict = field(default_factory=dict)
+
+    def life(self, number):
+        """A member's (birth_s, death_s), None where it is born at the run's start or there at its
+        end, as the first epoch in order whose table lists it gives them; None where none does."""
+        for epoch in self.epochs:
+            columns = self.tables.get(epoch["epoch_id"])
+            k = V.stands_in(columns["numbers"], number) if columns else None
+            if k is not None:
+                return V.life_of(columns, k)[:2]
+        return None
+
+    def lives(self, epoch_id, times, left_limit):
+        """The mask of a population's lives over an epoch's members at some times, [rows, members]
+        of uint8: 1 where a member is alive at the time (its row of the epoch's table), the last
+        time on the side before where `left_limit` (the state just before a cut)."""
+        columns = self.tables[epoch_id]
+        birth = np.full(len(columns["numbers"]), -np.inf)
+        death = np.full(len(columns["numbers"]), np.inf)
+        if "born" in columns:
+            birth = np.where(columns["born"] == 1, columns["birth_s"], -np.inf)
+        if "retired" in columns:
+            death = np.where(columns["retired"] == 1, columns["death_s"], np.inf)
+        at = np.asarray(times, dtype=np.float64)[:, None]
+        alive = (birth[None, :] <= at) & (at < death[None, :])
+        if left_limit:
+            alive[-1] = (birth < at[-1]) & (at[-1] <= death)
+        return alive.astype(np.uint8)
 
     def lying(self, stream, track_id):
         """The id of the epoch each segment of `stream` lies in, by the validator's own rule
@@ -804,14 +858,18 @@ class Epochs:
         ]
 
 
-def declared(view):
-    """What a domain's rule reads of its view: the ids of its entities and frames, and its time
-    (None, None where it cannot be read)."""
-    entities = {
-        item["id"]
-        for item in V.section(view, "entities")
-        if isinstance(item, dict) and isinstance(item.get("id"), str)
-    }
+def declared(view, populations=()):
+    """What a domain's rule reads of its view: its entities by id, and every id of a member's form
+    for a population of the run (`populations`, by id: the validator's Known), the ids of its
+    frames, and its time (None, None where it cannot be read)."""
+    entities = V.Known(
+        {
+            item["id"]: item
+            for item in V.section(view, "entities")
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        },
+        populations,
+    )
     frames = {
         item["frame_id"]
         for item in V.section(view, "frames")
@@ -823,16 +881,37 @@ def declared(view):
     return entities, frames, start if timed else None, end if timed else None
 
 
-def domain_written(domain, view, arrays):
+def domain_written(domain, view, arrays, populations=()):
     """One domain as its view writes it, and as the tracks on it are laid (``Epochs``): a
-    surface's static arrays added to `arrays`, one chunk each with no time bounds, and named in
-    its epochs' ``arrays``. The declaration is held first by its kind's own rule in the validator
-    (``DOMAINS[kind].sound``), so that its epochs can be read; then each static array and the ids
-    of each epoch's points against its counts."""
+    surface's static arrays, or a population's tables, added to `arrays`, one chunk each with no
+    time bounds, and named in its epochs' ``arrays``. The declaration is held first by its kind's
+    own rule in the validator (``DOMAINS[kind].sound``), so that its epochs can be read; then each
+    static array and the ids of each epoch's points against its counts; and a population's tables
+    by the validator's own rules (table_wrong, tables_wrong). `populations`: the ids of the run's
+    populations, whose members' ids an entity's place takes."""
     if not (isinstance(domain, Domain) and isinstance(domain.fields, dict)):
         raise RecordingRefused("a run's domains are Domain carriers of the contract's fields")
     fields = plain(domain.fields, "a domain")
     name, said, epochs = fields.get("domain_id"), fields.get("kind"), fields.get("epochs")
+    later = [key for key in C.LATER_POPULATION if key in fields] if said == "population" else []
+    later += [
+        key
+        for epoch in (epochs if said == "surface" and isinstance(epochs, list) else [])
+        for key in C.LATER_SURFACE
+        if isinstance(epoch, dict) and key in epoch
+    ]
+    later += [
+        role
+        for tables in domain.arrays.values()
+        for role in (tables if said == "population" and isinstance(tables, dict) else ())
+        if role in C.LATER_COLUMNS
+    ]
+    if later:
+        raise RecordingRefused(
+            f"the domain {name!r} gives {', '.join(dict.fromkeys(later))}, a large sheet's, which "
+            "is a later round's of revision 2.0 of the contract and which this recorder does not "
+            "write"
+        )
     if not (isinstance(said, str) and said in C.DOMAIN_KINDS):
         raise RecordingRefused(
             f"the domain {name!r} is of the kind {said!r}, which revision 1.7 of the contract does "
@@ -870,13 +949,20 @@ def domain_written(domain, view, arrays):
                 f"{list(kind.STATICS)}, of which {required} are required, and the epoch names "
                 "none itself (the recorder names them)"
             )
+        unpaired = [(a, b) for a, b in C.POPULATION_PAIRS if (a in statics) != (b in statics)]
+        if said == "population" and unpaired:
+            raise RecordingRefused(
+                f"the epoch {eid!r} of the population {name!r} gives one of "
+                f"{' and '.join(f'{a} and {b}' for a, b in unpaired)} without the other: each "
+                "column of a table comes with the one it pairs with, or neither"
+            )
         roles = {role: f"{name}-{eid}-{role}" for role in kind.STATICS if role in statics}
         written.append({**epoch, "arrays": roles} if roles else epoch)
     fields = {**fields, "epochs": written}
-    entities, frames, start, end = declared(view)
+    entities, frames, start, end = declared(view, populations)
     if not kind.sound(fields, entities, frames, start, end):
         raise RecordingRefused(
-            f"the domain {name!r} needs a declared entity and frame, and its epochs in time order "
+            f"the domain {name!r} needs {kind.PLACED}, and its epochs in time order "
             "inside the run with no gap and no overlap, each with an id of its own, start_s, end_s "
             f"(None: the run's end, the last only) and {kind.wants()}"
         )
@@ -885,7 +971,7 @@ def domain_written(domain, view, arrays):
         {**epoch, **{spec["count"]: int(epoch[spec["count"]]) for spec in axes.values()}}
         for epoch in written
     ]
-    listed = {}
+    listed, tables = {}, {}
     for epoch in counted:
         what = f"the epoch {epoch['epoch_id']!r} of the {said} {name!r}"
         listed[epoch["epoch_id"]] = epoch_ids(epoch, domain.ids.get(epoch["epoch_id"]), what, axes)
@@ -898,7 +984,34 @@ def domain_written(domain, view, arrays):
             values = fitted(values, (spec["dtype"],), want, f"the {spec['words']} of {what}", why)
             maps = maps_of(spec["axes"], None, None)
             arrays.add(epoch["arrays"][role], values, list(spec["axes"]), maps)
-    return fields, Epochs(name, tuple(counted), listed, said)
+            if said == "population":
+                tables.setdefault(epoch["epoch_id"], {})[role] = values
+    if said == "population":
+        population_tables(name, counted, tables, end)
+    return fields, Epochs(name, tuple(counted), listed, said, tables)
+
+
+def population_tables(name, epochs, tables, end):
+    """A population's tables held by the validator's own rules, before anything is written: each
+    epoch's (table_wrong: its numbers in order and each once, its flags 0 and 1, a birth before its
+    death, no member its own parent, each member alive in its epoch) and across the epochs
+    (tables_wrong: one life in every table, every member alive in an epoch listed in its table, a
+    parent of the population). Refused, with what is wrong, where any is."""
+    read = []
+    for epoch in epochs:
+        given = tables[epoch["epoch_id"]].items()
+        read.append((epoch, {role: values.tolist() for role, values in given}))
+    for epoch, columns in read:
+        wrong = V.table_wrong(columns, epoch, end)
+        if wrong:
+            raise RecordingRefused(
+                f"the table of the epoch {epoch['epoch_id']!r} of the population {name!r} is not "
+                f"as the contract states it: {wrong}"
+            )
+    wrong = V.tables_wrong(read, end)
+    if wrong:
+        said = f"are not as the contract states them: {wrong}"
+        raise RecordingRefused(f"the tables of the population {name!r} {said}")
 
 
 def epoch_ids(epoch, given, what, axes):
@@ -1000,7 +1113,10 @@ def lies_on(fields):
     elements, with the field that says where (``by``): a curve its domain, its material frames and
     a quantity on its points the curve whose points they share (``follows``), and a surface that
     moves and a quantity on its faces or vertices their domain. A quantity that says it lies on
-    anything else is refused: revision 1.7 has no other place."""
+    anything else is refused: revision 1.7 has no other place. A track of a population (revision
+    2.0, step 5) lies on the members of each of its entries' epochs, on its entity axis."""
+    if "population_id" in fields:
+        return {"axis": "entity", "by": "population_id"}
     said = fields.get("association", "entity") if fields.get("kind") == "quantity" else "entity"
     if not (isinstance(said, str) and said in C.QUANTITY_ASSOCIATIONS):
         raise RecordingRefused(
@@ -1025,7 +1141,7 @@ def domain_of(fields, tracks, domains):
     if by is None:
         return None
     kind, name, named = fields.get("kind"), fields.get("track_id"), fields.get(by)
-    if by != "domain_id":
+    if by not in ("domain_id", "population_id"):
         other = tracks.get(named) if isinstance(named, str) else None
         if not (isinstance(other, dict) and other.get("kind") == on["follows"]):
             raise RecordingRefused(
@@ -1050,17 +1166,21 @@ def domain_of(fields, tracks, domains):
 # ------------------------------------------------------------------ tracks
 
 
-def track_arrays(arrays, track, stream, epochs=None):
+def track_arrays(arrays, track, stream, epochs=None, populations=None):
     """Cut one track's arrays at its stream's segments and add them; returns its entries.
     `stream`: its id, times, the rows and supports of its segments. `epochs`: the domain a track
-    on a domain's elements lies in (``domain_of``), else None."""
+    on a domain's elements, or the population a track of a population, lies in (``domain_of``),
+    else None. `populations`: the run's populations, by id (``Epochs``), whose members' lives mask
+    a track's rows (life_masks)."""
     fields = track.fields
     name = fields.get("track_id")
     if "segments" in fields:
         raise RecordingRefused(f"the track {name!r} gives its fields without segments")
     roles, unit_role = roles_of(fields)
     ids = fields.get("entity_ids")
-    if not (isinstance(ids, list) and ids and all(isinstance(item, str) for item in ids)):
+    populated = epochs is not None and epochs.kind == "population"
+    named = isinstance(ids, list) and ids and all(isinstance(item, str) for item in ids)
+    if not (populated or named):
         raise RecordingRefused(f"the track {name!r} names its entities (entity_ids)")
     statics = ENTRY_STATICS.get(fields["kind"], {})
     given = dict(track.values)
@@ -1134,6 +1254,25 @@ def track_arrays(arrays, track, stream, epochs=None):
             values = fitted(values, dtypes, want, what, why + said)
             fill = np.array([0.0, 0.0, 0.0, 1.0]) if role == unit_role else 0.0
             cuts[role] = segment_rows(values, local, at, own, fill=fill, **ends)
+        # A member of a population is masked outside its life, from its population's table: that
+        # is mechanical (revision 2.0, step 5). A producer's own mask that gives it a value there is
+        # refused.
+        population = epochs if populated else None
+        lives = life_masks(name, group, spans, times, population, ids, populations)
+        for k, life in enumerate(lives):
+            first, last = local[k]
+            if life is None:
+                continue
+            if own is not None and np.any((np.asarray(own)[first : last + 1] == 1) & (life == 0)):
+                raise RecordingRefused(
+                    f"the mask of the track {name!r}{where} gives a member of a population a value "
+                    f"in {f's{segments[k]}'!r} at a time outside its life, read from its "
+                    "population's table: there is no state outside a life"
+                )
+            for role in cuts:
+                rows_of, mask = cuts[role][k]
+                both = life if mask is None else mask & life
+                cuts[role][k] = (rows_of, None if both.all() else both)
         static = {}
         for role, (dtype, axes) in statics.items():
             if role in group["statics"]:
@@ -1173,10 +1312,54 @@ def track_arrays(arrays, track, stream, epochs=None):
     return entries
 
 
-def capabilities_of(view, tracks, events, arrays, domains, fields=()):
+def life_masks(name, group, spans, times, population, ids, populations):
+    """The mask of each segment of a group of a track's rows that a population's members' lives
+    give (revision 2.0, step 5), [rows, places] of uint8, 1 where the place is alive at the time
+    (a segment's last row, where it ends at a cut, on the side before); None for a segment where
+    no place is a member. A track of a population (`population`, its Epochs) lives as its entry's
+    epoch's table says; a track of entities, where one of them is a member of a population of the
+    run (`populations`, by id), as the first epoch in order that lists it says (one life in every
+    table: tables_wrong). Every other place is not masked here."""
+    out = []
+    lives = None
+    if population is None:
+        found = [
+            (k, populations[parts[0]], C.member_number(parts[1]))
+            for k, item in enumerate(ids)
+            if (parts := C.member_parts(item)) and parts[0] in (populations or {})
+        ]
+        lives = {k: None if number is None else table.life(number) for k, table, number in found}
+        if not lives:
+            return [None] * len(group["segments"])
+    for g in group["segments"]:
+        first, last = spans[g]
+        at, left = times[first : last + 1], g < len(spans) - 1
+        if population is not None:
+            out.append(population.lives(group["epoch"], at, left))
+            continue
+        alive = np.ones((len(at), len(ids)), dtype=np.uint8)
+        for k, life in lives.items():
+            if life is None:
+                raise RecordingRefused(
+                    f"the track {name!r} names {ids[k]!r}, a member that no table of its "
+                    "population lists, or whose number is not written the one way"
+                )
+            birth = -np.inf if life[0] is None else life[0]
+            death = np.inf if life[1] is None else life[1]
+            alive[:, k] = (birth <= at) & (at < death)
+            if left:
+                alive[-1, k] = birth < at[-1] <= death
+        out.append(alive)
+    return out
+
+
+def capabilities_of(view, tracks, events, arrays, domains, fields=(), populations=None):
     """The capabilities a run needs of its reader, from what it holds (if its view gives none), by
     the validator's and the name table's own entries. A curve's domain needs none of its own: its
-    curve track does; a surface's needs its kind's; a field given by a rule, field_rule@1."""
+    curve track does; a surface's needs its kind's; a field given by a rule, field_rule@1; a
+    population populations@1, and lifetimes@1 where its tables (`populations`: Epochs by id) give
+    a member born or retired within the run."""
+    populations = populations or {}
     needed = {need for track in tracks for need in V.track_needs(track)}
     needed |= {need for item in fields for need in V.field_needs(item)}
     needed |= V.relationship_needs(view)
@@ -1191,6 +1374,11 @@ def capabilities_of(view, tracks, events, arrays, domains, fields=()):
         if isinstance(entity, dict)
     ]
     if any(life.get("birth_s") is not None or life.get("death_s") is not None for life in lives):
+        needed.add(C.LIFETIME_CAPABILITY)
+    # A member of a population born or retired within the run (its flag 1 in a table) needs it too.
+    tables = [columns for laid in populations.values() for columns in laid.tables.values()]
+    flags = [columns[role] for columns in tables for role in ("born", "retired") if role in columns]
+    if any(np.any(values == 1) for values in flags):
         needed.add(C.LIFETIME_CAPABILITY)
     return sorted(needed)
 
@@ -1208,8 +1396,17 @@ def run_files(run):
             "contract has no such section"
         )
     arrays, domains, laid = Arrays(), [], {}
+    # The run's populations (revision 2.0, step 5), whose members' ids an entity's place takes.
+    given = [domain.fields for domain in run.domains if isinstance(domain, Domain)]
+    populations = {
+        fields["domain_id"]
+        for fields in given
+        if isinstance(fields, dict)
+        and fields.get("kind") == "population"
+        and isinstance(fields.get("domain_id"), str)
+    }
     for domain in run.domains:
-        data, epochs = domain_written(domain, view, arrays)
+        data, epochs = domain_written(domain, view, arrays, populations)
         if epochs.domain_id in laid:
             raise RecordingRefused(f"the domain {epochs.domain_id!r} is given twice")
         domains.append(data)
@@ -1251,12 +1448,27 @@ def run_files(run):
         if isinstance(track.fields, dict) and isinstance(track.fields.get("track_id"), str)
     }
     tracks = []
+    laid_populations = {key: epochs for key, epochs in laid.items() if epochs.kind == "population"}
     for track in run.tracks:
         stream_id = track.fields.get("stream_id") if isinstance(track.fields, dict) else None
         if not isinstance(stream_id, str) or stream_id not in of_stream:
             raise RecordingRefused(f"the track {track.fields!r:.80} is on no stream of the run")
+        # What revision 2.0's later rounds add is refused by name; a track of a population is held
+        # as the validator holds one before its arrays are laid (population_track_wrong).
+        quantity = track.fields.get("quantity") if track.fields.get("kind") == "quantity" else None
+        later = [key for key in C.LATER_QUANTITY if isinstance(quantity, dict) and key in quantity]
+        if later:
+            raise RecordingRefused(
+                f"the quantity of the track {track.fields.get('track_id')!r} gives "
+                f"{', '.join(later)}, a summary over a population, which is a later round's of "
+                "revision 2.0 of the contract and which this recorder does not write"
+            )
+        if "population_id" in track.fields:
+            wrong = V.population_track_wrong(track.fields, populations)
+            if wrong:
+                raise RecordingRefused(f"the track {track.fields.get('track_id')!r} {wrong}")
         epochs = domain_of(track.fields, fields_of, laid)
-        entries = track_arrays(arrays, track, of_stream[stream_id], epochs)
+        entries = track_arrays(arrays, track, of_stream[stream_id], epochs, laid_populations)
         tracks.append({**plain(track.fields, "a track"), "segments": entries})
     events = plain(list(run.events), "the events")
     recorded = {
@@ -1279,7 +1491,8 @@ def run_files(run):
         elif key in view:
             written[key] = view[key]
         elif key == "required_capabilities":
-            written[key] = capabilities_of(view, tracks, events, arrays, domains, fields)
+            held = (view, tracks, events, arrays, domains, fields, laid_populations)
+            written[key] = capabilities_of(*held)
         elif key == "optional_capabilities":
             written[key] = []  # Nothing optional unless it is said.
     written.update({key: view[key] for key in VIEW_OPTIONAL if key in view})
@@ -1290,6 +1503,13 @@ def run_files(run):
         said = "; ".join(item["says"] for item in problems[:5])
         more = f"; and {len(problems) - 5} more" if len(problems) > 5 else ""
         raise RecordingRefused(f"the fields of {run.run_id!r} are not sound: {said}{more}")
+    # A population's shapes and the ids of its members, held as a validator holds them, before
+    # anything is written (revision 2.0, step 5).
+    problems = V.population_problems(written)
+    if problems:
+        said = "; ".join(item["says"] for item in problems[:5])
+        more = f"; and {len(problems) - 5} more" if len(problems) > 5 else ""
+        raise RecordingRefused(f"the population of {run.run_id!r} is not sound: {said}{more}")
     files = {"view.json": document(written)}
     if events:
         files["events.json"] = document({"run_id": run.run_id, "events": events})

@@ -101,6 +101,18 @@ answer 12), written since 0.3.0+lane.1:
    64-bit number above the true one, and a least and a most on a mask. A row of claim 2 refuses a
    value that is not finite, with nothing written.
 
+What revision 2.0's step 5 adds on the viewer lane's branch (POPULATIONS.md), written since
+0.3.0+lane.1:
+15. A population is one declaration, its tables as handed in and named by the recorder, and one
+   shape for every member; each of its tracks one array for each epoch, each entry naming its
+   epoch, masked where a member is not alive, read from its table (a segment's last row before a
+   cut on the side before), against masks written down by hand; a followed member's own track
+   masked until its birth; populations@1 and lifetimes@1 worked out. Planted: a mask of the
+   producer's that gives a member a value before its birth, refused with nothing written. Six rows
+   of claim 2 refuse what a validator would refuse: a number used twice in a table, a member its
+   own parent, an epoch of more members than the limit, a pose of a population that gives frames;
+   and by name, as a later round's, a population that joins another and a summary.
+
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
@@ -113,7 +125,8 @@ whole file, 31 tests, 1.1 s by pytest's own count (8 December 2026). Claim 13 an
 add six ids, the test and each row under 0.01 s, and none compiles or runs a world: the whole
 file, 37 tests (9 December 2026). Claim 14 and its row add two ids, the test 0.03 s and the row
 under 0.01 s, and neither compiles or runs a world: the whole file, 39 tests, 1.2 s by pytest's own
-count (9 December 2026).
+count (9 December 2026). Claim 15 and its six rows add seven ids, the test 0.02 s and each row
+under 0.01 s, and none compiles or runs a world: the whole file, 46 tests (9 December 2026).
 """
 
 import ast
@@ -649,6 +662,59 @@ def medium(*, rising=RISING, box=BOX, sampled="level", grid=None, epochs=None):
     return replace(base, view=view, tracks=(*base.tracks, met), fields=(level,))
 
 
+# ------------------------------------------------------------------ a population (15)
+
+SWARM_E0 = {"numbers": u32(1, 3, 5), "birth_s": np.array([0.0, 0.0, 0.25])}
+SWARM_E0 |= {"born": np.uint8([0, 0, 1]), "death_s": np.array([0.75, 0.5, 0.0])}
+SWARM_E0 |= {"retired": np.uint8([1, 1, 0])}
+SWARM_E1 = {"numbers": u32(1, 5, 7, 8), "birth_s": np.array([0.0, 0.25, 0.5, 0.5])}
+SWARM_E1 |= {"born": np.uint8([0, 1, 1, 1]), "death_s": np.array([0.75, 0.0, 0.0, 0.0])}
+SWARM_E1 |= {"retired": np.uint8([1, 0, 0, 0]), "parent": u32(0, 0, 3, 3)}
+SWARM_E1 |= {"has_parent": np.uint8([0, 0, 1, 1])}
+SWARM_E0 |= {"parent": u32(0, 0, 0), "has_parent": np.uint8([0, 0, 0])}
+
+
+def swarm(*, tables=None, fields=None, track=None, validity=None, extra=(), count=3):
+    """A population of five bodies over two epochs, by hand (revision 2.0, step 5): e0, until 0.5 s,
+    lists 1, 3 and 5; e1, from 0.5 s, lists 1, 5, 7 and 8. Member 5 is born at 0.25 s; member 3
+    divides at 0.5 s (retired then) into 7 and 8, born then with the parent 3; member 1 is retired
+    at 0.75 s. Its one track, `places`, gives member n at (n, 4t, 0) in each epoch's rows (at the
+    change each side its own row: `same`); and member 7, followed, has a size of its own, 1 + t."""
+    declared = {"domain_id": "swarm", "kind": "population", "entity_id": "all"}
+    declared["epochs"] = [
+        {"epoch_id": "e0", "start_s": 0.0, "end_s": 0.5, "member_count": count},
+        {"epoch_id": "e1", "start_s": 0.5, "end_s": None, "member_count": 4},
+    ]
+    declared |= {"of": {"type": "example.body", "label": "Body"}, **(fields or {})}
+    domain = rec.Domain(declared, tables or {"e0": dict(SWARM_E0), "e1": dict(SWARM_E1)})
+
+    def where(numbers, times):
+        return np.array([[[float(n), 4.0 * t, 0.0] for n in numbers] for t in times])
+
+    values = {"value": {"e0": where((1, 3, 5), E0), "e1": where((1, 5, 7, 8), E1)}}
+    if validity is not None:
+        values["validity"] = validity
+    places = {"population_id": "swarm", "frame_id": "world", **(track or {})}
+    tracks = (
+        on("places", "position", values, {"value": "linear", **LINEAR}, "same", **places),
+        on(
+            "size",
+            "quantity",
+            {"value": (1.0 + TIMES)[:, None]},
+            {"value": "linear", **LINEAR},
+            entity_ids=["swarm:7"],
+            quantity={"meaning": "A size", "unit": "nm", "role": "state"},
+        ),
+        *extra,
+    )
+    arrow = {"representation_id": "swarm-marks", "population_id": "swarm", "frame_id": "world"}
+    arrow |= {"kind": "marker", "position_track_id": "places", "origin": DRAWN}
+    run = on_domains("swarm", [], (domain,), tracks, representations=[arrow])
+    everyone = {"id": "all", "label": "The bodies", "type": "example.bodies"}
+    everyone |= {"instance_kind": "context", "lifetime": {"birth_s": None, "death_s": None}}
+    return replace(run, view={**run.view, "entities": [everyone]})
+
+
 def write(folder, run=None, *, leave_out=(), **changes):
     words = {
         "id": "toy",
@@ -809,6 +875,55 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         # Revision 2.0, step 4: a value that is not finite, masked or not (a missing value is
         # masked, never NaN; and a least or a most that is not a number has no JSON).
         (dict(run=toy(angle=np.where(TIMES[:, None] == 0.25, np.nan, ANGLE))), "not finite"),
+        # Revision 2.0, step 5: what a validator would refuse of a population: a number used twice
+        # in a table, a member its own parent, an epoch of more members than the limit, a pose of
+        # a population that gives frames; and by name, a large sheet's and a summary, a later
+        # round's of revision 2.0.
+        (
+            dict(run=swarm(tables={"e0": SWARM_E0 | {"numbers": u32(1, 3, 3)}, "e1": SWARM_E1})),
+            "its numbers do not increase strictly",
+        ),
+        (
+            dict(run=swarm(tables={"e0": SWARM_E0, "e1": SWARM_E1 | {"parent": u32(0, 0, 7, 3)}})),
+            "the member 7 is its own parent",
+        ),
+        (dict(run=swarm(count=C.POPULATION_LIMIT + 1)), "a member_count from 1 to 524,288"),
+        (
+            dict(
+                run=swarm(
+                    extra=(
+                        on(
+                            "poses",
+                            "rigid_pose",
+                            {},
+                            {},
+                            population_id="swarm",
+                            parent_frame_id="world",
+                            frame_ids=["f0"],
+                        ),
+                    )
+                )
+            ),
+            "it drives no frame",
+        ),
+        (dict(run=swarm(fields={"joins": "swarm"})), "joins, a large sheet's, which is a later"),
+        (
+            dict(
+                run=swarm(
+                    extra=(
+                        on(
+                            "count",
+                            "quantity",
+                            {"value": TIMES[:, None]},
+                            HOLD,
+                            entity_ids=["all"],
+                            quantity={**LEVELS, "summary": {"population_id": "swarm"}},
+                        ),
+                    )
+                )
+            ),
+            "a summary over a population, which is a later round's",
+        ),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -1630,3 +1745,40 @@ def test_each_chunk_gives_the_least_and_most_of_its_values_read_and_no_entity_ma
         data["arrays"][array_id]["chunks"][0].update(zip(C.RANGE_KEYS, map(float, scale)))
         file.write_bytes(json.dumps(data).encode())
         assert {item["code"] for item in V.check(planted)["problems"]} == {"chunk.range"}, array_id
+
+
+# ------------------------------------------------------------------ 15. a population
+
+
+def test_a_population_is_written_as_one_table_and_masked_outside_each_life(tmp_path):
+    folder = tmp_path / "swarm"
+    report = write(folder, swarm(), parameters=[])
+    assert report["problems"] == []
+    tracks, view = entries(folder, "swarm")
+    # One declaration and one shape for every member: the domain, its tables named by the
+    # recorder and stored as handed in, and the capabilities worked out from it.
+    assert [domain["domain_id"] for domain in view["domains"]] == ["swarm"]
+    assert [shape["representation_id"] for shape in view["representations"]] == ["swarm-marks"]
+    named = view["domains"][0]["epochs"][1]["arrays"]
+    assert named == {role: f"swarm-e1-{role}" for role in C.POPULATION_COLUMNS}
+    assert stored(folder, "swarm-e1-numbers", "swarm").tolist() == [1, 5, 7, 8]
+    assert stored(folder, "swarm-e1-parent", "swarm").tolist() == [0, 0, 3, 3]
+    assert {"populations@1", "lifetimes@1"} <= set(view["required_capabilities"])
+    # The track's entries, by hand: each in its epoch; masked where a member is not alive, the
+    # last row of s0 on the side before 0.5 s (3 is still alive there, and 5 is), the values as
+    # handed in.
+    places = tracks["places"]
+    assert [entry["topology_epoch"] for entry in places] == ["e0", "e1"]
+    masks = [stored(folder, entry["arrays"]["validity"], "swarm").tolist() for entry in places]
+    assert masks == [[[1, 1, 0], [1, 1, 1], [1, 1, 1]], [[1, 1, 1, 1], [0, 1, 1, 1], [0, 1, 1, 1]]]
+    s1 = stored(folder, places[1]["arrays"]["value"], "swarm")
+    assert s1[:, :, 0].tolist() == [[1.0, 5.0, 7.0, 8.0]] * 3
+    # The followed member 7's own track, masked until its birth at 0.5 s (s0's last row is just
+    # before it), and not after.
+    size = stored(folder, tracks["size"][0]["arrays"]["validity"], "swarm").tolist()
+    assert size == [[0], [0], [0]] and "validity" not in tracks["size"][1]["arrays"]
+    # Planted: a mask of the producer's that gives member 5 a value before its birth.
+    given = {"e0": np.ones((3, 3), dtype=np.uint8), "e1": np.ones((3, 4), dtype=np.uint8)}
+    with pytest.raises(rec.RecordingRefused, match="outside its life"):
+        write(tmp_path / "planted", swarm(validity=given), parameters=[])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["swarm"]
