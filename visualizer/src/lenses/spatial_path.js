@@ -443,7 +443,7 @@ export function pathLegend(view) {
     notes: [
       "Nothing is drawn between two saved places but the straight line that joins them, and the line breaks where the run has no place between two: a missing place, a part not alive, or a boundary where its state may jump.",
       paths.mode === "whole" ? "All of the path is drawn: the part still to come is fainter." : "The path is drawn up to the last saved place at or before the playhead.",
-      ...(view.arms.length > 1 ? ["Each run's path is drawn within its own run's room in the picture."] : []),
+      ...(view.arms.length > 1 ? [view.comparing?.overlaid ? "Both runs' paths are drawn in one space, as the package says their places share one world." : "Each run's path is drawn within its own run's room in the picture."] : []),
       "A path is two pixels wide whatever its distance: it has no width in the run.",
     ],
   };

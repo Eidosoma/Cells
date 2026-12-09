@@ -38,15 +38,24 @@ export function timelineRun(runs, { at = (k, time) => time } = {}) {
     .filter(({ event, earliest, latest }) => event.timing.kind === "interval" && once(`${earliest}\n${latest}\n${event.label || event.kind}`))
     .map(({ event, earliest, latest }) => ({ earliest, latest, label: event.label || event.kind, id: event.event_id }))
     .sort((a, b) => a.earliest - b.earliest);
-  // The hatch: four times and their flags for each stretch with no state, laid end to end.
-  const spans = (first.view?.completion?.valid_intervals ?? [{ start_s: start, end_s: end }]).map((span) => ({ start_s: at(0, span.start_s), end_s: at(0, span.end_s) }));
+  // The hatch: four times and their flags for each stretch with no state, laid end to end. A stretch has state where
+  // every run shown has state there, each run's own valid stretches put on the playhead's clock: an arm that stopped or
+  // failed is never shown whole, whichever arm it is (docs/spatial_replay_v2/COMPARISONS.md, "What the view must never
+  // draw"; a control's changed case stands second). With one run it is that run's own, as it always was.
+  const own = (run, k) => (run.view?.completion?.valid_intervals ?? [{ start_s: run.start, end_s: run.end }]).map((span) => [at(k, span.start_s), at(k, span.end_s)]).sort((a, b) => a[0] - b[0]);
+  let spans = own(first, 0);
+  for (let k = 1; k < runs.length; k += 1) {
+    const other = own(runs[k], k), both = [];
+    for (const [a0, a1] of spans) for (const [b0, b1] of other) if (Math.max(a0, b0) <= Math.min(a1, b1)) both.push([Math.max(a0, b0), Math.min(a1, b1)]);
+    spans = both;
+  }
   const t = [], valid = [];
   let edge = start;
-  for (const span of [...spans].sort((a, b) => a.start_s - b.start_s)) {
-    if (span.start_s > edge) (t.push(edge, span.start_s), valid.push(false, false));
-    t.push(span.start_s, span.end_s);
+  for (const [from, to] of spans) {
+    if (from > edge) (t.push(edge, from), valid.push(false, false));
+    t.push(from, to);
     valid.push(true, true);
-    edge = span.end_s;
+    edge = to;
   }
   if (end > edge) (t.push(edge, end), valid.push(false, false));
   return {

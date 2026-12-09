@@ -6,6 +6,7 @@
 // nothing, and tools/check_all.mjs does not run it. It prints one JSON object, and writes it to FILE where --out names one.
 //
 //   node tools/measure_spatial.mjs [--out FILE] [--repeats N] [--seeks N] [--fixture NAME [--runs N]] [--body ID [--finest]]
+//                                  [--compare ID [--space one]]
 //
 // --repeats: openings, rounds of seeks and plays of each kind (5 unless given, at least 3); --seeks: seeks a round (40).
 // --fixture: measure a conformance fixture, whose numbers are invented (tools/make_replay_fixtures.py), in place of the
@@ -14,7 +15,10 @@
 // the first picture, the seeks and the plays are measured with the model drawn, at the level of detail the opening
 // view shows; --finest holds every arm's model at its finest level for the seeks and the plays, in that same view, so
 // that the most a model costs is measured with every arm's in the picture (the page itself shows that level only
-// from nearer).
+// from nearer). --compare: the comparison the package states that is shown (`compare=` in the address; revision 2.0,
+// step 2, docs/spatial_replay_v2/COMPARISONS.md), and --space one its two arms drawn in one space (`space=one`), so
+// that an overlay is measured with both arms in one scene; where the comparison is a sweep, the card's chart of the
+// sweep is measured too: its marks placed for a time of the playhead (`move`), with nothing left to read.
 //
 // It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
 // (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
@@ -46,6 +50,7 @@ const PLAY_CUT_S = 30; // a play not at its end by then is cut there
 const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEIGHT || 900);
 const FIXTURE = option("--fixture"), RUNS_KEPT = option("--runs") ? Math.max(1, Math.round(Number(option("--runs")))) : null;
 const BODY = option("--body"), FINEST = args.includes("--finest");
+const COMPARE = option("--compare"), SPACE = option("--space") === "one" ? "one" : null;
 const NAME = FIXTURE ?? "m0-free-rotor";
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-2";
@@ -198,7 +203,7 @@ const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.st
 
 // ---------------------------------------------------------------- the server, the browser
 // The address the package is opened by: with the body model its runs' bodies are drawn with, where one is asked for.
-const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}&still=1`;
+const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}&still=1`;
 const pageLog = [];
 const server = createServer({ offline: true, packages, runs: path.join(scratch, "no-runs"), log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -309,6 +314,24 @@ try {
   say(`${REPEATS} plays with each frame's cost`);
   const plays = (list) => ({ plays: list.length, ended: list.filter((item) => item.done).length, seconds: spread(list.map((item) => item.seconds)), reached_s: spread(list.map((item) => item.reached)), frames: spread(list.map((item) => item.frames)), interval_ms: spread(list.flatMap((item) => item.intervals)), interval_ms_median_of_each_play: list.map((item) => spread(item.intervals)?.median ?? null) });
 
+  // ---- a comparison shown: which, its arms, whether they stand in one space, and, of a sweep, the card's chart: the
+  // time to place its marks for a time of the playhead (its `move`, at each move while it plays), once every run it
+  // charts has read what each time needs (a first pass over the times reads them; the second is timed).
+  const comparison = COMPARE
+    ? await evaluate(`(async () => {
+        const lens = ${LENS}, choice = lens.comparing, sweep = choice.sweep && !choice.sweep.disposed ? choice.sweep : null;
+        const out = { asked: ${JSON.stringify(COMPARE)}, shown: choice.id, space: choice.space, overlaid: choice.overlaid, arms: lens.arms.map((arm) => arm.run.id), offsets: lens.arms.map((arm) => arm.scene.group.position.x), sweep: null };
+        if (!sweep) return out;
+        const start = lens.player.start, end = lens.player.end, times = Array.from({ length: 200 }, (_, k) => start + ((end - start) * k) / 199);
+        for (const time of times) sweep.move(time);
+        for (let k = 0; k < 50 && sweep.pending.size; k += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+        const ms = [];
+        for (const time of times) { const began = performance.now(); sweep.move(time); ms.push(performance.now() - began); }
+        return { ...out, sweep: { runs_charted: sweep.runs.length, points: sweep.model.points.length, refused: sweep.model.points.filter((point) => point.refused).length, track: sweep.track, move_ms: ms } };
+      })()`)
+    : null;
+  if (comparison?.sweep) comparison.sweep.move_ms = spread(comparison.sweep.move_ms);
+
   // ---------------------------------------------------------------- the one JSON object
   const fetchSeeks = seeks.filter((item) => item.fetched > 0), quickSeeks = seeks.filter((item) => item.fetched === 0);
   const opened = openings.map((item) => {
@@ -323,6 +346,7 @@ try {
     package: NAME,
     fixture: FIXTURE ? { name: FIXTURE, runs_kept: RUNS_KEPT ?? "all" } : null,
     body_model: models ? { how: "The runs' bodies drawn with a body model (`body=` in the address): which, the level of detail each arm's model shows and what the stage draws in a frame, as the package opens and, with --finest, with every model held at its finest level by this tool for the seeks and the plays.", held_at_finest: FINEST, ...models } : null,
+    comparison: comparison ? { how: "The comparison shown (`compare=` in the address) and its arms; overlaid: both drawn in one space (`space=one`), their offsets in the picture 0. sweep: the card's chart of a sweep: the runs it charts, and move_ms, the time to place its marks for one time of the playhead, 200 times across the run, after a first pass that read what each time needs.", ...comparison } : null,
     started_utc: startedUtc,
     ended_utc: new Date().toISOString(),
     revision,

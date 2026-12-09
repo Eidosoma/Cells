@@ -70,6 +70,51 @@ text below is as it was agreed, and "Where it stands" above speaks of the day it
   worked out of repeats. Where neither arm of the first comparison is a run, the view opens no run and says so; that
   builder may let the visitor choose runs there.
 
+**Built, 9 December 2026: the view of a comparison,** on the same branch and not promoted (`VIEWER_AND_PACKAGER.md`,
+section 11, has what is built, the address's words and the costs measured). All of "How the view would draw it" is
+built: the card's list of comparisons by label and kind, whose choice sets the arms by the opening's one rule (`armsOf`,
+of which the opening is that rule applied to the first) and is carried by the address (`compare=`); what was changed,
+with the parameter's two values and unit, its events marked on the timeline and its tracks charted first; a case's
+repeats one at a time in space and every repeat a line in its case's tone on the card's chart; the difference of two
+tracks that correspond, worked out by the viewer and said so, a point where both runs saved a sample and a blended point
+marked where only one did, the fixed offset stated; a sweep's chart at the playhead, a refused point keeping its place
+with its reason, and with two parameters a grid; an overlay in one space only where `same_world` says so (`space=one`),
+each arm in its tone named in the legend, lengths brought to one known SI unit; two models named from their own views,
+with `same` and `pairs`; no run opened where neither arm is a run, every run offered to choose from and each refused
+pick said with its reason; and the limit of 32 runs on a chart, held and said. Each line of "What the view must never draw" is held by
+a check with a planted fault, in the view's tests and in the browser check. **What is not built as written here, and
+why:**
+
+- **The difference is charted on the card only.** The workbench and the command line chart what the form of a chart
+  holds (`PRESENTATION.md`, "A chart"), whose `worked` has two words; a third, for a difference of two runs, is a change
+  of that form and is left to the lead.
+- **Repeats as lines in their case's tone: on the card's chart.** The workbench and the command line chart the runs
+  shown in space, one repeat of each case, as before; the command line says so where an arm's case has repeats.
+- **`pairs` decides what is charted against what on the card only,** for its chart and its difference. The workbench
+  and the command line chart a track by its id in every run, so that two models' `speed` is charted in the first run
+  and said not saved in the second, whose partner is `spin`. `pairs.entities` is read by nothing in the view: no chart
+  or part of the view yet sets one run's entity beside another's.
+- **Two arms in space** is held by there being two places in the view and no control that offers a third; the lens
+  keeps the first two runs it is given, and says nothing of a third, which only code can ask for.
+- **One timeline for both arms.** A change's events are marked on the one timeline the view has, named with the arm that
+  has them, and not on a timeline of each arm. Its hatch, which was the first arm's alone, is now where any arm shown
+  has no state, so that a changed case standing second is never shown whole.
+- **Lengths in a unit outside the contract's table** fall back to side by side as written, but the reader refuses such a
+  unit, so no package it opens reaches that: it is held by a test of the function alone.
+- **A sweep of two parameters** is drawn as a grid of marks coloured by the value, on a scale of tones of the viewer's
+  own; no fixture has such a sweep, so it is held by a test of the chart's core and by no browser row.
+- **The first comparison that cannot be read.** "A package whose first comparison cannot be read as one opens on its
+  first two runs" (above) was reached by no package both validators pass: each way of reaching it is a breach both
+  refuse (a test writes each into the fixture). It is taken out. The reader still opens such a package, and it now opens
+  on no run, with the reader's problems, and the visitor chooses runs: never two runs shown as if no comparison stood.
+- **"Every list"** is read as every list of cases: a refused pick keeps its place, with its reason, in the comparison's
+  words of its cases, in the card's words and on a sweep's axis. The lists of runs to show in space hold runs only, as a
+  row of the browser check held before this: a refused pick is no run, and is not offered as one.
+- **Choices the document does not make,** each the lane's and open to the lead: of two models, the second arm less the
+  first; in one space each arm is drawn in its tone and colour by value is not offered, nor a body model; side by side
+  stays the default where `same_world` is true, and one space is the visitor's choice; the chosen comparison stays chosen
+  when the visitor puts other runs in space, and the card then says that what it states is not drawn on them.
+
 ## What is missing, and why it is general
 
 A package of revision 1.6 lists its runs, each with a `run_id`, a `case_id` and a label. It says nothing of how

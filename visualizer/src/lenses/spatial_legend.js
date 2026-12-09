@@ -36,8 +36,9 @@ const NOTES = [
   { when: (p) => p.carried || p.colouredShapes.some((shape) => shape.origin?.kind === "illustrative" && !kindOf(shape).mark), says: "A coloured illustration: its colour is the recorded quantity, its form an illustration.", coloured: true },
   { when: (p) => p.all.some((shape) => shape.origin?.kind === "illustrative"), says: "An illustration is drawn for context: the run records its motion and quantities, not its form.", plain: true },
   { when: (p) => p.view.traced, says: "No shape is recorded: the card traces each value, broken at a missing sample or a boundary.", plain: true },
+  { when: (p) => p.overlaid, says: (p) => `The two runs are drawn in one space, about one origin, each in its own tone: the package says that their coordinates are shared.${p.overlaid.factor !== 1 ? ` The second run's lengths are brought from ${p.overlaid.units[1]} to ${p.overlaid.units[0]}.` : ""}`, plain: true },
   { when: (p) => p.lined, says: (p) => p.lined, plain: true, coloured: true },
-  { when: (p) => p.arms.length > 1 && !p.lined, says: "The runs are side by side at equal time from each run's start.", plain: true },
+  { when: (p) => p.arms.length > 1 && !p.lined, says: (p) => (p.overlaid ? "The runs are at equal time from each run's start." : "The runs are side by side at equal time from each run's start."), plain: true },
   { when: (p) => p.unplaced, says: "A part with no recorded state at this time is not drawn.", plain: true, coloured: true },
   { when: (p) => p.colouring?.track.onPoints && p.colouredShapes.some(curved), says: "Along a tube, each point's value colours the half of each link beside it.", coloured: true },
   { when: (p) => p.colouring?.track.axis === "vertex" && !p.colouring.track.categories, says: "A value at a surface's vertices blends across each face; a face with a corner that has none has no value.", coloured: true },
@@ -80,8 +81,11 @@ export function legendOf(view) {
   // A mark that keeps its own tone while its part is coloured keeps its own swatch too.
   const kept = colouring && arms.some((arm) => arm.scene?.shapes.some((shape, i) => arm.scene.kinds[i].mark && !arm.scene.covered[i] && !arm.scene.modelled[i]));
   const markForm = colouring && !kept ? "-form" : "";
+  // In one space each run is told by its tone (spatial_compare.js): a key for each, named by its run.
+  const overlaid = view.comparing?.overlaid ? view.comparing.overlayable() : null;
   // While colour carries a quantity the scale takes the legend's room: each key keeps to one short line there.
   const items = [
+    ...(overlaid ? arms.map((arm, k) => ({ label: `${arm.label}: its tone`, swatch: `sp-arm-${k}`, passive: true })) : []),
     ...(model ? model.items : []),
     ...(path ? path.items : []),
     ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
@@ -113,6 +117,7 @@ export function legendOf(view) {
     junctions,
     arrows,
     example: pkg.example ? pkg.example.says : null,
+    overlaid,
     // Runs lined up at an event say their offsets wherever the legend says anything (section 13.3).
     lined: lineupNote(view.lining, arms),
     unplaced: arms.reduce((sum, arm) => sum + (arm.scene?.unplaced ?? 0), 0) > 0,

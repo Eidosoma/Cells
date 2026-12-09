@@ -29,6 +29,7 @@ export class SpatialCard {
     this.view = view;
     this.cells = []; // { track, cells }: the table's cells, filled by readout
     this.charts = []; // the charts shown: the one chosen, or every trace where the runs record no shape
+    this.moving = []; // what else follows the playhead: a comparison's difference and a sweep's chart (spatial_compare.js)
     this.sideNote = null;
     this.measureLine = null;
     this.nowLine = null;
@@ -37,6 +38,22 @@ export class SpatialCard {
   /** The card's own part, made anew: the page puts it under the card's heading. */
   own() {
     const view = this.view, experiment = view.pkg?.experiment ?? {};
+    this.moving = [];
+    if (view.idle) {
+      // No run is open: the package's words, why, the comparisons it states and every run to choose. Nothing is drawn.
+      const judged = experiment.judgement?.judged ? `Judged: ${experiment.judgement.answer}` : "Not judged";
+      return h(
+        "div",
+        { class: "sp-controls" },
+        experiment.question ? h("p", { class: "sp-question" }, experiment.question) : null,
+        h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
+        ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
+        h("p", { class: "sp-refused sp-idle", role: "status" }, view.idle.words),
+        view.idle.problems.length ? h("ul", { class: "sp-problems" }, ...view.idle.problems.slice(0, 12).map((problem) => h("li", {}, h("code", {}, problem.code), ` ${problem.says}`))) : null,
+        view.comparing.section(this),
+        this.armChoice()
+      );
+    }
     if (view.failed) {
       return h(
         "div",
@@ -58,6 +75,7 @@ export class SpatialCard {
       ...this.completionRows(),
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
       ...view.openingWords().map((words) => h("p", { class: "sp-standing sp-opening", role: "status" }, words)),
+      view.comparing.section(this),
       this.armChoice(),
       this.lineupChoice(),
       this.drawnAs(),
@@ -75,15 +93,36 @@ export class SpatialCard {
     );
   }
 
-  /** Which runs are shown, where the package has more than two: the first, and the one beside it, or none. */
+  /**
+   * Which runs are shown, where the package has more than two, or where no run is open: the first, and the one beside
+   * it, or none. Any run may be put beside any other. A pick a check refused is no run, and is not offered as one: it
+   * keeps its place in the card's words with its reason (refusedWords), in the comparison's lists of its cases and on a
+   * sweep's axis (COMPARISONS.md, "What the view must never draw").
+   */
   armChoice() {
     const view = this.view;
-    if (view.runs.length <= 2) return null;
+    if (view.runs.length <= 2 && !view.idle) return null;
+    const choose = (k, id) => {
+      const ids = view.arms.map((arm) => arm.run.id);
+      ids[k] = id;
+      const kept = ids.filter((item, n, all) => item && all.indexOf(item) === n);
+      if (kept.length) view.setArms(kept);
+    };
     return h(
       "div",
       { class: "sp-arms" },
       ...[0, 1].map((k) =>
-        h("label", { class: "sp-choice" }, h("span", {}, k ? "Beside it" : "Run"), h("select", { class: "run-select", onchange: (event) => view.setArms(view.arms.map((arm, n) => (n === k ? event.target.value : arm.run.id)).filter((id, n, all) => id && all.indexOf(id) === n)) }, ...(k ? [h("option", { value: "", selected: !view.arms[1] }, "Nothing")] : []), ...view.runs.map((item) => h("option", { value: item.id, selected: view.arms[k]?.run === item }, item.label))))
+        h(
+          "label",
+          { class: "sp-choice" },
+          h("span", {}, k ? "Beside it" : "Run"),
+          h(
+            "select",
+            { class: "run-select", "aria-label": k ? "Beside it" : "Run", onchange: (event) => choose(k, event.target.value) },
+            ...(k ? [h("option", { value: "", selected: !view.arms[1] }, "Nothing")] : view.arms[0] ? [] : [h("option", { value: "", selected: true, disabled: true }, "Choose a run to show")]),
+            ...view.runs.map((item) => h("option", { value: item.id, selected: view.arms[k]?.run === item }, item.label))
+          )
+        )
       )
     );
   }
@@ -287,13 +326,18 @@ export class SpatialCard {
     const view = this.view, track = view.arms.map((arm) => arm.run.tracks.get(view.plot)).find(Boolean);
     this.charts = track && charts(track) ? [this.chartFor(track)] : [];
     if (!this.charts.length) return null;
-    return [track.members ? this.memberChoice(track.id, "Chart the member", "sp-chart-member") : null, this.charts[0].element];
+    // Under it, where the comparison chosen works one out, the difference between the arms (spatial_compare.js).
+    return [track.members ? this.memberChoice(track.id, "Chart the member", "sp-chart-member") : null, this.charts[0].element, track.members ? null : view.comparing.differenceChart(track, this)];
   }
 
-  /** A chart of one track over the runs shown, on the playhead's time; of one quantity's member, the one chosen. */
+  /**
+   * A chart of one track over the runs shown, on the playhead's time; of one quantity's member, the one chosen. Where an
+   * arm's case has repeats, every repeat is a line in that arm's tone, and where a comparison pairs tracks, each run's
+   * own (spatial_compare.js: chartRuns, which holds the limit of runs on one chart and says what it left out).
+   */
   chartFor(track) {
-    const view = this.view;
-    return new SpatialChart({ track, member: track.members ? view.memberOf(track.id) : null, runs: view.arms.map((arm) => arm.run), series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => view.lining.playheadOf(k, time), dark: Boolean(view.stage?.palette?.dark) });
+    const view = this.view, { parts, said } = view.comparing.chartRuns(track.id);
+    return new SpatialChart({ track, member: track.members ? view.memberOf(track.id) : null, runs: parts.map((part) => part.run), tones: parts.map((part) => part.tone), trackIds: parts.map((part) => part.trackId), shown: parts.map((part) => part.shown), notes: said, series: view.series, player: view.player, seek: (time) => view.seek(time), at: (k, time) => time + parts[k].shift, dark: Boolean(view.stage?.palette?.dark) });
   }
 
   /**
@@ -400,6 +444,7 @@ export class SpatialCard {
       }
     }
     for (const chart of this.charts) chart.move(view.player.time);
+    for (const item of this.moving) item.move(view.player.time);
     if (this.sideNote) this.sideNote.hidden = side !== "before";
     // The distance measured, at the playhead, or why there is none.
     if (this.measureLine) {

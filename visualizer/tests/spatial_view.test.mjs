@@ -28,8 +28,15 @@ import { BLANK, SEE_ORDER } from "../src/lenses/spatial_finish.js";
 import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from "../src/lenses/spatial_colour.js";
 import { rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
-import { openPackage } from "../src/spatial/package.js";
-import { openingOf } from "../src/spatial/comparisons.js";
+import { checkPackage, openPackage } from "../src/spatial/package.js";
+import { armsOf, casesOf, openingOf, pairedTrack } from "../src/spatial/comparisons.js";
+import { LIMITS, differenceOf, differenceRefusal, sweepModel, sweepPlace, sweepScene } from "../src/charts/compare.js";
+import { THEMES, svgOf } from "../src/charts/scene.js";
+import { Series } from "../src/spatial/series.js";
+import { lengthFactor } from "../src/lenses/spatial_compare.js";
+import { legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
+import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
+import { armsAsked, openRuns } from "../tools/chart_replay.mjs";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
 import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
@@ -1890,6 +1897,11 @@ test("the playhead has a side, steps along saved samples through an event's left
   const stopped = timelineRun([await (await openPackage(folderResolver(path.join(packages, "gaps")))).openRun("stopped")]);
   assert.deepEqual([stopped.start, stopped.end], [0, 1]);
   assert.deepEqual([0.25, 0.5, 0.75].map((time) => stopped.isValid(stopped.indexAt(time))), [true, true, false]);
+  // The same run as the second arm, beside a whole one: the stretch where it has no state is hatched all the same (a
+  // control's changed case stands second), and a partial arm is never shown whole.
+  const gapsPackage = await openPackage(folderResolver(path.join(packages, "gaps")));
+  const beside = timelineRun([await gapsPackage.openRun("masked"), await gapsPackage.openRun("stopped")]);
+  assert.deepEqual([beside.start, beside.end, [0.25, 0.5, 0.75].map((time) => beside.isValid(beside.indexAt(time)))], [0, 1, [true, true, false]]);
   // A run that failed at its start, with no valid interval: its whole time, 0 s to 1 s, is without state.
   const none = timelineRun([await (await openPackage(folderResolver(path.join(packages, "gaps")))).openRun("no-state")]);
   assert.deepEqual([none.start, none.end, none.validity, [0, 0.5, 1].map((time) => none.isValid(none.indexAt(time)))], [0, 1, [false, false], [false, false, false]]);
@@ -2199,11 +2211,13 @@ test("a package marked private is played on its own server's page and refused on
   assert.match(oneArm.openingWords()[0], /: drag-quadrupled, a pick a check refused before it ran, which is no run and is not shown, and “As set up, first repeat”\.$/);
   oneArm.dispose();
   // Where neither arm is a run there is no default opening run (the function, on a manifest written here); a package with
-  // no comparison opens on its first two runs, as before; one whose first comparison cannot be read, the same.
+  // no comparison opens on its first two runs, as before. One whose first comparison cannot be read opens on no run and
+  // says so (`unread`): the first two runs it once opened on were taken out, since no package both validators pass can
+  // reach it ("the first comparison that cannot be read", below).
   const entries = [{ run_id: "r0", case_id: "a" }, { run_id: "r1", case_id: "b" }], picks = [{ run_id: "p0", case_id: "c" }, { run_id: "p1", case_id: "d" }];
-  assert.deepEqual(openingOf({ comparisons: [{ kind: "models", cases: ["c", "d"] }] }, entries, picks), { comparison: { kind: "models", cases: ["c", "d"] }, arms: [{ case_id: "c", run_id: null, refused: true }, { case_id: "d", run_id: null, refused: true }], run_id: null });
+  assert.deepEqual(openingOf({ comparisons: [{ kind: "models", cases: ["c", "d"] }] }, entries, picks), { comparison: { kind: "models", cases: ["c", "d"] }, arms: [{ case_id: "c", run_id: null, refused: true }, { case_id: "d", run_id: null, refused: true }], run_id: null, unread: false });
   assert.deepEqual(openingOf({ comparisons: [] }, entries, picks).arms.map((arm) => arm.run_id), ["r0", "r1"]);
-  assert.deepEqual(openingOf({ comparisons: [{ kind: "pairing", cases: ["c", "d"] }] }, entries, picks).arms.map((arm) => arm.run_id), ["r0", "r1"]);
+  assert.deepEqual(openingOf({ comparisons: [{ kind: "pairing", cases: ["c", "d"] }] }, entries, picks), { comparison: null, arms: [], run_id: null, unread: true });
   assert.deepEqual(openingOf({ comparisons: [{ kind: "control", control: "b", cases: ["a", "b"] }] }, entries, picks).arms.map((arm) => arm.run_id), ["r1", "r0"]);
   const local = await opened(kept, true);
   assert.deepEqual([local.failed, local.built, local.arms.length], [null, true, 1]);
@@ -2296,4 +2310,419 @@ test("seeking through a run holds no more than the budget, and a seek never canc
   }
   assert.ok(run.store.held().fetched > sizes.length, "what was let go was read again when it was needed");
   assert.ok(run.store.held().views <= 6);
+});
+
+// ---------------------------------------------------------------- a comparison's view (revision 2.0, step 2)
+// docs/spatial_replay_v2/COMPARISONS.md, "How the view would draw it" and "What the view must never draw". The packages
+// are the fixture `comparisons` packed here, and its variants made from it (tools/lib/spatial_compare_packages.mjs):
+// invented numbers, by hand from the fixture's rule (tools/make_replay_fixtures.py: comparisons): the speed is the
+// setting over the drag, 8 pN nm to 0.5 s and -4 after it in every case but setting-held, kept every quarter second to
+// 1 s; as-set (drag 0.25) twice, drag-doubled (0.5), setting-held (0.25, 32 rad/s throughout), with-inertia (its spin
+// 32, 32, 8, -16, -16); drag-quadrupled refused. These tests read small packages only, with no browser and no world run.
+let comparisonPackages = null;
+function compared() {
+  if (!comparisonPackages) {
+    const packed = path.join(scratch, "comparisons-packed"), variants = path.join(scratch, "comparisons-variants");
+    assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "comparisons"), packed).status, 0);
+    writeComparisonPackages(packed, variants);
+    comparisonPackages = { packed, variant: (name) => path.join(variants, name) };
+  }
+  return comparisonPackages;
+}
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The view of a package with no stage: read, its arms made, and at rest. */
+async function viewOf(folder) {
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), local: true, document: null, autoplay: false });
+  await lens.ready;
+  await rested(lens);
+  return lens;
+}
+async function rested(lens) {
+  for (let k = 0; k < 200 && !lens.built && !lens.idle && !lens.failed; k += 1) await pause(5);
+  await pause(20);
+}
+
+/**
+ * "What the view must never draw", each as a check of the view's own state, returning what it finds drawn that must
+ * not be (empty where nothing is). Each is planted a fault in the tests below, and must then find it.
+ */
+const NEVER = {
+  /** A refused case is never a run: no arm, and no valued mark of a sweep, is a refused pick. */
+  refusedAsRun(lens, marks = []) {
+    const refused = new Set(lens.pkg.refused.map((pick) => pick.run_id)), found = [];
+    for (const arm of lens.arms) if (refused.has(arm.run.id)) found.push(`arm ${arm.run.id}`);
+    for (const mark of marks) if (refused.has(mark.point.run_id) && mark.kind !== "refused") found.push(`a ${mark.kind} mark for ${mark.point.run_id}`);
+    return found;
+  },
+  /** A partial arm is never drawn whole: a difference has no point where either run has no state. */
+  partialWhole(diff, spans) {
+    const inside = (time) => spans.every((list) => list.some(([from, to]) => time >= from && time <= to));
+    return [...diff.t].filter((time) => !inside(time)).map((time) => `a point at ${time}`);
+  },
+  /** A difference only between tracks that correspond, of one unit, word for word. */
+  acrossUnits(lens, found) {
+    if (!found?.a) return [];
+    const shown = lens.comparing.shown(), want = pairedTrack(shown.comparison, found.a.trackId, lens.comparing.caseOf(found.a.run), lens.comparing.caseOf(found.b.run));
+    const units = [found.a, found.b].map((side) => side.run.tracks.get(side.trackId)?.unit);
+    return [...(found.b.trackId !== want ? [`${found.b.trackId} does not correspond to ${found.a.trackId}`] : []), ...(units[0] !== units[1] ? [`units ${units.join(" and ")}`] : [])];
+  },
+  /** Time is never stretched: each arm is read at the playhead's time moved by one fixed offset. */
+  stretched(lens) {
+    return lens.arms.filter((arm) => {
+      const a = lens.lining.timeOf(arm.k, 0.25) - 0.25, b = lens.lining.timeOf(arm.k, 0.75) - 0.75;
+      return Math.abs(a - b) > 1e-12;
+    }).map((arm) => `${arm.run.id} is stretched`);
+  },
+  /** Two runs in one space only where the comparison says same_world. */
+  oneSpace(lens) {
+    if (lens.arms.length < 2 || lens.arms[0].offset !== lens.arms[1].offset) return [];
+    const shown = lens.comparing.shown();
+    return shown?.comparison.same_world === true && lens.comparing.fits() ? [] : ["two runs in one space with no same_world"];
+  },
+  /** A chart's lines are each a recorded run: nothing worked out across repeats stands among them as recorded. */
+  meanAsRecorded(lens, parts) {
+    const runs = new Set(lens.pkg.runs.map((run) => run.run_id));
+    return parts.filter((part) => !runs.has(part.run.id)).map((part) => `${part.run.id} is no recorded run`);
+  },
+  /** No cause and no verdict in the view's own words; the package's words stand quoted. */
+  words(lines, what) {
+    const said = lines.map((line) => line.replace(/“[^”]*”/g, "")).join(" ");
+    const pattern = what === "cause" ? /\b(because|due to|leads? to|led to|results? in|caus(es|ed|ing)|effect of|explains?)\b/i : /\b(passed|better|worse|wins?|correct|verdict|confirms?|proves?|succeeded)\b/i;
+    return pattern.test(said) ? [said.match(pattern)[0]] : [];
+  },
+};
+
+test("a comparison's view: its list and the opening's rule, what was changed, repeats, two models, the limits, and the command line", async () => {
+  const { packed, variant } = compared();
+  const lens = await viewOf(packed);
+  // 1. The comparisons, by their labels with their kind; the package opens on the first, a control: the control, then the
+  // first other case's first repeat. Its change's track is charted first, and its event is marked on the timeline.
+  assert.deepEqual(lens.comparing.list().map((item) => [item.comparison.comparison_id, item.comparison.kind]), [["held-against-changed", "control"], ["across-drag", "sweep"], ["two-models", "models"]]);
+  assert.deepEqual([lens.comparing.id, lens.arms.map((arm) => arm.run.id), lens.comparing.shown().heading(), lens.plot, lens.comparing.fits()], ["held-against-changed", ["setting-held", "as-set-0"], "The setting held, and the setting changed · a control", "setting", true]);
+  // 2. What was changed, in the package's words, with the parameter's two values and its unit, the change's events and tracks.
+  const control = lens.comparing.shown().lines().map((line) => line.text);
+  assert.deepEqual(control, [
+    "The control: “The setting never changed” (setting-held). Beside it: “As set up, first repeat” (as-set, 2 repeats).",
+    "What was changed in As set up, first repeat (as-set), in the package's words: “At 0.5 s the drive's setting goes from 8 to -4 pN nm.”",
+    "The drive's setting held all through: false here, true in the control (no unit).",
+    "Its event, marked on the timeline: The setting changes at 0.5 s, of As set up, first repeat (as-set)'s run.",
+    "What holds it, charted first: The drive's setting.",
+    "What was changed is the package's statement: the view repeats it, and concludes nothing from it.",
+  ]);
+  // No cause and no verdict in the view's own words; planted, each is caught.
+  assert.deepEqual([NEVER.words(control, "cause"), NEVER.words(control, "verdict")], [[], []]);
+  assert.deepEqual([NEVER.words([...control, "The change of the setting caused the speed to fall."], "cause"), NEVER.words([...control, "The changed case did better."], "verdict")], [["caused"], ["better"]]);
+  assert.deepEqual(lens.player.run.events.map((event) => [event.time, event.id, Boolean(event.marked)]), [[0.5, "setting-changed", true]]);
+  assert.match(lens.player.run.events[0].says, /^The setting changes: in As set up, first repeat, a change the package names: At 0\.5 s the drive's setting goes from 8 to -4 pN nm$/);
+  // 3. Repeats: in space one at a time, the other a press away; on a chart, every repeat in its case's tone, each a run.
+  assert.deepEqual(lens.comparing.repeatsOf(1).map((run) => run.id), ["as-set-0", "as-set-1"]);
+  const chartedOf = (trackId) => lens.comparing.chartRuns(trackId).parts.map((part) => [part.run.id, part.tone, part.trackId, part.shown]);
+  assert.deepEqual(chartedOf("speed"), [["setting-held", 0, "speed", true], ["as-set-0", 1, "speed", true], ["as-set-1", 1, "speed", false]]);
+  const parts = lens.comparing.chartRuns("speed").parts;
+  assert.deepEqual(NEVER.meanAsRecorded(lens, parts), []);
+  // Planted: a mean of the repeats charted as if it were a run is caught.
+  assert.deepEqual(NEVER.meanAsRecorded(lens, [...parts, { run: { id: "mean-of-as-set" }, tone: 1 }]), ["mean-of-as-set is no recorded run"]);
+  lens.setRepeat(1, "as-set-1");
+  await rested(lens);
+  assert.deepEqual([lens.arms.map((arm) => arm.run.id), lens.comparing.fits(), chartedOf("speed")], [["setting-held", "as-set-1"], true, [["setting-held", 0, "speed", true], ["as-set-1", 1, "speed", true], ["as-set-0", 1, "speed", false]]]);
+  // A sweep, chosen: its first two points, lined up at its aligned_at; another repeat keeps the lining up.
+  lens.setComparison("across-drag");
+  await rested(lens);
+  assert.deepEqual([lens.arms.map((arm) => arm.run.id), lens.lining.choice?.id, lens.address().compare], [["as-set-0", "drag-doubled"], "example.setting_changed#1", "across-drag"]);
+  lens.setRepeat(0, "as-set-1");
+  await rested(lens);
+  assert.deepEqual([lens.arms.map((arm) => arm.run.id), lens.lining.choice?.id], [["as-set-1", "drag-doubled"], "example.setting_changed#1"]);
+  assert.match(lens.comparing.shown().lines()[0].text, /^Over Drag on the part \(pN nm s\): As set up, first repeat \(as-set\) at 0\.25; Twice the drag \(drag-doubled\) at 0\.5; drag-quadrupled at 1 \(refused\)\./);
+  // 7. Two models: each run's model in its own view's words, what they were given alike, and the pairs: speed with spin.
+  lens.setComparison("two-models");
+  await rested(lens);
+  assert.deepEqual(lens.arms.map((arm) => arm.run.id), ["as-set-0", "with-inertia"]);
+  const said = "“Invented numbers: no model was solved. The speed is the setting over the drag, or eases to it over one sample in the model with inertia; the angle follows from it.”";
+  assert.deepEqual(lens.comparing.shown().lines().map((line) => line.text), [`As set up, first repeat: its own view says of its model ${said}.`, `Another model: with inertia: its own view says of its model ${said}.`, "What they were given alike, in the package's words: “The same drag and the same schedule of the drive's setting.”", "Charted against each other, as the package pairs them: speed with spin. Any other track is charted against the track of the same id."]);
+  assert.deepEqual(chartedOf("speed"), [["as-set-0", 0, "speed", true], ["as-set-1", 0, "speed", false], ["with-inertia", 1, "spin", true]]);
+  // Any run beside any other: the comparison stays chosen, and is said not to be what is shown.
+  lens.setArms(["drag-doubled", "with-inertia"]);
+  await rested(lens);
+  assert.deepEqual([lens.comparing.id, lens.comparing.fits(), lens.comparing.differenceFor("speed").why], ["two-models", false, "The runs shown are not this comparison's two arms: no difference is worked out."]);
+  lens.dispose();
+  // The address: a comparison the package does not state is said so, and the package opens as it always does.
+  const asked = new SpatialLens(null, null, { resolver: folderResolver(packed), local: true, document: null, autoplay: false });
+  asked.setComparison("no-such");
+  await asked.ready;
+  await rested(asked);
+  assert.deepEqual([asked.arms.map((arm) => arm.run.id), asked.comparing.id], [["setting-held", "as-set-0"], "held-against-changed"]);
+  assert.match(asked.comparing.refusal, /^The address asks for the comparison “no-such”, which this package does not state: it states “held-against-changed”, “across-drag”, “two-models”\. It opens as it always does\.$/);
+  asked.dispose();
+  const byAddress = new SpatialLens(null, null, { resolver: folderResolver(packed), local: true, document: null, autoplay: false });
+  byAddress.setComparison("two-models");
+  await byAddress.ready;
+  await rested(byAddress);
+  assert.deepEqual([byAddress.arms.map((arm) => arm.run.id), byAddress.address().compare], [["as-set-0", "with-inertia"], "two-models"]);
+  byAddress.dispose();
+  // 9. The limits: a case of 40 repeats beside the control. One chart holds 32 runs: 16 to an arm, the one in space and
+  // 15 others, and it says which; the next ones are a press away. A sweep of 41 runs charts 32 of them and says so.
+  const many = await viewOf(variant("many"));
+  assert.equal(many.pkg.runs.length, 43);
+  const first = many.comparing.chartRuns("speed");
+  assert.deepEqual([first.parts.length, first.parts.filter((part) => part.tone === 1).map((part) => part.run.id).slice(0, 3), first.parts.at(-1).run.id], [17, ["as-set-0", "as-set-1", "as-set-2"], "as-set-15"]);
+  assert.ok(first.parts.length <= LIMITS.charted && first.said.includes("As set up, first repeat's case has 40 repeats: 16 are charted (the one in space, and the others 1 to 15 of 39), 32 runs at most on one chart."), first.said.join(" | "));
+  many.comparing.pageRepeats("as-set");
+  assert.deepEqual(many.comparing.chartRuns("speed").parts.filter((part) => part.tone === 1).map((part) => part.run.id).slice(0, 3), ["as-set-0", "as-set-16", "as-set-17"]);
+  const sweep = sweepModel({ comparison: many.pkg.manifest.comparisons[1], manifest: many.pkg.manifest, cases: casesOf(many.pkg.runs, many.pkg.refused), refusals: many.refusals });
+  assert.deepEqual([sweep.total, sweep.charted, sweep.from, sweep.points.filter((point) => point.charted && !point.refused).length, sweep.points.find((point) => point.refused).charted], [41, 32, 0, 32, true]);
+  const next = sweepModel({ comparison: many.pkg.manifest.comparisons[1], manifest: many.pkg.manifest, cases: casesOf(many.pkg.runs, many.pkg.refused), refusals: many.refusals, from: 32 });
+  assert.deepEqual([next.charted, next.points.filter((point) => point.charted && !point.refused).map((point) => point.run_id).at(-1)], [9, "drag-doubled"]);
+  many.dispose();
+  // 10. The command line follows the opening, and is asked for a comparison by its id.
+  const opening = await openRuns(packed);
+  assert.deepEqual([opening.runs.map((run) => run.id), opening.notes], [["setting-held", "as-set-0"], ["A case of an arm of the comparison \"held-against-changed\" (control), the package's first, as the page opens it has repeats: its first run in the manifest is charted, as the page shows it in space (--runs names another)."]]);
+  assert.deepEqual((await openRuns(packed, null, "across-drag")).runs.map((run) => run.id), ["as-set-0", "drag-doubled"]);
+  // A sweep whose first point is a refused pick: the arm left out is said, and the other charted.
+  const pickFirst = path.join(scratch, "compared-pick-first-tool");
+  cpSync(packed, pickFirst, { recursive: true });
+  const listed = JSON.parse(readFileSync(path.join(pickFirst, MANIFEST_FILE), "utf8"));
+  listed.comparisons.unshift({ ...listed.comparisons[1], comparison_id: "from-the-pick", cases: ["drag-quadrupled", "drag-doubled", "as-set"] });
+  writeFileSync(path.join(pickFirst, MANIFEST_FILE), JSON.stringify(listed));
+  const onePoint = await openRuns(pickFirst);
+  assert.deepEqual([onePoint.runs.map((run) => run.id), onePoint.notes], [["drag-doubled"], ["Of the arms of the comparison \"from-the-pick\" (sweep), the package's first, as the page opens it, drag-quadrupled, a pick a check refused before it ran: it is no run, and is not charted."]]);
+  await assert.rejects(openRuns(packed, null, "no-such"), (error) => error.code === 2 && /^The package states no comparison "no-such": its comparisons are held-against-changed, across-drag, two-models\.$/.test(error.lines[0]));
+  await assert.rejects(openRuns(variant("neither")), (error) => error.code === 2 && /^Neither arm of the comparison "both-refused" \(models\), the package's first, as the page opens it, is a run: drag-quadrupled, a pick a check refused before it ran: it is no run, and is not charted; with-friction, a pick/.test(error.lines[0]));
+  assert.deepEqual(armsAsked(await openPackage(folderResolver(variant("neither"))), "two-models").ids, ["as-set-0", "with-inertia"]);
+});
+
+test("where neither arm of the opening is a run the view opens no run, says why, and lets the visitor choose; a refused pick is never drawn as a run", async () => {
+  const { variant } = compared();
+  const lens = await viewOf(variant("neither"));
+  assert.deepEqual([lens.failed, lens.built, lens.arms.length, lens.loading, lens.chrome().status], [null, false, 0, false, null]);
+  assert.equal(lens.idle.words, "Neither arm of “Two models, both refused” is a run (drag-quadrupled, a pick a check refused before it ran (An invented check refused this pick: four times the drag is past the range it allows): it is no run, and nothing of it is shown; with-friction, a pick a check refused before it ran (An invented check refused this pick: its friction is past the range it allows): it is no run, and nothing of it is shown), so no run is open: choose the runs to show.");
+  assert.deepEqual(lens.refusedWords().map((words) => words.split(":")[0]), ["drag-quadrupled", "with-friction"]);
+  assert.deepEqual(NEVER.refusedAsRun(lens), []);
+  // The visitor chooses a run: it is drawn, and the comparison stays the package's, not what is shown.
+  lens.setArms(["with-inertia"]);
+  await rested(lens);
+  assert.deepEqual([lens.built, lens.idle, lens.arms.map((arm) => arm.run.id), lens.comparing.fits()], [true, null, ["with-inertia"], false]);
+  // Another comparison of the package, chosen, shows its arms.
+  lens.setComparison("held-against-changed");
+  await rested(lens);
+  assert.deepEqual(lens.arms.map((arm) => arm.run.id), ["setting-held", "as-set-0"]);
+  // And back to the one of two refused picks: no run is open again.
+  lens.setComparison("both-refused");
+  assert.deepEqual([lens.arms.length, lens.built, Boolean(lens.idle)], [0, false, true]);
+  // Planted: an arm that is a refused pick, as an empty run, is caught.
+  lens.arms.push({ run: { id: "drag-quadrupled" }, k: 0 });
+  assert.deepEqual(NEVER.refusedAsRun(lens), ["arm drag-quadrupled"]);
+  lens.arms.length = 0;
+  lens.dispose();
+});
+
+test("the first comparison that cannot be read: no package both validators pass reaches it, and a package that reaches it opens on no run", async () => {
+  // COMPARISONS.md "Built": "a package whose first comparison cannot be read as one opens on its first two runs". The
+  // opening reaches that branch only where the first comparison is not an object, its kind is not of the table, it does
+  // not name two cases of the package, or a control names no control among them. Each such first comparison, written
+  // into the packed fixture, is refused by both validators, so no package they pass reaches it: it was dead, and is
+  // taken out. A package that reaches it all the same is opened by the reader, and now opens on no run, says why and
+  // lists the reader's problems, rather than showing two runs as if the package stated no comparison.
+  const { packed, variant } = compared();
+  const manifest = JSON.parse(readFileSync(path.join(packed, MANIFEST_FILE), "utf8"));
+  const wrong = {
+    "not an object": "a comparison",
+    "a kind not of the table": { ...manifest.comparisons[0], kind: "pairing" },
+    "one case": { ...manifest.comparisons[0], cases: ["setting-held"], changes: [] },
+    "a case of no run and no pick": { ...manifest.comparisons[0], cases: ["setting-held", "no-such-case"], changes: [] },
+    "a case twice": { ...manifest.comparisons[1], cases: ["as-set", "as-set"] },
+    "cases that are no list": { ...manifest.comparisons[1], cases: "as-set" },
+    "a control not among its cases": { ...manifest.comparisons[0], control: "drag-doubled" },
+  };
+  for (const [name, first] of Object.entries(wrong)) {
+    const folder = path.join(scratch, `first-unread-${name.replace(/\W+/g, "-")}`);
+    cpSync(packed, folder, { recursive: true });
+    writeFileSync(path.join(folder, MANIFEST_FILE), JSON.stringify({ ...manifest, comparisons: [first, ...manifest.comparisons.slice(1)] }));
+    const pkg = await openPackage(folderResolver(folder));
+    assert.deepEqual([pkg.level, Boolean(pkg.blocked), pkg.opening.unread, pkg.opening.arms], ["play", false, true, []], name);
+    const checked = await checkPackage(folderResolver(folder));
+    assert.ok(!checked.readable && checked.problems.some((problem) => /^comparison\.(field|case)$/.test(problem.code)), `${name}: ${checked.problems.map((problem) => problem.code).join(", ")}`);
+    const tools = JSON.parse(python(path.join(ROOT, "tools", "check_replay_package.py"), folder, "--json").stdout);
+    assert.ok(!tools.readable && tools.problems.some((problem) => /^comparison\.(field|case)$/.test(problem.code)), `${name}, the tools' validator: ${tools.problems.map((problem) => problem.code).join(", ")}`);
+  }
+  // A package both validators pass opens on its first comparison: the fixture, and the variant whose arms are both refused.
+  for (const folder of [packed, variant("neither")]) {
+    assert.equal((await checkPackage(folderResolver(folder))).readable, true);
+    assert.equal(JSON.parse(python(path.join(ROOT, "tools", "check_replay_package.py"), folder, "--json").stdout).readable, true);
+    assert.equal((await openPackage(folderResolver(folder))).opening.unread, false);
+  }
+  // The page, on one that reaches it: no run, the words, and the reader's problems.
+  const lens = await viewOf(variant("unread"));
+  assert.deepEqual([lens.built, lens.arms.length, lens.idle.words, lens.idle.problems.map((problem) => problem.code)], [false, 0, "The package's first comparison cannot be read as one (the reader's problems below say why), so it opens on no run: choose the runs to show.", ["comparison.field"]]);
+  assert.deepEqual(lens.comparing.list().map((item) => item.comparison.comparison_id), ["held-against-changed", "across-drag", "two-models"]);
+  lens.dispose();
+  assert.equal(armsOf({ kind: "control", control: "a", cases: ["a"] }, [{ run_id: "r", case_id: "a" }], []), null);
+});
+
+test("a difference is the viewer's: of tracks that correspond, of one unit, a point where both saved a sample or blended with the other's own policy, never across a partial arm", async () => {
+  const { packed } = compared();
+  const lens = await viewOf(packed);
+  // The control's: as-set less setting-held, every quarter second, the change at 0.5 s taken at the state after it.
+  const found = lens.comparing.differenceFor("speed"), diff = await lens.comparing.difference(found);
+  assert.deepEqual([found.less.run.id, found.from.run.id, [...diff.t], [...diff.v], [...diff.blended], diff.unit], ["setting-held", "as-set-0", [0, 0.25, 0.5, 0.75, 1], [0, 0, -48, -48, -48], [0, 0, 0, 0, 0], "rad/s"]);
+  assert.deepEqual([NEVER.acrossUnits(lens, found), NEVER.stretched(lens)], [[], []]);
+  // The two models: with-inertia's spin less as-set's speed, as the package pairs them.
+  lens.setComparison("two-models");
+  await rested(lens);
+  const models = lens.comparing.differenceFor("speed"), between = await lens.comparing.difference(models);
+  assert.deepEqual([models.b.trackId, [...between.v]], ["spin", [0, 0, 24, 0, 0]]);
+  // Planted: a track that does not correspond, and a lineup that stretches time, are each caught.
+  assert.deepEqual(NEVER.acrossUnits(lens, { ...models, b: { ...models.b, trackId: "angle" } }), ["angle does not correspond to speed", "units rad/s and rad"]);
+  const timeOf = lens.lining.timeOf.bind(lens.lining);
+  lens.lining.timeOf = (k, time) => (k ? time * 1.5 : timeOf(k, time));
+  assert.deepEqual(NEVER.stretched(lens), ["with-inertia is stretched"]);
+  lens.lining.timeOf = timeOf;
+  // Across units, or of a category, or of two kinds, none is worked out.
+  const track = (unit, more = {}) => ({ kind: "quantity", unit, layout: { value: 1 }, ...more });
+  assert.equal(differenceRefusal(track("rad/s"), track("rpm")), "The two are of different units (rad/s and rpm): no difference is worked out across units.");
+  assert.equal(differenceRefusal(track("1", { categories: { 0: "off" } }), track("1")), "A category is a word, not a number: no difference is worked out of it.");
+  assert.equal(differenceRefusal(track("rad"), { ...track("rad"), kind: "phase" }), "The two are of different kinds (quantity and phase): no difference is worked out.");
+  lens.dispose();
+  // Blended points, by hand, on two stand-in runs: the control saved at 0, 0.5 and 1 s and held; the case saved at 0,
+  // 0.25 and 0.5 s and joined linearly, with no state after 0.5 s of its own (a partial run), moved by +0.25 s onto the
+  // playhead. The stand-ins' `sample` is the policy each states, as the reader's own gives it.
+  const standIn = (id, t, v, policy, spans) => ({
+    id,
+    entry: { case_id: id },
+    tracks: new Map([["x", track("m")]]),
+    touch() {},
+    store: { read: async () => {} },
+    series: { runId: id, n: t.length, t: Float64Array.from(t), v: Float64Array.from(v), ok: null, segs: Int32Array.from([0, t.length]), limits: new Uint8Array(1), policies: [policy], note: null },
+    sample(trackId, time) {
+      if (!spans.some(([from, to]) => time >= from && time <= to)) return { status: "unavailable", reason: "no state" };
+      const k = t.indexOf(time);
+      if (k >= 0) return { status: "saved", value: v[k] };
+      const after = t.findIndex((at) => at > time);
+      if (after <= 0) return { status: "unavailable", reason: "outside" };
+      if (policy === "hold") return { status: "held", value: v[after - 1] };
+      if (policy === "sample_only") return { status: "unavailable", reason: "kept at its saved samples only" };
+      const u = (time - t[after - 1]) / (t[after] - t[after - 1]);
+      return { status: "interpolated", value: v[after - 1] + u * (v[after] - v[after - 1]) };
+    },
+  });
+  const held = standIn("held", [0, 0.5, 1], [10, 20, 30], "hold", [[0, 1]]), partial = standIn("partial", [0, 0.25, 0.5], [1, 2, 3], "linear", [[0, 0.5]]);
+  const series = { read: async (run) => run.series };
+  const stand = await differenceOf({ a: { run: held, trackId: "x", shift: 0 }, b: { run: partial, trackId: "x", shift: 0.25 }, series });
+  // On the playhead: held at 0, 0.5, 1; partial at 0.25, 0.5, 0.75 (its own 0, 0.25, 0.5). At 0.25 the partial saved 1
+  // and the held is 10 by its policy: -9, blended. At 0.5 both saved: 2 - 20 = -18. At 0.75 the partial saved 3 and the
+  // held is 20: -17, blended. At 0 the partial, at its own -0.25, has no state: no point. At 1, at its own 0.75: none.
+  assert.deepEqual([[...stand.t], [...stand.v], [...stand.blended], stand.plain, stand.mixed], [[0.25, 0.5, 0.75], [-9, -18, -17], [1, 0, 1], 1, 2]);
+  assert.deepEqual(NEVER.partialWhole(stand, [[[0, 1]], [[0.25, 0.75]]]), []);
+  // Planted: a point where the partial run has no state is caught.
+  assert.deepEqual(NEVER.partialWhole({ t: Float64Array.from([0.25, 0.5, 0.75, 1]) }, [[[0, 1]], [[0.25, 0.75]]]), ["a point at 1"]);
+  // A track kept at its saved samples only gives no blended point: its policy has no value between its samples.
+  const kept = standIn("kept", [0, 0.5, 1], [10, 20, 30], "sample_only", [[0, 1]]);
+  const sampled = await differenceOf({ a: { run: kept, trackId: "x", shift: 0 }, b: { run: partial, trackId: "x", shift: 0.25 }, series });
+  assert.deepEqual([[...sampled.t], [...sampled.v], [...sampled.blended]], [[0.5], [-18], [0]]);
+  // Through the reader itself. The driven shaft (speed = torque / drag, held; 64 pN nm to 2 s and -64 after, every 1/64
+  // s; drag 1 and 2), the second run moved by 1/128 s, off the first's samples: every point is blended, the other run's
+  // value its held speed. At 1/128 s: 32 less 64; at 1/64 s: the same; at 2 s the first saved -64 after the reversal
+  // and the second still holds 32 (96); at 2 + 1/128 s the second saved -32 and the first holds -64 (32). At 0 the
+  // second, at its own -1/128 s, has no state: no point.
+  const shaft = await openPackage(folderResolver(path.join(packages, "driven-shaft")));
+  const [one, two] = await Promise.all(["drag-1", "drag-2"].map((id) => shaft.openRun(id)));
+  const read = new Series();
+  const shifted = await differenceOf({ a: { run: one, trackId: "shaft-speed", shift: 0 }, b: { run: two, trackId: "shaft-speed", shift: 1 / 128 }, series: read });
+  const at = (time) => [...shifted.t].indexOf(time);
+  assert.deepEqual([shifted.t[0], shifted.mixed === shifted.n, [1 / 128, 1 / 64, 2 - 1 / 128, 2, 2 + 1 / 128].map((time) => shifted.v[at(time)])], [1 / 128, true, [-32, -32, -32, 96, 32]]);
+  // The gaps fixture (n at sample n, every 1/8 s, linear): the run with samples 3 and 4 masked less the run that stopped
+  // at 0.5 s. Both saved 0, 0.125 and 0.25 s: nought. At 0.375 and 0.5 s the masked run has no value, and from 0.625 s
+  // the stopped run has no state: no point there.
+  const gapsPackage = await openPackage(folderResolver(path.join(packages, "gaps")));
+  const [masked, stopped] = await Promise.all(["masked", "stopped"].map((id) => gapsPackage.openRun(id)));
+  const gapped = await differenceOf({ a: { run: masked, trackId: "ramp", shift: 0 }, b: { run: stopped, trackId: "ramp", shift: 0 }, series: read });
+  assert.deepEqual([[...gapped.t], [...gapped.v], [...gapped.blended]], [[0, 0.125, 0.25], [0, 0, 0], [0, 0, 0]]);
+  assert.deepEqual(NEVER.partialWhole(gapped, [[[0, 0.25], [0.625, 1]], [[0, 0.5]]]), []);
+});
+
+test("in one space only where the package says the runs share their coordinates: one origin, each run in its tone, lengths in one known unit", async () => {
+  const { packed, variant } = compared();
+  const lens = await viewOf(packed);
+  assert.deepEqual(lens.comparing.overlayable(), { ok: true, why: null, factor: 1, units: ["nm", "nm"] });
+  lens.setColour("speed");
+  await pause(30);
+  lens.setSpace("one");
+  await rested(lens);
+  assert.deepEqual([lens.comparing.overlaid, lens.arms.map((arm) => arm.offset), lens.colourChoice, lens.address().space, lens.colourChoices().every((choice) => !choice.offered)], [true, [0, 0], null, "one", true]);
+  assert.deepEqual([NEVER.oneSpace(lens), legendOfView(lens).items.slice(0, 2).map((item) => [item.label, item.swatch])], [[], [["The setting never changed: its tone", "sp-arm-0"], ["As set up, first repeat: its tone", "sp-arm-1"]]]);
+  // Each arm's shapes in its own tone: the first arm's in the accent, the second's in the card's orange.
+  assert.deepEqual(lens.arms.map((arm) => `#${arm.scene.colours.simulated.getHexString()}`), ["#2f8f83", "#c5771f"]);
+  // Two models of no same_world: side by side, and the card says why.
+  lens.setComparison("two-models");
+  await rested(lens);
+  assert.deepEqual([lens.comparing.overlaid, lens.arms[0].offset === lens.arms[1].offset, lens.comparing.overlayable().why], [false, false, "The package does not say that these runs share their coordinates: they are drawn side by side."]);
+  // Planted: two runs in one space with no same_world are caught.
+  const overlayable = lens.comparing.overlayable.bind(lens.comparing);
+  lens.comparing.overlayable = () => ({ ok: true, factor: 1, units: ["nm", "nm"] });
+  lens.build(lens.arms.map((arm) => arm.surveyed));
+  assert.deepEqual(NEVER.oneSpace(lens), ["two runs in one space with no same_world"]);
+  lens.comparing.overlayable = overlayable;
+  lens.dispose();
+  // The same place of the world is the same place of the picture: as-set's body stands 12 nm along x from the control's.
+  const placeOf = (arm, id, part) => {
+    const matrix = new T.Matrix4(), at = new T.Vector3();
+    for (const form of arm.scene.forms.values()) form.parts.forEach((item, k) => item.shape.representation_id === id && item.part === part && (form.mesh.getMatrixAt(k, matrix), at.setFromMatrixPosition(matrix)));
+    return at.x + arm.scene.group.position.x;
+  };
+  const apart = await viewOf(variant("apart"));
+  apart.setSpace("one");
+  await rested(apart);
+  apart.show(true);
+  const gap = () => placeOf(apart.arms[1], "body-shape", "ball") - placeOf(apart.arms[0], "body-shape", "ball");
+  assert.ok(Math.abs(gap() - 12 * apart.scale) < 1e-5, `${gap()} is not ${12 * apart.scale}`); // a drawn place is a 32-bit number
+  // Planted: the second arm about its own middle, as side by side draws it, is caught: the bodies then stand together.
+  const own = apart.originWith.bind(apart);
+  apart.originWith = (arm, time, side, follow) => (arm.k ? arm.centre.map((value, n) => value + (n === 0 ? 12 : 0)) : own(arm, time, side, follow));
+  apart.show(true);
+  assert.ok(Math.abs(gap() - 12 * apart.scale) > 1, `the fault leaves ${gap()}`);
+  apart.originWith = own;
+  apart.dispose();
+  // Lengths brought to one unit between the contract's known SI units: as-set in um is drawn at the control's scale.
+  const micro = await viewOf(variant("in-um"));
+  micro.setSpace("one");
+  await rested(micro);
+  micro.show(true);
+  assert.deepEqual([micro.comparing.overlayable().factor, Math.round(micro.arms[1].scene.scale / micro.arms[0].scene.scale)], [1000, 1000]);
+  assert.ok(Math.abs(placeOf(micro.arms[1], "body-shape", "ball") - placeOf(micro.arms[0], "body-shape", "ball")) < 1e-5);
+  micro.dispose();
+  // Any other unit is none of the table's, and an overlay falls back to side by side: no package the reader opens has one.
+  assert.deepEqual([lengthFactor("um", "nm"), lengthFactor("m", "mm"), lengthFactor("ft", "nm"), lengthFactor("nm", "")], [1000, 1000, null, null]);
+});
+
+test("a sweep's chart: each run's own value at the playhead against its parameter, a refused point at its place, repeats at one place, two parameters as a grid", async () => {
+  const { packed } = compared();
+  const pkg = await openPackage(folderResolver(packed));
+  const refusals = [await pkg.refusal("drag-quadrupled")];
+  const model = sweepModel({ comparison: pkg.manifest.comparisons[1], manifest: pkg.manifest, cases: casesOf(pkg.runs, pkg.refused), refusals });
+  assert.deepEqual(model.points.map((point) => [point.run_id, point.at, point.refused !== null]), [["as-set-0", [0.25], false], ["as-set-1", [0.25], false], ["drag-doubled", [0.5], false], ["drag-quadrupled", [1], true]]);
+  // At 0.75 s: as-set's speed is -16 in both repeats, drag-doubled's -8; on a plot 300 by 120 with an inset of 8, across
+  // from drag 0.25 to 1 and up from -16 to 32 (the saved samples' range).
+  const values = new Map([["as-set-0", { value: -16 }], ["as-set-1", { value: -16 }], ["drag-doubled", { value: -8 }]]);
+  const placed = sweepPlace(model, values, { width: 300, height: 120, low: -16, high: 32 });
+  const up = (value) => Number((120 - 8 - ((value + 16) / 48) * 104).toFixed(6));
+  assert.deepEqual(placed.marks.map((mark) => [mark.point.run_id, mark.kind, Number(mark.x.toFixed(6)), Number(mark.y.toFixed(6))]), [["as-set-0", "value", 8, up(-16)], ["as-set-1", "value", 8, up(-16)], ["drag-doubled", "value", Number((8 + (0.25 / 0.75) * 284).toFixed(6)), up(-8)], ["drag-quadrupled", "refused", 292, 114]]);
+  // A run with no value at the time is a ring, never a value; the refused pick keeps its reason.
+  const none = sweepPlace(model, new Map([["as-set-0", { why: "no state at this time" }]]), { width: 300, height: 120, low: -16, high: 32 });
+  assert.deepEqual(none.marks.map((mark) => mark.kind), ["none", "none", "none", "refused"]);
+  assert.equal(none.marks[3].why, "An invented check refused this pick: four times the drag is past the range it allows.");
+  assert.deepEqual(NEVER.refusedAsRun({ arms: [], pkg }, placed.marks), []);
+  // Planted: a refused point given a value as if it were a run is caught.
+  const faulty = { ...model, points: model.points.map((point) => (point.refused ? { ...point, refused: null } : point)) };
+  assert.deepEqual(NEVER.refusedAsRun({ arms: [], pkg }, sweepPlace(faulty, new Map([...values, ["drag-quadrupled", { value: 0 }]]), { width: 300, height: 120, low: -16, high: 32 }).marks), ["a value mark for drag-quadrupled"]);
+  // As a file: the scene the card is made of, with its words, in the light theme.
+  const file = svgOf(sweepScene(model, values, { width: 640, theme: THEMES.light, low: -16, high: 32, quantity: { label: "Angular speed", unit: "rad/s" }, time: 0.75 }).scene);
+  assert.match(file, />Angular speed \(rad\/s\) against Drag on the part \(pN nm s\), at 0\.75 s</);
+  assert.equal((file.match(/class="ch-sweep-mark"/g) ?? []).length, 3);
+  assert.equal((file.match(/class="ch-sweep-refused"/g) ?? []).length, 1);
+  // Two parameters: a grid of marks, across and up the two parameters, repeats side by side at one place, each mark's
+  // fill the value on the viewer's ramp.
+  const two = { comparison_id: "grid", kind: "sweep", cases: ["a", "b", "c"], parameter_ids: ["p", "q"] };
+  const cases = new Map([["a", { runs: [{ run_id: "a0", label: "A", parameters: { p: 1, q: 10 } }, { run_id: "a1", label: "A again", parameters: { p: 1, q: 10 } }], picks: [] }], ["b", { runs: [{ run_id: "b0", label: "B", parameters: { p: 2, q: 10 } }], picks: [] }], ["c", { runs: [{ run_id: "c0", label: "C", parameters: { p: 2, q: 20 } }], picks: [] }]]);
+  const grid = sweepModel({ comparison: two, manifest: { parameters: [{ parameter_id: "p", label: "P", unit: "1" }, { parameter_id: "q", label: "Q", unit: "s" }] }, cases });
+  const cells = sweepPlace(grid, new Map([["a0", { value: 0 }], ["a1", { value: 1 }], ["b0", { value: 2 }], ["c0", { value: 4 }]]), { width: 100, height: 100, low: 0, high: 4 });
+  assert.deepEqual(cells.marks.map((mark) => [mark.point.run_id, Number(mark.x.toFixed(3)), Number(mark.y.toFixed(3)), mark.fill]), [["a0", 4.5, 92, "#e3eef9"], ["a1", 11.5, 92, "#adc2df"], ["b0", 92, 92, "#7796c5"], ["c0", 92, 8, "#0b3d91"]]);
 });
