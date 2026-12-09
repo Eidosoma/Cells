@@ -431,8 +431,10 @@ contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models"), in the s
 - **What the merge must do on the view's side.** The page refuses a run that requires a capability its own list
   (`DRAWS`, `src/lenses/spatial.js`) does not hold, so until the view adds `body_model@1` there it refuses
   `moving-rod`, `schematic-mounts`, `bodies-in-medium` and the view's own `rods-many`, all of which now require it.
-  The reader's list (`SUPPORTED`) holds it. The binding then reads the declared model where there is one, and the
-  convention can go.
+  The reader's list (`SUPPORTED`) holds it. Adding it is honest once the binding reads the declared model
+  (`run.bodyModel`) before the convention, which can then go. `bodies-in-medium` requires `field_exchange@1` too,
+  which `DRAWS` does not hold yet (the view draws no exchange): the page opens it only once the view draws an
+  exchange, or lists the capability as one it shows in words.
 
 ## Not in this proposal
 
