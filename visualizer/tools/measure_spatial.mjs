@@ -6,7 +6,7 @@
 // nothing, and tools/check_all.mjs does not run it. It prints one JSON object, and writes it to FILE where --out names one.
 //
 //   node tools/measure_spatial.mjs [--out FILE] [--repeats N] [--seeks N] [--fixture NAME [--runs N]] [--body ID [--finest]]
-//                                  [--compare ID [--space one]] [--own NAME] [--field WORDS]
+//                                  [--compare ID [--space one]] [--own NAME] [--field WORDS [--grid]]
 //
 // --repeats: openings, rounds of seeks and plays of each kind (5 unless given, at least 3); --seeks: seeks a round (40).
 // --fixture: measure a conformance fixture, whose numbers are invented (tools/make_replay_fixtures.py), in place of the
@@ -42,6 +42,15 @@
 //
 // --population, --forms, --packed and --sheet were added for step 5 of revision 2.0
 // (docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 13).
+//
+// --grid: with --field, what a field given on a grid costs (revision 2.0, step 6; src/lenses/spatial_field_grid.js;
+// section 14): at the opening's time, each arm's grid drawn (its level, its box, the rows on the card), the bytes its two
+// textures hold on the card and their copies on the processor, what the reader's stores hold, and what the level drawn
+// needs of the reader; a still frame's cost, the camera turned a little at each of 60 frames, nothing read; and a
+// probe's time at 40 places across the picture: the stage's own ray over the view's pick roots, the field's pick (a
+// slice's place, or the level surface's march on the processor) and the reader's value there at level 0, read where
+// its bricks are not held. A volume is never probed: its picks are counted, none. The package is one a maker's --grid
+// writes (tools/make_replay_fixtures.py), packed once beside it and given with --packed.
 //
 // It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
 // (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
@@ -83,6 +92,8 @@ const FIELD = option("--field");
 const PACKED = option("--packed") ? path.resolve(option("--packed")) : null, POPULATION = args.includes("--population"), FORMS = args.includes("--forms");
 // --sheet: a large sheet's own costs (its faces, its junctions' bands and seams).
 const SHEET = args.includes("--sheet");
+// --grid: a field given on a grid's own costs (with --field).
+const GRID = args.includes("--grid");
 const NAME = PACKED ? path.basename(PACKED) : (FIXTURE ?? "m0-free-rotor");
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-4";
@@ -409,6 +420,58 @@ try {
       })()`)
     : null;
   if (SHEET && !sheetShown?.drawn.length) throw new Error("no sheet is drawn in this package");
+  // A field given on a grid (--grid, with --field): what each arm draws of it at the opening's time and holds for it, its
+  // still frames, and a probe's time.
+  const gridShown = GRID && FIELD
+    ? await evaluate(`(async () => {
+        const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext(), info = stage.renderer.info.render;
+        const guests = lens.arms.map((arm) => ({ arm, guest: arm.scene?.field })).filter((item) => item.guest?.source?.reader);
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        stage.draw();
+        gl.finish();
+        const drawn = guests.map(({ arm, guest }) => {
+          const source = guest.source, state = source.state, wanted = source.wanted ?? guest.wanted, textures = source.textures.filter(Boolean);
+          const need = wanted?.status === "grid" ? arm.run.fieldNeeds(guest.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box }) : null;
+          return { run: arm.run.id, field: guest.field.field_id, drawings: [...guest.drawings.keys()], status: state.status, how: state.how ?? null, factor: source.factor, levels: source.levels, over: source.over, box: source.box ?? null, card_texture_bytes: textures.reduce((sum, held) => sum + held.data.byteLength, 0), processor_texture_copy_bytes: textures.reduce((sum, held) => sum + held.data.byteLength, 0), reader_needs: need ? { resources: need.resources.length, bytes_not_held: need.bytes, bytes_of_resources: need.resources.reduce((sum, name) => sum + (arm.run.store.index.resources[name]?.byte_length ?? 0), 0) } : null, reader_keeps: arm.run.grids.get(guest.field.field_id).held.size };
+        });
+        const calls = info.calls, triangles = info.triangles;
+        const rig = stage.rig, from = { target: rig.target.clone(), distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar }, pixel = new Uint8Array(4);
+        const frameMs = [];
+        for (let k = 0; k < 60; k += 1) {
+          rig.setView({ ...from, target: from.target.clone(), azimuth: from.azimuth + (k + 1) * 0.0035 });
+          const began = performance.now();
+          lens.watch();
+          stage.draw();
+          stage.renderer.setRenderTarget(null);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          frameMs.push(performance.now() - began);
+          await frame();
+        }
+        rig.setView({ ...from, target: from.target.clone() });
+        lens.watch();
+        // A probe at 40 places: the ray (as the stage's pick casts it), the field's pick, and the reader's value at level 0.
+        const picks = [], ray = stage.raycaster;
+        for (let k = 0; k < 40; k += 1) {
+          const x = -0.6 + 1.2 * ((k % 8) / 7), y = -0.5 + (Math.floor(k / 8) / 4);
+          ray.setFromCamera({ x, y }, stage.camera);
+          const began = performance.now(), hits = ray.intersectObjects(lens.pickRoots, true), hit = hits.find((item) => item.object.userData.pick);
+          const id = hit ? hit.object.userData.pick(hit) : null, picked = performance.now();
+          const at = /^spatial-field:([^:]+):([^:]+):(.+)$/.exec(id ?? ""), arm = at ? lens.arms.find((one) => one.run.id === at[1]) : null;
+          let found = null;
+          if (arm) {
+            found = arm.run.field(at[2], at[3].split(",").map(Number), lens.timeOf(arm), lens.player.side, { level: 0 });
+            if (found.status === "loading") {
+              await arm.run.prepareField(at[2], lens.timeOf(arm), { side: lens.player.side, level: 0 });
+              found = arm.run.field(at[2], at[3].split(",").map(Number), lens.timeOf(arm), lens.player.side, { level: 0 });
+              found.read = true;
+            }
+          }
+          picks.push({ ms: performance.now() - began, pick_ms: picked - began, field: Boolean(at), status: found?.status ?? null, read: Boolean(found?.read) });
+        }
+        return { drawn, calls, triangles, store_bytes: lens.arms.reduce((sum, arm) => sum + arm.run.store.held().bytes, 0), still_frame_ms: frameMs, picks };
+      })()`)
+    : null;
+  if (GRID && !gridShown?.drawn.length) throw new Error("no field on a grid is drawn in this package");
   // A body model drawn: which, at which level of detail, and how much the stage then draws. With --near the camera is
   // first brought to where the first arm's model shows its finest level, that arm's body in the middle of the picture.
   const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
@@ -526,6 +589,19 @@ try {
           pick_ms: spread(sheetShown.picks.map((item) => item.ms)),
           picks_on_a_cell: sheetShown.picks.filter((item) => /:cells:\d+$/.test(item.id ?? "")).length,
           picks_on_a_junction: sheetShown.picks.filter((item) => /:across-[xy]:\d+$|:joins:\d+$/.test(item.id ?? "")).length,
+          picks: undefined,
+        }
+      : null,
+    grid: gridShown
+      ? {
+          how: "A field given on a grid (--grid; src/lenses/spatial_field_grid.js), at the opening's time: each arm's grid drawn (its drawings, its status, the level by its factor, the levels the packager made, where the reader's budget made it coarser, the box of cells on the card), card_texture_bytes what its two 3D textures of 32-bit values hold on the graphics card, processor_texture_copy_bytes the same values kept on the processor for the probe's march, reader_needs what the level drawn needs of the reader at that time (its resources, the bytes not held then, and theirs in all), reader_keeps the resources the reader keeps for the field; store_bytes, what the reader's stores hold; the stage's draw calls and triangles in one frame. still: 60 frames with the camera turned a little at each, nothing read, each drawn and waited for by reading one pixel of it back. picks: a probe at 40 places across the picture: the stage's ray over the view's pick roots and the field's own pick (pick_ms), then the reader's value at level 0 there, its bricks read first where they are not held (read); ms the whole.",
+          ...gridShown,
+          still_frame_ms: spread(gridShown.still_frame_ms),
+          pick_ms: spread(gridShown.picks.filter((item) => item.field).map((item) => item.pick_ms)),
+          probe_ms: spread(gridShown.picks.filter((item) => item.field).map((item) => item.ms)),
+          probe_ms_reading_level_0: spread(gridShown.picks.filter((item) => item.read).map((item) => item.ms)),
+          picks_on_the_field: gridShown.picks.filter((item) => item.field).length,
+          picks_reading_level_0: gridShown.picks.filter((item) => item.read).length,
           picks: undefined,
         }
       : null,

@@ -262,6 +262,7 @@ export class SpatialCard {
   fieldControl() {
     const view = this.view, fields = view.fields, offered = fields.offered();
     this.fieldLines = [];
+    this.fieldCharts = []; // the field along a body's path: its chart's cursor moved with the others'
     const refused = fields.refusal ? h("p", { class: "sp-refused sp-field-refused", role: "status" }, fields.refusal) : null;
     if (!offered.length) return refused;
     const unitWords = (unit) => (unit && unit !== "1" ? unit : "no unit");
@@ -380,7 +381,7 @@ export class SpatialCard {
         said.textContent = `Not worked out from ${number(found.stopped)} s on: the bricks its places need there would pass the reader's budget of ${BUDGET_MIB} MiB.`;
         said.hidden = false;
       });
-      this.charts.push(chart);
+      this.fieldCharts.push(chart);
       box.append(h("figure", { class: "sp-field-along-chart", "aria-label": `${track.label}: worked out by the viewer, not recorded` }, chart.element, said));
     }
     return box.childNodes.length ? box : null;
@@ -749,6 +750,7 @@ export class SpatialCard {
       }
     }
     for (const chart of this.charts) chart.move(view.player.time);
+    for (const chart of this.fieldCharts ?? []) chart.move(view.player.time);
     for (const item of this.moving) item.move(view.player.time);
     // The field's epoch and rule at the playhead in each arm, and why a level surface is not drawn where it is not.
     for (const { arm, line, level } of this.fieldLines ?? []) {

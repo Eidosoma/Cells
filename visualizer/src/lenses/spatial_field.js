@@ -1245,7 +1245,7 @@ function gridLegend(view, shown, first, grids, forms, everywhere) {
     ...(cells ? ["Each cell is drawn in its own value's colour: nothing is blended between cells."] : []),
     ...(linear ? ["Between nodes the run says the field is linear: the picture blends the eight nodes about each place, on the graphics card."] : []),
     ...(nearest ? ["A value kept at its nodes only is known at its node and nowhere else: each node's value is drawn about it, nothing blended, and a probe between nodes gives none."] : []),
-    ...states.map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}${levelNote(guest.epoch.grid, guest.source.factor, guest.source.over)}`),
+    ...states.map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}${levelNote(guest.epoch.grid, guest.source.factor, guest.source.over, guest.source.asked)}`),
     ...states.filter((item) => item.guest.source.state.shownAs !== undefined).map(({ arm, guest }) => `${view.arms.length > 1 ? `${arm.label}: ` : ""}Kept at its saved samples only, the field has no value between them: what is shown is as saved at ${number(guest.source.state.shownAs)} s.`),
     "Between two saved times the picture follows the track's policy: blended where the run says it is linear and the times are no further apart than it allows, held where it says held, and no value past its largest gap.",
     ...(fields.drawn.has("volume") ? [`How opaque each value is drawn in the volume is the picture's own, ${number(fields.opacity ?? fields.opacityFor(first))} for each ${view.arms[0].run.view.coordinates.length_unit} of the line of sight, the visitor's to change: it is no amount, and no fog the run recorded. Nothing is probed in a volume.`] : []),

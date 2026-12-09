@@ -573,10 +573,12 @@ class PickedField extends Picked {
     const facts = [...this.head(time, side), ["The field", `${field.label} (${field.field_id})${field.quantity?.members ? `, its member ${field.quantity.members[member]?.label ?? member}` : ""}`]];
     const units = unit !== "1" ? ` ${unit}` : "";
     let shown = found, note = null;
-    if (found.status === "loading" && !this.asked) {
-      // Level 0's bricks about the place asked for once (two cells or nodes each way): the panel is said again once read.
+    if (found.status === "loading" && this.asked !== `${time}|${side}`) {
+      // Level 0's bricks about the place asked for once at each time (two cells or nodes each way): the panel is said
+      // again once read.
       const cell = [0, 1, 2].map((a) => Math.floor((at[a] - grid.low[a]) / grid.spacing[a]));
-      this.asked = run.prepareField(field.field_id, time, { side, level: 0, box: { low: cell.map((c) => c - 1), high: cell.map((c) => c + 2) } }).then(() => this.view.onChrome?.(), () => {});
+      this.asked = `${time}|${side}`;
+      run.prepareField(field.field_id, time, { side, level: 0, box: { low: cell.map((c) => c - 1), high: cell.map((c) => c + 2) } }).then(() => this.view.onChrome?.(), () => {});
     }
     if (found.status === "loading") {
       // Level 0 is being read: the coarsest level that holds the place now, said as the packager's mean, never the recording.

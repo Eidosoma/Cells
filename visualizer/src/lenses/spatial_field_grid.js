@@ -110,7 +110,6 @@ export class GridSource {
     this.reader = this.run.grids?.get(this.field.field_id) ?? null; // the reader's GridField (its policy, `when`)
     this.textures = [null, null]; // the two saved rows on the card, each { texture, key }
     this.key = null; // what the textures hold: epoch, level, box, member and rows
-    this.wanted = null; // what the playhead wants now: { key, ... } (want)
     this.reading = null; // the one read in flight: { key, promise }
     this.after = null; // the want that came while a read was in flight, read next
     this.factor = 1; // the level drawn, by its factor
@@ -119,7 +118,11 @@ export class GridSource {
     this.whole = false; // whether the drawings need the whole box (a volume, a level surface, a turned slice), or a slab
     this.slab = null; // the slice's slab: its axis and the place it crosses it, in the field's frame
     this.member = 0; // the member drawn, for a field that lists members
-    this.over = null; // where the reader's budget made the level coarser: { factor, bytes } of the level asked
+    this.over = null; // where the reader's budget made the level coarser: { factor, bytes, budget } of the level asked
+    this.budget = BUDGET; // the reader's budget for this field, in bytes (a check may lower it)
+    this.lastRead = null; // the last read's want and answer: { key, result }
+    this.needs = new Set(); // the stream's resources a time needs, filled again at each want (no Set made at a frame)
+    this.kept = { key: null, names: [] }; // the resources the drawn want needs, found once for each want
     this.uniforms = {
       uSpGridA: { value: null },
       uSpGridB: { value: null },
@@ -172,8 +175,8 @@ export class GridSource {
       const need = this.run.fieldNeeds(this.field.field_id, time, { side, level: k, box: this.boxAt(grid, factors[k]) });
       if (need.status !== "grid") break;
       const total = need.resources.reduce((sum, name) => sum + (this.run.store.index.resources[name]?.byte_length ?? 0), 0);
-      if (total <= BUDGET) break;
-      this.over ??= { factor: factors[k], bytes: total };
+      if (total <= this.budget) break;
+      this.over ??= { factor: factors[k], bytes: total, budget: this.budget };
     }
     return Math.min(k, factors.length - 1);
   }
@@ -198,10 +201,12 @@ export class GridSource {
    */
   want(epoch, time, side) {
     if (!epoch?.grid || !this.reader) return { status: "none", why: epoch?.grid ? "its samples cannot be read" : "rule" };
-    const grid = epoch.grid, needs = new Set(), found = this.reader.when(time, side, needs, null);
+    const grid = epoch.grid, needs = this.needs;
+    needs.clear();
+    const found = this.reader.when(time, side, needs, null);
     if (found.result) {
       const result = found.result;
-      if (result.status === "loading") return { status: "times", needs };
+      if (result.status === "loading") return { status: "times", needs: new Set(needs) };
       // A field kept at its saved samples only stays on the screen between them with the time it was saved at.
       if (result.why === "between_samples" && Number.isFinite(result.sampleTime)) return this.wantAt(epoch, result.sampleTime, "at", { shownAs: result.sampleTime });
       return { status: "none", why: result.why, reason: result.reason, sampleTime: result.sampleTime, nextTime: result.nextTime };
@@ -234,6 +239,8 @@ export class GridSource {
   held(wanted) {
     if (wanted.status === "times") return false;
     if (wanted.status !== "grid" || wanted.key === this.key) return true;
+    // Read and refused (over the budget, failed): nothing more is waited for; the picture says why (draw).
+    if (this.lastRead?.key === wanted.key && this.lastRead.result?.status !== "read") return true;
     const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
     return need.status === "grid" ? need.bytes === 0 : need.status !== "loading";
   }
@@ -241,8 +248,12 @@ export class GridSource {
   /** The names of the resources the textures' rows need, for the lens to keep. */
   keeps(wanted, into) {
     if (wanted?.status !== "grid") return;
-    const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
-    if (need.status === "grid") for (const name of need.resources) into.add(name);
+    // Found once for each want: a frame that plays between the same two saved times asks nothing of the reader.
+    if (this.kept.key !== wanted.key) {
+      const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
+      this.kept = { key: wanted.key, names: need.status === "grid" ? need.resources : [] };
+    }
+    for (const name of this.kept.names) into.add(name);
   }
 
   /**
@@ -259,12 +270,16 @@ export class GridSource {
       if (this.reading.key !== wanted.key) this.after = wanted;
       return this.reading.promise;
     }
+    // Rows no longer needed are let go before others are read: the reader keeps only what this want needs, and the store
+    // lets go of the least lately used past the budget, so that what is held stays flat over a long play.
+    if (this.readKey !== undefined && this.readKey !== wanted.key) this.run.releaseField(this.field.field_id, { budget: BUDGET });
+    this.readKey = wanted.key;
     const promise = this.run
-      .prepareField(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box, budget: BUDGET })
+      .prepareField(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box, budget: this.budget })
       .catch((error) => ({ status: "failed", reason: String(error?.message || error) }))
       .then((result) => {
         this.reading = null;
-        this.lastRead = result;
+        this.lastRead = { key: wanted.key, result };
         const next = this.after;
         this.after = null;
         return next ? this.request(next) : result;
@@ -281,10 +296,20 @@ export class GridSource {
   draw(wanted) {
     const u = this.uniforms;
     if (wanted.status !== "grid") {
+      // No value now (past the largest gap, outside every saved time, an epoch by a rule): the rows held are not the
+      // playhead's, and the card is given none, so that the one rule draws the look of no value everywhere.
+      if (wanted.status === "none") this.forget();
       this.state = { status: wanted.status === "times" ? "loading" : "none", why: wanted.why ?? null, reason: wanted.reason ?? null, sampleTime: wanted.sampleTime, nextTime: wanted.nextTime };
       return this.state;
     }
     if (wanted.key !== this.key) {
+      // A read that ended without the rows (over the budget, failed): no value, and why; never the look of loading for ever.
+      const refused = this.lastRead?.key === wanted.key && this.lastRead.result?.status !== "read" ? this.lastRead.result : null;
+      if (refused) {
+        this.forget();
+        this.state = { status: "none", why: refused.status, reason: refused.status === "over_budget" ? `What this time needs at this level, ${number(refused.bytes / 1048576)} MiB, is past the reader's budget of ${number(refused.budget / 1048576)} MiB.` : `The reader could not read it: ${refused.reason ?? refused.why ?? refused.status}.`, wanted };
+        return this.state;
+      }
       if (!this.held(wanted)) {
         this.state = { status: "loading", wanted };
         return this.state;
@@ -292,7 +317,11 @@ export class GridSource {
       const times = wanted.how === "interpolated" ? [[wanted.sampleTime, "at"], [wanted.nextTime, "before"]] : [[wanted.shownAs ?? wanted.time, wanted.shownAs !== undefined ? "at" : wanted.side]];
       const read = times.map(([time, side]) => this.run.fieldBox(this.field.field_id, time, { side, level: wanted.level, box: wanted.box, member: this.member }));
       if (read.some((one) => !one.values)) {
-        this.state = { status: read.some((one) => one.status === "loading") ? "loading" : "none", why: read.find((one) => !one.values)?.why ?? null, reason: read.find((one) => !one.values)?.reason ?? null, wanted };
+        // Still loading once its read has ended: said as no value, so that the view never waits for it again and again.
+        const loading = read.some((one) => one.status === "loading"), readAlready = loading && this.lastRead?.key === wanted.key;
+        if (readAlready) this.forget();
+        this.state = { status: loading && !readAlready ? "loading" : "none", why: readAlready ? "unread" : (read.find((one) => !one.values)?.why ?? null), reason: readAlready ? "The reader read what this time needs and still gives no values." : (read.find((one) => !one.values)?.reason ?? null), wanted };
+        if (readAlready) this.lastRead = { key: wanted.key, result: { status: "unread", reason: this.state.reason } };
         return this.state;
       }
       read.forEach((one, k) => this.upload(k, one));
@@ -320,6 +349,15 @@ export class GridSource {
     state.u = uniformsU(wanted);
     this.state = state;
     return state;
+  }
+
+  /** The card given no rows: every place out of the box, so that nothing is drawn as a value; the textures kept for the next rows. */
+  forget() {
+    const u = this.uniforms;
+    u.uSpGridA.value = u.uSpGridB.value = this.empty;
+    u.uSpGridTwo.value = 0;
+    u.uSpGridSize.value.set(0, 0, 0);
+    this.key = null;
   }
 
   /**
@@ -371,7 +409,8 @@ export class GridSource {
     for (const held of this.textures) held?.texture.dispose();
     this.textures = [null, null];
     this.empty.dispose();
-    this.run.releaseField?.(this.field.field_id, { budget: BUDGET });
+    // The store's budget back to the reader's own while no field is shown.
+    this.run.releaseField?.(this.field.field_id);
   }
 }
 
@@ -532,11 +571,9 @@ void main() {
   delta = mix(vec3(1.0e30), delta, vec3(notEqual(stepOf, ivec3(0))));
   bool okA;
   float a = spGridAt(c, okA) - uSpLevel;
-  float walked = 0.0, length0 = (t1 - t0);
   for (int s = 0; s < 4096; s++) {
     int axis = next.x < next.y ? (next.x < next.z ? 0 : 2) : (next.y < next.z ? 1 : 2);
     float at = axis == 0 ? next.x : axis == 1 ? next.y : next.z;
-    vec3 gstep = gd * at;
     float t = t0 + 1.0e-4 * length(uSpGridStep) + at;
     if (t > t1) break;
     c[axis] += stepOf[axis];
@@ -609,7 +646,8 @@ export function marchLevel(source, origin, direction, level, box) {
 }
 
 /** A level's words for the legend: which level is read, and what a coarser one is. */
-export function levelNote(grid, factor, over) {
-  const said = factor === 1 ? "Read at level 0: the values as saved." : `Read at ${levelWords(grid, factor)}: chosen by the picture's size on the screen${over ? ` and the reader's budget (level ${Math.log2(over.factor)} would read ${number(over.bytes / 1048576)} MiB, past its 256 MiB)` : ""}.`;
-  return said;
+export function levelNote(grid, factor, over, asked = null) {
+  const budget = over ? `the reader's budget (level ${Math.log2(over.factor)} would read ${number(over.bytes / 1048576)} MiB, past its ${number(over.budget / 1048576)} MiB)` : "";
+  if (factor === 1) return "Read at level 0: the values as saved.";
+  return `Read at ${levelWords(grid, factor)}: ${asked === factor ? "the visitor's choice" : asked ? `coarser than the visitor's choice, by ${budget}` : `chosen by the picture's size on the screen${over ? ` and ${budget}` : ""}`}.`;
 }

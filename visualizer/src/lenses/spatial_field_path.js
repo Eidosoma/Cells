@@ -53,7 +53,10 @@ export async function workedAlong(view, arm, field, bodyId, { budget = BUDGET } 
   let read = 0, stopped = null;
   for (let k = 0; k < n; k += 1) {
     t[k] = times[k];
-    const side = limitAt(segs, limits, k) ? "before" : "at", where = body.place(t[k], side);
+    const side = limitAt(segs, limits, k) ? "before" : "at";
+    // The body's recorded place then: what the run's shapes need at that time, read as a seek reads it.
+    await run.prepare(t[k], { side });
+    const where = body.place(t[k], side);
     if (where.none || !where.at) continue;
     const place = inFieldFrame(run, field, where.at, t[k]);
     if (!place) continue;
@@ -61,8 +64,13 @@ export async function workedAlong(view, arm, field, bodyId, { budget = BUDGET } 
     const epoch = field.epochs.find((item) => item.grid && item.start_s <= t[k] && (item.end_s === null || t[k] < item.end_s || (side === "before" && t[k] <= item.end_s)));
     if (!epoch) continue;
     const cell = [0, 1, 2].map((a) => Math.floor((place[a] - epoch.grid.low[a]) / epoch.grid.spacing[a])), box = { low: cell.map((c) => c - 1), high: cell.map((c) => c + 2) };
-    const need = run.fieldNeeds(field.field_id, t[k], { side, level: 0, box });
-    if (need.status === "grid" && read + need.bytes > budget) {
+    let need = run.fieldNeeds(field.field_id, t[k], { side, level: 0, box });
+    // The stream's times that place the rows, where they are not held: read first (a few bytes), then what they need.
+    for (let round = 0; need.status === "loading" && round < 3; round += 1) {
+      await run.prepareField(field.field_id, t[k], { side, level: 0, box, budget: Math.max(0, budget - read) });
+      need = run.fieldNeeds(field.field_id, t[k], { side, level: 0, box });
+    }
+    if (need.status === "loading" || (need.status === "grid" && read + need.bytes > budget)) {
       stopped = t[k];
       break;
     }

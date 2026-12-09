@@ -144,6 +144,17 @@
 //     populations' summaries said as what they are, the recorded count beside the viewer's and the recorded distribution
 //     beside the viewer's histogram, its bins half open; and the card and the legend on a phone's window in the dark
 //     theme. With a planted fault after each "never draw" row;
+//   - a field given on a grid (revision 2.0, step 6), on the fixture field-grid packed with bricks of 4 cells and three
+//     packages made from it (tools/lib/spatial_grid_packages.mjs), its rows in tools/lib/spatial_grid_rows.mjs: the slice
+//     at level 0, each cell's pixel the reader's own value and the look of no value where the medium is left out or
+//     masked, nothing outside the grid, nothing blended between cells; between saved times by the track's policy (a
+//     blend within the largest gap, none past it, a field kept at its saved samples shown as saved with its time);
+//     linear nodes blended and nodes known at their node only not; a coarser level drawn as the reader gives it and
+//     said, the scale's ends level 0's; a late read never painted; what is held flat over a long play; the volume, its
+//     opacity the picture's own and the visitor's, nothing probed in it; the level surface along cell faces, met by the
+//     probe's march where the card draws it; the probe at level 0; a grid's epoch after a rule's; a quantity sampled
+//     from the field on its scale; the field along a body's path; the address; and the card on a phone's window in the
+//     dark theme. With a planted fault after each "never draw" row;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -167,6 +178,8 @@ import { FIELD_PACKAGE, fieldPackage, fieldRows } from "./lib/spatial_field_rows
 import { POPULATION_VARIANTS, populationPackage, writePopulationPackages } from "./lib/spatial_population_packages.mjs";
 import { POPULATION_MANY, POPULATION_MEDIUM, POPULATION_PACKAGE, populationRows } from "./lib/spatial_population_rows.mjs";
 import { SHEET_RECORDED, SHEET_RENUMBERED, sheetRows } from "./lib/spatial_sheet_rows.mjs";
+import { GRID_PACKAGE, GRID_VARIANTS, gridPackage, writeGridPackages } from "./lib/spatial_grid_packages.mjs";
+import { gridRows } from "./lib/spatial_grid_rows.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -197,9 +210,11 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "junctions-compact", "lives", "many-turns", "moving-rod", "populations", "schematic-mounts", "sheet", "surface", "two-clocks"];
+// A field given on a grid is packed with bricks of 4 cells, as the suite packs it, so that its levels and bricks are read.
+const PACKED_WITH = { [GRID_PACKAGE]: ["--brick", "4"] };
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", GRID_PACKAGE, "forms", "gaps", "heading", "interval", "junctions", "junctions-compact", "lives", "many-turns", "moving-rod", "populations", "schematic-mounts", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
-for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
+for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name), ...(PACKED_WITH[name] ?? [])).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
 // "lined-up", two runs of one body whose value is nought until a switch and then rises by 8 a second, sampled every
 // 1/8 s from 0 to 1 s, the switch, an exact event, at 0.25 s in one run and at 0.5 s in the other (the tool's two-run
@@ -249,7 +264,11 @@ for (const name of FIELD_VARIANTS) cpSync(path.join(scratch, "fields", name), pa
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--members", "2000").status !== 0 || python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, POPULATION_MANY), path.join(packages, POPULATION_MANY)).status !== 0) throw new Error("the fixture populations at 2,000 bodies could not be written");
 writePopulationPackages(path.join(packages, POPULATION_PACKAGE), path.join(scratch, "populations"), POPULATION_VARIANTS);
 for (const name of POPULATION_VARIANTS) cpSync(path.join(scratch, "populations", name), path.join(packages, populationPackage(name)), { recursive: true });
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), EARLIER].sort(); // what the server lists
+// And three packages made from the fixture field-grid (tools/lib/spatial_grid_packages.mjs): its solved level kept at its
+// saved samples only, its largest gap less than its saved times are apart, and its nodes known at their node only.
+writeGridPackages(path.join(packages, GRID_PACKAGE), path.join(scratch, "grids"), GRID_VARIANTS);
+for (const name of GRID_VARIANTS) cpSync(path.join(scratch, "grids", name), path.join(packages, gridPackage(name)), { recursive: true });
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), EARLIER].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -2557,6 +2576,9 @@ try {
 
   // ---- a large sheet and a recorded summary (revision 2.0, step 5): their rows, in their own module, on this page.
   await sheetRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+
+  // ---- a field given on a grid (revision 2.0, step 6): its rows, in their own module, on this page.
+  await gridRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));
