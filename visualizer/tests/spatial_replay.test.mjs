@@ -1180,6 +1180,7 @@ const BREACHES = [
   { ...TAKEN, name: "an exchange whose segment's first row is not masked", code: "field.exchange", make: (b) => b.array("level-exchange-valid-s0", (m) => (m[2] = 1)) },
   { ...TAKEN, name: "a cell that is not a cell of the grid, in a slot of a masked row", code: "field.exchange", make: (b) => b.array("level-exchange-cell-s0", (c) => (c[0] = 350)) },
   { ...TAKEN, name: "a slot not used whose amount read is not 0, on a cell where the medium is not", code: "field.exchange", make: (b) => b.array("level-exchange-amount-s0", (a) => (a[(1 * 7 + 1) * 12 + 8] = 0.5)) },
+  { ...TAKEN, name: "an exchange's amounts blended between rows: an amount over an interval is never interpolated", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "level-exchange").segments[0].interpolation.amount = "linear")) },
   { ...TAKEN, name: "an exchange of no slot", code: "track.array", make: (b) => b.index((i) => {
     for (const key of ["level-exchange-cell-s0", "level-exchange-amount-s0"]) {
       const d = i.arrays[key];
@@ -3939,6 +3940,13 @@ test("what the views asked of the reader: a population's poses at once, a member
   const into = new Float32Array(70).fill(-1), wrote = grid.fieldRow("solved-level", rows.segment, 1, { box, into, none: -9 });
   assert.deepEqual([wrote.status, wrote.size, wrote.low, wrote.level, wrote.sampleTime, into[0], into[58], into[57]], ["read", [10, 7, 1], [0, 0, 0], 1, 0.25, 1.0625, -9, Math.fround(1 + 0.1 * 7 + 0.01 * 5 + 0.001 * 0 + 0.25 * 0.25)]);
   assert.equal(grid.fieldRow("solved-level", rows.segment, 1, { box, into: new Float64Array(70) }).why, "target");
+  // At level 1 (factor 2, 5 by 4 by 3 cells), where the view mostly reads: its cell (0, 0, 0) at row 1 the mean of the
+  // eight 32-bit values of the fine cells i, j, k in {0, 1}, added in 64 bits in C order and rounded once to 32.
+  assert.equal((await grid.prepareField("solved-level", 0.25, { level: 1 })).status, "read");
+  const coarse = new Float32Array(60), atOne = grid.fieldRow("solved-level", rows.segment, 1, { level: 1, into: coarse });
+  let fine = 0;
+  for (const k of [0, 1]) for (const j of [0, 1]) for (const i of [0, 1]) fine += Math.fround(1 + 0.1 * i + 0.01 * j + 0.001 * k + 0.25 * 0.25);
+  assert.deepEqual([atOne.status, atOne.size, atOne.level, coarse[0]], ["read", [5, 4, 3], 2, Math.fround(fine / 8)]);
   assert.deepEqual(grid.fieldLevels("solved-level"), [{ level: 0, factor: 1, shape: [10, 7, 5] }, { level: 1, factor: 2, shape: [5, 4, 3] }, { level: 2, factor: 4, shape: [3, 2, 2] }]);
   const times = grid.fieldTimes("solved-level");
   assert.deepEqual([times.status, [...times.times], times.segments.map((one) => one.rows)], ["times", [0, 0.25, 0.5, 0.75, 1], [5]]);

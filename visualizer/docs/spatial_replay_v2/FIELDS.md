@@ -402,7 +402,8 @@ into it. Nothing is drawn. What is built:
   members on a stream cut in two epochs, two born and retired at the cut, with their poses and their exchange. Nothing
   takes the amounts out of the field's values or puts them in. The maker's `--bodies N`, never committed, writes many
   bodies for measuring.
-- **Rows:** 24 rows of the table of breaches both read, one at least for each code an exchange can give and for each
+- **Rows:** 25 rows of the table of breaches both read, one at least for each code an exchange can give (an amount
+  blended between rows among them: `track.interpolation`) and for each
   sentence of the slots' rule that a validator can hold (an exchange of no slot; a cell out of range in a masked row's
   slot; an amount on a cell where the medium is not, in a slot not used; a mask missing, and one of a value other than 0
   and 1; a first row not masked), and the reader's test of an exchange reads the fixture by hand. The two rows the
@@ -462,7 +463,8 @@ validators, and a first slice across z opened by the reader; 32-bit values; on t
   yielding to the page between saved times and between bricks; or run the whole check in a worker that reports its
   progress. What it holds would then be one saved time and its levels (64 MiB at 256 an axis, 256 MiB in the Large
   case), not the run. Showing a slice needs none of this: it reads what it crosses.
-- **The packager holds an entry's values whole,** about 80 bytes a value (lists of Python numbers): an entry of three
+- **The packager holds an entry's values whole,** about 80 bytes a value: it cuts each brick's values into a list of
+  Python numbers (`cut_bricks`), beside a list of which values are read and its levels, all at once. An entry of three
   saved times of the Large case passed the cap of 8 GiB and was stopped; one of one saved time took 5.0 GB, entries of
   four saved times at 256 an axis 5.5 GB. A run near the limit packs under the cap only where its stream is cut into
   short segments, as the measurement cut it; one long segment would need tens of GB. Packing a saved time at a time,
@@ -477,10 +479,12 @@ validators, and a first slice across z opened by the reader; 32-bit values; on t
   the Large case), so the 4 GiB a run's fields may hold is a limit the drawing can meet; the reader's whole check does
   not, today, above about a gigabyte. The limit can stay provisional at 4 GiB with the whole check reworked as above,
   or come down while it is not. Nothing is changed here.
-- **The timings' conditions:** the quarter of the limit was packed, checked and opened with this round's sweeps
-  running on three of the lane's four cores (its process on a core of its own from the packager's sixth minute); the
-  Large case's packager overlapped a measurement of one thread for about three minutes. A first try at three saved
-  times in one segment at 256 an axis ran beside the whole viewer suite, and its timings are void.
+- **The timings' conditions:** the machine was shared with others' work throughout (a load of 17 to 24), so the
+  seconds are indications; what stands is the share of the check the page waits through and what it holds. The
+  quarter of the limit was packed, checked and opened with this round's sweeps running on three of the lane's four
+  cores (its process on a core of its own from the packager's sixth minute); several short jobs of this round, a
+  measurement of one thread and single tests among them, overlapped the Large case's packager. A first try at three
+  saved times in one segment at 256 an axis ran beside the whole viewer suite, and its timings are void.
 
 **What the engine's design expects that the contract does not give** (`docs/MOVING_FIELD_EXCHANGE_DESIGN.md` on main,
 section 3.3 and Phase 3), for the lead, with the contract left as built:
