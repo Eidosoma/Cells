@@ -22,7 +22,7 @@ capture from a run. This guide says how to hand it over.
 | Many like bodies as a population: a table of members for each epoch, a track and a shape of the population, a member named `<population>:<number>` wherever an entity is | In the same draft, the first half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5 |
 | A large sheet stated as tables (its cells a population the surface names for its faces, its junctions a population that joins them), and a summary recorded over a population | In the same draft, the second half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5's second half |
 | A field given on a grid: a level a model solved, a value for each cell or at each node, saved on a stream, with a mask of where the medium is (the packager makes its coarser levels and bricks) | In the same draft, the first half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's first half |
-| An exchange between bodies and a field given on a grid: for each body and row, the cells it met since the row before and what moved with each | In the same draft, the second half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's second half, for bodies that are entities; an exchange of a population's members it refuses for now |
+| An exchange between bodies and a field given on a grid: for each body and row, the cells it met since the row before and what moved with each | In the same draft, the second half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's second half |
 
 Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
 writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
@@ -1004,6 +1004,9 @@ package(sys.argv[1], "exchange-example", "Bodies that take from a level on a gri
   and not 0 on a cell where the grid's present mask is 0; it writes each chunk's least and most of the amounts read
   and works out `field_exchange@1`. A body that exchanges at more than one place of its own gives each place as an
   entity (a part of the body), and the exchange names those.
+- **A population's members** exchange as entities do: the exchange gives `population_id` in place of `entity_ids`,
+  and its arrays by the pair of a grid epoch's id and its population's epoch's, `{("g0", "e0"): ...}`, one place for
+  each of that epoch's members in its table's order. The recorder refuses a mask that reads a member outside its life.
 
 ## Many like bodies, as a population
 
@@ -1193,7 +1196,9 @@ package(sys.argv[1], "sheet-tables-example", "A sheet stated as tables",
   names. Each end of every junction is given one way: a column of members' numbers (`from`, `to`) or one declared
   entity on the domain (`from_entity_id`, `to_entity_id`, such as a bath that every junction of the population ends
   at). Where both ends are columns, a junction's two are different members. Where two cells share no edge, `seam` with
-  `has_seam` gives the junction's two places. A quantity of the junctions may say how it is signed (`directed`).
+  `has_seam` gives the junction's two places, in the frame of the surface whose faces are the cells, and the population
+  states once where those places come from, `seam_origin`, an origin as a track's is (the recorder refuses a seam
+  without it). A quantity of the junctions may say how it is signed (`directed`).
 - **Small sheets** may still declare each cell and junction in the view, as the fourth example does; one epoch of a
   surface gives its faces' entities one way.
 - **A summary** is a quantity of the population's own entity whose `quantity` says what it summarises: a statistic

@@ -1078,6 +1078,12 @@ const BREACHES = [
   { ...GRID, name: "a grid whose shape is not three whole numbers", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).shape = [10, 7])) },
   { ...GRID, name: "a grid of 2**32 values", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).shape = [65536, 65536, 1])) },
   { ...GRID, name: "a grid whose low corner is not three numbers", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).low = [0, 0])) },
+  // value.finite wherever a number of JSON is checked for being finite (the lead, 9 December 2026): a time, a count and a
+  // dimension too large for a 64-bit number, written as text, are value.finite alone, and no longer their fields' codes.
+  { ...SHAFT, name: "an event's time too large for a 64-bit number", code: "value.finite", make: (b) => (b.events((e) => (e.events[1].timing.time_s = "BIG")), writeFileSync(path.join(b.viewFile(), "..", "events.json"), readFileSync(path.join(b.viewFile(), "..", "events.json"), "utf8").replace('"BIG"', "1e400"))) },
+  { ...BODIES, name: "a population's count of members too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (domainOf(v, "bodies").epochs[0].member_count = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', BIG))) },
+  { ...GRID, name: "a grid's spacing too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).spacing[2] = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
+  { ...GRID, name: "a field's samples' largest gap too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (trackOf(v, "solved-level-samples").segments[0].interpolation.max_gap_s = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
   { ...GRID, name: "a grid's corner of a number that is not finite", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).low[1] = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
   { ...GRID, name: "a grid whose spacing is not above 0 along every axis", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).spacing = [10, 0, 10])) },
   { ...GRID, name: "a grid whose values are neither a cell's nor a node's", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).values_at = "edge")) },

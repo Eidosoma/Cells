@@ -369,9 +369,11 @@ into it. Nothing is drawn. What is built:
   would refuse: an amount not `{meaning, unit, positive}`, a field not given or given by a rule, a segment across two
   epochs, arrays not of the shapes and dtypes above, a mask not of 0 and 1, a first row not masked, a cell out of range,
   an amount on a cell where the medium is not, a value not finite. It works out `field_exchange@1` and each chunk's least
-  and most. It refuses an exchange of a population's members for now, by name (the lane's choice, open to the lead: the
-  contract and both validators hold one; the recorder's populations take no exchange yet). Its test gains eight rows of
-  refusals and one exchange written (about 0.1 s).
+  and most. An exchange of a population's members gives its arrays by the pair of a grid epoch's id and its
+  population's epoch's, one place for each of that epoch's members; each entry names its population's epoch, and a mask
+  that reads a member outside its life is refused. It refuses a seam with no `seam_origin` too, and a `seam_origin`
+  with no seam. Its test gains ten rows of refusals and writes an exchange of entities and one of a population's
+  members (about 0.2 s).
 - **The packager** carries an exchange as any track, in chunks of rows and never bricks, and writes each chunk's least
   and most of the amounts: "Which arrays give them" names an exchange's amounts, and `cell` and the mask give neither.
   Its code and its version, 0.3.0, are unchanged.
@@ -412,7 +414,8 @@ into it. Nothing is drawn. What is built:
   lead), held in both validators.
 - **`value.finite` wherever a number of JSON is checked** (agreed by the lead on 9 December 2026): both validators record
   where a number of JSON that is not finite stands as they parse a document, and a problem said of that place takes
-  `value.finite`. No row of the table changed its code.
+  `value.finite`. No row of the table changed its code; four rows are new, a time, a count of members, a grid's
+  spacing and a largest gap, each too large for 64 bits and each `value.finite` alone.
 - **The lead's other answers of 9 December 2026** are written where the documents speak of them, each with its date: in
   the "Built" sections of `COMPARISONS.md`, this document and `POPULATIONS.md`, and in the contract's text. Not reading a
   population's or a field's entry once an array of it or its policy is unsound is agreed, tracks on entities keeping
@@ -440,7 +443,8 @@ section 3.3 and Phase 3), for the lead, with the contract left as built:
 - Its section 3.3 cites lines of this document (126, 204, 213, 222) that have moved; the sections it names stand.
 
 **Still the lane's, open to the lead:** `population_epoch` as the key of a population's epoch on an exchange's entry;
-the recorder refusing an exchange of a population's members for now; a `cell` on a grid of nodes naming a node; a
+the recorder's arrays of a population's exchange by the pair (grid epoch, population epoch); a `cell` on a grid of
+nodes naming a node; a
 stretch `(from, to]` of the saved rows whose times lie in it, and none over two grid epochs; an exchange's least and
 most over every slot and member of the bodies whose rows are read; a body's life held on its rows read; `seam_origin`
 as the key of a seam's origin, and a seam's frame said only where every surface's faces are held; and the generic
