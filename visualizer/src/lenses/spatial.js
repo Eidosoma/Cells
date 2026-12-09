@@ -198,7 +198,8 @@ export class SpatialLens {
     this.noteScreen = null;
     this.noteDepth = new T.Vector3();
     this.shown = { time: null, side: null, at: 0 };
-    this.onTime = () => this.active && this.show();
+    // A part chosen while the playhead stands still: the address follows its time (written once a seek settles, never while it plays).
+    this.onTime = () => (this.active && this.show(), this.selected && !this.player.playing && this.built && this.onAddress?.());
     this.player.addEventListener("time", this.onTime);
     // Paused, a turning part is drawn sharp at its recorded angle at once (section 13.4): a pause is no motion.
     this.wake = () => {
@@ -1071,7 +1072,6 @@ export class SpatialLens {
   setSelection(id) {
     const before = this.selected;
     this.selected = this.has(id) ? id : null;
-    if (before !== this.selected) this.chosenAt = this.selected ? { time: this.player.time, side: this.player.side } : null;
     if (before !== this.selected && this.built) (this.onChrome?.(), this.onAddress?.());
     this.outlined();
   }
@@ -1150,6 +1150,7 @@ export class SpatialLens {
    * what a press would choose ever lights. Null lets go.
    */
   setHover(id) {
+    if ((id || null) === this.hovered) return; // the pointer still over the same part: nothing to find again
     this.hovered = id || null;
     this.outlined();
   }
@@ -1282,8 +1283,8 @@ export class SpatialLens {
    */
   address() {
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
-    // The part or the entry chosen (`select`), and the time it was chosen at (`time`, and `side=before` just before an event).
-    const chosen = this.selected && this.chosenAt ? { select: this.selected, time: String(this.chosenAt.time), side: this.chosenAt.side === "before" ? "before" : null } : { select: null };
+    // The part or the entry chosen (`select`), and the playhead's time (`time`, and `side=before` just before an event).
+    const chosen = this.selected ? { select: this.selected, time: String(this.player.time), side: this.player.side === "before" ? "before" : null } : { select: null };
     return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
   }
 

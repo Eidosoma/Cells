@@ -109,6 +109,8 @@ export class Outline {
     hull.mesh.onBeforeRender = (renderer) => {
       renderer.getDrawingBufferSize(size);
       hull.mesh.matrixWorld.copy(mesh.matrixWorld);
+      // A mesh drawn at another level of detail since: its hull takes the same geometry (a reference, nothing made).
+      if (!hull.crowd && hull.mesh.geometry !== mesh.geometry) hull.mesh.geometry = mesh.geometry;
     };
     this.root.add(hull.mesh);
     this.hulls.set(mesh, hull);
@@ -180,6 +182,7 @@ export class Outline {
   /** A population's hull: every member's rows (its drawing's own attributes), or the one member's row, found by its number. */
   crowdRows(hull, all) {
     const crowd = hull.crowd, set = crowd.sets[0], geometry = crowd.mesh.geometry;
+    hull.geometryOf = geometry;
     hull.one.index = geometry.index;
     hull.one.setAttribute("position", geometry.attributes.position);
     hull.one.setAttribute("normal", geometry.attributes.normal);
@@ -199,6 +202,8 @@ export class Outline {
     for (const hull of this.shown) {
       if (hull.crowd) {
         const set = hull.crowd.sets[0];
+        // A population drawn at another level of detail since: its hull takes that level's form.
+        if (hull.geometryOf !== hull.crowd.mesh.geometry) this.crowdRows(hull, hull.member === null);
         if (hull.member === null) {
           hull.one.instanceCount = set.count;
           continue;
@@ -219,14 +224,15 @@ export class Outline {
         }
         hull.mesh.visible = k >= 0;
         if (k >= 0) {
-          hull.row.set(hull.crowd.sets[which].array.subarray(k * STRIDE, k * STRIDE + STRIDE));
+          const from = hull.crowd.sets[which].array;
+          for (let e = 0; e < STRIDE; e += 1) hull.row[e] = from[k * STRIDE + e];
           hull.buffer.needsUpdate = true;
         }
         continue;
       }
       if (!hull.rows) continue;
       const from = hull.target.instanceMatrix.array, to = hull.mesh.instanceMatrix.array;
-      for (let j = 0; j < hull.n; j += 1) to.set(from.subarray(hull.rows[j] * 16, hull.rows[j] * 16 + 16), j * 16);
+      for (let j = 0; j < hull.n; j += 1) for (let e = 0, a = hull.rows[j] * 16, b = j * 16; e < 16; e += 1) to[b + e] = from[a + e];
       hull.mesh.count = hull.n;
       hull.mesh.instanceMatrix.needsUpdate = true;
     }

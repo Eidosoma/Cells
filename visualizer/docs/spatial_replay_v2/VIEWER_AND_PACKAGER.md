@@ -2117,7 +2117,11 @@ It leads with how the part is modelled, as the run says it:
   line chart on the workbench charts that quantity of other bodies, "Add <body> to the chart of <quantity>", each
   series named by its body. "The one before" and "The next" go to the bodies of the same type in its run, in the run's
   order and round its ends, and so do ] and [ (or Page Down and Page Up) on the picture; where the one chosen is kept in
-  the middle, the next is. A run of 32 like bodies, each with its parts, is how these are held (`rods-many`).
+  the middle, the next is. A run of 32 like bodies, each with its parts, is how these are held (`rods-many`). Its rods
+  are drawn by their own recorded shapes: a model of the viewer's binds one posed body a run by its convention
+  (`src/bodies/binding.js`), and refuses a run of 32 ("32 of its entities are each moved by a recorded pose …, and the
+  convention binds one body and cannot tell which"). Not offered on a body's card: a chart of a quantity that lists
+  members (the workbench charts one member at a time, chosen there).
 
 **An entry's card.** A press on an entry's id opens its own card: `spatial-entry:<run>:<entry>`, and `@<entity>` where it
 was opened from a part, which the card names and is a press away. It says what the entry applies to in words and
@@ -2186,10 +2190,13 @@ check's rows that begin "modelled:"), each with a fault planted that the check m
 | What cannot be pressed lit | Each hull outlined is of a mesh whose own press chooses the part | Every mesh outlined |
 | An outline left where its part was | Each hull's matrices are its instances' own after each placing | The outline not moved with the playhead |
 
-**What it costs.** Not measured here: the timings are the lead's to take in a window when no builder is working (the
-lane's scratch holds `part-card/measure-parts.sh`, which makes the packages and runs `tools/measure_spatial.mjs
---outline` on 8 bodies, 2,000 and 2<sup>19</sup> members, a sheet of 65,536 cells and the 32 rods, and prints this
-section's table). What it counts: a hull is made once for each mesh outlined (a form of the scene, a population's form,
+**What it costs.** Not measured this round: the machine was shared with other builders' work throughout, and no timing
+was taken. `tools/measure_spatial.mjs --outline` measures it (a part outlined as the pointer over it would be, still
+frames without and with the outline, the time to find what to outline, a press's card, then seeks and plays with the
+outline on); a script in the lane's scratch (`part-card/measure-parts.sh`, not yet run) makes the packages and runs it on
+8 bodies, 2,000 and 2<sup>19</sup> members, a sheet of 65,536 cells and the 32 rods, and prints this section's table.
+Once each, outside a measure: finding what to outline took 2 to 7 ms in the browser on the fixture populations, the
+moving rod drawn with a model and the 32 rods. What it counts: a hull is made once for each mesh outlined (a form of the scene, a population's form,
 a part of a body model) and kept while the view stands; a frame copies the matrices of the instances outlined (16
 numbers each) or a member's row (7 numbers), and draws each hull once more, its fragments only where the hull stands out
 past the shape. Finding what to outline asks each instance of each pickable form for its press's answer once, where the

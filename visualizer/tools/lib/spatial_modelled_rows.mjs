@@ -79,6 +79,17 @@ export async function modelledRows(t) {
   await atRest();
   check("modelled: 1. with the pointer gone and nothing chosen, the picture is as it was, pixel for pixel", (await shot()) === plain && (await outline()).shown.length === 0);
 
+  // A member of a population is outlined by its own row; a part a body model of the viewer's draws, by that model's mesh.
+  await open(`package=populations&time=0.25`);
+  await evaluate(`(${LENS}.setHover("spatial:bodies-a:bodies:0"), true)`);
+  await atRest();
+  const member = await outline();
+  await open(`package=moving-rod&time=0.25&body=rod-bacterium.ecoli`);
+  await evaluate(`(${LENS}.setHover("spatial:rates-1:rod-0"), true)`);
+  await atRest();
+  const modelled = { body: await evaluate(`${LENS}.bodies.id`), state: await outline(), own: await own() };
+  check("modelled: 1. a member of a population is outlined by its own row, and a body drawn with one of the viewer's models by the model's own mesh", same(member.shown, [{ member: 0, all: false, drawn: true }]) && modelled.body === "rod-bacterium.ecoli" && modelled.state.shown.length > 0 && modelled.state.shown.every((one) => one.drawn) && modelled.own, JSON.stringify({ member, modelled }));
+
   // ---- 2. A part's card: how it is modelled first (its illustration before anything else), every field of each entry
   // that applies under its own name and as the run wrote it; then how it was recorded and drawn, its state, and what
   // of it is drawn for context last.
@@ -174,7 +185,13 @@ export async function modelledRows(t) {
   await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
   await atRest();
   const back = { selected: await evaluate(`${VIEWER}.state.selected`), time: await evaluate(`${LENS}.player.time`) };
-  check("modelled: 7. the address carries the entry chosen, the part it was opened from and the time: a link opens the same card at the same time", /select=spatial-entry%3Adrag-1%3Aspeed-rule%40shaft-0/.test(link) && /time=1\.25/.test(link) && back.selected === "spatial-entry:drag-1:speed-rule@shaft-0" && back.time === 1.25, JSON.stringify({ link, back }));
+  // The address written again once the link is open still says that time; a seek while paused moves it.
+  await evaluate(`(${LENS}.onAddress?.(), true)`);
+  const rewritten = await evaluate(`location.search`);
+  await evaluate(`(${LENS}.seek(1.5, "at"), true)`);
+  await atRest();
+  const moved = await evaluate(`location.search`);
+  check("modelled: 7. the address carries the entry chosen, the part it was opened from and the time: a link opens the same card at the same time, the address keeps it, and a seek while paused moves it", /select=spatial-entry%3Adrag-1%3Aspeed-rule%40shaft-0/.test(link) && /time=1\.25/.test(link) && back.selected === "spatial-entry:drag-1:speed-rule@shaft-0" && back.time === 1.25 && /time=1\.25/.test(rewritten) && /time=1\.5(&|$)/.test(moved), JSON.stringify({ link, back, rewritten, moved }));
 
   // ---- 2a. A body among 32: its card charts each of its quantities by a press, a second body is added to a chart of
   // the first, each named by its body; the next and the one before among its type by a control and by the keyboard.
