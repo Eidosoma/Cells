@@ -11,7 +11,9 @@
 // `own`'s list.
 
 import { h } from "../ui/dom.js";
-import { MEMBERS_LONG, charts, eventName, lineupWords, seconds, valueWords } from "./spatial_words.js";
+import { MEMBERS_LONG, charts, eventName, lineupWords, number, seconds, valueWords } from "./spatial_words.js";
+import { MOST_TURN } from "./spatial_field.js";
+import { sampledFrom, sampledName } from "../spatial/fields.js";
 import { SpatialChart } from "./spatial_chart.js";
 
 /**
@@ -84,6 +86,7 @@ export class SpatialCard {
       view.traced ? this.traces() : null,
       // Above the values: in sight when the legend takes its room for a scale.
       this.colourControl(),
+      this.fieldControl(),
       this.table(),
       this.sideNote,
       this.measureSection(),
@@ -237,6 +240,85 @@ export class SpatialCard {
     ), members ? this.memberChoice(view.colourChoice, "Colour by the member", "sp-colour-member") : null, refused];
   }
 
+  /**
+   * "Field", beside "Colour by": a field the runs give by a rule (src/lenses/spatial_field.js), by its label with its
+   * unit, or none, as every package opens. Shown, the card says what each arm's field is at the playhead (its epoch,
+   * its rule's form and numbers, its origin: filled by `readout`), how it is drawn (a slice, a level surface, or both),
+   * where the slice stands and how it is turned, the level surface's value, the scale's ends (the rule's own, or set by
+   * hand, as a chart's), and in one space whose field is drawn.
+   */
+  fieldControl() {
+    const view = this.view, fields = view.fields, offered = fields.offered();
+    this.fieldLines = [];
+    const refused = fields.refusal ? h("p", { class: "sp-refused sp-field-refused", role: "status" }, fields.refusal) : null;
+    if (!offered.length) return refused;
+    const unitWords = (unit) => (unit && unit !== "1" ? unit : "no unit");
+    const choose = h(
+      "label",
+      { class: "sp-choice sp-field" },
+      h("span", {}, "Field"),
+      h(
+        "select",
+        { class: "run-select", "aria-label": "Field", onchange: (event) => view.setField(event.target.value || null) },
+        h("option", { value: "", selected: !fields.id }, "None"),
+        ...offered.map((item) => h("option", { value: item.id, selected: fields.id === item.id, title: `Given by a rule in ${item.arms.filter(Boolean).length === view.arms.length ? (view.arms.length > 1 ? "both runs" : "the run") : view.arms.filter((arm, k) => item.arms[k]).map((arm) => arm.label).join(", ")}` }, `${item.label} (${unitWords(item.unit)})`))
+      )
+    );
+    if (!fields.id) return [choose, refused];
+    const item = offered.find((one) => one.id === fields.id), unit = view.arms[0]?.run.view.coordinates.length_unit ?? "";
+    // What each arm's field is at the playhead: filled by readout, as the time moves through its epochs.
+    this.fieldLines = view.arms.map((arm) => ({ arm, line: h("p", { class: "sp-field-now", role: "status" }), level: h("p", { class: "sp-field-now sp-field-level-why", role: "status", hidden: true }) }));
+    const pressed = (name, label) => h("button", { class: `pill-button sp-field-${name}`, type: "button", "aria-pressed": String(fields.drawn.has(name)), onclick: () => view.setFieldDrawn(name, !fields.drawn.has(name)) }, label);
+    const slider = (label, cls, { min, max, step, value, words, set }) => {
+      const output = h("output", {}, words(value));
+      return h(
+        "label",
+        { class: `sp-field-slider ${cls}` },
+        h("span", {}, label),
+        h("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(value), "aria-label": label, oninput: (event) => ((output.textContent = words(Number(event.target.value))), set(Number(event.target.value), false)), onchange: (event) => set(Number(event.target.value), true) }),
+        output
+      );
+    };
+    const span = fields.span(), at = fields.sliceAt(), axis = ["x", "y", "z"][fields.axis];
+    const slice = fields.drawn.has("slice") && span
+      ? [
+          h("label", { class: "sp-choice sp-field-across" }, h("span", {}, "Across"), h("select", { class: "run-select", "aria-label": "Slice across", onchange: (event) => view.moveSlice({ axis: Number(event.target.value) }) }, ...["x", "y", "z"].map((name, n) => h("option", { value: String(n), selected: fields.axis === n }, `${name}: a plane square across ${name}`)))),
+          slider("Place", "sp-field-at", { min: span[0], max: span[1], step: (span[1] - span[0]) / 400 || 1, value: Math.min(span[1], Math.max(span[0], at)), words: (value) => `${axis} = ${number(value)} ${unit}`, set: (value, settled) => view.moveSlice({ at: value }, settled) }),
+          slider("Turn", "sp-field-turn", { min: -MOST_TURN, max: MOST_TURN, step: 1, value: fields.turn, words: (value) => `${value}°`, set: (value, settled) => view.moveSlice({ turn: value }, settled) }),
+        ]
+      : [];
+    const ends = fields.found?.count ? [fields.found.low, fields.found.high] : null, scale = fields.ends ?? ends;
+    const level = fields.drawn.has("level") && scale
+      ? [slider("Level", "sp-field-value", { min: scale[0], max: scale[1], step: (scale[1] - scale[0]) / 400 || 1, value: Math.min(scale[1], Math.max(scale[0], fields.value ?? fields.middle())), words: (value) => `${number(value)}${item.unit && item.unit !== "1" ? ` ${item.unit}` : ""}`, set: (value, settled) => view.setFieldValue(value, settled) }), ...this.fieldLines.map(({ level: line }) => line)]
+      : [];
+    // The scale's ends: the rule's own over the region in sight, or two numbers set by hand, as a chart's scale is set.
+    const setEnds = (box) => view.setFieldEnds([Number(box.querySelector(".sp-field-least").value), Number(box.querySelector(".sp-field-most").value)]);
+    const endsBox = h(
+      "div",
+      { class: "sp-field-ends" },
+      h("label", {}, h("span", {}, "Scale "), h("select", { class: "run-select", "aria-label": "Scale of the field", onchange: (event) => view.setFieldEnds(event.target.value === "set" && ends ? [ends[0], ends[1] > ends[0] ? ends[1] : ends[0] + 1] : null) }, h("option", { value: "", selected: !fields.ends }, "From the rule's own numbers"), h("option", { value: "set", selected: Boolean(fields.ends) }, "Set by hand"))),
+      ...(fields.ends
+        ? [
+            h("label", {}, h("span", {}, "Least "), h("input", { class: "sp-field-least", type: "number", step: "any", value: String(fields.ends[0]), "aria-label": "Least of the field's scale", onchange: (event) => setEnds(event.target.closest(".sp-field-ends")) })),
+            h("label", {}, h("span", {}, "Greatest "), h("input", { class: "sp-field-most", type: "number", step: "any", value: String(fields.ends[1]), "aria-label": "Greatest of the field's scale", onchange: (event) => setEnds(event.target.closest(".sp-field-ends")) })),
+          ]
+        : [])
+    );
+    // In one space one run's field is drawn at a time: whose.
+    const stating = view.arms.filter((arm) => arm.run.fields?.has(fields.id));
+    const whose = view.comparing?.overlaid && stating.length > 1 ? h("label", { class: "sp-choice sp-field-of" }, h("span", {}, "Field of"), h("select", { class: "run-select", "aria-label": "Field of", onchange: (event) => view.setFieldOf(event.target.value) }, ...stating.map((arm) => h("option", { value: arm.run.id, selected: fields.ofRun() === arm.run.id }, arm.label)))) : null;
+    return [
+      choose,
+      ...this.fieldLines.flatMap(({ arm, line }) => (view.arms.length > 1 ? [h("p", { class: `sp-field-now sp-arm-${arm.k}` }, arm.label), line] : [line])),
+      h("div", { class: "sp-field-drawn", role: "group", "aria-label": "How the field is drawn" }, pressed("slice", "Slice"), pressed("level", "Level surface")),
+      ...slice,
+      ...level,
+      endsBox,
+      whose,
+      refused,
+    ];
+  }
+
   /** A choice of one member of a quantity that lists members, by label: the lens's choice for that quantity (setMember). */
   memberChoice(trackId, words, className) {
     const view = this.view, members = view.membersOf(trackId), chosen = view.memberOf(trackId)?.member_id;
@@ -293,7 +375,9 @@ export class SpatialCard {
         this.cells.push({ track, cells, all });
         // A track of one number for one entity can be charted: its name is the control that charts it.
         const charted = charts(track);
-        const name = charted ? h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === view.plot), title: track.declared.quantity?.meaning || track.label, onclick: () => view.setPlot(track.id) }, track.label) : h("span", { class: "sp-name sp-plain" }, track.label);
+        // A quantity sampled from a field says which, in its title (its chart names it so).
+        const meaning = `${track.declared.quantity?.meaning || track.label}${sampledFrom(track) ? ` (${sampledName(arms.map((arm) => arm.run).find((run) => run.tracks.has(track.id)), track)})` : ""}`;
+        const name = charted ? h("button", { class: "sp-name", type: "button", "aria-pressed": String(track.id === view.plot), title: meaning, onclick: () => view.setPlot(track.id) }, track.label) : h("span", { class: "sp-name sp-plain", title: meaning }, track.label);
         return [h("div", { class: `sp-row${listed ? " sp-members" : ""}${inGroup ? " sp-in-group" : ""}`, role: "row" }, name, ...cells), all];
       })
     );
@@ -445,6 +529,13 @@ export class SpatialCard {
     }
     for (const chart of this.charts) chart.move(view.player.time);
     for (const item of this.moving) item.move(view.player.time);
+    // The field's epoch and rule at the playhead in each arm, and why a level surface is not drawn where it is not.
+    for (const { arm, line, level } of this.fieldLines ?? []) {
+      const said = view.fields.nowWords(arm), why = view.fields.levelWords(arm) ?? "";
+      if (line.textContent !== said) line.textContent = said;
+      if (level.textContent !== why) level.textContent = view.arms.length > 1 && why ? `${arm.label}: ${why}` : why;
+      level.hidden = !why;
+    }
     if (this.sideNote) this.sideNote.hidden = side !== "before";
     // The distance measured, at the playhead, or why there is none.
     if (this.measureLine) {

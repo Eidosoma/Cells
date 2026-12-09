@@ -3,8 +3,9 @@
 // parts the page's index gives.
 //
 // What can be chosen is a Picked: an entity of a run (PickedEntity), one point of a curve, by its own id (PickedPoint),
-// or one face of a surface that is no entity, by its epoch and its place (PickedFace), named as src/lenses/spatial_ids.js
-// says. Each says the run and the run's time first, and the run's own declarations of detail last; each says what it is
+// one face of a surface that is no entity, by its epoch and its place (PickedFace), or a place of a field given by a rule,
+// pressed on its slice or its level surface (PickedField: a probe, whose value is the reader's), named as
+// src/lenses/spatial_ids.js says. Each says the run and the run's time first, and the run's own declarations of detail last; each says what it is
 // in between. Each says where the run records it at a time (`place`), from the reader's 64-bit numbers and never from
 // the picture, and the inspector measures between two; a face has no one recorded place, and is not measured.
 
@@ -12,6 +13,7 @@ import { apply } from "../spatial/math.js";
 import { DETAIL, STATUS, holds, memberWords, number, originWords, positiveWords, seconds, stopped, valueWords } from "./spatial_words.js";
 import { junctionIndex, sharedEdges } from "./spatial_junctions.js";
 import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
+import { ruleOrigin, ruleWords } from "./spatial_field.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
 const POINTS_LISTED = 60; // the points of a curve, or the faces of a surface, its panel lists at most; the rest are counted
@@ -494,6 +496,45 @@ class PickedFace extends Picked {
   }
 }
 
+/**
+ * A place of a field given by a rule, pressed on its slice or its level surface (spatial_field.js): a probe. Its value
+ * is the reader's own (`run.field`) at that place, in the field's frame, at the playhead, never the picture's colour.
+ */
+class PickedField extends Picked {
+  constructor(view, arm, id, field, at) {
+    super(view, arm, id);
+    this.field = field;
+    this.at = at; // the place probed, in the field's frame, as the id gives it (64 bits)
+  }
+
+  get label() {
+    return `${this.field.label} at ${placeWords(this.at)} ${this.run.view.coordinates.length_unit}`;
+  }
+
+  /** The place probed, in the world, where the field's frame has a place then: a place to measure from. */
+  place(time, side) {
+    const found = inWorld(this.run, this.field.frame_id, this.at, time, side);
+    return found.none ? found : { at: found.at, what: `the place probed of ${this.field.label}` };
+  }
+
+  describe() {
+    const { run, field, at } = this, { time, side } = this.view.readAt(this.arm), length = run.view.coordinates.length_unit, unit = field.quantity?.unit ?? "1";
+    const found = run.field(field.field_id, at, time, side), epoch = found.epoch_id ? field.epochs.find((item) => item.epoch_id === found.epoch_id) : null;
+    const facts = [...this.head(time, side), ["The field", `${field.label} (${field.field_id})`]];
+    if (found.status === "stated") facts.push(["Its value", `${number(found.value)}${unit !== "1" ? ` ${unit}` : ""} (as read, in full: ${String(found.value)})`]);
+    else facts.push(["Its value", `No value: ${stopped(found.reason)} The reader's reason: ${found.why}.`]);
+    facts.push(["The place", `${placeWords(at)} ${length}, in the field's frame (${field.frame_id === "world" ? "the world's" : `“${field.frame_id}”`})`]);
+    if (epoch) facts.push(["Its epoch", `${epoch.epoch_id}, ${epoch.rule ? ruleWords(epoch.rule, unit, length) : "given on a grid"}`]);
+    if (epoch?.rule) facts.push(["Its form", epoch.rule.form]);
+    if (found.origin ?? epoch?.rule?.origin) facts.push(["Its origin", ruleOrigin(found.origin ?? epoch.rule.origin)]);
+    facts.push(["How it was got", "The reader's own call, in 64 bits, at the place pressed and the time shown: the rule's value there, as the run states it. The picture's colours are worked out by the graphics card in 32 bits."]);
+    return this.panel(field.label, facts, "A place of a field the run gives by a rule: its value is the rule's own there, at the time shown.");
+  }
+}
+
+/** Three numbers of a place, in words. */
+const placeWords = (at) => `(${at.map(number).join(", ")})`;
+
 export class SpatialInspector {
   /** `view` is the lens: its arms, its `readAt(arm)`, its package (`pkg`) and its name (`name`), read as they are. */
   constructor(view) {
@@ -508,6 +549,11 @@ export class SpatialInspector {
     const named = parseId(id);
     const arm = named ? this.view.arms.find((item) => item.run.id === named.runId) : null;
     if (!arm) return null;
+    if (named.fieldId !== undefined) {
+      // A place of a field, at any time: a field the run states.
+      const field = arm.run.fields?.get(named.fieldId);
+      return field ? new PickedField(this.view, arm, id, field, named.at) : null;
+    }
     if (named.domainId !== undefined) {
       // A face, at any time: a face of an epoch of a surface the run draws.
       const domain = surfaceOf(arm.run, named.domainId), epoch = domain?.epochs.find((item) => item.epoch_id === named.epochId);

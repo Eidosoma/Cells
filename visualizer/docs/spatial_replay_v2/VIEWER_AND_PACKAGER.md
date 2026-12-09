@@ -1284,3 +1284,170 @@ Every play reached its run's end (5 of 5 in each column), the look gave up no st
 - **Nothing but the heap grew over the seeks,** and the heap by what it grows for the rotor (section 6).
 - **Not measured:** a package of 32 runs on one chart, which is the limit's own question ("What the reader keeps"); a
   real package's overlay; anything in software.
+
+## 12. A field given by a rule, drawn
+
+Built on 9 December 2026 on the branch `spatial-replay-20-field-view`, made from the lane's local integration branch
+`spatial-replay-20`, and not promoted: how the view draws a field whose every epoch is a rule (`FIELDS.md`, "How the
+view would draw it" and "What the view must never draw"; the data is step 3's, its "Built"). It reads what the reader
+gives (`run.fields`, `run.field`), and changes nothing in the contract, the reader or the validators. The view now
+draws `field_rule@1` (it is in the lens's `DRAWS`): before, it refused a package that requires it, by name.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| The choice, held by the lens and read by the card and the legend: the field shown, how it is drawn, the slice's place and turn, the level's value, the scale's ends and how they were found, whose field in one space, the timeline's marks, the address | `src/lenses/spatial_field.js` (`FieldChoice`) |
+| Each way of drawing it, one class each in a table (`DRAWINGS`): build (made with the arm's guest), place at a state (`setEpoch`, `lay`) and release (`dispose`) | `src/lenses/spatial_field.js` (`FieldSlice`, `FieldLevel`) |
+| One arm's field, lent to its scene as a path is, and placed with the shapes at each time: the epoch at the time, the group where the field's frame and the picture's origin put it | `src/lenses/spatial_field.js` (`FieldGuest`), `src/lenses/spatial_scene.js` (`setField`) |
+| A plane cut by a box, a level surface of a rule, a rule's exact ends, the address's words read | `src/lenses/spatial_field.js` (`cutBox`, `levelOf`, `ruleEnds`, `parseField`) |
+| The lens's side: the field chosen, the scale shared with a quantity sampled from the field, the scene in sight, the look while a field is shown | `src/lenses/spatial.js` (`setField`, `fieldChanged`, `shareScale`, `sightOf`, `lendFields`, `dress`) |
+| The card's section, beside "Colour by", and its words at the playhead | `src/lenses/spatial_card.js` (`fieldControl`, `readout`) |
+| The legend: the field's scale, keys and notes | `src/lenses/spatial_legend.js`, `fieldLegend` |
+| A probe: its id and its panel | `src/lenses/spatial_ids.js` (`fieldId`), `src/lenses/spatial_inspector.js` (`PickedField`) |
+| The scale's table and map for the graphics card | `src/lenses/spatial_colour.js` (`continuous`: `map`, `table`) |
+| A quantity's name with its field's | `src/spatial/fields.js` (`sampledFrom`, `sampledName`), read by `src/charts/sheet.js` and the card |
+| The timeline's marks of the epochs, and the address's `field` | `src/ui/timeline.js` (`marks`), `src/ui/viewer.js` |
+| The packages its checks read, made from the fixture `field-rule`; its rows of the browser check; its bench package of 2,000 bodies | `tools/lib/spatial_field_packages.mjs`, `tools/lib/spatial_field_rows.mjs`, `tools/lib/spatial_test_packages.py` (`field-many`) |
+
+**What the card shows.** Under "Field", beside "Colour by": "None", as every package opens, and each field any run
+shown states, by its label with its unit ("The level of the medium (no unit)"). Chosen:
+
+- **Each run's epoch at the playhead,** its rule's form and numbers with their units, its region and its origin, in the
+  run's own words where it has any ("Epoch “gradient”: a gradient: 2 at (0, 0, 0) nm, changing by (0.03125, 0, 0)
+  1/nm, in the box from (-64, -64, -16) to (64, 64, 16) nm. Origin: prescribed (fixture): ..."); where no epoch holds
+  the time, that it has no value anywhere.
+- **Drawn as:** "Slice" and "Level surface", pressed or not, one at least. The slice: "Across" x, y or z, "Place" (a
+  slider over where the field's boxes, or the scene in sight, reach along that axis, in the run's length unit) and
+  "Turn" (up to 80 degrees toward the next axis). The level surface: "Level" (a slider over the scale), and, where an
+  arm draws none, why: a uniform field and a gradient of zero have none; a step's plane is drawn as a jump; a value the
+  field never has in its region.
+- **The scale:** "From the rule's own numbers", or "Set by hand" with its least and greatest, as a chart's scale.
+- **In one space,** "Field of": whose field is drawn.
+
+**How it is drawn.**
+
+- **A slice** is the plane cut to its epoch's box (or, for a rule that holds everywhere, to the scene in sight: what
+  the run's shapes pass through at the times the opening view looks at, with a quarter of the fitted extent about it,
+  never past the arm's room), worked out in 64 bits as a polygon of three to six places. Its colour is worked out by the
+  graphics card at each fragment from the epoch's numbers in 32 bits, the place given about a base of the field's frame
+  so that 32 bits hold it, and read from the scale's own table of linear colours: the same table, and the same map from
+  a value to its place on it, as every shape coloured by value. Outside every epoch it has the look of no value. It is
+  unlit and opaque, outside filmic light and contact shade, and its edge is drawn in the page's ink.
+- **A level surface:** for a gradient, the plane where the rule gives the value, `at + ((value - v) / |g|²) g`, across
+  `g`, cut to the box, in that value's colour; for a step, its plane through its point across its normal, cut to the
+  box, each face in its own value's colour and hatched, as a jump; none for a uniform field or a gradient of zero.
+- **Time.** The epoch at a time is the reader's own (`epochAt`, on the playhead's side): at an epoch's first instant
+  the picture changes from one rule to the next, nothing blended; on the side `before`, the earlier rule. The timeline
+  marks where the field's epochs change (`tl-extra`), dashed, beside the run's events, never counted as events.
+- **One scale** (`FIELDS.md`, "Built", the scale's ends for a rule): the least and the most the rule gives over the
+  region in sight, in every epoch of every run shown, read at the eight corners of each box by `run.field`; with a
+  quantity sampled from the field that colours the bodies, its recorded range too, and the bodies and the slice drawn on
+  the one scale object. While a field is shown, "Colour by" offers only such a quantity. The legend gives the field's
+  label and unit, how the ends were found, and that the picture's colours are the graphics card's in 32 bits while
+  every number shown is the reader's own in 64.
+- **A probe:** a press on a slice or a level surface chooses `spatial-field:<run>:<field>:<x>,<y>,<z>`, the place
+  pressed in the field's frame. Its panel gives `run.field` there at the playhead: the value with its unit and in full,
+  the place and the frame, the epoch with its rule, its form, the origin, and how it was got; or "No value" with the
+  reader's reason (`outside_region`, `outside_epochs`, `outside_run`).
+- **In a comparison:** both arms draw their fields on one scale, each within its own room in the row; the card gives
+  each arm's rule beside "What was changed", which say the same where the change names the rule's parameter (the
+  fixture's `rise`: 0.03125 1/nm in the rising run, none in the control's uniform rule). In one space one run's field is
+  drawn at a time, the first's unless chosen, and the legend says whose; the scale stays both runs'.
+- **A quantity sampled from the field** is charted as recorded, by its own track's policy, and named with its field
+  ("The level each body met, sampled from The level of the medium").
+
+**The address's words.** `field=<field id>`, and after it, separated by `;`, each choice that is not the view's own:
+`drawn=slice+level` (or `level`), `across=x` (or `y`; `z` is the view's), `at=<number>` (where the slice crosses its
+axis, in the first run's length unit), `turn=<degrees>`, `value=<number>` (the level surface's), `ends=<least>:<most>`
+(the scale set by hand), `of=<run id>` (whose field in one space). A word the view does not read is said on the card,
+and the field is drawn as the view would draw it. It stands beside `body=`, `path=`, `charts=`, `compare=` and `space=`.
+
+**For a builder who reads the field: `run.field`.** `run.field(fieldId, [x, y, z], time, side = "at")` answers `{
+status: "stated", value, unit, epoch_id, form, origin }` or `{ status: "unavailable", why, reason }` (`no_field`,
+`outside_run`, `outside_epochs`, `outside_region`, `malformed`), synchronously: a rule is JSON alone. The view calls it
+for every number it shows: the scale's ends (at the corners of each box), a probe's value, and the checks' reading of
+each pixel against the scale's colour for that value.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "a field given by a rule", and the browser
+check's rows that begin "fields:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| Anything outside a region, a rule past its box | Each place of a slice of a box's epoch lies in the box; on the page, a place 6 nm past the box's face shows what stands there without the field | The slice laid as if the rule held everywhere |
+| A colour of the scale where the field has no value | Outside every epoch the slice's colour is one of the two tones of no value (read off the picture), and its form is none | A field that keeps its last epoch's rule |
+| Anything between two epochs | Just before the change the gradient's value at a place, at it the step's, each the reader's, read off the picture | A picture read on the side before at every time |
+| A volume's fog as an amount | No volume is drawn, and every drawing of the field is opaque | A slice drawn half see-through |
+| Anything between saved times but by the track's policy | Bodies coloured by the level they met, kept at its saved samples only once the level steps: at a saved time each mark is its recorded value's colour on the field's scale, between two each is painted in the look of no value | A scene that colours them between two saved samples from the one before |
+| Ends read by sampling | No place of 400 in each box and each epoch gives a value past the ends | Ends read at the middle of each box |
+
+### What it costs: measured, 9 December 2026
+
+With `tools/measure_spatial.mjs` (section 6), which now takes `--field WORDS` (the address's `field=`) and `--own NAME`
+(one of the view's own bench packages): the fixture `field-rule` (two runs of three bodies, 11 files and 27,768 bytes
+packed) with no field, a slice and a level surface of 2 (`--field level`, `--field "level;drawn=level"`); and
+`field-many`, the fixture's rising run with 2,000 bodies in a grid moving through the same field (invented numbers, 7
+files and 1,808,360 bytes packed, made by the tool from `tools/lib/spatial_test_packages.py`), the same three ways, in
+two sessions, the second in the other order. Each in a window of 1440 by 900 with one browser on processors 12 to 15
+and 28 to 31, on the graphics card (the page reported the L4 through Vulkan in every run, and the card's log said so
+for each browser), with the samples of section 6: 5 openings, 199 seeks in 5 rounds, 5 plays and 5 more with each
+frame's cost. The machine was shared with other work, at a load average of 2.5 to 11.5 over 32 processors. Revision
+`444fce44c`; the runs after the first were made while comments and these documents were being written in the
+checkout, which the tool records as changes not committed. No budget is set from them.
+
+| | Fixture: no field | Fixture: slice | Fixture: level surface | 2,000 bodies: no field | 2,000 bodies: slice | 2,000 bodies: level surface |
+| --- | --- | --- | --- | --- | --- | --- |
+| Load average, start to end (second session) | 3.3 to 3.8 | 3.6 to 3.1 | 3.1 to 3.4 | 3.4 to 2.5 (9.3 to 6.3) | 2.5 to 8.1 (11.5 to 9.4) | 8.1 to 11.1 (11.5 to 11.5) |
+| First picture, from the navigation's start: median (least to most) | 1.40 s (1.37 to 2.09) | 1.69 s (1.39 to 1.86) | 1.42 s (1.33 to 2.22) | 1.76 s (1.64 to 2.20); 1.89 s | 2.12 s (1.99 to 3.48); 2.47 s | 2.74 s (2.06 to 3.46); 2.02 s |
+| From the page holding the view to that picture, median | 0.27 s | 0.28 s | 0.29 s | 0.55 s; 0.60 s | 0.73 s; 0.67 s | 0.87 s; 0.66 s |
+| A seek that needs no fetch, to the end of the frame that draws it: median (95 in 100 under) | 14.7 ms (18 ms) | 15.2 ms (19 ms) | 18.0 ms (19 ms) | 17.8 ms (19 ms); 17.7 ms (19 ms) | 20.5 ms (28 ms); 20.0 ms (29 ms) | 23.8 ms (40 ms); 19.1 ms (25 ms) |
+| Between frames while playing: median (95 in 100 under) | 16.7 ms (19 ms) | 16.5 ms (20 ms) | 16.5 ms (19 ms) | 17.9 ms (22 ms); 18.9 ms (23 ms) | 21.1 ms (30 ms); 20.5 ms (27 ms) | 25.6 ms (36 ms); 20.2 ms (26 ms) |
+| The page's own work in a frame, and its draw alone, median | 2.1 ms and 0.7 ms | 2.5 ms and 0.8 ms | 3.4 ms and 0.8 ms | 5.1 and 1.0 ms; 5.4 and 1.0 ms | 6.8 and 1.9 ms; 6.4 and 1.8 ms | 7.6 and 1.9 ms; 6.6 and 1.8 ms |
+| More of the page's heap after 200 seeks | 0.73 MB | 0.80 MB | 0.82 MB | 0.59 MB; 0.59 MB | 0.65 MB; 0.66 MB | 0.67 MB; 0.68 MB |
+| Geometries and textures held after the seeks | 3, 9 | 7, 11 | 5, 9 | 2, 9 | 4, 10 | 4, 9 |
+
+Every play reached its run's end (5 of 5 in each), the look gave up no step, and no run had a script error.
+
+- **A field costs a frame little,** and the same whichever way it is drawn. At the fixture's size, a fraction of a
+  millisecond of the page's work and a tenth of a millisecond of its draw; with 2,000 bodies, about a millisecond of
+  work and 0.8 ms of draw in both sessions, the slice and the level surface alike (a slice works the rule out at each
+  fragment, a level surface draws one colour, so the rule's work at a fragment is not what costs: what does is not told
+  apart by these numbers). With 2,000 bodies a field drawn played at 20 to 21 ms between frames where none played at 18
+  to 19, in the second session at a load of 9 to 11.
+- **The first picture** with a field is within the spread of the one without at the fixture's size, and some 0.1 to
+  0.6 s later with 2,000 bodies, as the load rose; a field adds nothing that is read or fetched (a rule is JSON).
+- **What it holds,** in each arm that draws it: a slice two geometries (its polygon and its edge over the same six
+  places) and one texture (the scale's table, 3,073 entries of four 32-bit numbers, 48 KiB); a level surface two
+  geometries, which the graphics library holds only once it has been drawn. Nothing grew over the
+  seeks but the heap, and that by what it grows without a field.
+- **Since measured:** the card's words of each run's rule, which it read at every frame, are now written once for each
+  epoch and kept (`FieldChoice.nowWords`). Nothing else of the drawing changed after these runs.
+- **Not measured:** anything in software; a field in one space or side by side with a comparison's two arms at 2,000
+  bodies; the browser check's own pixel readings, which are checks, not measures.
+
+### For a field given on a grid (step 6)
+
+**What is ready.** The choice and everything round it does not depend on how an epoch gives its values: the card's
+section, the address's words, the one scale shared with a quantity sampled from the field and the visitor's ends, the
+legend's notes, the timeline's marks of the epochs, one space and a comparison's arms, the probe's id and its panel
+(which read `run.field`, whatever answers it), and the checks' way of reading a pixel against the reader's own value
+(`tools/lib/spatial_field_rows.mjs`, `pixelOf`). A new way of drawing is one class in `DRAWINGS` with the same three
+calls; `FieldGuest` already places a field's group by its frame and its epoch at each time, and lays its drawings only
+where the epoch changes; `cutBox` cuts a grid's box as it cuts a rule's; the packages' helper makes a variant of a
+packed fixture by rewriting a view.
+
+**What it will have to change.**
+
+- **The slice's colour,** from the rule's numbers in uniforms to a texture of the grid's values at the slice's level,
+  read with the grid's own `between` (nothing blended between `cell` values or `sample_only` nodes), and blended in the
+  shader between two saved times by the track's policy, within its `max_gap_s`: an epoch is no longer the only time the
+  picture changes.
+- **The ends,** from the corners of each box to the chunks' least and most at level 0 (`FIELDS.md`, "The colour
+  scale"), which are read, not worked out; the scale's words say which.
+- **Reading:** a grid's bricks are fetched, so a guest's `place` must ask the reader what a time needs and the lens
+  wait for it (`pending`), as shapes do; `run.field` answers "loading" there, which the probe has to say.
+- **The probe's words:** the cell or node, the saved time or the blend, the level it was read at.
+- **An epoch on a grid** is drawn now in the look of no value (its `rule` is absent); `boxOf`, `levelOf` and
+  `ruleEnds` read rules only, and `fieldLegend`'s forms are a rule's.
+- **A volume,** if one is drawn, with the legend's words that its opacity is the picture's own, and the "no fog" row
+  turned into one that holds those words.

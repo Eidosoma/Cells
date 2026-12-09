@@ -6,7 +6,7 @@
 // nothing, and tools/check_all.mjs does not run it. It prints one JSON object, and writes it to FILE where --out names one.
 //
 //   node tools/measure_spatial.mjs [--out FILE] [--repeats N] [--seeks N] [--fixture NAME [--runs N]] [--body ID [--finest]]
-//                                  [--compare ID [--space one]]
+//                                  [--compare ID [--space one]] [--own NAME] [--field WORDS]
 //
 // --repeats: openings, rounds of seeks and plays of each kind (5 unless given, at least 3); --seeks: seeks a round (40).
 // --fixture: measure a conformance fixture, whose numbers are invented (tools/make_replay_fixtures.py), in place of the
@@ -18,7 +18,11 @@
 // from nearer). --compare: the comparison the package states that is shown (`compare=` in the address; revision 2.0,
 // step 2, docs/spatial_replay_v2/COMPARISONS.md), and --space one its two arms drawn in one space (`space=one`), so
 // that an overlay is measured with both arms in one scene; where the comparison is a sweep, the card's chart of the
-// sweep is measured too: its marks placed for a time of the playhead (`move`), with nothing left to read.
+// sweep is measured too: its marks placed for a time of the playhead (`move`), with nothing left to read. --own: one of
+// the view's own bench packages in place of a fixture (tools/lib/spatial_test_packages.py: field-many, 2,000 bodies in
+// a field given by a rule; invented numbers). --field: a field the runs give by a rule, shown as the address's `field=`
+// words say (revision 2.0, step 3: "level" a slice of the field "level", "level;drawn=level" its level surface alone),
+// so that the first picture, the seeks and the plays are measured with it drawn.
 //
 // It packs the committed package into a scratch folder of its own under out/, serves it as tools/check_spatial.mjs does
 // (a local server with that package and no runs of the first path, as on a fresh checkout), and opens it in the browser
@@ -48,9 +52,13 @@ const REPEATS = Math.max(3, Math.round(Number(option("--repeats", 5))) || 5);
 const SEEKS_A_ROUND = Math.max(10, Math.round(Number(option("--seeks", 40))) || 40);
 const PLAY_CUT_S = 30; // a play not at its end by then is cut there
 const WIDTH = Number(process.env.WIDTH || 1440), HEIGHT = Number(process.env.HEIGHT || 900);
-const FIXTURE = option("--fixture"), RUNS_KEPT = option("--runs") ? Math.max(1, Math.round(Number(option("--runs")))) : null;
+// --own: one of the view's own bench packages (tools/lib/spatial_test_packages.py, such as field-many), written here as a fixture is.
+const OWN = option("--own");
+const FIXTURE = option("--fixture") ?? OWN, RUNS_KEPT = option("--runs") ? Math.max(1, Math.round(Number(option("--runs")))) : null;
 const BODY = option("--body"), FINEST = args.includes("--finest");
 const COMPARE = option("--compare"), SPACE = option("--space") === "one" ? "one" : null;
+// --field: a field the runs give by a rule, shown as the address's `field=` words say (src/lenses/spatial_field.js).
+const FIELD = option("--field");
 const NAME = FIXTURE ?? "m0-free-rotor";
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-3";
@@ -74,7 +82,8 @@ const packages = path.join(scratch, "packages");
 // What is packed: the committed run, or a fixture written here, with only its first runs kept where that is asked.
 const SOURCE = FIXTURE ? path.join(scratch, "fixtures", FIXTURE) : path.join(ROOT, "tests", "engine-packages", ROTOR_SOURCE);
 if (FIXTURE) {
-  const made = spawnSync("python3", ["-I", path.join(ROOT, "tools", "make_replay_fixtures.py"), path.join(scratch, "fixtures"), "--only", FIXTURE], { encoding: "utf8" });
+  const writer = OWN ? [path.join(ROOT, "tools", "lib", "spatial_test_packages.py"), path.join(scratch, "fixtures"), OWN] : [path.join(ROOT, "tools", "make_replay_fixtures.py"), path.join(scratch, "fixtures"), "--only", FIXTURE];
+  const made = spawnSync("python3", ["-I", ...writer], { encoding: "utf8" });
   if (made.status !== 0) {
     rmSync(scratch, { recursive: true, force: true });
     throw new Error(`the fixture ${FIXTURE} could not be written: ${made.stdout}${made.stderr}`);
@@ -203,7 +212,7 @@ const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.st
 
 // ---------------------------------------------------------------- the server, the browser
 // The address the package is opened by: with the body model its runs' bodies are drawn with, where one is asked for.
-const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}&still=1`;
+const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}&still=1`;
 const pageLog = [];
 const server = createServer({ offline: true, packages, runs: path.join(scratch, "no-runs"), log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -251,6 +260,11 @@ try {
     };
   })()`);
   const looks = { after_opening: await evaluate(LOOK) };
+  // A field shown: what each arm draws of it at the opening's time, and what the stage draws in a frame then.
+  const fieldShown = FIELD
+    ? await evaluate(`(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { asked: ${JSON.stringify(FIELD)}, shown: lens.fields.address(), arms: lens.arms.map((arm) => { const drawn = arm.scene.field?.drawn(); return { run: arm.run.id, bodies: arm.run.entities.size - 1, epoch: drawn?.epoch ?? null, slice_places: drawn?.slice?.length ?? null, level: drawn?.level?.kind ?? null }; }), scale: lens.fields.scale ? [lens.fields.scale.low, lens.fields.scale.high] : null, drawn: { calls: info.calls, triangles: info.triangles } }; })()`)
+    : null;
+  if (FIELD && !fieldShown.shown) throw new Error(`the field ${FIELD} is not shown: ${await evaluate(`${LENS}.fields.refusal`)}`);
   // A body model drawn: which, at which level of detail, and how much the stage then draws. With --near the camera is
   // first brought to where the first arm's model shows its finest level, that arm's body in the middle of the picture.
   const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
@@ -342,10 +356,11 @@ try {
   const alike = memory.map((item, round) => ({ round, ...item })).filter((item) => item.process_documents === memory.at(-1).process_documents);
   result = {
     tool: "visualizer/tools/measure_spatial.mjs",
-    measured: FIXTURE ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the conformance fixture ${FIXTURE}, whose numbers are invented, on this machine` : "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
+    measured: OWN ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the view's own bench package ${OWN} (tools/lib/spatial_test_packages.py), whose numbers are invented, on this machine` : FIXTURE ? `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: the conformance fixture ${FIXTURE}, whose numbers are invented, on this machine` : "docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md, section 6: Milestone 0's package on this machine",
     package: NAME,
     fixture: FIXTURE ? { name: FIXTURE, runs_kept: RUNS_KEPT ?? "all" } : null,
     body_model: models ? { how: "The runs' bodies drawn with a body model (`body=` in the address): which, the level of detail each arm's model shows and what the stage draws in a frame, as the package opens and, with --finest, with every model held at its finest level by this tool for the seeks and the plays.", held_at_finest: FINEST, ...models } : null,
+    field: fieldShown ? { how: "The field shown (`field=` in the address, revision 2.0, step 3): what each arm draws of it at the opening's time (its epoch, the places of its slice's polygon, the kind of its level surface), the scale's ends, and what the stage drew in a frame then.", ...fieldShown } : null,
     comparison: comparison ? { how: "The comparison shown (`compare=` in the address) and its arms; overlaid: both drawn in one space (`space=one`), their offsets in the picture 0. sweep: the card's chart of a sweep: the runs it charts, and move_ms, the time to place its marks for one time of the playhead, 200 times across the run, after a first pass that read what each time needs.", ...comparison } : null,
     started_utc: startedUtc,
     ended_utc: new Date().toISOString(),

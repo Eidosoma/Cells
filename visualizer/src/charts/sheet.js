@@ -22,6 +22,7 @@
 
 import { lineupWords, number, seconds } from "../lenses/spatial_words.js";
 import { timelineRun } from "../spatial/playhead.js";
+import { sampledName } from "../spatial/fields.js";
 import { TURNS, extentOf, rateOf } from "../spatial/series.js";
 import { GUTTER, KINDS, PAD, defaultKind, niceTicks } from "./kinds.js";
 import { WORKED } from "./request.js";
@@ -118,7 +119,7 @@ function eachPart(runs, pick) {
           for (const kind of workedOf(track)) if (!before.worked.includes(kind)) before.worked.push(kind);
           continue;
         }
-        const item = { track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${track.label} · ${run.entities.get(entity)?.label ?? entity}` : track.label, unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length, ...more };
+        const item = { track_id: track.id, entity_id: entity, series: { track_id: track.id, entity_id: track.entities.length > 1 ? entity : null, member_id: null, worked: null }, label: track.entities.length > 1 ? `${sampledName(run, track)} · ${run.entities.get(entity)?.label ?? entity}` : sampledName(run, track), unit: track.unit ?? "1", category: Boolean(track.categories), held: [...track.entries.values()].every((entry) => entry?.policy.value === "hold"), worked: workedOf(track), parts: track.entities.length, ...more };
         seen.set(key, item);
         found.push(item);
       }
@@ -168,8 +169,9 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
       problems.push(`${track.label} lists no member ${JSON.stringify(asked.member_id)}. Its members: ${listed}.`);
       continue;
     }
-    // What the quantity is called in a row: with the member's label, where one member of it is charted.
-    const said = member ? `${track.label}: ${member.label}` : track.label;
+    // What the quantity is called in a row: with the member's label, where one member of it is charted; with its field's,
+    // where it is sampled from a field the run gives by a rule (charted as recorded, named with the field it was met in).
+    const said = member ? `${track.label}: ${member.label}` : sampledName(home, track);
     // A series is never spread over a population: on a population's track it names one member, by the member's id.
     // (With one named there is still no row: no reader reads a population's members yet.)
     const population = populationOf(track);

@@ -121,7 +121,9 @@ function continuous(ramp, a, b) {
       blank[k] = 0;
     }
   };
-  return { linear, colourAll };
+  // And for what works a value's colour out on the graphics card (a field's slice, spatial_field.js): the same map from a
+  // value to its place on the table (`map`: a value + b), and the table itself, linear, made once.
+  return { linear, colourAll, map: { a, b }, table: () => (table ??= linearTable(ramp)) };
 }
 
 /** `colourAll` of a scale from its `linear`: one value at a time (a category, or no value at all). */

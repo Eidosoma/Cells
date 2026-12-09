@@ -36,6 +36,10 @@ import { Series } from "../src/spatial/series.js";
 import { lengthFactor } from "../src/lenses/spatial_compare.js";
 import { legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
+import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
+import { cutBox, levelOf, parseField, sliceNormal } from "../src/lenses/spatial_field.js";
+import { fieldId, parseId } from "../src/lenses/spatial_ids.js";
+import { sampledName } from "../src/spatial/fields.js";
 import { armsAsked, openRuns } from "../tools/chart_replay.mjs";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
 import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
@@ -53,7 +57,7 @@ test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
-const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "sheet", "surface", "two-clocks"];
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
@@ -2725,4 +2729,144 @@ test("a sweep's chart: each run's own value at the playhead against its paramete
   const grid = sweepModel({ comparison: two, manifest: { parameters: [{ parameter_id: "p", label: "P", unit: "1" }, { parameter_id: "q", label: "Q", unit: "s" }] }, cases });
   const cells = sweepPlace(grid, new Map([["a0", { value: 0 }], ["a1", { value: 1 }], ["b0", { value: 2 }], ["c0", { value: 4 }]]), { width: 100, height: 100, low: 0, high: 4 });
   assert.deepEqual(cells.marks.map((mark) => [mark.point.run_id, Number(mark.x.toFixed(3)), Number(mark.y.toFixed(3)), mark.fill]), [["a0", 4.5, 92, "#e3eef9"], ["a1", 11.5, 92, "#adc2df"], ["b0", 92, 92, "#7796c5"], ["c0", 92, 8, "#0b3d91"]]);
+});
+
+// A field given by a rule, drawn (revision 2.0, step 3: src/lenses/spatial_field.js): the lens on the fixture field-rule
+// and two packages made from it (tools/lib/spatial_field_packages.mjs), on a stand-in stage, its numbers held to the
+// rule's written down by hand. About 1 s: the fixture is packed with the others, and the lens is opened three times.
+test("a field given by a rule: its slice and its level surface cut from the reader's own rule, on one scale from exact ends, never past a box, outside the epochs or blended between them", async () => {
+  const BOX = { low: [-64, -64, -16], high: [64, 64, 16] }, minus = (a, b) => a.map((value, n) => value - b[n]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  // A plane cut by a box: the box's own edges at z = 0; turned planes, each place on its plane and in the box, in order
+  // counter-clockwise seen from the normal; and none where the plane misses the box.
+  assert.deepEqual(cutBox(BOX, [0, 0, 0], [0, 0, 1]), [[64, -64, 0], [64, 64, 0], [-64, 64, 0], [-64, -64, 0]]);
+  for (const axis of [0, 1, 2])
+    for (const turn of [-80, -30, 0, 17, 45, 80]) {
+      const normal = sliceNormal(axis, turn), point = [5, -7, 3], polygon = cutBox(BOX, point, normal);
+      assert.ok(polygon.length >= 3 && polygon.length <= 6, `${axis} ${turn}`);
+      for (const p of polygon) assert.ok(Math.abs(dot(normal, minus(p, point))) < 1e-9 && p.every((value, n) => value >= BOX.low[n] - 1e-9 && value <= BOX.high[n] + 1e-9));
+      for (let k = 0; k < polygon.length; k += 1) assert.ok(dot(normal, cross(minus(polygon[(k + 1) % polygon.length], polygon[k]), minus(polygon[(k + 2) % polygon.length], polygon[k]))) > 0);
+    }
+  assert.equal(cutBox(BOX, [0, 0, 40], [0, 0, 1]), null);
+  // A level surface: of a gradient, the plane where it is the value (2 + x/32 = 2.5 at x = 16); of a step, its plane;
+  // none for a uniform field or a gradient of zero.
+  const rule = { form: "gradient", value: 2, at: [0, 0, 0], gradient: [0.03125, 0, 0], region: { kind: "box", ...BOX } };
+  assert.deepEqual(levelOf(rule, 2.5, BOX, "1"), { kind: "level", point: [16, 0, 0], normal: [1, 0, 0], polygon: [[16, 64, -16], [16, 64, 16], [16, -64, 16], [16, -64, -16]] });
+  assert.equal(levelOf(rule, 9, BOX, "1").polygon, null); // 2 + x/32 is never 9 in the box
+  assert.deepEqual([levelOf({ ...rule, gradient: [0, 0, 0] }, 2, BOX, "1").kind, levelOf({ form: "uniform", value: 2 }, 2, BOX, "1").kind, levelOf({ form: "step", below: 1, above: 3, at: [0, 0, 0], normal: [0.6, -0.8, 0] }, 2, BOX, "1").kind], ["none", "none", "jump"]);
+  // The address's words, read and written.
+  assert.deepEqual(parseField("level;drawn=slice+level;across=x;at=4.5;turn=20;value=2.5;ends=1:3;of=rising;nonsense"), { id: "level", drawn: ["slice", "level"], axis: 0, at: 4.5, turn: 20, value: 2.5, ends: [1, 3], of: "rising", unknown: ["nonsense"] });
+  assert.deepEqual([parseField("level;turn=90").unknown, parseField("level;ends=3:1").unknown, parseField("")], [["turn=90"], ["ends=3:1"], null]);
+  // A probe's id carries the place as JavaScript writes its numbers, and reads back as the same 64 bits.
+  const awkward = [0.1 + 0.2, 1e-30, -5e-324];
+  assert.deepEqual(parseId(fieldId("rising", "level", awkward)), { runId: "rising", fieldId: "level", at: awkward });
+
+  const lens = await viewOf(path.join(packages, "field-rule"));
+  const at = async (view, time, side = "at") => {
+    view.player.seek(time, side);
+    await Promise.all(view.arms.map((arm) => arm.run.prepare(view.timeOf(arm), { side })));
+    view.show(true);
+  };
+  const guests = () => lens.arms.map((arm) => arm.scene.field);
+  assert.deepEqual([lens.fields.offered().map((item) => [item.id, item.label, item.unit]), guests()], [[["level", "The level of the medium", "1"]], [null, null]]);
+  lens.setField("level;drawn=slice+level;value=2.5");
+  await at(lens, 0.25);
+  assert.deepEqual([lens.address().field, guests().map((guest) => guest?.epoch?.epoch_id), lens.fields.marks().map((mark) => mark.time)], ["level;drawn=slice+level;value=2.5", ["level", "gradient"], [0.5]]);
+  // The rising run's slice is the box cut at z = 0; its level surface the plane x = 16 cut to the box.
+  assert.deepEqual(guests()[1].drawn(), { epoch: "gradient", slice: [[64, -64, 0], [64, 64, 0], [-64, 64, 0], [-64, -64, 0]], level: { kind: "level", why: null, polygon: [[16, 64, -16], [16, 64, 16], [16, -64, 16], [16, -64, -16]] } });
+  // The scale: the least and the most the rule gives over the region in sight, every epoch of both runs (2 + x/32 over
+  // x from -64 to 64; 1 and 3; 2), read at the corners by the reader's call; no place in any box or room gives more.
+  const found = lens.fields.found, scale = legendOfView(lens).scale;
+  assert.deepEqual([found.low, found.high, scale.ticks.map((tick) => tick.text), scale.label], [0, 4, ["0", "4"], "The level of the medium"]);
+  const outside = (ends) => {
+    let beyond = 0;
+    for (const arm of lens.arms) {
+      const field = arm.run.fields.get("level"), room = lens.fields.rooms.get(arm.run);
+      for (const epoch of field.epochs)
+        for (let k = 0; k < 400; k += 1) {
+          const box = epoch.rule.region.kind === "box" ? epoch.rule.region : room, place = [0, 1, 2].map((n) => box.low[n] + ((k * [0.618, 0.414, 0.732][n]) % 1) * (box.high[n] - box.low[n]));
+          const value = arm.run.field("level", place, Math.max(epoch.start_s, arm.run.start), "at").value;
+          if (value < ends.low || value > ends.high) beyond += 1;
+        }
+    }
+    return beyond;
+  };
+  assert.equal(outside(found), 0);
+  // Planted: ends read at the middle of each box, as a sampling might, are exceeded inside the boxes.
+  const middle = { low: Infinity, high: -Infinity };
+  for (const arm of lens.arms) for (const epoch of arm.run.fields.get("level").epochs) {
+    const box = epoch.rule.region.kind === "box" ? epoch.rule.region : lens.fields.rooms.get(arm.run), value = arm.run.field("level", box.low.map((low, n) => (low + box.high[n]) / 2), Math.max(epoch.start_s, arm.run.start), "at").value;
+    (middle.low = Math.min(middle.low, value)), (middle.high = Math.max(middle.high, value));
+  }
+  assert.ok(outside(middle) > 0);
+  // Coloured by the level the bodies met, sampled from the field: one scale, the field's.
+  assert.equal(lens.colourChoices().find((choice) => choice.id === "level-met").offered, true);
+  await lens.setColour("level-met");
+  assert.equal(lens.colouring.scale, lens.fields.scale);
+  // Nothing past a box: each place of the rising run's slice lies in its epoch's box. Planted: laid as if the rule held everywhere.
+  const pastBox = () => {
+    const guest = guests()[1], region = guest.epoch?.rule.region;
+    return region?.kind !== "box" ? [] : (guest.drawn().slice ?? []).filter((p) => p.some((value, n) => value < region.low[n] - 1e-9 || value > region.high[n] + 1e-9));
+  };
+  assert.deepEqual(pastBox(), []);
+  const slice = guests()[1].drawings.get("slice"), lay = slice.lay;
+  slice.lay = function (epoch = this.guest.epoch) {
+    const kept = epoch.rule.region;
+    epoch.rule.region = { kind: "everywhere" };
+    lay.call(this, epoch);
+    epoch.rule.region = kept;
+  };
+  slice.lay();
+  assert.ok(pastBox().length > 0);
+  slice.lay = lay;
+  slice.lay();
+  // The change of epoch at its instant, on the playhead's side, never blended: just before 0.5 s the gradient's rule
+  // (form 2), at it the step's (form 3); within an epoch the drawings are not laid again at all.
+  await at(lens, 0.5, "before");
+  const form = () => slice.uniforms.uSpForm.value;
+  assert.deepEqual([guests()[1].epoch.epoch_id, form(), slice.uniforms.uSpA.value], ["gradient", 2, 2]);
+  await at(lens, 0.5, "at");
+  assert.deepEqual([guests()[1].epoch.epoch_id, form(), slice.uniforms.uSpA.value, slice.uniforms.uSpB.value, guests()[1].drawn().level.kind], ["step", 3, 1, 3, "jump"]);
+  let laid = 0;
+  const setEpoch = slice.setEpoch;
+  slice.setEpoch = function (...args) {
+    laid += 1;
+    return setEpoch.apply(this, args);
+  };
+  for (let k = 1; k <= 40; k += 1) await at(lens, 0.5 + k / 100);
+  assert.equal(laid, 0);
+  // Planted: a picture read on the side before at every time keeps the gradient at 0.5 s.
+  const place = guests()[1].place;
+  guests()[1].place = function (time, side, origin, scene) {
+    return place.call(this, time, "before", origin, scene);
+  };
+  await at(lens, 0.5, "at");
+  assert.notEqual(form(), 3);
+  guests()[1].place = place;
+  slice.setEpoch = setEpoch;
+  // A probe: the reader's value, the place, the epoch and its form, the origin; and the reader's reason where there is none.
+  await at(lens, 0.25);
+  const facts = (id) => Object.fromEntries(lens.describe(id).facts);
+  const probe = facts(fieldId("rising", "level", [40, -48, 0]));
+  assert.deepEqual([probe["Its value"], probe["The place"], probe["Its form"], probe["Its origin"]], ["3.25 (as read, in full: 3.25)", "(40, -48, 0) nm, in the field's frame (the world's)", "gradient", "prescribed (fixture): Invented numbers, written as a stated setting would be."]);
+  assert.equal(facts(fieldId("rising", "level", [70, 0, 0]))["Its value"], "No value: The place is outside the region of the epoch's rule: the field has none there. The reader's reason: outside_region.");
+  // The level met is named with its field wherever it is charted.
+  assert.equal(sampledName(lens.arms[1].run, lens.arms[1].run.tracks.get("level-met")), "The level each body met, sampled from The level of the medium");
+  lens.dispose();
+  // Where no epoch holds the time: the look of no value (form 0). Planted: a field that keeps its last epoch's rule.
+  const late = path.join(scratch, "fields");
+  writeFieldPackages(path.join(packages, "field-rule"), late, ["late", "unsampled"]);
+  const early = await viewOf(path.join(late, "late"));
+  early.setField("level");
+  await at(early, 0.125);
+  const lateSlice = early.arms[1].scene.field.drawings.get("slice");
+  assert.deepEqual([early.arms[1].scene.field.epoch, lateSlice.uniforms.uSpForm.value, lateSlice.shown], [null, 0, true]);
+  lateSlice.setEpoch(early.arms[1].run.fields.get("level").epochs[0]);
+  assert.notEqual(lateSlice.uniforms.uSpForm.value, 0);
+  early.dispose();
+  // A quantity not sampled from the field does not share its scale, and is not offered while the field is shown.
+  const unsampled = await viewOf(path.join(late, "unsampled"));
+  unsampled.setField("level");
+  assert.deepEqual([unsampled.colourChoices().find((choice) => choice.id === "level-met").offered, sampledName(unsampled.arms[0].run, unsampled.arms[0].run.tracks.get("level-met"))], [false, "The level each body met"]);
+  unsampled.dispose();
 });
