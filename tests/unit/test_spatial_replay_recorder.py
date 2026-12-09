@@ -92,6 +92,15 @@ What revision 2.0's step 3 adds on the viewer lane's branch (FIELDS.md), written
    number that is not finite, a box whose low is not below its high, and a quantity sampled_from
    a field the run has not.
 
+What revision 2.0's step 4 adds on the viewer lane's branch (FIELDS.md, "Storage"; POPULATIONS.md,
+answer 12), written since 0.3.0+lane.1:
+14. Each chunk of an array a scale is read from gives the least and the most of its values read,
+   written down by hand: the toy's speed, level and setting, each segment's own, a masked row left
+   out; with members, one pair over the whole chunk; no other array gives either, and no array maps
+   an entity axis. Planted, each refused by the validator (chunk.range): a least one step of a
+   64-bit number above the true one, and a least and a most on a mask. A row of claim 2 refuses a
+   value that is not finite, with nothing written.
+
 Its reason: the recorder's and the moved validator's claims, held without a run (FOR_THE_LEAD.md,
 questions 2 and 9, Open 7). Its seconds: 2.88 s cold on one CPU under
 ``scripts/test_tiers.py measure`` (pytest 2.02 s; 10 passed, JAX compilation cache disabled),
@@ -102,7 +111,9 @@ pytest's own count on a shared, loaded machine (7 December 2026). Claim 12 and i
 five ids, 0.03 s for the test and under 0.005 s a row, and none compiles or runs a world: the
 whole file, 31 tests, 1.1 s by pytest's own count (8 December 2026). Claim 13 and its five rows
 add six ids, the test and each row under 0.01 s, and none compiles or runs a world: the whole
-file, 37 tests (9 December 2026).
+file, 37 tests (9 December 2026). Claim 14 and its row add two ids, the test 0.03 s and the row
+under 0.01 s, and neither compiles or runs a world: the whole file, 39 tests, 1.2 s by pytest's own
+count (9 December 2026).
 """
 
 import ast
@@ -795,6 +806,9 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
             "has a box whose low is not below its high",
         ),
         (dict(run=medium(sampled="nowhere")), "which names no declared field"),
+        # Revision 2.0, step 4: a value that is not finite, masked or not (a missing value is
+        # masked, never NaN; and a least or a most that is not a number has no JSON).
+        (dict(run=toy(angle=np.where(TIMES[:, None] == 0.25, np.nan, ANGLE))), "not finite"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
@@ -1378,13 +1392,14 @@ def test_members_and_junctions_are_written_and_their_capabilities_worked_out(tmp
     assert write(folder, joined())["problems"] == []
     tracks, view = entries(folder, "joined")
     index = descriptors(folder, "joined")
-    # The members' axis: last, as long as the list, not mapped; no mask (nothing is missing).
+    # The members' axis: last, as long as the list, not mapped; no mask (nothing is missing). No
+    # entity axis is mapped either (revision 2.0, step 4): its places are the track's entity_ids.
     s0, s1 = (entry["arrays"] for entry in tracks["amount"])
     d = index[s0["value"]]
     assert (d["axes"], d["shape"], d["index_maps"]) == (
         ["sample", "entity", "member"],
         [3, 2, 3],
-        {"entity": ["c0", "c1"]},
+        {},
     )
     assert "validity" not in s0 and "validity" not in s1
     # By hand: member m of cell k holds k + m/4 + t; the row at 0.5 s is in both segments.
@@ -1567,3 +1582,51 @@ def test_a_field_given_by_a_rule_is_written_as_given_and_evaluated_to_the_bit(tm
     asked = ((0.0, "at"), (0.5, "at"), (0.5, "before"), (0.0, "before"))
     held = [at(negative, [0, 0, 0], time, side, 0.5)["status"] for time, side in asked]
     assert held == ["stated", "unavailable", "stated", "unavailable"]
+
+
+# ------------------------------------------------------------------ 14. storage (step 4)
+
+
+def test_each_chunk_gives_the_least_and_most_of_its_values_read_and_no_entity_map(tmp_path):
+    folder = tmp_path / "toy"
+    assert write(folder)["problems"] == []
+    index = descriptors(folder, "toy")
+    ranges = {key: [d["chunks"][0].get(name) for name in C.RANGE_KEYS] for key, d in index.items()}
+    # By hand: the speed of e0 and e1 is 4 and 8, then -2 and -4; its row at 0.5 s in s0 is masked
+    # (`after`), so s0's values read are 4, 8, 4, 8. The level is 1, then 5, its row at 0.5 s in
+    # s1 masked (`before`). The setting, on a stream that is not cut: 4, -2, -2.
+    assert {key: found for key, found in ranges.items() if found != [None, None]} == {
+        "speed-value-s0": [4.0, 8.0],
+        "speed-value-s1": [-4.0, -2.0],
+        "level-value-s0": [1.0, 1.0],
+        "level-value-s1": [5.0, 5.0],
+        "setting-value-s0": [-2.0, 4.0],
+    }
+    # Every other array gives neither key (a phase, the times, the masks), and no array maps an
+    # entity axis: its places are the track's own entity_ids.
+    assert all("entity" not in d["index_maps"] for d in index.values())
+    assert sorted(index["speed-validity-s0"]["chunks"][0]) == [
+        "row_count",
+        "row_start",
+        "source",
+        "time_max_s",
+        "time_min_s",
+    ]
+    # With members, one pair over the whole chunk: member m of cell k is k + m/4 + t, so s0 (t to
+    # 0.5) runs from 0 to 1 + 2/4 + 0.5, and s1 (from 0.5) from 0.5 to 2.5.
+    joined_folder = tmp_path / "joined"
+    assert write(joined_folder, joined())["problems"] == []
+    chunk = {key: d["chunks"][0] for key, d in descriptors(joined_folder, "joined").items()}
+    found = [[chunk[f"amount-value-s{g}"][name] for name in C.RANGE_KEYS] for g in (0, 1)]
+    assert found == [[0.0, 2.0], [0.5, 2.5]]
+    # Planted, in a copy: a least one step of a 64-bit number above the true one, and a least and
+    # a most on a mask. The validator refuses each (chunk.range).
+    plants = (("speed-value-s0", [np.nextafter(4.0, 5.0), 8.0]), ("speed-validity-s0", [0, 1]))
+    for array_id, scale in plants:
+        planted = tmp_path / f"planted-{array_id}"
+        assert write(planted)["problems"] == []
+        file = planted / "runs" / "toy" / "source_arrays.json"
+        data = json.loads(file.read_bytes())
+        data["arrays"][array_id]["chunks"][0].update(zip(C.RANGE_KEYS, map(float, scale)))
+        file.write_bytes(json.dumps(data).encode())
+        assert {item["code"] for item in V.check(planted)["problems"]} == {"chunk.range"}, array_id

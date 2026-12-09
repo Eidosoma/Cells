@@ -9,7 +9,9 @@ promoted: the formats are @3 and the schema version 3.0.0 (the lead's ruling on 
 Revision 2.0's step 2 is drafted too: a package's parameters and its comparisons, in the manifest
 (visualizer/docs/spatial_replay_v2/COMPARISONS.md); and its step 3: a field given by a rule, a
 view's `fields` (visualizer/docs/spatial_replay_v2/FIELDS.md), with the one evaluation of a rule
-in Python, field_value, which the reader's src/spatial/fields.js gives to the same 64 bits.
+in Python, field_value, which the reader's src/spatial/fields.js gives to the same 64 bits; and its
+step 4, storage: each chunk's least and most (RANGE_KEYS), no map of an entity axis, and the
+layout of bricks (array_bricks@1, brick_counts, brick_extent), which no array of this step gives.
 Canonical Python definitions live here under ``src/cells/records/`` so that
 every format, capability and field name is defined once (visualizer/src/spatial/contract.js is
 the reader's copy, held equal by tests).
@@ -89,6 +91,10 @@ CAPABILITIES = {
         "A quantity in space, a field, given in an epoch by a rule of the contract's table"
         " (a uniform value, a gradient or a step), everywhere or in a box"
     ),
+    "array_bricks@1": (
+        "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a"
+        " brick at the grid's high edge holding only the cells there are"
+    ),
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
 RESERVED_CAPABILITIES = ()
@@ -157,6 +163,26 @@ SOURCE_KINDS = ("raw", "npz_member")
 NPY_DESCR = {"float64": "<f8", "float32": "<f4", "uint8": "|u1", "uint32": "<u4", "int32": "<i4"}
 RESOURCE_ALIGN = 8  # an array starts at a multiple of this in a play resource, so that a typed view needs no copy
 RESOURCE_TARGET = 4 << 20  # bytes a play resource aims at, set from measurement
+# Each chunk's least and most (revision 2.0, step 4; FIELDS.md, "Storage"): the keys a chunk of an
+# array a scale is read from gives, both or neither, over the values of its rows that are read.
+RANGE_KEYS = ("value_min", "value_max")
+# An array cut into bricks along the axes of a grid (revision 2.0, step 4, built for step 6's grid):
+# `bricks` on its descriptor, `brick` on each chunk, required by presence. No array of step 4 gives
+# them: both validators refuse them by name as step 6's (chunk.brick).
+BRICKS_CAPABILITY = "array_bricks@1"
+
+
+def brick_counts(grid, bricks):
+    """The number of bricks along each axis of a grid: its cells over a brick's, rounded up."""
+    return [-(-int(n) // int(b)) for n, b in zip(grid, bricks, strict=True)]
+
+
+def brick_extent(grid, bricks, brick):
+    """The cells one brick holds along each axis: a whole brick's, or, at the grid's high edge,
+    only the cells there are (nothing is padded)."""
+    sides = zip(grid, bricks, brick, strict=True)
+    return [min(int(b), int(n) - int(k) * int(b)) for n, b, k in sides]
+
 
 # ---------------------------------------------------------------- tracks and time (sections 7 and 9)
 
@@ -498,6 +524,8 @@ def names():
         "pair_kinds": list(PAIR_KINDS),
         "sweep_parameters": list(SWEEP_PARAMETERS),
         "field_rule_capability": FIELD_RULE_CAPABILITY,
+        "range_keys": list(RANGE_KEYS),
+        "bricks_capability": BRICKS_CAPABILITY,
         "field_ways": list(FIELD_WAYS),
         "rule_forms": {
             form: {"fields": dict(spec["fields"]), "says": spec["says"]}

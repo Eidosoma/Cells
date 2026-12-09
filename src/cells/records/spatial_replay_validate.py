@@ -37,13 +37,19 @@ held from the manifest alone (check_comparisons) and across the views of the run
 under six codes of their own. So is its step 3: a field given by a rule, a view's `fields`
 (visualizer/docs/spatial_replay_v2/FIELDS.md), held by check_fields under three codes of its own
 (field.field, field.epoch, field.rule) and value.finite, unit.norm, origin.kind, quantity.field and
-capability.undeclared; and a quantity's sampled_from, by check_sampled.
+capability.undeclared; and a quantity's sampled_from, by check_sampled. So is its step 4, storage:
+each chunk's least and most of an array a scale is read from (chunk.range: check_ranges where an
+array is named, check_range where its rows are read), the end of an entity axis's map (an index
+that still gives index_maps.entity is array.descriptor), and the layout of an array cut into
+bricks (bricks_wrong, unbricked), which no array of this step gives: `bricks` and `brick` are
+refused by name as step 6's (chunk.brick), and array_bricks@1 is required by their presence.
 """
 
 from __future__ import annotations
 
 import argparse
 import io
+import itertools
 import json
 import math
 import re
@@ -166,7 +172,16 @@ CODES = {
     "capability.form": ("problem", "A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1."),
     "capability.unknown": ("problem", "A required capability is not one this contract defines; a reserved one is named as reserved."),
     "capability.optional": ("note", "An optional capability is not one this contract defines: what needs it is left out."),
-    "capability.undeclared": ("problem", "A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it."),
+    "capability.undeclared": (
+        "problem",
+        "A run holds a track or a domain whose capability it does not require (a surface:"
+        " sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of"
+        " a junction's kinds, a quantity that says how it is signed (directed) or a segment"
+        " (junctions@1), a shape of a form that needs one or a shape that says see_through"
+        " (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an array whose"
+        " descriptor gives bricks (array_bricks@1), an entity born or retired within it, an event"
+        " or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it.",
+    ),
     "capability.scope": ("problem", "The manifest requires a capability that one of its runs does not require: a package requires only what every run requires."),
     "run.entry": ("problem", "A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level."),
     "run.twice": ("problem", "Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused."),
@@ -218,7 +233,7 @@ CODES = {
     "track.kind": ("problem", "A track's kind is not one of the contract's, or is one this reader does not read yet."),
     "track.stream": ("problem", "A track's stream is not declared."),
     "track.segment": ("problem", "A track gives an entry for a segment its stream does not have, or two entries for one segment."),
-    "track.entity": ("problem", "A track names an entity that is not declared, or its array's entity axis does not list the same ids in the same order."),
+    "track.entity": ("problem", "A track names an entity that is not declared, or one twice."),
     "track.array": ("problem", "A track's array is not declared, or its dtype, shape, component axis or member axis (as long as its quantity's members, and not mapped) does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk."),
     "track.interpolation": ("problem", "A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates."),
     "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
@@ -267,8 +282,29 @@ CODES = {
     # the array index and the data
     "index.format": ("problem", "A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such."),
     "index.field": ("problem", "A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view."),
-    "array.descriptor": ("problem", "An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes."),
+    "array.descriptor": (
+        "problem",
+        "An array's descriptor does not give its own id, a known dtype, little-endian C order, a"
+        " shape and as many named axes; or it maps an axis to a list that is not one id for each"
+        " place, or maps an entity axis (index_maps.entity, which revision 2.0 removed: a place"
+        " along an entity axis is the track's own entity_ids, in order).",
+    ),
     "chunk.rows": ("problem", "An array's chunks do not cover its rows once each, in order."),
+    "chunk.range": (
+        "problem",
+        "A chunk of an array a scale is read from (a quantity's values that are numbers, with or"
+        " without members) does not give value_min and value_max as the least and the most of its"
+        " values that are read (where the mask is 1), compared as numbers, both or neither, and"
+        " neither where no value of it is read; or a chunk of another array that a place names"
+        " gives either.",
+    ),
+    "chunk.brick": (
+        "problem",
+        "An array's descriptor gives bricks, or a chunk a brick: bricks are for the arrays of a"
+        " field on a grid (revision 2.0, step 6), which this reader does not read yet. Where step 6"
+        " reads them, its chunks hold each brick of each run of rows once, in order, each with the"
+        " bytes of the cells it has (bricks_wrong).",
+    ),
     "chunk.length": ("problem", "A chunk's bytes are not its rows times the bytes of one row."),
     "chunk.bounds": ("problem", "A chunk reaches past the end of its resource."),
     "chunk.source": ("problem", "A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length."),
@@ -554,6 +590,205 @@ def read_manifest(package):
 
 # ---------------------------------------------------------------- arrays
 
+# What is said of an array that gives bricks, or of a map of its entity axis (revision 2.0, step 4).
+BRICKS_LATER = (
+    "gives bricks (or a chunk of it a brick): bricks are for the arrays of a field on a grid,"
+    " revision 2.0's step 6, which this reader does not read yet"
+)
+NO_ENTITY_MAP = (
+    "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an"
+    " entity axis is the track's own entity_ids, in order"
+)
+
+
+# ---------------------------------------------------------------- each chunk's least and most
+
+
+def gives_range(track, role):
+    """Whether the array a track names under `role` gives each chunk's least and most (FIELDS.md,
+    "Which arrays give them"): a quantity's values that are numbers, with or without members,
+    wherever they lie (on entities, a curve's points, a surface's faces or vertices), as the
+    kind's table (quantity_arrays) has them: float64 or float32. Never a category's, a vector's, a
+    mask, a time, a static array of a domain, or an array of geometry."""
+    if track.get("kind") != "quantity" or role != "value":
+        return False
+    roles, _ = quantity_arrays(track)
+    return "float32" in roles["value"][1]
+
+
+def least_most(values, mask, start, count, places, per):
+    """The least and the most of the values that are read in rows [start, start + count) of an
+    array over [row, place, per] (flat, in C order), with its mask over [row, place] (None: every
+    value is read), compared as numbers; None where no value of those rows is read. With members
+    (`per` above 1) it is over the whole chunk: every member of every place read."""
+    if mask is None:  # every value of the rows is read: one pass of the built-ins over them
+        part = values[start * places * per : (start + count) * places * per]
+        return (min(part), max(part)) if len(part) else None
+    low = high = None
+    for row in range(start, start + count):
+        for place in range(places):
+            if not mask[row * places + place]:
+                continue
+            first = (row * places + place) * per
+            for n in range(first, first + per):
+                value = values[n]
+                if low is None or value < low:
+                    low = value
+                if high is None or value > high:
+                    high = value
+    return None if low is None else (low, high)
+
+
+def stated_range(chunk):
+    """A chunk's least and most as 64-bit numbers where it gives both as numbers; else None."""
+    if not all(name in chunk and C.number(chunk[name]) for name in C.RANGE_KEYS):
+        return None
+    return float(chunk[C.RANGE_KEYS[0]]), float(chunk[C.RANGE_KEYS[1]])
+
+
+def range_arrays(view):
+    """{array id: its mask's id, or None} of every array a run's view names that gives each
+    chunk's least and most (gives_range), for a writer of a package: the fixtures' tool and the
+    packager."""
+    out = {}
+    for track in section(view, "tracks"):
+        if not isinstance(track, dict) or not isinstance(track.get("segments"), list):
+            continue
+        for entry in track["segments"]:
+            named = entry.get("arrays") if isinstance(entry, dict) else None
+            if isinstance(named, dict) and "value" in named and gives_range(track, "value"):
+                out[named["value"]] = named.get("validity")
+    return out
+
+
+def check_range(report, index, key, values, mask):
+    """Each chunk of an array a scale is read from, its rows read whole (`values`, with the mask
+    of its entry or None), against the least and most it states: both, where any of its values is
+    read, as those values' least and most compared as numbers (-0.0 and 0.0 are equal); neither
+    where none is. A chunk whose keys are not both numbers is said where the array is named
+    (check_ranges), and not held here. Neither is held where the mask does not fit the values."""
+    d = index.arrays[key]
+    rows, places = d["shape"][0], d["shape"][1] if len(d["shape"]) > 1 else 0
+    per = math.prod(d["shape"][2:])
+    if places == 0 or per == 0 or (mask is not None and len(mask) != rows * places):
+        return
+    for k, chunk in enumerate(d["chunks"]):
+        given, stated = [name for name in C.RANGE_KEYS if name in chunk], stated_range(chunk)
+        if given and stated is None:
+            continue
+        found = least_most(values, mask, chunk["row_start"], chunk["row_count"], places, per)
+        if found == stated:
+            continue
+        if found is None:
+            said = "gives a least and a most, and no value of its rows is read: it gives neither"
+        else:
+            read = f"its values read run from {found[0]!r} to {found[1]!r}"
+            gave = f"gives {stated[0]!r} to {stated[1]!r}" if stated else "gives none"
+            said = f"{gave}, and {read}"
+        at = f"arrays.{key}.chunks[{k}]"
+        report.add("chunk.range", f"{index.file}: chunk {k} of {key!r} {said}.", index.file, at)
+
+
+def check_ranges(report, index, used, ranged):
+    """The least and most of each chunk of every array a place of the view names (`used`): on an
+    array a scale is read from (`ranged`), both or neither, each a number; on any other, neither.
+    Whether they are the least and the most of the values read is held where the rows are read
+    (check_range). An array that nothing names is not held, as its time bounds are not."""
+    for key in used:
+        d = index.arrays.get(key)
+        for k, chunk in enumerate(d["chunks"] if d is not None else []):
+            given = [name for name in C.RANGE_KEYS if name in chunk]
+            if not given:
+                continue
+            if key not in ranged:
+                said = f"gives {' and '.join(given)}, and no scale is read from it: neither"
+            elif stated_range(chunk) is None:
+                said = "gives one of value_min and value_max alone, or one that is not a number"
+            else:
+                continue
+            at = f"arrays.{key}.chunks[{k}]"
+            report.add("chunk.range", f"{index.file}: chunk {k} of {key!r} {said}.", index.file, at)
+
+
+# ---------------------------------------------------------------- bricks, for step 6's grid
+
+
+def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
+    """What is wrong with the layout of an array cut into bricks (FIELDS.md, "Storage"), as a pair
+    (what, words), or None. `rows`: its rows along axis zero; `grid`: the cells along each axis
+    it bricks; `bricks`: its descriptor's, a whole number of at least 1 for each of them (what:
+    "bricks"); `cell_bytes`: the bytes of one cell (its dtype's, times what is whole in every
+    brick, such as a quantity's members); `chunks`: its chunks, each with row_start, row_count,
+    brick and byte_length. The chunks take the rows in runs that follow on from row 0 to `rows`
+    ("rows"), each run every brick once in C order, the last axis fastest, each chunk of the run
+    giving the run's rows; a brick is a whole number within the grid for each axis ("outside"),
+    stands once in its run ("twice"), and none is left out ("missing"); a chunk holds row_count
+    times its brick's cells times cell_bytes, a brick at the grid's high edge only the cells there
+    are, nothing padded ("bytes"). No array of revision 2.0's step 4 gives bricks: step 6's
+    validators call this for a field's arrays. The reader's bricksWrong gives the same."""
+    good = isinstance(bricks, list) and len(bricks) == len(grid)
+    if not (good and all(C.whole(b) and b >= 1 for b in bricks)):
+        return "bricks", f"its bricks are not a whole number from 1 for each of {len(grid)} axes"
+    counts = C.brick_counts(grid, bricks)
+    order = [list(place) for place in itertools.product(*(range(n) for n in counts))]
+    row, k = 0, 0
+    while row < rows:
+        if k >= len(chunks):
+            return "missing", f"its chunks end at row {row}, and it has {rows} rows"
+        start, count = chunks[k].get("row_start"), chunks[k].get("row_count")
+        if not (C.whole(start) and C.whole(count) and start == row and 1 <= count <= rows - row):
+            return "rows", f"chunk {k} starts at row {start!r} with {count!r} rows, at row {row}"
+        seen = []
+        for wanted in order:
+            if k >= len(chunks):
+                return "missing", f"the run of rows from {row} ends before its brick {wanted}"
+            chunk = chunks[k]
+            brick = chunk.get("brick")
+            placed = isinstance(brick, list) and len(brick) == len(grid)
+            if not (placed and all(map(C.whole, brick))):
+                return "outside", f"chunk {k} gives the brick {brick!r}, no place of {counts}"
+            brick = [int(n) for n in brick]
+            if any(n < 0 or n >= c for n, c in zip(brick, counts, strict=True)):
+                return "outside", f"chunk {k} gives the brick {brick}, outside the grid's {counts}"
+            if brick in seen:
+                return "twice", f"chunk {k} gives the brick {brick} twice in the run from row {row}"
+            if brick != wanted:
+                return "missing", f"chunk {k} gives the brick {brick}, and {wanted} is next"
+            first, many = chunk.get("row_start"), chunk.get("row_count")
+            if not (C.whole(first) and C.whole(many) and first == start and many == count):
+                return "rows", f"chunk {k} does not give its run's rows, {count} from row {start}"
+            held = count * math.prod(C.brick_extent(grid, bricks, brick)) * cell_bytes
+            length = chunk.get("byte_length")
+            if not (C.whole(length) and length == held):
+                return "bytes", f"chunk {k} is {length!r} bytes, its cells {held}"
+            seen.append(brick)
+            k += 1
+        row += count
+    if k != len(chunks):
+        return "rows", f"chunk {k} lies past the last of its {rows} rows"
+    return None
+
+
+def unbricked(rows, grid, bricks, per, chunks, parts):
+    """The values of an array cut into bricks as one flat list in C order over [row, *grid, per],
+    from its chunks (their rows and bricks, as bricks_wrong holds them) and each chunk's values
+    (`parts`: flat, C order over [its rows, its brick's cells, per]). Step 6's validator reads a
+    field's arrays through it; the reader addresses a value in place (src/spatial/arrays.js,
+    brickPlace)."""
+    out = [None] * (rows * math.prod(grid) * per)
+    strides = [math.prod(grid[a + 1 :]) for a in range(len(grid))]
+    for chunk, part in zip(chunks, parts, strict=True):
+        extent = C.brick_extent(grid, bricks, chunk["brick"])
+        low = [int(k) * int(b) for k, b in zip(chunk["brick"], bricks, strict=True)]
+        n = 0
+        for row in range(chunk["row_start"], chunk["row_start"] + chunk["row_count"]):
+            for local in itertools.product(*(range(e) for e in extent)):
+                cell = sum((low[a] + local[a]) * strides[a] for a in range(len(grid)))
+                first = (row * math.prod(grid) + cell) * per
+                out[first : first + per] = part[n : n + per]
+                n += per
+    return out
+
 
 class Index:
     """A run's array index, read and checked: its descriptors, and the values of an array on request."""
@@ -597,6 +832,8 @@ class Index:
                 report.add("resource.entry", f"{file}: the resource {name} does not give a whole length (byte_length) and a SHA-256.", file, f"resources.{name}")
             else:
                 self.resources[name] = {"byte_length": int(entry["byte_length"]), "sha256": entry["sha256"]}
+        # The arrays whose descriptor gives bricks, whatever it gives: they need array_bricks@1.
+        self.bricked = sum(1 for d in arrays.values() if isinstance(d, dict) and "bricks" in d)
         for key, descriptor in arrays.items():
             held = self.descriptor(key, descriptor)
             if held is not None:
@@ -617,8 +854,21 @@ class Index:
             report.add("array.descriptor", f"{file}: the array {key!r} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.", file, field)
             return None
         shape = [int(n) for n in shape]
+        # Bricks are a field's on a grid (revision 2.0, step 6): no array of this step gives them,
+        # and one that does is said once, here, and not read on (its chunks are not rows).
+        if "bricks" in d or any("brick" in chunk for chunk in d["chunks"]):
+            report.add("chunk.brick", f"{file}: the array {key!r} {BRICKS_LATER}.", file, field)
+            return None
         sound, chunks = True, []
         for axis, ids in d.get("index_maps", {}).items():
+            if axis == "entity":
+                # Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a
+                # track names its entities once. The array is not read on, as one whose map is
+                # wrong is not.
+                said = f"{file}: the array {key!r} {NO_ENTITY_MAP}."
+                report.add("array.descriptor", said, file, f"{field}.index_maps.entity")
+                sound = False
+                continue
             # One id for each place along the axis, each in words, no two the same.
             if axis not in axes or not isinstance(ids, list) or len(ids) != shape[axes.index(axis)] or not all(is_text(item) for item in ids) or len(set(ids)) != len(ids):
                 report.add("array.descriptor", f"{file}: the array {key!r} maps its axis {axis!r} to a list that is not one id for each place.", file, f"{field}.index_maps.{axis}")
@@ -1159,10 +1409,12 @@ def check_unit_rows(report, values, mask, count, width, key, name, ids, file, wh
     return True
 
 
-def check_tracks(report, view, index, streams, entities, file, used, required, left_limits):
+def check_tracks(report, view, index, streams, entities, file, used, required, left_limits, ranged):
     """The tracks of a view. Returns (tracks, sampled, points): every track with an id of its own; each sound entry of a
     track whose rows can be read, for the check of lifetimes once the entities are read; and each entry of a track on a
     domain's elements, for the check of its epoch and its elements once the domains are read (check_on_domains)."""
+    # `ranged` gains each array a track names where a scale is read from it (gives_range); its
+    # chunks' least and most are held where its rows are read (check_range).
     tracks, sampled, points = {}, [], []
     for t, track in enumerate(section(view, "tracks")):
         at = f"tracks[{t}]"
@@ -1217,6 +1469,8 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 if d is None:
                     report.add("track.array", f"{file}: the track {name!r} names the array {key!r} as its {role} in {segment!r}, which is not declared.", file, where)
                     continue
+                if gives_range(track, role):
+                    ranged.add(key)  # named where a scale is read from it, whether or not it fits
                 if key in used:
                     report.add("array.shared", f"{file}: the array {key!r} is named by {used[key]} and by {where}.", file, where)
                     continue
@@ -1238,8 +1492,6 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                     report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the {role} of the {kind} track {name!r} in {segment!r} is {' or '.join(dtypes)} ['sample', {', '.join(map(repr, axes))}] with {want[0]} samples{named}.{wide}", file, where)
                     continue
                 fitted[role] = key
-                if ids is not None and "entity" in axes and d.get("index_maps", {}).get("entity") != ids:
-                    report.add("track.entity", f"{file}: the array {key!r} lists its entities as {d.get('index_maps', {}).get('entity')!r}, and the track {name!r} as {ids!r}: the same ids in the same order.", file, where)
                 values = index.read(key)
                 if role == "validity" and values is not None and any(value > 1 for value in values):
                     report.add("mask.values", f"{file}: the mask {key!r} of the track {name!r} holds a value other than 0 and 1.", file, where)
@@ -1266,7 +1518,10 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 continue  # what cannot be read, or a mask that is not 0 and 1, is said once above
             first = index.arrays[fitted[next(iter(roles))]]
             places = first["shape"][1]
-            names = first.get("index_maps", {}).get(base, ids if base == "entity" else list(range(places)))  # the entities, or the elements
+            # The entities are the track's own, in order (revision 2.0 maps no entity axis); a
+            # domain's elements are their ids where the arrays list them, else their places.
+            maps = first.get("index_maps", {})
+            names = ids if base == "entity" else maps.get(base, list(range(places)))
             mask = rows.get("validity")
             if base != "entity" and (places == 0 or (mask is not None and index.arrays[fitted["validity"]]["shape"][1] != places)):
                 continue  # element-count mismatches on domain tracks are reported by check_on_domains
@@ -1280,6 +1535,9 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 stray = next((value for n, value in enumerate(rows["value"]) if (mask is None or mask[n]) and value not in known), None)
                 if stray is not None:
                     report.add("quantity.category", f"{file}: the categorical array {fitted['value']!r} of the track {name!r} stores {stray!r}, which its categories ({sorted(known)}) do not name.", file, f"{here}.arrays.value")
+            # Each chunk's least and most, where a scale is read from the values (step 4).
+            if gives_range(track, "value"):
+                check_range(report, index, fitted["value"], rows["value"], mask)
             if base != "entity":
                 if len(ids) != 1:
                     continue  # check_lies already reported track.field for non-singleton domain entity_ids
@@ -2562,14 +2820,25 @@ def check_run(package, manifest, k, run, ids):
     # A run whose index holds an array reads it as a binary resource (section 5.6).
     if index.data["arrays"] and C.ARRAYS_CAPABILITY not in required:
         report.add("capability.undeclared", f"{file}: the run's index holds {len(index.data['arrays'])} arrays, which need {C.ARRAYS_CAPABILITY}, and the run does not require it.", file, "required_capabilities")
+    # An array whose descriptor gives bricks needs array_bricks@1, whatever it gives (step 4).
+    if index.bricked and C.BRICKS_CAPABILITY not in required:
+        said = f"{index.bricked} arrays of the run's index give bricks"
+        need = f"which need {C.BRICKS_CAPABILITY}, and the run does not require it"
+        where = "required_capabilities"
+        report.add("capability.undeclared", f"{file}: {said}, {need}.", file, where)
     streams = check_streams(report, view, index, file, used, left_limits, span, valid)
     entities_known = {entity["id"] for entity in section(view, "entities") if isinstance(entity, dict) and isinstance(entity.get("id"), str)}
-    tracks, sampled, points = check_tracks(report, view, index, streams, entities_known, file, used, required, left_limits)
+    ranged = set()  # the arrays named where a scale is read from them (gives_range)
+    tracks, sampled, points = check_tracks(
+        report, view, index, streams, entities_known, file, used, required, left_limits, ranged
+    )
     frames = check_frames(report, view, tracks, file)
     example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
     entities, lives = check_entities(report, view, frames, file, required, example)
     domains = check_domains(report, view, index, entities, lives, frames, file, start if timed else None, end if timed else None, used, required)
     check_on_domains(report, view, index, tracks, points, domains, file, used)
+    # Revision 2.0, step 4: each chunk's least and most, on every array a place of the view names.
+    check_ranges(report, index, used, ranged)
     # Revision 2.0, step 3: the fields given by a rule, and each quantity sampled from one.
     span = (start, end) if timed else (None, None)
     fields, _ = check_fields(report, view, entities, frames, file, *span, required)

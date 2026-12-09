@@ -81,9 +81,14 @@ silence (a curve said to be flat).
 data file, ``data/arrays.bin``: every array little-endian in C order, each at an 8-byte boundary,
 located by ``{kind: "raw", resource, byte_offset, byte_length}``, with the file's length and SHA-256
 in the index's ``resources``. Axes come from the validator's own table of track kinds
-(``TRACKS[kind]["arrays"]``) and index maps by axis: an entity axis to the track's ``entity_ids``,
-a component axis to its components, a curve's points to their ids, and a surface's faces and
-vertices to none. The manifest, ``experiment_package.json``, is written for one run or several.
+(``TRACKS[kind]["arrays"]``) and index maps by axis: a component axis to its components, a curve's
+points to their ids, and an entity axis, a surface's faces and vertices and a member axis to none
+(revision 2.0 maps no entity axis: a place along it is the track's own ``entity_ids``). Each chunk
+of an array a scale is read from (the validator's ``gives_range``: a quantity's values that are
+numbers, with or without members) gives ``value_min`` and ``value_max``, the least and the most of
+its values that are read (``range_of``), or neither where none is; every other chunk gives neither.
+A value that is not finite is refused, masked or not. The manifest, ``experiment_package.json``, is
+written for one run or several.
 Documents are canonical JSON (the contract's ``json_bytes``) and ``created_utc`` is the caller's,
 so the same input gives the same bytes.
 
@@ -159,8 +164,9 @@ from cells.records import spatial_replay_validate as V
 # 0.3.0+lane.1: main's 0.3.0 on the viewer lane's branch of revision 2.0, not promoted: the breaking
 # cut, the formats @3 and the schema version 3.0.0, and step 2: a package's parameters and its
 # comparisons, and a run's replicate; and step 3: a field given by a rule, in the view's `fields`
-# (written, empty, in every view). A later merge of main's next version makes it
-# <that version>+lane.N.
+# (written, empty, in every view); and step 4: each chunk's least and most of an array a scale is
+# read from, and no map of an entity axis, in every index it writes. A later merge of main's next
+# version makes it <that version>+lane.N.
 RECORDER = {"module": "cells.records.spatial_replay", "version": "0.3.0+lane.1"}
 LEVEL = "source"
 DATA_FILE = "data/arrays.bin"
@@ -584,7 +590,9 @@ class Arrays:
     def __init__(self):
         self.items, self.size = [], 0
 
-    def add(self, array_id, values, axes, index_maps=None, *, times=None):
+    def add(self, array_id, values, axes, index_maps=None, *, times=None, scale=None):
+        """One array, in one chunk. `scale`: the least and the most of its values that are read,
+        where a scale is read from it (range_of), or None: its chunk then gives neither."""
         if not (isinstance(array_id, str) and re.fullmatch(C.ID_PATTERN, array_id)):
             raise RecordingRefused(f"the array id {array_id!r} is not an id of the contract")
         if any(item[0] == array_id for item in self.items):
@@ -592,6 +600,10 @@ class Arrays:
         name = values.dtype.name
         if name not in NUMPY_DTYPES:
             raise RecordingRefused(f"the array {array_id!r} is {name}, which the contract has not")
+        if values.dtype.kind == "f" and not np.isfinite(values).all():
+            # A missing value is masked, never NaN (value.finite), masked or not; and a least or a
+            # most that is not a number has no JSON.
+            raise RecordingRefused(f"the array {array_id!r} holds a value that is not finite")
         data = np.ascontiguousarray(values, dtype=NUMPY_DTYPES[name])  # Little-endian, same values.
         self.size += -self.size % C.RESOURCE_ALIGN
         chunk = {
@@ -606,6 +618,8 @@ class Arrays:
         }
         if times is not None:
             chunk["time_min_s"], chunk["time_max_s"] = float(times[0]), float(times[-1])
+        if scale is not None:
+            chunk.update(zip(C.RANGE_KEYS, scale, strict=True))
         descriptor = {
             "array_id": array_id,
             "dtype": name,
@@ -685,6 +699,17 @@ def fitted(values, dtypes, want, what, why=""):
             f"wanted{why}, never converted"
         )
     return values
+
+
+def range_of(values, mask):
+    """The least and the most of a chunk's values that are read (revision 2.0, step 4): `values`
+    over [rows, place, ...], `mask` over [rows, place] or None (every value read); with members,
+    over every member of every place read. None where no value is read: the chunk gives neither
+    key. Compared as numbers, so that -0.0 and 0.0 are one."""
+    read = values if mask is None else values[np.asarray(mask, dtype=bool)]
+    if read.size == 0:
+        return None
+    return float(read.min()), float(read.max())
 
 
 def padded(values, rows, short):
@@ -1052,7 +1077,9 @@ def track_arrays(arrays, track, stream, epochs=None):
     axis = V.element_axis(fields)
     if epochs is None:  # On its entities: one array over its stream's times, for every segment.
         everything = {"epoch": None, "segments": list(range(len(spans))), "values": given}
-        everything.update(validity=validity, statics=fixed, ids=ids, count=len(ids), why="")
+        # No array maps an entity axis (revision 2.0, step 4): a place along it is the track's
+        # own entity_ids, in order, so the group lists no ids for the maps.
+        everything.update(validity=validity, statics=fixed, ids=None, count=len(ids), why="")
         groups = [everything]
     else:
         lying = epochs.lying(stream, name)
@@ -1124,6 +1151,7 @@ def track_arrays(arrays, track, stream, epochs=None):
                     ["sample", *axes],
                     maps_of(axes, axis, listed),
                     times=times[first : last + 1],
+                    scale=range_of(rows_of, mask) if V.gives_range(fields, role) else None,
                 )
             if mask is not None:
                 named["validity"] = arrays.add(
