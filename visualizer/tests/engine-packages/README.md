@@ -6,15 +6,16 @@ fixture with invented numbers (`tools/make_replay_fixtures.py`). These hold the 
 
 | Folder | The run | Recorded | Size |
 | --- | --- | --- | --- |
+| `m0-free-rotor-lane-5` | Milestone 0's, as `m0-free-rotor-lane-4` below, its rotor's physical approximation now naming the pieces that compute it and its drag as it ran (`docs/spatial_replay_v2/MODELLED_PARTS.md`). For development only, not judged | **The lane's development recording of revision 2.0 with step 8**, on its branch `spatial-replay-20-body-models`, 9 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of that branch at `e510b5816` (the engine's files as committed there: steps 2 to 6 and step 8, with the driver's change drafted by the lane for the lead's review), run out of process under the lane's memory cap. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 74,713 bytes |
 | `m0-free-rotor-lane-4` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag, which the package states as a sweep over the drag. For development only, not judged | **The lane's development recording of revision 2.0 with step 4**, on its branch `spatial-replay-20-storage`, 9 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of that branch at `09dc8024a` (the engine's files as committed there: the cut, steps 2 and 3, and step 4, storage), run out of process under the lane's memory cap. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 73,862 bytes |
 
 ## What reads them
 
 - `tests/spatial_replay.test.mjs`: both validators, the packager and the reader, held to numbers derived by hand from
-  the run's own parameters (`m0-free-rotor-lane-4`).
-- `tools/check_spatial.mjs`: the view in a browser (the same).
+  the run's own parameters (`m0-free-rotor-lane-5`).
+- `tools/check_spatial.mjs`: the view in a browser (`m0-free-rotor-lane-4` until the view's merge with step 8).
 - `tools/measure_spatial.mjs`: the measurements of `docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md`, section 6 (the
-  same).
+  same), and `tests/spatial_view.test.mjs`, which reads its manifest's source (the same).
 
 Each of them packs the source package into a scratch folder under `out/`, under the run's own name, `m0-free-rotor`.
 No play package is committed.
@@ -30,10 +31,28 @@ No play package is committed.
   name: its manifest says so in words, and this page names the revision it was made at (the row above).
 - **Public and licensed.** Only a package whose manifest says `visibility: public` and states a licence is committed.
 - **Small.** A package here is read by every run of the tests: tens of kilobytes, not megabytes.
-- **Checked as it stands:** `python3 -I tools/check_replay_package.py tests/engine-packages/m0-free-rotor-lane-4`.
+- **Checked as it stands:** `python3 -I tools/check_replay_package.py tests/engine-packages/m0-free-rotor-lane-5`.
 
 The repository's top `.gitignore` leaves out every folder named `runs/`, which is a package's own layout. This
 folder's packages are excepted in `visualizer/.gitignore`.
+
+## How `m0-free-rotor-lane-5` was confirmed
+
+Step 8 lets a physical approximation name the pieces of code that compute what it applies to and the numbers they ran
+with (`docs/spatial_replay_v2/MODELLED_PARTS.md`, with the lead's answers of 9 December 2026), and Milestone 0's driver
+now gives both for its rotor: the model and the kind its sentence `model` names (`cells.model.resolved_pump_tissue@3`,
+role `model`; `cells.kind.transporter@1`, role `kind`), no law, and its drag as it ran (0.25 and 0.5 pN nm s/rad, the
+arms' own parameter, which both validators hold equal to the run's), with its source in words. Both validators of the
+branch pass `m0-free-rotor-lane-4` as well: nothing it has became wrong. Compared with `m0-free-rotor-lane-4`, file by
+file: each run's data file, its events and its source arrays are the same bytes; each run's view differs only in the
+rotor's entry's `pieces` and `parameters`, added (13,109 to 13,535 and 13,534 bytes); each run's evidence in the
+digest of the engine's own run manifest alone (`run_manifest_sha256`), whose run was made again; and the manifest in
+`created_utc` alone. Every JSON document of it was read before it was committed.
+
+`m0-free-rotor-lane-4` is left in place, as `m0-free-rotor-lane-3` was at step 4: `tools/check_spatial.mjs` and
+`tools/measure_spatial.mjs` name it in their constant `ROTOR_SOURCE`, and `tests/spatial_view.test.mjs` reads its
+manifest, all three the view's files. When the view is merged with step 8, they move to `m0-free-rotor-lane-5` and
+`m0-free-rotor-lane-4` can be moved out of the tree; it stays in the history.
 
 ## How `m0-free-rotor-lane-4` was confirmed
 

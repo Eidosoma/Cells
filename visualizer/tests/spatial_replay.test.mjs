@@ -9,7 +9,7 @@
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
-// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-4), held to numbers derived by hand from its own
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-5), held to numbers derived by hand from its own
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
@@ -3526,7 +3526,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-4"); // the latest recording (its README)
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"); // the latest recording (its README)
 
 test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
   // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.
@@ -3587,6 +3587,9 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
     const run = await pkg.openRun(id), speed = TORQUE / drag, power = TORQUE * speed; // 32 or 16 rad/s; 256 or 128 pN nm a second
     assert.equal(run.blocked, null);
     assert.deepEqual([run.start, run.end, run.entities.get("rotor").type], [0, 3.5, "cells.rotor"]);
+    // What models the rotor (revision 2.0, step 8): the model and the kind its sentence names, no law, and its drag as it
+    // ran, the run's own parameter, with the manifest's unit.
+    assert.deepEqual(run.physical().map((item) => [item.id, item.pieces, item.parameters.map((p) => [p.parameter_id, p.value, p.declaration?.unit])]), [["overdamped-rotor", [{ id: "cells.model.resolved_pump_tissue@3", role: "model" }, { id: "cells.kind.transporter@1", role: "kind" }], [["drag_pN_nm_s_per_rad", drag, "pN nm s/rad"]]]]);
     // It states no field (revision 2.0, step 3): its view's fields are there, and empty.
     assert.deepEqual([run.view.fields, run.fields.size], [[], 0]);
     // Its shapes, and the frame they turn in, are drawn for the picture: the model has no geometry.
