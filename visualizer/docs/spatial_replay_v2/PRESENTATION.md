@@ -560,6 +560,48 @@ The second set changed its charts and its format, as said under it.
 - What a package of revision 2.0 writes as its version was put to the lead in `NEXT_REVISION.md` ("Still open with
   the lead"), and is answered there: `@3` and `3.0.0`.
 
+## Added on 9 December 2026: four more things an opening may name
+
+Proposed by the lane on 9 December 2026, and open: the four questions at this section's end are not answered.
+Nothing of this proposal is built yet (step 7), so they can be built with it.
+
+Since the answers above, revision 2.0's view gained four things a visitor can turn on, and an opening can name none
+of them: the way a field is drawn (a slice, a see-through volume, a level surface), what moved between bodies and a
+field, every body's trail, and a part's card. A producer whose run is about bodies in a medium knows that its
+package is best opened with the medium seen through, what the bodies took marked, their trails behind them and one
+body's card open. Today the visitor has to find each by hand, which is what this proposal is there to spare.
+
+Four additions to `opening`, each optional and each a hint as the others are: looked up in each run shown; shown
+nothing for where a run does not declare what it names, which is no breach; and dropping the document whole only
+where it is wrong in the document itself.
+
+| Field | Type | What it means |
+| --- | --- | --- |
+| `fields` | a list whose entries are a field id, as above, or `{field_id, drawn}` | `drawn` is a list of words of the viewer's table of ways to draw a field: `slice`, `level`, `volume`. A word a reader does not know, and a way the field cannot take (a volume of a field given by a rule, or of one that lies on one layer), fall back to the viewer's default for that field, and the page says which word it left, as it does for a chart's `kind`. The recorder refuses a word that is not one of the three. |
+| `exchange` | `{track_id}`, with `entity_id` optional | What moved between bodies and a field, shown first: a track of kind `exchange` (`FIELDS.md`), for every body, or for the one entity or member named. |
+| `trails_of` | an entity id, or a member's id | The trails shown first: those of every body of that entity's type, or of every member of that member's population, with its own standing out. |
+| `select` | an entity id, or a member's id | The part whose card is open first (`MODELLED_PARTS.md`). |
+
+- **What they never give.** A stretch of time, a length of trail, a scale's range, an opacity, a level of detail,
+  a place of a slice: those stay the viewer's defaults, the address's and the visitor's, as a chart's scale and
+  window do (answer 22, items 5 and 6).
+- **Wrong in the document itself:** a `drawn` that is not a list of words, an `exchange` that is not an object
+  with a `track_id`, an id of the wrong form. The note `presentation.dropped`, and the document dropped whole.
+- **Wrong against a run:** a field, a track or an entity the run does not declare; a `track_id` that is not an
+  exchange there; an entity with no recorded place for a trail. That run shows nothing for it, and says why where
+  it would stand.
+- **`centre_on`, `select` and `trails_of` are three things** and may name three parts: the one kept in the
+  middle, the one whose card is open, and the one whose kind's trails are drawn.
+
+**The four questions, for the lead:**
+
+1. `fields` entries as `{field_id, drawn}`, with `drawn` a list of the words `slice`, `level` and `volume`, an
+   unknown word or a way the field cannot take falling back to the viewer's default? This adds to the sentence
+   above that how each field is drawn is the viewer's default.
+2. `opening.exchange`, `{track_id}` with an optional `entity_id`?
+3. `opening.trails_of`, an entity's or a member's id?
+4. `opening.select`, an entity's or a member's id, opening that part's card?
+
 ## Not in this proposal
 
 A colour, a finish or a light (`SHAPES.md`, answer 2: they stay the viewer's); the ends of a colour scale, and the
