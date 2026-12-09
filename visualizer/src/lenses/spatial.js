@@ -94,6 +94,7 @@ import { Series } from "./spatial_chart.js";
 import { SpatialInspector } from "./spatial_inspector.js";
 import { SpatialWorkbench } from "./spatial_workbench.js";
 import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
+import { COMPARE_STYLES, ComparisonChoice } from "./spatial_compare.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
@@ -114,6 +115,8 @@ const TURN = 2 * Math.PI;
 /** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
 const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
+/** The second arm's tone, the card's (--sp-arm-1, spatial_card.js): in one space its shapes are drawn in it, the first arm's in the page's accent. */
+const SECOND_ARM = "#c5771f";
 /**
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
@@ -179,7 +182,10 @@ export class SpatialLens {
     };
     this.player.addEventListener("state", this.wake);
     this.workbench = new SpatialWorkbench(this, { root, document }); // the charts' workbench, and what the steps stop at
-    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES }, { root, document });
+    // How the runs relate, as the package states it: the comparison chosen and what follows from it (spatial_compare.js).
+    this.comparing = new ComparisonChoice(this);
+    this.idle = null; // where no run is open (neither arm of a comparison is a run): { words }, and the visitor chooses runs
+    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
 
@@ -202,12 +208,15 @@ export class SpatialLens {
       // The picks a check refused are no runs: each is read for its reason alone, and one that cannot be read says so.
       this.refusals = await Promise.all(this.pkg.refused.map((entry) => this.pkg.refusal(entry.run_id).catch((error) => ({ run_id: entry.run_id, case_id: entry.case_id, reason: null, unread: String(error?.says || error?.message || error) }))));
       // The opening, from the manifest alone (src/spatial/comparisons.js): the two arms of the package's first comparison,
-      // or its first two runs where it states none. An arm that is a refused pick alone shows no run, and the card says so.
+      // or its first two runs where it states none; or those of a comparison the address asked for (spatial_compare.js).
+      // An arm that is a refused pick alone shows no run, and the card says so. Where no arm is a run, or the first
+      // comparison cannot be read, no run is open: the card says why, and the visitor chooses runs (`idle`).
       this.opening = this.pkg.opening;
-      const shown = this.opening.arms.map((arm) => arm.run_id).filter((id) => id !== null);
-      if (!shown.length) return this.fail(`${this.openingWords().join(" ")} Neither of its two arms is a run, so no run is open.`);
-      this.setArms(shown);
+      const shown = this.comparing.settle();
+      this.comparing.fresh = true;
       this.status = null;
+      if (!shown.length) this.rest();
+      else this.setArms(shown);
     } catch (error) {
       this.fail(String(error?.says || error?.message || error), error?.code ? [{ code: error.code, says: error.says }] : []);
     }
@@ -221,11 +230,32 @@ export class SpatialLens {
    * The comparison's label is the package's own words. Nothing more of a comparison is drawn yet.
    */
   openingWords() {
+    if (this.opening?.unread) return ["The package's first comparison cannot be read as one (the reader's problems below say why), so it opens on no run: choose the runs to show."];
     const comparison = this.opening?.comparison;
     if (!comparison) return [];
     const label = typeof comparison.label === "string" ? comparison.label : comparison.comparison_id;
     const arm = (item) => (item.run_id !== null ? `“${this.runs.find((run) => run.id === item.run_id)?.label ?? item.run_id}”` : `${item.case_id}, a pick a check refused before it ran, which is no run and is not shown`);
     return [`Opened on the package's first comparison, “${label}” (a ${comparison.kind}): ${this.opening.arms.map(arm).join(", and ")}.`];
+  }
+
+  /**
+   * No run is open (`idle`): neither arm of the comparison is a run, or the first comparison cannot be read. Nothing is
+   * drawn, nothing is said to be a run, and the card says why and offers every run to show.
+   */
+  rest() {
+    for (const arm of this.arms) {
+      if (!arm.scene) continue;
+      this.root.remove(arm.scene.group);
+      arm.scene.dispose();
+    }
+    this.arms = [];
+    this.built = false;
+    this.player.pause();
+    const shown = this.comparing.shown();
+    const why = this.opening?.unread && !shown ? this.openingWords()[0] : `Neither arm of ${shown ? `“${shown.comparison.label}”` : "the comparison"} is a run (${(shown?.arms ?? []).map((arm) => this.comparing.caseWords(arm.case_id)).join("; ")}), so no run is open: choose the runs to show.`;
+    this.idle = { words: why, problems: this.opening?.unread ? this.pkg.problems.filter((problem) => problem.code.startsWith("comparison.")) : [] };
+    this.labels?.clear?.();
+    this.onChrome?.();
   }
 
   fail(words, problems = []) {
@@ -235,21 +265,27 @@ export class SpatialLens {
     return this;
   }
 
-  /** Show these runs as the arms, side by side, under one playhead. */
-  setArms(ids) {
+  /**
+   * Show these runs as the arms, side by side, under one playhead. `lineup`: the id of a way to line them up that is
+   * kept where the new arms have it (a repeat shown in an arm's place keeps the lining up of the arms before it).
+   */
+  setArms(ids, { lineup = null } = {}) {
     this.built = false; // until the new runs' scenes are made: nothing is placed meanwhile
     for (const arm of this.arms) {
       if (!arm.scene) continue;
       this.root.remove(arm.scene.group);
       arm.scene.dispose();
     }
-    const runs = ids.map((id) => this.runs.find((run) => run.id === id)).filter(Boolean);
+    const runs = ids.map((id) => this.runs.find((run) => run.id === id)).filter(Boolean).slice(0, 2); // two arms in space at most (COMPARISONS.md, its limits)
+    this.idle = null;
     this.arms = runs.map((run, k) => ({ run, k, scene: null, label: run.label }));
     this.series.clear();
+    this.comparing.clear();
+    this.keptLineup = lineup;
     const keep = this.player.playing, time = this.player.run ? this.player.time : null;
     this.lining = new Lineup(null, runs.length); // new arms are shown at equal time, until lined up again
     this.measureFrom = null; // a part of the arms shown before is no part of these
-    this.player.load(timelineRun(runs));
+    this.player.load(this.comparing.mark(timelineRun(runs)));
     // The steps go along saved samples, or, where the visitor chose so, from change to change of a state (spatial_workbench_steps.js).
     this.player.neighbour = (at, direction, side) => this.workbench.steps.neighbour(at, direction, side) ?? neighbourSample(runs[0], this.stepStream(), at, direction, side);
     if (time !== null) this.player.seek(time);
@@ -287,10 +323,10 @@ export class SpatialLens {
       const centre = low.map((value, n) => (value + high[n]) / 2);
       return { centre, radius: Math.max(...found.map((item) => Math.hypot(item.centre[0] - centre[0], item.centre[1] - centre[1], item.centre[2] - centre[2]) + item.radius)) };
     });
-    const extent = Math.max(...bounds.map((found) => found?.radius ?? 0), 0);
     this.unit = runs[0]?.view.coordinates.length_unit ?? "nm";
-    this.whole = extent > 0 ? RADIUS / extent : 1; // the scale at which everything the runs' shapes pass through fits
     this.arms.forEach((arm, k) => (arm.centre = bounds[k]?.centre ?? [0, 0, 0]));
+    const extent = this.together(bounds) ?? Math.max(...bounds.map((found) => found?.radius ?? 0), 0);
+    this.whole = extent > 0 ? RADIUS / extent : 1; // the scale at which everything the runs' shapes pass through fits
     // What was looked at is kept: a path, once read, is fitted with it (`reframe`), and how far the shapes reach at one
     // time is what the picture is fitted to when it is brought to the body (`scaleNow`).
     this.arms.forEach((arm, k) => (arm.surveyed = surveyed[k]));
@@ -312,6 +348,16 @@ export class SpatialLens {
       this.autoplay = false;
       this.wanted = null;
     }
+    // A comparison just chosen (or opened on): the tracks its change names are charted first, and its runs are lined up
+    // where it gives aligned_at. A repeat put in an arm's place keeps the lining up the arms had.
+    const lineup = this.comparing.fresh ? this.comparing.lineup() : this.keptLineup;
+    if (this.comparing.fresh) {
+      const first = this.comparing.shown()?.first();
+      if (first && this.arms.some((arm) => arm.run.tracks.has(first))) this.plot = first;
+      this.comparing.fresh = false;
+    }
+    this.keptLineup = null;
+    if (lineup && this.lineups().some((choice) => choice.id === lineup)) this.setLineup(lineup);
     if (this.active) {
       this.fit();
       this.light(); // for these arms: with two, the key light has no part across their row
@@ -321,16 +367,39 @@ export class SpatialLens {
     this.onChrome?.();
   }
 
+  /**
+   * Where the arms are drawn in one space (spatial_compare.js: the package says their world frames are one), each arm's
+   * centre is the middle of what both arms' shapes pass through, in its own unit, and the extent is theirs together, in
+   * the first arm's unit: the same place of the world is the same place of the picture. Returns that extent, or null
+   * where the arms stand side by side (each about its own middle). `bounds` are each arm's { centre, radius }, or null.
+   */
+  together(bounds) {
+    if (!this.comparing.overlaid || this.arms.length !== 2) return null;
+    const factor = this.comparing.overlayable().factor, found = bounds.map((item, k) => (item ? { centre: item.centre.map((value) => value * (k ? factor : 1)), radius: item.radius * (k ? factor : 1) } : null)).filter(Boolean);
+    if (!found.length) return null;
+    const low = [0, 1, 2].map((n) => Math.min(...found.map((item) => item.centre[n] - item.radius))), high = [0, 1, 2].map((n) => Math.max(...found.map((item) => item.centre[n] + item.radius)));
+    const centre = low.map((value, n) => (value + high[n]) / 2);
+    this.arms[0].centre = centre;
+    this.arms[1].centre = centre.map((value) => value / factor);
+    return Math.max(...found.map((item) => Math.hypot(item.centre[0] - centre[0], item.centre[1] - centre[1], item.centre[2] - centre[2]) + item.radius));
+  }
+
+  /** How many of the first arm's length units one of this arm's is: 1 but in one space, where lengths are brought to one unit. */
+  unitScale(arm) {
+    return arm.k && this.comparing.overlaid ? this.comparing.overlayable().factor : 1;
+  }
+
   /** Each arm's scene, made anew: at the scale and the places of the picture, coloured by the quantity chosen, if any. */
   makeScenes() {
-    const colours = this.colours();
+    const one = this.comparing.overlaid;
     this.arms.forEach((arm, k) => {
       if (arm.scene) {
         this.root.remove(arm.scene.group);
         arm.scene.dispose();
       }
-      arm.scene = new ArmScene(arm.run, { scale: this.scale, colours, numbers: this.stage?.numbers ?? null, dark: Boolean(this.stage?.palette?.dark), colouring: this.colouring, body: this.bodies.of(arm) });
-      arm.offset = (k - (this.arms.length - 1) / 2) * GAP;
+      // In one space both arms stand about one origin, each in its own tone, the second's lengths in the first's unit.
+      arm.scene = new ArmScene(arm.run, { scale: this.scale * this.unitScale(arm), colours: this.colours(one ? k : null), numbers: this.stage?.numbers ?? null, dark: Boolean(this.stage?.palette?.dark), colouring: this.colouring, body: this.bodies.of(arm) });
+      arm.offset = one ? 0 : (k - (this.arms.length - 1) / 2) * GAP;
       arm.scene.group.position.x = arm.offset;
       this.root.add(arm.scene.group);
     });
@@ -343,10 +412,11 @@ export class SpatialLens {
    * arms each path is drawn within its own arm's room, so that no run's path runs through the other's picture.
    */
   trail() {
+    const one = this.comparing.overlaid; // in one space the runs' paths share the picture, as their places share the world
     for (const arm of this.arms) {
       if (!arm.scene) continue;
       const trail = this.paths.of(arm);
-      trail?.setRoom(this.arms.length > 1 ? [arm.offset - GAP / 2, arm.offset + GAP / 2] : null);
+      trail?.setRoom(this.arms.length > 1 && !one ? [arm.offset - GAP / 2, arm.offset + GAP / 2] : null);
       arm.scene.setPath(trail);
     }
     this.paths.recolour();
@@ -372,9 +442,14 @@ export class SpatialLens {
    * The picture's own tones: a shape the run records, an illustration, a mark; a junction's band where nothing colours it,
    * and the arrow that says which way a junction's quantity counts positive (spatial_junctions.js), the page's ink.
    */
-  colours() {
+  colours(tone = null) {
     const palette = this.stage?.palette ?? {}, dark = Boolean(palette.dark);
-    return { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK), junction: new T.Color(JUNCTION[dark ? "dark" : "light"]), way: new T.Color(WAY[dark ? "dark" : "light"]) };
+    const own = { simulated: new T.Color(palette.accent || "#2f8f83"), context: new T.Color(palette.ghost || palette.muted || "#8a94a0"), mark: new T.Color(MARK), junction: new T.Color(JUNCTION[dark ? "dark" : "light"]), way: new T.Color(WAY[dark ? "dark" : "light"]) };
+    if (tone === null) return own;
+    // In one space each arm is told by its tone (the card's --sp-arm-0 and --sp-arm-1): a recorded shape in it, an
+    // illustration in a paler mix of it, a mark in a deeper one. The finishes still tell recorded from illustration.
+    const base = new T.Color(tone ? SECOND_ARM : palette.accent || "#2f8f83"), white = new T.Color(dark ? "#1b2733" : "#ffffff"), black = new T.Color("#000000");
+    return { ...own, simulated: base.clone(), context: base.clone().lerp(white, 0.45), mark: base.clone().lerp(black, 0.35) };
   }
 
   /**
@@ -399,7 +474,8 @@ export class SpatialLens {
     if ((choice?.id ?? null) === (this.lining.choice?.id ?? null)) return;
     const time = this.player.time, side = this.player.side, playing = this.player.playing;
     this.lining = new Lineup(choice, this.arms.length);
-    this.player.load(timelineRun(this.arms.map((arm) => arm.run), { at: this.lining.at }));
+    this.comparing.clear(); // a difference is worked out again with the runs' new offset
+    this.player.load(this.comparing.mark(timelineRun(this.arms.map((arm) => arm.run), { at: this.lining.at })));
     this.player.seek(time, side);
     if (playing) this.player.play();
     this.show(true);
@@ -415,7 +491,10 @@ export class SpatialLens {
 
   /** What the arms shown can be coloured by (src/lenses/spatial_colour.js). */
   colourChoices() {
-    return this.built ? colourChoices(this.arms.map((arm) => arm.run)) : [];
+    if (!this.built) return [];
+    const choices = colourChoices(this.arms.map((arm) => arm.run));
+    // In one space each run is told by its tone: a colour that carries a quantity would hide which run a part is of.
+    return this.comparing.overlaid ? choices.map((choice) => ({ ...choice, offered: false, why: "in one space each run is told by its tone: drawn side by side, it can colour the picture" })) : choices;
   }
 
   /** A quantity's members as the arms shown list them (the first arm's that records it), or null for one of one number. */
@@ -521,7 +600,7 @@ export class SpatialLens {
 
   /** For the page's word on what it is busy with (src/core/busy.js): the package is being read; a state is on its way. */
   get loading() {
-    return !this.built && !this.failed;
+    return !this.built && !this.failed && !this.idle;
   }
 
   get pending() {
@@ -580,6 +659,7 @@ export class SpatialLens {
     this.player.removeEventListener("state", this.wake);
     if (this.active) this.deactivate();
     this.workbench.dispose();
+    this.comparing.sweep?.dispose();
     this.stopLook?.();
     for (const arm of this.arms) arm.scene?.dispose();
     this.bodies.dispose();
@@ -589,14 +669,14 @@ export class SpatialLens {
   }
 
   applyPalette() {
-    const colours = this.colours(), dark = Boolean(this.stage?.palette?.dark);
+    const dark = Boolean(this.stage?.palette?.dark), one = this.comparing.overlaid;
     // A scale's colours are the theme's own: made again for it, and the state painted again.
     if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges, this.colouring.member);
     this.bodies.setPalette(this.stage?.palette);
     this.paths.setTheme(dark); // then painted again on the scale as it now is, with the scenes
     this.paths.recolour();
     for (const arm of this.arms) {
-      arm.scene?.setColours(colours);
+      arm.scene?.setColours(this.colours(one ? arm.k : null));
       arm.scene?.setTheme(dark);
       arm.scene?.setScale(this.colouring?.scale ?? null);
     }
@@ -632,7 +712,7 @@ export class SpatialLens {
     const sun = stage.sun;
     if (!sun) return;
     sun.intensity = dark ? 2.5 : 2.4;
-    const wide = this.arms.length > 1, far = 60;
+    const wide = this.arms.length > 1 && !this.comparing.overlaid, far = 60;
     const toward = new T.Vector3(wide ? 0 : -0.5, 1, 0.55).normalize();
     sun.position.copy(toward).multiplyScalar(far);
     sun.target.position.set(0, 0, 0);
@@ -657,7 +737,7 @@ export class SpatialLens {
     const { left = 0, right = 0, bottom = 0 } = stage.insets || {};
     const tall = Math.max(120, stage.height - bottom), across = Math.max(120, stage.width - left - right);
     const half = Math.tan((stage.camera.fov * Math.PI) / 360), aspect = across / tall;
-    const reach = this.arms.length > 1 ? ((this.arms.length - 1) / 2) * GAP + RADIUS : RADIUS;
+    const reach = this.arms.length > 1 && !this.comparing.overlaid ? ((this.arms.length - 1) / 2) * GAP + RADIUS : RADIUS;
     const distance = Math.min(stage.rig.limits?.maxDistance ?? 80, Math.max(RADIUS / (FILL * half), reach / (FILL * half * aspect)));
     stage.rig.setView({ target: new T.Vector3(), distance, azimuth: 0, polar: 1.12 });
     this.fitted = { room: this.room(), distance };
@@ -696,7 +776,7 @@ export class SpatialLens {
 
   /** How high above the picture's middle the words that the numbers are invented stand in the opening view, in its units. */
   noteRise() {
-    return RADIUS * (this.arms.length > 1 ? 1.42 : 1.15);
+    return RADIUS * (this.arms.length > 1 && !this.comparing.overlaid ? 1.42 : 1.15);
   }
 
   /**
@@ -725,7 +805,7 @@ export class SpatialLens {
     } else this.noteAt = null;
     // And, where a body model is drawn, that it is an illustration (rule 11): over the picture too, above those words.
     // Both then keep their place on the screen however near the camera comes (spatial_body.js, pin).
-    const model = this.bodies.names(this.labels, new T.Vector3(0, RADIUS * (this.arms.length > 1 ? 1.42 : 1.15), 0));
+    const model = this.bodies.names(this.labels, new T.Vector3(0, this.noteRise(), 0));
     if (model) this.tags.push(model);
     this.pinned = model ? [...this.tags] : null;
     this.seen = null;
@@ -734,7 +814,8 @@ export class SpatialLens {
       this.tags.push(this.labels.add({ text: `${this.arms.length > 1 ? "These runs record" : "This run records"} no shape to draw: ${this.arms.length > 1 ? "their" : "its"} values are traced on the card.`, anchor: new T.Vector3(0, 0, 0), priority: 960, kind: "note label-region", lift: 0 }));
       return;
     }
-    if (this.arms.length < 2) return;
+    // In one space the arms share the picture's place: the legend names each by its tone, and no name stands over it.
+    if (this.arms.length < 2 || this.comparing.overlaid) return;
     for (const arm of this.arms) this.tags.push(this.labels.add({ id: `spatial:${arm.run.id}`, text: arm.label, anchor: new T.Vector3(arm.offset, RADIUS * 1.08, 0), priority: 700, lift: 6 }));
   }
 
@@ -747,6 +828,12 @@ export class SpatialLens {
 
   /** The same with a given part kept in the middle (or none): where the picture was centred before a press, for the ease from it. */
   originWith(arm, time, side, follow) {
+    // In one space both arms are drawn about one origin: the first arm's, in each arm's own unit, so that the same place
+    // of the shared world is the same place of the picture (a part kept in the middle is the first arm's part).
+    if (arm.k && this.comparing.overlaid) {
+      const first = this.arms[0], factor = this.unitScale(arm), at = this.originWith(first, this.timeOf(first), side, follow);
+      return [at[0] / factor, at[1] / factor, at[2] / factor];
+    }
     const frameId = follow ? arm.run.entities.get(follow)?.frame_id : null;
     const frame = frameId ? arm.run.frame(frameId, time, side) : null;
     return frame?.available ? frame.position : arm.centre;
@@ -997,7 +1084,54 @@ export class SpatialLens {
    * writes it when the view calls `onAddress`.
    */
   address() {
-    return { body: this.bodies.id, path: this.paths.address(), charts: this.workbench.address() };
+    // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
+    return { body: this.bodies.id, path: this.paths.address(), charts: this.workbench.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}) };
+  }
+
+  // ------------------------------------------------------------ a comparison the package states (spatial_compare.js)
+
+  /**
+   * Choose one of the comparisons the package states (its id): its two arms are shown by the opening's rule, its runs
+   * lined up where it gives aligned_at, and the tracks its change names charted first. Asked before the runs are read
+   * (the page's address), it is taken up once they are. One the package does not state is said so on the card.
+   */
+  setComparison(id) {
+    if (!this.opening) return void (this.failed || (this.comparing.asked = id || undefined));
+    const ids = this.comparing.choose(id);
+    if (ids === null) {
+      this.comparing.refusal = `The package states no comparison ${JSON.stringify(id)}.`;
+      return void this.onChrome?.();
+    }
+    this.comparing.fresh = true;
+    if (ids.length) this.setArms(ids);
+    else this.rest();
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /** Show another repeat of an arm's case in that arm's place (a run's id): the lining up of the arms is kept. */
+  setRepeat(k, runId) {
+    if (!this.arms[k] || this.arms[k].run.id === runId) return;
+    this.setArms(this.arms.map((arm, n) => (n === k ? runId : arm.run.id)), { lineup: this.lining.choice?.id ?? null });
+  }
+
+  /**
+   * Draw the two arms side by side ("side") or in one space ("one"), where the comparison chosen says they share their
+   * coordinates (spatial_compare.js: overlayable). Colour by value is let go of in one space, where each run is told by
+   * its tone. Asked before the runs are read, it is taken up once they are.
+   */
+  setSpace(mode) {
+    const want = mode === "one" ? "one" : "side";
+    if (want === this.comparing.space) return;
+    this.comparing.space = want;
+    if (!this.built) return;
+    if (want === "one" && !this.comparing.overlayable().ok) {
+      this.comparing.space = "side";
+      return void this.onChrome?.();
+    }
+    if (want === "one" && this.colourChoice) this.setColour(null);
+    this.build(this.arms.map((arm) => arm.surveyed ?? []));
+    this.onAddress?.();
   }
 
   // ------------------------------------------------------------ the path a part has taken (spatial_path.js)
@@ -1020,6 +1154,7 @@ export class SpatialLens {
    */
   reframe() {
     let extent = 0, changed = false;
+    const centres = this.arms.map((arm) => arm.centre.slice()), reach = [];
     for (const arm of this.arms) {
       const found = arm.surveyed ?? [], places = this.paths.mode ? this.paths.trails.get(arm.run)?.trail?.places : null;
       if (!found.length) continue;
@@ -1033,10 +1168,13 @@ export class SpatialLens {
         for (let row = 0; row < n; row += 1) if (!ok || ok[row]) far = Math.max(far, Math.hypot(xyz[3 * row] - centre[0], xyz[3 * row + 1] - centre[1], xyz[3 * row + 2] - centre[2]));
         radius = Math.max(radius, far + this.moment);
       }
-      if (arm.centre.some((value, n) => Math.abs(value - centre[n]) > 1e-9 * Math.max(1, radius))) changed = true;
       arm.centre = centre;
+      reach[arm.k] = { centre, radius };
       extent = Math.max(extent, radius);
     }
+    // In one space, what both arms pass through together (`together`), about one centre.
+    extent = this.together(this.arms.map((arm) => reach[arm.k] ?? null)) ?? extent;
+    this.arms.forEach((arm, k) => arm.centre.some((value, n) => Math.abs(value - centres[k][n]) > 1e-9 * Math.max(1, reach[k]?.radius ?? extent)) && (changed = true));
     const whole = extent > 0 ? RADIUS / extent : 1;
     if (Math.abs(whole - this.whole) > 1e-12 * whole) changed = true;
     this.whole = whole;
@@ -1134,7 +1272,7 @@ export class SpatialLens {
     // The package's own terms, as it states them: who may see it, and its licence.
     const terms = pkg?.licence ? [{ name: `The package's own files · ${pkg.visibility === "private" ? "private" : "public"}`, licence: pkg.licence }] : [];
     const card = { heading: this.name, organism: (pkg?.manifest?.subjects ?? []).map((subject) => subject.label).join(" · "), stats: [], own: () => [this.card.own()], sources: terms };
-    if (this.failed || !this.built) return { card, status: this.failed ? this.failed.words : this.status, stamp: experiment.status || "", quiet: true };
+    if (this.failed || !this.built) return { card, status: this.failed ? this.failed.words : this.idle ? null : this.status, stamp: experiment.status || "", quiet: true };
     return this.chromeWith(card, experiment, legendOf(this));
   }
 
