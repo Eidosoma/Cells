@@ -2101,6 +2101,39 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
                     if exp_q is not None:
                         assert abs(q_sum - exp_q) <= 1e-14 * max(1.0, abs(exp_q))
 
+        # Tiny u_sec -> 0+ underflow (subnormal flush in XLA CPU at 4e-310 and FP64 underflow at
+        # 4e-330): verify zero RuntimeWarning, exact First-Law closure, and NumPy/JAX parity
+        idx_u0 = np.array([[0, 1], [0, 1]], dtype=np.int64)
+        w_u0 = np.array([[0.25, 0.75], [0.75, 0.25]], dtype=np.float64)
+        sig_u0, _ = cg.compute_overlap_partitions(idx_u0, w_u0, 2, xp=np)
+        for hi_val, sec_mult in ((1e10, 10.0), (1e30, 10.0), (1e30, 1.0 + 1e-10)):
+            g_u0 = np.array([[[[1e-300, hi_val]]]], dtype=np.float64)
+            nin_u0 = cg.sample_ports_partitioned(g_u0, idx_u0, w_u0, sig_u0, xp=np)
+            nout_u0 = np.array([[1e-300, float(nin_u0[0, 1]) * sec_mult]], dtype=np.float64)
+            g_un, q_un, df_un, _, _, ok_un = cg.unstage_ports_overlapping(
+                g_u0, idx_u0, w_u0, sig_u0, nin_u0, nout_u0, v_vox, t_K, xp=np
+            )
+            g_uj, q_uj, df_uj, _, _, ok_uj = unstage_2p_jnp(
+                jnp.asarray(g_u0),
+                jnp.asarray(idx_u0),
+                jnp.asarray(w_u0),
+                jnp.asarray(sig_u0),
+                jnp.asarray(nin_u0),
+                jnp.asarray(nout_u0),
+            )
+            assert bool(ok_un) and bool(ok_uj)
+            q_uj_np = np.asarray(q_uj, dtype=np.float64)
+            df_uj_np = np.asarray(df_uj, dtype=np.float64)
+            g_uj_np = np.asarray(g_uj, dtype=np.float64)
+            assert np.all(q_un > 0.0) and np.all(q_uj_np > 0.0)
+            assert np.max(np.abs(q_un - q_uj_np)) <= 1e-13 * max(1.0, float(np.max(np.abs(q_un))))
+            for tag_g, tag_q, tag_df in ((g_un, q_un, df_un), (g_uj_np, q_uj_np, df_uj_np)):
+                df_g_u0 = float(np.sum(cg.ideal_dF_endpoints_pJ(g_u0, tag_g, v_vox, t_K, xp=np)))
+                q_s_u0 = float(np.sum(tag_q))
+                df_s_u0 = float(np.sum(tag_df))
+                scale_u0 = max(1.0, abs(df_s_u0), abs(df_g_u0), abs(q_s_u0))
+                assert abs(df_s_u0 - df_g_u0 - q_s_u0) <= 1e-13 * scale_u0
+
         # 4. Disjoint reduction (sigma == 1.0) matches Phase 1 unstage_ports
         idx_disj = np.array([[0, 1], [2, 3]], dtype=np.int64)
         w_disj = np.array([[0.3, 0.7], [0.6, 0.4]], dtype=np.float64)

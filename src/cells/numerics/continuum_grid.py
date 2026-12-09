@@ -1305,7 +1305,28 @@ def unstage_ports_overlapping(
     u_sec_den = xp.where(mask_sec_norm, safe_in_sec[:, :, None], 1.0)
     huge_u_sec = mask_sec_norm & (u_sec_den <= u_sec_num * 1e-150)
     u_sec_normal = xp.where(huge_u_sec, 1.0, u_sec_num) / xp.where(huge_u_sec, 1.0, u_sec_den)
-    f_sec_normal = secretion_jensen_f(u_sec_normal, eta[:, :, None], xp=xp)
+    # Guard tiny u_sec -> 0+ (including XLA CPU subnormal flush to 0.0) using the exact continuous
+    # limit lim_{u->0+} f_sec(u, eta) = eta * ln(1 + 1 / eta) > 0, so neither JAX subnormal flush
+    # nor FP64 underflow can silently drop voxel heat through secretion_jensen_f's (u > 0) gate.
+    tiny_u_sec = mask_sec_norm & (
+        (u_sec_normal <= 0.0)
+        | (
+            (u_sec_num <= u_sec_den * 1e-30)
+            & (u_sec_num <= m_sec[:, :, None] * 1e-30)
+        )
+    )
+    safe_eta_b = xp.where(mask_sec_norm & (eta[:, :, None] > 0.0), eta[:, :, None], 1.0)
+    f_sec_tiny = xp.where(
+        safe_eta_b > 1.0,
+        safe_eta_b * xp.log1p(1.0 / xp.where(safe_eta_b > 1.0, safe_eta_b, 1.0)),
+        safe_eta_b * (xp.log1p(safe_eta_b) - xp.log(safe_eta_b)),
+    )
+    u_for_jensen = xp.where(tiny_u_sec | huge_u_sec, 1.0, u_sec_normal)
+    f_sec_normal = xp.where(
+        tiny_u_sec,
+        f_sec_tiny,
+        secretion_jensen_f(u_for_jensen, eta[:, :, None], xp=xp),
+    )
     term_sec_normal = safe_in_sec[:, :, None] * f_sec_normal
     term_sec_huge_u = xp.maximum(
         0.0,
