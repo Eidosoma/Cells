@@ -127,6 +127,7 @@ export class ExchangeGuest {
     this.want = { status: "times", first: -1, last: -1, from: 0, to: 0, whose: null, member: null, ends: null, key: null };
     this.key = null; // what the marks hold
     this.reading = null; // the one read in flight: { key, promise, stop }
+    this.queue = Promise.resolve(); // every read of this exchange in this run, one after another (serial)
     this.after = null;
     this.lastRead = null; // the last read's want and answer, a cancelled one never kept
     this.state = { status: "none", why: null, reason: null };
@@ -185,6 +186,17 @@ export class ExchangeGuest {
   }
 
   /**
+   * Run a read of the exchange after every read asked before it ends, the marks' and the scale's and a body's chart's
+   * alike: what one read keeps is never let go by another while it is read, and a read's sums are summed before the next
+   * read begins. Resolves to what `read` resolves to.
+   */
+  serial(read) {
+    const done = this.queue.then(read, read);
+    this.queue = done.catch(() => {});
+    return done;
+  }
+
+  /**
    * Ask the reader for what a want needs (prepareExchange, within the budget): one read at a time; a newer want stops the
    * one in flight by its signal (nothing it reads late is kept) and is read once it has stopped.
    */
@@ -197,11 +209,14 @@ export class ExchangeGuest {
       }
       return this.reading.promise;
     }
-    // What the last stretch asked to keep is let go before another is read (never while a read is in flight).
-    this.run.releaseExchange(this.track.track_id, { budget: EXCHANGE_BUDGET });
     const stop = new AbortController();
-    const promise = this.run
-      .prepareExchange(this.track.track_id, from, to, { budget: EXCHANGE_BUDGET, signal: stop.signal })
+    const promise = this
+      .serial(() => {
+        if (stop.signal.aborted) return { status: "cancelled" };
+        // What the last read asked to keep is let go before another is read: never while a read is in flight (serial).
+        this.run.releaseExchange(this.track.track_id, { budget: EXCHANGE_BUDGET });
+        return this.run.prepareExchange(this.track.track_id, from, to, { budget: EXCHANGE_BUDGET, signal: stop.signal });
+      })
       .catch((error) => ({ status: "failed", reason: String(error?.message || error) }))
       .then((result) => {
         this.reading = null;
@@ -485,14 +500,17 @@ export class ExchangeChoice {
     const arms = this.view.arms.filter((arm) => this.trackOf(arm));
     Promise.all(
       arms.map(async (arm) => {
-        const run = arm.run, guest = this.of(arm), from = run.start - 1, to = run.end;
-        const read = await run.prepareExchange(this.id, from, to, { budget: EXCHANGE_BUDGET });
-        if (read.status !== "read") return { most: 0, note: `${arm.label}: ${read.status === "over_budget" ? `the whole run needs ${number(read.bytes / 1048576)} MiB, past the reader's budget` : (read.reason ?? read.status)}` };
-        const found = run.exchangeCells(this.id, from, to, { entity: this.whose, member: guest.memberPlace(this.member) });
-        let most = 0;
-        if (found.status === "summed") for (const amount of found.amounts) most = Math.max(most, Math.abs(amount));
-        run.releaseExchange(this.id, { budget: EXCHANGE_BUDGET });
-        return { most, note: found.status === "summed" ? null : `${arm.label}: ${found.reason ?? found.status}` };
+        const run = arm.run, guest = this.of(arm), from = run.start - 1, to = run.end, whose = this.whose, member = guest.memberPlace(this.member);
+        // In the guest's one queue: the whole run read and summed before any other read of it lets go of what it keeps.
+        return guest.serial(async () => {
+          run.releaseExchange(this.id, { budget: EXCHANGE_BUDGET });
+          const read = await run.prepareExchange(this.id, from, to, { budget: EXCHANGE_BUDGET });
+          if (read.status !== "read") return { most: 0, note: `${arm.label}: ${read.status === "over_budget" ? `the whole run needs ${number(read.bytes / 1048576)} MiB, past the reader's budget` : (read.reason ?? read.status)}` };
+          const found = run.exchangeCells(this.id, from, to, { entity: whose, member });
+          let most = 0;
+          if (found.status === "summed") for (const amount of found.amounts) most = Math.max(most, Math.abs(amount));
+          return { most, note: found.status === "summed" ? null : `${arm.label}: ${found.reason ?? found.status}` };
+        });
       })
     )
       .then((each) => {
@@ -621,22 +639,26 @@ export class ExchangeChoice {
         key,
         (async () => {
           const saved = await exchangeTimes(this.view, run, track), { times, segs, limits } = saved, n = times.length;
+          const life = track.population_id ? await run.lifeOf(body) : null, member = guest.memberPlace(this.member);
+          // In the guest's one queue: the whole run read and every row summed before another read lets go of it.
+          return guest.serial(async () => {
+          run.releaseExchange(this.id, { budget: EXCHANGE_BUDGET });
           const read = await run.prepareExchange(this.id, run.start - 1, run.end, { budget: EXCHANGE_BUDGET });
           const series = { runId: run.id, trackId: `exchange:${this.id}@${body}`, entity: body, member: null, place: -1, n, t: Float64Array.from(times), v: new Float64Array(n), ok: new Uint8Array(n), segs, limits, policies: Array.from({ length: segs.length - 1 }, () => "sample_only"), held: false, sampleOnly: true, note: read.status === "read" ? null : `The reader could not read the exchange: ${read.reason ?? read.status}.` };
           if (read.status !== "read") return series;
-          const life = track.population_id ? await run.lifeOf(body) : null;
           for (let g = 0; g + 1 < segs.length; g += 1) {
             for (let r = segs[g] + 1; r < segs[g + 1]; r += 1) {
               const side = limits[g] && r === segs[g + 1] - 1 ? "before" : "at", t = times[r];
               const alive = track.population_id ? !life || ((life.birth_s === null || (side === "before" ? life.birth_s < t : life.birth_s <= t)) && (life.death_s === null || (side === "before" ? t <= life.death_s : t < life.death_s))) : run.lives(body, t, side);
               if (!alive) continue;
-              const found = run.exchangeTotals(this.id, times[r - 1], t, { entity: body, member: guest.memberPlace(this.member) });
+              const found = run.exchangeTotals(this.id, times[r - 1], t, { entity: body, member });
               if (found.status !== "summed") continue;
               series.v[r] = found.total ?? 0;
               series.ok[r] = 1;
             }
           }
           return series;
+          });
         })()
       );
     }

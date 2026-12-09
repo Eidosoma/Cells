@@ -1812,22 +1812,19 @@ own frame is the still frame's), one that fetches a resource in 69 ms at 200,704
 - **Not measured:** a laptop's card; a fetch over a network; a sheet whose vertices move, or with seams; a run of many
   saved times.
 
-**What the view still needs of the reader** (asked of the data's builder, with the view's workarounds kept until then):
+**What the view asked of the reader** (the data's builder built each; the round of an exchange and every body's trail
+turned the view to them, section 16):
 
-- **A population's poses as one typed array.** `run.entitiesAt(trackId, time, side)` on a pose track of a population,
-  where it now refuses a track of two arrays, giving `{ status, epoch, count, numbers, population, positions:
-  Float64Array(3 · count), orientations: Float64Array(4 · count), valid: Uint8Array(count), sampleTime }` (each member's
-  place and its turn at its row, in its track's frame, the reader's blend between two samples as for a direction), so
-  that a population's shape placed by a pose track is drawn (it is named and not played now: `undrawnCrowd`).
-- **A member's rows and life, documented.** `run.memberRows(memberId, trackId)` giving, for each segment of the track,
-  `{ segment, epoch, row }` (its row of that segment's epoch's table, or -1), and `run.lifeOf(memberId)` giving `{ birth_s,
-  death_s }` from the tables without the whole check: the view's charts and paths read them now through the population's
-  reader itself (`population.tableOf`, `population.aliveAt`, `population.tables`, `population.checked.data`;
-  `src/charts/members.js`, `src/lenses/spatial_path.js`, `src/lenses/spatial_inspector.js`).
-- **`places.js` and `series.js` on a population's track.** `placeSource(run, memberId)` giving a member's source on its
-  population's position track `{ entity: memberId, track, role: "value", member: number }`, and `series.read(run, trackId,
-  memberId)` with `keyOf` and `emptySeries` taking a member's id on a population's track (where `track.entities` is null
-  they now throw), so that the view's own `readMemberPlaces` and `memberSeries` go.
+- **A population's poses as one typed array:** `run.entitiesAt` on a population's pose track gives them. **Not turned
+  yet:** a population's shape placed by a pose track is still named and not played (`undrawnCrowd`); drawing it needs
+  the crowd's rows to carry a turn (four numbers) where they carry a heading (three), and its shader to turn each member
+  by it. It is the next round's, with the viewer's models on many bodies.
+- **A member's rows and life:** `run.memberRows` and `run.lifeOf`. A member's path is read by the reader's own rule
+  (`src/spatial/places.js`, `readPlaces`) and its series by the reader's (`series.read` with its id): the view's own
+  `readMemberPlaces` and `memberSeries` are gone. A member that no table lists keeps its chart's words ("No table of the
+  population … lists …"), found by `memberRows`. The inspector reads an epoch's table by `run.population` at the epoch's
+  start, not the reader's held tables.
+- **`places.js` and `series.js` on a population's track:** both take a member's id.
 - **A seam's frame.** The contract's row of `seam` does not say in which frame its places are; the view takes the frame of
   the sheet whose cells the junctions join.
 
@@ -1982,22 +1979,18 @@ check's rows that begin "grids:"), each with a fault planted that the check must
 
 **What it costs: measured, 9 December 2026**
 
-**Every timing below is void** and must be taken again on a quiet machine: in every run other builders' work pinned to
-the measuring processors ran beside it (validators, packers, test suites and readers on 12 to 15 and 28 to 31; the
-chain's log names them at each run's start and end), at a load average of 31 to 54 over 32 processors. The graphics card
-held no other browser while any run below ran. Three earlier chains are void for a worse cause and not given: the first
-with the browser on processor 12, which a job of the user's held pinned (12 and 13); the second under another builder's
-load generator on the same processors; the third on a 256 package with no value between its saved times (below). What
-the runs count rather than time (levels, boxes, resources, bytes on the card and the processor, what was fetched) does
-not depend on the machine and stands. With `tools/measure_spatial.mjs` (section 6), which now takes `--grid` with
-`--field`, each run one browser on processors 14 and 30 (`CELLS_BROWSER_CPU`), the tool on 14, 15, 30 and 31, a window
-of 1440 by 900, on the graphics card (the page reported the L4 through Vulkan in every run), revision `941414755` with
-nothing uncommitted.
+Taken by the lane's lead in a window when no builder was working, by the lane's scratch script (`measure-grid.sh`), at
+revision `090400216` with nothing uncommitted: twelve runs, in none of which another's pinned process stood on the
+measuring processors or another browser on the card at its start or its end (the machine's load was 15 to 30 from jobs
+on other processors). With `tools/measure_spatial.mjs` (section 6) with `--grid` and `--field`, each run one browser on
+processors 14 and 30 (`CELLS_BROWSER_CPU`), the tool on 14, 15, 30 and 31, a window of 1440 by 900, on the graphics card
+(the page reported the L4 through Vulkan in every run). Four earlier chains were void (two other builders' work pinned
+to the measuring processors, a load generator, a 256 package with no value between its saved times) and are not given.
 
 The packages: the fixture `field-grid` (10 by 7 by 5 cells, five saved times 1/4 s apart, packed with bricks of 4
-cells, three levels), five openings, 200 seeks and ten plays each; and the maker's `--grid` at 128 an axis with nine
+cells, three levels), three openings, 20 seeks and plays each; and the maker's `--grid` at 128 an axis with nine
 saved times (1/8 s apart; two levels, the packager's bricks of 64) and at 256 with four (1/3 s apart; three levels),
-three openings, 60 or 30 seeks and six plays each. The maker's `--grid` writes no shape, and a run with no shape offers no
+three openings, 20 or 10 seeks and plays each. The maker's `--grid` writes no shape, and a run with no shape offers no
 field (section 12), so each was measured with one sphere added for context; and it gives a largest gap of 0.25 s
 whatever the saved times, so that at four saved times 1/3 s apart the 256 grid has no value between them; it was
 measured with a largest gap of 0.5 s. Both changes are of the measuring copies alone, made in scratch, and change
@@ -2005,75 +1998,59 @@ nothing that is read of the field.
 
 | | Level read: box on the card | What it needs at a saved time (resources, bytes) | On the card (and its copy on the processor), each saved row | First picture (fetched while opening) | Seek that fetches / that does not, median | Between frames while playing, median (95 in 100 under) | New states a play, longest stretch without one | A still frame, median | Held by the reader after the seeks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Fixture, slice | 0: 10 by 7 by 1 | 2, 2.1 KiB | 280 B | 1.89 s (12 files, 83 KiB) | 32 ms / 20 ms | 20.7 ms (28) | 46, 33 ms | 5.0 ms | 10 KiB |
-| Fixture, level surface | 0: 10 by 7 by 5 | 2, 2.1 KiB | 1.4 KiB | 2.02 s | 70 ms / 43 ms | 56.1 ms (78) | 17, 80 ms | 5.3 ms | 10 KiB |
-| Fixture, volume | 0: 10 by 7 by 5 | 2, 2.1 KiB | 1.4 KiB | 2.23 s | 32 ms / 20 ms | 21.8 ms (39) | 44, 41 ms | 5.6 ms | 10 KiB |
-| 128, slice | 0: 128 by 128 by 1 | 2, 6 MiB | 64 KiB | 2.29 s (7 files, 6 MiB) | 100 ms / 19 ms | 18.9 ms (26) | 52, 30 ms | 8.2 ms | 38 MiB |
-| 128, level surface | 0: 128 cubed | 3, 10 MiB | 8 MiB | 2.46 s (10 MiB) | 308 ms / 175 ms | 292 ms (420) | 4, 409 ms | 8.1 ms | 74 MiB |
-| 128, volume | 0: 128 cubed | 3, 10 MiB | 8 MiB | 2.85 s (10 MiB) | 446 ms / 165 ms | 156 ms (418) | 7, 360 ms | 8.0 ms | 74 MiB |
-| 128, volume at level 1 | 1: 64 cubed | 1, 1.3 MiB | 1 MiB | 2.34 s (1.3 MiB) | 129 ms / 28 ms | 19.0 ms (33) | 49, 37 ms | 8.1 ms | 11 MiB |
-| 256, slice | 0: 256 by 256 by 1 | 5, 32 MiB | 256 KiB | 2.52 s (10 files, 32 MiB) | 302 ms / 19 ms | 19.0 ms (24) | 50, 28 ms | 7.9 ms | 80 MiB |
-| 256, level surface | 0: 256 cubed | 17, 80 MiB | 64 MiB | 4.93 s (22 files, 80 MiB) | 1.91 s / 11 ms | 63 ms (113) | 1: none after the first | 8.3 ms | 252 MiB |
-| 256, volume | 0: 256 cubed | 17, 80 MiB | 64 MiB | 8.86 s (80 MiB) | 2.55 s / 23 ms | 83 ms (1,142) | 4, 1.8 s | 9.0 ms | 252 MiB |
-| 256, volume at level 1 | 1: 128 cubed | 3, 10 MiB | 8 MiB | 3.13 s (10 MiB) | 468 ms / 27 ms | 31.4 ms (169) | 20, 180 ms | 9.2 ms | 40 MiB |
-| 256, volume at level 2 | 2: 64 cubed | 1, 1.3 MiB | 1 MiB | 2.28 s (1.4 MiB) | 151 ms / 24 ms | 20.6 ms (36) | 44, 54 ms | 9.0 ms | 5 MiB |
+| Fixture, slice | 0: 10 by 7 by 1 | 2, 2.1 KiB | 280 B | 1.86 s (12 files, 83 KiB) | 29 ms / 18 ms | 19 ms (31) | 51, 32 ms | 4.8 ms | 10 KiB |
+| Fixture, level surface | 0: 10 by 7 by 5 | 2, 2.1 KiB | 1.4 KiB | 2.14 s | 28 ms / 18 ms | 19 ms (23) | 51, 30 ms | 5.4 ms | 10 KiB |
+| Fixture, volume | 0: 10 by 7 by 5 | 2, 2.1 KiB | 1.4 KiB | 1.80 s | 28 ms / 18 ms | 19 ms (22) | 53, 28 ms | 5.3 ms | 10 KiB |
+| 128, slice | 0: 128 by 128 by 1 | 2, 6 MiB | 64 KiB | 2.33 s (7 files, 6 MiB) | 107 ms / 19 ms | 18 ms (26) | 54, 32 ms | 7.8 ms | 38 MiB |
+| 128, level surface | 0: 128 cubed | 3, 10 MiB | 8 MiB | 2.50 s (10 MiB) | 306 ms / 148 ms | 108 ms (169) | 8, 159 ms | 7.6 ms | 74 MiB |
+| 128, volume | 0: 128 cubed | 3, 10 MiB | 8 MiB | 2.41 s (10 MiB) | 310 ms / 138 ms | 143 ms (221) | 8, 149 ms | 8.3 ms | 74 MiB |
+| 128, volume at level 1 | 1: 64 cubed | 1, 1.3 MiB | 1 MiB | 2.11 s (1.3 MiB) | 106 ms / 26 ms | 17 ms (31) | 51, 36 ms | 8.7 ms | 11 MiB |
+| 256, slice | 0: 256 by 256 by 1 | 5, 32 MiB | 256 KiB | 2.80 s (10 files, 32 MiB) | 326 ms / 19 ms | 19 ms (43) | 38, 53 ms | 8.1 ms | 80 MiB |
+| 256, level surface | 0: 256 cubed | 17, 80 MiB | 64 MiB | 4.94 s (22 files, 80 MiB) | 1.58 s / 15 ms | 55 ms (102) | 7, 729 ms | 8.0 ms | 252 MiB |
+| 256, volume | 0: 256 cubed | 17, 80 MiB | 64 MiB | 3.94 s (80 MiB) | 1.47 s / 16 ms | 72 ms (129) | 4, 687 ms | 7.7 ms | 252 MiB |
+| 256, volume at level 1 | 1: 128 cubed | 3, 10 MiB | 8 MiB | 2.45 s (10 MiB) | 373 ms / 22 ms | 18 ms (57) | 42, 81 ms | 8.1 ms | 40 MiB |
+| 256, volume at level 2 | 2: 64 cubed | 1, 1.3 MiB | 1 MiB | 2.11 s (1.4 MiB) | 123 ms / 20 ms | 17 ms (23) | 54, 41 ms | 8.4 ms | 5 MiB |
 
 Between two saved times the card holds two rows (twice the column "on the card"). The level read by the picture's size
 was level 0 in each run that did not ask for one: a 1440 by 900 window draws every grid here at about one value a pixel
-or more. No run went over the budget, and no page error was seen. The heap after each round of seeks stayed at 15 to 17
-MB: the rows are typed arrays made and let go at each new pair of saved times, not kept.
+or more. No run went over the budget, and no page error was seen.
 
-- **Where playing stops being smooth, and why** (counted; the timings that show it are void): what a frame between the
-  same two saved times costs is the draw alone, 1 to 3 ms for a slice or a volume of every size here and 12 ms for the
-  level surface's march at 128 cubed (none of it is read from the reader). What costs is each new pair of saved times:
-  the view reads the new row whole for the box drawn (`fieldBox`, which makes a 64-bit array of the box and an array of
-  its validity: 16 MiB and 2 MiB at 128 cubed, 128 MiB and 16 MiB at 256 cubed), copies it to 32 bits and gives it to
-  the card (8 MiB, 64 MiB), and, where its bricks are not held, fetches them first (10 MiB, 80 MiB). A box of 64 cubed
-  (128 at level 1, 256 at level 2) played with a new state at nearly every frame in these runs; 128 cubed (128 at level
-  0, 256 at level 1) every 150 to 400 ms; 256 cubed at level 0 four states in a play, the longest stretch 1.8 s: it
-  only seeks. So a volume of 256 an axis plays at level 2 and seeks at level 0, and the view's own choice by size reads
-  level 0 in this window; the visitor's "Level read" plays it. Each seek of 256 cubed that fetches took about 2.5 s here
-  (the data side measured the read alone at 625 ms in Node). Those are indications from void runs, to be taken again.
-- **What would move it**, none built: a reader call that writes a row into the view's 32-bit buffer (section 14's last
-  list), so that no 64-bit box is made and no copy is done; reading the next pair's row ahead of the playhead while it
-  plays; and the level chosen by size counting a play's cadence as well as the pixels.
-- **A probe** on a slice or a level surface took a median of 0.1 to 3.4 ms (at most 4.4 ms) where level 0's bricks were held (the reader's call, and for
-  the level surface the march on the processor), in each run with presses that met the field; none was asked where
-  they were not held. Nothing is probed in a volume: no press of the 40 met one.
+- **Where playing stops being smooth, and why.** A frame between the same two saved times costs the draw alone: 17 to 19
+  ms between frames for every slice and for a box of 64 cubed (128 at level 1, 256 at level 2), with 51 to 54 new states
+  in a play. What costs is each new pair of saved times: at 128 cubed at level 0 the view read the new row whole for the
+  box and gave it to the card (8 MiB), and the level surface played at 108 ms between frames and the volume at 143 ms,
+  8 states a play; at 256 cubed at level 0 (64 MiB a row, its bricks fetched, 80 MiB) 4 to 7 states a play, a new one
+  every 690 to 730 ms, and a seek that fetches takes 1.5 s. So a box of 256 an axis plays at level 1 (128 cubed: 18 ms,
+  42 states) or 2, and seeks at level 0; the view's own choice by size reads level 0 in this window, and the visitor's
+  "Level read" plays it. These were taken before the view wrote each row into the card's own array (`fieldRow`, below):
+  the 64-bit box and its copy to 32 bits these runs made at each new pair are gone since.
+- **What would move it further**, none built: reading the next pair's row ahead of the playhead while it plays; and the
+  level chosen by size counting a play's cadence as well as the pixels.
+- **A probe** on a slice or a level surface took a median of 0.1 to 2.0 ms where level 0's bricks were held (the reader's
+  call, and for the level surface the march on the processor), in each run with presses that met the field; none was
+  asked where they were not held. Nothing is probed in a volume: no press of the 40 met one.
 - **Not measured:** a grid in a frame of its own; two arms each with a large grid; a field with members at 128 or more;
   anything in software; a laptop's card.
 
-**What the view still needs of the reader** (asked of the data's builder, with the view's workarounds kept until then):
+**What the view asked of the reader, now its own calls** (revision 2.0, the round of an exchange and every body's
+trail; section 16 says what else changed with them). The data's builder built each, and the view's workarounds went:
 
-- **The saved rows and the weight between them in one answer.** `run.fieldRows(fieldId, time, side)` giving `{ status:
-  "grid", epoch_id, segment, rows: [r0] or [r0, r1], how: "saved" | "held" | "interpolated", u, sampleTime, nextTime }`
-  from the stream's times alone, `{ status: "loading", resources }` while those times are not read, or `{ status:
-  "unavailable", why, reason, sampleTime, nextTime }` (`between_samples` with the saved time before, `gap`, `unsaved`).
-  The view calls the reader's own grid for it now: `run.grids.get(id).when(time, side, needs, keep)`, and reads its
-  `entries` and `track`.
-- **A saved row handed over in 32 bits, into the view's buffer.** `run.fieldRow(fieldId, segment, row, { level, box,
-  member, into, none })` writing the row's values for the box into `into` (a `Float32Array` the view keeps), as 32 bits
-  where the package holds 32 bits, and `none` where a value is not given, and giving `{ status, size, low, level,
-  sampleTime }`. Now `fieldBox` makes a `Float64Array` and a `Uint8Array` at each call (128 MiB and 16 MiB a row at 256 an
-  axis), which the view copies to 32 bits.
-- **A read that a seek cancels.** `run.prepareField(fieldId, time, { ..., signal })`, an `AbortSignal` that stops a read
-  no longer wanted, giving `{ status: "cancelled" }`. Now the view keeps one read in flight and the latest want after it,
-  and a long read runs to its end.
-- **The levels, and what the budget counts.** `run.fieldLevels(fieldId)` giving `[{ level, factor, shape }]`, and
-  `fieldNeeds` giving `total` (the bytes of every resource it needs, held or not) beside `bytes` (those not held). Now
-  the view counts the levels from the reader's `entries` and the bytes from `run.store.index.resources`.
-- **Keep one want and let go of the rest.** `run.releaseField(fieldId, { keep })` giving the reader's kept set as exactly
-  `keep` (resources' names), the store's budget left as it is. Now `releaseField` lets go of everything and sets the
-  store's budget, and the view calls it before each new want.
-- **The field's saved times.** `run.fieldTimes(fieldId)` giving `{ times: Float64Array, segments: [{ segment, rows,
-  leftLimit }] }`, for the field along a body's path. Now the view reads the reader's `track.stream_id` and `entries` and
-  the series' store's `timesOf`.
-- **What the reader keeps, for a check.** `run.fieldHeld(fieldId)` giving `{ resources, bytes }`. Now the rows read the
-  reader's `held` set.
-- **A slow read, for a check.** The rows that hold a late read and the probe while level 0 is read slow the store's
-  `read` in the page; a reader's hook for a delay (`store.delay`) would say it in one place.
-
-Every workaround above is kept until the call is there.
+- **The saved rows and the weight between them:** `run.fieldRows(fieldId, time, side)`, in place of the reader's own
+  grid (`run.grids`, its `when`, its `entries` and `track`).
+- **A saved row in 32 bits, into the view's buffer:** `run.fieldRow(fieldId, segment, row, { level, box, member, into,
+  none })`, which writes each row into the texture's own `Float32Array` (`GridSource.readRow`), sized first from
+  `fieldLevels` and the box; `fieldBox`'s 64-bit box and the copy to 32 bits are gone.
+- **A read that a newer want cancels:** `prepareField`'s `signal`. The view keeps one read in flight; a newer want stops it
+  (nothing it reads late is kept) and is read once it has stopped. A cancelled read is not kept as the last read, so
+  that its time, asked for again, is read again and never said to have no value.
+- **The levels, and what the budget counts:** `run.fieldLevels(fieldId)` (the factors and each level's shape) and
+  `fieldNeeds`' `total`.
+- **Keep one want:** `run.releaseField(fieldId, { keep })`, with the new want's resources, before its read, never while a
+  read is in flight.
+- **The field's saved times:** `run.fieldTimes(fieldId)`, for the field along a body's path; the origin of the field's
+  samples is read from the package's declaration of its track.
+- **What the reader keeps, for a check:** `run.fieldHeld(fieldId)`; and **a slow read:** `store.delay`, in place of
+  patching the store's `read` in the page.
 
 ## 15. How a part is modelled, shown from what a package carries
 
@@ -2190,13 +2167,26 @@ check's rows that begin "modelled:"), each with a fault planted that the check m
 | What cannot be pressed lit | Each hull outlined is of a mesh whose own press chooses the part | Every mesh outlined |
 | An outline left where its part was | Each hull's matrices are its instances' own after each placing | The outline not moved with the playhead |
 
-**What it costs.** Not measured this round: the machine was shared with other builders' work throughout, and no timing
-was taken. `tools/measure_spatial.mjs --outline` measures it (a part outlined as the pointer over it would be, still
-frames without and with the outline, the time to find what to outline, a press's card, then seeks and plays with the
-outline on); a script in the lane's scratch (`part-card/measure-parts.sh`, not yet run) makes the packages and runs it on
-8 bodies, 2,000 and 2<sup>19</sup> members, a sheet of 65,536 cells and the 32 rods, and prints this section's table.
-Once each, outside a measure: finding what to outline took 2 to 7 ms in the browser on the fixture populations, the
-moving rod drawn with a model and the 32 rods. What it counts: a hull is made once for each mesh outlined (a form of the scene, a population's form,
+**What it costs: measured, 9 December 2026.** Taken by the lane's lead by the lane's scratch script
+(`part-card/measure-parts.sh`), at revision `11014720a` (this section's code, unchanged since `090400216`), with
+`tools/measure_spatial.mjs --outline`, one browser on processors 14 and 30, the tool on 14, 15, 30 and 31, a window of
+1440 by 900, on the graphics card (the L4 through Vulkan); the machine's load about 25 from other processors.
+
+| | A still frame without / with the outline, median | Finding what to outline | Opening the part's card, median | First picture | Between frames while playing, with the outline, median (95 in 100 under) |
+| --- | --- | --- | --- | --- | --- |
+| 8 bodies (the fixture populations) | 5.10 / 4.75 ms | 1.50 ms | 26 ms | 1.70 s | 20 ms (36) |
+| 2,000 members | 4.80 / 4.75 ms | 1.50 ms | 28 ms | 2.29 s | 21 ms (27) |
+| 2<sup>19</sup> members | 27 / 25 ms | 8.70 ms | 26 ms | 3.60 s | 63 ms (110) |
+| A large sheet of 65,536 cells | 16 / 15 ms | 24 ms | 53 ms | 2.65 s | 25 ms (57) |
+| 32 rods, each with five turning parts: **void** | 21 / 31 ms | 16 ms | 532 ms | 9.89 s | 815 ms (1.18 s) |
+
+The outline costs a still frame nothing that can be told from the spread of these runs. The run of 32 rods is void by
+the script's own rule (two pinned processes of another builder stood on the measuring processors at its end, the load
+rising from 25 to 41), and it is the one that mattered: a frame while playing 815 ms against 21 ms still. Its cause was
+found and mended in the view (section 16, "32 bodies with turning parts, played"); it is to be measured again by the
+round's script.
+
+What it counts: a hull is made once for each mesh outlined (a form of the scene, a population's form,
 a part of a body model) and kept while the view stands; a frame copies the matrices of the instances outlined (16
 numbers each) or a member's row (7 numbers), and draws each hull once more, its fragments only where the hull stands out
 past the shape. Finding what to outline asks each instance of each pickable form for its press's answer once, where the
@@ -2213,3 +2203,156 @@ answer for each.
   to it, to one of its tracks or to one of its shapes, each with which (`{ entry, run, entity, tracks, shapes }`), and
   `run.entry(id)`. Now the view reads `run.view.detail` and finds them itself.
 - **The parts of a type:** `run.entitiesOfType(type)` giving their ids in the run's order. Now the view walks `run.entities`.
+
+## 16. Many bodies in a medium: what each took from a field, and every body's trail
+
+Built on 9 December 2026 on the branch `spatial-replay-20-many-bodies-1`, made from the lane's integration branch
+`spatial-replay-20` at `090400216` (an exchange between bodies and a field as data, and the reader's calls the view had
+asked for, merged), and not promoted: an exchange drawn (`FIELDS.md`, "An exchange between bodies and a field", "How the
+view would draw it", "What the view must never draw"), every body's trail at once, the view on the reader's own calls
+(sections 13.1 and 14 say which), a body's card charting a quantity that lists members, and 32 bodies with turning parts
+played at the run's speed. The view's capability list now holds `field_exchange@1` (in the lens's `DRAWS`): before, it
+refused a package that requires it, in words. No row of the checks held that refusal (the browser check packed no
+exchange, and no Node test opened one in the view), so none was turned.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| The exchanges a run declares that its reader reads; the stretch, whose, the member; the scale both arms share; a body's total and its rows; the card's and the legend's words (`ExchangeChoice`); one arm's marks (`ExchangeGuest`): the rows of the stretch, the reader's sums, one draw of the marks, its reads in one queue | `src/lenses/spatial_exchange.js` |
+| Every body's trail (`TrailsChoice`, `CrowdTrails`): the bodies of the chosen body's kind, their places read by the reader's rule, one line buffer, the rows drawn by the shader | `src/lenses/spatial_trails.js` |
+| The lens's side: `DRAWS`, the wait for an exchange's rows, `setExchange`, `setExchangeWay`, `setTrails`, the address's `exchange` and `trails`; a body's card's total, rows and member charts (`partTools`); a frame's sharpness read at saved samples (`sweptTurns`) | `src/lenses/spatial.js` |
+| A guest lent to the scene by name (`setGuest`); a turning part's frame composed from its parent as placed (`composed`) | `src/lenses/spatial_scene.js` |
+| "What moved", "Over", "Its length, s", "Whose", "Member" and what the marks show now; "Trails of its kind"; a table of many values written four times a second while playing | `src/lenses/spatial_card.js` |
+| The marks' scale beside the field's (a second scale) | `src/lenses/spatial_legend.js`, `src/ui/legend.js` |
+| Like swept forms made once, shared | `src/lenses/spatial_swept.js` |
+| The address's `exchange=` and `trails=` | `src/ui/viewer.js` |
+| The check's own 32 bodies side by side (`exchange-many`, and for measuring 256 and 2,000); the rows of the browser check; the measures (`--exchange`, `--trails`) | `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_exchange_rows.mjs`, `tools/measure_spatial.mjs` |
+
+**An exchange, drawn.** "What moved" on the run's card offers each exchange the runs declare and their reader reads.
+Chosen, its marks stand on the cells (or the nodes) the reader names for the stretch: `run.exchangeCells(track, from,
+to, { entity, member })`, the sums of the saved rows whose times lie in (from, to], signed as recorded. **Over** is "The
+whole run so far" or "The last stretch before the playhead", of the length set on the card (a quarter of the run unless
+set). **Whose** is every body together (the reader adds across bodies only then) or one body, "its own share" (each body
+listed where there are 64 or fewer; else the one chosen). **Member** chooses a member of a field that lists members. The
+card says what is drawn now ("what every body together took and gave over (0, 0.75] s, its saved rows from 0 s to 0.75
+s: 506 cells marked") or why nothing is.
+
+- **One draw however many cells.** The marks are one `InstancedMesh` of boxes, each a share (0.62) of its cell, flat, in
+  the colour of its sum; its two buffers are written only where the stretch's rows, whose, the member or the scale
+  change. A frame between the same rows searches the saved times (about twenty steps) and asks the reader nothing. The
+  exchange's saved times are read once, as the charts read a stream's (`exchangeTimes`, below).
+- **Exactly the cells the reader names:** none added, none dropped; a cell whose sum is 0 has a mark in the scale's
+  middle. A slot not used, whose amount is 0, is never named, and has none.
+- **The scale:** two hues about a neutral middle at zero, in the amount's own unit, its ends' words "(taken)" and
+  "(given)" as the track's `positive` says; as far each way as the largest sum of one cell over the whole run, for what
+  is shown, in every arm, read once for each choice and kept as play goes on. A stretch's sum past it is drawn at its
+  end's colour, and the legend says how many there are. With the field drawn under the marks (slice, volume or level
+  surface), the legend holds the field's scale and the marks' own beneath it.
+- **Read and awaited as a grid's rows are:** what the stretch needs is asked of the reader (`exchangeNeeds`, read by
+  `prepareExchange` within the budget, its `signal` cancelling a read a newer want replaced), and the lens waits for it
+  as for shapes. Every read of one exchange in one run goes through one queue (`serial`): the marks', the scale's and a
+  body's rows', so that none lets go of what another is reading. A read that ends after the playhead moved on paints
+  nothing: the playhead's own stretch is placed again.
+- **A stretch over two of the field's grids** has no answer from the reader (`epochs`), and the card says so: "The
+  stretch holds saved rows of two of the field's grids, whose cells are numbered apart: no mark is drawn over it."
+- **In a comparison's arms** each arm's marks are drawn in its own room, the scale shared; in one space they share the
+  picture as the runs' places share the world. A run that does not record the exchange has no marks, and its arm's words
+  say nothing of it.
+- **On a body's card** (an entity of the exchange, or a member of its population), under "What it took and gave": "Over
+  the whole run so far: 0.12 amol taken from the field (its own share, the reader's total of 7 saved rows: 0.12 amol,
+  positive taken from the field)", said again in place where the stretch's rows change; and a chart of each saved row's
+  own amount at its saved time (the reader's total over the stretch from the row before), as marks, never joined and
+  never spread between rows, none at a segment's first row or outside the body's life. A row whose total is 0 is drawn
+  at 0: the reader's totals do not tell a masked row from one that moved nothing (below).
+
+**Every body's trail at once.** With a body chosen, "Trails of its kind" draws the paths of every body of its type (or
+every member of its population) together, in one draw: "The last 0.25 s" (the exchange's stretch's length), "So far" or
+"The whole run". Every rule of section 10 holds for each: its saved places only (the reader's `readPlaces`, a member's by
+`memberRows` and `lifeOf`), joined straight only within its body's unbroken stretches (`stretchesOf`: never across a gap,
+a masked place, a part not alive or a segment's edge), nothing smoothed. Each place carries its row: the card draws only
+the pairs whose two rows lie in the trail, so a frame sets two numbers and writes no buffer. The chosen body's trail is
+drawn again in full over the others' (at 0.42 of their opacity). Coloured by the quantity that colours the view where it
+is one number of each body, each stretch in the colour of the value at the saved place it ends at, on the shared scale,
+read row by row (`entitiesAt`, every body's at once). The card says how many bodies and places, and what they hold on
+the card: about 27 bytes a place (12 for its point, 3 for its colour, 4 for its row, 8 for the pair that joins it): 32
+bodies of 9 saved places 6.8 KiB; 256 bodies of 1,000 saved places 6.6 MiB; 2,000 bodies of 1,000 places 51 MiB, and
+of 100 places 5.1 MiB. A body saved on another stream than the first's is not drawn among them, and the card says how
+many.
+
+**A body's card charts a quantity that lists members:** "Chart its <quantity>: <member>", the member chosen, as the
+workbench starts a series of one (`memberFor`).
+
+**32 bodies with turning parts, played.** The lane's measure of 32 rods, each with five turning parts (section 15): 815
+ms between frames while playing against 21 ms still, the card 532 ms, the first picture 9.89 s (void by its load, the
+cause the view's). Counted, not timed, in Node and in the page's own profile at 1, 8 and 32 rods:
+
+- **Each part's frame composed from the world down again.** The reader's `frame` reads a frame's parent again for each
+  frame it carries: a body's pose was read once for itself and once for each of its five parts, 192 poses and 544 frames
+  a frame. The scene now composes a turning part's frame from its parent as the same placing found it (`composed`: the
+  phase about its mount by the contract's own rule, `phaseAttachment`): 32 poses and 64 frames a frame.
+- **Each turning frame's sharpness read at eight even steps** of every drawn frame's stretch (`sharpen`), 9 readings of
+  each of 160 angles a frame: 1,440, and the part then read once more to be placed. Now its angle is read at the saved
+  samples inside the stretch and its end (`sweptTurns`, the reader's `nextTime`; exact for a phase blended between its
+  samples, and a reversal at a saved sample is never lost), the stretch's start kept from the frame before, and the part
+  placed by that reading: at most 2 readings of each angle a frame (320 at 32 rods, 1,600 before; the reader's `valuesAt`
+  352 a frame, 1,792 before).
+- **Each turning part's swept form made in the frame it is first shown:** all 160 when play starts (a first frame of
+  1.9 s in Node). Bodies of revolution of the same outlines now share one made once (`SHARED`), each with its own colour
+  and look, and rings of one size one torus: one body of revolution for the 160 parts here, and a first playing frame
+  of a quarter of a second.
+- **The card's table of values written at every frame,** one value for each of the 160 parts' angles, each number by a
+  formatter made anew (`toLocaleString` with options), and the page's labels then reading its layout again
+  (`blockedRects`): in the 8 rods' profile, 0.24 s of 4 s in that formatter and 0.17 s in layout reads. Numbers are now
+  written by one formatter (`number`), and a table of more than 16 values is written at most four times a second while
+  the run plays, as its lists of members were; paused, at once.
+
+What a frame asks of the reader is held by a Node test (32 poses, 64 frames, at most 2 readings of each angle; like
+swept forms made once), and a row of the browser check counts, over 30 playing frames of `rods-many`, the geometries
+made (none), the card's writes and the layout's reads. The frame's time on the card is the lane's lead's to take again
+(`many-bodies-1/measure.sh`, its run `rods-32`).
+
+**What the reader still makes at every call:** `RunView.sample`, `frame`, `pose` and `valuesAt` each make several
+objects for one entity's value (an array of its numbers, the rows' objects, the answer); at 32 bodies of five parts a
+frame still asks for 32 poses, 64 frames and up to 320 samples. A call that gives every turning frame of a run at a time
+(the phase of each, typed, as `entitiesAt` gives a track's), or `frame` keeping its parents' within one time, would make
+nothing for each part; asked of the data's builder.
+
+**The address's words.** `exchange=<track id>`, with `;last=<seconds>` (the last stretch before the playhead, of that
+length; none: the whole run so far), `;whose=<entity or member id>` (one body's own share; none: every body together)
+and `;member=<member id>` (none: its first). `trails=<last|sofar|whole>@<entity or member id>` (the body whose kind is
+drawn).
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "an exchange drawn" and "32 bodies with
+five turning parts", and the browser check's rows that begin "exchanges:", "trails:" and "rods:"), each with a fault
+planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| An amount drawn between two saved rows, or spread over the time between them | At 0.8 s, between the rows at 0.75 and 0.875 s, each mark the reader's sum of the rows saved so far, and nothing asked of the reader as the playhead moves between them | The marks scaled by the share of the interval elapsed |
+| A mark on a cell from a slot not used | No mark at cell 128, which body-1's unused slots name with 0 | Cell 128 added to the reader's answer |
+| One body's marks holding another body's share | Body-1's mark on cell 186 is its own share, which differs from every body's | Every body's sums drawn for one body |
+| Every body's marks said to be one body's | The card says "every body together" | The words of one body's share given to every body's marks |
+| The sign turned against `positive` | An exchange positive to the field: each node's mark on the side the legend calls given | Every amount's sign turned |
+| A mark taken from the field's values | Drawing the marks reads nothing of the field | The marks' reading asking the field for its rows |
+| A trail joined across a gap, a masked place or a segment's edge | Body-5's trail joined only within its stretches; body-7's from its birth | Every body's places joined as one stretch |
+| A late read painted | Every read slowed by the store's hook; the playhead sent to another stretch and at once back: the marks are the playhead's own | A read's stretch drawn when it ends |
+
+**What it costs.** Not measured here: the lane's scratch holds `many-bodies-1/measure.sh` (not run by its builder),
+which makes and packs its packages (32, 256 and 2,000 bodies side by side; the maker's `--bodies 32768`; 32 rods) and
+runs `tools/measure_spatial.mjs` with `--exchange`, `--trails` or `--outline` on each: the marks of every body and of one
+at 32 and at 2<sup>15</sup> bodies, the marks over the field's slice, the trails of the last stretch at 32, 256 and 2,000
+bodies and of the whole run at 2,000, and 32 rods played; and prints this section's table.
+
+**What the view needs of the reader** (with the view's workarounds kept until then):
+
+- **An exchange's saved times:** `run.exchangeTimes(trackId)` giving `{ times: Float64Array, segments: [{ segment, rows,
+  leftLimit }] }`, as `fieldTimes` gives a field's. Now the view reads the stream's segments and the charts' times
+  (`exchangeTimes` in `spatial_exchange.js`).
+- **A body's own amount at each saved row, with its mask:** `run.exchangeRows(trackId, entity, { member })` giving `{
+  times, amounts: Float64Array, given: Uint8Array }`, so that a masked row is no mark and a row that moved nothing is a
+  mark at 0. Now the view asks `exchangeTotals` over each row's own stretch and cannot tell them apart.
+- **Keep one stretch:** `run.releaseExchange(trackId, { keep })`, as `releaseField` keeps one want.
+- **Every turning frame at a time, typed,** or `frame` keeping its parents' within one time (above).
+- **`pkg.source()`, `run.modelledBy`, `run.entry`, `run.entitiesOfType`** (section 15): being built by the data's
+  builder; the view's workarounds kept.

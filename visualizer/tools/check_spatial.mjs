@@ -157,6 +157,12 @@
 //     dark theme. With a planted fault after each "never draw" row;
 //   - how a part is modelled (MODELLED_PARTS.md, the view's side), on the fixture driven-shaft and five packages made from
 //     it (tools/lib/spatial_modelled_packages.mjs), a run of 32 rods (rods-many) and the engine's own run, its rows in
+//   - an exchange between bodies and a field, drawn, and every body's trail at once (section 16; their rows in
+//     tools/lib/spatial_exchange_rows.mjs): each mark the reader's own sum on its cell over the stretch shown, every body's
+//     or one body's own share, nothing between saved rows, the sign as recorded, no mark from a slot not used, nothing
+//     of the field's values read for them, no late read painted, both scales with the field under them; a body's card's
+//     total and rows; every body's trail joined only where the run has it, its last stretch coloured; a body's card
+//     charting a quantity that lists members; and 32 bodies with five turning parts played, what a frame does counted;
 //     tools/lib/spatial_modelled_rows.mjs: what the pointer is over outlined by its own shapes, and what is chosen, moving
 //     with them; a part's card that says how it is modelled first, every field of each entry under its own name as the
 //     run wrote it, an illustration said before anything, nothing for a part no entry applies to, no link; the source of
@@ -191,6 +197,7 @@ import { GRID_PACKAGE, GRID_VARIANTS, gridPackage, writeGridPackages } from "./l
 import { gridRows } from "./lib/spatial_grid_rows.mjs";
 import { MODELLED_PACKAGE, MODELLED_VARIANTS, modelledPackage, writeModelledPackages } from "./lib/spatial_modelled_packages.mjs";
 import { modelledRows } from "./lib/spatial_modelled_rows.mjs";
+import { exchangeRows } from "./lib/spatial_exchange_rows.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -223,7 +230,7 @@ const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 // A field given on a grid is packed with bricks of 4 cells, as the suite packs it, so that its levels and bricks are read.
 const PACKED_WITH = { [GRID_PACKAGE]: ["--brick", "4"] };
-const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", GRID_PACKAGE, "forms", "gaps", "heading", "interval", "junctions", "junctions-compact", "lives", "many-turns", "moving-rod", "populations", "schematic-mounts", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-exchange", "field-rule", GRID_PACKAGE, "forms", "gaps", "heading", "interval", "junctions", "junctions-compact", "lives", "many-turns", "moving-rod", "populations", "schematic-mounts", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name), ...(PACKED_WITH[name] ?? [])).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
@@ -238,7 +245,7 @@ for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py")
 // coordinates (no fixture has a population in two runs, or in a field). And "junctions-recorded", the fixture junctions'
 // sheet alone with its seam stated as recorded, as the compact form's is, and "sheet-renumbered", the fixture
 // junctions-compact with its cells numbered apart from their faces' places (no fixture states one sheet both ways alike).
-const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds", POPULATION_MEDIUM, SHEET_RECORDED, SHEET_RENUMBERED, "rods-many"];
+const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds", POPULATION_MEDIUM, SHEET_RECORDED, SHEET_RENUMBERED, "rods-many", "exchange-many"];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 // The engine's real run of Milestone 0, packed here from the source package committed beside the tests: no invented
 // numbers, and nothing of it read from out/ but what this check packs there.
@@ -2600,6 +2607,10 @@ try {
 
   // ---- how a part is modelled (MODELLED_PARTS.md, the view's side): its rows, in their own module, on this page.
   await modelledRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR });
+
+  // ---- an exchange's marks, every body's trail, a body's card among many, 32 bodies played (revision 2.0, section 16):
+  // their rows, in their own module, on this page.
+  await exchangeRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));
