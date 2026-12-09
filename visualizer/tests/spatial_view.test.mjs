@@ -37,6 +37,8 @@ import { lengthFactor } from "../src/lenses/spatial_compare.js";
 import { legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
 import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
+import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
+import { listOf as listOfModels, sourceOf as madeFrom } from "../src/lenses/spatial_modelled.js";
 import { cutBox, levelOf, parseField, sliceNormal } from "../src/lenses/spatial_field.js";
 import { BUDGET, gridBox, levelNote, marchLevel } from "../src/lenses/spatial_field_grid.js";
 import { workedAlong } from "../src/lenses/spatial_field_path.js";
@@ -1389,9 +1391,11 @@ test("colour by value: the quantities offered, the range of each over both runs,
   for (let k = 0; k < 388 && !lens.built; k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   await lens.setColour("shaft-speed");
   const legend = lens.chrome().legend;
-  assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-faded"]]);
+  assert.deepEqual([legend.scale.label, legend.scale.unit, legend.scale.ticks.map((tick) => tick.text), legend.items.map((item) => item.swatch)], ["Angular speed", "rad/s", ["-64", "0", "64"], ["sp-context-form", "sp-mark", "sp-blank", "sp-modelled", "sp-modelled", "sp-faded"]]);
+  // How the quantity that colours is modelled, in each run: a key a press on which opens that entry's card.
+  assert.deepEqual(legend.items.filter((item) => item.select).map((item) => [item.label, item.select]), [["How it is modelled in Drag 1 pN nm s/rad: speed-rule", "spatial-entry:drag-1:speed-rule"], ["How it is modelled in Drag 2 pN nm s/rad: speed-rule", "spatial-entry:drag-2:speed-rule"]]);
   assert.ok(legend.note.text.includes("A coloured illustration: its colour is the recorded quantity, its form an illustration."), legend.note.text.join(" | "));
-  assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "Glass: not recorded here"]);
+  assert.deepEqual(legend.items.map((item) => item.label), ["Illustration: not a run", "A turning mark", "No value at this time", "How it is modelled in Drag 1 pN nm s/rad: speed-rule", "How it is modelled in Drag 2 pN nm s/rad: speed-rule", "Glass: not recorded here"]);
   await lens.setColour(null);
   assert.equal(lens.chrome().legend.scale, undefined);
   lens.dispose();
@@ -1530,7 +1534,9 @@ test("a press on a face picks it: a cell of a sheet as its entity, a face of a b
     ["A state of each vertex, at its corners", "vertex 1: middle · vertex 2: rim · vertex 3: rim · simulated"],
     ["How its values were got", "a saved sample, saved at 0.25 s"],
   ]);
-  assert.deepEqual(panel.facts.slice(10).map(([label]) => label), ["How it is modelled", "How it is drawn"]);
+  // How it was recorded and how it is drawn stand among its facts; how it is modelled leads its card.
+  assert.deepEqual(panel.facts.slice(10).map(([label]) => label), ["How it is drawn"]);
+  assert.deepEqual(panel.modelled.entries.map((entry) => [entry.id, entry.whole]), [["invented", true]]);
   assert.deepEqual(panel.opens[0].items, [{ id: "spatial:surface-a:body-0", label: "A body" }]);
   // At 0.375 s the values on the face lie between two samples, and those at its corners are held from the one before.
   await at(0.375);
@@ -2412,13 +2418,14 @@ test("a package marked private is played on its own server's page and refused on
   // tracks were kept, with their precision.
   const shaft = await opened(path.join(packages, "driven-shaft"), false);
   const said = (entity) => shaft.describe(`spatial:drag-1:${entity}`).facts.filter(([label]) => label.startsWith("How it "));
-  assert.deepEqual(said("body-0"), [
-    ["How it is modelled", "Invented numbers: no model was solved. The speed is the torque over the drag; the angle, the work and the heat follow from it."],
-    ["How it is drawn", "The body is a sphere drawn for context: no state of a model is behind it. Shown for context only."],
-  ]);
-  assert.deepEqual(said("shaft-0").map(([label]) => label), ["How it is modelled", "How it was recorded", "How it is drawn"]);
-  assert.ok(said("shaft-0")[1][1].startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers, and cut at each change of the torque. Precision: 64-bit numbers. As the engine saves a rotor's speed:"));
-  assert.ok(said("shaft-0")[1][1].endsWith("Only the shaft is recorded: the body it is on is drawn for context."));
+  const modelled = (entity) => shaft.describe(`spatial:drag-1:${entity}`).modelled;
+  // How it is modelled leads the card: every field of each entry that applies, each under its own name.
+  assert.deepEqual(modelled("body-0"), { illustration: "Its shape is an illustration: the run records its motion and its quantities, not its form.", entries: [{ id: "invented", why: "It speaks of the whole run.", whole: true, fields: [["What it says", "Invented numbers: no model was solved. The speed is the torque over the drag; the angle, the work and the heat follow from it."]] }], none: null });
+  assert.deepEqual(said("body-0"), [["How it is drawn", "The body is a sphere drawn for context: no state of a model is behind it. Shown for context only."]]);
+  assert.deepEqual(modelled("shaft-0").entries.map((entry) => [entry.id, entry.fields.map(([name]) => name)]), [["invented", ["What it says"]], ["speed-rule", ["What it says", "The model", "Its equations", "What is resolved", "What is eliminated", "Its assumptions", "What it holds for"]]]);
+  assert.deepEqual(said("shaft-0").map(([label]) => label), ["How it was recorded", "How it is drawn"]);
+  assert.ok(said("shaft-0")[0][1].startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers, and cut at each change of the torque. Precision: 64-bit numbers. As the engine saves a rotor's speed:"));
+  assert.ok(said("shaft-0")[0][1].endsWith("Only the shaft is recorded: the body it is on is drawn for context."));
   assert.deepEqual(shaft.refusedWords(), []);
   assert.equal(shaft.traced, false, "runs with shapes are drawn");
   shaft.dispose();
@@ -3246,7 +3253,8 @@ test("a press picks a body, its panel names its life, its parent and its daughte
   // A followed body says it is drawn by its own shape, and gives its own track beside its population's.
   assert.match(facts("spatial:bodies-a:bodies:13")["Drawn as"], /^capsule \(an illustration\): its own, from its own tracks/);
   // The list of parts: one line for the population with the viewer's count; a body found by its number, as typed.
-  assert.deepEqual(lens.sections("").map((section) => section.entities.map((item) => item.label)), [["The bodies: 7 alive at 0.75 s (the viewer's count)"]]);
+  // The parts, and what the run models, each a press away.
+  assert.deepEqual(lens.sections("").map((section) => section.entities.map((item) => item.label)), [["The bodies: 7 alive at 0.75 s (the viewer's count)"], ["invented: The whole run"]]);
   for (const words of ["17", "body 17", "bodies:17", "Body 17"]) assert.ok(lens.sections(words)[0].entities.some((item) => item.id === "spatial:bodies-a:bodies:17"), words);
   assert.ok(!lens.sections("99")[0].entities.some((item) => item.label === "Body 99"));
   assert.equal(lens.findMember(10), "spatial:bodies-a:bodies:10");
@@ -3349,4 +3357,58 @@ test("two arms each with a population, side by side and in one space, and a fiel
     }
   }
   lens.dispose();
+});
+
+// ---------------------------------------------------------------- how a part is modelled (MODELLED_PARTS.md)
+//
+// The card "How it is modelled" from what a package carries today (src/lenses/spatial_modelled.js): the fixture
+// driven-shaft and five packages made from it (tools/lib/spatial_modelled_packages.mjs), and a run of 32 rods
+// (tools/lib/spatial_test_packages.py, rods-many). About 3 s: the variants are copies of a packed fixture, the rods are
+// written and packed once (2 MB), and each lens is opened once with nothing drawn.
+test("how a part is modelled: every field of each entry that applies, nothing for a part none applies to, an entry's card side by side in two runs, the source of the run in its three forms, the list of what the run models, the next body of a type", async () => {
+  const variants = path.join(scratch, "modelled");
+  writeModelledPackages(path.join(packages, "driven-shaft"), variants);
+  // A part no entry applies to says so, and is said to be modelled by none (planted: an entry of the whole run applies to all).
+  const unmodelled = await viewOf(path.join(variants, "unmodelled"));
+  const body = unmodelled.describe("spatial:drag-1:body-0").modelled;
+  assert.deepEqual([body.entries, body.none], [[], "The package states nothing of how Body is modelled."]);
+  unmodelled.arms[0].run.view.detail.physical_approximation[0].applies_to = "run";
+  assert.deepEqual(unmodelled.describe("spatial:drag-1:body-0").modelled.entries.map((entry) => entry.id), ["invented"]);
+  unmodelled.dispose();
+  // Two runs side by side: each arm's own entry of an id under its own name; an entry one run alone states is that run's.
+  const apart = await viewOf(path.join(variants, "apart"));
+  const sides = (id) => apart.describe(`spatial-entry:drag-1:${id}`)?.modelled.sides.map((side) => [side.runId, side.entry ? side.entry.fields.find(([name]) => name === "What is eliminated")?.[1] ?? null : side.none]);
+  assert.deepEqual(sides("speed-rule"), [["drag-1", ["The shaft's inertia"]], ["drag-2", null]]);
+  assert.deepEqual(sides("one-only"), [["drag-1", null], ["drag-2", "Drag 2 pN nm s/rad states no entry “one-only” of how it is modelled: nothing of the other run's stands in its place."]]);
+  assert.equal(apart.describe("spatial-entry:drag-1:two-only"), null); // drag-1 states none: its card is drag-2's
+  assert.deepEqual(apart.describe("spatial-entry:drag-2:two-only").modelled.sides.map((side) => Boolean(side.entry)), [false, true]);
+  // What an entry applies to is what the view marks; an entry of the whole run marks nothing.
+  assert.deepEqual([apart.describe("spatial-entry:drag-1:speed-rule").modelled.marked, apart.describe("spatial-entry:drag-1:invented").modelled.marked], [["shaft-0"], null]);
+  // A model's words are words: shown as written, never a name looked up (two-only's says one in words).
+  assert.deepEqual(apart.describe("spatial:drag-2:shaft-0").modelled.entries.find((entry) => entry.id === "two-only").fields, [["What it says", "Invented words of drag-2 alone: the shaft's bearing is modelled."], ["The model", "An invented bearing, named here as words: example.law.bearing@1"]]);
+  // The list of what the runs model, each id once, with each run's words; and in the list of parts.
+  const listed = listOfModels(apart.arms);
+  assert.deepEqual(listed.map((item) => [item.id, item.words]), [["invented", ["The whole run", "The whole run"]], ["speed-rule", ["3 tracks (Angular speed, Work done on the shaft, Heat given to the surroundings)", "3 tracks (Angular speed, Work done on the shaft, Heat given to the surroundings)"]], ["one-only", ["1 part (Body)", null]], ["two-only", [null, "1 part (Shaft)"]]]);
+  assert.deepEqual(apart.sections().slice(2).map((section) => [section.label, section.entities.map((item) => item.id)]), [["What Drag 1 pN nm s/rad models", ["spatial-entry:drag-1:invented", "spatial-entry:drag-1:speed-rule", "spatial-entry:drag-1:one-only"]], ["What Drag 2 pN nm s/rad models", ["spatial-entry:drag-2:invented", "spatial-entry:drag-2:speed-rule", "spatial-entry:drag-2:two-only"]]]);
+  // The address carries the part chosen and the time it was chosen at.
+  apart.player.seek(0.5, "at");
+  apart.setSelection("spatial-entry:drag-1:speed-rule@shaft-0");
+  assert.deepEqual([apart.address().select, apart.address().time, apart.describe(apart.selected).opens.at(-1).items[0].id], ["spatial-entry:drag-1:speed-rule@shaft-0", "0.5", "spatial:drag-1:shaft-0"]);
+  apart.dispose();
+  // What made the package, in the recorder's three forms; anything else passed over.
+  const made = (name) => madeFrom(JSON.parse(readFileSync(path.join(variants, name, "experiment_package.json"), "utf8")));
+  assert.deepEqual(["snapshot", "producer", "odd"].map((name) => made(name)?.form ?? null), ["snapshot", "producer", null]);
+  assert.match(made("snapshot").words, /^Made from a frozen snapshot of revision [0-9a-f]{12}, “an-invented-snapshot”, with no change of its own\.$/);
+  assert.equal(made("producer").words, "Made by an invented producer at revision v0.1.2, which ran no Cells engine, with changes of its own. It says: Invented words of a producer that ran no Cells engine.");
+  assert.equal(madeFrom(JSON.parse(readFileSync(path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-4", "experiment_package.json"), "utf8"))).form, "checkout");
+  // A body among 32: the next and the one before among its type, round the ends; a part of a rod among the parts.
+  const rods = path.join(scratch, "rods");
+  writeTestPackages(ROOT, ["rods-many"], fixtures, rods);
+  const many = await viewOf(path.join(rods, "rods-many"));
+  many.setSelection("spatial:rates-1:rod-31");
+  assert.deepEqual([many.step(1), many.step(-1)], ["spatial:rates-1:rod-0", "spatial:rates-1:rod-30"]);
+  many.setSelection("spatial:rates-1:rod-3-part-2");
+  assert.equal(many.step(1), "spatial:rates-1:rod-3-part-3");
+  assert.equal(many.arms[0].run.tracks.get("rod-speed").entities.length, 32);
+  many.dispose();
 });

@@ -117,6 +117,9 @@ import { MARK, charts, seconds } from "./spatial_words.js";
 import { PopulationChoice, isMemberOf, rowOf } from "./spatial_population.js";
 import { sourceOf } from "./spatial_path.js";
 import { entityId, parseId } from "./spatial_ids.js";
+import { Outline } from "./spatial_outline.js";
+import { MODELLED_STYLES, entryOf, markedBy, parseEntryId } from "./spatial_modelled.js";
+import { h, emit } from "../ui/dom.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
@@ -211,7 +214,7 @@ export class SpatialLens {
     this.fields = new FieldChoice(this);
     // What the visitor chose of the populations shown: lineage drawn, and the quantity of the viewer's own histogram (spatial_population.js).
     this.crowd = new PopulationChoice(this);
-    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES }, { root, document });
+    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
 
@@ -740,6 +743,7 @@ export class SpatialLens {
     this.bodies.dispose();
     this.paths.dispose();
     this.fields.dispose();
+    this.outline?.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
   }
@@ -979,6 +983,7 @@ export class SpatialLens {
     }
     this.shown = { time, side };
     if (this.ease) this.zoomArms(time, side); // the centres moved with the time: the ease is drawn from where they now are
+    this.outline?.follow(); // what is outlined moves with what it outlines
     this.readout();
     this.stage?.invalidate?.();
   }
@@ -1064,7 +1069,61 @@ export class SpatialLens {
   setSelection(id) {
     const before = this.selected;
     this.selected = this.has(id) ? id : null;
-    if (before !== this.selected && this.built) this.onChrome?.();
+    if (before !== this.selected) this.chosenAt = this.selected ? { time: this.player.time, side: this.player.side } : null;
+    if (before !== this.selected && this.built) (this.onChrome?.(), this.onAddress?.());
+    this.outlined();
+  }
+
+  /**
+   * The next body, or the one before, among the bodies of the same type as the one chosen (each a declared entity of the
+   * same arm, in the run's order), for the page's ] and [ (src/ui/viewer.js): its id, or null where none is chosen. Where
+   * the one chosen is kept in the middle, the next is.
+   */
+  step(direction) {
+    const named = this.selected ? parseId(this.selected) : null, arm = named ? this.arms.find((one) => one.run.id === named.runId) : null;
+    const entity = arm && named.entityId ? arm.run.entities.get(named.entityId) : null;
+    if (!entity) return null;
+    const like = [...arm.run.entities.values()].filter((one) => one.type === entity.type);
+    if (like.length < 2) return this.selected;
+    const next = like[(like.indexOf(entity) + direction + like.length) % like.length];
+    if (this.follow === entity.id) this.setFollow(next.id);
+    return entityId(arm.run.id, next.id);
+  }
+
+  /**
+   * A body's tools on its card (the inspector's lead, made only where the page draws it): each of its quantities charted
+   * by a press on the workbench, everything saved of it, a second body added to a chart that charts the same quantity
+   * of another, and the body before and the next among those of its type, kept in the middle where one is.
+   */
+  partTools(arm, id) {
+    const entity = arm.run.entities.get(id);
+    if (!entity || !this.workbench) return [];
+    const bench = this.workbench, run = arm.run;
+    const items = bench.offered().filter((item) => item.entity_id === id && run.tracks.get(item.track_id));
+    const chart = (form) => {
+      bench.add(form);
+      if (!bench.open) bench.toggle(true);
+    };
+    const tools = [];
+    for (const item of items) tools.push(h("button", { type: "button", class: "pill-button sp-part-chart", dataset: { track: item.track_id }, onclick: () => chart({ kind: item.category ? "strip" : "line", series: [item.series] }) }, `Chart its ${item.label.toLowerCase()}`));
+    if (items.length > 1) tools.push(h("button", { type: "button", class: "pill-button sp-part-everything", onclick: () => chart({ kind: "rows", series: items.map((item) => item.series) }) }, "Chart everything saved of it"));
+    // A chart that charts the same quantity of other bodies (a line chart of that track alone): this body added to it.
+    bench.charts.forEach((one, k) => {
+      if (one.kind !== "line" || !one.series.length) return;
+      const track = one.series[0].track_id, mine = items.find((item) => item.track_id === track && !item.category);
+      if (!mine || one.series.some((series) => series.track_id !== track || series.worked || series.member_id) || one.series.some((series) => series.entity_id === id)) return;
+      tools.push(h("button", { type: "button", class: "pill-button sp-part-add", dataset: { chart: String(k) }, onclick: () => (bench.change(k, { series: [...one.series, mine.series] }), bench.open || bench.toggle(true)) }, `Add ${entity.label} to the chart of ${mine.label.toLowerCase()}`));
+    });
+    const like = [...run.entities.values()].filter((one) => one.type === entity.type);
+    if (like.length > 1) {
+      const go = (direction) => (event) => emit(event.currentTarget, "cells-select", { id: this.step(direction), fly: true });
+      tools.push(
+        h("button", { type: "button", class: "pill-button sp-part-before", title: "The one before among the bodies of its type ([ or Page Up)", onclick: go(-1) }, "The one before"),
+        h("button", { type: "button", class: "pill-button sp-part-next", title: "The next among the bodies of its type (] or Page Down)", onclick: go(1) }, "The next"),
+        h("p", { class: "sp-modelled-why" }, `${like.indexOf(entity) + 1} of ${like.length} of its type (${entity.type})`)
+      );
+    }
+    return tools.length ? [h("div", { class: "sp-modelled-tools", role: "group", "aria-label": `Charts and neighbours of ${entity.label}` }, ...tools)] : [];
   }
 
   /** Measure from a part (its id) to whichever part is chosen next, at the playhead; null stops measuring. */
@@ -1084,8 +1143,29 @@ export class SpatialLens {
     return this.inspector.measure(this.measured.a, this.measured.b);
   }
 
+  /**
+   * The part under the pointer (the page's id from its own press, src/ui/viewer.js), outlined (spatial_outline.js): only
+   * what a press would choose ever lights. Null lets go.
+   */
+  setHover(id) {
+    this.hovered = id || null;
+    this.outlined();
+  }
+
+  /**
+   * Outline what is under the pointer and what is chosen, and, where an entry of how the run is modelled is chosen, what
+   * it applies to (none for an entry of the whole run). Found again only where one of them changed; nothing is made at a
+   * frame.
+   */
+  outlined() {
+    if (!this.stage || !this.built) return;
+    this.outline ??= new Outline(this.stage, this.root);
+    const asked = parseEntryId(this.selected), arm = asked ? this.arms.find((one) => one.run.id === asked.runId) : null, entry = arm ? entryOf(arm.run, asked.entryId) : null;
+    const ids = entry ? markedBy(arm.run, entry) : null;
+    if (this.outline.set(this.arms, { hover: this.hovered, chosen: parseId(this.selected) ? this.selected : null, marked: ids?.size ? { arm, ids } : null })) this.stage.invalidate();
+  }
+
   // What the page asks of every view and this one has no use for.
-  setHover() {}
 
   setIsolate() {}
 
@@ -1200,7 +1280,9 @@ export class SpatialLens {
    */
   address() {
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
-    return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}) };
+    // The part or the entry chosen (`select`), and the time it was chosen at (`time`, and `side=before` just before an event).
+    const chosen = this.selected && this.chosenAt ? { select: this.selected, time: String(this.chosenAt.time), side: this.chosenAt.side === "before" ? "before" : null } : { select: null };
+    return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
   }
 
   // ------------------------------------------------------------ a population (spatial_population.js)

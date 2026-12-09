@@ -111,7 +111,10 @@ class CellsLegend extends HTMLElement {
         )
       : null;
     const rows = items.map((item) =>
-      h(
+      // A key that opens a part of the view's own (the spatial replay's: how a track is modelled) is a press that chooses it.
+      item.select
+        ? h("button", { class: "legend-item legend-select", type: "button", title: item.description, dataset: { select: item.select }, onclick: () => emit(this, "cells-select", { id: item.select }) }, statusSwatch(item.swatch), h("span", { class: "legend-label" }, item.label))
+        : h(
         item.passive ? "div" : "button",
         {
           // A key with no count (a model system's view, src/ui/entry_views.js) is neither empty nor counted.

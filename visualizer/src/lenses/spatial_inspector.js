@@ -2,6 +2,11 @@
 // SPECIFICATION.md, section 13.5): the panel's words, at the playhead and in the run's own words, and the list of the
 // parts the page's index gives.
 //
+// Each part's card leads with how it is modelled, as the run says it (spatial_modelled.js: every field of each physical
+// approximation that applies to it, or that the package states nothing of it), an illustration said before anything
+// else; then how it was recorded and how it is drawn, its state at the time shown, and what of it is drawn for context.
+// An entry of the run's physical approximations has a card of its own (PickedEntry), side by side in two runs.
+//
 // What can be chosen is a Picked: an entity of a run (PickedEntity), one point of a curve, by its own id (PickedPoint),
 // one face of a surface that is no entity, by its epoch and its place (PickedFace), or a place of a field given by a rule,
 // pressed on its slice or its level surface (PickedField: a probe, whose value is the reader's), named as
@@ -18,6 +23,7 @@ import { ordinal } from "./spatial_field_grid.js";
 import { aliveCount, isMemberOf, lifeOf, livingAt, memberName, numberOf, rowOf } from "./spatial_population.js";
 import { faceIdOf, junctionsOf, shareEdge, sheetsOfPopulation } from "./spatial_sheet.js";
 import { sourceOf } from "./spatial_path.js";
+import { appliesWords, entriesOf as entriesOfRun, entryCardId, entryLead, fieldsOf, markedBy, modelledOf, leadOf, parseEntryId, sidesOf } from "./spatial_modelled.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
 const POINTS_LISTED = 60; // the points of a curve, or the faces of a surface, its panel lists at most; the rest are counted
@@ -220,7 +226,22 @@ class Picked {
   panel(label, facts, plain, more = {}) {
     const view = this.view;
     const disclosures = this.lists?.length ? { disclosures: this.lists } : {};
-    return { id: this.id, label, eyebrow: view.name, kind: "part", plain: view.pkg.example ? `${view.pkg.example.says}. Nothing here is a finding.` : plain, facts, sources: [], ...disclosures, ...more };
+    const said = view.pkg.example ? `${view.pkg.example.says}. Nothing here is a finding.` : plain;
+    // A lead whose illustration the panel's plain words say already does not say it again.
+    const lead = more.lead ? { lead: () => more.lead(Boolean(more.modelled?.illustration) && more.modelled.illustration === said) } : {};
+    return { id: this.id, label, eyebrow: view.name, kind: "part", plain: said, facts, sources: [], ...disclosures, ...more, ...lead };
+  }
+
+  /**
+   * How a part is modelled (spatial_modelled.js), for its card: { modelled, lead } where `modelled` is what it says (each
+   * entry that applies, or that the package states nothing) and `lead` makes the card's own element where the page draws
+   * it. `illustration`, where the part is drawn as one, is said before anything else; `more` adds the caller's own
+   * elements (a body's charts and its neighbours) under it.
+   */
+  modelledPart(entityId, tracks, shapes, label, illustration, more = () => []) {
+    const modelled = modelledOf(this.run, { entityId, trackIds: tracks.map((track) => track.id), shapeIds: shapes.map((shape) => shape.representation_id) }, { label, illustration });
+    const run = this.run, id = this.id;
+    return { modelled, lead: (said) => leadOf(run, id.startsWith("spatial:") ? entityId : null, said ? { ...modelled, illustration: null } : modelled, more()) };
   }
 
   /** The member chosen of a quantity that lists members (the lens's, its id), or null. */
@@ -241,9 +262,9 @@ class Picked {
   }
 
   /**
-   * What the run declares of its own detail for one entity (section 10.3): the entries that speak of the whole run, of
-   * this entity, of one of its tracks or of one of its shapes, in the run's own words. Nothing is added to them but
-   * the fields a reader should not miss: the model, what it holds for, the precision, and what is context only.
+   * What the run declares of how one entity was recorded and how it is drawn (section 10.3): the entries that speak of
+   * the whole run, of this entity, of one of its tracks or of one of its shapes, in the run's own words, with the fields a
+   * reader should not miss: the precision, and what is context only. How it is modelled leads the card (`modelled`).
    */
   detailFacts(entityId, tracks, shapes) {
     const detail = this.run.view.detail ?? {};
@@ -252,7 +273,7 @@ class Picked {
     const applies = (entry) => entry.applies_to === "run" || named(entry.applies_to?.entities, [entityId]) || named(entry.applies_to?.tracks, trackIds) || named(entry.applies_to?.representations, shapeIds);
     const words = (entry) =>
       [stopped(entry.says), entry.model ? stopped(`Model: ${entry.model}`) : "", entry.validity ? stopped(`It holds for: ${entry.validity}`) : "", entry.precision ? stopped(`Precision: ${entry.precision}`) : "", entry.stage === "packaging" ? "Made when the package was packed, not by the run." : "", entry.context_only ? "Shown for context only." : ""].filter(Boolean).join(" ");
-    return DETAIL.flatMap(([key, label]) => {
+    return DETAIL.filter(([key]) => key !== "physical_approximation").flatMap(([key, label]) => {
       const said = (detail[key] ?? []).filter(applies).map(words);
       return said.length ? [[label, said.join(" ")]] : [];
     });
@@ -326,9 +347,9 @@ class PickedEntity extends Picked {
       ["Kind", entity.type],
       ["Counted as", COUNTED[entity.instance_kind]],
       ...ends,
+      // How it was recorded and how it is drawn, as the run declares them (section 10.3).
+      ...this.detailFacts(id, tracks, [...shapes, ...sheets]),
       ["Drawn as", model ? model.drawn : drawn],
-      // Each shape that is an illustration, said plainly, with what of it the run records.
-      ...illustrationFacts(run, shapes),
       ...signs,
       // Its values: a quantity's members by their labels, the one chosen first, and a long list whole in a disclosure.
       // The reader is given its place in each track's list (partsOf), not its id to look for.
@@ -365,7 +386,8 @@ class PickedEntity extends Picked {
       if (words) facts.push(["A positive angle turns", `${words.positive}, seen from ${words.seen_from}`]);
       if (frame.origin?.says) facts.push(["Where it is drawn", frame.origin.says]);
     }
-    facts.push(...this.detailFacts(id, tracks, [...shapes, ...sheets]));
+    // What of it is drawn for context: each shape that is an illustration, said plainly, with what of it the run records.
+    facts.push(...illustrationFacts(run, shapes));
     // A curve's points, each to be chosen by its own id, and a surface's faces, each by its epoch and its place (a sheet's
     // by its entity): those of the epoch the time lies in.
     const opens = [];
@@ -398,7 +420,10 @@ class PickedEntity extends Picked {
       opens.push({ title: `${listed.length < curve.ids.length ? `The first ${listed.length} of its points` : "Its points"} at this time (${track.label})`, items: listed.map((point) => ({ id: pointId(run.id, track.id, point), label: `Point ${point}` })), count: curve.ids.length });
     }
     const plain = model ? model.plain : shapes.some((shape) => shape.origin?.kind === "illustrative") ? "Its shape is an illustration: the run records its motion and its quantities, not its form." : "";
-    return this.panel(entity.label, facts, plain, { ...(opens.length ? { opens } : {}), ...(model ? { sections: model.sections } : {}) });
+    // An illustration (a shape the run declares one, or a model of the viewer's own) is said before anything of a model.
+    const illustration = model ? model.plain : plain || null;
+    const said = this.modelledPart(id, tracks, [...shapes, ...sheets], entity.label, illustration, () => this.view.partTools?.(this.arm, id) ?? []);
+    return this.panel(entity.label, facts, plain, { ...(opens.length ? { opens } : {}), ...(model ? { sections: model.sections } : {}), ...said });
   }
 }
 
@@ -460,7 +485,8 @@ class PickedPoint extends Picked {
     const shapes = [...run.shapes.values()].filter((shape) => shape.entity_id === entity.id);
     facts.push(...this.detailFacts(entity.id, [track, ...on], shapes));
     const opens = [{ title: "The curve it lies on", items: [{ id: entityId(run.id, entity.id), label: entity.label }], count: null }];
-    return this.panel(`Point ${point}`, facts, "A point of a recorded curve, by its own id: its place and its values are the run's.", { opens });
+    const illustration = track.declared.origin.kind === "illustrative" ? `Its curve, “${track.label}”, is an illustration: the run records nothing of its form.` : null;
+    return this.panel(`Point ${point}`, facts, "A point of a recorded curve, by its own id: its place and its values are the run's.", { opens, ...this.modelledPart(entity.id, [track, ...on], shapes, `the point ${point} of ${entity.label}`, illustration) });
   }
 }
 
@@ -523,7 +549,8 @@ class PickedFace extends Picked {
     facts.push(...this.detailFacts(entity.id, [...onFaces, ...onVertices, ...(run.tracks.get(surface.track) ? [run.tracks.get(surface.track)] : [])], [shape]));
     const opens = [{ title: "The surface it lies on", items: [{ id: entityId(run.id, entity.id), label: entity.label }], count: null }];
     const plain = shape.origin?.kind === "illustrative" ? "A face of a surface drawn for context: the run records the values on it, not its form." : "A face of a recorded surface, by its epoch and its place: its corners and its values are the run's.";
-    return this.panel(`Face ${face + 1}`, facts, plain, { opens });
+    const said = this.modelledPart(entity.id, [...onFaces, ...onVertices, ...(run.tracks.get(surface.track) ? [run.tracks.get(surface.track)] : [])], [shape], `the face ${face + 1} of ${entity.label}`, shape.origin?.kind === "illustrative" ? plain : null);
+    return this.panel(`Face ${face + 1}`, facts, plain, { opens, ...said });
   }
 }
 
@@ -713,10 +740,12 @@ class PickedMember extends Picked {
           : ends
             ? this.junctionDrawn(junction, endName, time, side)
             : "Not drawn: its population has no shape";
+    const tracks = [...run.tracks.values()].filter((track) => track.population === population || track.entities?.includes(member));
+    const drawnBy = own.length ? own : crowd.length ? crowd : sheets;
+    facts.push(...this.detailFacts(member, tracks, drawnBy));
     facts.push(["Drawn as", drawn]);
     if (ends) facts.push(["Its first end", endName(ends[0])], ["Its second end", endName(ends[1])]);
     if (junction?.seam) facts.push(["Its seam", `From ${placeWords(junction.seam[0])} to ${placeWords(junction.seam[1])} ${run.view.coordinates.length_unit}, as its junctions' table states it`]);
-    facts.push(...illustrationFacts(run, own.length ? own : crowd.length ? crowd : sheets));
     if (!found) facts.push(["Its life in the run", "No table of its population read so far lists it."]);
     else {
       const life = lifeOf(found.table, found.row), alive = found.now && livingAt(found.table, found.row, time, side);
@@ -728,7 +757,6 @@ class PickedMember extends Picked {
     facts.push(["Its daughters", daughters.length ? daughters.map(name).join(", ") : "None in the tables read"]);
     // Its values at the time shown, each with how it was got: its population's tracks at its row, and its own tracks; a
     // junction's quantity that is directed says which way it counts positive, between its two ends by name.
-    const tracks = [...run.tracks.values()].filter((track) => track.population === population || track.entities?.includes(member));
     for (const track of tracks) {
       const said = valueWords(run, track, time, side, track.population ? member : track.entities.indexOf(member), this.chosen(track));
       facts.push([`${track.label}${track.population ? "" : " (its own)"}`, `${said.text} · ${track.declared.origin.kind}${said.title ? ` · ${said.title}` : ""}`]);
@@ -743,14 +771,18 @@ class PickedMember extends Picked {
       });
       facts.push([`${track.label}, at its junctions`, `${here.join(" · ")} · ${track.declared.origin.kind}`]);
     }
-    facts.push(...this.detailFacts(member, tracks, own.length ? own : crowd.length ? crowd : sheets));
+    // What of it is drawn for context, last.
+    facts.push(...illustrationFacts(run, drawnBy));
     const opens = [];
     if (ends) opens.push({ title: "Its two ends", items: ends.map((id) => ({ id: entityId(run.id, id), label: endName(id) })), count: null });
     if (joined.length) opens.push({ title: "Its junctions", items: joined.map((item) => ({ id: entityId(run.id, item.id), label: `${endName(item.id)}, with ${endName(item.other)}` })), count: joined.length });
     if (found?.table.has_parent && found.table.has_parent[found.row]) opens.push({ title: "Its parent", items: [{ id: entityId(run.id, `${population.id}:${found.table.parent[found.row]}`), label: name(found.table.parent[found.row]) }], count: null });
     if (daughters.length) opens.push({ title: "Its daughters", items: daughters.map((n) => ({ id: entityId(run.id, `${population.id}:${n}`), label: name(n) })), count: daughters.length });
     if (entity) opens.push({ title: "Its population", items: [{ id: entityId(run.id, entity.id), label: entity.label }], count: null });
-    return this.panel(this.label, facts, "A member of a population, by its number: its life, its parent and its values are its population's tables' and tracks', read at its row.", { opens });
+    const illustration = drawnBy.some(isDrawn) ? `Its shape is an illustration: the run records ${this.label}'s place and its quantities, not its form.` : null;
+    // A member's own entries are its population's entity's and its population's tracks' (the member has no entity of its own).
+    const said = this.modelledPart(entity?.id ?? member, tracks, drawnBy, this.label, illustration);
+    return this.panel(this.label, facts, "A member of a population, by its number: its life, its parent and its values are its population's tables' and tracks', read at its row.", { opens, ...said });
   }
 
   /**
@@ -771,6 +803,48 @@ class PickedMember extends Picked {
   }
 }
 
+/**
+ * An entry of a run's physical approximations, by its id (`spatial-entry:<run>:<entry>`, and `@<entity>` where it was
+ * opened from a part's card): in each arm shown, that arm's entry of this id under the arm's name, side by side where two
+ * runs are shown (an arm with none says so); what it applies to, each part a press away, marked in the scene by the view
+ * (an entry of the whole run marks nothing, and says so).
+ */
+class PickedEntry extends Picked {
+  constructor(view, arm, id, entry, from) {
+    super(view, arm, id);
+    this.entry = entry;
+    this.from = from; // the entity whose card it was opened from, or null
+  }
+
+  get label() {
+    return this.entry.id;
+  }
+
+  /** An entry is no thing with a place. */
+  place() {
+    return { none: "an entry of how the run is modelled has no place" };
+  }
+
+  describe() {
+    const { run, entry, from } = this, { time, side } = this.view.readAt(this.arm), arms = this.view.arms;
+    const sides = sidesOf(arms, entry.id).map(({ arm, entry: one }) => ({
+      runId: arm.run.id,
+      label: arm.label,
+      entry: one ? { id: one.id, fields: fieldsOf(one) } : null,
+      applies: one ? appliesWords(arm.run, one) : null,
+      none: one ? null : `${arm.label} states no entry “${entry.id}” of how it is modelled: nothing of the other run's stands in its place.`,
+    }));
+    const marked = markedBy(run, entry);
+    const markedWords = marked === null ? "It speaks of the whole run: nothing in the scene is marked for it." : marked.size ? `What it applies to is marked in the scene (${marked.size} ${marked.size > 1 ? "parts" : "part"}).` : "Nothing it applies to has a shape in the scene.";
+    const facts = [...this.head(time, side), ["An entry of", "How the run is modelled: one of its physical approximations (section 10.3)"], ["It applies to", appliesWords(run, entry)]];
+    if (arms.length > 1) facts.push(["In the runs shown", sides.map((one) => `${one.label}: ${one.entry ? "states it" : "states none of this id"}`).join("; ")]);
+    const opens = [];
+    if (marked?.size) opens.push({ title: "What it applies to", items: [...marked].slice(0, POINTS_LISTED).map((id) => ({ id: entityId(run.id, id), label: run.entities.get(id)?.label ?? id })), count: marked.size });
+    if (from && run.entities.has(from)) opens.push({ title: "Opened from", items: [{ id: entityId(run.id, from), label: run.entities.get(from).label }], count: null });
+    return this.panel(entry.id, facts, "How the run says this is modelled, in its own words: each field under its own name.", { opens, modelled: { sides, marked: marked ? [...marked] : null }, lead: () => entryLead(sides, { marked: markedWords }) });
+  }
+}
+
 export class SpatialInspector {
   /** `view` is the lens: its arms, its `readAt(arm)`, its package (`pkg`) and its name (`name`), read as they are. */
   constructor(view) {
@@ -782,6 +856,12 @@ export class SpatialInspector {
    * by its surface, its epoch and its place, at any time.
    */
   find(id) {
+    // An entry of how a run is modelled, by its id: an entry its run states.
+    const asked = parseEntryId(id);
+    if (asked) {
+      const arm = this.view.arms.find((item) => item.run.id === asked.runId), entry = arm ? entriesOfRun(arm.run).find((item) => item.id === asked.entryId) : null;
+      return entry ? new PickedEntry(this.view, arm, id, entry, asked.from) : null;
+    }
     const named = parseId(id);
     const arm = named ? this.view.arms.find((item) => item.run.id === named.runId) : null;
     if (!arm) return null;
@@ -828,6 +908,14 @@ export class SpatialInspector {
       const entities = Array.from(run.entities.values(), (entity) => ({ id: entityId(run.id, entity.id), label: this.partWords(run, entity, time, side), kind: "part" }));
       for (const found of this.membersAsked(run, query)) entities.unshift(found);
       return { label: view.arms.length > 1 ? arm.label : "Parts", limit: LISTED, entities };
+    }).concat(this.modelledSections());
+  }
+
+  /** What each run shown models, for the list of parts: each entry by its id, with what it applies to, a press away. */
+  modelledSections() {
+    return this.view.arms.flatMap((arm) => {
+      const entries = entriesOfRun(arm.run).map((entry) => ({ id: entryCardId(arm.run.id, entry.id), label: `${entry.id}: ${appliesWords(arm.run, entry)}`, kind: "part" }));
+      return entries.length ? [{ label: `What ${this.view.arms.length > 1 ? `${arm.label} models` : "the run models"}`, limit: LISTED, entities: entries }] : [];
     });
   }
 

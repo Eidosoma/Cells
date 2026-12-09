@@ -1,0 +1,251 @@
+// What can be pressed shows that it can (docs/spatial_replay_v2/MODELLED_PARTS.md, "How the view would draw it";
+// VIEWER_AND_PACKAGER.md, section 15): the part under the pointer, the part chosen, and what an entry of how the run is
+// modelled applies to, each outlined on the graphics card by a hull of its own shape drawn a few pixels wider behind it.
+//
+//   Outline      the lens's one: what is outlined now ({ hover, chosen, marked }), found among the arms' meshes by the
+//                page's id, each by the meshes that draw it: an entity's instances of the scene's forms (and of a junction's
+//                bands), a body model's parts, a population's member (or all of its members) by its own place and heading
+//   a hull       one for each mesh outlined, made once for that mesh and kept: the mesh's own geometry, drawn by its back
+//                faces in the page's ink, pushed out along its normals by a few pixels on the screen. A hull of instances
+//                holds their matrices, copied from the mesh's own after each placing; a member's, its one row
+//
+// What cannot be pressed never lights: an id is looked for only among meshes the page's press would choose (each with
+// its `pick`), and a hull is drawn only where its mesh is shown. Nothing is made at a frame: a frame copies the matrices
+// of what is outlined, a few numbers each, into arrays made with the hull; a hull is made the first time its mesh is
+// outlined. A see-through volume, a field's slice and anything a press passes through are never outlined.
+
+import * as T from "../three.js";
+import { isMemberOf, numberOf, STRIDE } from "./spatial_population.js";
+
+const PIXELS = 2.5; // how far the hull stands out past the shape, on the screen
+const INK = { light: new T.Color("#0b57d0"), dark: new T.Color("#ffd166") };
+
+const PROJECT = /* glsl */ `
+uniform float uPx;
+uniform vec2 uView;
+vec4 spOut(vec3 p, vec3 n) {
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  vec3 v = normalize(mat3(modelViewMatrix) * n);
+  float l = length(v.xy);
+  clip.xy += (l > 1e-5 ? v.xy / l : vec2(0.0)) * uPx * 2.0 / uView * clip.w;
+  return clip;
+}`;
+const PLAIN_VERTEX = /* glsl */ `${PROJECT}
+void main() {
+  vec3 p = position, n = normal;
+#ifdef USE_INSTANCING
+  p = (instanceMatrix * vec4(p, 1.0)).xyz;
+  n = mat3(instanceMatrix) * n;
+#endif
+  gl_Position = spOut(p, n);
+}`;
+/** A population's member, placed as its drawing places it (spatial_population.js: CROWD_PLACE), from its own row. */
+const CROWD_VERTEX = /* glsl */ `${PROJECT}
+attribute vec3 aSpPlace;
+attribute vec3 aSpHead;
+uniform vec4 uSpTurn;
+uniform vec3 uSpAxis;
+uniform float uSpSize;
+vec3 spTurn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec4 spArc(vec3 a, vec3 b) {
+  float d = dot(a, b);
+  if (d < -0.999999) return vec4(normalize(abs(a.x) < 0.9 ? cross(a, vec3(1.0, 0.0, 0.0)) : cross(a, vec3(0.0, 1.0, 0.0))), 0.0);
+  return normalize(vec4(cross(a, b), 1.0 + d));
+}
+void main() {
+  vec4 q = spArc(uSpAxis, aSpHead);
+  gl_Position = spOut(spTurn(q, spTurn(uSpTurn, position) * uSpSize) + aSpPlace, spTurn(q, spTurn(uSpTurn, normal)));
+}`;
+const FRAGMENT = /* glsl */ `
+uniform vec3 uInk;
+void main() { gl_FragColor = vec4(uInk, 1.0); }`;
+
+export class Outline {
+  /** `stage` gives the page's theme and its drawing buffer's size; `root` is where the hulls stand (the lens's root). */
+  constructor(stage, root) {
+    this.stage = stage;
+    this.root = root;
+    this.size = new T.Vector2(1, 1);
+    this.uniforms = { uPx: { value: PIXELS }, uView: { value: this.size }, uInk: { value: new T.Color().copy(INK.light) } };
+    this.plain = this.material(PLAIN_VERTEX, this.uniforms);
+    this.hulls = new Map(); // a mesh outlined -> its hull, kept
+    this.shown = []; // the hulls drawn now
+    this.asked = { hover: null, chosen: null, marked: null }; // the ids outlined, and the entities an entry marks ({ runId, ids })
+    this.key = "";
+  }
+
+  material(vertexShader, uniforms) {
+    const material = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: FRAGMENT, side: T.BackSide, depthWrite: false, toneMapped: false });
+    material.userData.noContact = true;
+    return material;
+  }
+
+  /** The hull of one mesh: made the first time it is outlined, then kept. */
+  hullOf(mesh, crowd) {
+    let hull = this.hulls.get(mesh);
+    if (hull) return hull;
+    if (crowd) {
+      // A member's own row, or every member's: the population's own uniforms, its form's geometry with one row of its own.
+      const material = this.material(CROWD_VERTEX, { ...this.uniforms, uSpTurn: crowd.uniforms.uSpTurn, uSpAxis: crowd.uniforms.uSpAxis, uSpSize: crowd.uniforms.uSpSize });
+      const row = new Float32Array(STRIDE), buffer = new T.InstancedInterleavedBuffer(row, STRIDE, 1);
+      const one = new T.InstancedBufferGeometry();
+      one.boundingSphere = new T.Sphere(new T.Vector3(), Infinity);
+      hull = { crowd, row, buffer, one, mesh: new T.Mesh(one, material), whole: null };
+      hull.place = new T.InterleavedBufferAttribute(buffer, 3, 0);
+      hull.head = new T.InterleavedBufferAttribute(buffer, 3, 3);
+    } else if (mesh.isInstancedMesh) {
+      const count = mesh.instanceMatrix.count;
+      hull = { mesh: new T.InstancedMesh(mesh.geometry, this.plain, Math.max(1, count)), rows: new Int32Array(Math.max(1, count)), n: 0 };
+      hull.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    } else hull = { mesh: new T.Mesh(mesh.geometry, this.plain) };
+    hull.target = mesh;
+    hull.mesh.frustumCulled = false;
+    hull.mesh.matrixAutoUpdate = false;
+    hull.mesh.matrixWorldAutoUpdate = false;
+    hull.mesh.userData.unpickable = true;
+    hull.mesh.renderOrder = 1;
+    hull.mesh.visible = false;
+    const size = this.size;
+    hull.mesh.onBeforeRender = (renderer) => {
+      renderer.getDrawingBufferSize(size);
+      hull.mesh.matrixWorld.copy(mesh.matrixWorld);
+    };
+    this.root.add(hull.mesh);
+    this.hulls.set(mesh, hull);
+    return hull;
+  }
+
+  /**
+   * Outline: `hover`, the id under the pointer; `chosen`, the id chosen; `marked`, what an entry applies to ({ arm, ids }
+   * of entities), or null. Found again only where one of them changed.
+   */
+  set(arms, { hover, chosen, marked }) {
+    const key = `${hover}\n${chosen}\n${marked ? `${marked.arm.run.id}:${[...marked.ids].join(",")}` : ""}\n${arms.map((arm) => arm.scene?.group?.uuid).join(",")}`;
+    if (key === this.key) return false;
+    this.key = key;
+    for (const hull of this.shown) hull.mesh.visible = false;
+    this.shown = [];
+    const wanted = new Map(); // a mesh -> { rows: Set of its instances, or "all", member: a row of a population }
+    for (const id of [hover, chosen]) if (id) this.find(arms, id, wanted);
+    if (marked) for (const one of marked.ids) this.find([marked.arm], `spatial:${marked.arm.run.id}:${one}`, wanted, true);
+    for (const [mesh, found] of wanted) {
+      const hull = this.hullOf(mesh, found.crowd);
+      if (found.crowd) {
+        hull.member = found.all ? null : found.member;
+        this.crowdRows(hull, found.all);
+      } else if (hull.rows) {
+        hull.n = 0;
+        for (const k of found.rows) hull.rows[hull.n++] = k;
+      }
+      hull.mesh.visible = true;
+      this.shown.push(hull);
+    }
+    this.follow();
+    return true;
+  }
+
+  /** The meshes that draw a part (the page's id), into `wanted`: a mesh the page's press would choose it by. */
+  find(arms, id, wanted, whole = false) {
+    const [, runId, part] = /^spatial:([^:]+):(.+)$/.exec(id) || [];
+    const arm = runId ? arms.find((one) => one.run.id === runId) : null;
+    if (!arm?.scene?.group) return;
+    arm.scene.group.traverse((node) => {
+      const pick = node.userData?.pick;
+      if (!node.isMesh || !pick || node.userData.unpickable || node.userData.field) return;
+      const crowd = node.userData.crowdDrawing;
+      if (crowd) {
+        // A member, by its row; or every member, where the population's own entity is asked for.
+        if (whole && part === arm.run.populations?.get(crowd.populationId)?.checked?.data?.entity_id) wanted.set(node, { crowd, all: true });
+        else if (!whole && isMemberOf(part, crowd.populationId) && node === crowd.mesh) wanted.set(node, { crowd, member: numberOf(part) });
+        return;
+      }
+      if (typeof pick !== "function") return void (pick === id && wanted.set(node, { rows: null }));
+      // A press's own answer for each instance, or for the whole mesh: what a press there would choose. A mesh whose press
+      // needs more than that (a field's slice, a sheet's face) is not looked through: nothing of it is outlined by id.
+      try {
+        if (node.isInstancedMesh) {
+          const rows = wanted.get(node)?.rows ?? new Set(), hit = { object: node, instanceId: 0 };
+          for (let k = 0; k < node.count; k += 1) {
+            hit.instanceId = k;
+            if (pick(hit) === id) rows.add(k);
+          }
+          if (rows.size) wanted.set(node, { rows });
+        } else if (pick({ object: node }) === id) wanted.set(node, { rows: null });
+      } catch {
+        // its press needs a place or a face pressed
+      }
+    });
+  }
+
+  /** A population's hull: every member's rows (its drawing's own attributes), or the one member's row, found by its number. */
+  crowdRows(hull, all) {
+    const crowd = hull.crowd, set = crowd.sets[0], geometry = crowd.mesh.geometry;
+    hull.one.index = geometry.index;
+    hull.one.setAttribute("position", geometry.attributes.position);
+    hull.one.setAttribute("normal", geometry.attributes.normal);
+    if (all) {
+      hull.one.setAttribute("aSpPlace", set.place);
+      hull.one.setAttribute("aSpHead", set.head);
+      hull.one.instanceCount = set.count;
+      return;
+    }
+    hull.one.setAttribute("aSpPlace", hull.place);
+    hull.one.setAttribute("aSpHead", hull.head);
+    hull.one.instanceCount = 1;
+  }
+
+  /** After each placing: each hull of instances takes its instances' matrices, a member's hull its row. Nothing is made. */
+  follow() {
+    for (const hull of this.shown) {
+      if (hull.crowd) {
+        const set = hull.crowd.sets[0];
+        if (hull.member === null) {
+          hull.one.instanceCount = set.count;
+          continue;
+        }
+        // The member's row, among its forms or its flat marks (a member a few pixels across): kept from the last placing,
+        // found again where it moved; outlined by its form's hull at its place either way.
+        let which = hull.which ?? 0, k = hull.k ?? -1;
+        const at = hull.crowd.sets[which];
+        if (!(k >= 0 && k < at.count && at.numbers[k] === hull.member)) {
+          k = -1;
+          for (which = 0; which < 2 && k < 0; which += 1) {
+            const one = hull.crowd.sets[which];
+            for (let j = 0; j < one.count; j += 1) if (one.numbers[j] === hull.member) (k = j), (j = one.count);
+          }
+          which -= 1;
+          hull.which = which;
+          hull.k = k;
+        }
+        hull.mesh.visible = k >= 0;
+        if (k >= 0) {
+          hull.row.set(hull.crowd.sets[which].array.subarray(k * STRIDE, k * STRIDE + STRIDE));
+          hull.buffer.needsUpdate = true;
+        }
+        continue;
+      }
+      if (!hull.rows) continue;
+      const from = hull.target.instanceMatrix.array, to = hull.mesh.instanceMatrix.array;
+      for (let j = 0; j < hull.n; j += 1) to.set(from.subarray(hull.rows[j] * 16, hull.rows[j] * 16 + 16), j * 16);
+      hull.mesh.count = hull.n;
+      hull.mesh.instanceMatrix.needsUpdate = true;
+    }
+    this.uniforms.uInk.value.copy(this.stage?.palette?.dark ? INK.dark : INK.light);
+  }
+
+  /** What is outlined now, for a check: [{ instances | member | all }] by mesh, and how many hulls are kept. */
+  state() {
+    return { shown: this.shown.map((hull) => (hull.crowd ? { member: hull.member, all: hull.member === null, drawn: hull.mesh.visible } : { instances: hull.rows ? hull.n : null, drawn: hull.mesh.visible })), kept: this.hulls.size };
+  }
+
+  /** Let go of every hull (the geometries are their meshes' own, and stay theirs). */
+  dispose() {
+    for (const hull of this.hulls.values()) {
+      this.root.remove(hull.mesh);
+      if (hull.crowd) (hull.one.dispose(), hull.mesh.material.dispose());
+    }
+    this.plain.dispose();
+    this.hulls.clear();
+    this.shown = [];
+  }
+}

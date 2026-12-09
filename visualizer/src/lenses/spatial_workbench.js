@@ -29,7 +29,8 @@
 // src/charts/request.js (WORKED) and its words in src/charts/sheet.js (specOf); a new control of the bench, a method
 // here put in `head` or in `tools`.
 
-import { h, svg } from "../ui/dom.js";
+import { emit, h, svg } from "../ui/dom.js";
+import { entriesOf, entryCardId } from "./spatial_modelled.js";
 import { mountStyles } from "../ui/entry_views.js";
 import { KINDS } from "../charts/kinds.js";
 import { formatCharts, parseCharts, readCharts, renumbered } from "../charts/request.js";
@@ -565,7 +566,13 @@ export class SpatialWorkbench {
     };
     // The kind it is drawn as: the one asked for, or the viewer's default where none, or none the table has, was asked for.
     const kinds = h("select", { class: "run-select sp-bench-kind", "aria-label": "Draw it as", onchange: (event) => this.setKind(index, event.target.value) }, ...this.kindsFor(spec, index).map(({ id, label, why }) => h("option", { value: id, selected: spec.kind === id, disabled: Boolean(why) && spec.kind !== id, title: why || label }, label)));
-    const charted = h("ul", { class: "sp-bench-series" }, ...listed.map((one, k) => h("li", {}, h("span", {}, labelOf(one)), memberOf(one, k), listed.length > 1 ? h("button", { type: "button", class: "sp-bench-take", "aria-label": `Take ${labelOf(one)} out of this chart`, onclick: () => this.change(index, { series: listed.filter((_, n) => n !== k) }) }, "Take out") : null)));
+    // How a series' quantity is modelled, as the first run that states an entry of it says: a press opens that entry's card.
+    const modelled = (one) => {
+      const arm = this.view.arms.find((item) => entriesOf(item.run).some((entry) => Array.isArray(entry.applies_to?.tracks) && entry.applies_to.tracks.includes(one.track_id)));
+      const entry = arm ? entriesOf(arm.run).find((item) => Array.isArray(item.applies_to?.tracks) && item.applies_to.tracks.includes(one.track_id)) : null;
+      return entry ? h("button", { type: "button", class: "sp-bench-modelled", title: `How ${labelOf(one)} is modelled: the run's own words`, onclick: (event) => emit(event.currentTarget, "cells-select", { id: entryCardId(arm.run.id, entry.id) }) }, "How it is modelled") : null;
+    };
+    const charted = h("ul", { class: "sp-bench-series" }, ...listed.map((one, k) => h("li", {}, h("span", {}, labelOf(one)), memberOf(one, k), modelled(one), listed.length > 1 ? h("button", { type: "button", class: "sp-bench-take", "aria-label": `Take ${labelOf(one)} out of this chart`, onclick: () => this.change(index, { series: listed.filter((_, n) => n !== k) }) }, "Take out") : null)));
     const more = this.addableTo(index);
     const adding = h("select", { class: "run-select sp-bench-more", "aria-label": "Add a quantity to this chart", onchange: (event) => { const found = more[Number(event.target.value)]; if (found) this.change(index, { series: [...listed, found.series] }); } }, h("option", { value: "", selected: true }, "Add a quantity…"), ...more.map((found, k) => h("option", { value: String(k) }, found.label)));
     // A scale of its own, where the chart has one axis up: the data's range, or two numbers set by hand.

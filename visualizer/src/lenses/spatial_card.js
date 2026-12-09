@@ -20,6 +20,7 @@ import { partLabel, sourceOf } from "./spatial_path.js";
 import { MEMBER_LIMIT, memberBytes, memberFits } from "../charts/members.js";
 import { recordedAlong, workedAlong } from "./spatial_field_path.js";
 import { parseId } from "./spatial_ids.js";
+import { entryCardId, listOf, sourceOf as madeFrom } from "./spatial_modelled.js";
 
 /** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
 const BUDGET_MIB = 256;
@@ -99,6 +100,7 @@ export class SpatialCard {
       this.colourControl(),
       this.fieldControl(),
       this.populationControl(),
+      this.modelledControl(),
       this.table(),
       this.sideNote,
       this.measureSection(),
@@ -385,6 +387,30 @@ export class SpatialCard {
       box.append(h("figure", { class: "sp-field-along-chart", "aria-label": `${track.label}: worked out by the viewer, not recorded` }, chart.element, said));
     }
     return box.childNodes.length ? box : null;
+  }
+
+  /**
+   * What the runs shown model (MODELLED_PARTS.md, "Three ways to reach it, and a list"): each physical approximation by
+   * its id, with what it applies to in words and counts in each run shown (an entry one run alone states is said to be
+   * its alone, never the other's); a press opens its card and marks in the scene what it applies to. And what made the
+   * package, where the manifest says it in one of the recorder's three forms (spatial_modelled.js, sourceOf).
+   */
+  modelledControl() {
+    const view = this.view, list = listOf(view.arms), made = madeFrom(view.pkg?.manifest);
+    if (!list.length && !made) return null;
+    const two = view.arms.length > 1;
+    const items = list.map(({ id, sides, words }) => {
+      const first = sides.find((side) => side.entry);
+      const said = sides.map((side, k) => (two ? `${side.arm.label}: ${words[k] ?? "states none of this id"}` : words[k])).join(" · ");
+      return h("li", { dataset: { entry: id } }, h("button", { type: "button", class: "link-button sp-models-open", onclick: (event) => emit(event.currentTarget, "cells-select", { id: entryCardId(first.arm.run.id, id) }) }, id), h("span", { class: "sp-models-words" }, ` · ${said}`));
+    });
+    return h(
+      "section",
+      { class: "sp-models", "aria-label": "What the run models" },
+      list.length ? h("p", { class: "sp-models-head" }, two ? "What the runs model, in their own words: a press opens one, and marks what it applies to" : "What the run models, in its own words: a press opens one, and marks what it applies to") : null,
+      list.length ? h("ul", { class: "sp-models-list" }, ...items) : null,
+      made ? h("p", { class: "sp-standing sp-made-from", dataset: { form: made.form } }, made.words) : null
+    );
   }
 
   /**
