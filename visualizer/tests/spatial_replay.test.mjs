@@ -1254,6 +1254,11 @@ const BREACHES = [
   { ...ROD, name: "a body model of an entity the view does not declare", code: "body.model", make: (b) => b.view((v) => (modelOf(v).entity_id = "rod-9")) },
   { ...ROD, name: "two body models of one entity", code: "body.model", make: (b) => b.view((v) => v.body_models.push({ ...structuredClone(modelOf(v)), body_model_id: "rod-0-again" })) },
   { ...ROD, name: "a body model of a kind the registry does not name", code: "body.model", make: (b) => b.view((v) => (modelOf(v).kind = "coccus")) },
+  // Found by step 8's sweeps, where the tools' validator stopped with a TypeError: a kind that is a list (a lookup in the
+  // registry by an unhashable key), and a place's or a state's track whose entities are not a list of ids.
+  { ...ROD, name: "a body model whose kind is a list", code: "body.model", make: (b) => b.view((v) => (modelOf(v).kind = ["rod_bacterium"])) },
+  { ...ROD, name: "a place's track whose entities are not a list", code: "body.model", also: ["track.array", "track.entity"], make: (b) => b.view((v) => (v.tracks.find((track) => track.track_id === "rod-level").entity_ids = 7)) },
+  { ...ROD, name: "a state's track whose entities are an object", code: "body.model", also: ["track.array", "track.entity"], make: (b) => b.view((v) => (v.tracks.find((track) => track.track_id === "part-state").entity_ids = { x: 1 })) },
   { ...ROD, name: "a body model with a port its kind does not have (centreline)", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.centreline = { track_id: "rod-path" })) },
   { ...ROD, name: "a body model with no shape, which every kind requires", code: "body.model", make: (b) => b.view((v) => delete modelOf(v).ports.shape) },
   { ...ROD, name: "a body model with no pose, which its kind requires", code: "body.model", make: (b) => b.view((v) => delete modelOf(v).ports.pose) },
