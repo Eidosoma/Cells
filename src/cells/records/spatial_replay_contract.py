@@ -112,6 +112,10 @@ CAPABILITIES = {
         " typed arrays, each member an entity whose id is the population's and its number, and"
         " tracks and shapes that name the population in place of its members"
     ),
+    "body_model@1": (
+        "A view's body models: an entity that may be drawn with a viewer's model of a kind of body"
+        " the registry names, its frames and tracks bound to the kind's ports, an illustration"
+    ),
 }
 # Reserved, with no reader: a package that requires one is refused with its name. None is reserved now.
 RESERVED_CAPABILITIES = ()
@@ -427,7 +431,11 @@ UNIT_NORM_BOUND = {"float64": 1e-9, "json": 1e-9, "float32": 1e-5}
 # entities and shapes) and what it says; the named fields of each list are checked for their type where they are
 # given: words, lists of words, or true or false. Any other field is left alone.
 DETAIL = {
-    "physical_approximation": {"words": ("model", "equations", "validity", "evidence"), "lists": ("resolved", "eliminated", "assumptions"), "flags": ()},
+    "physical_approximation": {
+        "words": ("label", "model", "equations", "validity", "evidence"),
+        "lists": ("resolved", "eliminated", "assumptions"),
+        "flags": (),
+    },
     "recording_reduction": {"words": ("sampling", "selection", "precision", "filtering", "interpolation", "checked_error"), "lists": (), "flags": ()},
     "rendering_representation": {"words": ("primitive", "tessellation", "aggregation", "magnification"), "lists": (), "flags": ("context_only",)},
 }
@@ -438,6 +446,69 @@ DETAIL_STAGES = ("source", "packaging")
 DETAIL_APPLIES = ("tracks", "entities", "representations")
 # A view with a track of one of these origins declares at least one physical approximation.
 DETAIL_PHYSICAL_ORIGINS = ("simulated", "reconstructed")
+
+# ---------------------------------------------------------------- what models a part (step 8)
+
+# Revision 2.0, step 8: the fields an entry of detail.physical_approximation alone may give, each
+# optional; on an entry of the other two lists each is refused (detail.field). `label` is words.
+DETAIL_PHYSICAL_ONLY = ("label", "pieces", "parameters", "reads", "sets")
+# A piece of code that computes a part: its id and its role, the four classes of the engine's
+# manifest of declarations (answer 3). Its id's form is PIECE_PATTERN (answer 1): words joined by
+# dots, each but the last [a-z][a-z0-9_]*, the last [a-z][A-Za-z0-9_]*, at least two, then `@` and
+# a whole number from 0 with no leading zero, ASCII alone. No validator looks a piece up (answer 2).
+PIECE_KEYS = ("id", "role")
+PIECE_ROLES = ("model", "kind", "law", "operator")
+PIECE_PATTERN = r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.[a-z][A-Za-z0-9_]*@(0|[1-9][0-9]*)$"
+# A part's number as it ran: a parameter the manifest declares, its value and where it comes from.
+DETAIL_PARAMETER_KEYS = ("parameter_id", "value", "source")
+# What a component reads and what it sets: one or both of these keys, each a list of ids.
+READS_KEYS = ("tracks", "fields")
+SETS_KEYS = ("tracks", "event_kinds")
+
+# ---------------------------------------------------------------- body models (body_model@1)
+
+# Revision 2.0, step 8 (BODY_MODELS.md, the lead's answers 1 to 6): a view's optional `body_models`,
+# each binding one entity to the ports of a kind of body the registry below names. A view that
+# lists any requires body_model@1. Every entry's origin is of the kind illustrative (answer 4).
+BODY_MODEL_CAPABILITY = "body_model@1"
+BODY_MODEL_KEYS = ("body_model_id", "entity_id", "kind", "taxon", "origin", "ports")
+BODY_MODEL_REQUIRED = ("body_model_id", "entity_id", "kind", "origin", "ports")
+BODY_ORIGIN = "illustrative"
+# The four ports of body_model@1 and no other (answer 5); pose and shape bind one thing each, and
+# turning and places are lists.
+BODY_PORTS = ("pose", "shape", "turning", "places")
+BODY_PORT_KEYS = {"pose": ("frame_id",), "shape": ("representation_id", "stands_for")}
+TURNING_KEYS = ("entity_id", "frame_id", "role", "leaves", "foot", "state_track_id")
+TURNING_REQUIRED = ("entity_id", "frame_id", "role", "leaves", "foot")
+PLACE_KEYS = ("track_id", "place", "display")
+LEAVES = ("+axis", "-axis")
+FEET = ("mount", "placed")
+# The displays a place may take, each with the roles of the quantity it takes (a tint a level or a
+# category, beads a rate, a level a level) of one number; beads only where the quantity is signed
+# (`sign` in words) or `directed`, and never a category (answer 6).
+BODY_DISPLAYS = {
+    "tint": {"roles": ("state", "categorical"), "signed": False},
+    "beads": {"roles": ("rate",), "signed": True},
+    "level": {"roles": ("state",), "signed": False},
+}
+# The registry of kinds of body (answer 6): each kind's required ports (a shape for every kind,
+# answer 2), the forms of the declared shape it stands in place of, the surfaces that shape may
+# stand for (answer 3), the roles of its turning parts, and its places, each of the body or of its
+# turning parts, with the displays it takes.
+BODY_KINDS = {
+    "rod_bacterium": {
+        "required": ("pose", "shape"),
+        "shapes": ("capsule",),
+        "surfaces": ("cell_membrane", "outer_surface"),
+        "roles": ("flagellum",),
+        "places": {
+            "envelope": {"of": "body", "displays": ("tint",)},
+            "cytoplasm": {"of": "body", "displays": ("level",)},
+            "filament": {"of": "turning", "displays": ("tint",)},
+            "motor": {"of": "turning", "displays": ("beads",)},
+        },
+    },
+}
 
 # ---------------------------------------------------------------- untrusted input (section 5.7)
 
@@ -844,4 +915,39 @@ def names():
         "bin_keys": list(BIN_KEYS),
         "population_tracks": list(POPULATION_TRACKS),
         "population_shapes": list(POPULATION_SHAPES),
+        "detail_physical_only": list(DETAIL_PHYSICAL_ONLY),
+        "piece_keys": list(PIECE_KEYS),
+        "piece_roles": list(PIECE_ROLES),
+        "piece_pattern": PIECE_PATTERN,
+        "detail_parameter_keys": list(DETAIL_PARAMETER_KEYS),
+        "reads_keys": list(READS_KEYS),
+        "sets_keys": list(SETS_KEYS),
+        "body_model_capability": BODY_MODEL_CAPABILITY,
+        "body_model_keys": list(BODY_MODEL_KEYS),
+        "body_model_required": list(BODY_MODEL_REQUIRED),
+        "body_origin": BODY_ORIGIN,
+        "body_ports": list(BODY_PORTS),
+        "body_port_keys": {port: list(keys) for port, keys in BODY_PORT_KEYS.items()},
+        "turning_keys": list(TURNING_KEYS),
+        "turning_required": list(TURNING_REQUIRED),
+        "place_keys": list(PLACE_KEYS),
+        "leaves": list(LEAVES),
+        "feet": list(FEET),
+        "body_displays": {
+            name: {"roles": list(spec["roles"]), "signed": spec["signed"]}
+            for name, spec in BODY_DISPLAYS.items()
+        },
+        "body_kinds": {
+            kind: {
+                "required": list(spec["required"]),
+                "shapes": list(spec["shapes"]),
+                "surfaces": list(spec["surfaces"]),
+                "roles": list(spec["roles"]),
+                "places": {
+                    place: {"of": item["of"], "displays": list(item["displays"])}
+                    for place, item in spec["places"].items()
+                },
+            }
+            for kind, spec in BODY_KINDS.items()
+        },
     }

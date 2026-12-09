@@ -242,6 +242,21 @@ CODES = {
     "representation.field": ("problem", "A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis, a segment's two ends one place), or it says see_through other than as true or false or where it has no inside, or a position where its kind has none (a segment), or a track it follows is not one of the right kind that records its entity in its frame."),
     "origin.kind": ("problem", "An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative."),
     # a view's three declarations of detail (section 10.3)
+    "body.model": (
+        "problem",
+        "A view's body models (revision 2.0, step 8) are not a list of entries of body_model_id,"
+        " entity_id, kind, ports, origin and taxon, each once; or an entry names an entity the view"
+        " does not declare, or one another entry names, a kind the registry does not name, a port"
+        " the kind does not have, or leaves out a port the kind requires; or a port binds what the"
+        " registry does not allow (the pose's frame is not the entity's frame moved by a rigid"
+        " pose; the shape is not one of the entity's in that frame of a form the kind accepts, or"
+        " stands for a surface the kind does not list; a turning part's frame does not hang from"
+        " the pose's frame by a phase, is bound twice, is not its entity's, or stands on a mount"
+        " the run declares an illustration with foot mount; a role, a way it leaves, a foot, a"
+        " place or a display is not the kind's; a quantity is not of the body or of a bound part,"
+        " or not of a role the display takes, or beads on one that is not signed or directed, or a"
+        " category); or its origin is not illustrative; or its taxon is not a whole number from 1."
+    ),
     "detail.field": ("problem", "A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging."),
     "detail.applies": ("problem", "A declaration of detail applies to a track, an entity or a shape the view does not declare."),
     "detail.physical": ("problem", "A view with a simulated or reconstructed track declares no physical approximation."),
@@ -770,6 +785,12 @@ def read_manifest(package):
         report.add("manifest.example", f"{file}: example must say in words that the numbers are invented.", file, "example")
     if not (isinstance(data.get("subjects"), list) and all(isinstance(item, dict) and is_id(item.get("id")) and is_text(item.get("label")) for item in data["subjects"])):
         report.add("manifest.field", f"{file}: subjects is not a list of entries, each with an id and a label.", file, "subjects")
+    else:
+        for k, item in enumerate(data["subjects"]):
+            wrong = taxon_wrong(item["taxon"]) if "taxon" in item else None
+            if wrong:
+                said = f"{file}: the subject {item['id']!r} {wrong}."
+                report.add("manifest.field", said, file, f"subjects[{k}].taxon")
     if not isinstance(data.get("provenance"), dict):
         report.add("manifest.field", f"{file}: provenance is not an object.", file, "provenance")
     if data.get("visibility") not in C.VISIBILITIES:
@@ -2339,6 +2360,19 @@ def check_frames(report, view, tracks, file):
     return frames
 
 
+def taxon_wrong(value):
+    """What is wrong with a taxon (an identifier of the NCBI Taxonomy), in words, or None: the
+    lead's ruling of 9 December 2026, a whole number from 1 to the whole-number limit judged by its
+    value, so that 83333.0 is 83333 as the reader's validator reads it; never true or false, words
+    or a number with a fraction part. No validator looks it up (answer 1 on BODY_MODELS.md); the
+    recorder keeps requiring an exact int (check_taxon)."""
+    if isinstance(value, bool) or not C.whole(value) or value < 1:
+        limit = f"{C.WHOLE_LIMIT:,}"
+        said = f"gives the taxon {value!r}: a whole number from 1 to {limit}, never true or false,"
+        return f"{said} words or a number with a fraction part"
+    return None
+
+
 def check_entities(report, view, frames, file, required, example):
     """The entities of a view. Returns (entities, lives): every entity with an id of its own, and the lifetime
     (birth_s, death_s) of each one that is sound. The type of a sound one is held to the engine's
@@ -2370,6 +2404,9 @@ def check_entities(report, view, frames, file, required, example):
             report.add("entity.field", f"{file}: the entity {name!r} needs a label, a type written <namespace>.<word>, an instance kind, a lifetime of birth_s and death_s in order, and a declared frame where it names one.", file, at)
             continue
         reserved(report, entity["type"], C.CELLS_ENTITY_TYPES, example, "entity type", file, f"{at}.type")
+        wrong = taxon_wrong(entity["taxon"]) if "taxon" in entity else None
+        if wrong:
+            report.add("entity.field", f"{file}: the entity {name!r} {wrong}.", file, f"{at}.taxon")
         lives[name] = (life["birth_s"], life["death_s"])
         # An entity born or retired within the run needs the reader of lifetimes (section 6.2).
         if (life["birth_s"] is not None or life["death_s"] is not None) and C.LIFETIME_CAPABILITY not in required:
@@ -4436,6 +4473,35 @@ def field_problems(view):
     return report.problems
 
 
+def body_model_problems(view, required=None):
+    """The problems of a view's body models (revision 2.0, step 8) as check_body_models finds them,
+    for a writer that holds the view before it writes anything (the recorder): its entities,
+    frames, tracks and shapes are those it declares, and every capability is taken as required
+    unless `required` is given (the writer works out the capabilities itself)."""
+    report, file = Report("view"), "view.json"
+
+    def named(key, field):
+        items = [item for item in section(view, key) if isinstance(item, dict)]
+        return {item[field]: item for item in reversed(items) if isinstance(item.get(field), str)}
+
+    entities = Known(named("entities", "id"), declared_populations(view))
+    frames, tracks = named("frames", "frame_id"), named("tracks", "track_id")
+    held = set(C.CAPABILITIES) if required is None else set(required)
+    check_body_models(report, view, entities, frames, tracks, file, held)
+    return report.problems
+
+
+def detail_problems(view, manifest, run):
+    """The problems of a view's detail (section 10.3, and revision 2.0, step 8: a physical
+    approximation's pieces, its numbers as it ran and what a component reads and sets) as
+    check_detail finds them, for a writer that holds the view before it writes anything (the
+    recorder): `manifest` gives the parameters it declares and whether it carries example, `run`
+    the run's own parameters."""
+    report = Report("view")
+    check_detail(report, view, "view.json", "source", manifest, run)
+    return report.problems
+
+
 def population_problems(view):
     """The problems of a view's populations that its declarations alone show, as the checks above
     find them, for a writer that holds the view before it writes anything (the recorder; revision
@@ -4756,6 +4822,200 @@ def shape_needs(shape):
     if "population_id" in shape:  # a shape of a population, whatever it names (step 5)
         needs.add(C.POPULATIONS_CAPABILITY)
     return needs
+
+
+def body_model_wrong(entry, kind, frames, tracks, entities, shapes, bound):
+    """What is wrong with one body model's ports against its kind of the registry (BODY_MODELS.md,
+    "What a validator would hold"), in words with the field it is said of, or None. `bound` gains
+    each frame a turning part binds; a frame is bound once."""
+    spec, ports, body = C.BODY_KINDS[kind], entry["ports"], entry["entity_id"]
+    if not (isinstance(ports, dict) and set(ports) <= set(C.BODY_PORTS)):
+        given = sorted(ports) if isinstance(ports, dict) else ports
+        return f"gives the ports {given!r}: of {', '.join(C.BODY_PORTS)}, and no other", "ports"
+    left = [port for port in spec["required"] if port not in ports]
+    if left:
+        return f"leaves out the port {left[0]!r}, which the kind {kind!r} requires", "ports"
+    for port, keys in C.BODY_PORT_KEYS.items():
+        if port in ports and not (isinstance(ports[port], dict) and set(ports[port]) == set(keys)):
+            said = f"gives the port {port} that is not an object of {', '.join(keys)}"
+            return said, f"ports.{port}"
+    entity = entities.get(body) if isinstance(body, str) else None
+    frame_of = entity.get("frame_id") if isinstance(entity, dict) else None
+    pose = ports["pose"]["frame_id"] if "pose" in ports else None
+    home = pose or frame_of  # the body's frame, where its shape stands and its parts hang
+
+    def frame_at(named):
+        return frames.get(named) if isinstance(named, str) else None
+
+    def track_at(named):
+        return tracks.get(named) if isinstance(named, str) else None
+
+    if "pose" in ports:
+        frame = frame_at(pose)
+        track = track_at(frame.get("pose_track_id")) if isinstance(frame, dict) else None
+        if not (pose == frame_of and isinstance(track, dict) and track.get("kind") == "rigid_pose"):
+            said = f"binds to its pose the frame {pose!r}, which is not the frame of {body!r}"
+            return f"{said} that a track of kind rigid_pose moves", "ports.pose.frame_id"
+    if "shape" in ports:
+        named, stands = ports["shape"]["representation_id"], ports["shape"]["stands_for"]
+        shape = shapes.get(named) if isinstance(named, str) else None
+        good = isinstance(shape, dict) and shape.get("entity_id") == body
+        good = good and shape.get("frame_id") == home and shape.get("kind") in spec["shapes"]
+        if not good:
+            said = f"binds to its shape {named!r}, which is not a shape of {body!r} in its frame"
+            said += f" of the form {' or '.join(spec['shapes'])}"
+            return said, "ports.shape.representation_id"
+        if stands not in spec["surfaces"]:
+            said = f"says its shape stands for {stands!r}: one of {', '.join(spec['surfaces'])}"
+            return said, "ports.shape.stands_for"
+    parts = set()
+    if "turning" in ports:
+        given = ports["turning"]
+        if not (isinstance(given, list) and given):
+            return "gives turning parts that are not a list of one or more", "ports.turning"
+        for k, part in enumerate(given):
+            where = f"ports.turning[{k}]"
+            keys = set(part) if isinstance(part, dict) else set()
+            known = set(C.TURNING_REQUIRED) <= keys <= set(C.TURNING_KEYS)
+            if not (isinstance(part, dict) and known):
+                keys = ", ".join(C.TURNING_REQUIRED)
+                said = f"gives a turning part that is not an object of {keys} and state_track_id"
+                return said, where
+            frame = frame_at(part["frame_id"])
+            hangs = isinstance(frame, dict) and frame.get("parent_frame_id") == home
+            if not (hangs and isinstance(frame.get("phase_attachment"), dict)):
+                said = f"binds the frame {part['frame_id']!r}, which does not hang from the body's"
+                return f"{said} frame by a phase", f"{where}.frame_id"
+            if part["frame_id"] in bound:
+                return f"binds the frame {part['frame_id']!r} twice", f"{where}.frame_id"
+            bound.add(part["frame_id"])
+            owner = entities.get(part["entity_id"]) if isinstance(part["entity_id"], str) else None
+            if not (isinstance(owner, dict) and owner.get("frame_id") == part["frame_id"]):
+                said = f"binds the entity {part['entity_id']!r} to the frame"
+                said += f" {part['frame_id']!r}, which is not that entity's"
+                return said, f"{where}.entity_id"
+            parts.add(part["entity_id"])
+            for key, allowed in (("role", spec["roles"]), ("leaves", C.LEAVES), ("foot", C.FEET)):
+                if part[key] not in allowed:
+                    said = f"gives a turning part the {key} {part[key]!r}: one of"
+                    return f"{said} {', '.join(allowed)}", f"{where}.{key}"
+            origin_of = frame.get("origin") if isinstance(frame.get("origin"), dict) else {}
+            if part["foot"] == "mount" and origin_of.get("kind") == "illustrative":
+                said = f"stands the part {part['entity_id']!r} on its mount, and the run declares"
+                return f"{said} its frame an illustration: its foot is placed", f"{where}.foot"
+            if "state_track_id" in part:
+                track = track_at(part["state_track_id"])
+                quantity = track.get("quantity") if isinstance(track, dict) else None
+                records = isinstance(track, dict)
+                records = records and part["entity_id"] in (track.get("entity_ids") or [])
+                good = records and track.get("kind") == "quantity" and isinstance(quantity, dict)
+                if not (good and "categories" in quantity):
+                    said = f"gives the state {part['state_track_id']!r}, which is not a quantity"
+                    said += f" with categories that records {part['entity_id']!r}"
+                    return said, f"{where}.state_track_id"
+    if "places" in ports:
+        given = ports["places"]
+        if not (isinstance(given, list) and given):
+            return "gives places that are not a list of one or more", "ports.places"
+        for k, item in enumerate(given):
+            where = f"ports.places[{k}]"
+            if not (isinstance(item, dict) and set(item) == set(C.PLACE_KEYS)):
+                return f"gives a place that is not an object of {', '.join(C.PLACE_KEYS)}", where
+            place = spec["places"].get(item["place"]) if isinstance(item["place"], str) else None
+            if place is None:
+                said = f"gives the place {item['place']!r}: one of {', '.join(spec['places'])}"
+                return said, f"{where}.place"
+            if item["display"] not in place["displays"]:
+                said = f"shows a quantity at {item['place']!r} as {item['display']!r}: it takes"
+                return f"{said} {', '.join(place['displays'])}", f"{where}.display"
+            track = track_at(item["track_id"])
+            quantity = track.get("quantity") if isinstance(track, dict) else None
+            whose = {body} if place["of"] == "body" else parts
+            records = isinstance(track, dict) and bool(set(track.get("entity_ids") or []) & whose)
+            if not (records and track.get("kind") == "quantity" and isinstance(quantity, dict)):
+                of = "the body" if place["of"] == "body" else "a bound turning part"
+                said = f"shows {item['track_id']!r}, which is not a quantity that records {of}"
+                return said, f"{where}.track_id"
+            display = C.BODY_DISPLAYS[item["display"]]
+            single = not any(key in quantity for key in ("components", "members"))
+            if not (quantity.get("role") in display["roles"] and single):
+                said = f"shows {item['track_id']!r} as {item['display']!r}, which takes a quantity"
+                said += f" of one number of the role {' or '.join(display['roles'])}"
+                return said, f"{where}.display"
+            if display["signed"]:
+                signed = is_text(quantity.get("sign")) or quantity.get("directed") is True
+                if not signed or "categories" in quantity:
+                    said = f"shows {item['track_id']!r} as beads, which takes a quantity that is"
+                    said += " signed (its sign in words) or directed, and no category"
+                    return said, f"{where}.display"
+    return None
+
+
+def check_body_models(report, view, entities, frames, tracks, file, required):
+    """A view's body models (revision 2.0, step 8; BODY_MODELS.md): an optional list; where it
+    lists any, the run requires body_model@1 (capability.undeclared). Each entry: its fields and no
+    other, an id of its own; an entity the view declares that no other entry names; a kind the
+    registry names; its ports against the kind (body_model_wrong); an origin (origin.kind) of the
+    kind illustrative; a taxon, where given, a whole number from 1 (taxon_wrong). Each body.model.
+    The run's own declared shapes stay required (answer 2): a shape is held as every shape is."""
+    if "body_models" not in view:
+        return
+    given = view["body_models"]
+    if not isinstance(given, list):
+        report.add("body.model", f"{file}: body_models is not a list.", file, "body_models")
+        return
+    if given and C.BODY_MODEL_CAPABILITY not in required:
+        said = f"lists {len(given)} body models, which need {C.BODY_MODEL_CAPABILITY}, and the"
+        words = f"{file}: the view {said} run does not require it."
+        report.add("capability.undeclared", words, file, "required_capabilities")
+    shapes = {
+        shape["representation_id"]: shape
+        for shape in reversed(section(view, "representations"))
+        if isinstance(shape, dict) and isinstance(shape.get("representation_id"), str)
+    }
+    seen, bodies, bound = set(), set(), set()
+    for m, entry in enumerate(given):
+        at = f"body_models[{m}]"
+        keys = set(entry) if isinstance(entry, dict) else set()
+        known = set(C.BODY_MODEL_REQUIRED) <= keys <= set(C.BODY_MODEL_KEYS)
+        if not (isinstance(entry, dict) and known):
+            keys = ", ".join(C.BODY_MODEL_REQUIRED)
+            said = f"the body model at {at} is not an object of {keys}, and taxon, and nothing more"
+            report.add("body.model", f"{file}: {said}.", file, at)
+            continue
+        name = entry["body_model_id"]
+        if not is_id(name) or name in seen:
+            words = f"{file}: the body model at {at} has no id of its own."
+            report.add("body.model", words, file, f"{at}.body_model_id")
+            continue
+        seen.add(name)
+        what = f"the body model {name!r}"
+        body = entry["entity_id"]
+        if not (isinstance(body, str) and isinstance(entities.get(body), dict)):
+            said = f"names the entity {body!r}, which the view does not declare"
+            report.add("body.model", f"{file}: {what} {said}.", file, f"{at}.entity_id")
+            continue
+        if body in bodies:
+            said = f"names the entity {body!r}, which another body model names: one model an entity"
+            report.add("body.model", f"{file}: {what} {said}.", file, f"{at}.entity_id")
+            continue
+        bodies.add(body)
+        if entry["kind"] not in C.BODY_KINDS:
+            said = f"is of the kind {entry['kind']!r}, which the registry does not name"
+            said += f" ({', '.join(C.BODY_KINDS)})"
+            report.add("body.model", f"{file}: {what} {said}.", file, f"{at}.kind")
+            continue
+        origin(report, entry["origin"], file, f"{at}.origin")
+        kind = entry["origin"].get("kind") if isinstance(entry["origin"], dict) else None
+        if kind in C.ORIGINS and kind != C.BODY_ORIGIN:
+            said = f"gives the origin {kind!r}: a model is always {C.BODY_ORIGIN}"
+            report.add("body.model", f"{file}: {what} {said}.", file, f"{at}.origin.kind")
+        wrong = taxon_wrong(entry["taxon"]) if "taxon" in entry else None
+        if wrong:
+            report.add("body.model", f"{file}: {what} {wrong}.", file, f"{at}.taxon")
+        wrong = body_model_wrong(entry, entry["kind"], frames, tracks, entities, shapes, bound)
+        if wrong:
+            report.add("body.model", f"{file}: {what} {wrong[0]}.", file, f"{at}.{wrong[1]}")
 
 
 def check_shapes(report, view, entities, frames, tracks, domains, file, required):
@@ -5187,6 +5447,11 @@ def detail_entry(entry, name, seen, level):
     for key in named["flags"]:
         if key in entry and not isinstance(entry[key], bool):
             return f"gives {key} that is not true or false"
+    # Revision 2.0, step 8: what models a part is a physical approximation's alone.
+    physical = name == "physical_approximation"
+    stray = [] if physical else [key for key in C.DETAIL_PHYSICAL_ONLY if key in entry]
+    if stray:
+        return f"gives {stray[0]}, which only a physical approximation gives"
     if "stage" in entry:
         if name != "recording_reduction":
             return "gives a stage, which only a recording reduction has"
@@ -5197,9 +5462,144 @@ def detail_entry(entry, name, seen, level):
     return None
 
 
-def check_detail(report, view, file, level):
+def pieces_wrong(report, entry, at, file, example):
+    """An entry's pieces (MODELLED_PARTS.md, answers 1 to 3): a list, not empty, each an object of
+    id and role and nothing more, its id of the form PIECE_PATTERN and once in the entry, its role
+    one of the four. A package that carries example names none in the engine's namespace (rule 12,
+    name.reserved). No piece is looked up (answer 2). What is wrong is said as detail.field."""
+    pieces, seen = entry["pieces"], set()
+    if not (isinstance(pieces, list) and pieces):
+        return "gives pieces that are not a list of one or more", "pieces"
+    for p, piece in enumerate(pieces):
+        where = f"pieces[{p}]"
+        if not (isinstance(piece, dict) and set(piece) == set(C.PIECE_KEYS)):
+            keys = " and ".join(C.PIECE_KEYS)
+            said = f"gives a piece at {where} that is not an object of {keys} and nothing more"
+            return said, where
+        named = piece["id"]
+        if not (isinstance(named, str) and re.fullmatch(C.PIECE_PATTERN, named)):
+            said = f"gives a piece whose id {named!r} is not words joined by dots (each but the"
+            said += " last [a-z][a-z0-9_]*, the last [a-z][A-Za-z0-9_]*, two at least), then @"
+            said += " and a"
+            return f"{said} whole number from 0 with no leading zero", f"{where}.id"
+        if piece["role"] not in C.PIECE_ROLES:
+            said = f"gives the piece {named!r} the role {piece['role']!r}"
+            return f"{said}: one of {', '.join(C.PIECE_ROLES)}", f"{where}.role"
+        if named in seen:
+            return f"names the piece {named!r} twice", f"{where}.id"
+        seen.add(named)
+        if example and named.split(".")[0] == C.ENGINE_NAMESPACE:
+            said = f"names the piece {named!r}, in the engine's own namespace, and the package's"
+            said += " numbers are invented: an example never speaks for the engine"
+            words = f"{file}: the entry {entry['id']!r} {said}."
+            report.add("name.reserved", words, file, f"{at}.{where}.id")
+    return None
+
+
+def parameters_held(report, entry, at, file, known):
+    """An entry's numbers as it ran (MODELLED_PARTS.md, answer 4): a list, not empty, each an
+    object of parameter_id, value and source and nothing more, said as detail.field; the parameter
+    declared by the manifest and its value of a kind a run's parameter may have, under the codes a
+    run's parameter gives (run.parameters, value.finite); once in the entry, and its source in
+    words (detail.field). Where the run gives the parameter too, the two are equal, the kind judged
+    before the value: true is not 1 and false is not 0 (same_value; detail.field)."""
+    values, seen = entry["parameters"], set()
+
+    def said_of(code, said, where):
+        report.add(code, f"{file}: the entry {entry['id']!r} {said}.", file, where)
+
+    if not (isinstance(values, list) and values):
+        said = "gives parameters that are not a list of one or more"
+        said_of("detail.field", said, f"{at}.parameters")
+        return
+    for p, item in enumerate(values):
+        where = f"{at}.parameters[{p}]"
+        if not (isinstance(item, dict) and set(item) == set(C.DETAIL_PARAMETER_KEYS)):
+            keys = ", ".join(C.DETAIL_PARAMETER_KEYS)
+            said = f"gives a parameter that is not an object of {keys} and nothing more"
+            said_of("detail.field", said, where)
+            continue
+        named, value = item["parameter_id"], item["value"]
+        if not (isinstance(named, str) and named in known["declared"]):
+            said = f"gives the parameter {named!r}, which the manifest does not declare"
+            said_of("run.parameters", said, f"{where}.parameter_id")
+            continue
+        if named in seen:
+            said_of("detail.field", f"gives the parameter {named!r} twice", f"{where}.parameter_id")
+            continue
+        seen.add(named)
+        kind = value_kind(value)
+        if kind == "infinite":
+            said = f"gives the parameter {named!r} a number that is not finite"
+            said_of("value.finite", said, f"{where}.value")
+            continue
+        if kind is None:
+            said = f"gives the parameter {named!r} a value that is not a number, words, or true or"
+            said_of("run.parameters", f"{said} false", f"{where}.value")
+            continue
+        if not is_text(item["source"]):
+            said = f"gives the parameter {named!r} no source in words"
+            said_of("detail.field", said, f"{where}.source")
+        given = known["given"]
+        theirs = given.get(named) if isinstance(given, dict) else None
+        if theirs is not None and value_kind(theirs) in ("flag", "words", "number"):
+            if not same_value(theirs, value):
+                said = f"gives the parameter {named!r} the value {value!r}, and its run gives"
+                said += f" {theirs!r}: one value, of one kind (true is not 1, false is not 0)"
+                said_of("detail.field", said, f"{where}.value")
+
+
+def flows_held(report, entry, at, file, known):
+    """What a component reads and what it sets (MODELLED_PARTS.md, answer 9): where given, an
+    object of one or both of its keys and no other; each list not empty, of ids each once, each a
+    track or a field the view declares, or a kind of event in an event's form (rule 12 holds for
+    one in cells: name.reserved). Nothing else: a component may read what it sets, and two entries
+    may set one track. detail.field."""
+
+    def said_of(said, where):
+        report.add("detail.field", f"{file}: the entry {entry['id']!r} {said}.", file, where)
+
+    for key, keys in (("reads", C.READS_KEYS), ("sets", C.SETS_KEYS)):
+        if key not in entry:
+            continue
+        given = entry[key]
+        if not (isinstance(given, dict) and given and set(given) <= set(keys)):
+            said = f"gives {key} that is not an object of one or both of {' and '.join(keys)}"
+            said_of(f"{said}, and no other", f"{at}.{key}")
+            continue
+        for part, items in given.items():
+            where = f"{at}.{key}.{part}"
+            good = isinstance(items, list) and items
+            good = good and all(isinstance(item, str) for item in items)
+            if not (good and len(set(items)) == len(items)):
+                said = f"gives {key}.{part} that is not a list, not empty, of ids each once"
+                said_of(said, where)
+                continue
+            if part == "event_kinds":
+                form = C.NAMESPACED_PATTERN
+                bad = next((item for item in items if not re.fullmatch(form, item)), None)
+                if bad is not None:
+                    said = f"sets the kind of event {bad!r}, which is not written"
+                    said_of(f"{said} <namespace>.<word>", where)
+                    continue
+                for item in items:
+                    kinds, example = C.CELLS_EVENT_KINDS, known["example"]
+                    reserved(report, item, kinds, example, "kind of event", file, where)
+                continue
+            pool = known["tracks"] if part == "tracks" else known["fields"]
+            what = "track" if part == "tracks" else "field"
+            stray = next((item for item in items if item not in pool), None)
+            if stray is not None:
+                said = f"names in {key}.{part} the {what} {stray!r}, which the view does not"
+                said_of(f"{said} declare", where)
+
+
+def check_detail(report, view, file, level, manifest=None, run=None):
     """A view's three declarations of detail (section 10.3): each entry's form, what it applies to among the view's own
-    tracks, entities and shapes, and a physical approximation wherever a track is simulated or reconstructed."""
+    tracks, entities and shapes, and a physical approximation wherever a track is simulated or
+    reconstructed. Revision 2.0, step 8 (MODELLED_PARTS.md): a physical approximation's pieces,
+    its numbers as it ran (against the manifest's declared parameters and the run's own, `manifest`
+    and `run`), and what a component reads and sets."""
     detail = view.get("detail")
     if not isinstance(detail, dict):
         return  # a required section, said with the others (check_run)
@@ -5210,6 +5610,18 @@ def check_detail(report, view, file, level):
     listed = lambda section, key: {item[key] for item in view.get(section) or [] if isinstance(item, dict) and isinstance(item.get(key), str)} if isinstance(view.get(section), list) else set()  # noqa: E731
     declared = {"tracks": listed("tracks", "track_id"), "entities": listed("entities", "id"), "representations": listed("representations", "representation_id")}
     seen, populations = set(), declared_populations(view)
+    manifest = manifest if isinstance(manifest, dict) else {}
+    named = {
+        "tracks": declared["tracks"],
+        "fields": listed("fields", "field_id"),
+        "example": "example" in manifest,
+        "declared": {
+            item["parameter_id"]
+            for item in section(manifest, "parameters")
+            if isinstance(item, dict) and isinstance(item.get("parameter_id"), str)
+        },
+        "given": run.get("parameters") if isinstance(run, dict) else None,
+    }
 
     def known(key, item):
         """Whether the view declares what an entry applies to, a member of a population too."""
@@ -5225,6 +5637,16 @@ def check_detail(report, view, file, level):
                 report.add("detail.field", f"{file}: the entry at {at} {wrong}.", file, at)
                 continue
             seen.add(entry["id"])
+            if name == "physical_approximation":
+                wrong = None
+                if "pieces" in entry:
+                    wrong = pieces_wrong(report, entry, at, file, named["example"])
+                if wrong:
+                    words = f"{file}: the entry {entry['id']!r} {wrong[0]}."
+                    report.add("detail.field", words, file, f"{at}.{wrong[1]}")
+                if "parameters" in entry:
+                    parameters_held(report, entry, at, file, named)
+                flows_held(report, entry, at, file, named)
             if entry["applies_to"] == "run":
                 continue
             # A member of a population the view declares is taken by its form (check_member_ids
@@ -5300,7 +5722,7 @@ def check_run(package, manifest, k, run, ids):
     coordinates = view.get("coordinates") if isinstance(view.get("coordinates"), dict) else {}
     if coordinates.get("handedness") != "right" or coordinates.get("length_unit") not in C.LENGTH_UNITS or coordinates.get("quaternion_order") != C.QUATERNION_ORDER:
         report.add("view.coordinates", f"{file}: coordinates are right-handed, in one of {', '.join(C.LENGTH_UNITS)}, with quaternions as {C.QUATERNION_ORDER}.", file, "coordinates")
-    check_detail(report, view, file, level)
+    check_detail(report, view, file, level, manifest, run)
     if index.data is None:
         return {"run": run_id, "tracks": 0}
     used, left_limits = {}, set()
@@ -5361,6 +5783,8 @@ def check_run(package, manifest, k, run, ids):
     check_lives(report, sampled, lives, file)
     check_shapes(report, view, entities, frames, tracks, domains, file, required)
     _, named = check_relationships(report, view, entities, file, required)
+    # Revision 2.0, step 8: the view's body models, each bound to a kind of the registry.
+    check_body_models(report, view, entities, frames, tracks, file, required)
     check_directed(report, view, tracks, entities, named, file)
     # Revision 2.0, step 5: each summary recorded over a population.
     check_summaries(report, view, tracks, frames, file)

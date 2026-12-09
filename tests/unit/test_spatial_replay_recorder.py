@@ -252,6 +252,34 @@ def toy(*, speed_at="after", evidence=None, angle=ANGLE, cut_at=0.5):
     )
 
 
+def modelled(**fields):
+    """The toy with a physical approximation that names its pieces, its numbers as it ran and what
+    it reads and sets (revision 2.0, step 8; MODELLED_PARTS.md), as `fields` change it."""
+    run = toy()
+    given = {
+        "pieces": [("example.model.toyRule@1", "model")],
+        "parameters": [("cut_s", 0.5, "Invented: the toy's own cut")],
+        "label": "The toy's rule",
+        "reads": {"tracks": ["setting"]},
+        "sets": {"tracks": ["speed"], "event_kinds": ["example.setting_changed"]},
+    }
+    given.update(fields)
+    says = "Invented: the speed follows the setting."
+    entry = rec.physical_approximation("toy-rule", {"tracks": ["speed"]}, says, **given)
+    detail = dict(run.view["detail"])
+    detail["physical_approximation"] = [*detail["physical_approximation"], entry]
+    return replace(run, view={**run.view, "detail": detail})
+
+
+def with_model(**model):
+    """The toy with a body model of e0 (revision 2.0, step 8; BODY_MODELS.md), as `model` gives
+    it."""
+    run = toy()
+    entry = {"body_model_id": "toy-model", "entity_id": "e0", "kind": "rod_bacterium"}
+    entry |= {"origin": {"kind": "illustrative", "says": "Drawn for context."}, "ports": {}}
+    return replace(run, view={**run.view, "body_models": [entry | model]})
+
+
 # ------------------------------------------------------------------ runs on domains (7, 9, 10)
 
 DRAWN = {"kind": "illustrative", "says": "Drawn for context: no state is behind it."}
@@ -1078,6 +1106,15 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=exchanged(mask=X_MASK * 2)), "holds other than 0 and 1"),
         (dict(run=exchanged(amounts=X_AMOUNTS.astype(np.float16))), "never converted"),
         (dict(run=exchanged(fields={"population_id": "swarm"})), "entity_ids and population_id"),
+        # Revision 2.0, step 8: a body model a validator would refuse (one with no pose and no
+        # shape), a body model's taxon written as a number with a fraction part (D487), and a
+        # physical approximation whose number as it ran is not its run's, whose piece has no
+        # version, and which reads a track the view does not declare.
+        (dict(run=with_model()), "the body models of 'toy' are not sound"),
+        (dict(run=with_model(taxon=83333.0)), "must be a positive integer"),
+        (dict(run=modelled(parameters=[("cut_s", 0.25, "Invented")])), "and its run gives 0.5"),
+        (dict(run=modelled(pieces=[("example.model.toyRule", "model")])), "whose id"),
+        (dict(run=modelled(reads={"tracks": ["pressure"]})), "which the view does not declare"),
         (dict(run=crowd_exchanged(mask=np.uint8([[0, 0], [1, 1], [1, 1]]))), "outside its life"),
         (
             dict(run=cells_sheet(walls={"w0": {"numbers": u32(0), "from": u32(0), "to": u32(1)}
@@ -1928,6 +1965,17 @@ def test_parameters_and_comparisons_are_written_as_given(tmp_path):
     with pytest.raises(rec.RecordingRefused, match="gives the same point as another"):
         write(tmp_path / "twice", runs=[*runs, same], **arguments)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["bare", "plain", "sweep"]
+    # What models a part (revision 2.0, step 8; about 0.1 s more): a physical approximation given
+    # as arguments, its pieces and its numbers as it ran as tuples, written as the contract has it.
+    assert write(tmp_path / "modelled", modelled())["problems"] == []
+    view = json.loads((tmp_path / "modelled" / "runs" / "toy" / "view.json").read_bytes())
+    entry = view["detail"]["physical_approximation"][1]
+    assert [entry["label"], entry["pieces"], entry["parameters"], entry["reads"]] == [
+        "The toy's rule",
+        [{"id": "example.model.toyRule@1", "role": "model"}],
+        [{"parameter_id": "cut_s", "value": 0.5, "source": "Invented: the toy's own cut"}],
+        {"tracks": ["setting"]},
+    ]
 
 
 # ------------------------------------------------------------------ 13. a field given by a rule
