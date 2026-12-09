@@ -677,9 +677,11 @@ function rowReader(store, id, pacer, fetched) {
  * null where one cannot be read (said). `timesOf(stream, segment)` gives a segment's times, or undefined. The values of
  * a field's track are read a row at a time (rowReader): `letGo(names)` lets go of the resources a row fetched, once the
  * row is done. `pacer` cuts the work into steps (Pacer). `held(field, segment, row)` is told each row whose own checks
- * passed (its chunks read and finite, its mask 0 and 1, its levels made again and equal), in the order they are done.
+ * passed (its chunks read and finite, its mask 0 and 1, its levels made again and equal), in the order they are done;
+ * `failed(field, segment, row)` each row whose own checks did not, at once: what is wrong is said once every row of the
+ * field's entry is read, in the order the tools' validator says it.
  */
-export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), letGo = () => {}, held = () => {} } = {}) {
+export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), letGo = () => {}, held = () => {}, failed = () => {} } = {}) {
   const read = run.read, grids = read?.grids, store = run.store, file = run.entry.view;
   if (!grids) return;
   const note = (code, says, at, where = file) => run.note(new ReplayProblem(code, says, where, at));
@@ -858,6 +860,7 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
       letGo(fetched);
       fetched.clear();
       if (rowSound && !outside) held(item.field, item.segment, row);
+      else failed(item.field, item.segment, row);
     }
     if (!readAll) continue;
     for (const [k, said] of zero.wrong()) note("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(item.arrays.value)} ${said}.`, `arrays.${item.arrays.value}.chunks[${k}]`, store.file);

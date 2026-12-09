@@ -2312,7 +2312,8 @@ export class RunView {
     if (!store) return;
     const check = (this.check = { state: "checking", done: 0, total: fieldCells(this), longest: 0, held: new Map(), problems: this.problems });
     const pacer = new Pacer({ slice, pause, signal, onStep: (done) => onProgress?.({ done: (check.done = done), total: check.total }) });
-    // A problem said refuses the run from that moment: a page stops drawing it, and says why once the check ends.
+    // A problem said refuses the run from that moment, and so does a field's row found failing (verifyGrids, failed), before
+    // its words are said once the field's rows are all read: a page stops drawing the run, and says why once the check ends.
     const step = pacer.step.bind(pacer);
     pacer.step = (work, at) => {
       if (check.state === "checking" && this.problems.length) check.state = "refused";
@@ -2430,6 +2431,9 @@ export class RunView {
         if (!check) return;
         if (!check.held.has(field)) check.held.set(field, new Set());
         check.held.get(field).add(`${segment}\n${row}`);
+      },
+      failed: () => {
+        if (check?.state === "checking") check.state = "refused";
       },
     });
     // The exchanges between bodies and a field (revision 2.0, step 6): their rows, read only for an entry held against its

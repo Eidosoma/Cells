@@ -4158,8 +4158,9 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       if (midway === null && watched.check.held.size) midway = [watched.check.state, watched.fieldRowsHeld(field, watched.end)];
     } });
     assert.deepEqual(midway, ["checking", false]);
-    // A run whose check has said a problem is refused from that moment: a level's value made wrong in a copy (its data
-    // file and its digest written anew), and the state seen at the steps after it.
+    // A run is refused from the moment its check finds a field's row failing, before the words are said once the field's
+    // rows are all read: a level's value made wrong in a copy (its data file and its digest written anew), and the state
+    // and the problems seen at each pause.
     if (name === "field-grid") {
       const copy = path.join(scratch, "refused-at-once", name);
       cpSync(folder, copy, { recursive: true });
@@ -4174,10 +4175,10 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       const manifest = JSON.parse(readFileSync(path.join(copy, "experiment_package.json"), "utf8"));
       for (const entry of manifest.runs) if (entry.documents?.["runs/solved/replay.json"]) entry.documents["runs/solved/replay.json"] = { byte_length: Buffer.byteLength(indexText), sha256: createHash("sha256").update(indexText).digest("hex") };
       writeFileSync(path.join(copy, "experiment_package.json"), `${JSON.stringify(manifest, null, 1)}\n`);
-      const broken = (await openPackage(folderResolver(copy))).openRun("solved"), seen = new Set();
-      const opened = await broken;
-      await opened.verify({ slice: 0, pause: async () => seen.add(opened.check.state) });
+      const opened = await (await openPackage(folderResolver(copy))).openRun("solved"), seen = new Set();
+      await opened.verify({ slice: 0, pause: async () => seen.add(`${opened.check.state} ${opened.problems.length}`) });
       assert.deepEqual([opened.check.state, opened.problems.map((problem) => problem.code), opened.fieldRowsHeld(field, opened.start)], ["refused", ["field.level"], false]);
+      assert.ok(seen.has("checking 0") && seen.has("refused 0"), [...seen].join(", "));
     }
     const stop = new AbortController();
     stop.abort(new Error("stopped by the page"));
