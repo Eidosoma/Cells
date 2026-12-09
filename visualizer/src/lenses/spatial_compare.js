@@ -377,7 +377,7 @@ export class ComparisonChoice {
       const repeats = one ? [arm.run] : [arm.run, ...this.repeatsOf(k).filter((run) => run !== arm.run)];
       const from = one ? 0 : Math.min(this.from.get(caseId) ?? 0, Math.max(0, repeats.length - 1));
       const room = Math.floor(LIMITS.charted / arms.length), chosen = repeats.length > room ? [arm.run, ...repeats.slice(1).slice(from, from + room - 1)] : repeats;
-      if (repeats.length > room) said.push(`${arm.label}'s case has ${repeats.length} repeats: ${chosen.length} are charted (the one in space, and ${from + 2} to ${from + chosen.length} of the others), ${LIMITS.charted} runs at most on one chart.`);
+      if (repeats.length > room) said.push(`${arm.label}'s case has ${repeats.length} repeats: ${chosen.length} are charted (the one in space, and the others ${from + 1} to ${from + chosen.length - 1} of ${repeats.length - 1}), ${LIMITS.charted} runs at most on one chart.`);
       for (const run of chosen) {
         const shift = this.shiftOf(run);
         // The run shown in space is always charted, as before: where it did not save the track, the chart says so.

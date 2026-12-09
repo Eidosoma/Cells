@@ -1137,3 +1137,148 @@ What the numbers say:
   A quantity saved at the path's own times could be read from its arrays whole (as a chart's series is), far
   faster; that is not built.
 - **Nothing here was measured on a quiet machine,** and nothing in software.
+
+## 11. A comparison's view
+
+Built on 9 December 2026 on the lane's local branch of revision 2.0 (`spatial-replay-20`), and not promoted: how the
+view shows the comparisons a package states (`COMPARISONS.md`, "How the view would draw it" and "What the view must
+never draw"). It reads what step 2 of revision 2.0 holds (the manifest's `parameters` and `comparisons`, a run's
+`parameters` and `replicate`), and changes nothing in the contract.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A package's cases and their repeats, the arms of any comparison by the opening's one rule, the opening, the comparisons that can be read, the value a case gives a parameter, a run's model in its own view's words, the track that corresponds | `src/spatial/comparisons.js` (`casesOf`, `armsOf`, `openingOf`, `comparisonsOf`, `valueOf`, `modelWordsOf`, `pairedTrack`) |
+| What is charted of a comparison, with no page: a value read by the reader's own rule without a seek of the run's own, the difference, a sweep's points and their places, its scene, the limits | `src/charts/compare.js` (`sampleAt`, `sampleNow`, `differenceOf`, `differenceScene`, `sweepModel`, `sweepPlace`, `sweepScene`, `LIMITS`) |
+| The choice, held by the lens and read by the card and the legend; what each kind adds, one class each in a table; the card's section; the sweep's chart and the difference's | `src/lenses/spatial_compare.js` (`ComparisonChoice`; `KINDS`: `ControlShown`, `SweepShown`, `ModelsShown`; `SweepChart`, `DifferenceChart`) |
+| The lens's side: a comparison chosen, a repeat in an arm's place, the space, no run open, one origin and one unit in one space | `src/lenses/spatial.js` (`setComparison`, `setRepeat`, `setSpace`, `rest`, `together`, `unitScale`) |
+| The card: the section in its place, the lists of runs with each refused pick, the chart of every repeat | `src/lenses/spatial_card.js`, `src/lenses/spatial_chart.js` |
+| The legend: each arm's tone in one space | `src/lenses/spatial_legend.js`, `src/lenses/spatial_path.js` |
+| The timeline: a change's events marked (`marked`, `is-marked`), and the hatch where any arm shown has no state | `src/ui/timeline.js`, `src/spatial/playhead.js` (`timelineRun`) |
+| The address | `src/ui/viewer.js` |
+| The command line | `tools/chart_replay.mjs` (`--compare`, `armsAsked`) |
+| The packages its checks read, made from the fixture `comparisons` | `tools/lib/spatial_compare_packages.mjs` |
+
+**What the card shows.**
+
+- **The comparisons,** under "Comparison", each by its label with its kind ("The setting held, and the setting
+  changed · a control"). The package opens on its first. One chosen sets the arms by the rule the opening is: of a
+  control, the control and the first other case; of a sweep or two models, the first two cases; of a case, its first
+  run in the manifest. Its runs are lined up at its `aligned_at` (the lineup the card already offers, its offset said),
+  and a control's changed tracks are charted first. The visitor may still put any run beside any other under "Run" and
+  "Beside it": the comparison stays chosen, and the card then says that the runs shown are not its arms, and draws
+  nothing of what it states on them (no change marked, no difference, no pairs).
+- **What it says,** in the package's words, quoted, and its arms, a refused pick named as one with its reason.
+- **A control:** what was changed in the package's words; the parameter's label and its two values, the case's and the
+  control's, with its unit ("no unit" for `1`); its events, which are marked on the timeline (their stop in the mark's
+  tone, and the change's words in what the stop says, naming the arm whose run has them); its tracks, charted first;
+  and "What was changed is the package's statement: the view repeats it, and concludes nothing from it."
+- **Repeats:** where an arm's case has several runs, "Repeat 0", "Repeat 1", and so on, the one in space pressed. A
+  press puts that repeat in the arm's place and keeps the lining up. On the card's chart every repeat is a line in its
+  case's tone, the one in space the wider. Nothing is worked out across repeats.
+- **The difference,** under the card's chart, where the comparison chosen is a control or two models and the arms are
+  its arms: "Worked out by the viewer: <the later> less <the control>, <the track>". Its points are marks, never joined:
+  filled where both runs saved a sample at one time on the playhead's clock, a ring where only one did and the other's
+  value is its own track's policy's there, read by the reader's `sample` at that run's own time. A run with no value
+  there (a gap, a masked sample, a track kept at its saved samples only, a partial run) gives no point. The words under
+  it count both kinds, say that it is the viewer's and not recorded, which is taken from which, and, lined up, the
+  fixed offset.
+- **A sweep:** "Chart against the parameter" (each quantity of one number the sweep's runs record), and the chart: at
+  the playhead's time, one mark for each run at its parameter's value across and its own value up, by its own track's
+  policy at its own time (lined up, by its own event); the repeats of a case at one place; a run with no value then a
+  ring, its title saying why; a refused pick a cross at its own place, its reason in its title and under the chart.
+  With two parameters, a grid: across and up the two parameters, each mark's fill the value on a scale of tones of the
+  viewer's own, repeats side by side at one place. The marks are made once for a choice and placed at each move of the
+  playhead.
+- **Two models:** each run's model in its own view's words (each physical approximation that applies to the whole run:
+  its `model`, else its `says`), never the manifest's parameters; "What they were given alike", the package's `same`;
+  and the pairs: a track charted, or differenced, against its partner in the other run.
+- **Side by side, or in one space,** under the comparison: offered only where it says `same_world: true`, the arms
+  shown are its arms, both runs give their lengths in units of the contract's table, and the runs' own shapes are drawn.
+  Otherwise the card says why, as "The package does not say that these runs share their coordinates: they are drawn
+  side by side."
+- **Where no run is open:** where neither arm of a comparison is a run, or the first comparison cannot be read, the card
+  says why (with the reader's problems where it cannot be read), lists the comparisons, and offers every run to show;
+  nothing is drawn.
+- **A refused pick** keeps its place, with its reason, in the card's words, in the comparison's words of its cases and
+  on a sweep's axis. It is never offered among the runs to show, which are runs only (a row of the browser check held
+  that before, and still does).
+
+**In one space.** Both arms stand about one origin: the middle of what both runs' shapes pass through, in the first
+arm's unit, the second's lengths brought to it by a power of ten between `m`, `mm`, `um` and `nm`; a part kept in the
+middle is the first arm's, and the second is centred on the same place of the world. Each arm is drawn in its tone (the
+first in the page's accent, the second in the card's orange; an illustration in a paler mix of it, a mark in a deeper
+one), the legend names each ("<run>: its tone") and says that the package says the coordinates are shared. A press
+picks from either. No name stands over the picture, the light falls as on one arm, and the paths of both are drawn in
+one space. Colour by value is not offered there, since each run is told by its tone; chosen, one space lets it go.
+
+**The address's words.** `compare=<comparison_id>`: the comparison shown, written with the package's own name when it
+is chosen; a link opens on it, and one the package does not state is said so on the card, which then opens as it
+always does. `space=one`: the arms drawn in one space, where that may be. Both stand beside `body=`, `path=` and
+`charts=`, each under its own key, and a way back to the landing takes them away.
+
+**The command line.** `tools/chart_replay.mjs` charts the runs the page opens on where `--runs` names none: the arms of
+the first comparison, an arm that is a refused pick alone left out and said (exit 2 where neither is a run); `--compare
+ID` the arms of that comparison by the same rule. `--list` names each comparison with its arms.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, and the browser check's rows that begin
+"comparisons:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A refused case as an empty run | No arm, and no valued mark of a sweep, is a refused pick; on the page, the card's words where neither arm is a run and each refused pick in the list | An arm that is a refused pick; a refused point given a value |
+| A partial arm as a whole one | No point of a difference where either run has no state; the timeline hatched where any arm has none | A point where the partial run has none |
+| A difference across units, or between tracks that do not correspond | The difference's second track is the first's partner by the pairs, of one unit | Its partner swapped for another track; units that differ |
+| Time stretched to line runs up | Each arm read at the playhead's time moved by one fixed offset | A lineup that scales time |
+| Two runs in one space without `same_world` | Arms at one place only where the comparison says `same_world` and they are its arms | Two models forced into one space |
+| A mean or a band of repeats as recorded | Every line of a chart is a recorded run; none is worked out across repeats | A mean among the lines |
+| A cause | No word of cause in the card's own words, the package's quoted | A sentence that the change caused what followed |
+| A verdict | No word of a verdict in them | A sentence that one case did better |
+
+**The limits** (`COMPARISONS.md`, "What the reader keeps"; provisional): two arms in space; at most 32 runs on one
+chart. The card's chart gives each arm 16 (its run in space and 15 of its other repeats) and says which, with "Chart
+the next repeats"; a sweep charts 32 runs and says which, with "Chart the next runs"; a refused pick keeps its place
+whichever runs are charted.
+
+**The choices of the view,** each the lane's and open to the lead: side by side is the default where `same_world` is
+true, and one space the visitor's; of two models, the second arm less the first; in one space no colour by value and
+no body model; the comparison chosen stays chosen when other runs are put in space; the grid's scale of tones.
+
+### What it costs: measured, 9 December 2026
+
+With `tools/measure_spatial.mjs` (section 6), which now takes `--compare ID` and `--space one`, on the fixture
+`comparisons` (invented numbers: five runs of one shaft and a body, five saved times each, 32 files and 81,607 bytes
+packed), opened by its address: its control side by side, the same in one space, and its sweep with the card's chart
+of it. Each in a window of 1440 by 900 with one browser on one core (processors 12 and 28), on the graphics card (the
+page reported an L4 through Vulkan each time), with the samples of section 6: 5 openings, 199 seeks in 5 rounds, 5
+plays and 5 more with each frame's cost. Two sessions a few minutes apart, the machine shared with other work (a load
+average of 3 to 10 over 32 processors). No budget is set from them.
+
+| | Side by side, first | In one space, first | The sweep, its chart on the card | In one space, again | Side by side, again |
+| --- | --- | --- | --- | --- | --- |
+| Load average, start to end | 3.2 to 5.6 | 6.4 to 10.0 | 10.0 to 8.9 | 7.1 to 5.6 | 5.6 to 4.3 |
+| First picture, from the navigation's start: median (least to most) | 1.83 s (1.45 to 1.89) | 2.56 s (2.54 to 3.69) | 1.79 s (1.57 to 2.05) | 1.52 s (1.46 to 2.10) | 1.70 s (1.50 to 2.03) |
+| From the page holding the view to that picture, median | 0.45 s | 0.61 s | 0.42 s | 0.41 s | 0.43 s |
+| Fetched while opening | 23 files, 68,024 bytes | 23 files, 68,024 bytes | 24 files, 68,078 bytes | the same as first | the same as first |
+| A seek that needs no fetch, to the end of the frame that draws it: median (95 in 100 under) | 18.5 ms (28 ms) | 27.3 ms (42 ms) | 18.0 ms (19 ms) | 17.8 ms (26 ms) | 18.0 ms (19 ms) |
+| Between frames while playing: median (95 in 100 under) | 33.2 ms (46 ms) | 20.7 ms (45 ms) | 16.7 ms (23 ms) | 16.7 ms (21 ms) | 16.7 ms (22 ms) |
+| The page's own work in a frame, and its draw alone, median | 11.9 ms and 5.8 ms | 5.3 ms and 1.4 ms | 5.8 ms and 1.3 ms | 4.8 ms and 1.3 ms | 4.8 ms and 1.3 ms |
+| The sweep's marks placed for one time of the playhead (3 runs charted, 1 refused point), median (95 in 100 under) | | | 0.2 ms (0.4 ms) | | |
+| More of the page's heap after 200 seeks | 0.85 MB | 0.85 MB | 0.87 MB | 0.85 MB | 0.85 MB |
+| Geometries and textures held, and the reader's stores' bytes, the same after every round | 9, 9, 363 B | 9, 9, 363 B | 9, 9, 390 B | 9, 9, 363 B | 9, 9, 363 B |
+
+Every play reached its run's end (5 of 5 in each column), the look gave up no step, and no column had a script error.
+
+- **Both arms in one scene cost what two side by side cost.** In the second session, with the machine at a load of 4 to
+  7, one space and side by side both played at the screen's rate (16.7 ms between frames), with the same work in a frame
+  (4.8 ms) and the same draw (1.3 ms). The first session's columns differ by more than that, and in no one direction
+  (side by side the slower while playing, one space the slower to open), as the load rose from 3 to 10: one opening and
+  one play of each is no finding.
+- **The sweep's chart costs a fifth of a millisecond at a move of the playhead,** for three runs, a sample read of each
+  by the reader's own rule and four marks placed; nothing is made. Its range is read once, when the chart is made. Its
+  opening fetched one file and 54 bytes more than the control's, whose arms and charted runs are others, and it added
+  nothing to a frame that the measurement could tell.
+- **Nothing but the heap grew over the seeks,** and the heap by what it grows for the rotor (section 6).
+- **Not measured:** a package of 32 runs on one chart, which is the limit's own question ("What the reader keeps"); a
+  real package's overlay; anything in software.

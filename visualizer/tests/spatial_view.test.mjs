@@ -2464,7 +2464,7 @@ test("a comparison's view: its list and the opening's rule, what was changed, re
   assert.equal(many.pkg.runs.length, 43);
   const first = many.comparing.chartRuns("speed");
   assert.deepEqual([first.parts.length, first.parts.filter((part) => part.tone === 1).map((part) => part.run.id).slice(0, 3), first.parts.at(-1).run.id], [17, ["as-set-0", "as-set-1", "as-set-2"], "as-set-15"]);
-  assert.ok(first.parts.length <= LIMITS.charted && first.said.includes("As set up, first repeat's case has 40 repeats: 16 are charted (the one in space, and 2 to 16 of the others), 32 runs at most on one chart."), first.said.join(" | "));
+  assert.ok(first.parts.length <= LIMITS.charted && first.said.includes("As set up, first repeat's case has 40 repeats: 16 are charted (the one in space, and the others 1 to 15 of 39), 32 runs at most on one chart."), first.said.join(" | "));
   many.comparing.pageRepeats("as-set");
   assert.deepEqual(many.comparing.chartRuns("speed").parts.filter((part) => part.tone === 1).map((part) => part.run.id).slice(0, 3), ["as-set-0", "as-set-16", "as-set-17"]);
   const sweep = sweepModel({ comparison: many.pkg.manifest.comparisons[1], manifest: many.pkg.manifest, cases: casesOf(many.pkg.runs, many.pkg.refused), refusals: many.refusals });

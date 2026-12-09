@@ -2451,6 +2451,30 @@ try {
   const narrowKeys = await evaluate(`[...${ROOT_}.querySelectorAll("cells-legend .legend-label")].map((item) => item.textContent.trim()).filter((text) => text.endsWith("its tone"))`);
   await picture("spatial-compare-legend-narrow-dark");
   check("comparisons: on a phone's window in the dark theme, the card's comparison, its change and the choice of space are each in the window, and in one space the legend names each run's tone", narrowCompare.choice && narrowCompare.change && narrowCompare.space && narrowCompare.overlaid && narrowCompare.dark && narrowCompare.wide && same(narrowKeys, ["The setting never changed: its tone", "As set up, first repeat: its tone"]), JSON.stringify({ narrowCompare, narrowKeys }));
+  // And there the difference, the two models' words and the sweep's chart, each whole in the window.
+  const narrowWhole = async (selector) => {
+    if ((await evaluate(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded")`)) !== "true") {
+      await press(".view-toggle");
+      await until(`${ROOT_}.querySelector(".view-toggle")?.getAttribute("aria-expanded") === "true"`, 10000);
+    }
+    return evaluate(`(() => { const found = ${ROOT_}.querySelector(${JSON.stringify(selector)}); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
+  };
+  await press(".legend-toggle"); // the legend folded again, out of the card's way
+  await until(`!${ROOT_}.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+  await evaluate(`${LENS}.setPlot("speed")`);
+  await until(`Boolean(${ROOT_}.querySelector(".sp-difference path.ch-difference"))`, 20000);
+  const narrowDifference = await narrowWhole(".sp-difference");
+  await evaluate(`${LENS}.setComparison("two-models")`);
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "with-inertia"`, 20000);
+  await atRest();
+  const narrowModels = (await narrowWhole(".sp-model-same")) && (await narrowWhole(".sp-model-pairs"));
+  await evaluate(`${LENS}.setComparison("across-drag")`);
+  await until(`${LENS}.built && ${LENS}.arms[1]?.run.id === "drag-doubled"`, 20000);
+  await atRest();
+  await until(`[...${ROOT_}.querySelectorAll(".sp-sweep circle.sp-sweep-mark")].every((mark) => mark.dataset.value)`, 20000);
+  const narrowSweep = await narrowWhole(".sp-sweep svg");
+  await picture("spatial-compare-sweep-narrow-dark");
+  check("comparisons: on a phone's window in the dark theme, the difference, the two models' words and the sweep's chart each stand whole in the window", narrowDifference && narrowModels && narrowSweep, JSON.stringify({ narrowDifference, narrowModels, narrowSweep }));
   await page("Emulation.setEmulatedMedia", { features: [] });
   await openCompared(`${COMPARED}-neither`);
   await press(".view-toggle");
