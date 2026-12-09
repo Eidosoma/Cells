@@ -1535,9 +1535,13 @@ def check_tracks(report, view, index, streams, entities, file, used, required, l
                 stray = next((value for n, value in enumerate(rows["value"]) if (mask is None or mask[n]) and value not in known), None)
                 if stray is not None:
                     report.add("quantity.category", f"{file}: the categorical array {fitted['value']!r} of the track {name!r} stores {stray!r}, which its categories ({sorted(known)}) do not name.", file, f"{here}.arrays.value")
-            # Each chunk's least and most, where a scale is read from the values (step 4).
-            if gives_range(track, "value"):
+            # Each chunk's least and most, where a scale is read from the values (step 4); on a
+            # domain's elements only once the entry is held sound against its epoch
+            # (check_on_domains), as the reader's validator reads such rows only then.
+            if gives_range(track, "value") and base == "entity":
                 check_range(report, index, fitted["value"], rows["value"], mask)
+            elif gives_range(track, "value"):
+                points[-1]["range"] = (fitted["value"], rows["value"], mask)  # this entry's, above
             if base != "entity":
                 if len(ids) != 1:
                     continue  # check_lies already reported track.field for non-singleton domain entity_ids
@@ -2483,6 +2487,8 @@ def check_on_domains(report, view, index, tracks, placed, domains, file, used):
         if domain is None or not item["complete"] or not domain.ready(track):
             continue
         held[(name, segment)] = domain.check_entry(track, item, supports.get((track.get("stream_id"), segment)))
+        if held[(name, segment)] is not None and "range" in item:
+            check_range(report, index, *item["range"])  # its rows, held now that its entry is sound
     # The tracks that share another track's elements.
     following = {}
     for name, track in tracks.items():
@@ -2512,7 +2518,9 @@ def check_on_domains(report, view, index, tracks, placed, domains, file, used):
         if entry.get("topology_epoch") != reference["epoch"]:
             report.add("track.epoch", f"{file}: the track {name!r} names the epoch {entry.get('topology_epoch')!r} for {segment!r}, and the track {other!r} it lies on names {reference['epoch']!r} there.", file, f"{at}.topology_epoch")
             continue
-        domain.same_ids(tracks[name], item, reference["ids"], f"those of {other!r}")
+        sound = domain.same_ids(tracks[name], item, reference["ids"], f"those of {other!r}")
+        if sound and "range" in item:
+            check_range(report, index, *item["range"])  # its rows, held now that its entry is sound
     for domain in domains.values():
         domain.check_tracks(tracks)
 
