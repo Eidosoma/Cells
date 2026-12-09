@@ -2296,21 +2296,34 @@ cause the view's). Counted, not timed, in Node and in the page's own profile at 
   samples inside the stretch and its end (`sweptTurns`, the reader's `nextTime`; exact for a phase blended between its
   samples, and a reversal at a saved sample is never lost), the stretch's start kept from the frame before, and the part
   placed by that reading: at most 2 readings of each angle a frame (320 at 32 rods, 1,600 before; the reader's `valuesAt`
-  352 a frame, 1,792 before).
+  352 a frame, 1,792 before). The readings of one frame are a fixed few (at most four), and the stretch's end is read
+  at once once the angle swept reaches what draws the part as its swept form alone: else a slow frame, whose stretch
+  holds many saved samples, read more, and made the next slower still.
 - **Each turning part's swept form made in the frame it is first shown:** all 160 when play starts (a first frame of
   1.9 s in Node). Bodies of revolution of the same outlines now share one made once (`SHARED`), each with its own colour
   and look, and rings of one size one torus: one body of revolution for the 160 parts here, and a first playing frame
   of a quarter of a second.
 - **The card's table of values written at every frame,** one value for each of the 160 parts' angles, each number by a
-  formatter made anew (`toLocaleString` with options), and the page's labels then reading its layout again
-  (`blockedRects`): in the 8 rods' profile, 0.24 s of 4 s in that formatter and 0.17 s in layout reads. Numbers are now
-  written by one formatter (`number`), and a table of more than 16 values is written at most four times a second while
-  the run plays, as its lists of members were; paused, at once.
+  formatter made anew (`toLocaleString` with options): in the 8 rods' profile, 0.24 s of 4 s in that formatter. Numbers
+  are now written by one formatter (`number`), and a table of more than 16 values is written at most four times a second
+  while the run plays, as its lists of members were; paused, at once.
+- **The page's layout read after the card was written:** the labels keep clear of the page's panels (`blockedRects`),
+  read after the view wrote its card at each frame, so that each read laid the whole page out again: 0.17 s of 4 s at 8
+  rods, about 100 ms a frame at 32. The panels are now read at the frame's start, before anything is written
+  (`src/ui/viewer.js`).
 
 What a frame asks of the reader is held by a Node test (32 poses, 64 frames, at most 2 readings of each angle; like
 swept forms made once), and a row of the browser check counts, over 30 playing frames of `rods-many`, the geometries
 made (none), the card's writes and the layout's reads. The frame's time on the card is the lane's lead's to take again
 (`many-bodies-1/measure.sh`, its run `rods-32`).
+
+**What is left, with void timings** (the machine shared with three other builders' browsers and the lane's whole check;
+the shares stand, the milliseconds do not): a play of 32 rods, warmed by a play before it, in the page: the view's
+`show` about a third of a frame (its phases' readings and its scene's placing, the reader's calls each making its own
+objects), the draw about a third (866,307 triangles in a still frame: the rods' and their parts' own forms, two arms of
+192 entities; and while playing 320 swept bodies and 320 rings more, each a draw of its own, see-through, sorted), and
+the page's own style and layout the rest. Not mended: each swept form a mesh of its own (instancing them by outline would
+make 640 draws a few); the reader's per-call objects (below).
 
 **What the reader still makes at every call:** `RunView.sample`, `frame`, `pose` and `valuesAt` each make several
 objects for one entity's value (an array of its numbers, the rows' objects, the answer); at 32 bodies of five parts a

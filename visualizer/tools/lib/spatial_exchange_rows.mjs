@@ -200,22 +200,28 @@ export async function exchangeRows(t) {
   await open("package=rods-many&time=0");
   const played = await evaluate(`(async () => {
     const v = ${VIEWER}, lens = ${LENS}, info = lens.stage.renderer.info.memory, frames = [];
-    let writes = 0, reads = 0;
-    const watch = new MutationObserver((list) => (writes += list.length));
-    watch.observe(v.viewCard, { subtree: true, childList: true, characterData: true });
+    // The frames in which the card's table of values is written (not how many of its values: a frame writes many).
+    let writes = 0, reads = 0, wrote = false;
+    const watch = new MutationObserver(() => (wrote = true));
+    watch.observe(v.viewCard.querySelector(".sp-values") ?? v.viewCard, { subtree: true, childList: true, characterData: true });
     const real = v.blockedRects;
     v.blockedRects = function () { reads += 1; return real.call(this); };
     lens.player.play();
     for (let k = 0; k < 10; k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
     const geometries = info.geometries, began = performance.now();
     writes = 0;
+    wrote = false;
     reads = 0;
-    for (let k = 0; k < 30; k += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    for (let k = 0; k < 30; k += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (wrote) (writes += 1), (wrote = false);
+    }
     const seconds = (performance.now() - began) / 1000;
     lens.player.pause?.();
     watch.disconnect();
     v.blockedRects = real;
     return { writes, reads, seconds, made: info.geometries - geometries, playing: true };
   })()`);
-  check("rods: 32 bodies with five turning parts played for 30 frames: no geometry made after the first frames, the card's many values written at most four times a second, the page's layout read at most once a frame", played.made === 0 && played.writes <= 166 * Math.ceil(4 * played.seconds + 1) && played.reads <= 31, JSON.stringify(played));
+  check("rods: 32 bodies with five turning parts played for 30 frames: no geometry made after the first frames, the card's table of many values written in at most four frames a second, the page's layout read at most once a frame", played.made === 0 && played.writes <= Math.ceil(4 * played.seconds) + 1 && played.reads <= 31, JSON.stringify(played));
 }

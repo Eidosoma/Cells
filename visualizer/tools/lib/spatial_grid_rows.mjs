@@ -112,7 +112,7 @@ export async function gridRows(t) {
     for (const place of middles) found.push(await gridPixel(0, place));
     return found.every((one) => (one.value !== null ? valued(one) : blanked(one)));
   };
-  await caught("a value drawn where the medium is left out or the mask is 0 (every place given to the card as valid)", blankRead, `(() => { const source = ${LENS}.arms[0].scene.field.source; source.realUpload = source.upload; source.upload = function (slot, found, ...more) { return source.realUpload.call(this, slot, { ...found, valid: new Uint8Array(found.valid.length).fill(1), values: found.values.map((v) => (Number.isFinite(v) ? v : 0)) }, ...more); }; ${redraw} })()`, `(() => { const source = ${LENS}.arms[0].scene.field.source; source.upload = source.realUpload; ${redraw} })()`);
+  await caught("a value drawn where the medium is left out or the mask is 0 (every place given to the card as valid)", blankRead, `(() => { const run = ${LENS}.arms[0].run; run.realRow = run.fieldRow; run.fieldRow = (id, segment, row, more) => run.realRow(id, segment, row, { ...more, none: 0 }); ${redraw} })()`, `(() => { const run = ${LENS}.arms[0].run; run.fieldRow = run.realRow; ${redraw} })()`);
   // Outside the grid (6 nm past its face at x = 50 nm, on the slice's plane) nothing of the field is drawn.
   const outsideRead = async () => {
     const found = await gridPixel(0, [56, 0, 0]);
@@ -265,7 +265,7 @@ export async function gridRows(t) {
     return Math.max(...last.map((one) => one[0])) <= Math.max(...first.map((one) => one[0])) && Math.max(...last.map((one) => one[1])) <= Math.max(...first.map((one) => one[1])) && Math.max(...kept.map((one) => one[0])) < 3 * Math.min(...kept.map((one) => one[0]).filter(Boolean));
   };
   check("grids: 6. what the reader keeps for the field stays flat over a long play: the rows no longer needed are let go", await flatRead());
-  await caught("rows no longer needed kept (nothing let go)", flatRead, `(() => { const run = ${LENS}.arms[0].run; run.realRelease = run.releaseField; run.releaseField = () => {}; return true; })()`, `(() => { const run = ${LENS}.arms[0].run; run.releaseField = run.realRelease; return true; })()`);
+  await caught("rows no longer needed kept (nothing let go)", flatRead, `(() => { const run = ${LENS}.arms[0].run; run.realRelease = run.releaseField; run.releaseField = (id, options = {}) => (options.keep ? undefined : run.realRelease(id, options)); return true; })()`, `(() => { const run = ${LENS}.arms[0].run; run.releaseField = run.realRelease; return true; })()`);
 
   // ---- 7. The see-through volume: offered for a grid more than one layer deep; its opacity the picture's own and the
   // visitor's, said so, and no amount; nothing probed in it.

@@ -806,7 +806,8 @@ export class ArmScene {
     if (known && known.time === time && Number.isFinite(known.value)) return { available: true, ...compose(parent, phaseAttachment(frame.phase_attachment, known.value)) };
     const driven = this.run.sample(frame.phase_attachment.track_id, time, side);
     if (driven.status === "loading") return { available: false, loading: true, reason: "Being read." };
-    if (driven.status === "unavailable") return { available: false, reason: driven.reason };
+    // No angle given: the reader's own frame says why (a stand-in run of a check gives its frames whole).
+    if (driven.value === undefined) return this.run.frame(id, time, side);
     return { available: true, ...compose(parent, phaseAttachment(frame.phase_attachment, driven.value)) };
   }
 
