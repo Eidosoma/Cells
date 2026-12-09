@@ -1,7 +1,7 @@
 # Live / Event-Time Public Motor Control and Stateful Segment Continuation (FR-87): Architectural Design Note
 
 Date: 2026-12-09 (UTC)
-Status: **Implemented (FR-87)** — built on `main` (`d7788d4c4`)
+Status: **Landed (FR-87)** — merged to `main` at `405f0a28e` (tag `fr87-live-motor-control-landed-2026-12-09`, D495)
 Models covered: `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` with `cells.kind.transporter@1` rotors (CPU FP64 execution).
 Related designs: `docs/SCHEDULED_ROTOR_CONTROLS_DESIGN.md` (FR-85, D490), `docs/COUPLED_ROTARY_LOAD_DESIGN.md` (FR-78, D481), `docs/ROTARY_LOAD_DESIGN.md` (FR-61/FR-62, D463), `docs/MOVING_FIELD_EXCHANGE_DESIGN.md` (FR-84).
 
