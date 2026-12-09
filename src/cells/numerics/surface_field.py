@@ -250,12 +250,14 @@ def representative(members, first_outside, reservoirs, gauge):
     return next(iter(zero)) if zero else min(i for i in members if i >= first_outside)
 
 
-def bind(layout, gauge_mask, *, solver=SOLVER_ID):
+def bind(layout, gauge_mask, *, solver=SOLVER_ID, multi_gauge=False):
     """Host-only capacitance topology, fixed gauge and fail-closed connectivity.
 
     A reservoir is both a concentration bath and a voltage clamp in this law.
-    Closed graphs require exactly one outside gauge. All floating components
-    need a charged outside-face path to a clamp/gauge even if junctions close:
+    Closed graphs require exactly one outside gauge (or, when ``multi_gauge=True``,
+    exactly one active finite outside gauge per electrically isolated component with
+    zero cross-component membranes, junctions, or extracellular faces). All floating
+    components need a charged outside-face path to a clamp/gauge even if junctions close:
     a face of the layout, or a forms face's return path (return_paths).
     The factored solver returns a FactoredLayout with the same reduction, and
     the floor solver a FloorLayout. The sparse solver (SPARSE_SOLVER_ID) returns
@@ -272,7 +274,13 @@ def bind(layout, gauge_mask, *, solver=SOLVER_ID):
     gauge = np.asarray(gauge_mask)
     if gauge.shape != (o,) or gauge.dtype != np.bool_:
         raise ValueError("Resolved field gauge must be an outside boolean mask")
-    if gauge.sum() != (0 if np.any(p.reservoir) else 1) or np.any(gauge & ~p.outside_active):
+    if multi_gauge:
+        if np.any(p.reservoir) or int(gauge.sum()) < 2 or np.any(gauge & ~p.outside_active):
+            raise ValueError(
+                "multi_gauge_coupled_components: gauge_references requires at least two active "
+                "finite outside gauge nodes and no reservoirs"
+            )
+    elif gauge.sum() != (0 if np.any(p.reservoir) else 1) or np.any(gauge & ~p.outside_active):
         raise ValueError("Use reservoir voltage clamps or exactly one active outside gauge")
     active = np.r_[p.cell_active, p.outside_active]
     parent = list(range(size))
@@ -306,6 +314,31 @@ def bind(layout, gauge_mask, *, solver=SOLVER_ID):
         groups.setdefault(root(int(i)), []).append(int(i))
     reservoirs = set((n + np.flatnonzero(p.reservoir)).tolist())
     gauge_nodes = set((n + np.flatnonzero(gauge)).tolist())
+    if multi_gauge:
+        for members in groups.values():
+            comp_gauges = gauge_nodes.intersection(members)
+            if len(comp_gauges) != 1:
+                raise ValueError(
+                    "multi_gauge_coupled_components: every active capacitor component must "
+                    "contain exactly one node from gauge_references"
+                )
+        for k in np.flatnonzero(p.junction_active):
+            if root(int(p.junction_sender[k])) != root(int(p.junction_receiver[k])):
+                raise ValueError(
+                    "multi_gauge_coupled_components: junction couples distinct grounded components"
+                )
+        for k in np.flatnonzero(p.face_active):
+            if root(n + int(p.face_sender[k])) != root(n + int(p.face_receiver[k])):
+                raise ValueError(
+                    "multi_gauge_coupled_components: extracellular face couples distinct grounded "
+                    "components"
+                )
+        for a, b in _RETURN_PATHS.get():
+            if root(n + a) != root(n + b):
+                raise ValueError(
+                    "multi_gauge_coupled_components: forms face couples distinct grounded "
+                    "components"
+                )
     fixed = ~active.copy()
     fixed[list(reservoirs)] = True
     floating, free = [], []

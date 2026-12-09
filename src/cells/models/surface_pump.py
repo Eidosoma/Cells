@@ -590,10 +590,11 @@ def floating_nodes(model):
     faces = (*getattr(model, "faces", ()), *getattr(model, "forms_faces", ()))
     faced = {end for face in faces for end in (face.sender, face.receiver)}
     gauge = getattr(model, "gauge_reference", None)
+    gauges = set(gauge) if isinstance(gauge, tuple) else ({gauge} if gauge is not None else set())
     return frozenset(
         node.id
         for node in getattr(model, "extracellular", ())
-        if not node.reservoir and node.id != gauge and node.id not in faced
+        if not node.reservoir and node.id not in gauges and node.id not in faced
     )
 
 
