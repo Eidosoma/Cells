@@ -387,11 +387,12 @@ into it. Nothing is drawn. What is built:
   `run.exchangeTotals` each body's total (`Float64Array`); `run.exchangeNeeds` and `run.prepareExchange` (with a budget
   and a signal) read what a stretch needs. Sums by cell are kept in an open-addressed table of typed arrays. A stretch
   over two grid epochs has no answer (`epochs`). What each costs at 2<sup>15</sup> bodies of 8 slots, 9 saved times on
-  a grid of 64 an axis (the maker's `--bodies 32768`, packed: 34 MB of arrays; measured once on the lane's processors,
-  one thread): reading the stretch of the whole run, 9 resources, 0.48 s; every body's cells over it, 2,097,152 slots of
-  8 rows summed into 224,002 cells, 0.66 s, and over half of it 0.26 s; one body's cells, 0.11 ms; every body's total,
-  75 ms; one body's, 0.13 ms; the reader's heap 18 MB beside 30 MB of arrays. Both validators check that package
-  whole: the tools' in 8.5 s (160 MB), the reader's in 4.5 s (180 MB).
+  a grid of 64 an axis (the maker's `--bodies 32768`, packed: 34 MB of arrays; one thread of the lane's processors, three
+  times, the machine shared with others' work, so the spread is theirs): reading the stretch of the whole run, 9
+  resources, 0.19 to 0.48 s; every body's cells over it, 2,097,152 slots of 8 rows summed into 224,002 cells, 0.33 to
+  0.66 s, and over half of it 0.15 to 0.29 s; one body's cells, 0.05 to 0.11 ms; every body's total, 40 to 87 ms; one
+  body's, 0.08 to 0.16 ms; the reader's heap 18 MB beside 30 MB of arrays. Both validators check that package whole:
+  the tools' in 8.5 s (160 MB), the reader's in 4.5 s (180 MB).
 - **The fixture `field-exchange`,** by its maker, in invented numbers with the `example` mark: its run `taken`, the
   medium of `field-grid`'s run `solved` on a grid of its own size and seven bodies of twelve slots on a stream of their
   own: one that crosses four blocks of cells between two saved rows, more than one stencil holds; one that meets three

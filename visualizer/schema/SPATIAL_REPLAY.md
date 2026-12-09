@@ -1882,6 +1882,24 @@ packages (27,976 unreadable); every third value of every fixture's, 84,793 packa
 `field-grid`'s whole numbers made 10<sup>12</sup>, its keys, its bricks and its binary values, 3,002, 927, 648 and 364
 packages. No verdict and no set of codes differed, and neither stopped.
 
+**Held together since 9 December 2026** on an exchange between bodies and a field, the second half of revision 2.0's
+step 6, with a seam's frame and `value.finite` wherever a number of JSON is checked, outside the suite, the two run from
+one frozen tree of the branch: every value of the play documents of the fixtures `field-exchange` and
+`junctions-compact` made wrong in turn, 19,851 and 13,568 packages (14,150 and 9,535 unreadable); keys of
+`field-exchange`'s indexes added and taken away, 327 packages; its whole numbers written `n.0` and made 10<sup>12</sup>,
+1,008 packages; every value of every chunk of an exchange's cells, amounts and masks made wrong in its data file (a
+cell no grid has and the next cell; an amount's +0.5 and NaN; a mask's 2 and the other of 0 and 1), its digests written
+anew, 3,900 packages (2,351 unreadable), which no sweep of documents reaches; every array of the twenty-two fixtures
+given another length along each axis, a mask added, each track given other entities and each grid epoch made one cell
+shorter and longer, 3,090 packages (2,962 unreadable); `field-grid`'s keys, whole numbers, bricks and binary values
+again, 927, 3,002, 648 and 364 packages; every third value of every one of the twenty-two fixtures' play documents,
+91,423 packages (68,300 unreadable); and every number of every fixture's play documents made a number of JSON too large
+for 64 bits, 8,558 packages. No verdict and no set of codes differed, and neither stopped. Of the last, every case a
+validator reads gives `value.finite`; the 1,738 that give it not are numbers no validator reads, and pass both alike:
+the packaging report's counts, an event's `state_change` values and its `source_resolution_s`. Where the number is read
+elsewhere too (an epoch's time that the run's completion holds, a chunk's place that its least and most hold), the
+other place's code stands beside it, in both.
+
 ## What a validator does not hold
 
 Everything below is asked of a package by the specification's sections 5 to 11 and is checked by neither validator.
