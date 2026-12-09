@@ -1696,7 +1696,8 @@ export class PopulationDomain extends Domain {
     const constants = Object.values(NAMES.junction_ends).filter((key) => own(data, key));
     this.joined = null;
     if (!own(data, "joins")) {
-      if (constants.length) add("population.table", `${file}: ${what} gives ${constants.join(", ")}, which only a population of junctions gives (one that says joins).`, file, this.at);
+      const given = [...constants, ...(own(data, NAMES.seam_origin) ? [NAMES.seam_origin] : [])];
+      if (given.length) add("population.table", `${file}: ${what} gives ${given.join(", ")}, which only a population of junctions gives (one that says joins).`, file, this.at);
       return;
     }
     const name = data.joins, joined = typeof name === "string" ? domains.get(name) : undefined;
@@ -1704,26 +1705,30 @@ export class PopulationDomain extends Domain {
     else if (joined instanceof PopulationDomain) this.joined = name;
     const known = (id) => (entities instanceof Known ? entities.declared(id) : entities.has(id));
     for (const key of constants) if (!(typeof data[key] === "string" && known(data[key]))) add("population.table", `${file}: ${what} gives ${key} ${JSON.stringify(data[key])}, which is no declared entity: a constant end of its junctions is one declared entity.`, file, `${this.at}.${key}`);
-    this.checkSeams(domains, name);
   }
 
   /**
-   * A population of junctions that gives seams (revision 2.0, step 6): their places are in the frame of the surface whose
-   * faces are the members of the population it joins (the lead, 9 December 2026), so a surface's epoch names that
-   * population as its face_population (where a surface names another, or one wrongly, that is said of the surface, and
-   * not here); and they carry the origin it states once, seam_origin, given where an epoch's
-   * table gives seam and only there (the lane's choice). population.table. The tools' validator holds the same
-   * (check_seams).
+   * A population of junctions that gives seams (revision 2.0, step 6), once every surface's faces are held (checkFaces):
+   * their places are in the frame of the surface whose faces are the members of the population it joins (the lead, 9
+   * December 2026), so some surface's epoch names that population as its face_population; and they carry the origin it
+   * states once, seam_origin, given where an epoch's table gives seam and only there (the lane's choice).
+   * population.table. The frame is not judged where the population it joins is not sound (said of it, or of the joins),
+   * nor where a surface's face_population is wrong (said of the surface: one fault, one code). The tools' validator holds
+   * the same (check_seams).
    */
-  checkSeams(domains, name) {
+  checkSeams(domains) {
+    if (!own(this.data, "joins")) return; // a seam_origin there is said with the constant ends (checkJoins)
     const { add, file } = this.scope, data = this.data, what = `the population ${JSON.stringify(this.id)}`, key = NAMES.seam_origin;
     const seams = [...this.epochs.values()].some((epoch) => own(epoch.arrays, NAMES.seam_pair[0]));
     if (seams !== own(data, key)) return add("population.table", `${file}: ${what} ${seams ? "gives seams and no seam_origin" : "gives seam_origin and no seam"}: the origin its seams carry is given where its tables give seams, and there only.`, file, `${this.at}.${key}`);
     if (!seams) return;
     origin(add, data[key], file, `${this.at}.${key}`);
-    // Where a surface names another population for its faces, or one wrongly, that is said of the surface, and not here.
-    const faces = [...domains.values()].some((domain) => domain instanceof SurfaceDomain && [...domain.epochs.values()].some((epoch) => own(epoch, "face_population")));
-    if (!faces) add("population.table", `${file}: ${what} gives seams, whose places are in the frame of the surface whose faces are the members of ${JSON.stringify(name)}, and no surface's faces are.`, file, `${this.at}.joins`);
+    const name = this.joined;
+    if (name === null) return;
+    const given = [];
+    for (const domain of domains.values()) if (domain instanceof SurfaceDomain) domain.data.epochs.forEach((epoch, k) => own(epoch, "face_population") && given.push([domain, k]));
+    if (given.some(([domain, k]) => !domain.faceEpochs.has(k))) return;
+    if (!given.some(([domain, k]) => domain.faceEpochs.get(k).name === name)) add("population.table", `${file}: ${what} gives seams, whose places are in the frame of the surface whose faces are the members of ${JSON.stringify(name)}, and no surface's faces are.`, file, `${this.at}.joins`);
   }
 
   /** A population's track's entry against the epoch it names: one of the population's, holding the entry's segment
@@ -2795,6 +2800,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (domain instanceof SurfaceDomain) domain.checkFaces(domains, declaredOnes, timed ? time.end_s : null);
     else if (domain instanceof PopulationDomain) domain.checkJoins(domains, declaredOnes, entities);
   }
+  // A seam's frame, once every surface's faces are held, whatever the order of the domains (the tools' validator: the same).
+  for (const domain of domains.values()) if (domain instanceof PopulationDomain) domain.checkSeams(domains);
 
   // ---- the entries of the tracks that lie on a domain's elements (sections 8.2 to 8.5). A track that names its domain is
   // of the domain's one entity and kind, and each of its entries is held against the epoch it names (Domain.checkEntry). A

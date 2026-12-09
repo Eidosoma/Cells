@@ -1217,6 +1217,18 @@ const BREACHES = [
   { ...COMPACT, name: "a seam's origin on a population that gives no seam", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").seam_origin = { kind: "simulated", says: "Invented." })) },
   { ...COMPACT, name: "a seam's origin of no kind of the contract", code: "origin.kind", make: (b) => b.view((v) => (domainOf(v, "joins").seam_origin = { kind: "guessed", says: "Invented." })) },
   { ...COMPACT, name: "seams of junctions between members no surface's faces are", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "sheet-0-surface").epochs[0].face_population) },
+  { ...COMPACT, name: "seams of junctions between members of a population other than the one a sound surface's faces are", code: "population.table", make: (b) => {
+    // Another population of four cells, its tables copies of the cells' own under ids of their own, names the sheet's faces.
+    b.index((i) => { for (const id of Object.keys(i.arrays).filter((id) => id.startsWith("cells-c0-"))) i.arrays[`other-${id}`] = { ...structuredClone(i.arrays[id]), array_id: `other-${id}` }; });
+    b.view((v) => {
+      const other = structuredClone(domainOf(v, "cells"));
+      other.domain_id = "other-cells";
+      for (const epoch of other.epochs) for (const role of Object.keys(epoch.arrays)) epoch.arrays[role] = `other-${epoch.arrays[role]}`;
+      v.domains.push(other);
+      domainOf(v, "sheet-0-surface").epochs[0].face_population.domain_id = "other-cells";
+    });
+  } },
+  { ...COMPACT, name: "a seam_origin on a population that joins none", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "cells").seam_origin = { kind: "simulated", says: "Invented." })) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
