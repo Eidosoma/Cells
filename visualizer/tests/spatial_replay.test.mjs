@@ -1055,6 +1055,8 @@ const BREACHES = [
   // and 4; node-level at the nodes of a grid of 5 by 4 by 3, with two members and one level. In the run `switching` the
   // field level is a rule until 0.5 s and a grid from then on.
   // A grid: its keys, its shape, its corner, its spacing, where its values are, how it goes between nodes, its arrays.
+  // Epochs that are not a list, read by no pass that asks for arrays that may give bricks (found by the sweep of values).
+  { ...GRID, name: "a field's epochs that are true", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs = true)) },
   { ...GRID, name: "a grid that gives a key a grid does not give", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).origin = {})) },
   { ...GRID, name: "a grid whose shape is not three whole numbers", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).shape = [10, 7])) },
   { ...GRID, name: "a grid of 2**32 values", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).shape = [65536, 65536, 1])) },
