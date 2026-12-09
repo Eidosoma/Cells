@@ -691,7 +691,18 @@ The lead approved step (c) after reading §1.4, under five conditions:
   an import cycle.
 - **Refused until qualified** (the lead's rulings after §9.7's evidence, D187: no claim without
   teeth):
-  - **a GPU backend,** until a GPU measurement of the host-against-device spread exists;
+  - **an unqualified GPU backend:** initially refused across the board until a GPU spread
+    measurement passed (D336 failed on uncompensated global sums, kept on record in §10.1–§10.4).
+    Following D478's compensated `total` ledger and D482's pre-registered NVIDIA L4 pass (§10.5),
+    `row_checks.admit` and `vector_windows.refuse_unqualified_gpu` admit GPU execution **strictly**
+    for `cells.model.resolved_pump_tissue@1`, `cells.model.resolved_pump_tissue@2`,
+    `cells.model.resolved_pump_tissue@3`, and `cells.model.resolved_pump_composite@1` under
+    `cells.solver.capacitive_reduction_gauged_damped_newton@2` (dense) and
+    `cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1` (FR-17 sparse) when
+    `XLA_FLAGS` unambiguously sets `--xla_gpu_deterministic_ops=true`; every other GPU path
+    (unset or conflicting deterministic flag, other field solvers, other `DEVICE_CHECKS` models
+    such as `resolved_pump_water@1`/`@2` and `resolved_pump_replacement@1`, and live retiring
+    operators) remains refused with `ConfigError`;
   - **a composition with a live retiring operator** (the division set's partition), whose device
     checks read adjusted rows. Its refusals have no planted test yet. A planted dissipation
     decrease in a dividing world lifts this refusal once it passes.

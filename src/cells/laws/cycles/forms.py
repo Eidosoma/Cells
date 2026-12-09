@@ -38,13 +38,19 @@ population axis), so the kind can run any declared cycle with one generic progra
     temperature); an exponent is a number or a real Affine of a parameter (while an exact integer
     Affine may also serve as a mode count, FR-82). The kind's
     domain for it is one-sided, x <= 80 (complex IV's affinity falls far below -80);
+  - `serial_loaded` (FR-78; SerialLoadedForm): a two-step serial reversible loaded motor with
+    intermediate-state free energy `intermediate_energy_kT`, drive split in [0, 1], optional
+    non-competitive inhibition (`inhibition_role`, `inhibition_k_mM`), and positive
+    `standard_state_mM`, obeying exact local detailed balance J+/J- = exp(-(x + w)) with
+    state-dependent effective load and drive shares;
 - its **pH bands** (a row's pH within a declared band, the proton law's fuel band, §5.2) and its
   temperature domain, if it has one;
 - its **rotation** (FR-62; Rotation), or None: each mode's steps of a rotor per forward cycle, one
   turning mode in version 1, and the names of the parameters that hold the steps per turn and the
-  turning mode's load and voltage shares. It is admitted on the monomial form alone, whose turning
-  mode's rate has share 1 and no factors. The kind's rotor axis loads that mode by the work its step
-  does on the rotor and solves the loop (kinds/transporter.py; laws/mechanics/overdamped_rotor.py).
+  turning mode's load and voltage shares. It is admitted on monomial (whose turning mode's rate has
+  share 1 and no factors) and serial_loaded (whose load and voltage shares are None) forms. The
+  kind's rotor axis loads that mode by the work its step does on the rotor and solves the loop
+  (kinds/transporter.py; laws/mechanics/overdamped_rotor.py).
 
 No form carries a standard free energy: the kind computes every mode's from the species registry
 (B3). A form holds data only, so the declarations manifest writes it whole.
@@ -875,7 +881,7 @@ def _topology(n, edges, cycles):
         members = {state for e, _ in steps for state in pairs[e]}
         merged = -1  # The contracted node.
 
-        def node_of(state, members=members):
+        def node_of(state, members=members, merged=merged):
             return merged if state in members else state
 
         kept = [e for e in range(len(pairs)) if not set(pairs[e]) <= members]

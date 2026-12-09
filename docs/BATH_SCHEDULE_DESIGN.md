@@ -594,9 +594,29 @@ are positive, and they are compared in mM at the bath's volume.
 | K, up | (1.5, 7.5), (3, 15), (10, 50) | probe I |
 | Na, down | (1.0175, 145), (1.0741, 145), (1.45, 145) | probe I |
 
+- **Landed extensions beyond the face-attached unbuffered table above:**
+  - **Face-free neutral steps up to 5.0 mM (FR-77, `d1f2b11a1`, D479; §8.4 below):** when a
+    scheduled held bath has no active diffusive face conducting a neutral species `s` and per-cell
+    summed passive membrane rate $\sum P A / V \le 1.0\text{ s}^{-1}$, `FACE_FREE_MEASURED_POINTS`
+    also admits `(NEUTRAL, "up")` at `(400, 0.02 mM)` and `(100, 5.0 mM)` and `(NEUTRAL, "down")`
+    at `(1e5, 5.0 mM)` under `ARS(2,2,2)` (`dt <= 1 ms`) and `RK4` (`dt <= 0.1 ms`).
+  - **Scheduled buffered held baths (FR-83, `068dbebb5`, D489;
+    [SCHEDULED_BUFFERED_BATH_DESIGN.md](SCHEDULED_BUFFERED_BATH_DESIGN.md)):** on face-free held
+    baths carrying `cells.kind.rapid_proton_buffer@1` (v1 or general
+    `cells.binding.rapid_binding@1`), CPU only, `ARS(2,2,2)` at `dt <= 1 ms`, per-cell
+    $\sum P A / V \le 1.0\text{ s}^{-1}$, and no inward rectifier facing the bath,
+    `BUFFERED_FACE_FREE_MEASURED_POINTS` admits closure-changing steps on equilibrium free
+    concentrations (`buffered_proton` up/down `(10, 1e-2 mM)`, other `buffered_species` up/down
+    `(10, 50 mM)`) and accompanying monovalent titration counter-ions (`buffered_counterion`
+    up/down `(1.5, 200 mM)` on total concentration), while unbuffered solutes on that bath follow
+    `MEASURED_POINTS` / `FACE_FREE_MEASURED_POINTS`.
 - **Not measured, so refused:**
-  - any other ion or direction (Na up, K down, Cl, Ca, protons);
-  - faster faces;
+  - unbuffered ions or directions outside `MEASURED_POINTS` (e.g. unbuffered Na up, K down, Cl,
+    Ca, protons) and buffered steps outside `BUFFERED_FACE_FREE_MEASURED_POINTS` (face-attached
+    buffered baths, inward rectifiers facing a buffered bath, or `RK4` / GPU on closure-changing
+    buffered baths);
+  - faster faces (`> 10/s`), and faster membranes (`> 1.0/s` per cell) on FR-77 face-free neutral
+    or FR-83 buffered steps;
   - ARS above 1 ms, RK4 above 0.1 ms, and other solvers.
   Each opens with its own measurement, added to the table.
 - **This is a guard, not a model.** The rule claims only that an admitted step lies inside what
@@ -604,8 +624,10 @@ are positive, and they are compared in mM at the bath's volume.
   - The host energy ledger remains the run-time check in species-only worlds.
   - A mixed world's bound would not see a violation, which is why the refusal is at the
     definition.
-  - The membrane rate beside the bath is not a dimension of the rule. Probe I's world had a K leak
-    of 5e-10 m/s, and faster membranes are unmeasured (**S**).
+  - For face-attached `MEASURED_POINTS`, the membrane rate beside the bath is not a dimension of
+    the rule (Probe I had a K leak of 5e-10 m/s, and faster membranes are unmeasured (**S**)); for
+    FR-77 face-free neutral (§8.4) and FR-83 buffered held-bath steps, per-cell summed passive
+    membrane rate is bounded at `<= 1.0/s`.
 - **The order of the checks in `check_definition`:** the species cap, then (beside water@1) the
   isosmotic rule, then the step rule.
 

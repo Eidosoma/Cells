@@ -1656,29 +1656,11 @@ These are written in each validator's own code and are not in `registry.json`:
 - **Links and folders.** `path.link` and `path.kind` come, in the reader, from the resolver that reads the files: the
   folder resolver of the tools and tests (`tools/lib/package_folder.mjs`) gives them; the reader's resolvers for a
   page (`src/spatial/resolver.js`, over HTTP and over the files of a chosen folder) cannot see a link or a folder.
-- **The rows of an array on a domain's elements whose count is not its epoch's.** The reader's validator reads the
-  rows of such an entry only where its epoch and its elements are sound. The tools' validator reads them wherever
-  the entry's own arrays fit one another. So an array over one element more than its epoch has, its ids made to
-  fit, is refused by both for its count (`track.epoch` or `curve.material`), and the tools' validator, reading on
-  into the bytes that follow the array, may say one code more of them: seen as `unit.norm` of a curve's material
-  frames and as `curve.material` of material coordinates that then do not increase. Found on 8 December 2026 by
-  giving every array of every fixture another length: 2 of 2,046 such packages. Put to the engine's lead
-  (`docs/spatial_replay_v2/FOR_THE_LEAD.md`). Each chunk's least and most (revision 2.0, step 4) adds no third: the
-  tools' validator holds them of such an entry only once the entry is held sound against its epoch, as the reader's
-  reads its rows only then (found on 9 December 2026 by the same sweep, which gave `chunk.range` from the tools'
-  validator alone on 5 of 2,175 packages before the tools' validator was made to wait, and on none after).
 - **An integer of more than 4,300 digits.** The tools' validator's JSON reader refuses it (`json.invalid`, Python's
   limit on converting digits to an integer); the reader reads it as a number too large for 64 bits, which its field's
   own code refuses where a number is held, and passes over in a field no validator reads. An integer past 2<sup>53</sup>
   is kept exact by the tools' validator and read as the nearest 64-bit number by the reader; the two can then judge
   an order of two such numbers differently. The mutation test makes neither.
-- **Two entries of a track on a domain's elements whose arrays are swapped.** Each entry then holds another epoch's
-  number of elements and chunks of the other segment's times: two faults in one. Both refuse it for its count
-  (`track.epoch`, `curve.material` or `population.track`), and the tools' validator says `chunk.time` of the chunks as
-  well, which the reader's, holding nothing of such an entry's rows, does not. Found on 9 December 2026 by a row of
-  the table of breaches written for a population's entries, and seen as the same on a curve's entries on the tree
-  this branch was made from (`spatial-replay-20` at `5711f4a2d`), so it is older than populations. The sweeps, which
-  make one value wrong at a time, never make it; the row was written as another fault of the same code.
 
 Otherwise the two give one verdict and one set of codes: on the table of breaches, and on every package of the test
 that makes the values of nine sound packages wrong one by one (`tests/spatial_replay.test.mjs`). Their sentences may
@@ -1708,10 +1690,11 @@ documents, 64,352 packages of 193,038 (47,275 unreadable); keys added and taken 
 fixture, which no sweep of values reaches (each chunk's `value_min` or `value_max` or both taken away, swapped, made
 one another; both, one alone, or two far apart added to a chunk that gives none; `index_maps.entity`, `bricks` and a
 chunk's `brick` added to each array), 1,854 packages (1,788 unreadable); each array given another length along each
-axis, a mask added and each track given other entities, 2,175 packages, of which only the two of 8 December above
-differ; and, on the tree before, each whole number of seven fixtures' documents written `n.0` and made 10<sup>12</sup>,
-2,958 packages. No other verdict and no other set of codes differed, and neither stopped. On the tree before, the
-sweeps of every third value and of keys gave the same counts, with no difference.
+axis, a mask added and each track given other entities, 2,175 packages, of which only the two of 8 December
+differed (gone since main's D490 was merged: below); and, on the tree before, each whole number of seven fixtures'
+documents written `n.0` and made 10<sup>12</sup>, 2,958 packages. No other verdict and no other set of codes
+differed, and neither stopped. On the tree before, the sweeps of every third value and of keys gave the same counts,
+with no difference.
 
 **Held together since 9 December 2026** on populations, the first half of revision 2.0's step 5, outside the suite,
 the two run from one tree, whose validators, reader and tools are the branch's head: every value of the fixture
@@ -1759,6 +1742,27 @@ enough for the suite reaches; it was exercised once outside the suite, with the 
 2,048 and at 15,000 bytes both validators said `size.cap` alone of the fixture's play package (16,720 bytes), in the
 same words, and the packager refused to pack it and wrote nothing, at 2,048 bytes since its source is over the limit and
 at 15,000 since its levels would take it over.
+
+**Held together since 9 December 2026** on the rows of an entry whose count is not its epoch's, once main was merged
+into the lane's integration branch at `4331d97c2`. The engine's lead made the tools' validator read the rows of an entry
+on a domain's elements only once `check_on_domains` has held the entry against its epoch (D490 in `docs/DECISIONS.md` on
+main), as the reader's validator did. On the merge the same rule was carried to revision 2.0's own tracks, in both
+validators: a population's track's rows are read once its entry is held against its population's epoch (the tools'
+validator read its mask and its chunks' time bounds before), and a field's track's once its entry is held against its
+grid (both read them before). Two rows of the table of breaches hold it, a population's mask one member wider than its
+epoch and a grid one cell shorter than its track's arrays, each with a 2 in the mask and a wrong first time bound: each
+validator says the count's code alone. So the two differences listed here since 8 December 2026 (an array over one
+element more than its epoch has, of which the tools' validator said `unit.norm` of a curve's material frames or
+`curve.material` of its material coordinates as well) are gone, and so is the one listed since 9 December 2026 (two
+entries whose arrays are swapped, of which it said `chunk.time` as well): on a curve's track and on a population's, both
+now say the count's code alone. A level's arrays, a grid's present mask, a population's tables and a large sheet's are
+held to their counts before any of their values is read, in both, as they were. Outside the suite, the two run from one
+frozen tree of the merged branch: each array of every one of the twenty-one fixtures given another length along each
+axis, a mask added, each track given other entities and each grid epoch made one cell shorter and one longer along each
+axis, 2,799 packages (2,671 unreadable); every value of `field-grid`'s play documents made wrong in turn, 31,385
+packages (27,976 unreadable); every third value of every fixture's, 84,793 packages (63,580 unreadable); and
+`field-grid`'s whole numbers made 10<sup>12</sup>, its keys, its bricks and its binary values, 3,002, 927, 648 and 364
+packages. No verdict and no set of codes differed, and neither stopped.
 
 ## What a validator does not hold
 

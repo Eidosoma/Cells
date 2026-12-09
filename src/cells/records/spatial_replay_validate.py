@@ -1884,11 +1884,15 @@ def check_tracks(
                     report.add("track.array", f"{file}: the array {key!r} is {d['dtype']} {d['axes']} {d['shape']}; the {role} of the {kind} track {name!r} in {segment!r} is {' or '.join(dtypes)} ['sample', {', '.join(map(repr, axes))}] with {want[0]} samples{named}.{wide}", file, where)
                     continue
                 fitted[role] = key
-                values = index.read(key)
-                if role == "validity" and values is not None and any(value > 1 for value in values):
-                    report.add("mask.values", f"{file}: the mask {key!r} of the track {name!r} holds a value other than 0 and 1.", file, where)
-                if times is not None and values is not None:
-                    chunk_times(report, index, key, times, file)
+                # No row of an entry is read until its counts are held against its epoch (D490):
+                # on a domain's elements by check_on_domains (check_domain_entry_rows), of a
+                # population by check_on_populations, of a field by check_on_fields.
+                if base == "entity" and not populated and kind != "field":
+                    values = index.read(key)
+                    if role == "validity" and values is not None and any(value > 1 for value in values):
+                        report.add("mask.values", f"{file}: the mask {key!r} of the track {name!r} holds a value other than 0 and 1.", file, where)
+                    if times is not None and values is not None:
+                        chunk_times(report, index, key, times, file)
             # One policy for each array of the track, under the array's name: `value`, or a pose's `position` and `orientation`.
             wrong = next(((role, allowed) for role, allowed in policies.items() if policy.get(role) not in allowed), None)
             ruled = wrong is None
@@ -1922,11 +1926,12 @@ def check_tracks(
                 members.append(item)
                 continue
             if base != "entity":
-                # Whether its rows can be read on once its epoch is held (a flat surface's heights): its policies are the
-                # contract's, its segment's times read, and its track's entities named as they are.
-                points.append({"track": name, "segment": segment, "entry": entry, "fitted": fitted, "complete": len(fitted) == len(roles), "at": here, "ruled": ruled and listed, "times": times, "sound": ids is not None})
-            # The rows of a sound entry: its unit rows, its categories, and (once the entities are read) the lifetimes of
-            # its entities.
+                # Domain-track entries are read only after check_on_domains confirms their epoch and element counts match
+                # (matching the reader's validator: no row of an entry whose count differs from its epoch's is read).
+                points.append({"track": name, "segment": segment, "entry": entry, "fitted": fitted, "roles": roles, "ids": ids, "complete": len(fitted) == len(roles), "at": here, "ruled": ruled and listed, "times": times, "sound": ids is not None})
+                continue
+            # The rows of a sound entry on entities: its unit rows, its categories, and (once the entities are read) the
+            # lifetimes of its entities.
             if not (ruled and listed and ids is not None and times is not None and len(fitted) == len(roles)):
                 continue
             rows = {role: index.read(key) for role, key in fitted.items()}
@@ -1934,13 +1939,8 @@ def check_tracks(
                 continue  # what cannot be read, or a mask that is not 0 and 1, is said once above
             first = index.arrays[fitted[next(iter(roles))]]
             places = first["shape"][1]
-            # The entities are the track's own, in order (revision 2.0 maps no entity axis); a
-            # domain's elements are their ids where the arrays list them, else their places.
-            maps = first.get("index_maps", {})
-            names = ids if base == "entity" else maps.get(base, list(range(places)))
+            names = ids  # the track's own entities, in order (revision 2.0 maps no entity axis)
             mask = rows.get("validity")
-            if base != "entity" and (places == 0 or (mask is not None and index.arrays[fitted["validity"]]["shape"][1] != places)):
-                continue  # element-count mismatches on domain tracks are reported by check_on_domains
             if TRACKS[kind].get("unit"):
                 role, exempt = TRACKS[kind]["unit"]
                 width = len(C.COMPONENT_AXES[roles[role][0][1]])
@@ -1952,20 +1952,84 @@ def check_tracks(
                 if stray is not None:
                     report.add("quantity.category", f"{file}: the categorical array {fitted['value']!r} of the track {name!r} stores {stray!r}, which its categories ({sorted(known)}) do not name.", file, f"{here}.arrays.value")
             # Each chunk's least and most, where a scale is read from the values (step 4); on a
-            # domain's elements only once the entry is held sound against its epoch
-            # (check_on_domains), as the reader's validator reads such rows only then.
-            if gives_range(track, "value") and base == "entity":
+            # domain's elements in check_domain_entry_rows, once the entry is held sound.
+            if gives_range(track, "value"):
                 check_range(report, index, fitted["value"], rows["value"], mask)
-            elif gives_range(track, "value"):
-                points[-1]["range"] = (fitted["value"], rows["value"], mask)  # this entry's, above
-            if base != "entity":
-                if len(ids) != 1:
-                    continue  # check_lies already reported track.field for non-singleton domain entity_ids
-                if mask is not None:
-                    # The lifetime is the domain's entity's: a row counts as a sample of it where any of its elements is unmasked.
-                    mask = [1 if any(mask[row * places : (row + 1) * places]) else 0 for row in range(len(times))]
             sampled.append({"track": name, "at": here, "ids": ids, "times": times, "left_limit": (track.get("stream_id"), segment) in left_limits, "mask": mask, "role": "validity" if "validity" in rows else next(iter(roles))})
     return tracks, sampled, points
+
+
+def check_domain_entry_rows(report, index, track, item, left_limits, sampled, file):
+    """Read and check the rows of a domain-track entry whose epoch and element counts have already been held sound."""
+    if not (item["ruled"] and item["sound"] and item["complete"] and item["times"] is not None):
+        return
+    name, kind, segment, here = item["track"], track["kind"], item["segment"], item["at"]
+    roles, fitted, ids, times = item["roles"], item["fitted"], item["ids"], item["times"]
+    if any(key not in index.sound for key in fitted.values()):
+        return
+    rows = {}
+    for role, key in fitted.items():
+        values = index.read(key)
+        rows[role] = values
+        if role == "validity" and values is not None and any(value > 1 for value in values):
+            report.add("mask.values", f"{file}: the mask {key!r} of the track {name!r} holds a value other than 0 and 1.", file, f"{here}.arrays.{role}")
+        if values is not None:
+            chunk_times(report, index, key, times, file)
+    if any(values is None for values in rows.values()) or any(value > 1 for value in rows.get("validity", ())):
+        return  # what cannot be read, or a mask that is not 0 and 1, is said once above
+    base = element_axis(track)
+    first = index.arrays[fitted[next(iter(roles))]]
+    places = first["shape"][1]
+    names = first.get("index_maps", {}).get(base, list(range(places)))
+    mask = rows.get("validity")
+    if places == 0 or (mask is not None and index.arrays[fitted["validity"]]["shape"][1] != places):
+        return
+    if TRACKS[kind].get("unit"):
+        role, exempt = TRACKS[kind]["unit"]
+        width = len(C.COMPONENT_AXES[roles[role][0][1]])
+        if not check_unit_rows(report, rows[role], mask if exempt else None, places, width, fitted[role], name, names, file, f"{here}.arrays.{role}") and not exempt:
+            return  # an array that is not unit quaternions is not read on, as the reader does not
+    known = categories_of(track) if kind == "quantity" else None
+    if known is not None:
+        stray = next((value for n, value in enumerate(rows["value"]) if (mask is None or mask[n]) and value not in known), None)
+        if stray is not None:
+            report.add("quantity.category", f"{file}: the categorical array {fitted['value']!r} of the track {name!r} stores {stray!r}, which its categories ({sorted(known)}) do not name.", file, f"{here}.arrays.value")
+    # Each chunk's least and most, where a scale is read from the values (revision 2.0, step 4).
+    if gives_range(track, "value"):
+        check_range(report, index, fitted["value"], rows["value"], mask)
+    if len(ids) != 1:
+        return  # check_lies already reported track.field for non-singleton domain entity_ids
+    if mask is not None:
+        # The lifetime is the domain's entity's: a row counts as a sample of it where any of its elements is unmasked.
+        mask = [1 if any(mask[row * places : (row + 1) * places]) else 0 for row in range(len(times))]
+    if sampled is not None:
+        sampled.append({"track": name, "at": here, "ids": ids, "times": times, "left_limit": (track.get("stream_id"), segment) in left_limits, "mask": mask, "role": "validity" if "validity" in rows else next(iter(roles))})
+
+
+def held_entry_rows(report, index, item, file):
+    """The rows of an entry of a population's or a field's track, read once the entry is held
+    against its epoch (D490, as check_domain_entry_rows reads a domain's): where its policies are
+    the contract's, its segment's times are read and every array of it is sound, each array read,
+    its chunks' time bounds held (chunk_times) and its mask's values 0 or 1 (mask.values). Returns
+    {role: values}, or None where an array cannot be read or its mask is not 0 and 1."""
+    if not (item["ruled"] and item["times"] is not None):
+        return None
+    if any(key not in index.sound for key in item["fitted"].values()):
+        return None
+    name, here, rows = item["track"], item["at"], {}
+    for role, key in item["fitted"].items():
+        values = rows[role] = index.read(key)
+        if values is None:
+            continue
+        chunk_times(report, index, key, item["times"], file)
+        if role == "validity" and any(value > 1 for value in values):
+            said = f"the mask {key!r} of the track {name!r} holds a value other than 0 and 1"
+            report.add("mask.values", f"{file}: {said}.", file, f"{here}.arrays.{role}")
+    if any(values is None for values in rows.values()):
+        return None
+    if any(value > 1 for value in rows.get("validity", ())):
+        return None
+    return rows
 
 
 def check_lives(report, sampled, lives, file):
@@ -2411,6 +2475,9 @@ class Domain:
         self.entries.append((track, item))
         return {"epoch": epoch["epoch_id"], "ids": ids}
 
+    def check_entry_values(self, track, item):
+        """Read and check static array values of an entry once its epoch and element counts are held sound."""
+
     def same_ids(self, track, item, ids, whose):
         """Whether each array of an entry lists, along each axis whose ids the arrays list, the ids `ids` gives, in the same
         order (said as the kind's IDS_CODE where one does not)."""
@@ -2460,12 +2527,26 @@ class CurveDomain(Domain):
         d = static_array(report, index, key, self.used, where, file, dtype="float64", axes=("point",), mapped=("point",), what=f"the material coordinates of the curve track {name!r} in {segment!r}")
         if d is None:
             return None
-        values = index.read(key)
+        return {"point": d["index_maps"]["point"]}
+
+    def check_entry_values(self, track, item):
+        """Read material coordinates only after the entry's point count and ids match its epoch."""
+        if not (item["ruled"] and item["sound"] and item["complete"] and item["times"] is not None):
+            return
+        if any(key not in self.index.sound for key in item["fitted"].values()):
+            return
+        coordinate = track["material"]["coordinate"]
+        if coordinate == "index":
+            return
+        entry, at, name, segment = item["entry"], item["at"], item["track"], item["segment"]
+        key = entry["arrays"].get("material") if isinstance(entry.get("arrays"), dict) else None
+        if not isinstance(key, str):
+            return
+        values = self.index.read(key)
         if values is not None:
             increasing = all(b > a for a, b in zip(values, values[1:], strict=False))
             if not increasing or (coordinate == "normalized" and not all(0.0 <= value <= 1.0 for value in values)):
-                report.add("curve.material", f"{file}: the material coordinates {key!r} of the curve track {name!r} in {segment!r} {'do not increase strictly' if not increasing else 'are normalized and leave the range from 0 to 1'}.", file, where)
-        return {"point": d["index_maps"]["point"]}
+                self.report.add("curve.material", f"{self.file}: the material coordinates {key!r} of the curve track {name!r} in {segment!r} {'do not increase strictly' if not increasing else 'are normalized and leave the range from 0 to 1'}.", self.file, f"{at}.arrays.material")
 
 
 def faces_wrong(offsets, vertices, vertex_count):
@@ -3820,7 +3901,8 @@ def check_on_fields(
     grid epoch's present mask (check_present). Each field's track: its field declared, and no
     other track of it (track.field), its one entity the field's (track.field); and each of its
     entries: an epoch of its field given on a grid that holds the entry's segment (track.epoch),
-    its arrays of the grid's cells and its field's members (track.array), and the form of its
+    its arrays of the grid's cells and its field's members (track.array); only then (D490) its
+    rows (held_entry_rows: its chunks' time bounds and its mask's values); and the form of its
     levels at the play level (level_forms). Then, where its rows and its grid's present mask can be
     read, its values: each chunk's least and most (check_grid_range), its samples for the lives of
     its entity, and its levels' values (level_values). Then each array that gives bricks and is
@@ -3914,6 +3996,8 @@ def check_on_fields(
             words = f"{file}: the field track {name!r} {said}."
             report.add("track.array", words, file, f"{at}.arrays.{wrong[0]}")
             continue
+        # Its rows, read only now that the entry is held against its grid (D490).
+        held_entry_rows(report, index, item, file)
         ok_bricks.update(item["fitted"].values())
         for key in item["fitted"].values():
             total += math.prod(index.arrays[key]["shape"]) * C.DTYPES[index.arrays[key]["dtype"]][1]
@@ -3931,7 +4015,7 @@ def check_on_fields(
         values = index.read(value_key)
         mask = index.read(mask_key) if mask_key else None
         if values is None or (mask_key and (mask is None or any(value > 1 for value in mask))):
-            continue  # said where the array is read
+            continue  # said where the entry's rows are read (held_entry_rows)
         count = math.prod(cells)
         keep = read_keep(mask, present, rows, count)
         check_grid_range(report, index, value_key, values, keep, cells, per)
@@ -4036,7 +4120,7 @@ def population_problems(view):
     return report.problems
 
 
-def check_on_domains(report, view, index, tracks, placed, domains, file, used):
+def check_on_domains(report, view, index, tracks, placed, domains, file, used, left_limits=(), sampled=None):
     """The entries of the tracks that lie on a domain's elements (sections 8.2 to 8.5). A track that names its domain is of
     the domain's one entity and kind, and each of its entries is held against the epoch it names (Domain.check_entry). A
     track that shares another track's elements (a curve's material frames, a quantity on its points) is of the same
@@ -4076,9 +4160,12 @@ def check_on_domains(report, view, index, tracks, placed, domains, file, used):
         domain = lies.get(name)
         if domain is None or not item["complete"] or not domain.ready(track):
             continue
-        held[(name, segment)] = domain.check_entry(track, item, supports.get((track.get("stream_id"), segment)))
-        if held[(name, segment)] is not None and "range" in item:
-            check_range(report, index, *item["range"])  # its rows, held now that its entry is sound
+        found = domain.check_entry(track, item, supports.get((track.get("stream_id"), segment)))
+        held[(name, segment)] = found
+        if found is not None:
+            # Its rows and its static values, read now that the entry is held sound (D490).
+            domain.check_entry_values(track, item)
+            check_domain_entry_rows(report, index, track, item, left_limits, sampled, file)
     # The tracks that share another track's elements.
     following = {}
     for name, track in tracks.items():
@@ -4108,9 +4195,8 @@ def check_on_domains(report, view, index, tracks, placed, domains, file, used):
         if entry.get("topology_epoch") != reference["epoch"]:
             report.add("track.epoch", f"{file}: the track {name!r} names the epoch {entry.get('topology_epoch')!r} for {segment!r}, and the track {other!r} it lies on names {reference['epoch']!r} there.", file, f"{at}.topology_epoch")
             continue
-        sound = domain.same_ids(tracks[name], item, reference["ids"], f"those of {other!r}")
-        if sound and "range" in item:
-            check_range(report, index, *item["range"])  # its rows, held now that its entry is sound
+        if domain.same_ids(tracks[name], item, reference["ids"], f"those of {other!r}"):
+            check_domain_entry_rows(report, index, tracks[name], item, left_limits, sampled, file)
     for domain in domains.values():
         domain.check_tracks(tracks)
 
@@ -4132,8 +4218,9 @@ def segment_supports(view):
 
 def check_on_populations(report, view, index, tracks, members, domains, file):
     """The entries of the tracks of a population (revision 2.0, step 5): each held against the
-    epoch it names (PopulationDomain.check_entry); then, where its policies are the contract's and
-    its times and each of its arrays are read, its rows, in the order an entity's are held: its
+    epoch it names (PopulationDomain.check_entry); then, and only then (D490), where its policies
+    are the contract's and its times and each of its arrays are read, its rows (held_entry_rows:
+    its chunks' time bounds and its mask's values), in the order an entity's are held: its
     unit rows, its categories, each chunk's least and most, and, where its population is held,
     that no unmasked sample of a member lies outside its life, read from the epoch's table
     (member_lives). A population that is not sound is said once, of the domain; a track that names
@@ -4149,11 +4236,10 @@ def check_on_populations(report, view, index, tracks, members, domains, file):
         if epoch is None or not (item["ruled"] and item["times"] is not None):
             continue
         fitted, kind, name, here = item["fitted"], track["kind"], item["track"], item["at"]
-        rows = {role: index.read(key) for role, key in fitted.items()}
-        if any(values is None for values in rows.values()):
-            continue  # what cannot be read is said where the array is read
-        if any(value > 1 for value in rows.get("validity", ())):
-            continue  # a mask that is not 0 and 1 is said where the array is named
+        # Its rows, read only now that the entry is held against its epoch (D490).
+        rows = held_entry_rows(report, index, item, file)
+        if rows is None:
+            continue  # what cannot be read, or a mask that is not 0 and 1, is said once
         roles, _ = TRACKS[kind]["arrays"](track)
         places, mask = epoch["member_count"], rows.get("validity")
         columns = population.table(epoch["epoch_id"])
@@ -4898,7 +4984,10 @@ def check_run(package, manifest, k, run, ids):
     domains = check_domains(
         report, view, index, entities, lives, frames, file, first, last, used, required, example
     )
-    check_on_domains(report, view, index, tracks, points, domains, file, used)
+    # Each entry on a domain's elements against its epoch, and its rows read only then (D490).
+    check_on_domains(
+        report, view, index, tracks, points, domains, file, used, left_limits, sampled
+    )
     # Revision 2.0, step 5: each entry of a population's track against its epoch and its table,
     # and each member's id where an entity's is taken.
     check_on_populations(report, view, index, tracks, members, domains, file)

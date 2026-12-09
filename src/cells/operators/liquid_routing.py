@@ -209,6 +209,10 @@ REFUSED = {
         "moves species across its sites' patches, between cells and outside nodes, by transfers "
         "the router does not read"
     ),
+    "cells.operator.continuum_field_exchange@1": (
+        "stages finite extracellular port nodes from a 3D continuum grid; refused beside liquid "
+        "routing in Phase 1"
+    ),
 }
 INLETS_KEY = "liquid_routing_inlets"
 FLOWS_KEY = "liquid_routing_flows"

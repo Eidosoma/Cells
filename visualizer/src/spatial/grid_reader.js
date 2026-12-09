@@ -415,12 +415,15 @@ export function verifyGrids(run, touch, timesOf) {
       presents.set(key, { ok, values: ok ? values : null });
     }
   }
-  // Each field track's sound entries (as RunView.verify reads every track's): its arrays' time bounds and its mask's values.
+  // Each field track's sound entries (as RunView.verify reads every track's): its arrays' time bounds and its mask's values,
+  // read only where checkOnFields held the entry against its grid (D490: no row of an entry is read until its counts are
+  // held against its epoch), as the tools' validator reads them (held_entry_rows).
+  const held = new Set(grids.entries.map((item) => `${item.track}\n${item.segment}`));
   const readable = new Map();
   for (const [name, found] of read.tracks) {
     if (found.track.kind !== "field") continue;
     for (const [segment, entry] of found.entries) {
-      if (!entry) continue;
+      if (!entry || !held.has(`${name}\n${segment}`)) continue;
       const times = timesOf(found.track.stream_id, segment), got = {};
       for (const [role, id] of Object.entries(entry.arrays)) {
         got[role] = whole(id);

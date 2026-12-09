@@ -1,7 +1,7 @@
 # Joint Viscous Shaft Loads and Reversible Loaded Motor Kinetics (FR-78): Design Note
 
 Date: 2026-12-07 (UTC)
-Status: **Design note (D142) — ready for build and independent verification**
+Status: **Landed on `main` (`1fdcbf083`, D481; 2026-12-07)**
 Models covered: `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` with `cells.kind.transporter@1` (CPU execution).
 
 ---
