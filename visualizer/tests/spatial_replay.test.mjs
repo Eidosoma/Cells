@@ -28,6 +28,8 @@ import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js"
 import { brickPlace } from "../src/spatial/arrays.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { BOUNDED, hasEnds, rangeOf } from "../src/spatial/range.js";
+import { placeSource, readPlaces } from "../src/spatial/places.js";
+import { Series } from "../src/spatial/series.js";
 import { scaleOf } from "../src/lenses/spatial_colour.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
@@ -48,7 +50,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid", "field-exchange"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -359,6 +361,8 @@ const RISING = { of: "field-rule", run: "rising" }, LEVEL_RUN = { of: "field-rul
 // A field given on a grid (revision 2.0, step 6): the fixture field-grid's two runs, the grid of a field's first epoch, and
 // one change to the values of an array's first chunk alone (the breaker's array() changes every chunk).
 const GRID = { of: "field-grid", run: "solved" }, SWITCH = { of: "field-grid", run: "switching" };
+// An exchange between bodies and a field (revision 2.0, step 6): the fixture field-exchange's two runs.
+const TAKEN = { of: "field-exchange", run: "taken" }, CROWD = { of: "field-exchange", run: "crowd" };
 const gridOf = (view, k = 0) => view.fields[k].epochs[0].grid;
 const firstChunk = (b, id, change) => {
   let done = false;
@@ -1074,6 +1078,12 @@ const BREACHES = [
   { ...GRID, name: "a grid whose shape is not three whole numbers", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).shape = [10, 7])) },
   { ...GRID, name: "a grid of 2**32 values", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).shape = [65536, 65536, 1])) },
   { ...GRID, name: "a grid whose low corner is not three numbers", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).low = [0, 0])) },
+  // value.finite wherever a number of JSON is checked for being finite (the lead, 9 December 2026): a time, a count and a
+  // dimension too large for a 64-bit number, written as text, are value.finite alone, and no longer their fields' codes.
+  { ...SHAFT, name: "an event's time too large for a 64-bit number", code: "value.finite", make: (b) => (b.events((e) => (e.events[1].timing.time_s = "BIG")), writeFileSync(path.join(b.viewFile(), "..", "events.json"), readFileSync(path.join(b.viewFile(), "..", "events.json"), "utf8").replace('"BIG"', "1e400"))) },
+  { ...BODIES, name: "a population's count of members too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (domainOf(v, "bodies").epochs[0].member_count = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', BIG))) },
+  { ...GRID, name: "a grid's spacing too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).spacing[2] = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
+  { ...GRID, name: "a field's samples' largest gap too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (trackOf(v, "solved-level-samples").segments[0].interpolation.max_gap_s = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
   { ...GRID, name: "a grid's corner of a number that is not finite", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).low[1] = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
   { ...GRID, name: "a grid whose spacing is not above 0 along every axis", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).spacing = [10, 0, 10])) },
   { ...GRID, name: "a grid whose values are neither a cell's nor a node's", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).values_at = "edge")) },
@@ -1142,6 +1152,90 @@ const BREACHES = [
   { ...GRID, name: "a node level's value that is not its node's", code: "field.level", make: (b) => firstChunk(b, "node-level-s0-l2", (p) => (p[2] += 1)) },
   { ...GRID, name: "a level's mask that holds a value other than 0 and 1", code: "mask.values", make: (b) => firstChunk(b, "solved-level-s0-l2-valid", (p) => (p[0] = 2)) },
   { ...GRID, name: "a level's chunk whose least is not its values' least", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["solved-level-s0-l2"].chunks[0].value_min -= 1)) },
+  // ---- an exchange between bodies and a field (revision 2.0, step 6: FIELDS.md, "An exchange between bodies and a
+  // field"). The fixture field-exchange: in the run `taken`, level-exchange of seven bodies over 12 slots on the grid of
+  // 10 by 7 by 5 cells (its present mask 0 where i >= 8 and j >= 5), every 1/8 s from 0 to 1 s, flat over [row, body,
+  // slot], body-1's slots not used naming the cell (8, 5, 1), where the medium is not, and body-3 born at 0.375 s;
+  // two-levels-exchange of body-0 with the two members of a grid of nodes; in the run `crowd`, swarm-exchange of the
+  // population swarm's members (q0: 0, 1, 2; q1: 0, 2, 3), an entry for each of its epochs (population_epoch).
+  { ...TAKEN, name: "an exchange that names no field", code: "field.exchange", make: (b) => b.view((v) => delete trackOf(v, "level-exchange").field_id) },
+  { ...TAKEN, name: "an exchange of a field that is not declared", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").field_id = "elsewhere")) },
+  { ...TAKEN, name: "an exchange's amount that does not say which way is positive", code: "field.exchange", make: (b) => b.view((v) => delete trackOf(v, "level-exchange").amount.positive) },
+  { ...TAKEN, name: "an exchange's amount positive a third way", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").amount.positive = "both")) },
+  { ...TAKEN, name: "an exchange's amount that gives another key", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").amount.role = "rate")) },
+  { ...TAKEN, name: "an exchange's amount whose unit is not words", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").amount.unit = " ")) },
+  { ...TAKEN, name: "an exchange's entry that names no epoch of its field", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").segments[0].topology_epoch = "g9")) },
+  // A field given by a rule has no cells: an exchange with it is refused.
+  { ...TAKEN, name: "an exchange with a field given by a rule", code: "field.exchange", make: (b) => b.view((v) => {
+    v.fields.push({ field_id: "set-level", label: "A level set by a rule", entity_id: "medium", frame_id: "world", quantity: { meaning: "A level", unit: "uM", role: "state" }, epochs: [{ epoch_id: "r0", start_s: 0, end_s: null, rule: { form: "uniform", value: 1, region: { kind: "everywhere" }, origin: { kind: "prescribed", provider_ref: "fixture", says: "Invented: a level set." } } }] });
+    v.required_capabilities.push("field_rule@1");
+    Object.assign(trackOf(v, "level-exchange"), { field_id: "set-level" });
+    trackOf(v, "level-exchange").segments[0].topology_epoch = "r0";
+  }) },
+  { ...TAKEN, name: "an exchange's entry outside its epoch", code: "track.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[0].start_s = 0.5)) },
+  { ...TAKEN, name: "an exchange's entry that gives no mask", code: "field.exchange", make: (b) => b.view((v) => delete trackOf(v, "level-exchange").segments[0].arrays.validity) },
+  // What a row's slots hold (the lead's rule of 9 December 2026): the first row of a segment is masked; every slot of every
+  // row names a cell of the grid, a slot not used and a masked row's too; a slot not used gives the amount 0, so that an
+  // amount read and not 0 on a cell where the medium is not is refused; the number of slots is the track's own, 1 or more.
+  { ...TAKEN, name: "an exchange whose segment's first row is not masked", code: "field.exchange", make: (b) => b.array("level-exchange-valid-s0", (m) => (m[2] = 1)) },
+  { ...TAKEN, name: "a cell that is not a cell of the grid, in a slot of a masked row", code: "field.exchange", make: (b) => b.array("level-exchange-cell-s0", (c) => (c[0] = 350)) },
+  { ...TAKEN, name: "a slot not used whose amount read is not 0, on a cell where the medium is not", code: "field.exchange", make: (b) => b.array("level-exchange-amount-s0", (a) => (a[(1 * 7 + 1) * 12 + 8] = 0.5)) },
+  { ...TAKEN, name: "an exchange's amounts blended between rows: an amount over an interval is never interpolated", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "level-exchange").segments[0].interpolation.amount = "linear")) },
+  { ...TAKEN, name: "an exchange of no slot", code: "track.array", make: (b) => b.index((i) => {
+    for (const key of ["level-exchange-cell-s0", "level-exchange-amount-s0"]) {
+      const d = i.arrays[key];
+      d.shape[2] = 0;
+      d.chunks[0].byte_length = 0;
+      delete d.chunks[0].value_min;
+      delete d.chunks[0].value_max;
+    }
+  }) },
+  // A field whose quantity lists members: the exchange's amount carries them last, and its cells none (the lane's choice).
+  { ...TAKEN, name: "a field's members that an exchange's amount does not carry", code: "track.array", make: (b) => b.view((v) => (v.fields[0].quantity.members = [{ member_id: "m0", label: "First" }])) },
+  { ...TAKEN, name: "an exchange's mask that holds a value other than 0 and 1", code: "mask.values", make: (b) => b.array("level-exchange-valid-s0", (m) => (m[7] = 2)) },
+  { ...TAKEN, name: "an exchange's chunk whose most is not its amounts' most", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["level-exchange-amount-s0"].chunks[0].value_max += 1)) },
+  { ...TAKEN, name: "an exchange's amount that is not a number", code: "value.finite", make: (b) => b.array("level-exchange-amount-s0", (a) => (a[7 * 12] = Number.NaN)) },
+  { ...TAKEN, name: "an exchange's body read before its birth", code: "lifetime.sample", make: (b) => b.array("level-exchange-valid-s0", (m) => (m[1 * 7 + 3] = 1)) },
+  { ...TAKEN, name: "an exchange in a run that does not require field_exchange@1", code: "capability.undeclared", make: dropped("field_exchange@1") },
+  // A population's members (revision 2.0, step 6): each entry names its population's epoch, and holds as many members.
+  { ...CROWD, name: "a population's exchange whose entry names no epoch of its population", code: "population.track", make: (b) => b.view((v) => delete trackOf(v, "swarm-exchange").segments[0].population_epoch) },
+  { ...CROWD, name: "a population's exchange whose entry lies outside its population's epoch", code: "population.track", make: (b) => b.view((v) => (trackOf(v, "swarm-exchange").segments[0].population_epoch = "q1")) },
+  { ...CROWD, name: "a population's exchange of another number of members than its epoch", code: "population.track", also: ["population.table"], make: (b) => b.view((v) => (domainOf(v, "swarm").epochs[0].member_count = 4)) },
+  { ...CROWD, name: "a population's member's exchange read before its birth", code: "lifetime.sample", make: (b) => {
+    b.array("swarm-q0-born", (f) => (f[2] = 1));
+    b.array("swarm-q0-birth_s", (s) => (s[2] = 0.3));
+    b.array("swarm-q1-born", (f) => (f[1] = 1));
+    b.array("swarm-q1-birth_s", (s) => (s[1] = 0.3));
+  } },
+  // Two entries of a track whose arrays are swapped: each holds another epoch's count and the other segment's times. The
+  // count alone is said, as neither validator reads the rows of an entry it has not held (D490; until 9 December 2026 the
+  // tools' validator said chunk.time as well).
+  { ...CURVE, name: "two entries of a curve's track whose arrays are swapped", code: "track.epoch", make: (b) => b.view((v) => {
+    const s = trackOf(v, "curve-0-centerline").segments;
+    [s[0].arrays, s[1].arrays] = [s[1].arrays, s[0].arrays];
+  }) },
+  { ...BODIES, name: "two entries of a population's track whose arrays are swapped", code: "population.track", make: (b) => b.view((v) => {
+    const s = trackOf(v, "sizes").segments;
+    [s[0].arrays, s[1].arrays] = [s[1].arrays, s[0].arrays];
+  }) },
+  // A large sheet's seams (revision 2.0, step 6): their places in the frame of the surface whose faces are the members
+  // their junctions join (the lead, 9 December 2026), carrying the origin their population states (seam_origin).
+  { ...COMPACT, name: "a population's seams that carry no origin", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "joins").seam_origin) },
+  { ...COMPACT, name: "a seam's origin on a population that gives no seam", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").seam_origin = { kind: "simulated", says: "Invented." })) },
+  { ...COMPACT, name: "a seam's origin of no kind of the contract", code: "origin.kind", make: (b) => b.view((v) => (domainOf(v, "joins").seam_origin = { kind: "guessed", says: "Invented." })) },
+  { ...COMPACT, name: "seams of junctions between members no surface's faces are", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "sheet-0-surface").epochs[0].face_population) },
+  { ...COMPACT, name: "seams of junctions between members of a population other than the one a sound surface's faces are", code: "population.table", make: (b) => {
+    // Another population of four cells, its tables copies of the cells' own under ids of their own, names the sheet's faces.
+    b.index((i) => { for (const id of Object.keys(i.arrays).filter((id) => id.startsWith("cells-c0-"))) i.arrays[`other-${id}`] = { ...structuredClone(i.arrays[id]), array_id: `other-${id}` }; });
+    b.view((v) => {
+      const other = structuredClone(domainOf(v, "cells"));
+      other.domain_id = "other-cells";
+      for (const epoch of other.epochs) for (const role of Object.keys(epoch.arrays)) epoch.arrays[role] = `other-${epoch.arrays[role]}`;
+      v.domains.push(other);
+      domainOf(v, "sheet-0-surface").epochs[0].face_population.domain_id = "other-cells";
+    });
+  } },
+  { ...COMPACT, name: "a seam_origin on a population that joins none", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "cells").seam_origin = { kind: "simulated", says: "Invented." })) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -3448,7 +3542,7 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 // 0.3.0); or a field given by a rule (it gives a Field: revision 2.0's step 3, on the lane's branch). What this tree's
 // recorder has is read from its source: curves where it has the class `Domain`, surfaces where the contract's module
 // lists `surface` among its kinds of domain, fields where it has the class `Field`. Which ran is held, by name, and on
-// this branch that is all five: none is left out. Three things the guide tells a producer to look at are read by hand:
+// this branch that is every one: none is left out. Three things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
 //     32 x 0.5 = 16 rad, is continuous (`same`) and is read on both sides; with twice the drag the speed is 16;
@@ -3458,11 +3552,11 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 //     body met: body A 2 at 0.25 s (x = 0), none just before 0.5 s (its saved row is the step's: `after`) and 3 at it
 //     (x = 2, past the plane); body B none at 0.25 s, where it has left the box (x = 5).
 // Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 2 to 4 s
-// with all five (the recorder five times, the packager five times, on packages of a few hundred bytes).
+// with all nine (the recorder nine times, the packager nine times, on packages of a few hundred bytes).
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 8, "the guide prints a shared part and eight examples");
+  assert.equal(examples.length, 9, "the guide prints a shared part and nine examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
   const kinds = /^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? "";
   const has = {
@@ -3471,9 +3565,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     surfaces: /"surface"/.test(kinds),
     fields: /^class Field\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     grids: /^def field_track_written\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
+    exchanges: /^class Exchange\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     populations: /"population"/.test(kinds),
   };
-  const needs = (example) => (/\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/\brec\.Exchange\(/.test(example) ? "exchanges" : /\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -3500,7 +3595,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "exchange-example": "exchanges", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -3531,6 +3626,12 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     return [found.status, found.value ?? found.why];
   };
   assert.deepEqual([onGrid([0.5, 0.5, 0.5], 0.5), onGrid([0.5, 0.5, 0.5], 0.25), onGrid([0.5, 2.5, 0.5], 0.5)], [["saved", 1.5], ["interpolated", 1.25], ["unavailable", "not_present"]]);
+  // The exchange, by hand: over (0, 1], two rows, body A took 0.5 and 0.25 from the cells 0 and 1 in each, 1.5 in all;
+  // body B gave 0.25 to the cell 5 in each, -0.5; every body's cells, 0, 1 and 5, with 1, 0.5 and -0.5.
+  const taken = opened.get("exchange-example").get("taken");
+  await taken.prepareExchange("uptake", 0, 1);
+  const moved = taken.exchangeCells("uptake", 0, 1), each = taken.exchangeTotals("uptake", 0, 1);
+  assert.deepEqual([[...moved.cells], [...moved.amounts], each.bodies, [...each.totals], moved.positive], [[0, 1, 5], [1, 0.5, -0.5], ["body-a", "body-b"], [1.5, -0.5], "from_field"]);
   // The medium's level, by hand: the rule's own value at a place, read with no array, and the level each body met.
   const rising = opened.get("medium-by-rule-example").get("rising");
   const level = (place, time, side = "at") => {
@@ -3740,4 +3841,129 @@ test("a field given on a grid: the reader's call by hand, each body met its valu
   const [prepared, sought] = await Promise.all([again.prepareField("solved-level", 0.5), again.prepare(0.5), again.prepare(0.75)]);
   const whole = again.fieldBox("solved-level", 0.5);
   assert.deepEqual([prepared.status, sought.seek > 0, whole.status, whole.values.length, whole.valid.reduce((sum, flag) => sum + flag, 0)], ["read", true, "saved", 350, 350 - 2 * 2 * 5 - 1]); // not present: i 8 and 9, j 5 and 6; missing: (5, 3, 2)
+});
+
+// ---------------------------------------------------------------- an exchange, read (revision 2.0, step 6)
+
+test("an exchange is read over a stretch of time as typed arrays: each cell's sum, each body's total, as written down by hand", async () => {
+  // Its seconds: about 0.3 (the fixture field-exchange opened twice and one copy of it checked by both validators). Its
+  // reason: the reader's exchange (exchange_reader.js), which no other test reaches. By hand, from the maker's words:
+  // body-2 at (-20, -10, 0) is in the cell (3, 2, 2), 3 + 10 (2 + 7 2) = 163, and takes 0.5 and 0.25 there in two slots
+  // and 0.125 from the cell below, 93, each row after the first: over (0, 1], eight rows, 6 and 1; over (0.5, 1], four,
+  // 3 and 0.5. Each body's total over (0, 1]: body-0 0.125 from each cell of its block every 1/32 s, 0.125 8 4 8 = 32;
+  // body-1 gives 0.25 to each of its block's 8 cells each row, -16; body-2 7; body-3, born at 0.375 s, its rows from 0.5
+  // s, five, 0.875 each, 4.375; body-4, retired at 0.625 s, its rows to 0.5 s, four, 3.5; each part of the pair 0.25 8 = 2.
+  const taken = await open("field-exchange", "taken");
+  assert.equal(taken.exchangeCells("level-exchange", 0, 1).status, "loading"); // nothing is read until it is prepared
+  assert.equal((await taken.prepareExchange("level-exchange", 0, 1)).status, "read");
+  const two = taken.exchangeCells("level-exchange", 0, 1, { entity: "body-2" }), late = taken.exchangeCells("level-exchange", 0.5, 1, { entity: "body-2" });
+  assert.deepEqual([two.status, two.cells instanceof Uint32Array, two.amounts instanceof Float64Array, [...two.cells], [...two.amounts], two.positive, two.unit, two.epoch_id, two.rows], ["summed", true, true, [93, 163], [1, 6], "from_field", "amol", "g0", 8]);
+  assert.deepEqual([[...late.cells], [...late.amounts], late.rows], [[93, 163], [0.5, 3], 4]);
+  const totals = taken.exchangeTotals("level-exchange", 0, 1);
+  assert.deepEqual([totals.bodies, [...totals.totals]], [["body-0", "body-1", "body-2", "body-3", "body-4", "pair-front", "pair-back"], [32, -16, 7, 4.375, 3.5, 2, 2]]);
+  assert.equal(taken.exchangeTotals("level-exchange", 0, 1, { entity: "body-3" }).total, 4.375);
+  // Every body at once: the cells in increasing order, each once, their sums adding to the bodies' totals.
+  const all = taken.exchangeCells("level-exchange", 0, 1);
+  assert.deepEqual([all.cells.every((cell, k) => k === 0 || all.cells[k - 1] < cell), all.amounts.reduce((sum, amount) => sum + amount, 0)], [true, 34.875]);
+  // Two bodies on one cell in one row (the lead, 9 December 2026): over (0.5, 0.625], one row, body-0 at x = -45 + 90 t
+  // has the cell (6, 4, 2), 186, in its block at three of its four steps, 0.375 taken, and body-1 gives it 0.25. Every
+  // body's answer adds the two, 0.125; each body's stays its own.
+  const onCell = (entity) => {
+    const found = taken.exchangeCells("level-exchange", 0.5, 0.625, entity ? { entity } : {});
+    return [found.rows, found.amounts[found.cells.indexOf(186)]];
+  };
+  assert.deepEqual([onCell(null), onCell("body-0"), onCell("body-1")], [[1, 0.125], [1, 0.375], [1, -0.25]]);
+  // A field that lists members: one member's amounts. body-0 gives 0.25 of m0 and 0.5 of m1 to each of the 8 nodes of
+  // its block each row after the first, to the field (positive to_field): 16 and 32.
+  await taken.prepareExchange("two-levels-exchange", 0, 1);
+  assert.deepEqual([0, "m1"].map((member) => taken.exchangeTotals("two-levels-exchange", 0, 1, { entity: "body-0", member }).total), [16, 32]);
+  assert.deepEqual([taken.exchangeTotals("two-levels-exchange", 0, 1, { member: "m9" }).why, taken.exchangeCells("nowhere", 0, 1).why], ["no_member", "no_exchange"]);
+  // A population's members: member n takes 0.1 (n + 1) each row it lives after its segment's first, read from its
+  // epoch's table: 0 and 2 all eight rows, 1 the four of q0, 3 the four of q1; the cell of member 2 at (5, 10, -5), 10.
+  const crowd = await open("field-exchange", "crowd");
+  await crowd.prepareExchange("swarm-exchange", 0, 1);
+  const members = crowd.exchangeTotals("swarm-exchange", 0, 1), two2 = crowd.exchangeCells("swarm-exchange", 0, 1, { entity: "swarm:2" });
+  assert.deepEqual([[...members.bodies], [...members.totals].map((total) => Math.round(total * 1e12) / 1e12)], [[0, 1, 2, 3], [0.8, 0.8, 2.4, 1.6]]);
+  assert.deepEqual([[...two2.cells], Math.round(two2.amounts[0] * 1e12) / 1e12], [[10], 2.4]);
+  // A row whose mask is 0 says nothing of its body, whatever its slots hold: body-3's row at 1/8 s given 9 on the cell
+  // (8, 5, 1), 58, where the medium is not. Both validators pass it, and the reader reads nothing of it.
+  const quiet = path.join(scratch, "exchange-masked");
+  cpSync(path.join(play, "field-exchange"), quiet, { recursive: true });
+  breaker(quiet, "taken").array("level-exchange-cell-s0", (c) => (c[(1 * 7 + 3) * 12] = 58));
+  breaker(quiet, "taken").array("level-exchange-amount-s0", (a) => (a[(1 * 7 + 3) * 12] = 9));
+  restamp(quiet);
+  const tools = JSON.parse(tool("check_replay_package.py", "--json", quiet).stdout), reader = await checkPackage(folderResolver(quiet));
+  assert.deepEqual([tools.readable, reader.readable, reader.problems], [true, true, []]);
+  const masked = await (await openPackage(folderResolver(quiet))).openRun("taken");
+  await masked.prepareExchange("level-exchange", 0, 1);
+  const three = masked.exchangeCells("level-exchange", 0, 1, { entity: "body-3" });
+  assert.deepEqual([[...three.cells], [...three.amounts]], [[113, 183], [0.625, 3.75]]);
+});
+
+test("what the views asked of the reader: a population's poses at once, a member's rows, life, places and series, and a grid's calls in the view's spelling, a read a seek cancels among them", async () => {
+  // Its seconds: about 0.3 (four runs opened). Its reason: the reader's calls the views asked for (VIEWER_AND_PACKAGER.md,
+  // section 13.1, and step 6's first half), which no other test reaches. By hand: in the fixture field-exchange's run
+  // crowd, member n stands at (-15 + 10 (n mod 4) + t, -10 + 10 (n mod 3), -5), not turned; at 3/16 s, between its rows at
+  // 1/8 and 1/4 s, its place is blended: member 0 at x = -15 + 0.1875.
+  const crowd = await open("field-exchange", "crowd");
+  await crowd.prepare(0.1875);
+  const poses = crowd.entitiesAt("swarm-poses", 0.1875);
+  assert.deepEqual([poses.status, poses.population, poses.epoch, [...poses.numbers], poses.positions instanceof Float64Array, [...poses.positions], [...poses.orientations], [...poses.valid], poses.frame], ["interpolated", "swarm", "q0", [0, 1, 2], true, [-14.8125, -10, -5, -4.8125, 0, -5, 5.1875, 10, -5], [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1], [1, 1, 1], "world"]);
+  assert.deepEqual(await crowd.memberRows("swarm:2", "swarm-poses"), [{ segment: "s0", epoch: "q0", row: 2 }, { segment: "s1", epoch: "q1", row: 1 }]);
+  assert.deepEqual(await crowd.memberRows("swarm:1", "swarm-poses"), [{ segment: "s0", epoch: "q0", row: 1 }, { segment: "s1", epoch: "q1", row: -1 }]);
+  assert.deepEqual(await Promise.all(["swarm:1", "swarm:3", "swarm:0", "swarm:9"].map((id) => crowd.lifeOf(id))), [{ birth_s: null, death_s: 0.5 }, { birth_s: 0.5, death_s: null }, { birth_s: null, death_s: null }, null]);
+  // A member's places and series on its population's tracks (the fixture populations): member 6 of p0 (numbers 0, 2, 4,
+  // 6, 8, 10: its row 3) at (2 6 - 16 + 16 t, 2, 0), retired at 0.5 s and in no row of p1; its size 1 + (6 mod 4) + t.
+  const bodies = await open("populations", "bodies-a");
+  const source = placeSource(bodies, "bodies:6");
+  assert.deepEqual([source.track?.id, source.role, source.member, source.entity], ["places", "value", 6, "bodies:6"]);
+  const places = await readPlaces(bodies, source);
+  assert.deepEqual([places.n, [...places.ok], [0, 1, 2, 3, 4].map((row) => places.xyz[3 * row])], [10, [1, 1, 1, 1, 1, 0, 0, 0, 0, 0], [-4, -2, 0, 2, 4]]);
+  const kept = new Series(), sizes = await kept.read(bodies, "sizes", "bodies:6");
+  assert.deepEqual([sizes.note, [...sizes.ok], [...sizes.v.subarray(0, 5)], kept.keyOf(bodies, "sizes", "bodies:6").endsWith("bodies:6")], [null, [1, 1, 1, 1, 1, 0, 0, 0, 0, 0], [3, 3.125, 3.25, 3.375, 3.5], true]);
+  // A grid's calls in the view's spelling (VIEWER_AND_PACKAGER.md, "What the view still needs of the reader"), by hand from
+  // field-grid's level, cell (i, j, k) at t holding 1 + 0.1 i + 0.01 j + 0.001 k + 0.25 t, saved every 1/4 s (32 bits),
+  // the medium not where i >= 8 and j >= 5: at 1/8 s the rows 0 and 1 of its segment, the weight 0.5; row 1 of the slice
+  // z = 0 written into the view's own Float32Array, its cell (0, 0, 0) 1.0625 and the cell (8, 5, 0), place 58, `none`.
+  const grid = await open("field-grid", "solved"), box = { low: [0, 0, 0], high: [10, 7, 1] };
+  const loadingRows = grid.fieldRows("solved-level", 0.125, "at");
+  assert.deepEqual([loadingRows.status, loadingRows.resources.length > 0], ["loading", true]);
+  const cut = new AbortController();
+  cut.abort();
+  assert.equal((await grid.prepareField("solved-level", 0.125, { box, signal: cut.signal })).status, "cancelled");
+  assert.equal((await grid.prepareField("solved-level", 0.125, { box })).status, "read");
+  const need = grid.fieldNeeds("solved-level", 0.125, { box }); // all held: nothing more to fetch, and what it all is
+  assert.deepEqual([need.status, need.bytes, need.total > 0], ["grid", 0, true]);
+  const rows = grid.fieldRows("solved-level", 0.125, "at");
+  assert.deepEqual([rows.status, rows.epoch_id, rows.rows, rows.how, rows.u, rows.sampleTime, rows.nextTime, typeof rows.segment], ["grid", "g0", [0, 1], "interpolated", 0.5, 0, 0.25, "string"]);
+  assert.deepEqual([grid.fieldRows("solved-level", 0.25, "at").rows, grid.fieldRows("solved-level", 0.25, "at").u], [[1], 0]);
+  const into = new Float32Array(70).fill(-1), wrote = grid.fieldRow("solved-level", rows.segment, 1, { box, into, none: -9 });
+  assert.deepEqual([wrote.status, wrote.size, wrote.low, wrote.level, wrote.sampleTime, into[0], into[58], into[57]], ["read", [10, 7, 1], [0, 0, 0], 1, 0.25, 1.0625, -9, Math.fround(1 + 0.1 * 7 + 0.01 * 5 + 0.001 * 0 + 0.25 * 0.25)]);
+  assert.equal(grid.fieldRow("solved-level", rows.segment, 1, { box, into: new Float64Array(70) }).why, "target");
+  // At level 1 (factor 2, 5 by 4 by 3 cells), where the view mostly reads: its cell (0, 0, 0) at row 1 the mean of the
+  // eight 32-bit values of the fine cells i, j, k in {0, 1}, added in 64 bits in C order and rounded once to 32.
+  assert.equal((await grid.prepareField("solved-level", 0.25, { level: 1 })).status, "read");
+  const coarse = new Float32Array(60), atOne = grid.fieldRow("solved-level", rows.segment, 1, { level: 1, into: coarse });
+  let fine = 0;
+  for (const k of [0, 1]) for (const j of [0, 1]) for (const i of [0, 1]) fine += Math.fround(1 + 0.1 * i + 0.01 * j + 0.001 * k + 0.25 * 0.25);
+  assert.deepEqual([atOne.status, atOne.size, atOne.level, coarse[0]], ["read", [5, 4, 3], 2, Math.fround(fine / 8)]);
+  assert.deepEqual(grid.fieldLevels("solved-level"), [{ level: 0, factor: 1, shape: [10, 7, 5] }, { level: 1, factor: 2, shape: [5, 4, 3] }, { level: 2, factor: 4, shape: [3, 2, 2] }]);
+  const times = grid.fieldTimes("solved-level");
+  assert.deepEqual([times.status, [...times.times], times.segments.map((one) => one.rows)], ["times", [0, 0.25, 0.5, 0.75, 1], [5]]);
+  // What the field keeps, kept exactly as asked with the store's budget left alone; and a read slowed by the store's own
+  // hook, cancelled while it is out: it resolves cancelled and its late reads are not kept.
+  const holding = grid.fieldHeld("solved-level"), budget = grid.store.budget;
+  assert.ok(holding.resources.length > 0 && holding.bytes > 0);
+  grid.releaseField("solved-level", { keep: holding.resources.slice(0, 1) });
+  assert.deepEqual([grid.fieldHeld("solved-level").resources, grid.store.budget], [holding.resources.slice(0, 1), budget]);
+  const slow = await open("field-grid", "solved"), late = new AbortController();
+  let open_, asked = 0;
+  const gate = new Promise((resolve) => (open_ = resolve));
+  slow.store.delay = () => ((asked += 1), gate);
+  const pending = slow.prepareField("solved-level", 0.75, { box, signal: late.signal });
+  while (!asked) await new Promise((resolve) => setTimeout(resolve, 1));
+  late.abort();
+  slow.store.delay = null;
+  open_();
+  assert.deepEqual([(await pending).status, slow.fieldHeld("solved-level").resources], ["cancelled", []]);
 });

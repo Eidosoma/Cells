@@ -2058,7 +2058,9 @@ def field_grid(out, size=None, saved=3):
     0.5 s and the grid's from then on.
 
     `size` (the maker's --grid option, never committed) writes the run `solved` alone, its level on a grid of size by
-    size by size cells, saved at `saved` times (3 unless said), for measuring.
+    size by size cells, saved at `saved` times (3 unless said), for measuring: its samples blend within the largest gap
+    between its saved times, and one body with a shape, body-0 at (-4 nx + 8 nx t, 0, 0) through the grid's middle along
+    x, records the level it met, so that a viewer offers the field.
     """
     size = [size] * 3 if isinstance(size, int) else size  # the cells along x, y and z
     folder = out / ("field-grid" if size is None else f"field-grid-{'x'.join(map(str, size))}")
@@ -2101,6 +2103,8 @@ def field_grid(out, size=None, saved=3):
     segments, times_of = cut_stream(arrays, "medium-steps", [list(range(len(times)))], times[1] if size else slow)
     grid = {"shape": shape, "low": [-5.0 * nx, -5.0 * ny, -5.0 * nz], "spacing": [10.0, 10.0, 10.0], "values_at": "cell", "arrays": {"present": arrays.add("solved-level-present", "uint8", list(C.GRID_AXES), [nz, ny, nx], present)}}
     solved = {"field_id": "solved-level", "label": "The level that is solved", "entity_id": "medium", "frame_id": "world", "quantity": level_q, "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": None, "grid": grid}]}
+    # The largest gap its samples blend within: 1/4 s as saved, and for measuring the largest between its saved times.
+    linear = {**linear, "max_gap_s": max(b - a for a, b in zip(times, times[1:]))} if size else linear
     named = {"value": arrays.add("solved-level-s0", "float32", ["sample", *C.GRID_AXES], [len(times), nz, ny, nx], values, times=times)}
     if valid is not None:
         named["validity"] = arrays.add("solved-level-valid-s0", "uint8", ["sample", *C.GRID_AXES], [len(times), nz, ny, nx], valid, times=times)
@@ -2118,11 +2122,13 @@ def field_grid(out, size=None, saved=3):
     tracks, shapes, entities = list(field_tracks), [], [medium]
     if size is None:
         place = {"body-0": lambda t: [-45.0 + 90.0 * t, 2.0, 3.0], "body-1": lambda t: [20.0 + 25.0 * t, 10.0 + 20.0 * t, -10.0], "body-2": lambda t: [50.0 - 40.0 * t, -35.0 + 10.0 * t, -25.0 + 5.0 * t]}
-        b_segments, b_tracks, shapes, b_entities = bodies_run(arrays, place, solved, grid, values, valid, present, times, linear, list(range(9)))
-        streams.append({"stream_id": "bodies", "label": "The bodies, every 1/8 s", "segments": b_segments})
-        tracks += b_tracks
-        entities += b_entities
-    capabilities = ["raw_binary@1", C.FIELD_GRID_CAPABILITY, *([] if size else ["position@1", "entity_quantity@1"])]
+    else:
+        place = {"body-0": lambda t: [-4.0 * nx + 8.0 * nx * t, 0.0, 0.0]}
+    b_segments, b_tracks, shapes, b_entities = bodies_run(arrays, place, solved, grid, values, valid, present, times, linear, list(range(9)))
+    streams.append({"stream_id": "bodies", "label": "The bodies, every 1/8 s", "segments": b_segments})
+    tracks += b_tracks
+    entities += b_entities
+    capabilities = ["raw_binary@1", C.FIELD_GRID_CAPABILITY, "position@1", "entity_quantity@1"]
     view = view_of(run_id, 0.0, 1.0, capabilities=capabilities, detail=invented("Each cell's level, and each node's, follows the rule given in words; the level each body met is the grid's own value at its place."), entities=entities, shapes=shapes, fields=fields, streams=streams, tracks=tracks)
     write_run(folder, run_id, view, arrays)
     runs.append(run_entry(run_id, run_id, "A level solved on a grid of cells, and two at nodes", {}))
@@ -2147,6 +2153,252 @@ def field_grid(out, size=None, saved=3):
         folder / C.MANIFEST_FILE,
         manifest(
             {"id": "fixture-field-grid", "title": "A field given on a grid (conformance fixture)", "question": "Does a package save a medium's level on a grid of cells and of nodes, with where the medium is, and the level each body met at its place?", "description": "Invented bodies move through an invented medium whose levels are saved on grids."},
+            [{"id": "subject-0", "label": "Invented bodies in an invented medium"}],
+            runs,
+            shared,
+        ),
+    )
+    return folder
+
+
+def block_of(place, grid, at_cells=True):
+    """The numbers i + nx (j + ny k) of the 2 by 2 by 2 cells whose centres (or nodes) are nearest a place on a grid, in C
+    order (x fastest): an invented stencil, as a producer of an exchange might meet the cells about a body."""
+    low = []
+    for axis in range(3):
+        where = (place[axis] - grid["low"][axis]) / grid["spacing"][axis] - (0.5 if at_cells else 0.0)
+        low.append(min(max(math.floor(where), 0), grid["shape"][axis] - 2))
+    nx, ny = grid["shape"][0], grid["shape"][1]
+    return [low[0] + di + nx * (low[1] + dj + ny * (low[2] + dk)) for dk in (0, 1) for dj in (0, 1) for di in (0, 1)]
+
+
+def cell_at(place, grid):
+    """The number of the cell of a grid that holds a place (its high face closed)."""
+    found = []
+    for axis in range(3):
+        where = math.floor((place[axis] - grid["low"][axis]) / grid["spacing"][axis])
+        found.append(min(max(where, 0), grid["shape"][axis] - 1))
+    return found[0] + grid["shape"][0] * (found[1] + grid["shape"][1] * found[2])
+
+
+def exchange_rows(times, bodies, slots, met, alive, unused, per=1):
+    """The arrays of an exchange over [row, body, slot(, member)]: `met(body, t0, t1)` gives the [(cell, amount or a list
+    of an amount for each member)] a body met in (t0, t1], the cells in the order first met; a row whose body does not
+    live (alive(body, t) false) or the segment's first row is masked (0), its slots naming `unused(body)` with the amount
+    0; a slot not used names `unused(body)` with the amount 0. Returns (cells, amounts, mask), flat."""
+    cells, amounts, mask = [], [], []
+    for row, t in enumerate(times):
+        for body in bodies:
+            given = row > 0 and alive(body, t)
+            pairs = met(body, times[row - 1], t) if given else []
+            if len(pairs) > slots:
+                raise ValueError(f"{body} meets {len(pairs)} cells in a row, more than its {slots} slots")
+            mask.append(1 if given else 0)
+            for slot in range(slots):
+                cell, amount = pairs[slot] if slot < len(pairs) else (unused(body), [0.0] * per if per > 1 else 0.0)
+                cells.append(cell)
+                amounts.extend(amount if per > 1 else [amount])
+    return cells, amounts, mask
+
+
+def field_exchange(out, bodies=None):
+    """An exchange between bodies and a field given on a grid (docs/spatial_replay_v2/FIELDS.md, "An exchange between
+    bodies and a field"). All numbers are invented, the amounts too: nothing takes them out of the fields' values or puts
+    them in. Lengths in nm, times in s, amounts in amol.
+
+    The run `taken`, from 0 to 1 s, holds the medium of the fixture field-grid's run `solved`: `level`, a grid of 10 by 7
+    by 5 cells from (-50, -35, -25), cells of 10 nm, 32-bit values 1 + 0.1 i + 0.01 j + 0.001 k + 0.25 t saved every
+    1/4 s, the medium not where i >= 8 and j >= 5 (its present mask); and `two-levels`, two members m0 and m1 at the
+    nodes of a grid of 5 by 4 by 3 from (-40, -30, -20), 20 nm apart, 64-bit values held from one saved time to the next.
+    The exchanges are saved every 1/8 s on the stream `bodies`, nine rows. A row says what moved since the row saved
+    before; the first row covers no time and is masked. A body's block is the 2 by 2 by 2 cells (or nodes) nearest it.
+      * `level-exchange`, positive from_field, 12 slots, of seven bodies:
+        - body-0 at (-45 + 90 t, 2, 3) takes 0.125 amol from each cell of its block every 1/32 s: a row names every cell
+          of the four blocks it met since the row before, more than one block's eight, each with its sum;
+        - body-1 at (15 + 5 t, 15 + 5 t, -10) gives 0.25 amol to each cell of its block each row (an amount of -0.25):
+          the cells (6..7, 4..5, 1..2), beside the region the present mask leaves out; its slots not used name the cell
+          (8, 5, 1), where the medium is not, with the amount 0. body-0 and body-1 both name the cell (6, 4, 2), 186, in
+          the rows at 0.625 and 0.75 s, one taking and one giving: two bodies on one cell in one row, each its own share;
+        - body-2 at (-20, -10, 0) takes 0.5 and 0.25 amol from the cell it is in, in two slots, and 0.125 from the cell
+          below it, each row: three slots used of twelve, the rest naming cell 0 with the amount 0;
+        - body-3 at (-20, 10, 0), born at 0.375 s, and body-4 at (20, -10, 0), retired at 0.625 s, as body-2, masked
+          where they do not live (body-3 at 0.375 s too: that row covers time before its birth);
+        - pair-front at (0, 0, -10) and pair-back at (10, 0, -10), the two parts of the body `pair` (part_of), each take
+          0.25 amol from the cell it is in each row: a body that exchanges at two places of its own is two entities.
+      * `two-levels-exchange`, positive to_field, 8 slots, of body-0 with the nodes of `two-levels`: 0.25 amol of m0 and
+        0.5 of m1 to each node of its block each row (a field that lists members: the amount's last axis is its members).
+    The run `crowd`, from 0 to 1 s: a population `swarm` of the entity all-swarm, its epochs q0 to 0.5 s (members 0, 1
+    and 2) and q1 from then on (0, 2 and 3), member 1 retired and member 3 born at 0.5 s; `crowd-level`, a grid of 4 by
+    3 by 2 cells from (-20, -15, -10), cells of 10 nm, 64-bit values 2 + 0.5 i + t saved at 0, 0.5 and 1 s; and
+    `swarm-exchange`, positive from_field, 2 slots, on the stream `swarm-steps` every 1/8 s cut at 0.5 s: member n at
+    (-15 + 10 (n mod 4), -10 + 10 (n mod 3), -5) takes 0.1 (n + 1) amol from the cell it is in each row, an entry for each
+    epoch of the population (population_epoch) in the grid epoch g0; and `swarm-poses`, a pose of each member alive, at
+    its place moved t along x, not turned.
+
+    `bodies` (the maker's --bodies option, never committed) writes the run `taken` alone, its `level-exchange` of that
+    many bodies of 8 slots each on a grid of 64 cells along each axis, for measuring.
+    """
+    folder = out / ("field-exchange" if bodies is None else f"field-exchange-{bodies}")
+    dt, slow = 0.125, 0.25
+    medium = {"id": "medium", "label": "The medium", "type": "example.medium", "instance_kind": "context", "lifetime": ALWAYS}
+    level_q = {"meaning": "The level of the first substance in the medium, the mean over each cell", "unit": "uM", "role": "state"}
+    linear = {"value": "linear", "max_gap_s": slow, "basis": "Invented: each cell's level changes at a constant rate between saved times"}
+    once = {"cell": "sample_only", "amount": "sample_only"}
+    runs, shared = [], ["raw_binary@1", C.FIELD_GRID_CAPABILITY, C.FIELD_EXCHANGE_CAPABILITY]
+
+    # ---- taken: the medium of field-grid's run solved, and bodies that take from it and give to it
+    run_id, arrays = "taken", Arrays("taken")
+    shape = [64, 64, 64] if bodies else [10, 7, 5]
+    nx, ny, nz = shape
+    times = [n * slow for n in range(5)]
+    present = [0 if i >= nx * 8 // 10 and j >= ny * 5 // 7 else 1 for k in range(nz) for j in range(ny) for i in range(nx)]
+    grid = {"shape": shape, "low": [-5.0 * nx, -5.0 * ny, -5.0 * nz], "spacing": [10.0, 10.0, 10.0], "values_at": "cell", "arrays": {"present": arrays.add("level-present", "uint8", list(C.GRID_AXES), [nz, ny, nx], present)}}
+    level = {"field_id": "level", "label": "The level of the medium", "entity_id": "medium", "frame_id": "world", "quantity": level_q, "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": None, "grid": grid}]}
+    m_segments, _ = cut_stream(arrays, "medium-steps", [list(range(5))], slow)
+    values = grid_samples(shape, times, lambda i, j, k, t: 1 + 0.1 * i + 0.01 * j + 0.001 * k + 0.25 * t, "f")
+    tracks = [{"track_id": "level-samples", "kind": "field", "label": "The level, saved", "field_id": "level", "entity_ids": ["medium"], "stream_id": "medium-steps", "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": {"value": arrays.add("level-s0", "float32", ["sample", *C.GRID_AXES], [5, nz, ny, nx], values, times=times)}, "interpolation": linear}], "origin": INVENTED}]
+    fields, entities, relationships = [level], [medium], []
+    b_segments, b_times = cut_stream(arrays, "bodies", [list(range(9))], dt)
+    b_times = b_times[0]
+    taken = {"meaning": "The amount of the first substance moved between a body and a cell", "unit": "amol", "positive": "from_field"}
+    if bodies:
+        # Many bodies on a lattice through the grid, each taking 0.125 amol from each cell of its block where the medium is,
+        # each row (a cell of its block where the medium is not is met with no amount: its slot is not used).
+        names = [f"body-{n}" for n in range(bodies)]
+        side = max(1, round(bodies ** (1.0 / 3.0)) + 1)
+        place = {name: [-5.0 * nx + 10.0 * nx * ((n % side) + 0.5) / side, -5.0 * ny + 10.0 * ny * (((n // side) % side) + 0.5) / side, -5.0 * nz + 10.0 * nz * ((n // side // side % side) + 0.5) / side] for n, name in enumerate(names)}
+        slots, met = 8, (lambda body, t0, t1: [(cell, 0.125) for cell in block_of(place[body], grid) if present[cell]])
+        alive, unused = (lambda body, t: True), (lambda body: 0)
+        entities += [{"id": name, "label": f"Body {n}", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS} for n, name in enumerate(names)]
+    else:
+        names = ["body-0", "body-1", "body-2", "body-3", "body-4", "pair-front", "pair-back"]
+        path = {"body-0": lambda t: [-45.0 + 90.0 * t, 2.0, 3.0], "body-1": lambda t: [15.0 + 5.0 * t, 15.0 + 5.0 * t, -10.0]}
+        still = {"body-2": [-20.0, -10.0, 0.0], "body-3": [-20.0, 10.0, 0.0], "body-4": [20.0, -10.0, 0.0], "pair-front": [0.0, 0.0, -10.0], "pair-back": [10.0, 0.0, -10.0]}
+        lives = {"body-3": {"birth_s": 0.375, "death_s": None}, "body-4": {"birth_s": None, "death_s": 0.625}}
+
+        def met(body, t0, t1):
+            if body == "body-0":  # every 1/32 s since the row before: four blocks, the cells in the order first met
+                sums = {}
+                for step in range(1, 5):
+                    for cell in block_of(path[body](t0 + (t1 - t0) * step / 4), grid):
+                        sums[cell] = sums.get(cell, 0.0) + 0.125
+                return list(sums.items())
+            if body == "body-1":
+                return [(cell, -0.25) for cell in block_of(path[body](t1), grid)]
+            if body in ("pair-front", "pair-back"):
+                return [(cell_at(still[body], grid), 0.25)]
+            here = cell_at(still[body], grid)
+            return [(here, 0.5), (here, 0.25), (here - nx * ny, 0.125)]
+
+        slots = 12
+        alive = lambda body, t: body not in lives or ((lives[body]["birth_s"] is None or lives[body]["birth_s"] < t) and (lives[body]["death_s"] is None or t < lives[body]["death_s"]))  # noqa: E731
+        unused = lambda body: 8 + nx * (5 + ny * 1) if body == "body-1" else 0  # noqa: E731
+        entities += [{"id": name, "label": f"Body {name[-1]}", "type": "example.body", "instance_kind": "individual", "lifetime": lives.get(name, ALWAYS)} for name in names[:5]]
+        entities += [{"id": "pair", "label": "A body with two parts", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS}]
+        entities += [{"id": name, "label": f"The {name[5:]} part of the pair", "type": "example.part", "instance_kind": "individual", "lifetime": ALWAYS} for name in names[5:]]
+        relationships = [{"kind": "part_of", "from": part, "to": "pair", "intervals": [{"start_s": 0.0, "end_s": None}]} for part in names[5:]]
+    cells, amounts, mask = exchange_rows(b_times, names, slots, met, alive, unused)
+    count = len(b_times)
+    exchange_arrays = {
+        "cell": arrays.add("level-exchange-cell-s0", "uint32", ["sample", "entity", "slot"], [count, len(names), slots], cells, times=b_times),
+        "amount": arrays.add("level-exchange-amount-s0", "float64", ["sample", "entity", "slot"], [count, len(names), slots], amounts, times=b_times),
+        "validity": arrays.add("level-exchange-valid-s0", "uint8", ["sample", "entity"], [count, len(names)], mask, times=b_times),
+    }
+    tracks.append({"track_id": "level-exchange", "kind": "exchange", "label": "What the bodies took from the level and gave to it", "field_id": "level", "entity_ids": names, "stream_id": "bodies", "amount": taken, "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": exchange_arrays, "interpolation": once}], "origin": INVENTED})
+    capabilities = list(shared)
+    if not bodies:
+        # The two levels at nodes, and body-0's exchange with both.
+        node_shape, members = [5, 4, 3], [{"member_id": "m0", "label": "First"}, {"member_id": "m1", "label": "Second"}]
+        node_grid = {"shape": node_shape, "low": [-40.0, -30.0, -20.0], "spacing": [20.0, 20.0, 20.0], "values_at": "node", "between": "linear", "basis": "Invented: the level changes at a constant rate between nodes"}
+        fields.append({"field_id": "two-levels", "label": "Two levels at the nodes", "entity_id": "medium", "frame_id": "world", "quantity": {"meaning": "The levels of two substances in the medium, at each node", "unit": "uM", "role": "state", "members": members}, "epochs": [{"epoch_id": "n0", "start_s": 0.0, "end_s": None, "grid": node_grid}]})
+        nodes = grid_samples(node_shape, times, lambda i, j, k, t: [float(i * j + k) + 4.0 * t, 100.0 + i - j + 2.0 * k * t], "d")
+        node_values = arrays.add("two-levels-s0", "float64", ["sample", *C.GRID_AXES, "member"], [5, node_shape[2], node_shape[1], node_shape[0], 2], nodes, times=times)
+        tracks.append({"track_id": "two-levels-samples", "kind": "field", "label": "Two levels at the nodes, saved", "field_id": "two-levels", "entity_ids": ["medium"], "stream_id": "medium-steps", "segments": [{"segment_id": "s0", "topology_epoch": "n0", "arrays": {"value": node_values}, "interpolation": {"value": "hold", "basis": "Invented: each node's levels are held from one saved time to the next"}}], "origin": INVENTED})
+        given = {"meaning": "The amounts of the two substances moved between the body and a node", "unit": "amol", "positive": "to_field"}
+        n_cells, n_amounts, n_mask = exchange_rows(b_times, ["body-0"], 8, lambda body, t0, t1: [(node, [0.25, 0.5]) for node in block_of(path["body-0"](t1), node_grid, at_cells=False)], lambda body, t: True, lambda body: 0, per=2)
+        node_arrays = {
+            "cell": arrays.add("two-levels-exchange-cell-s0", "uint32", ["sample", "entity", "slot"], [count, 1, 8], n_cells, times=b_times),
+            "amount": arrays.add("two-levels-exchange-amount-s0", "float64", ["sample", "entity", "slot", "member"], [count, 1, 8, 2], n_amounts, times=b_times),
+            "validity": arrays.add("two-levels-exchange-valid-s0", "uint8", ["sample", "entity"], [count, 1], n_mask, times=b_times),
+        }
+        tracks.append({"track_id": "two-levels-exchange", "kind": "exchange", "label": "What body-0 gave to the two levels", "field_id": "two-levels", "entity_ids": ["body-0"], "stream_id": "bodies", "amount": given, "segments": [{"segment_id": "s0", "topology_epoch": "n0", "arrays": node_arrays, "interpolation": once}], "origin": INVENTED})
+        capabilities += [C.LIFETIME_CAPABILITY]
+    streams = [{"stream_id": "medium-steps", "label": "The medium, every 1/4 s", "segments": m_segments}, {"stream_id": "bodies", "label": "The bodies, every 1/8 s", "segments": b_segments}]
+    view = view_of(run_id, 0.0, 1.0, capabilities=capabilities, detail=invented("Each cell's level follows the rule given in words, and what each body took or gave is invented as the docstring of the maker says."), entities=entities, relationships=relationships, fields=fields, streams=streams, tracks=tracks)
+    write_run(folder, run_id, view, arrays)
+    runs.append(run_entry(run_id, run_id, "Bodies that take from a level on a grid and give to it", {}))
+
+    if not bodies:
+        # ---- crowd: a population's members take from a level on a grid
+        run_id, arrays = "crowd", Arrays("crowd")
+        g_shape, g_times = [4, 3, 2], [0.0, 0.5, 1.0]
+        g_grid = {"shape": g_shape, "low": [-20.0, -15.0, -10.0], "spacing": [10.0, 10.0, 10.0], "values_at": "cell"}
+        crowd_level = {"field_id": "crowd-level", "label": "The level about the swarm", "entity_id": "medium", "frame_id": "world", "quantity": level_q, "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": None, "grid": g_grid}]}
+        g_segments, _ = cut_stream(arrays, "medium-steps", [[0, 1, 2]], 0.5)
+        g_values = grid_samples(g_shape, g_times, lambda i, j, k, t: 2.0 + 0.5 * i + t, "d")
+        level_track = {"track_id": "crowd-level-samples", "kind": "field", "label": "The level about the swarm, saved", "field_id": "crowd-level", "entity_ids": ["medium"], "stream_id": "medium-steps", "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": {"value": arrays.add("crowd-level-s0", "float64", ["sample", *C.GRID_AXES], [3, 2, 3, 4], g_values, times=g_times)}, "interpolation": {"value": "linear", "max_gap_s": 0.5, "basis": "Invented: each cell's level changes at a constant rate between saved times"}}], "origin": INVENTED}
+        change = 0.5
+        tables = {"q0": [0, 1, 2], "q1": [0, 2, 3]}
+        born, retired = {3: change}, {1: change}
+        epochs = []
+        for epoch_id, start, end in (("q0", 0.0, change), ("q1", change, None)):
+            numbers = tables[epoch_id]
+            columns = {
+                "numbers": ("uint32", numbers),
+                "birth_s": ("float64", [float(born.get(n, 0.0)) for n in numbers]),
+                "born": ("uint8", [1 if n in born else 0 for n in numbers]),
+                "death_s": ("float64", [float(retired.get(n, 0.0)) for n in numbers]),
+                "retired": ("uint8", [1 if n in retired else 0 for n in numbers]),
+                "parent": ("uint32", [0 for n in numbers]),
+                "has_parent": ("uint8", [0 for n in numbers]),
+            }
+            named = {role: arrays.add(f"swarm-{epoch_id}-{role}", dtype, ["entity"], [len(numbers)], values) for role, (dtype, values) in columns.items()}
+            epochs.append({"epoch_id": epoch_id, "start_s": start, "end_s": end, "member_count": len(numbers), "arrays": named})
+        s_segments, s_times = cut_stream(arrays, "swarm-steps", [list(range(0, 5)), list(range(4, 9))], dt)
+        place = lambda n: [-15.0 + 10.0 * (n % 4), -10.0 + 10.0 * (n % 3), -5.0]  # noqa: E731
+        entries, poses = [], []
+        for g, (seg_times, epoch_id) in enumerate(zip(s_times, ("q0", "q1"))):
+            numbers, last = tables[epoch_id], len(seg_times) - 1
+
+            def lives_at(n, t, row=0, last=last, g=g):
+                birth, death = born.get(n), retired.get(n)
+                if g == 0 and row == last:  # the left-limit sample: the state just before the cut
+                    return (birth is None or birth < t) and (death is None or t <= death)
+                return (birth is None or birth <= t) and (death is None or t < death)
+
+            s_cells, s_amounts, s_mask = [], [], []
+            for row, t in enumerate(seg_times):
+                for n in numbers:
+                    given = row > 0 and lives_at(n, t, row)
+                    s_mask.append(1 if given else 0)
+                    s_cells += [cell_at(place(n), g_grid), 0]
+                    s_amounts += [0.1 * (n + 1) if given else 0.0, 0.0]
+            shape_s = [len(seg_times), len(numbers)]
+            alive_rows = [1 if lives_at(n, t, row) else 0 for row, t in enumerate(seg_times) for n in numbers]
+            moved = [v for row, t in enumerate(seg_times) for k, n in enumerate(numbers) for v in ([place(n)[0] + t, place(n)[1], place(n)[2]] if alive_rows[row * len(numbers) + k] else [0.0, 0.0, 0.0])]
+            poses.append({"segment_id": f"s{g}", "topology_epoch": epoch_id, "arrays": {
+                "position": arrays.add(f"swarm-position-s{g}", "float64", ["sample", "entity", "xyz"], [*shape_s, 3], moved, index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=seg_times),
+                "orientation": arrays.add(f"swarm-orientation-s{g}", "float64", ["sample", "entity", "xyzw"], [*shape_s, 4], [0.0, 0.0, 0.0, 1.0] * (len(seg_times) * len(numbers)), index_maps={"xyzw": list(C.COMPONENT_AXES["xyzw"])}, times=seg_times),
+                "validity": arrays.add(f"swarm-pose-valid-s{g}", "uint8", ["sample", "entity"], shape_s, alive_rows, times=seg_times),
+            }, "interpolation": {"position": "linear", "orientation": "slerp", "max_gap_s": dt, "basis": "Invented: each member moves along x at a constant velocity, not turning"}})
+            entries.append({"segment_id": f"s{g}", "topology_epoch": "g0", "population_epoch": epoch_id, "arrays": {
+                "cell": arrays.add(f"swarm-exchange-cell-s{g}", "uint32", ["sample", "entity", "slot"], [*shape_s, 2], s_cells, times=seg_times),
+                "amount": arrays.add(f"swarm-exchange-amount-s{g}", "float64", ["sample", "entity", "slot"], [*shape_s, 2], s_amounts, times=seg_times),
+                "validity": arrays.add(f"swarm-exchange-valid-s{g}", "uint8", ["sample", "entity"], shape_s, s_mask, times=seg_times),
+            }, "interpolation": once})
+        swarm_exchange = {"track_id": "swarm-exchange", "kind": "exchange", "label": "What the swarm took from the level", "field_id": "crowd-level", "population_id": "swarm", "stream_id": "swarm-steps", "amount": taken, "segments": entries, "origin": INVENTED}
+        c_entities = [medium, {"id": "all-swarm", "label": "The swarm", "type": "example.bodies", "instance_kind": "context", "lifetime": ALWAYS}]
+        c_capabilities = [*shared, C.LIFETIME_CAPABILITY, C.POPULATIONS_CAPABILITY, "rigid_pose@1"]
+        swarm_poses = {"track_id": "swarm-poses", "kind": "rigid_pose", "label": "Where the swarm's members are", "population_id": "swarm", "parent_frame_id": "world", "stream_id": "swarm-steps", "segments": poses, "origin": INVENTED}
+        domains = [{"domain_id": "swarm", "kind": "population", "entity_id": "all-swarm", "of": {"type": "example.body", "label": "Body"}, "epochs": epochs}]
+        c_streams = [{"stream_id": "medium-steps", "label": "The medium, every 1/2 s", "segments": g_segments}, {"stream_id": "swarm-steps", "label": "The swarm, every 1/8 s", "segments": s_segments}]
+        view = view_of(run_id, 0.0, 1.0, capabilities=c_capabilities, detail=invented("Each cell's level follows the rule given in words, and what each member took is invented as the docstring of the maker says."), entities=c_entities, domains=domains, fields=[crowd_level], streams=c_streams, tracks=[level_track, swarm_exchange, swarm_poses])
+        write_run(folder, run_id, view, arrays)
+        runs.append(run_entry(run_id, run_id, "A population's members take from a level on a grid", {}))
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-field-exchange", "title": "An exchange between bodies and a field (conformance fixture)", "question": "Does a package say what moved between each body and each cell of a field's grid, row by row?", "description": "Invented bodies take from an invented medium whose level is saved on a grid, and give to it."},
             [{"id": "subject-0", "label": "Invented bodies in an invented medium"}],
             runs,
             shared,
@@ -2389,6 +2641,9 @@ def junctions_compact(out):
         if any(row[3] for row in rows):
             columns["seam"] = ("float64", list(C.POPULATION_COLUMN_AXES["seam"]), [count, C.SEAM_ENDS, 3], [v for row in rows for place in (row[3] or ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))) for v in place])
             columns["has_seam"] = ("uint8", ["entity"], [count], [1 if row[3] else 0 for row in rows])
+            # Its seams' places are in the frame of the surface whose faces are the cells (the lead, 9 December 2026),
+            # and carry the origin the population states once (revision 2.0, step 6).
+            domain["seam_origin"] = INVENTED
         maps = {"seam": {"xyz": list(C.COMPONENT_AXES["xyz"])}}
         named = {role: arrays.add(f"{name}-j0-{role}", dtype, axes, shape, values, index_maps=maps.get(role)) for role, (dtype, axes, shape, values) in columns.items()}
         domains.append({**domain, "epochs": [{"epoch_id": "j0", "start_s": 0.0, "end_s": None, "member_count": count, "arrays": named}]})
@@ -2495,7 +2750,7 @@ def large_sheet(out, cells):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations, "junctions-compact": junctions_compact, "field-grid": field_grid}
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations, "junctions-compact": junctions_compact, "field-grid": field_grid, "field-exchange": field_exchange}
 
 
 def main(argv=None):
@@ -2507,6 +2762,7 @@ def main(argv=None):
     parser.add_argument("--grid", help="write the run solved of the fixture field-grid alone, its level on a grid of this many cells along each axis (128 or 256), or along x, y and z (128x128x64), into OUT/field-grid-<cells>, for measuring; never committed")
     parser.add_argument("--saved", type=int, default=3, help="with --grid: the saved times (at least 2)")
     parser.add_argument("--cells", type=int, help="write a large sheet stated as tables alone, about this many cells (a square; 20000, or 524288 for the limit), into OUT/sheet-compact-<cells>, for measuring: it is never committed")
+    parser.add_argument("--bodies", type=int, help="write the run taken of the fixture field-exchange alone, its exchange of this many bodies of 8 slots each (32768 for 2**15), into OUT/field-exchange-<bodies>, for measuring: it is never committed")
     args = parser.parse_args(argv)
     if args.list:
         print("\n".join(f"{name}  {FIXTURES[name].__doc__.strip().splitlines()[0]}" for name in sorted(FIXTURES)))
@@ -2526,6 +2782,11 @@ def main(argv=None):
         if args.only or args.members is not None or args.cells is not None or len(cells) != 3 or min(cells) < 2 or args.saved < 2:
             parser.error("--grid writes the run solved of field-grid alone, of at least 2 cells along each axis (N, or NXxNYxNZ) and 2 saved times")
         print(json.dumps({"out": out.name, "fixtures": {"field-grid": field_grid(out, cells, args.saved).name}}))
+        return 0
+    if args.bodies is not None:
+        if args.only or args.members is not None or args.grid is not None or args.cells is not None or args.bodies < 1:
+            parser.error("--bodies writes the run taken of field-exchange alone, of at least one body")
+        print(json.dumps({"out": out.name, "fixtures": {"field-exchange": field_exchange(out, args.bodies).name}}))
         return 0
     if args.cells is not None:
         if args.only or args.members is not None or not 4 <= args.cells <= C.POPULATION_LIMIT:

@@ -141,6 +141,15 @@ out. It writes no level and cuts no brick: those are the packager's. What a vali
 of a grid or of its samples is refused with words before anything is written, and a vector field
 (field_vector@1, not designed) by name.
 
+**An exchange between bodies and a field** (revision 2.0, step 6, its second half; FIELDS.md). An
+``Exchange`` among a run's tracks gives, by grid epoch, what moved between each body and the cells
+of the field's grid since the row saved before: ``cell`` and ``amount`` [rows, bodies, slots] (the
+field's members last on ``amount``) and ``validity`` [rows, bodies], as the run saved them. A slot
+not used gives the amount 0 and names a cell of the grid; a row whose mask is 0 says nothing of its
+body. An exchange of a population's members gives its arrays by the pair (grid epoch, population
+epoch). The recorder writes a track of kind ``exchange`` with each chunk's least and most of the
+amounts read, works out field_exchange@1, and refuses with words what a validator would refuse.
+
 **A population** (revision 2.0, step 5, on the viewer lane's branch; visualizer/docs/
 spatial_replay_v2/POPULATIONS.md). Many like bodies are one ``Domain`` of the kind ``population``:
 its declaration (``entity_id``, the bodies as a whole, of the instance kind context; ``of``, what
@@ -361,6 +370,28 @@ class Field:
     policy: dict | None = None
     origin: dict | None = None
     track: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Exchange:
+    """An exchange between bodies and a field given on a grid (revision 2.0, step 6; FIELDS.md,
+    "What a producer would write"), handed in among a run's tracks: the track's own fields
+    (``fields``: track_id, kind "exchange", label, field_id, entity_ids, stream_id, ``amount``
+    {meaning, unit, positive}, origin), and by the id of an epoch of the field given on a grid its
+    rows as the run saved them, the stream's times in its segments inside the epoch, in order:
+    ``cell`` [rows, bodies, slots] uint32, a cell's number i + nx (j + ny k); ``amount`` the same,
+    float64 or float32 as handed in (never narrowed), with the field's members last where its
+    quantity lists them; ``validity`` [rows, bodies] of 0 and 1, each segment's first row 0. A row
+    says what moved since the row saved before; slots that name one cell add; a slot not used
+    gives the amount 0 and names a cell of the grid; a row whose mask is 0 says nothing of its body.
+    An exchange of a population's members gives ``population_id`` in place of ``entity_ids``, and
+    its arrays by the pair (the grid epoch's id, the population epoch's id), [rows, members, slots]
+    in the population epoch's table order; its mask reads no member outside its life."""
+
+    fields: dict
+    cell: dict = field(default_factory=dict)
+    amount: dict = field(default_factory=dict)
+    validity: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -982,6 +1013,14 @@ def domain_written(domain, view, arrays, populations=()):
             junction_columns(fields, eid, name, statics)
         roles = {role: f"{name}-{eid}-{role}" for role in kind.STATICS if role in statics}
         written.append({**epoch, "arrays": roles} if roles else epoch)
+    if said == "population" and "joins" in fields:
+        seams = any(C.SEAM_PAIR[0] in domain.arrays.get(e["epoch_id"], {}) for e in epochs)
+        if seams != (C.SEAM_ORIGIN in fields):
+            given = "seams and no seam_origin" if seams else "seam_origin and no seam"
+            raise RecordingRefused(
+                f"the population {name!r} gives {given}: the origin its seams carry is given where"
+                " its tables give seams, and there only"
+            )
     fields = {**fields, "epochs": written}
     entities, frames, start, end = declared(view, populations)
     if not kind.sound(fields, entities, frames, start, end):
@@ -1103,6 +1142,7 @@ def junction_columns(fields, eid, name, statics):
     given = [role for role in C.JUNCTION_COLUMNS if role in statics]
     if "joins" not in fields:
         constants = [key for key in C.JUNCTION_ENDS.values() if key in fields]
+        constants += [C.SEAM_ORIGIN] if C.SEAM_ORIGIN in fields else []
         if given or constants:
             raise RecordingRefused(
                 f"{what} gives {', '.join(given + constants)}, which only a population of "
@@ -1366,6 +1406,140 @@ def field_track_written(given, declared, stream, arrays):
     fields |= {"entity_ids": [given.fields.get("entity_id")], "stream_id": given.stream_id}
     origin = plain(given.origin, "a field's origin")
     return {**plain(fields, "a field's track"), "origin": origin, "segments": entries}
+
+
+def exchange_written(given, declared, field_of, stream, arrays, populations=(), laid=None):
+    """The track of kind `exchange` an Exchange gives (revision 2.0, step 6): one entry for each
+    segment of its stream inside an epoch of its field given on a grid, its rows of the epoch's
+    arrays (Exchange.cell, amount and validity), each chunk of its amounts with its least and most
+    over the bodies' rows read. Of a population's members (`populations`: the run's populations'
+    ids; `laid`: their Epochs by id), each segment lies in an epoch of the population too, which
+    its entry names (population_epoch), and its arrays are by the pair (grid epoch, population
+    epoch), one place for each of that epoch's members. Refused with words, before anything is
+    written: its own fields as a validator holds them (V.exchange_amount_wrong, and a population's
+    track's, V.population_track_wrong); a field the run does not give, or one with no epoch given
+    on a grid; a segment across a change of the field's epochs, or of its population's; arrays not
+    of the epoch's rows, the bodies and one number of slots (the amounts with the field's members
+    last), or of the contract's dtypes; a mask that is not 0 and 1, or that reads a member outside
+    its life; a segment's first row not masked; a cell that is not a cell of the grid, in any slot
+    of any row; and an amount read and not 0 on a cell where the grid's present mask is 0.
+    `declared`: the field as the view gives it; `field_of`: the Field handed in (its present
+    masks)."""
+    fields = given.fields if isinstance(given.fields, dict) else {}
+    name = fields.get("track_id")
+    population = None
+    if "population_id" in fields:
+        wrong = V.population_track_wrong(fields, populations)
+        if wrong:
+            raise RecordingRefused(f"the exchange {name!r} {wrong}")
+        population = (laid or {}).get(fields["population_id"])
+    wrong = V.exchange_amount_wrong(fields)
+    if wrong:
+        raise RecordingRefused(f"the exchange {name!r} {wrong}")
+    named = fields["field_id"]
+    if declared is None or field_of is None:
+        said = f"names the field {named!r}, which the run does not give"
+        raise RecordingRefused(f"the exchange {name!r} {said}")
+    ids = fields.get("entity_ids")
+    if population is None and not (isinstance(ids, list) and ids):
+        raise RecordingRefused(f"the exchange {name!r} names no bodies (entity_ids)")
+    epochs = [epoch for epoch in declared["epochs"] if "grid" in epoch]
+    if not epochs:
+        raise RecordingRefused(
+            f"the exchange {name!r} is with the field {named!r}, which no epoch gives on a grid: a"
+            " rule has no cells"
+        )
+    members = V.listed_members(declared.get("quantity"))
+    per = len(members) if members else None
+    # Each group of segments, by its grid epoch (and its population's epoch), in time order.
+    lying = population.lying(stream, name) if population is not None else None
+    rows_of = {}
+    for g, (first, last) in enumerate(stream["spans"]):
+        support = stream["supports"][g]
+        inside = [epoch for epoch in epochs if V.inside_epoch(support, epoch)]
+        crosses = [
+            epoch for epoch in declared["epochs"]
+            if not V.inside_epoch(support, epoch) and epoch["start_s"] < support["end_s"]
+            and (epoch["end_s"] is None or support["start_s"] < epoch["end_s"])
+        ]
+        if not inside and crosses and any("grid" in epoch for epoch in crosses):
+            raise RecordingRefused(
+                f"the segment s{g} of the stream {stream['id']!r} lies across a change of the"
+                f" epochs of the field {named!r}: cut the stream at the change"
+                " (Stream.boundaries)"
+            )
+        if inside and (population is None or lying[g] is not None):
+            key = inside[0]["epoch_id"] if population is None else (inside[0]["epoch_id"], lying[g])
+            rows_of.setdefault(key, []).append((g, first, last))
+    by_id = {epoch["epoch_id"]: epoch for epoch in epochs}
+    entries = []
+    for key, segments in rows_of.items():
+        eid, pid = (key, None) if population is None else key
+        epoch = by_id[eid]
+        rows = sum(last - first + 1 for _, first, last in segments)
+        if pid is None:
+            whose, places = f"the exchange {name!r} in the epoch {eid!r}", len(ids)
+        else:
+            whose = f"the exchange {name!r} in the epochs {eid!r} and {pid!r} (its population's)"
+            places = next(e for e in population.epochs if e["epoch_id"] == pid)["member_count"]
+        why = f": its stream's {rows} times in its segments, its {places} bodies, its slots"
+        given_cell = given.cell.get(key)
+        cell = fitted(given_cell, ("uint32",), [rows, places, None], f"the cells of {whose}", why)
+        slots = cell.shape[2]
+        want = [rows, places, slots, *([per] if per else [])]
+        more = ", its field's members" if per else ""
+        dtypes, given_amount = ("float64", "float32"), given.amount.get(key)
+        amount = fitted(given_amount, dtypes, want, f"the amounts of {whose}", why + more)
+        given_mask = given.validity.get(key)
+        mask = fitted(given_mask, ("uint8",), [rows, places], f"the mask of {whose}", why)
+        if np.any(mask > 1):
+            raise RecordingRefused(f"the mask of {whose} holds other than 0 and 1")
+        count = math.prod(epoch["grid"]["shape"])
+        if np.any(cell >= count):
+            raise RecordingRefused(
+                f"the cells of {whose} name a cell that is not one of its grid's {count}: every"
+                " slot of every row names a cell of the grid, a slot not used too"
+            )
+        present = field_of.present.get(eid)
+        if present is not None:
+            read = np.broadcast_to(mask.astype(bool)[:, :, None], cell.shape)
+            moved = amount != 0 if per is None else np.any(amount != 0, axis=-1)
+            absent = np.asarray(present).reshape(-1)[cell] == 0
+            if np.any(read & moved & absent):
+                said = "gives an amount read and not 0 on a cell where the grid's present mask is 0"
+                raise RecordingRefused(f"{whose} {said}")
+        at = 0
+        for g, first, last in segments:
+            size = last - first + 1
+            part = slice(at, at + size)
+            at += size
+            if np.any(mask[part][0]):
+                said = "is not masked: a segment's first row covers no time"
+                raise RecordingRefused(f"the first row of the segment s{g} of {whose} {said}")
+            times = stream["times"][first : last + 1]
+            if pid is not None:
+                alive = population.lives(pid, times, g < len(stream["spans"]) - 1)
+                if np.any((mask[part] == 1) & (alive == 0)):
+                    said = "reads a member outside its life: there is no exchange outside a life"
+                    raise RecordingRefused(f"the mask of the segment s{g} of {whose} {said}")
+            segment = f"s{g}"
+            axes = ["sample", "entity", C.SLOT_AXIS]
+            entry_arrays = {
+                "cell": arrays.add(f"{name}-cell-{segment}", cell[part], axes, times=times),
+                "amount": arrays.add(
+                    f"{name}-amount-{segment}", amount[part], [*axes, *(["member"] if per else [])],
+                    times=times, scale=range_of(amount[part], mask[part]),
+                ),
+                "validity": arrays.add(
+                    f"{name}-validity-{segment}", mask[part], ["sample", "entity"], times=times
+                ),
+            }
+            interpolation = {"cell": "sample_only", "amount": "sample_only"}
+            entry = {"segment_id": segment, "topology_epoch": eid}
+            if pid is not None:
+                entry["population_epoch"] = pid
+            entries.append({**entry, "arrays": entry_arrays, "interpolation": interpolation})
+    return {**plain(fields, "an exchange"), "segments": entries}
 
 
 def lies_on(fields):
@@ -1716,10 +1890,14 @@ def run_files(run):
     }
     tracks = []
     laid_populations = {key: epochs for key, epochs in laid.items() if epochs.kind == "population"}
+    exchanges = []
     for track in run.tracks:
         stream_id = track.fields.get("stream_id") if isinstance(track.fields, dict) else None
         if not isinstance(stream_id, str) or stream_id not in of_stream:
             raise RecordingRefused(f"the track {track.fields!r:.80} is on no stream of the run")
+        if isinstance(track, Exchange):
+            exchanges.append((track, of_stream[stream_id]))  # written once the fields are (below)
+            continue
         # A track of a population is held as the validator holds one before its arrays are laid
         # (population_track_wrong); a summary over one with the view (population_problems).
         if "population_id" in track.fields:
@@ -1741,6 +1919,16 @@ def run_files(run):
         written_track = field_track_written(item, declared, stream, arrays)
         if written_track is not None:
             tracks.append(written_track)
+    # Each exchange between bodies and a field given on a grid (revision 2.0, step 6).
+    given_fields = {
+        item.fields.get("field_id"): (item, declared)
+        for item, declared in zip(run.fields, fields, strict=True)
+    }
+    for exchange, stream in exchanges:
+        named = exchange.fields.get("field_id") if isinstance(exchange.fields, dict) else None
+        field_of, declared = given_fields.get(named, (None, None))
+        held = (populations, laid_populations)
+        tracks.append(exchange_written(exchange, declared, field_of, stream, arrays, *held))
     events = plain(list(run.events), "the events")
     recorded = {
         "domains": domains,

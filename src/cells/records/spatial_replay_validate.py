@@ -411,6 +411,15 @@ CODES = {
         " or a level's values or mask are not what its level 0 makes: a cell's mean over its fine"
         " cells, given where every one is read, a node's own value.",
     ),
+    "field.exchange": (
+        "problem",
+        "An exchange (revision 2.0, step 6) names no field by an id, or one that is not declared;"
+        " its amount is not {meaning, unit, positive} with its meaning and its unit in words and"
+        " positive one of from_field and to_field; an entry names an epoch of its field that is"
+        " not given on a grid (a rule has no cells), or gives no mask; a segment's first row is"
+        " not masked; a cell is not a cell of the grid, in any slot of any row; or an amount that"
+        " is read and is not 0 is on a cell where the grid's present mask is 0.",
+    ),
     "field.rule": (
         "problem",
         "An epoch's rule is not an object of a form of the table (uniform, gradient, step) with"
@@ -424,7 +433,14 @@ CODES = {
     "event.boundary": ("problem", "A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number."),
     "event.interval": ("problem", "An event known only within an interval is given a track to break: it cannot drive a switch."),
     "events.file": ("problem", "A run's events file is not an object with the run's id and a list of events."),
-    "value.finite": ("problem", "An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value, or a number of a field's rule or of its box, is a number of JSON that is not finite (too large for a 64-bit number)."),
+    "value.finite": (
+        "problem",
+        "An array of numbers holds a value that is not finite: a missing value is masked, never"
+        " NaN; or a number of JSON that a validator reads (a parameter's value, a number of a"
+        " field's rule or of its box, a time, a count, a place) is not finite, a literal too large"
+        " for a 64-bit number: said in place of the field's own code, and nothing more of that"
+        " field.",
+    ),
     # the array index and the data
     "index.format": ("problem", "A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such."),
     "index.field": ("problem", "A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view."),
@@ -479,6 +495,8 @@ class Report:
         self.folder = folder
         self.problems, self.notes = [], []
         self.said = {}
+        # Each document -> the places of its numbers that are not finite (infinite_paths).
+        self.infinite = {}
 
     def add(self, code, says, file=None, field=None):
         if len(says) > SENTENCE_LIMIT:
@@ -512,6 +530,38 @@ def reserved(report, name, registered, example, what, file, field):
         report.add("name.reserved", f"{file}: the {what} {name!r} is in the engine's own namespace, and the package's numbers are invented: an example never speaks for the engine.", file, field)
     elif name not in registered:
         report.add("name.reserved", f"{file}: the {what} {name!r} is in the engine's own namespace, and the engine has registered no such name ({', '.join(registered)}).", file, field)
+
+
+def infinite_paths(data, at=""):
+    """Where a JSON value holds a number that is not a finite 64-bit number: a literal too large
+    for one (an integer or a decimal). Paths as machine_paths writes them."""
+    if isinstance(data, dict):
+        places = (
+            infinite_paths(value, f"{at}.{key}" if at else str(key)) for key, value in data.items()
+        )
+        return [found for each in places for found in each]
+    if isinstance(data, list):
+        places = (infinite_paths(value, f"{at}[{k}]") for k, value in enumerate(data))
+        return [found for each in places for found in each]
+    if isinstance(data, (int, float)) and not isinstance(data, bool) and not C.number(data):
+        return [at]
+    return []
+
+
+def finite_said(report):
+    """The lead's ruling of 9 December 2026: a number of JSON that is not finite (a literal too
+    large for a 64-bit number) is value.finite wherever a validator reads a number, and nothing
+    more is said of that field. Each problem said of a field of a document (or of an object that
+    holds it) where such a number stands is said as value.finite in its place; what is said of
+    another field stands. The reader's validator holds the same (package.js, finiteSaid)."""
+    for item in report.problems:
+        places, field = report.infinite.get(item["file"]), item["field"]
+        if item["code"] == "value.finite" or not places or not isinstance(field, str):
+            continue
+        if any(place == field or place.startswith((f"{field}.", f"{field}[")) for place in places):
+            said = "holds a number of JSON that is not finite (too large for a 64-bit number),"
+            item["code"] = "value.finite"
+            item["says"] = f"{item['file']}: {field} {said} where a number is read."
 
 
 def machine_paths(data, at=""):
@@ -630,6 +680,7 @@ class Package:
         self.unparsed.discard(path)
         for where in machine_paths(data):
             self.report.add("machine.path", f"{path} holds a path of a machine at {where or 'its top'}.", path, where or None)
+        self.report.infinite[path] = infinite_paths(data)
         return data
 
 
@@ -784,10 +835,13 @@ def gives_range(track, role):
     "Which arrays give them"): a quantity's values that are numbers, with or without members,
     wherever they lie (on entities, a curve's points, a surface's faces or vertices), as the
     kind's table (quantity_arrays) has them: float64 or float32; and a field's values on a grid
-    (revision 2.0, step 6), with each level's. Never a category's, a vector's, a mask, a time, a
-    static array of a domain, or an array of geometry."""
+    (revision 2.0, step 6), with each level's; and an exchange's amounts (answer 4). Never a
+    category's, a vector's, a mask, a time, an exchange's cells, a static array of a domain, or an
+    array of geometry."""
     if track.get("kind") == "field":
         return role == "value"
+    if track.get("kind") == "exchange":
+        return role == "amount"
     if track.get("kind") != "quantity" or role != "value":
         return False
     roles, _ = quantity_arrays(track)
@@ -838,6 +892,9 @@ def range_arrays(view):
             ranged = isinstance(named, dict) and "value" in named and gives_range(track, "value")
             if ranged and not field:
                 out[named["value"]] = named.get("validity")
+            # An exchange's amounts, over [row, body, slot(, member)], its mask over [row, body].
+            if track.get("kind") == "exchange" and isinstance(named, dict) and "amount" in named:
+                out[named["amount"]] = named.get("validity")
     return out
 
 
@@ -1678,6 +1735,43 @@ def field_declared(view, track):
     return None
 
 
+def exchange_roles(members):
+    """The arrays of an exchange (FIELDS.md, "An exchange between bodies and a field") and the
+    policies each may use: `cell`, a cell's number for each body and slot, uint32; `amount`, what
+    moved with it, float64 or float32, with a last axis of its field's members where the field
+    lists `members` (a list, or None); both sample_only, since an amount over an interval is never
+    interpolated. Its mask is over [sample, entity], one place for each body's row."""
+    amount = ("entity", C.SLOT_AXIS, MEMBER_AXIS) if members else ("entity", C.SLOT_AXIS)
+    roles = {"cell": (("entity", C.SLOT_AXIS), ("uint32",))}
+    roles["amount"] = (amount, ("float64", "float32"))
+    return roles, {"cell": ("sample_only",), "amount": ("sample_only",)}
+
+
+def exchange_amount_wrong(track):
+    """What is wrong with an exchange's own fields, in words, or None: its field by an id, and its
+    amount {meaning, unit, positive}: its meaning and its unit in words, positive one of the two
+    ways, always given. That the field is declared, and each entry, are held with the fields
+    (check_on_exchanges)."""
+    if not is_id(track.get("field_id")):
+        return f"names no field by an id (field_id): it gives {track.get('field_id')!r}"
+    amount = track.get("amount")
+    good = isinstance(amount, dict) and set(amount) == set(C.EXCHANGE_AMOUNT_KEYS)
+    good = good and is_text(amount["meaning"]) and is_text(amount["unit"])
+    if not (good and amount["positive"] in C.EXCHANGE_POSITIVE):
+        ways = " or ".join(C.EXCHANGE_POSITIVE)
+        said = "gives no amount {meaning, unit, positive}: its meaning and its unit in words,"
+        return f"{said} positive {ways}"
+    return None
+
+
+def check_exchange_track(report, track, at, file):
+    """An exchange's own fields (exchange_amount_wrong), said as field.exchange."""
+    wrong = exchange_amount_wrong(track)
+    if wrong:
+        words = f"{file}: the exchange track {track.get('track_id')!r} {wrong}."
+        report.add("field.exchange", words, file, at)
+
+
 def check_field_track(report, track, at, file):
     """A field's track names its field by an id (field_id). That the field is declared, that its
     one entity is the field's medium, and that each entry fits a grid epoch of it, are held with
@@ -1713,6 +1807,9 @@ TRACKS = {
     # A field's samples on a grid (revision 2.0, step 6): values over the grid's z, y and x, and
     # its members last where its field lists them, held to the grid once the fields are read.
     "field": {"arrays": lambda track: field_roles(track, None), "check": check_field_track},
+    # An exchange between bodies and a field (revision 2.0, step 6): cells and amounts over its
+    # bodies and its slots, held to the field's grid once the fields are read.
+    "exchange": {"arrays": lambda track: exchange_roles(None), "check": check_exchange_track},
 }
 INTERPOLATED = ("linear", "slerp", "phase_linear")
 
@@ -1762,7 +1859,7 @@ def population_track_wrong(track, populations):
 
 def check_tracks(
     report, view, index, streams, entities, file, used, required, left_limits, ranged, members=None,
-    grids=None,
+    grids=None, exchanges=None,
 ):
     """The tracks of a view. Returns (tracks, sampled, points): every track with an id of its own; each sound entry of a
     track whose rows can be read, for the check of lifetimes once the entities are read; and each entry of a track on a
@@ -1771,12 +1868,14 @@ def check_tracks(
     5), for the check of its epoch and its rows once the populations are read
     (check_on_populations). `grids` gains each entry of a field's track (revision 2.0, step 6),
     for the check of its grid epoch, its rows and its levels once the fields are read
-    (check_on_fields)."""
+    (check_on_fields); `exchanges` each entry of an exchange, for the check of its grid epoch
+    (and its population's epoch) and its rows once the fields are read (check_on_exchanges)."""
     # `ranged` gains each array a track names where a scale is read from it (gives_range); its
     # chunks' least and most are held where its rows are read (check_range).
     tracks, sampled, points = {}, [], []
     members = [] if members is None else members
     grids = [] if grids is None else grids
+    exchanges = [] if exchanges is None else exchanges
     populations = declared_populations(view)
     for t, track in enumerate(section(view, "tracks")):
         at = f"tracks[{t}]"
@@ -1842,6 +1941,14 @@ def check_tracks(
                 roles, policies = field_roles(track, listed_members(quantity))
                 if "validity" in arrays:
                     roles = {**roles, "validity": (C.GRID_AXES, ("uint8",))}
+            elif kind == "exchange":
+                # Its amounts carry the field's members last, where the field lists them; its
+                # cells none (revision 2.0, step 6). Its mask is over its bodies' rows.
+                declared = field_declared(view, track)
+                quantity = declared.get("quantity") if isinstance(declared, dict) else None
+                roles, policies = exchange_roles(listed_members(quantity))
+                if "validity" in arrays:
+                    roles = {**roles, "validity": ((base,), ("uint8",))}
             elif "validity" in arrays:
                 roles = {**roles, "validity": ((base,), ("uint8",))}  # a validity mask: one value for each sampled element, 0 or 1
             fitted = {}  # role -> the array, for each array that fits the track
@@ -1876,6 +1983,7 @@ def check_tracks(
                 fits = fits and all(axis not in d.get("index_maps", {}) for axis in axes if axis == MEMBER_AXIS)
                 gridded = [axis for axis in axes if axis in C.GRID_AXES]
                 fits = fits and all(axis not in d.get("index_maps", {}) for axis in gridded)
+                fits = fits and C.SLOT_AXIS not in d.get("index_maps", {})
                 if not fits:
                     named = "".join(f", its {axis} axis mapped to {list(C.COMPONENT_AXES[axis])}" for axis in axes if axis in C.COMPONENT_AXES)
                     named += "".join(f", its {axis} axis mapped to the ids of {elements_words(axis)}" if ELEMENT_AXES[axis][1]["ids"] is None else f", its {axis} axis not mapped (its epoch lists their ids)" for axis in axes if axis in ELEMENT_AXES)
@@ -1887,7 +1995,7 @@ def check_tracks(
                 # No row of an entry is read until its counts are held against its epoch (D490):
                 # on a domain's elements by check_on_domains (check_domain_entry_rows), of a
                 # population by check_on_populations, of a field by check_on_fields.
-                if base == "entity" and not populated and kind != "field":
+                if base == "entity" and not populated and kind not in ("field", "exchange"):
                     values = index.read(key)
                     if role == "validity" and values is not None and any(value > 1 for value in values):
                         report.add("mask.values", f"{file}: the mask {key!r} of the track {name!r} holds a value other than 0 and 1.", file, where)
@@ -1901,6 +2009,16 @@ def check_tracks(
             elif any(policy.get(role) in INTERPOLATED for role in policies) and not (C.number(policy.get("max_gap_s")) and policy["max_gap_s"] > 0 and is_text(policy.get("basis"))):
                 report.add("track.interpolation", f"{file}: the track {name!r} interpolates in {segment!r} and gives no largest gap (max_gap_s) with its basis.", file, f"{here}.interpolation")
                 ruled = False
+            if kind == "exchange":
+                # An entry of an exchange: held against its grid epoch (and a population's
+                # against its population's epoch), and its rows read, once the fields are read
+                # (check_on_exchanges).
+                left = (track.get("stream_id"), segment) in left_limits
+                item = {"track": name, "segment": segment, "entry": entry, "fitted": fitted}
+                item |= {"complete": len(fitted) == len(roles), "at": here, "times": times}
+                item |= {"ruled": ruled and listed, "left_limit": left, "population": populated}
+                exchanges.append(item)
+                continue
             if kind == "field":
                 # An entry of a field's track: held against its grid epoch, its rows read and its
                 # levels held once the fields are read (check_on_fields). Levels are the
@@ -2698,6 +2816,7 @@ class SurfaceDomain(Domain):
                 said += f" {theirs['end_s']!r}): its time lies inside it"
                 report.add("surface.entities", f"{file}: {what} {said}.", file, at)
                 continue
+            self.faced[k] = name
             columns = population.table(theirs["epoch_id"]) if population.held else None
             if columns is None:
                 continue  # the population's own problems are said of it
@@ -2744,6 +2863,9 @@ class SurfaceDomain(Domain):
         super().__init__(data, at, report, index, file, used)
         # each epoch's face_population of a sound form, by the epoch's place
         self.face_populations = {}
+        # each epoch whose face_population is held against its population (check_faces), by its
+        # place: the population's id, the frame of a seam of junctions between its members
+        self.faced = {}
 
     def check_face_ids(self, members):
         """A face's id keeps its meaning from one epoch to the next: where two epochs both list face ids and face entities,
@@ -3182,9 +3304,11 @@ class PopulationDomain(Domain):
         report, file, data = self.report, self.file, self.data
         what = f"the population {self.id!r}"
         constants = [key for key in C.JUNCTION_ENDS.values() if key in data]
+        self.joined = None
         if "joins" not in data:
-            if constants:
-                said = f"gives {', '.join(constants)}, which only a population of junctions gives"
+            given = [*constants, *([C.SEAM_ORIGIN] if C.SEAM_ORIGIN in data else [])]
+            if given:
+                said = f"gives {', '.join(given)}, which only a population of junctions gives"
                 said += " (one that says joins)"
                 report.add("population.table", f"{file}: {what} {said}.", file, self.at)
             return
@@ -3196,6 +3320,7 @@ class PopulationDomain(Domain):
             said += " declares"
             report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.joins")
             joined = None
+        self.joined = name if isinstance(joined, PopulationDomain) else None
         known = entities.declared if isinstance(entities, Known) else entities.__contains__
         for key in constants:
             if not (isinstance(data[key], str) and known(data[key])):
@@ -3217,6 +3342,46 @@ class PopulationDomain(Domain):
                     where = f"{self.at}.epochs"
                     report.add("population.table", f"{file}: {what} {said}.", file, where)
                     return
+
+    def check_seams(self, domains):
+        """A population of junctions that gives seams (revision 2.0, step 6), once every surface's
+        faces are held (check_faces): their places are in the frame of the surface whose faces are
+        the members of the population it joins (the lead, 9 December 2026), so some surface's
+        epoch names that population as its face_population; and they carry the origin it states
+        once, seam_origin (origin.kind for its form), given where an epoch's table gives seam and
+        only there (the lane's choice). population.table. The frame is not judged where the
+        population it joins is not sound (said of it, or of the joins), nor where a surface's
+        face_population is wrong (said of the surface: one fault, one code)."""
+        if "joins" not in self.data:
+            return  # a seam_origin there is said with the constant ends (check_joins)
+        report, file, data, what = self.report, self.file, self.data, f"the population {self.id!r}"
+        seams = any(C.SEAM_PAIR[0] in epoch["arrays"] for epoch in self.epoch_list)
+        where = f"{self.at}.{C.SEAM_ORIGIN}"
+        if seams != (C.SEAM_ORIGIN in data):
+            said = "gives seams and no seam_origin" if seams else "gives seam_origin and no seam"
+            said += ": the origin its seams carry is given where its tables give seams, and"
+            said += " there only"
+            report.add("population.table", f"{file}: {what} {said}.", file, where)
+            return
+        if not seams:
+            return
+        origin(report, data[C.SEAM_ORIGIN], file, where)
+        name = self.joined
+        if name is None:
+            return
+        given = [
+            (domain, k)
+            for domain in domains.values()
+            if isinstance(domain, SurfaceDomain)
+            for k, epoch in enumerate(domain.epoch_list)
+            if "face_population" in epoch
+        ]
+        if any(k not in domain.faced for domain, k in given):
+            return
+        if not any(domain.faced[k] == name for domain, k in given):
+            said = "gives seams, whose places are in the frame of the surface whose faces are the"
+            said += f" members of {name!r}, and no surface's faces are"
+            report.add("population.table", f"{file}: {what} {said}.", file, f"{self.at}.joins")
 
     def check_entry(self, track, item, support):
         """A population's track's entry against the epoch it names: one of the population's,
@@ -3336,6 +3501,10 @@ def check_domains(
             domain.check_faces(domains, declared, end)
         elif isinstance(domain, PopulationDomain):
             domain.check_joins(domains, declared, entities)
+    # A seam's frame, once every surface's faces are held, whatever the order of the domains.
+    for domain in domains.values():
+        if isinstance(domain, PopulationDomain):
+            domain.check_seams(domains)
     return domains
 
 
@@ -4040,6 +4209,188 @@ def check_on_fields(
         said = f"the run's fields over all levels, with their masks, are {total:,} bytes"
         words = f"{file}: {said}, over the limit of {C.FIELDS_LIMIT:,}."
         report.add("size.cap", words, file, "fields")
+    return presents
+
+
+def exchange_population(report, track, item, population, support, file):
+    """An exchange of a population's members (revision 2.0, step 6): its entry names the
+    population's epoch (`population_epoch`) beside its grid epoch, holding the entry's segment,
+    and each array has that epoch's member_count places along entity. The epoch, or None with the
+    problem said (population.track), as a population's track's entry is held (check_entry)."""
+    name, segment, at = item["track"], item["segment"], item["at"]
+    named = item["entry"].get("population_epoch")
+    epoch = population.epochs.get(named) if isinstance(named, str) else None
+    if epoch is None:
+        said = f"names the population's epoch {named!r} for {segment!r} (population_epoch),"
+        said += f" which its population {population.id!r} does not have"
+        said += f" ({sorted(population.epochs)})"
+        where = f"{at}.population_epoch"
+        report.add("population.track", f"{file}: the track {name!r} {said}.", file, where)
+        return None
+    if support is not None and not inside_epoch(support, epoch):
+        ends = "" if support["end_inclusive"] else " (its end excluded)"
+        said = f"runs from {float(support['start_s'])!r} to {float(support['end_s'])!r}{ends},"
+        said += f" outside its population's epoch {epoch['epoch_id']!r}"
+        words = f"{file}: the segment {segment!r} of the track {name!r} {said}."
+        report.add("population.track", words, file, f"{at}.population_epoch")
+        return None
+    count = epoch["member_count"]
+    for role, key in item["fitted"].items():
+        places = population.index.arrays[key]["shape"][1]
+        if places != count:
+            said = f"has {places} places along entity in {segment!r}, and its population's epoch"
+            said += f" {epoch['epoch_id']!r} has {count} members"
+            words = f"{file}: the array {key!r} of the track {name!r} {said}."
+            report.add("population.track", words, file, f"{at}.arrays.{role}")
+            return None
+    return epoch
+
+
+def exchange_present_wrong(cell, amount, mask, present, places, slots, per):
+    """The first (row, body, slot) whose amount is read (its body's row's mask is 1) and is not 0
+    for some member, on a cell where the present mask is 0; None where there is none."""
+    rows = len(mask) // places if places else 0
+    for row in range(rows):
+        for body in range(places):
+            if not mask[row * places + body]:
+                continue
+            for slot in range(slots):
+                n = (row * places + body) * slots + slot
+                if present[cell[n]]:
+                    continue
+                if any(amount[n * per + m] != 0 for m in range(per)):
+                    return row, body, slot
+    return None
+
+
+def check_on_exchanges(
+    report, view, index, tracks, exchanges, fields, sound, presents, domains, file, sampled
+):
+    """The exchanges between bodies and a field (FIELDS.md, "An exchange between bodies and a
+    field"), once the fields are read (revision 2.0, step 6). Each exchange's field declared
+    (field.exchange). Each entry: an epoch of its field given on a grid, a rule having no cells
+    (field.exchange), holding the entry's segment (track.epoch); a mask (field.exchange); for a
+    population's members, its population's epoch (exchange_population); its arrays a cell over
+    [sample, entity, slot], an amount of the same with its field's members last where the field
+    lists them, and a mask over [sample, entity], with at least one slot (track.array). Then, and
+    only then (D490), its rows (held_entry_rows): its segment's first row masked for every body,
+    every cell of every slot of every row a cell of the grid, and no amount that is read and is
+    not 0 on a cell where the grid's present mask is 0 (field.exchange); each chunk's least and
+    most of its amounts (check_range); and its bodies' lives (check_lives, member_lives). A slot
+    not used gives the amount 0 and names a cell of the grid, any one: it is held as every slot."""
+    supports = segment_supports(view)
+    place = {track_id: f"tracks[{t}]" for t, track_id in track_places(view)}
+    held = set()
+    for name, track in tracks.items():
+        if track.get("kind") != "exchange" or exchange_amount_wrong(track):
+            continue
+        named, at = track["field_id"], place.get(name, "tracks")
+        if named not in fields:
+            said = f"names the field {named!r}, which is not declared"
+            words = f"{file}: the exchange track {name!r} {said}."
+            report.add("field.exchange", words, file, f"{at}.field_id")
+            continue
+        if named in sound:
+            held.add(name)  # what is wrong with the field is said of it
+    for item in exchanges:
+        name, track = item["track"], tracks[item["track"]]
+        if name not in held or not item["complete"]:
+            continue
+        field = fields[track["field_id"]]
+        entry, at, segment, fitted = item["entry"], item["at"], item["segment"], item["fitted"]
+        named = entry.get("topology_epoch")
+        epochs = {e["epoch_id"]: e for e in field["epochs"] if isinstance(e.get("grid"), dict)}
+        epoch = epochs.get(named) if isinstance(named, str) else None
+        if epoch is None:
+            said = f"names the epoch {named!r} for {segment!r}, which is not an epoch of its field"
+            said += f" given on a grid ({sorted(epochs)}): an exchange is with a grid's cells,"
+            said += " and a rule has none"
+            words = f"{file}: the exchange track {name!r} {said}."
+            report.add("field.exchange", words, file, f"{at}.topology_epoch")
+            continue
+        support = supports.get((track.get("stream_id"), segment))
+        if support is not None and not inside_epoch(support, epoch):
+            said = f"runs in {segment!r} from {float(support['start_s'])!r} to"
+            said += f" {float(support['end_s'])!r}, outside its epoch {named!r}"
+            words = f"{file}: the exchange track {name!r} {said}."
+            report.add("track.epoch", words, file, f"{at}.topology_epoch")
+            continue
+        if "validity" not in fitted:
+            said = f"gives no mask (arrays.validity) in {segment!r}: a segment's first row covers"
+            said += " no time and is masked"
+            words = f"{file}: the exchange track {name!r} {said}."
+            report.add("field.exchange", words, file, f"{at}.arrays")
+            continue
+        population, columns = None, None
+        if item["population"]:
+            population = domains.get(track.get("population_id"))
+            if not isinstance(population, PopulationDomain):
+                continue  # a population that is not sound is said of the domain
+            found = exchange_population(report, track, item, population, support, file)
+            if found is None:
+                continue
+            places, columns = found["member_count"], population.table(found["epoch_id"])
+        else:
+            places = len(track["entity_ids"])
+        cells = grid_cells(epoch["grid"])
+        count = math.prod(cells)
+        members = listed_members(field.get("quantity"))
+        per = len(members) if members else 1
+        rows, _, slots = index.arrays[fitted["cell"]]["shape"]
+        wants = {
+            "cell": [rows, places, slots], "validity": [rows, places],
+            "amount": [rows, places, slots, *([per] if members else [])],
+        }
+        found = (r for r, k in fitted.items() if index.arrays[k]["shape"] != wants[r])
+        wrong = next(((r, fitted[r]) for r in found), None)
+        if slots < 1 or wrong:
+            role, key = wrong or ("cell", fitted["cell"])
+            said = f"holds {index.arrays[key]['shape']} in the array {key!r} ({role}) in"
+            said += f" {segment!r};"
+            said += " its cells are [rows, bodies, slots] with at least one slot, its amounts the"
+            said += f" same with its field's {per} members last where the field lists them, and its"
+            said += " mask [rows, bodies]"
+            words = f"{file}: the exchange track {name!r} {said}."
+            report.add("track.array", words, file, f"{at}.arrays.{role}")
+            continue
+        # Its rows, read only now that the entry is held against its epochs (D490).
+        read = held_entry_rows(report, index, item, file)
+        if read is None:
+            continue
+        cell, amount, mask = read["cell"], read["amount"], read["validity"]
+        if any(mask[:places]):
+            said = f"gives a body's first row of {segment!r} unmasked: a segment's first row"
+            said += " covers no time, and is masked"
+            words = f"{file}: the exchange track {name!r} {said}."
+            report.add("field.exchange", words, file, f"{at}.arrays.validity")
+        outside = next((n for n, number in enumerate(cell) if number >= count), None)
+        if outside is not None:
+            said = f"names the cell {cell[outside]} at place {outside} of {fitted['cell']!r} in"
+            said += f" {segment!r}, and its grid has {count} cells: every slot of every row names"
+            said += " a cell of the grid, a slot not used too"
+            words = f"{file}: the exchange track {name!r} {said}."
+            report.add("field.exchange", words, file, f"{at}.arrays.cell")
+            continue
+        readable, present = presents.get((track["field_id"], named), (False, None))
+        if readable and present is not None:
+            found = exchange_present_wrong(cell, amount, mask, present, places, slots, per)
+            if found is not None:
+                row, body, slot = found
+                said = f"gives at row {row} of {segment!r}, body {body}, slot {slot} an amount that"
+                said += f" is not 0 on the cell {cell[(row * places + body) * slots + slot]}, where"
+                said += " the grid's present mask is 0"
+                words = f"{file}: the exchange track {name!r} {said}."
+                report.add("field.exchange", words, file, f"{at}.arrays.amount")
+        check_range(report, index, fitted["amount"], amount, mask)
+        if population is not None:
+            if columns is not None:
+                names = MemberNames(population.id, columns)
+                member_lives(report, item, columns, mask, places, names, file)
+            continue
+        sampled.append({
+            "track": name, "at": at, "ids": track["entity_ids"], "times": item["times"],
+            "left_limit": item["left_limit"], "mask": mask, "role": "validity",
+        })
 
 
 def field_place(view, name):
@@ -4973,9 +5324,10 @@ def check_run(package, manifest, k, run, ids):
     ranged = set()  # the arrays named where a scale is read from them (gives_range)
     members = []  # each entry of a track of a population, held once the populations are read
     grids = []  # each entry of a field's track, held once the fields are read (step 6)
+    exchanges = []  # each entry of an exchange, held once the fields are read (step 6)
     tracks, sampled, points = check_tracks(
         report, view, index, streams, known, file, used, required, left_limits, ranged, members,
-        grids,
+        grids, exchanges,
     )
     frames = check_frames(report, view, tracks, file)
     example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
@@ -4996,8 +5348,12 @@ def check_run(package, manifest, k, run, ids):
     # entries against its grid, and each quantity sampled from a field.
     span = (start, end) if timed else (None, None)
     fields, sound = check_fields(report, view, entities, frames, file, *span, required)
-    check_on_fields(
+    presents = check_on_fields(
         report, view, index, tracks, grids, fields, sound, entities, file, used, ranged, sampled
+    )
+    # Each exchange between bodies and a field, held to its grid (and a population's epoch).
+    check_on_exchanges(
+        report, view, index, tracks, exchanges, fields, sound, presents, domains, file, sampled
     )
     # Revision 2.0, step 4: each chunk's least and most, on every array a place of the view names.
     check_ranges(report, index, used, ranged)
@@ -5417,6 +5773,7 @@ def check(folder):
             # What the packager says it did, where it is there: a JSON document of the package too.
             package.json_file(C.REPORT_FILE, C.JSON_LIMIT, missing=None)
     report = package.report
+    finite_said(report)
     return {"folder": report.folder, "readable": not report.problems, **report.said, "runs": runs, "problems": report.problems, "notes": report.notes}
 
 

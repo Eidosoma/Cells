@@ -22,6 +22,7 @@ capture from a run. This guide says how to hand it over.
 | Many like bodies as a population: a table of members for each epoch, a track and a shape of the population, a member named `<population>:<number>` wherever an entity is | In the same draft, the first half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5 |
 | A large sheet stated as tables (its cells a population the surface names for its faces, its junctions a population that joins them), and a summary recorded over a population | In the same draft, the second half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5's second half |
 | A field given on a grid: a level a model solved, a value for each cell or at each node, saved on a stream, with a mask of where the medium is (the packager makes its coarser levels and bricks) | In the same draft, the first half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's first half |
+| An exchange between bodies and a field given on a grid: for each body and row, the cells it met since the row before and what moved with each | In the same draft, the second half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's second half |
 
 Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
 writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
@@ -927,6 +928,87 @@ package(sys.argv[1], "medium-on-grid-example", "A level solved on a grid",
   one at a time, are the packager's (`pack_replay.py`), which states each level as a reduction of its own.
 - **A vector field** (`components`) is not designed yet: the recorder refuses it by its name, `field_vector@1`.
 
+## Bodies that take from a level on a grid
+
+*Needs revision 2.0's step 6, its second half, on the lane's branch, and its recorder: an `Exchange` among a run's
+tracks.*
+
+Where bodies take from a field or give to it, the run saves what moved: for each body and each saved row, the cells it
+met since the row saved before, and the amount that moved with each. Here two bodies meet the level solved on the grid
+of the example above, saved with the medium every half second.
+
+```python
+# Two bodies and the level solved on a grid of 4 by 3 by 2 cells of 1 nm (as above), what moved
+# saved every half second with the medium. A cell's number is i + 4 (j + 3 k). Each row says what
+# moved since the row before; the first covers no time and is masked. Body A takes 0.5 from the
+# cell 0 and 0.25 from the cell 1 each row; body B gives 0.25 to the cell 5 each row, and its
+# second slot is not used: the amount 0, on a cell of the grid (any one: here 0).
+grid = {"shape": [4, 3, 2], "low": [0.0, 0.0, 0.0], "spacing": [1.0, 1.0, 1.0], "values_at": "cell"}
+SLOW = TIMES[::2]  # 0, 0.5 and 1 s
+k, j, i = np.meshgrid(range(2), range(3), range(4), indexing="ij")
+level = rec.Field(
+    {"field_id": "level", "label": "The level that is solved", "entity_id": "medium",
+     "frame_id": "world",
+     "quantity": {"meaning": "The level of the medium, the mean over each cell", "unit": "1",
+                  "role": "state"}},
+    grid={"g0": grid},
+    epochs=[("g0", 0.0, None)],
+    stream_id="medium-steps",
+    values={"g0": np.array([1.0 + i + 0.5 * j + 0.25 * k + t for t in SLOW])},
+    policy={"value": "linear", "max_gap_s": 0.5,
+            "basis": "Invented: each cell's level changes at a constant rate between saved times"},
+    origin=INVENTED,
+)
+# [time, body, slot]: a cell's number and what moved with it; the mask is each body's row's.
+cell = np.array([[[0, 0], [0, 0]], [[0, 1], [5, 0]], [[0, 1], [5, 0]]], dtype=np.uint32)
+amount = np.array([[[0.0, 0.0], [0.0, 0.0]], [[0.5, 0.25], [-0.25, 0.0]],
+                   [[0.5, 0.25], [-0.25, 0.0]]])
+mask = np.array([[0, 0], [1, 1], [1, 1]], dtype=np.uint8)
+uptake = rec.Exchange(
+    {"track_id": "uptake", "kind": "exchange", "label": "What the bodies took from the level",
+     "field_id": "level", "entity_ids": ["body-a", "body-b"], "stream_id": "medium-steps",
+     "amount": {"meaning": "The amount moved between a body and a cell", "unit": "amol",
+                "positive": "from_field"},
+     "origin": INVENTED},
+    cell={"g0": cell},
+    amount={"g0": amount},
+    validity={"g0": mask},
+)
+run = rec.Run(
+    "taken",
+    "taken",
+    "Bodies that take from a level on a grid",
+    view_of([entity("medium", "The medium", "example.medium", "context"),
+             entity("body-a", "Body A", "example.body", "individual"),
+             entity("body-b", "Body B", "example.body", "individual")]),
+    (rec.Stream("medium-steps", "The medium and the bodies, every half second", SLOW),),
+    (uptake,),
+    evidence={"made_by": "The producer guide"},
+    fields=(level,),
+)
+package(sys.argv[1], "exchange-example", "Bodies that take from a level on a grid",
+        "Does a package say what moved between each body and each cell of a grid?", [run])
+```
+
+- **An exchange** names its field (given on a grid in the epochs it has rows in: a rule has no cells) and says what
+  its amount is: its `meaning`, its `unit`, and which way it is positive, `from_field` or `to_field`, always given.
+- **Its arrays** are handed in for each grid epoch, `[time, body, slot]`: `cell`, a cell's number (uint32), and
+  `amount`, what moved with it, as the run saved it (64 bits stay 64). A field whose quantity lists members has its
+  amounts carry them last, `[time, body, slot, member]`, and its cells none. The mask, `validity`, is each body's row's.
+- **What a row's slots hold** (agreed by the lead on 9 December 2026): the number of slots is the track's own, any
+  number of 1 or more; a row's slots name every cell the body exchanged with since the row saved before; slots that
+  name one cell add, signed; two bodies that name one cell in one row each give their own share, and the cell's total
+  is their sum. A slot not used gives the amount exactly 0 and names a cell of the grid (any one), so that
+  every cell of every slot is a cell of the grid; a row whose mask is 0 says nothing of that body, whatever its slots
+  hold. A run that wants each exchange interval's own bounds saves its exchange on a stream at that interval.
+- **The recorder refuses** a first row that is not masked, a cell that is not one of the grid's, and an amount read
+  and not 0 on a cell where the grid's present mask is 0; it writes each chunk's least and most of the amounts read
+  and works out `field_exchange@1`. A body that exchanges at more than one place of its own gives each place as an
+  entity (a part of the body), and the exchange names those.
+- **A population's members** exchange as entities do: the exchange gives `population_id` in place of `entity_ids`,
+  and its arrays by the pair of a grid epoch's id and its population's epoch's, `{("g0", "e0"): ...}`, one place for
+  each of that epoch's members in its table's order. The recorder refuses a mask that reads a member outside its life.
+
 ## Many like bodies, as a population
 
 *Needs the seventh row: revision 2.0's step 5, on the lane's branch, and its recorder. A recorder of the other rows
@@ -1115,7 +1197,9 @@ package(sys.argv[1], "sheet-tables-example", "A sheet stated as tables",
   names. Each end of every junction is given one way: a column of members' numbers (`from`, `to`) or one declared
   entity on the domain (`from_entity_id`, `to_entity_id`, such as a bath that every junction of the population ends
   at). Where both ends are columns, a junction's two are different members. Where two cells share no edge, `seam` with
-  `has_seam` gives the junction's two places. A quantity of the junctions may say how it is signed (`directed`).
+  `has_seam` gives the junction's two places, in the frame of the surface whose faces are the cells, and the population
+  states once where those places come from, `seam_origin`, an origin as a track's is (the recorder refuses a seam
+  without it). A quantity of the junctions may say how it is signed (`directed`).
 - **Small sheets** may still declare each cell and junction in the view, as the fourth example does; one epoch of a
   surface gives its faces' entities one way.
 - **A summary** is a quantity of the population's own entity whose `quantity` says what it summarises: a statistic

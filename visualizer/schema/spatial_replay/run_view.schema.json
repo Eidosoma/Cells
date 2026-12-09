@@ -710,6 +710,10 @@
         "to_entity_id": {
          "description": "Only with joins: one declared entity, the end to of every junction, in place of the column to.",
          "$ref": "#/$defs/words"
+        },
+        "seam_origin": {
+         "description": "Only where its tables give seam: the origin its seams carry, whose places are in the frame of the surface whose faces are the members it joins (that the tables give seam, and that such a surface is declared, are the validators').",
+         "$ref": "#/$defs/origin"
         }
        },
        "required": [
@@ -1754,6 +1758,7 @@
      "field_rule@1",
      "array_bricks@1",
      "field_grid@1",
+     "field_exchange@1",
      "populations@1"
     ]
    }
@@ -1840,7 +1845,8 @@
       "curve",
       "material_frames",
       "surface",
-      "field"
+      "field",
+      "exchange"
      ]
     },
     "entity_ids": {
@@ -3397,6 +3403,115 @@
      }
     },
     {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "exchange"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "field_id",
+       "amount"
+      ],
+      "properties": {
+       "field_id": {
+        "$ref": "#/$defs/id"
+       },
+       "amount": {
+        "type": "object",
+        "required": [
+         "meaning",
+         "unit",
+         "positive"
+        ],
+        "properties": {
+         "meaning": {
+          "$ref": "#/$defs/words"
+         },
+         "unit": {
+          "$ref": "#/$defs/words"
+         },
+         "positive": {
+          "enum": [
+           "from_field",
+           "to_field"
+          ]
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation",
+            "topology_epoch"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "cell",
+              "amount",
+              "validity"
+             ],
+             "properties": {
+              "cell": {
+               "type": "string"
+              },
+              "amount": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "cell",
+              "amount"
+             ],
+             "properties": {
+              "cell": {
+               "enum": [
+                "sample_only"
+               ]
+              },
+              "amount": {
+               "enum": [
+                "sample_only"
+               ]
+              }
+             }
+            },
+            "topology_epoch": {
+             "type": "string"
+            },
+            "population_epoch": {
+             "description": "The epoch of the track's population that holds the entry, for an exchange of a population's members (its grid epoch is its topology_epoch).",
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
      "oneOf": [
       {
        "required": [
@@ -3424,7 +3539,8 @@
          "direction",
          "rigid_pose",
          "phase",
-         "quantity"
+         "quantity",
+         "exchange"
         ]
        },
        "association": {

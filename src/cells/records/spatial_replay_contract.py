@@ -103,6 +103,10 @@ CAPABILITIES = {
         " its samples on a track of kind field, with a static mask of where the medium is and"
         " coarser levels the packager makes"
     ),
+    "field_exchange@1": (
+        "An exchange between bodies and a field given on a grid: for each body and each row, the"
+        " cells it met since the row saved before and the amount that moved with each, signed"
+    ),
     "populations@1": (
         "Many like bodies as a population: a domain whose epochs each give a table of members in"
         " typed arrays, each member an entity whose id is the population's and its number, and"
@@ -190,6 +194,18 @@ GRID_LIMIT = 1 << 32
 BRICK_LIMIT = 4 << 20
 FIELDS_LIMIT = 4 << 30
 FIELD_HOLD_LIMIT = 256 << 20
+# An exchange between bodies and a field given on a grid (FIELDS.md, "An exchange between bodies
+# and a field"): a track of kind `exchange` whose rows say, for each of its bodies, the cells it
+# met since the row saved before (`cell`, a cell's number) and the amount that moved with each
+# (`amount`), over a last axis of slots that is the track's own. A run requires field_exchange@1
+# wherever a track is of the kind `exchange`.
+FIELD_EXCHANGE_CAPABILITY = "field_exchange@1"
+# What an exchange's `amount` gives: its meaning and its unit in words, and which way it is
+# positive, always given.
+EXCHANGE_AMOUNT_KEYS = ("meaning", "unit", "positive")
+EXCHANGE_POSITIVE = ("from_field", "to_field")
+# The axis of an exchange's slots: after its bodies, before its field's members.
+SLOT_AXIS = "slot"
 
 # ------------------------------------------------- populations (revision 2.0, step 5)
 
@@ -240,9 +256,13 @@ POPULATION_PAIRS = (("birth_s", "born"), ("death_s", "retired"), ("parent", "has
 # every junction is given exactly one way: by a column of every epoch's table (`from`, `to`: the
 # members' numbers), or by one declared entity named once on the domain (JUNCTION_ENDS: the names
 # are the lane's choice, open to the lead). Where a junction has a seam, `seam` gives its two
-# places, with `has_seam`, its flag (SEAM_PAIR), over [entity, end, xyz]. A population that joins
-# needs junctions@1 as a junction's relationships do.
-JUNCTION_FIELDS = ("joins", "from_entity_id", "to_entity_id")
+# places, with `has_seam`, its flag (SEAM_PAIR), over [entity, end, xyz]: in the frame of the
+# surface whose faces are the members it joins (the surface's own frame, agreed by the lead on 9
+# December 2026), with the origin its population states once (SEAM_ORIGIN, as a declared seam's
+# segment states one: the lane's choice, open to the lead). A population that joins needs
+# junctions@1 as a junction's relationships do.
+JUNCTION_FIELDS = ("joins", "from_entity_id", "to_entity_id", "seam_origin")
+SEAM_ORIGIN = "seam_origin"
 JUNCTION_ENDS = {"from": "from_entity_id", "to": "to_entity_id"}
 JUNCTION_COLUMNS = ("from", "to", "seam", "has_seam")
 SEAM_PAIR = ("seam", "has_seam")
@@ -272,8 +292,9 @@ SUMMARY_WHERE = {"box": ("frame_id", "low", "high"), "category": ("track_id", "v
 BIN_KEYS = ("low", "high")
 # The kinds of track that may name a population, each on its members' entity axis: a quantity only
 # where its values lie on its entities (never on a domain's elements). A field's track names its
-# one medium (FIELDS.md, answer 1).
-POPULATION_TRACKS = ("position", "direction", "rigid_pose", "phase", "quantity")
+# one medium (FIELDS.md, answer 1). An exchange of a population's members names, in each entry,
+# the population's epoch (`population_epoch`) beside its grid epoch (revision 2.0, step 6).
+POPULATION_TRACKS = ("position", "direction", "rigid_pose", "phase", "quantity", "exchange")
 # The kinds of shape a population may give, drawn once for each member alive: a mark, a sphere, a
 # capsule, a heading, and the six forms of shape_forms@1, with one set of dimensions for all.
 POPULATION_SHAPES = ("marker", "sphere", "capsule", "heading_glyph") + (
@@ -352,7 +373,7 @@ def brick_extent(grid, bricks, brick):
 
 TRACK_KINDS = (
     "phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames",
-    "surface", "field",
+    "surface", "field", "exchange",
 )
 # The policies a track's array may follow between samples. A constant is a static array or a field, not a policy.
 INTERPOLATIONS = ("sample_only", "hold", "linear", "slerp", "phase_linear")
@@ -367,6 +388,7 @@ TRACK_CAPABILITY = {
     "material_frames": "material_frames@1",
     "surface": "sheet_geometry@1",
     "field": FIELD_GRID_CAPABILITY,
+    "exchange": FIELD_EXCHANGE_CAPABILITY,
 }
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
@@ -780,6 +802,10 @@ def names():
         "region_kinds": {kind: list(fields) for kind, fields in REGION_KINDS.items()},
         "field_grid_capability": FIELD_GRID_CAPABILITY,
         "field_vector_capability": FIELD_VECTOR_CAPABILITY,
+        "field_exchange_capability": FIELD_EXCHANGE_CAPABILITY,
+        "exchange_amount_keys": list(EXCHANGE_AMOUNT_KEYS),
+        "exchange_positive": list(EXCHANGE_POSITIVE),
+        "slot_axis": SLOT_AXIS,
         "grid_keys": list(GRID_KEYS),
         "grid_values_at": list(GRID_VALUES_AT),
         "grid_between": list(GRID_BETWEEN),
@@ -804,6 +830,7 @@ def names():
         "junction_ends": dict(JUNCTION_ENDS),
         "junction_columns": list(JUNCTION_COLUMNS),
         "seam_pair": list(SEAM_PAIR),
+        "seam_origin": SEAM_ORIGIN,
         "seam_ends": SEAM_ENDS,
         "population_column_axes": {
             role: list(axes) for role, axes in POPULATION_COLUMN_AXES.items()

@@ -190,7 +190,32 @@ export const TRACKS = {
   // A field's samples on a grid (revision 2.0, step 6): values over the grid's z, y and x, and its members last where its
   // field lists them (fieldRoles, with the view), held to the grid once the fields are read.
   field: () => fieldRoles(null),
+  // An exchange between bodies and a field (revision 2.0, step 6): cells and amounts over its bodies and its slots, its
+  // amounts with its field's members last where the field lists them (exchangeRoles, with the view), held to the field's
+  // grid once the fields are read.
+  exchange: () => exchangeRoles(null),
 };
+
+/**
+ * The arrays of an exchange (FIELDS.md, "An exchange between bodies and a field") and the policies each may use: `cell`,
+ * a cell's number for each body and slot, uint32; `amount`, what moved with it, float64 or float32, with a last axis of
+ * its field's members where the field lists `members` (a list, or null); both sample_only. Its mask is over [sample,
+ * entity]. The tools' validator holds the same (exchange_roles).
+ */
+export function exchangeRoles(members) {
+  const amount = members ? ["entity", NAMES.slot_axis, MEMBER_AXIS] : ["entity", NAMES.slot_axis];
+  return { arrays: { cell: { axes: ["entity", NAMES.slot_axis], dtypes: ["uint32"] }, amount: { axes: amount, dtypes: ["float64", "float32"] } }, policies: { cell: ["sample_only"], amount: ["sample_only"] } };
+}
+
+/** What is wrong with an exchange's own fields, in words, or null (exchange_amount_wrong): its field by an id, and its amount. */
+export function exchangeAmountWrong(track) {
+  if (!isId(ownValue(track, "field_id"))) return `names no field by an id (field_id): it gives ${pyRepr(ownValue(track, "field_id"))}`;
+  const amount = ownValue(track, "amount"), keys = NAMES.exchange_amount_keys;
+  let good = isObject(amount) && Object.keys(amount).length === keys.length && keys.every((key) => own(amount, key));
+  good = good && isText(amount.meaning) && isText(amount.unit);
+  if (!(good && NAMES.exchange_positive.includes(amount.positive))) return `gives no amount {meaning, unit, positive}: its meaning and its unit in words, positive ${NAMES.exchange_positive.join(" or ")}`;
+  return null;
+}
 
 /**
  * The arrays of a field's track (FIELDS.md, "The samples: a track of kind field") and the policies its values may use:
@@ -867,7 +892,11 @@ function checkBricked(add, file, key, d, layout, resources) {
  * them: float64 or float32. Never a category's, a vector's, a mask, a time, a static array of a domain, or an array of
  * geometry. The tools' validator holds the same (gives_range).
  */
-export const givesRange = (track, role) => (isObject(track) && track.kind === "field" ? role === "value" : isObject(track) && track.kind === "quantity" && role === "value" && TRACKS.quantity(track).arrays.value.dtypes.includes("float32"));
+export const givesRange = (track, role) => {
+  if (isObject(track) && track.kind === "field") return role === "value";
+  if (isObject(track) && track.kind === "exchange") return role === "amount"; // an exchange's amounts (answer 4), never its cells
+  return isObject(track) && track.kind === "quantity" && role === "value" && TRACKS.quantity(track).arrays.value.dtypes.includes("float32");
+};
 
 /**
  * The least and the most of the values read in rows [start, start + count) of an array over [row, place, per] (flat,
@@ -1667,7 +1696,8 @@ export class PopulationDomain extends Domain {
     const constants = Object.values(NAMES.junction_ends).filter((key) => own(data, key));
     this.joined = null;
     if (!own(data, "joins")) {
-      if (constants.length) add("population.table", `${file}: ${what} gives ${constants.join(", ")}, which only a population of junctions gives (one that says joins).`, file, this.at);
+      const given = [...constants, ...(own(data, NAMES.seam_origin) ? [NAMES.seam_origin] : [])];
+      if (given.length) add("population.table", `${file}: ${what} gives ${given.join(", ")}, which only a population of junctions gives (one that says joins).`, file, this.at);
       return;
     }
     const name = data.joins, joined = typeof name === "string" ? domains.get(name) : undefined;
@@ -1675,6 +1705,30 @@ export class PopulationDomain extends Domain {
     else if (joined instanceof PopulationDomain) this.joined = name;
     const known = (id) => (entities instanceof Known ? entities.declared(id) : entities.has(id));
     for (const key of constants) if (!(typeof data[key] === "string" && known(data[key]))) add("population.table", `${file}: ${what} gives ${key} ${JSON.stringify(data[key])}, which is no declared entity: a constant end of its junctions is one declared entity.`, file, `${this.at}.${key}`);
+  }
+
+  /**
+   * A population of junctions that gives seams (revision 2.0, step 6), once every surface's faces are held (checkFaces):
+   * their places are in the frame of the surface whose faces are the members of the population it joins (the lead, 9
+   * December 2026), so some surface's epoch names that population as its face_population; and they carry the origin it
+   * states once, seam_origin, given where an epoch's table gives seam and only there (the lane's choice).
+   * population.table. The frame is not judged where the population it joins is not sound (said of it, or of the joins),
+   * nor where a surface's face_population is wrong (said of the surface: one fault, one code). The tools' validator holds
+   * the same (check_seams).
+   */
+  checkSeams(domains) {
+    if (!own(this.data, "joins")) return; // a seam_origin there is said with the constant ends (checkJoins)
+    const { add, file } = this.scope, data = this.data, what = `the population ${JSON.stringify(this.id)}`, key = NAMES.seam_origin;
+    const seams = [...this.epochs.values()].some((epoch) => own(epoch.arrays, NAMES.seam_pair[0]));
+    if (seams !== own(data, key)) return add("population.table", `${file}: ${what} ${seams ? "gives seams and no seam_origin" : "gives seam_origin and no seam"}: the origin its seams carry is given where its tables give seams, and there only.`, file, `${this.at}.${key}`);
+    if (!seams) return;
+    origin(add, data[key], file, `${this.at}.${key}`);
+    const name = this.joined;
+    if (name === null) return;
+    const given = [];
+    for (const domain of domains.values()) if (domain instanceof SurfaceDomain) domain.data.epochs.forEach((epoch, k) => own(epoch, "face_population") && given.push([domain, k]));
+    if (given.some(([domain, k]) => !domain.faceEpochs.has(k))) return;
+    if (!given.some(([domain, k]) => domain.faceEpochs.get(k).name === name)) add("population.table", `${file}: ${what} gives seams, whose places are in the frame of the surface whose faces are the members of ${JSON.stringify(name)}, and no surface's faces are.`, file, `${this.at}.joins`);
   }
 
   /** A population's track's entry against the epoch it names: one of the population's, holding the entry's segment
@@ -2286,6 +2340,80 @@ function checkOnFields(ctx, view, tracks, grids, declared, sound, entities, supp
 }
 
 /**
+ * The exchanges between bodies and a field (FIELDS.md, "An exchange between bodies and a field"), once the fields are
+ * read (revision 2.0, step 6): each exchange's field declared (field.exchange); each entry an epoch of its field given on
+ * a grid, a rule having no cells (field.exchange), holding the entry's segment (track.epoch); a mask (field.exchange); for
+ * a population's members, its population's epoch (population.track); its arrays a cell over [sample, entity, slot], an
+ * amount of the same with its field's members last where the field lists them, and a mask over [sample, entity], with at
+ * least one slot (track.array). Returns { entries }, each entry so held, whose rows the whole check reads
+ * (exchange_reader.js, verifyExchanges): the tools' validator holds the same (check_on_exchanges).
+ */
+function checkOnExchanges({ add, index, file }, view, tracks, exchanges, declared, sound, domains, supports) {
+  const held = new Set(), entries = [];
+  for (const [name, read] of tracks) {
+    const track = read.track;
+    if (track.kind !== "exchange" || exchangeAmountWrong(track)) continue;
+    if (!declared.has(track.field_id)) {
+      add("field.exchange", `${file}: the exchange track ${pyRepr(name)} names the field ${pyRepr(track.field_id)}, which is not declared.`, file, `${read.at}.field_id`);
+      continue;
+    }
+    if (sound.has(track.field_id)) held.add(name); // what is wrong with the field is said of it
+  }
+  for (const item of exchanges) {
+    const name = item.track, track = tracks.get(name).track;
+    if (!held.has(name) || !item.complete) continue;
+    const field = declared.get(track.field_id), { entry, at, segment, arrays } = item, named = ownValue(entry, "topology_epoch");
+    const grids = field.epochs.filter((one) => isObject(one.grid));
+    const epoch = grids.find((one) => typeof named === "string" && one.epoch_id === named);
+    if (!epoch) {
+      add("field.exchange", `${file}: the exchange track ${pyRepr(name)} names the epoch ${pyRepr(named)} for ${pyRepr(segment)}, which is not an epoch of its field given on a grid (${pyRepr(grids.map((one) => one.epoch_id).sort())}): an exchange is with a grid's cells, and a rule has none.`, file, `${at}.topology_epoch`);
+      continue;
+    }
+    const support = supports.get(`${track.stream_id}\n${segment}`);
+    if (support && !insideEpoch(support, epoch)) {
+      add("track.epoch", `${file}: the exchange track ${pyRepr(name)} runs in ${pyRepr(segment)} from ${support.start_s} to ${support.end_s}, outside its epoch ${pyRepr(named)}.`, file, `${at}.topology_epoch`);
+      continue;
+    }
+    if (!own(arrays, "validity")) {
+      add("field.exchange", `${file}: the exchange track ${pyRepr(name)} gives no mask (arrays.validity) in ${pyRepr(segment)}: a segment's first row covers no time and is masked.`, file, `${at}.arrays`);
+      continue;
+    }
+    let places, population = null, populationEpoch = null;
+    if (item.population) {
+      population = domains.get(track.population_id);
+      if (!(population instanceof PopulationDomain)) continue; // a population that is not sound is said of the domain
+      const wanted = ownValue(entry, "population_epoch"), found = typeof wanted === "string" ? population.epochs.get(wanted) : undefined;
+      if (!found) {
+        add("population.track", `${file}: the track ${pyRepr(name)} names the population's epoch ${pyRepr(wanted)} for ${pyRepr(segment)} (population_epoch), which its population ${pyRepr(population.id)} does not have (${pyRepr([...population.epochs.keys()].sort())}).`, file, `${at}.population_epoch`);
+        continue;
+      }
+      if (support && !insideEpoch(support, found)) {
+        add("population.track", `${file}: the segment ${pyRepr(segment)} of the track ${pyRepr(name)} runs from ${support.start_s} to ${support.end_s}${support.end_inclusive ? "" : " (its end excluded)"}, outside its population's epoch ${pyRepr(found.epoch_id)}.`, file, `${at}.population_epoch`);
+        continue;
+      }
+      const count = found.member_count, wrong = Object.entries(arrays).find(([, key]) => index.arrays[key].shape[1] !== count);
+      if (wrong) {
+        add("population.track", `${file}: the array ${pyRepr(wrong[1])} of the track ${pyRepr(name)} has ${index.arrays[wrong[1]].shape[1]} places along entity in ${pyRepr(segment)}, and its population's epoch ${pyRepr(found.epoch_id)} has ${count} members.`, file, `${at}.arrays.${wrong[0]}`);
+        continue;
+      }
+      places = count;
+      populationEpoch = found.epoch_id;
+    } else places = track.entity_ids.length;
+    const cells = gridCells(epoch.grid), count = product(cells), members = listedMembers(field.quantity), per = members ? members.length : 1;
+    const rows = index.arrays[arrays.cell].shape[0], slots = index.arrays[arrays.cell].shape[2];
+    const wants = { cell: [rows, places, slots], validity: [rows, places], amount: [rows, places, slots, ...(members ? [per] : [])] };
+    const wrong = Object.entries(arrays).find(([role, key]) => index.arrays[key].shape.join(",") !== wants[role].join(","));
+    if (slots < 1 || wrong) {
+      const [role, key] = wrong ?? ["cell", arrays.cell];
+      add("track.array", `${file}: the exchange track ${pyRepr(name)} holds ${pyRepr(index.arrays[key].shape)} in the array ${pyRepr(key)} (${role}) in ${pyRepr(segment)}; its cells are [rows, bodies, slots] with at least one slot, its amounts the same with its field's ${per} members last where the field lists them, and its mask [rows, bodies].`, file, `${at}.arrays.${role}`);
+      continue;
+    }
+    entries.push({ track: name, field: track.field_id, segment, epoch: epoch.epoch_id, grid: epoch.grid, cells, count, per, places, slots, arrays, at, readable: item.readable, population: population ? population.id : null, populationEpoch, positive: track.amount.positive, unit: track.amount.unit, members });
+  }
+  return { entries };
+}
+
+/**
  * A run's view against its index. Returns what the reader builds from: { streams, tracks, frames, entities, lives,
  * shapes }, each a Map, or null where the view cannot be read at all. `example` says whether the package's manifest
  * carries `example`: its numbers are invented, and it uses none of the engine's own names.
@@ -2384,6 +2512,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   const points = []; // each entry of a track on a curve's points, held with the curve's domain below
   const members = []; // each entry of a track of a population, held with the population below
   const grids = []; // each entry of a field's track, held with the fields below (revision 2.0, step 6)
+  const exchanges = []; // each entry of an exchange, held with the fields below (revision 2.0, step 6)
   for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
     const at = `tracks[${t}]`;
     if (!(isObject(track) && isId(track.track_id) && !tracks.has(track.track_id))) {
@@ -2445,6 +2574,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if ((kind === "position" || kind === "direction") && !isId(track.frame_id)) add("track.field", `${file}: the ${kind} track ${JSON.stringify(name)} names no frame (frame_id) its values are expressed in.`, file, `${at}.frame_id`);
     // A field's track names its field by an id; the rest is held with the fields below (revision 2.0, step 6).
     if (kind === "field" && !isId(track.field_id)) add("track.field", `${file}: the field track ${JSON.stringify(name)} names no field by an id (field_id): it gives ${JSON.stringify(track.field_id)}.`, file, at);
+    // An exchange names its field and says what its amounts are; the rest is held with the fields below (step 6).
+    const exchangeWrong = kind === "exchange" ? exchangeAmountWrong(track) : null;
+    if (exchangeWrong) add("field.exchange", `${file}: the exchange track ${pyRepr(name)} ${exchangeWrong}.`, file, at);
     if (!Array.isArray(track.segments)) add("track.field", `${file}: the track ${JSON.stringify(name)} gives no list of entries (segments), one for each segment of its stream it has data in.`, file, `${at}.segments`);
     const segments = typeof track.stream_id === "string" ? streams.get(track.stream_id) : undefined;
     if (!segments) {
@@ -2454,7 +2586,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     read.sound = ids !== null || populated;
     if (populated) read.population = track.population_id;
     // A field's members are its field's, where the field lists them (revision 2.0, step 6).
-    const holds = kind === "field" ? fieldRoles(listedMembers(fieldDeclared(view, track)?.quantity)) : TRACKS[kind](track);
+    const fieldMembers = kind === "field" || kind === "exchange" ? listedMembers(fieldDeclared(view, track)?.quantity) : null;
+    const holds = kind === "field" ? fieldRoles(fieldMembers) : kind === "exchange" ? exchangeRoles(fieldMembers) : TRACKS[kind](track);
     for (const [g, entry] of (Array.isArray(track.segments) ? track.segments : []).entries()) {
       const here = `${at}.segments[${g}]`, segment = isObject(entry) ? entry.segment_id : null;
       if (!segments.has(segment) || read.entries.has(segment)) {
@@ -2500,6 +2633,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
           shaped = shaped && want.axes.every((axis) => !own(components, axis) || JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]));
           shaped = shaped && want.axes.every((axis) => !own(ELEMENT_AXES, axis) || (ELEMENT_AXES[axis].spec.ids === null ? Array.isArray(ownValue(d.index_maps, axis)) : !own(d.index_maps, axis)));
           shaped = shaped && want.axes.every((axis) => !NAMES.grid_axes.includes(axis) || !own(d.index_maps, axis));
+          shaped = shaped && !own(d.index_maps, NAMES.slot_axis);
           return shaped && want.axes.every((axis) => axis !== MEMBER_AXIS || !own(d.index_maps, axis));
         };
         if (!shapedWith(counts[0])) {
@@ -2523,7 +2657,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         fits = false;
       }
       if (kind === "field") grids.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, timed: Boolean(timed), sound: ids !== null });
-      if (populated) members.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
+      if (kind === "exchange") exchanges.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, readable: fits && listed && Boolean(timed), population: populated });
+      else if (populated) members.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       else if (base !== "entity") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       if (fits && listed && timed) read.entries.set(segment, { arrays, policy, at: here });
     }
@@ -2665,6 +2800,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     if (domain instanceof SurfaceDomain) domain.checkFaces(domains, declaredOnes, timed ? time.end_s : null);
     else if (domain instanceof PopulationDomain) domain.checkJoins(domains, declaredOnes, entities);
   }
+  // A seam's frame, once every surface's faces are held, whatever the order of the domains (the tools' validator: the same).
+  for (const domain of domains.values()) if (domain instanceof PopulationDomain) domain.checkSeams(domains);
 
   // ---- the entries of the tracks that lie on a domain's elements (sections 8.2 to 8.5). A track that names its domain is
   // of the domain's one entity and kind, and each of its entries is held against the epoch it names (Domain.checkEntry). A
@@ -2767,6 +2904,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   // track's entries against its grid, and each quantity sampled from a field.
   const { declared: declaredFields, sound: fields } = checkFields(add, view, entities, frames, file, timed ? time : null, required);
   const grided = checkOnFields({ add, index, used, file, ranged }, view, tracks, grids, declaredFields, fields, entities, supports);
+  const exchanged = checkOnExchanges({ add, index, file }, view, tracks, exchanges, declaredFields, fields, domains, supports);
 
   // ---- each chunk's least and most (revision 2.0, step 4), on every array a place of the view names: every place has
   // named its arrays by now (the streams, the tracks, the domains' epochs, the curves' entries and the fields' levels).
@@ -2883,7 +3021,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   // ---- a member's id where an entity's is taken (revision 2.0, step 5): written the one way, said here; standing in its
   // population's tables, held when they are read (package.js, RunView.verify).
   for (const [field, words] of memberIdsWrong(entityPlaces(view), populations)) add("entity.id", `${file}: ${field} ${words}.`, file, field);
-  return { streams, tracks, frames, entities, lives, shapes, domains, fields, grids: grided, junctions, populations, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
+  return { streams, tracks, frames, entities, lives, shapes, domains, fields, grids: grided, exchanges: exchanged, junctions, populations, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
 }
 
 /** The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given (the

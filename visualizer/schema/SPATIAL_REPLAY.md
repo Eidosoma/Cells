@@ -27,8 +27,14 @@ it holds the first half of step 6, a field given on a grid as data, built on the
 on 9 December 2026 (`docs/spatial_replay_v2/FIELDS.md`, with answers 1, 4 and 6): an epoch given on a grid
 (`field_grid@1`, `field.grid`), its samples on a track of kind `field`, the grid's `present` mask, bricks wired for a
 field's arrays (`array_bricks@1`), the packager's levels (`field.level`) and the limits ("Fields given on a grid",
-below); the steps 4 sentence above, that no array gives bricks, speaks of the day it was written. An exchange between
-bodies and a field and a vector field (`field_vector@1`, refused by its name) are not in it. The drawing of a
+below); the steps 4 sentence above, that no array gives bricks, speaks of the day it was written. And it holds the
+second half of step 6, an exchange between bodies and a field as data, built on the branch
+`spatial-replay-20-exchange` on 9 December 2026 (`docs/spatial_replay_v2/FIELDS.md`, with answer 5 and the lead's
+answers of 9 December 2026): a track of kind `exchange` (`field_exchange@1`, `field.exchange`) of entities or of a
+population's members, with the rule of what a row's slots hold ("An exchange between bodies and a field", below); a
+large sheet's seams in the frame of the surface whose faces are the members joined, with their origin
+(`seam_origin`); and `value.finite` wherever a number of JSON is checked for being finite. A vector field
+(`field_vector@1`) is not in it, and is refused by its name. The drawing of a
 population, of a large sheet, of a summary and of a field given on a grid, and body models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
@@ -116,7 +122,7 @@ The tables below give each field's type as one of these forms.
 | path | A string of the form `^(?!\.\.?(/\|$))(?!.*/\.\.?(/\|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`: relative, with forward slashes, no empty part, no `.` or `..` part, and only letters, digits, dot, dash and underscore (so no drive letter). It is resolved against the folder of the document that names it. |
 | namespaced | A string of the form `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`: `<namespace>.<word>`. |
 | capability | A string of the form `^[a-z][a-z0-9_]*@[1-9][0-9]*$`: `<name>@<major>`. |
-| number | A JSON number that is a finite 64-bit number; never `true` or `false`. A number too large for 64 bits (`1e400`, a 400-digit integer) is no number, and is refused by its field's own code. |
+| number | A JSON number that is a finite 64-bit number; never `true` or `false`. A number too large for 64 bits (`1e400`, a 400-digit integer) is no number, and is refused as `value.finite` wherever a number is checked (the lead, 9 December 2026). |
 | time | A number, in seconds. |
 | whole number | A number whose value is an integer no further from 0 than 2<sup>53</sup> − 1 (9,007,199,254,740,991), from 0 unless the table says otherwise. It is judged by its value: `1.0` and `1e0` are the whole number 1. |
 | digest | A SHA-256 as 64 lower-case hexadecimal digits (`^[0-9a-f]{64}$`). |
@@ -242,7 +248,7 @@ possibly empty. A comparison is the producer's statement, and a reader shows it 
 
 A run's and a refused pick's `parameters` are keyed by declared parameters, each value a number, words, or `true` or
 `false`. A number is finite: a number of JSON too large for a 64-bit number is `value.finite`, as answer 14 names it
-(`COMPARISONS.md` asks which code holds such a number; see "The codes"). The runs and refused picks of one case give
+(and so is such a number wherever a number of JSON is checked, as the lead ruled on 9 December 2026: "The codes"). The runs and refused picks of one case give
 the same parameters, value for value (numbers as 64-bit numbers), and where a case has more than one, each gives its
 `replicate`, a whole number from 0 (never `true` or `false`), once within its case.
 
@@ -636,6 +642,7 @@ the run requires `lifetimes@1` too.
 | `epochs` | list of objects | required | Held as any domain's (above). Each gives `member_count`, a whole number from 1 to 524,288 (2<sup>19</sup>, provisional: answer 12), and `arrays`, the epoch's table. | `domain.field` |
 | `joins` | id | optional | A population of junctions: the population, another the view declares, whose members its junctions join ("A large sheet", below). It needs `junctions@1`. | `population.table`, `capability.undeclared` |
 | `from_entity_id`, `to_entity_id` | entity id | optional, only with `joins` | One declared entity, not a member, that is the first end, or the second, of every junction of the population, in place of that end's column. *The names are the lane's choice, open to the lead* (answer 10). | `population.table` |
+| `seam_origin` | object | required where an epoch's table gives `seam`, and only there | The origin of the seams' places, an origin as a shape's is. *The key is the lane's choice, open to the lead* (step 6's second half). | `population.table`, `origin.kind` |
 
 **An epoch's table** (`arrays`): static arrays over `["entity"]`, each one chunk with `member_count` rows, no time
 bounds, no least and most, its axis not mapped, and named by nothing else. A place along the axis is a row of the
@@ -648,7 +655,7 @@ table, in its order, and the same place along every array of the epoch's tracks.
 | `death_s`, with `retired` | `float64`, `uint8` | optional, together | When each was retired; `retired` 0 for one there at the run's end. A member is alive over `[birth_s, death_s)`. |
 | `parent`, with `has_parent` | `uint32`, `uint8` | optional, together | The number of the member each descends from; `has_parent` 0 for none. |
 | `from`, `to` | `uint32`, `uint32` | each, in a population that joins, unless its end is a constant | Each junction's first end and second: numbers of the population it joins. |
-| `seam`, with `has_seam` | `float64` over `[entity, end, xyz]` (two places of three numbers after its rows), `uint8` | optional, together, in a population that joins | A junction's seam, from one place to another, where its two ends share no edge; `has_seam` 0 where it has none, whose places are not read. |
+| `seam`, with `has_seam` | `float64` over `[entity, end, xyz]` (two places of three numbers after its rows), `uint8` | optional, together, in a population that joins | A junction's seam, from one place to another, where its two ends share no edge; `has_seam` 0 where it has none, whose places are not read. Its places are in the frame of the surface whose faces are the members of the population it joins (the surface's own frame, agreed by the lead on 9 December 2026), with the origin `seam_origin` states. |
 
 Held of each table, in this order, each `population.table`: the columns it gives (`numbers`, each other with its
 pair, no other), each of its form; its numbers increase strictly; each flag is 0 or 1; a `birth_s` or `death_s` whose
@@ -711,7 +718,14 @@ gives its faces' entities one way at most.
   number stands in a table of the population it joins; where both ends are columns, a row's two are different numbers
   (the lead's check); a seam's two places are not one place, compared as numbers; a junction that stands in two epochs
   has the same two ends in both. A population that joins another needs `junctions@1` (`capability.undeclared`), as a
-  junction's relationships do. Which population's tables are read decides what is held of them: an end against the
+  junction's relationships do.
+- **Its seams** (step 6's second half). A seam's places are in the frame of the surface whose faces are the members of
+  the population its junctions join: the surface's own frame, agreed by the lead on 9 December 2026. Held
+  (`population.table`): a population whose tables give `seam` states `seam_origin`, an origin (`origin.kind` for its
+  form), and one whose tables give none states none, nor does a population that joins none; and some surface's epoch
+  names the population it joins for its faces (`face_population`). The last is held once every surface's faces are
+  held, whatever the order of the view's domains, and only where the population joined is sound and every surface's
+  `face_population` is held: a wrong one is said of its surface, one fault, one code. Which population's tables are read decides what is held of them: an end against the
   population it joins only where both are held.
 - **A quantity of junctions** lies on the junctions' rows: a track of the population that joins, which may say
   `directed` as a quantity of declared junctions may; a member of such a population is a junction where an entity's id
@@ -866,9 +880,11 @@ or a track is of the kind `field`, whatever it gives (`capability.undeclared`).
   their count, and rounded once to the dtype; at the grid's high edge a coarse cell holds only the fine cells that
   remain and is not masked for being partial (the lane's choice, open to the lead: answer 4 names it and masking the
   partial cell). Of nodes, a coarse node is the fine node at the factor times its place. Remaking a level costs one
-  pass over level 0's values for each level. The packager makes levels until the coarsest fits one brick, and states
+  pass over level 0's values for each level; holding each level against level 0 in both validators was agreed by the
+  lead on 9 December 2026. The packager makes levels until the coarsest fits one brick, and states
   each in `detail.recording_reduction` with `stage: "packaging"`.
-- **The limits** (provisional; `FIELDS.md`, "The limits proposed", answer 6): a grid has fewer than 2<sup>32</sup>
+- **The limits** (provisional, agreed so by the lead on 9 December 2026 until the case at the limit is measured;
+  `FIELDS.md`, "The limits proposed", answer 6, and "Built" for what was measured): a grid has fewer than 2<sup>32</sup>
   values (both validators, `field.grid`); one brick of one row is at most 4 MiB (both validators, `chunk.brick`); a
   run's fields over all levels, with their present masks, are at most 4 GiB (both validators, `size.cap`, and the
   packager writes no more); the reader holds at most 256 MiB of a run's resources while a field is shown (the reader,
@@ -907,6 +923,103 @@ Its track, with the levels the packager made:
   "interpolation": {"value": "linear", "max_gap_s": 0.25, "basis": "Invented: each cell's level changes at a constant rate between saved times"},
   "levels": [{"factor": 2, "value": "solved-level-s0-l2", "validity": "solved-level-s0-l2-valid"},
              {"factor": 4, "value": "solved-level-s0-l4", "validity": "solved-level-s0-l4-valid"}]}],
+ "origin": {"kind": "simulated", "provider_ref": "fixture", "says": "Invented numbers, written as a model's output would be."}}
+```
+
+### An exchange between bodies and a field (`tracks[]` of kind `exchange`)
+
+Revision 2.0, step 6, second half (`docs/spatial_replay_v2/FIELDS.md`, "An exchange between bodies and a field", with
+the lead's answer 5 and the answers of 9 December 2026). A track of kind `exchange` records what moved between each of
+its bodies and the cells of a field's grid, row by row. A run requires `field_exchange@1` wherever a track is of that
+kind (`capability.undeclared`).
+
+- **Its own fields** (`field.exchange`): `field_id`, a field the view declares; and `amount`, an object of these three
+  keys and no other: `meaning` and `unit`, in words, and `positive`, `from_field` or `to_field`, always given: which
+  way an amount above 0 moved. An amount is signed, and is never interpolated.
+- **Its bodies** are its `entity_ids`, declared entities; or, where it names a `population_id` in their place, the
+  members of that population, as a population's track's are ("Populations", above). A body's row that is read (its
+  mask is 1) lies in its life (`lifetime.sample`). A body that exchanges at more than one place of its own gives each
+  place as an entity, a part of the body, and the exchange's entities are those: the contract needs nothing new
+  (agreed by the lead on 9 December 2026).
+- **Each entry** names in `topology_epoch` an epoch of its field given on a grid, a rule having no cells
+  (`field.exchange`), and lies inside it (`track.epoch`). An exchange of a population's members names its population's
+  epoch too, in `population_epoch`, and lies inside it, its arrays one place for each of that epoch's members in the
+  table's order (`population.track`; the key's name is the lane's choice, open to the lead).
+- **Its arrays** (the table of track kinds, above): `cell`, `uint32` over `["sample", "entity", "slot"]`, a cell's
+  number `i + nx (j + ny k)` in the grid's C order (on a grid of nodes, a node's: the lane's choice, open to the lead);
+  `amount`, `float64` or `float32` over the same axes, with one more, `"member"`, last where its field's quantity lists
+  members, the field's members in its order, while `cell` has none, the cells a body met being the same for every
+  member (agreed by the lead on 9 December 2026); and `validity`, `uint8` over `["sample", "entity"]`, always given
+  (`field.exchange`). A track has at least one slot (`track.array`). `cell` and `amount` are both `sample_only`.
+- **What a row says:** what moved between each body and each cell since the row saved before it in its segment. A
+  segment's first row covers no time, and its mask is 0 for every body (`field.exchange`).
+
+**What a row's slots hold** (agreed by the lead on 9 December 2026). The number of slots is the track's own, any number
+of 1 or more. A row's slots name every cell the body exchanged with since the row saved before, so that a body that
+moved between two saved rows names every cell it met on the way, which may be more than one step's stencil holds.
+Slots that name one cell add, signed: the cell's amount for that body and row is their sum, and no slot replaces
+another. **Two bodies that name one cell in one row:** each entity's slots give that entity's own signed share on the
+cell, and the cell's total for the row is the sum over the entities that name it (agreed by the lead on 9 December
+2026); no validator sums across entities, and the reader's answer for every body adds them. **A slot not used** gives the amount exactly 0 and names a cell of the grid, any one, so that every `cell` of
+every slot of every row is a cell of the grid, with no exception (`field.exchange`). **The mask is the body's row's:** a
+row whose mask is 0 says nothing of that body, whatever its slots hold; its cells are still cells of the grid. Of the
+lead's two cases, then, a slot not used is the first (`amount = 0` with a cell in bounds), and the second (masked by
+`validity = 0`) masks a whole row of one body, never one slot. A run that wants each exchange interval's own bounds
+saves its exchange on a stream at that interval, and the contract needs nothing more (agreed by the lead on 9 December
+2026).
+
+- **No amount on a cell that is not there** (answer 5): an amount that is read (its body's row's mask is 1) and is not
+  0, of any member, names a cell where the grid's `present` is 1 (`field.exchange`). A grid with no `present` is there
+  everywhere.
+- **Every amount is finite,** masked or not (`value.finite`). Each chunk of `amount` gives its least and its most over
+  the amounts read, every slot and member of each body whose row's mask is 1 (`chunk.range`); `cell` and `validity`
+  give neither.
+- **Its rows are read** only once its entry is held against its epochs and its arrays' shapes against them (D490,
+  "Where the two validators differ"), as a field's track's are.
+- **The packager** carries an exchange as it carries any track, in chunks of rows and never in bricks, and writes each
+  chunk's least and most of the amounts; its version stays 0.3.0.
+- **Neither validator holds** that an exchange's amounts add up to anything, that they come out of the field's values
+  or go into them, or that a body is near the cells it names; nor that a quantity `sampled_from` a field equals the
+  field's value at the body's place: it is the run's own sample (agreed by the lead on 9 December 2026).
+
+**What the reader answers** (`src/spatial/exchange_reader.js`, through the run's view). A stretch `(from, to]` holds
+the saved rows whose times lie in it: each says what moved since the row before, so the stretch sums what moved after
+`from` up to `to`. `run.exchangeNeeds(track, from, to)` says which resources a stretch needs and
+`run.prepareExchange(track, from, to, {budget, signal})` reads them; `run.exchangeCells(track, from, to, {entity,
+member})` gives the cells one body, or every body, met in the stretch, increasing, as a `Uint32Array`, each with its
+summed amount, signed as `positive` says, in a `Float64Array`; `run.exchangeTotals(track, from, to, {entity, member})`
+gives each body's total over the stretch, as a `Float64Array` beside its bodies (a population's member numbers as a
+`Uint32Array`). No object is made for a cell or a slot. A stretch over two grid epochs has no answer (`epochs`).
+
+Invented numbers (the fixture `field-exchange`, its run `taken`: seven bodies of twelve slots, one crossing four blocks
+of cells between two saved rows, one meeting three cells, one giving, one born and one retired within the run, and a
+body of two parts that each exchange; and a field of two members at nodes, with an exchange of both). The bodies'
+track, the view's part:
+
+```json
+{"track_id": "level-exchange", "kind": "exchange", "label": "What the bodies took from the level and gave to it",
+ "field_id": "level", "entity_ids": ["body-0", "body-1", "body-2", "body-3", "body-4", "pair-front", "pair-back"],
+ "stream_id": "bodies",
+ "amount": {"meaning": "The amount of the first substance moved between a body and a cell", "unit": "amol", "positive": "from_field"},
+ "segments": [{"segment_id": "s0", "topology_epoch": "g0",
+  "arrays": {"cell": "level-exchange-cell-s0", "amount": "level-exchange-amount-s0", "validity": "level-exchange-valid-s0"},
+  "interpolation": {"cell": "sample_only", "amount": "sample_only"}}],
+ "origin": {"kind": "simulated", "provider_ref": "fixture", "says": "Invented numbers, written as a model's output would be."}}
+```
+
+Its run `crowd` holds a population's exchange: `population_id` in place of `entity_ids`, and each entry names its
+population's epoch.
+
+```json
+{"track_id": "swarm-exchange", "kind": "exchange", "label": "What the swarm took from the level",
+ "field_id": "crowd-level", "population_id": "swarm", "stream_id": "swarm-steps",
+ "amount": {"meaning": "The amount of the first substance moved between a body and a cell", "unit": "amol", "positive": "from_field"},
+ "segments": [{"segment_id": "s0", "topology_epoch": "g0", "population_epoch": "q0",
+   "arrays": {"cell": "swarm-exchange-cell-s0", "amount": "swarm-exchange-amount-s0", "validity": "swarm-exchange-valid-s0"},
+   "interpolation": {"cell": "sample_only", "amount": "sample_only"}},
+  {"segment_id": "s1", "topology_epoch": "g0", "population_epoch": "q1",
+   "arrays": {"cell": "swarm-exchange-cell-s1", "amount": "swarm-exchange-amount-s1", "validity": "swarm-exchange-valid-s1"},
+   "interpolation": {"cell": "sample_only", "amount": "sample_only"}}],
  "origin": {"kind": "simulated", "provider_ref": "fixture", "says": "Invented numbers, written as a model's output would be."}}
 ```
 
@@ -994,6 +1107,7 @@ and is not in the name table.
 | `material_frames` | `material_frames@1` | `orientation`: `[point, xyzw]`, `float64` | `orientation`: `slerp`, `hold`, `sample_only` |
 | `surface` | `sheet_geometry@1` | `vertices`: `[vertex, xyz]`, `float64` | `vertices`: `linear`, `hold`, `sample_only` |
 | `field` | `field_grid@1` | `value`: `[z, y, x]`, `float64` or `float32`; with a last axis `member` where its field lists members; `validity` over `[z, y, x]`; and at the play level its levels (below) | `linear`, `hold`, `sample_only` |
+| `exchange` | `field_exchange@1` | `cell`: `[entity, slot]`, `uint32`; `amount`: `[entity, slot]`, `float64` or `float32`; `amount` with a last axis `member` where its field lists members; and `validity` over `[entity]`, always given | `cell`: `sample_only`; `amount`: `sample_only` |
 <!-- end of track kinds -->
 
 Every kind may name a mask, `validity`: `uint8` over `[sample, entity]`, or `[sample, point]` for a curve, its
@@ -1274,8 +1388,8 @@ values that are read, a value being read where its entry's mask is 1 (every valu
   above is `float64` or `float32`). Every other array a place names gives neither: a segment's times, a mask, a phase,
   a quantity that is a category or a vector, a pose's position and orientation, a position, a direction, a curve's
   points and material coordinates, a material frame, a surface's vertices and its static arrays (`chunk.range`). A
-  field's values, a level's and an exchange's amounts (step 6) will give them too, and a population table's arrays
-  (step 5) will not. The table "Which arrays give them" of `FIELDS.md` lists every one, with the lane's choices
+  field's values, each level's and an exchange's amounts give them too (step 6), and a population table's arrays (step
+  5) do not. The table "Which arrays give them" of `FIELDS.md` lists every one, with the lane's choices
   marked open to the lead.
 - **Where they are held.** That a chunk gives both or neither, as numbers, and none on an array that gives neither,
   wherever a place names the array; that they are the least and the most of its values read, where its rows are read
@@ -1325,8 +1439,8 @@ their own marks; these are new):
 - The pair of an array no place names is not held, as its time bounds are not (rule 1); the schema files hold its form.
 - A chunk none of whose values is read gives neither key, and one that gives them is refused (`chunk.range`), as the
   answer has it; a malformed pair is said where the array is named, and its values are not compared.
-- With members the pair is the whole chunk's, as answer 4 has it, and gives no member's own scale. A member's scale
-  stays its own, read from the arrays as revision 1.7 read it, at most 32 MiB of resources; past that it is its
+- With members the pair is the whole chunk's, as answer 4 has it, and gives no member's own scale (agreed by the lead
+  on 9 December 2026, with a member's scale read from the arrays up to 32 MiB). A member's scale stays its own, read from the arrays as revision 1.7 read it, at most 32 MiB of resources; past that it is its
   quantity's from the index, which holds the member's values, and the legend says so (`src/spatial/range.js`). The
   range's `count` is the number of values it read from the arrays, 0 where the index gave its ends.
 - A category gives no pair: its scale is its named numbers, and the reader gives them as its `codes`, with ends where
@@ -1608,6 +1722,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `field_rule@1` | A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box |
 | `array_bricks@1` | Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are |
 | `field_grid@1` | A quantity in space, a field, given in an epoch on a regular grid of cells or of nodes, its samples on a track of kind field, with a static mask of where the medium is and coarser levels the packager makes |
+| `field_exchange@1` | An exchange between bodies and a field given on a grid: for each body and each row, the cells it met since the row saved before and the amount that moved with each, signed |
 | `populations@1` | Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members |
 <!-- end of capabilities -->
 
@@ -1657,8 +1772,8 @@ These are written in each validator's own code and are not in `registry.json`:
   folder resolver of the tools and tests (`tools/lib/package_folder.mjs`) gives them; the reader's resolvers for a
   page (`src/spatial/resolver.js`, over HTTP and over the files of a chosen folder) cannot see a link or a folder.
 - **An integer of more than 4,300 digits.** The tools' validator's JSON reader refuses it (`json.invalid`, Python's
-  limit on converting digits to an integer); the reader reads it as a number too large for 64 bits, which its field's
-  own code refuses where a number is held, and passes over in a field no validator reads. An integer past 2<sup>53</sup>
+  limit on converting digits to an integer); the reader reads it as a number too large for 64 bits, `value.finite` where a
+  number is held (since the ruling of 9 December 2026), and passes over in a field no validator reads. An integer past 2<sup>53</sup>
   is kept exact by the tools' validator and read as the nearest 64-bit number by the reader; the two can then judge
   an order of two such numbers differently. The mutation test makes neither.
 
@@ -1755,7 +1870,10 @@ validator says the count's code alone. So the two differences listed here since 
 element more than its epoch has, of which the tools' validator said `unit.norm` of a curve's material frames or
 `curve.material` of its material coordinates as well) are gone, and so is the one listed since 9 December 2026 (two
 entries whose arrays are swapped, of which it said `chunk.time` as well): on a curve's track and on a population's, both
-now say the count's code alone. A level's arrays, a grid's present mask, a population's tables and a large sheet's are
+now say the count's code alone; two rows of the table of breaches hold both since step 6's second half. The lead
+agreed on 9 December 2026 that a population's or a field's entry is not read once an array of it or its policy is
+unsound, and that tracks on entities keep main's behaviour; an exchange's entry is held the same way, its rows read
+once it is held against its grid epoch and, for members, its population's epoch. A level's arrays, a grid's present mask, a population's tables and a large sheet's are
 held to their counts before any of their values is read, in both, as they were. Outside the suite, the two run from one
 frozen tree of the merged branch: each array of every one of the twenty-one fixtures given another length along each
 axis, a mask added, each track given other entities and each grid epoch made one cell shorter and one longer along each
@@ -1763,6 +1881,24 @@ axis, 2,799 packages (2,671 unreadable); every value of `field-grid`'s play docu
 packages (27,976 unreadable); every third value of every fixture's, 84,793 packages (63,580 unreadable); and
 `field-grid`'s whole numbers made 10<sup>12</sup>, its keys, its bricks and its binary values, 3,002, 927, 648 and 364
 packages. No verdict and no set of codes differed, and neither stopped.
+
+**Held together since 9 December 2026** on an exchange between bodies and a field, the second half of revision 2.0's
+step 6, with a seam's frame and `value.finite` wherever a number of JSON is checked, outside the suite, the two run from
+one frozen tree of the branch: every value of the play documents of the fixtures `field-exchange` and
+`junctions-compact` made wrong in turn, 19,851 and 13,568 packages (14,150 and 9,535 unreadable); keys of
+`field-exchange`'s indexes added and taken away, 327 packages; its whole numbers written `n.0` and made 10<sup>12</sup>,
+1,008 packages; every value of every chunk of an exchange's cells, amounts and masks made wrong in its data file (a
+cell no grid has and the next cell; an amount's +0.5 and NaN; a mask's 2 and the other of 0 and 1), its digests written
+anew, 3,900 packages (2,351 unreadable), which no sweep of documents reaches; every array of the twenty-two fixtures
+given another length along each axis, a mask added, each track given other entities and each grid epoch made one cell
+shorter and longer, 3,090 packages (2,962 unreadable); `field-grid`'s keys, whole numbers, bricks and binary values
+again, 927, 3,002, 648 and 364 packages; every third value of every one of the twenty-two fixtures' play documents,
+91,423 packages (68,300 unreadable); and every number of every fixture's play documents made a number of JSON too large
+for 64 bits, 8,558 packages. No verdict and no set of codes differed, and neither stopped. Of the last, every case a
+validator reads gives `value.finite`; the 1,738 that give it not are numbers no validator reads, and pass both alike:
+the packaging report's counts, an event's `state_change` values and its `source_resolution_s`. Where the number is read
+elsewhere too (an epoch's time that the run's completion holds, a chunk's place that its least and most hold), the
+other place's code stands beside it, in both.
 
 ## What a validator does not hold
 
@@ -1809,7 +1945,10 @@ A package that breaks it passes both.
   its form alone. Of a large sheet's junctions stated as a population: a junction's life against its two ends' lives;
   that each pair is named once; whether two cells a junction joins share an edge, and whether a seam lies at them. Of a
   summary recorded over a population: its numbers, which no validator works out again from the members' rows
-  ("Summaries").
+  ("Summaries"; agreed by the lead on 9 December 2026). Of an exchange: that its amounts add up to anything, come out
+  of the field's values or go into them, or lie near its bodies; that a slot not used is one (it is read as used where
+  it gives an amount); and that a quantity `sampled_from` a field equals the field's value at the body's place (agreed
+  by the lead on 9 December 2026: it is the run's own sample).
 
 **Coordinates, poses and phase (section 7).**
 
@@ -1995,13 +2134,14 @@ makes a package unreadable; a note does not.
 | `field.epoch` | problem | A field's epochs are not a list of at least one, in time order inside the run with no gap and no overlap, each with an id of its own, its start_s and its end_s (null: the run's end, the last only), as a domain's are; or an epoch does not give exactly one of rule and grid. |
 | `field.grid` | problem | An epoch's grid (revision 2.0, step 6) gives a key a grid does not give, or no shape of three whole numbers from 1 with fewer than 2**32 values, no low corner of three numbers, no spacing of three numbers above 0, values at neither cells nor nodes, a between that is not sample_only or linear on nodes (or one on cells), no basis in words beside linear (or one elsewhere), or arrays other than present; or its present mask is not a static uint8 array over its z, y and x, in one chunk or cut into bricks, holding only 0 and 1. |
 | `field.level` | problem | A field track's entry gives levels in a source package (they are the packager's); or its levels are not a list of {factor, value, validity} with the factors 2, 4, 8 and so on; or a level's values or mask are not what its level 0 makes: a cell's mean over its fine cells, given where every one is read, a node's own value. |
+| `field.exchange` | problem | An exchange (revision 2.0, step 6) names no field by an id, or one that is not declared; its amount is not {meaning, unit, positive} with its meaning and its unit in words and positive one of from_field and to_field; an entry names an epoch of its field that is not given on a grid (a rule has no cells), or gives no mask; a segment's first row is not masked; a cell is not a cell of the grid, in any slot of any row; or an amount that is read and is not 0 is on a cell where the grid's present mask is 0. |
 | `field.rule` | problem | An epoch's rule is not an object of a form of the table (uniform, gradient, step) with that form's fields, each a number or three numbers, and no field of another form; or its region is not everywhere, or a box with three numbers in its low and its high, its low below its high in every part, and no field of another kind. |
 | `event.field` | problem | An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared. |
 | `event.timing` | problem | An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run. |
 | `event.boundary` | problem | A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number. |
 | `event.interval` | problem | An event known only within an interval is given a track to break: it cannot drive a switch. |
 | `events.file` | problem | A run's events file is not an object with the run's id and a list of events. |
-| `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value, or a number of a field's rule or of its box, is a number of JSON that is not finite (too large for a 64-bit number). |
+| `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a number of JSON that a validator reads (a parameter's value, a number of a field's rule or of its box, a time, a count, a place) is not finite, a literal too large for a 64-bit number: said in place of the field's own code, and nothing more of that field. |
 | `index.format` | problem | A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such. |
 | `index.field` | problem | A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view. |
 | `array.descriptor` | problem | An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes; or it maps an axis to a list that is not one id for each place, or maps an entity axis (index_maps.entity, which revision 2.0 removed: a place along an entity axis is the track's own entity_ids, in order). |
@@ -2021,9 +2161,11 @@ makes a package unreadable; a note does not.
 Six codes are revision 2.0's step 2, drafted on this branch: `run.parameters`, `comparison.field`, `comparison.case`,
 `comparison.change`, `comparison.sweep` and `comparison.pair`. Answer 14 names `value.finite` for a parameter's number,
 and so it is built: a parameter's value that is a number of JSON too large for a 64-bit number (which reads as no
-finite number) is `value.finite`. **Open with the lead:** whether `value.finite`, whose sentence spoke of arrays, holds
-every number in JSON that is not finite or too large, or only a parameter's: elsewhere such a number is refused today
-by its field's own code (a time, a dimension, a count), and this draft leaves those as they were.
+finite number) is `value.finite`. **Agreed by the lead on 9 December 2026:** `value.finite` wherever a number of JSON is
+checked for being finite, a field's rule's numbers among them. Built in step 6's second half, in both validators alike:
+each records, as it parses a document, where a number of JSON stands that is not finite (too large for 64 bits,
+written whole or with an exponent), and a problem said of that place, or of a field that holds it, takes the code
+`value.finite` in place of its own. A time, a dimension or a count so written gives `value.finite` too.
 
 ## Where each name is written
 

@@ -118,7 +118,9 @@ colour scale of a quantity of one number (`src/spatial/range.js`) is read from t
 large the run. A member's scale stays its own: with members the pair is the whole chunk's (answer 4), and members may
 differ by orders of magnitude, so that a small one on its quantity's range would be one flat colour. The reader reads
 one member's least and most from the arrays, as revision 1.7 read them, at most 32 MiB of resources; past that the
-member is coloured on its quantity's pair, which holds the member's values, and the legend says so.
+member is coloured on its quantity's pair, which holds the member's values, and the legend says so. One least and one
+most for the whole chunk, and a member's own scale read from the arrays up to 32 MiB, were agreed by the lead on 9
+December 2026.
 `index_maps.entity` is removed for every track, and an index that still gives it is refused (`array.descriptor`);
 Milestone 0 was recorded again without it (`visualizer/tests/engine-packages/m0-free-rotor-lane-4`), and
 `m0-free-rotor-lane-3` was removed when the view was merged with step 4. Bricks are built as a layout for step 6 to
@@ -281,27 +283,36 @@ the bricks it crosses, a whole layer of them: at 256 an axis, 16 bricks of 1 MiB
 validator is the slowest part: it reads every value in Python's standard library and makes each level again, about 25 s
 a saved time at 256 an axis. The large case (512 × 512 × 256, 256 MiB a saved time) is not measured: the maker writes a
 grid through lists of Python numbers, and the tools' validator would need some minutes a saved time; its numbers in "The
-sizes" stay counted, not measured. Measured by a script of the lane's scratch, not committed, since the measuring tools
+sizes" stay counted, not measured (measured since, with the recorder: "Built", the second half of step 6, below). Measured by a script of the lane's scratch, not committed, since the measuring tools
 are the view's builder's.
 
-**The choices the building made, each the lane's, open to the lead** (the document's own marks are kept):
+**The choices the building made, each the lane's** (the document's own marks are kept). **Answered by the lead on 9
+December 2026** (`FOR_THE_LEAD.md`, "The lead on the building of revision 2.0"):
 
-- `between` is required on a grid of nodes and refused on cells; `basis` stands with `linear` alone.
-- A field's quantity lists members only where every epoch is a grid; a vector field is refused by the name
-  `field_vector@1`.
-- A field's samples are on one track (`track.field` for a second).
-- `field.level` is a new code: levels in a source package, a list of levels that is not `{factor, value, validity}`
-  with the factors 2, 4, 8 and so on, and a level's values or mask not what level 0 makes. A level always gives its
-  mask. Each level is made from level 0, not from the level before it; a level of nodes has each axis's nodes divided
-  by the factor and rounded up, so a last node that the factor does not reach is left out.
-- Bricks are a play package's alone: a source that gives them is refused (`chunk.brick`); the documents said only that
-  the recorder cuts none. A `present` mask that is not cut into bricks is one chunk of its z rows; cut into bricks, it
-  has one row. The limit of a brick is one brick of one row.
+- `between` is required on a grid of nodes and refused on cells; a field's samples are on one track (`track.field` for
+  a second); a vector field is refused by the name `field_vector@1`: agreed.
+- `field.level` and `field.grid` are new codes (and `field.exchange`, step 6's second half): agreed. `field.level`
+  holds levels in a source package, a list of levels that is not `{factor, value, validity}` with the factors 2, 4, 8
+  and so on, and a level's values or mask not what level 0 makes. Both validators hold each level against level 0, in
+  one pass over level 0 for each level: agreed ("catches silent corruption"), the lead asking that the runtime at the
+  4 GiB limit be watched so that the reader's check stays responsive (measured: "Built ... second half", below).
+- Levels and bricks are a play package's alone: a source that gives them is refused (`field.level`, `chunk.brick`);
+  a source package writes level 0, unbricked: agreed.
+- The limits (a grid under 2<sup>32</sup> values, a brick of at most 4 MiB, a run's fields of at most 4 GiB counting
+  values, masks, levels and present masks): agreed as provisional until the case at the limit is measured.
+
+**Still the lane's, open to the lead:**
+
+- `basis` stands with `linear` alone.
+- A field's quantity lists members only where every epoch is a grid.
+- A level always gives its mask. Each level is made from level 0, not from the level before it; a level of nodes has
+  each axis's nodes divided by the factor and rounded up, so a last node that the factor does not reach is left out.
+- A `present` mask that is not cut into bricks is one chunk of its z rows; cut into bricks, it has one row. The limit
+  of a brick is one brick of one row.
 - The packager's bricks are 64 cells an axis at most (`--brick`), halved along the longest side until one is 4 MiB; its
   resources hold each level by itself, each saved time by itself, its bricks in C order, each value brick followed by
-  its mask's. The 4 GiB counts every value, mask, level and present mask of a run's fields: `size.cap` in both
-  validators, and the packager refuses to write more. Its version stays 0.3.0: no byte it writes for a source without a
-  grid changes.
+  its mask's. `size.cap` in both validators, and the packager refuses to write more. Its version stays 0.3.0: no byte
+  it writes for a source without a grid changes.
 - A place on a grid of cells's high face is in its last cell; where `t` is whole a node's value is its own; a value
   needs every cell or node its blend reads, and says not present before masked; between saved times each time's value
   at the place is found first, then blended in time. A coarser level's cell is the one that holds the place by the
@@ -309,10 +320,197 @@ are the view's builder's.
 - The medium's lifetime holds a field's rows where any value of them is read.
 
 **Not as the document said:** "Neither validator would hold" names "that a level's values are the means of the level
-below it"; the brief of this step asked that both validators hold a level against level 0, and they do. Given by no row:
+below it"; the brief of this step asked that both validators hold a level against level 0, and they do (agreed by the
+lead on 9 December 2026). Given by no row:
 `size.cap` for 4 GiB of a run's fields and the packager's refusal of it, which need a grid too large for the suite;
 both were exercised once outside it with the limit lowered (`schema/SPATIAL_REPLAY.md`, "Where the two validators
 differ").
+
+**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the second half of step 6, an exchange
+between bodies and a field, as data.** Built as this document holds it, with answer 5 and the lead's answers of 9
+December 2026, on the branch `spatial-replay-20-exchange`, made from `spatial-replay-20` at `71496a519` and to be merged
+into it. Nothing is drawn. What is built:
+
+- **The track of kind `exchange`, in both validators** (`src/cells/records/spatial_replay_validate.py`,
+  `src/spatial/check.js` with `src/spatial/exchange_reader.js`), one verdict and the same codes on every package: its
+  `field_id`, a declared field; its `amount`, `{meaning, unit, positive}`, `positive` always given, `from_field` or
+  `to_field`; its arrays `cell` (`uint32`) and `amount` (`float64` or `float32`) over `[sample, entity, slot]` and a mask
+  over `[sample, entity]`, always given; `sample_only`; each entry's `topology_epoch` an epoch of the field given on a
+  grid (a field given by a rule is refused: it has no cells) and the entry inside it; every `cell` a cell of the grid; a
+  segment's first row masked; no amount read and not 0 on a cell where `present` is 0; each chunk's least and most of
+  the amounts read (`chunk.range`); the bodies' lives. The code is `field.exchange` (agreed by the lead on 9 December
+  2026), and `field_exchange@1` is required by presence. The contract's text: `schema/SPATIAL_REPLAY.md`, "An exchange
+  between bodies and a field".
+- **What a row's slots hold, stated as the lead agreed it on 9 December 2026,** in the contract's text, the producer's
+  guide and here: the number of slots is the track's own, any number of 1 or more; a row's slots name every cell the body
+  exchanged with since the row saved before; slots that name one cell add, signed; and where two bodies name one cell
+  in one row, each entity's slots give its own signed share, the cell's total for the row being the sum over the
+  entities that name it (agreed by the lead on 9 December 2026, and held by nothing new: no validator sums across
+  entities; the fixture's body-0 and body-1 name one cell in two rows, one taking and one giving, and the reader's
+  answer for every body adds them, for one body gives its own). **A slot not used gives the amount
+  exactly 0 and names a cell of the grid** (any one, in bounds), so that every `cell` of every slot is held in range with
+  no exception, a masked row's too; **the mask is the body's row's, and a row whose mask is 0 says nothing of that
+  body,** whatever its slots hold. The document gave an exchange no mask of its own shape; the mask is over `[sample,
+  entity]`, one for each body's row, and the lead's two cases are both stated: a slot not used is the first (`amount =
+  0` with a cell in bounds), and the second (`validity = 0`) masks a whole row of one body. Both validators hold what can
+  be held of it: a cell out of range in any slot of any row, a masked one's too, is `field.exchange`, and so is an amount
+  read and not 0 on a cell where the medium is not; a slot not used that gives an amount other than 0 on a cell where
+  the medium is cannot be told from one that is used, and is read as used. A masked row whose slots hold an amount on a
+  cell where the medium is not passes both, and the reader reads nothing of it (a test plants one).
+- **A field with members** (agreed by the lead on 9 December 2026): where its field's quantity lists `members`, an
+  exchange's `amount` has a last axis `member`, `[sample, entity, slot, member]`, the field's members in the field's
+  order, and `cell` stays `[sample, entity, slot]`. Both validators hold it (`track.array`), the reader answers a
+  member's amounts, and the fixture has a field of two members at nodes with an exchange of both.
+- **A body that exchanges at more than one place of its own** gives each place as an entity, a part of the body, and
+  an exchange's entities are those: the contract needs nothing new (agreed by the lead on 9 December 2026). The fixture
+  has a body of two parts that each exchange.
+- **Many bodies:** an exchange of a population's members names its `population_id` in place of `entity_ids`, and each
+  entry names its population's epoch (`population_epoch`) beside its grid epoch, its arrays `[sample, member, slot]`,
+  one place for each of that epoch's members in the table's order; a member's life and the mask are held as a
+  population's track's are (`population.track`, `lifetime.sample`).
+- **The recorder** (version kept, 0.3.0+lane.1) takes an exchange among a run's tracks, `rec.Exchange(fields, cell,
+  amount, validity)`, its arrays by grid epoch, and refuses with words, before anything is written, what a validator
+  would refuse: an amount not `{meaning, unit, positive}`, a field not given or given by a rule, a segment across two
+  epochs, arrays not of the shapes and dtypes above, a mask not of 0 and 1, a first row not masked, a cell out of range,
+  an amount on a cell where the medium is not, a value not finite. It works out `field_exchange@1` and each chunk's least
+  and most. An exchange of a population's members gives its arrays by the pair of a grid epoch's id and its
+  population's epoch's, one place for each of that epoch's members; each entry names its population's epoch, and a mask
+  that reads a member outside its life is refused. It refuses a seam with no `seam_origin` too, and a `seam_origin`
+  with no seam. Its test gains ten rows of refusals and writes an exchange of entities and one of a population's
+  members (about 0.2 s).
+- **The packager** carries an exchange as any track, in chunks of rows and never bricks, and writes each chunk's least
+  and most of the amounts: "Which arrays give them" names an exchange's amounts, and `cell` and the mask give neither.
+  Its code and its version, 0.3.0, are unchanged.
+- **The reader** answers an exchange for a drawing and a chart, with no object made for a cell or a slot: for a stretch
+  `(from, to]`, the saved rows whose times lie in it, `run.exchangeCells` gives the cells one body or every body met,
+  increasing (`Uint32Array`), each with its summed amount, signed as `positive` says (`Float64Array`), and
+  `run.exchangeTotals` each body's total (`Float64Array`); `run.exchangeNeeds` and `run.prepareExchange` (with a budget
+  and a signal) read what a stretch needs. Sums by cell are kept in an open-addressed table of typed arrays. A stretch
+  over two grid epochs has no answer (`epochs`). What each costs at 2<sup>15</sup> bodies of 8 slots, 9 saved times on
+  a grid of 64 an axis (the maker's `--bodies 32768`, packed: 34 MB of arrays; one thread of the lane's processors, three
+  times, the machine shared with others' work, so the spread is theirs): reading the stretch of the whole run, 9
+  resources, 0.19 to 0.48 s; every body's cells over it, 2,097,152 slots of 8 rows summed into 224,002 cells, 0.33 to
+  0.66 s, and over half of it 0.15 to 0.29 s; one body's cells, 0.05 to 0.11 ms; every body's total, 40 to 87 ms; one
+  body's, 0.08 to 0.16 ms; the reader's heap 18 MB beside 30 MB of arrays. Both validators check that package whole:
+  the tools' in 8.5 s (160 MB), the reader's in 4.5 s (180 MB).
+- **The fixture `field-exchange`,** by its maker, in invented numbers with the `example` mark: its run `taken`, the
+  medium of `field-grid`'s run `solved` on a grid of its own size and seven bodies of twelve slots on a stream of their
+  own: one that crosses four blocks of cells between two saved rows, more than one stencil holds; one that meets three
+  cells, two slots on one of them, the rest not used; one that gives, beside the region `present` leaves out, its slots
+  not used naming a cell where the medium is not; one born and one retired within the run; and a body of two parts that
+  each exchange. A field of two members at nodes with an exchange of both. Its run `crowd`, a population of four
+  members on a stream cut in two epochs, two born and retired at the cut, with their poses and their exchange. Nothing
+  takes the amounts out of the field's values or puts them in. The maker's `--bodies N`, never committed, writes many
+  bodies for measuring.
+- **Rows:** 25 rows of the table of breaches both read, one at least for each code an exchange can give (an amount
+  blended between rows among them: `track.interpolation`) and for each
+  sentence of the slots' rule that a validator can hold (an exchange of no slot; a cell out of range in a masked row's
+  slot; an amount on a cell where the medium is not, in a slot not used; a mask missing, and one of a value other than 0
+  and 1; a first row not masked), and the reader's test of an exchange reads the fixture by hand. The two rows the
+  merge round held only by a scratch probe enter the table: two entries of a curve's track whose arrays are swapped,
+  and two of a population's.
+- **What the views asked of the reader** (`VIEWER_AND_PACKAGER.md`, section 13.1), each added beside the calls as they
+  stood, with none of their forms changed: `run.entitiesAt` on a population's pose track (`positions` and
+  `orientations`, as an entity track's); `run.memberRows(memberId, trackId)` and `run.lifeOf(memberId)`; a member's id
+  taken by `placeSource`, `keyOf` and `emptySeries`; and for a grid's drawing, in the spelling the view wrote down
+  (`VIEWER_AND_PACKAGER.md` on the integration branch, "What the view still needs of the reader"):
+  `run.fieldRows(fieldId, time, side)`, the saved rows about a time and the weight `u` between them, from the stream's
+  times alone; `run.fieldRow(fieldId, segment, row, {level, box, member, into, none})`, one saved row written into the
+  view's own `Float32Array`, the package's 32 bits themselves and `none` where no value is given, no 64-bit box made;
+  a signal that cancels `prepareField`, whose late reads are not kept; `run.fieldLevels(fieldId)`; `total` beside
+  `bytes` in `fieldNeeds`; `run.releaseField(fieldId, {keep})`, keeping exactly those and leaving the store's budget
+  alone; `run.fieldTimes(fieldId)`; `run.fieldHeld(fieldId)`; and `store.delay`, a hook that slows the store's reads
+  for a test. The maker's `--grid` packages now give one body with a shape, so that a viewer offers the field, and blend
+  within the largest gap between their saved times.
+- **A seam's frame** (`POPULATIONS.md`, "A large sheet"): the surface's own, agreed by the lead on 9 December 2026, with
+  the origin a seam's numbers carry, `seam_origin` on the population that gives them (the lane's choice, open to the
+  lead), held in both validators, the frame once every surface's faces are held, whatever the order of the domains; six
+  rows of the table, among them a sound surface whose faces are another population.
+- **`value.finite` wherever a number of JSON is checked** (agreed by the lead on 9 December 2026): both validators record
+  where a number of JSON that is not finite stands as they parse a document, and a problem said of that place takes
+  `value.finite`. No row of the table changed its code; four rows are new, a time, a count of members, a grid's
+  spacing and a largest gap, each too large for 64 bits and each `value.finite` alone.
+- **The lead's other answers of 9 December 2026** are written where the documents speak of them, each with its date: in
+  the "Built" sections of `COMPARISONS.md`, this document and `POPULATIONS.md`, and in the contract's text. Not reading a
+  population's or a field's entry once an array of it or its policy is unsound is agreed, tracks on entities keeping
+  main's behaviour (`schema/SPATIAL_REPLAY.md`, "Where the two validators differ").
+- **The documents:** the contract's text, the schema files and the registry, the specification (sections 8.4 and
+  12.6), `AMENDMENTS.md`, `NEXT_REVISION.md`'s rows, `SURFACES.md`'s paragraph on the compact tables, and a ninth
+  example of the producer's guide, bodies that take from a level on a grid, run as printed by its test.
+
+**Measured: a quarter of the limit and the Large case** (the first half left both; the lead asked on 9 December 2026
+that the runtime at the 4 GiB limit be watched so that the reader's check stays responsive). Written with the recorder
+(the maker writes a grid through lists of Python numbers), packed by `pack_replay.py`, checked whole by both
+validators, and a first slice across z opened by the reader; 32-bit values; on the lane's processors under a cap of
+8 GiB; each package removed after; a script of the lane's scratch, not committed. The disk had 13 to 14 GB free.
+
+| | The Large case, one saved time (512 × 512 × 256) | A quarter of the limit (256 an axis, 12 saved times in 4 segments) |
+| --- | --- | --- |
+| The recorder writes the source | 77 s, 336 MB | 189 s, 1.02 GB |
+| The packager | 402 s, 5.0 GB at most | 1,191 s, 5.5 GB at most |
+| The play package | 384 MB: level 0 268 MB, `present` 67 MB, levels 2, 4 and 8 38 MB and their masks 9.6 MB; 587 chunks; an index of 175 KB | 1.20 GB: level 0 1.01 GB, `present` 17 MB, levels 2 and 4 142 MB and their masks 35 MB; 1,298 chunks; an index of 492 KB |
+| The tools' validator, the whole package | 215 s, 2.0 GB at most | 509 s, 3.3 GB at most |
+| The reader's whole check | 23.2 s, the page answering nothing for 20.3 s of it at once; 1.0 GB held | 58.4 s, nothing for 52.4 s at once; 2.5 GB held |
+| A slice across z at level 0: fetched; made ready; read | 17 resources, 134 MB; 0.60 s; 0.19 s | 5 resources, 34 MB; 0.15 s; 0.05 s |
+| The same at the coarsest level | level 3: 1 resource, 0.66 MB; 5 ms; 2 ms | level 2: 1 resource, 1.3 MB; 9 ms; 3 ms |
+
+- **The reader's whole check does not stay responsive.** It reads every resource without blocking, then holds a run's
+  grids in one synchronous pass (`verifyGrids`): it joins each array's bricks whole, makes each level again from level 0
+  and compares it, and holds two to two and a half times the package. The page answers nothing for nearly the whole of
+  it: 20 s at 384 MB, 52 s at 1.2 GB; at 4 GiB, in proportion, about three minutes, and 9 to 11 GB held. What would
+  make it responsive, not built: hold one saved time at a time (its level 0 joined from its bricks, its levels made
+  again and compared, its least and most), its resources read just before within the reader's budget and let go after,
+  yielding to the page between saved times and between bricks; or run the whole check in a worker that reports its
+  progress. What it holds would then be one saved time and its levels (64 MiB at 256 an axis, 256 MiB in the Large
+  case), not the run. Showing a slice needs none of this: it reads what it crosses.
+- **The packager holds an entry's values whole,** about 80 bytes a value: it cuts each brick's values into a list of
+  Python numbers (`cut_bricks`), beside a list of which values are read and its levels, all at once. An entry of three
+  saved times of the Large case passed the cap of 8 GiB and was stopped; one of one saved time took 5.0 GB, entries of
+  four saved times at 256 an axis 5.5 GB. A run near the limit packs under the cap only where its stream is cut into
+  short segments, as the measurement cut it; one long segment would need tens of GB. Packing a saved time at a time,
+  in typed arrays, would bound it; not built.
+- **The tools' validator** holds about 2.4 MB a second, about half an hour at 4 GiB, and 3.3 GB at most at a quarter
+  of it.
+- **The case at the limit itself was not run.** Its source (about 3.5 GB) and its play package (about 4.3 GB) side by
+  side, with 6 GB kept free, do not fit the 13 GB the disk had; in proportion it would take about 70 minutes to pack and
+  half an hour for the tools' validator, and the reader's whole check would hold 9 to 11 GB. The figures for 4 GiB are
+  in proportion to those above, not measured.
+- **What it means for the limit,** for the lead: a slice reads only what it crosses (34 MB at 256 an axis, 134 MB in
+  the Large case), so the 4 GiB a run's fields may hold is a limit the drawing can meet; the reader's whole check does
+  not, today, above about a gigabyte. The limit can stay provisional at 4 GiB with the whole check reworked as above,
+  or come down while it is not. Nothing is changed here.
+- **The timings' conditions:** the machine was shared with others' work throughout (a load of 17 to 24), so the
+  seconds are indications; what stands is the share of the check the page waits through and what it holds. The
+  quarter of the limit was packed, checked and opened with this round's sweeps running on three of the lane's four
+  cores (its process on a core of its own from the packager's sixth minute); several short jobs of this round, a
+  measurement of one thread and single tests among them, overlapped the Large case's packager. A first try at three
+  saved times in one segment at 256 an axis ran beside the whole viewer suite, and its timings are void.
+
+**What the engine's design expects that the contract does not give** (`docs/MOVING_FIELD_EXCHANGE_DESIGN.md` on main,
+section 3.3 and Phase 3), for the lead, with the contract left as built:
+
+- Its per-interval debits are `[sample, P, K_st]`, one stencil of 1, 8 or 27 cells to a row. That fits where the run
+  saves its exchange at every exchange interval; saved less often, a row names every cell met since the row before, and
+  the track's slots must hold them all.
+- It latches each interval's own start (`field_interval_sample_time_s`); the contract's row says what moved since the
+  row saved before, and keeps no other bounds. Agreed: a run that wants each interval's bounds saves its exchange on a
+  stream at that interval.
+- Its species come first (`[sample, S_g, ...]`, of a field's values and of its debits); the contract puts a field's
+  members last, of its values and of an exchange's amounts, so an exporter of several species transposes.
+- Its ports are `P` of a cell; in the contract each port is an entity, a part of the body (agreed).
+- Its sampled concentration is a footprint's weighted mean at the interval's start, held over the interval; the
+  contract's `sampled_from` reads as the field's value at the entity's place. No validator holds the two equal
+  (agreed): the words of the quantity's meaning say which it is.
+- An exporter writes a masked first row in each segment, and a mask of 1 elsewhere; the engine's arrays have no mask.
+- Its section 3.3 cites lines of this document (126, 204, 213, 222) that have moved; the sections it names stand.
+
+**Still the lane's, open to the lead:** `population_epoch` as the key of a population's epoch on an exchange's entry;
+the recorder's arrays of a population's exchange by the pair (grid epoch, population epoch); a `cell` on a grid of
+nodes naming a node; a stretch `(from, to]` of the saved rows whose times lie in it, and none over two grid epochs; an
+exchange's least and most over every slot and member of the bodies whose rows are read; a body's life held on its rows
+read; `seam_origin` as the key of a seam's origin, and a seam's frame said only where every surface's faces are held;
+and the generic substitution of `value.finite` for any problem said of a place, or an ancestor of a place, where a
+number of JSON that is not finite stands.
 
 ## What is missing, and why it is general
 
@@ -506,21 +704,33 @@ A track of kind `exchange` records what moved between each of its entities and t
 | | |
 | --- | --- |
 | Its own fields | `field_id`; `amount`: `{meaning, unit, positive}`, `positive` being `from_field` or `to_field`. |
-| Arrays | `cell`: `uint32` over `[entity, slot]`, a cell's number; `amount`: `float64` or `float32` over `[entity, slot]`. |
+| Arrays | `cell`: `uint32` over `[entity, slot]`, a cell's number; `amount`: `float64` or `float32` over `[entity, slot]`, with a last axis `member` where the field lists members (agreed by the lead on 9 December 2026). A mask over `[entity]`, the body's row's, always given (each after `sample`). |
 | What a row says | What moved since the row before it in its segment. A segment's first row covers no time and is masked. |
 | Policy | `sample_only`. An amount over an interval is never interpolated. |
 | Each entry | `topology_epoch`, a grid epoch of the field. Every `cell` is a cell of it. |
 
-A slot that is not used gives the amount 0, which is true of whatever cell it names. A field given by a rule has no
-cells: what a body took from it is a quantity of the body.
+A slot that is not used gives the amount exactly 0 and names a cell of the grid, any one, so that every cell of every
+slot is a cell of the grid; a row whose mask is 0 says nothing of that body, whatever its slots hold (the rule the lead
+asked be stated, 9 December 2026). A field given by a rule has no cells: what a body took from it is a quantity of the
+body.
 
 - **The amount is signed, and `positive` says which way** (answer 5): `from_field` or `to_field`, always given.
 - **Several slots on one cell add.** Where two or more slots of one body, in one row, name the same cell with amounts
   that are not 0, each is a part of what moved between that body and that cell since the row before. The parts add:
   the cell's amount for that body and row is their sum, signed, and the view shows the sum. No slot replaces
-  another. *The lane's choice, open to the lead:* answer 5 asks that this be stated either way.
+  another. Agreed by the lead on 9 December 2026, with the rule of a slot not used (above), which the lead asked be
+  stated.
+- **Two bodies that name one cell in one row:** each entity's slots give that entity's own signed share on the cell,
+  and the cell's total for the row is the sum over the entities that name it. Several slots on one cell are one
+  entity's; this is several entities. Agreed by the lead on 9 December 2026; no validator sums across entities.
 - **No amount on a cell that is not there** (answer 5). An amount that is read (its row's mask is 1) and is not 0
   names a cell where the grid's `present` is 1. A grid with no `present` is there everywhere.
+- **A field with members:** an exchange's `amount` has a last axis `member`, the field's members in its order, and
+  `cell` none, the cells a body met being the same for every member (agreed by the lead on 9 December 2026).
+- **A body that exchanges at more than one place of its own** gives each place as an entity, a part of the body, and an
+  exchange's entities are those (agreed by the lead on 9 December 2026).
+- **A run that wants each exchange interval's own bounds** saves its exchange on a stream at that interval: the
+  contract needs nothing more (agreed by the lead on 9 December 2026).
 
 ### The field as a body met it
 
@@ -627,7 +837,8 @@ lane's choice, open to the lead: `track.field` for a field track's one entity, a
 
 **Neither validator would hold:** that a rule's numbers are in the quantity's unit; that a level's values are the
 means of the level below it (the packager's own test holds that, and the policy at a high edge with it); that an
-exchange's amounts add up to anything; that a `sampled_from` quantity agrees with the field; that a grid lies where
+exchange's amounts add up to anything; that a `sampled_from` quantity agrees with the field (agreed by the lead on 9
+December 2026: it is the run's own sample); that a grid lies where
 the bodies are.
 
 **The two validators on a large field.** The tools' validator reads every value in Python's standard library, and
@@ -914,7 +1125,7 @@ above, in the place named.
   choice, open to the lead.
 - **The amount stays signed, with `positive` stated** (answer 5). In the exchange's section.
 - **Several slots of one body on one cell add,** and the view shows their sum (answer 5 asks that it be stated). In
-  the exchange's section and in "How the view would draw it". The lane's choice, open to the lead.
+  the exchange's section and in "How the view would draw it". Agreed by the lead on 9 December 2026.
 - **No amount that is read and is not 0 on a cell where `present` is 0,** under `field.exchange` (answer 5). In the
   exchange's section and in `field.exchange`.
 - **The limit of 4 GiB is provisional** until compressed or typed-array chunk storage is designed and benchmarked
@@ -923,7 +1134,7 @@ above, in the place named.
 **The lane's choices, open to the lead,** gathered:
 
 - the policy at a grid's high edge: the mean of the fine cells that remain;
-- that several slots of one body on one cell add;
+- that several slots of one body on one cell add (agreed by the lead on 9 December 2026);
 - which of the arrays answer 4 does not name give a least and a most. None does: the other arrays of geometry, a
   population table's flags and times, a quantity's values that are a vector or a category, a phase's values, and a
   segment's times. A vector field's values are settled when `field_vector@1` is designed;
@@ -945,6 +1156,8 @@ with.
 - Answer 3 puts `value.finite` on numbers written in JSON. The contract's sentence for that code speaks of arrays,
   and a number in JSON that is too large for 64 bits is refused today by its field's own code. The code is written
   here as the answer names it. The contract's text has to say which of the two holds when revision 2.0 is written.
+  (Answered by the lead on 9 December 2026: `value.finite` wherever a number of JSON is checked for being finite; built
+  in step 6's second half.)
 - Answer 4 makes the least and the most of a quantity with members one pair for the whole chunk. `SURFACES.md` has
   the view colour by one chosen member on that member's own scale, which such a pair does not give: it bounds the
   member's scale and is not it. Nothing is settled here on how the view then reads one member's scale. (Step 4

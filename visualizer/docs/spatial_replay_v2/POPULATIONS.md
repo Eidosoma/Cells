@@ -233,8 +233,9 @@ the schemas' breaches, and the recorder's row, is replaced by the rules below an
   numbers only what any quantity's values are held to: finite, masked where missing, each chunk's least and most. They
   never work a count, a mean or a bin out again from the members' rows, though both may be in the package: "What the
   validators would hold" chose so ("Neither validator would hold ... that a recorded summary is what the members give"),
-  and this is built as it chose. A summary whose numbers are not its members' passes both. *Flagged for the lead*, with
-  what working them out again would cost, measured on the fixture `populations` at 2,000 and 524,288 members (its count
+  and this is built as it chose. A summary whose numbers are not its members' passes both. Agreed by the lead on 9
+  December 2026: a summary is checked for its form, its domain and that its numbers are finite, and no more. What
+  working them out again would have cost, measured on the fixture `populations` at 2,000 and 524,288 members (its count
   in a box, its mean size and its five bins, at every saved time; the lane's machine, processors 12 to 15 and 28 to 31
   shared with other work, once):
 
@@ -309,7 +310,9 @@ the explicit form holds, and nothing where it holds nothing:
 - **A population does not join itself**, and joins one the view declares; one that is declared and not sound is said
   of itself only.
 - **A seam's axes:** `["entity", "end", "xyz"]`, its two places of three numbers after its rows, the end axis not
-  mapped (place 0 the first end's side).
+  mapped (place 0 the first end's side). Its places are in the frame of the surface whose faces are the members joined:
+  the surface's own frame, agreed by the lead on 9 December 2026, and held since step 6's second half, with the origin
+  the population states once, `seam_origin` (the lane's choice, open to the lead).
 - **What is held only where the tables are read:** an end against the population it joins needs both held; a face's
   member's life needs its population held. In the reader's validator these are its whole check's.
 - **A summary's code for a number that is not finite** is `value.finite`, as a rule's and a parameter's are.
@@ -358,9 +361,10 @@ card from 8 to 2<sup>19</sup> members (section 13, "What it costs"): what grows 
 2<sup>19</sup> members as flat marks are a still frame of 7 ms judged and 14 ms drawn, as forms 79 ms drawn; up to 20,000
 every frame of a play shows a new state at the screen's rate, at 65,536 each still does but 56 ms apart, and at 200,000
 and past it a play skips most states while each one-row resource arrives (30.9 MB at 2<sup>19</sup>; a seek that fetches
-one, 0.58 s). The finding, open to the lead: 2<sup>19</sup> can stay the most that opens, steps and seeks, and about
-2<sup>15</sup> is where playing at the run's own speed holds, inferred from where a row of the tracks passes half the
-4 MiB a resource aims at (from 35,546 members), between the sizes measured; rows cut along the entity axis would move it.
+one, 0.58 s). The finding (the lead, 9 December 2026: the limit stays provisional): 2<sup>19</sup> can stay the most
+that opens, steps and seeks, and about 2<sup>15</sup> is where playing at the run's own speed holds, inferred from where
+a row of the tracks passes half the 4 MiB a resource aims at (from 35,546 members), between the sizes measured; rows cut
+along the entity axis would move it.
 
 **Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: a large sheet and a recorded summary,
 drawn.** On the branch `spatial-replay-20-sheet-view`, made from `spatial-replay-20` at `5a206c60a`
@@ -553,7 +557,7 @@ view draws such a member from its own tracks, and does not draw the population's
 | --- | --- |
 | The entities of the sheet's faces, as typed arrays for each epoch | A population of cells. The surface's epoch names it (`face_population: {domain_id, epoch_id}`) in place of `face_entity_ids`, and face *f* is its row *f* |
 | Each junction's two ends as a pair of rows | A population of junctions that says `joins`, with two more columns in its table, `from` and `to`: members' numbers of the population it joins |
-| A seam's two places where it has one | `seam`, `float64` over `[entity, end, xyz]`, with `has_seam` |
+| A seam's two places where it has one | `seam`, `float64` over `[entity, end, xyz]`, with `has_seam`, in the frame of the surface whose faces are the members joined (agreed by the lead on 9 December 2026), with the origin `seam_origin` its population states (step 6's second half) |
 | A quantity of junctions lying on the junctions' rows | A quantity that names the junctions' population, with `directed` as built |
 | Declaring each entity in JSON stays for small sheets and for entities that differ | It stays. An end that is one declared entity for every row, such as a bath, is named once on the domain, as `from_entity_id` or `to_entity_id`, in place of that column |
 
