@@ -975,6 +975,12 @@ const BREACHES = [
   { ...BODIES, name: "a distribution whose bins overlap", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "size-bins").quantity.members[1].low = 1.5)) },
   { ...BODIES, name: "a distribution with a bin of no low", code: "quantity.summary", make: (b) => b.view((v) => delete trackOf(v, "size-bins").quantity.members[0].low) },
   { ...BODIES, name: "a distribution whose bin's low is its high", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "size-bins").quantity.members[2].high = 3)) },
+  // A summary's number that is not finite is value.finite alone, as a rule's is; a summary on a field's quantity is a
+  // field's no more than a vector is (field.field).
+  { ...BODIES, name: "a quantile's q that is not finite", code: "value.finite", make: (b) => (b.view((v) => Object.assign(trackOf(v, "mean-size").quantity.summary, { statistic: "quantile", q: "BIG" })), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
+  { ...BODIES, name: "a box's corner of a summary that is not finite", code: "value.finite", make: (b) => (b.view((v) => (trackOf(v, "count-in-box").quantity.summary.where.low[1] = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "-1e400"))) },
+  { ...BODIES, name: "a bin's edge that is not finite", code: "value.finite", make: (b) => (b.view((v) => (trackOf(v, "size-bins").quantity.members[4].high = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
+  { ...RISING, name: "a summary on a field's quantity", code: "field.field", make: (b) => b.view((v) => (v.fields[0].quantity.summary = { population_id: "bodies", statistic: "count" })) },
   { ...COMPACT, name: "a bin's edge on a member of a quantity that is no distribution", code: "quantity.summary", make: (b) => b.view((v) => (trackOf(v, "cell-amount").quantity.members[0].low = 0)) },
   // Each column is an array of the table (rule 14), with no least and most, never NaN.
   { ...BODIES, name: "a table's column named by another column too", code: "array.shared", make: (b) => b.view((v) => (tableOf(v, "p0").born = "bodies-p0-retired")) },

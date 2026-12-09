@@ -12,6 +12,10 @@
 //   run.sample("track-id", time, "at", { entity: "bodies:17" })  // one member of a population's track, by its id, as an entity's
 //   run.population("domain-id", time)                 // { status, epoch, count, of, numbers, birth_s, born, death_s, retired, parent, has_parent } typed
 //   run.member("bodies:17", time)                     // { status, id, label, epoch, row, alive, birth_s, death_s, parent } of one member
+//   run.population("joins", time)                     // ... and, of junctions (a large sheet's): { joins, fromEntity, toEntity, from, to, seam, has_seam } typed
+//   run.member("joins:4", time)                       // ... and, of a junction: { from, to, seam } (each end a member's id or the constant entity)
+//   run.surface("domain-id", time)                    // ... a large sheet's: { facePopulation: { population, epoch }, faceNumbers } (typed: face f's member)
+//   run.tracks.get("mean-size").summary               // what a quantity recorded over a population summarises (frozen), or null; members: a distribution's bins { low, high }
 //   run.pose("track-id", time)                        // { status, position, orientation, ... } of a pose
 //   run.curve("track-id", time)                       // { status, points, valid, ids, s, epoch, ... } of a curve
 //   run.materialFrames("track-id", time)              // { status, orientations, valid, ids, epoch, ... } of a curve's material frames

@@ -6,7 +6,7 @@
 // given by a rule, whose forms are a table here, rule_forms, and whose evaluation is src/spatial/fields.js; storage: each
 // chunk's least and most, range_keys, and the layout of bricks, array_bricks@1, brickCounts and brickExtent; and the first
 // half of step 5, populations: populations@1, an epoch's table, population_columns, and a member's derived id, memberId,
-// memberParts and memberNumber, a large sheet's and a summary's names refused as a later round's): the
+// memberParts and memberNumber; and its second half, a large sheet's names and a summary's): the
 // engine's lead agreed its names, and a name changes in the engine's table first
 // (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
 // reader uses is written here once, so that a renamed format, capability or field is changed in one place, and

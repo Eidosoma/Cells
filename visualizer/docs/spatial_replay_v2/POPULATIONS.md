@@ -180,7 +180,8 @@ the lead", it is built as the document makes it, and the mark is kept. These are
   large sheet are the next round's `face_population`.
 - **The codes of a later round's names:** `summary` on a quantity is `quantity.field`; `face_population` on a
   surface's epoch is `surface.entities`; `joins`, `from_entity_id`, `to_entity_id` and the columns `from`, `to`,
-  `seam` and `has_seam` are `population.table`. Each is refused as not read yet, by its name.
+  `seam` and `has_seam` are `population.table`. Each is refused as not read yet, by its name. (Superseded by the
+  second round: each is read since, and a summary's problems are `quantity.summary`.)
 - **What a population's `of.type` may be:** a type of the namespaced form, held as an entity's type is (`name.reserved`
   for a name in the engine's namespace that the engine has not registered, or in a package of invented numbers).
 - **A population's shape:** never a static `position`; placed by exactly one of `position_track_id` and
@@ -239,10 +240,10 @@ the schemas' breaches, and the recorder's row, is replaced by the rules below an
 
   | Members | What must be read, each saved time | The tools' validator (Python, standard library), each saved time | The reader's validator (typed arrays), each saved time |
   | --- | --- | --- | --- |
-  | 2,000 | 68 KB: the places, the sizes and their masks | 4.9 ms | 1.9 ms |
-  | 524,288 | 17.8 MB | 1.23 s | 0.16 s |
+  | 2,000 | 68 KB: the places, the sizes and their masks | 4.9 ms | 2.1 ms |
+  | 524,288 | 17.8 MB | 1.23 s | 0.26 s |
 
-  Both agree with the numbers the fixture records, at every row they read. Over a run it scales with the saved times: at
+  Both agree with the numbers the fixture records, at each of its ten saved rows. Over a run it scales with the saved times: at
   524,288 members and 2,000 saved times, the case "The sizes, for three cases" calls large, 35.6 GB read and about 41
   minutes in the tools' validator, where its whole check of the fixture today takes 14 s. That is the cost of the choice
   not taken; a validator that worked summaries out again would also have to say which rows a run that saved every tenth
@@ -289,6 +290,10 @@ the schemas' breaches, and the recorder's row, is replaced by the rules below an
 - **The arc's bits in the suite.** The comparison of `arcInto` with `arc` and `slerp` that the first round held in a
   scratch script is now rows of the test of a heading: 1,212 pairs, equal, opposite, near and nearly opposite, with
   signed zeros and of no length, and two planted faults, each caught.
+
+**Built and not exercised:** that a junction standing in two epochs has the same two ends in both, and a face id
+that two epochs list read through members. No fixture has a sheet stated as tables over two epochs, and no row makes one;
+both are built in both validators, alike.
 
 **The choices this round made, each the lane's, open to the lead.** The document's own marks stay ("open to the lead",
 the names `from_entity_id` and `to_entity_id` among them). These are new, each made by holding of the compact form what

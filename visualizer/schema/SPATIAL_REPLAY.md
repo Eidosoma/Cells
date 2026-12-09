@@ -1662,7 +1662,10 @@ A package that breaks it passes both.
   the population's; that a parent was alive when its daughter was born, or that a member's parent is retired when it
   divides; that a population's `descends_from` relationships, where a run gives them, agree with its `parent` column;
   that an epoch is cut where its table changes much; and a member's number in a comparison's pair, which is taken by
-  its form alone.
+  its form alone. Of a large sheet's junctions stated as a population: a junction's life against its two ends' lives;
+  that each pair is named once; whether two cells a junction joins share an edge, and whether a seam lies at them. Of a
+  summary recorded over a population: its numbers, which no validator works out again from the members' rows
+  ("Summaries").
 
 **Coordinates, poses and phase (section 7).**
 

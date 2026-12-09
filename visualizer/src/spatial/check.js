@@ -23,7 +23,8 @@
 // here, their values by the whole check, tableWrong and tablesWrong), a track and a shape of a population
 // (population.track, population.shape), a member's derived id taken where an entity's is (entity.id: its form here, its
 // number against the tables by the whole check, memberIdsWrong), a pose of a population that drives no frame, and
-// populations@1 by presence; a large sheet and a summary are refused by name as a later round's. It names a track of a
+// populations@1 by presence; and its second half, a large sheet (SurfaceDomain.checkFaces, PopulationDomain.checkJoins)
+// and a summary over a population (summaryProblem, quantity.summary). It names a track of a
 // kind it does not read as a problem, and an epoch of a field given on a grid as a later step's.
 
 import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
@@ -1505,7 +1506,7 @@ export function tablesWrong(tables, end) {
  * each of the population's epochs, and lying on the entity axis of the population's tracks. It has no frame of its own.
  * Its entity is the population as a whole, a declared entity of the instance kind context, and `of` says what each member
  * is. Here each epoch's table is held to its form: the columns it gives (numbers among them, each other with its pair,
- * none of a later round's or of no name), each a static array over [entity] in one chunk of member_count rows
+ * a junction's only where it joins, none of no name), each a static array in one chunk of member_count rows
  * (population.table); a track's entry is held against the epoch it names (checkEntry). Its values are held when they are
  * read (package.js, PopulationReader), and the population is held where nothing of any of it is wrong. The tools'
  * validator holds the same (PopulationDomain).
