@@ -1508,9 +1508,12 @@ def test_a_field_given_by_a_rule_is_written_as_given_and_evaluated_to_the_bit(tm
     assert write(folder, medium())["problems"] == []
     tracks, view = entries(folder)
     [field] = view["fields"]
+    # Asked of the field as written, and of the Field carrier the producer handed in, alike.
+    carrier = medium().fields[0]
     for t, wanted in zip(TIMES, MET[:, 0], strict=True):
-        found = rec.field_value(field, [4.0 * t - 2.0, 0.0, 0.0], float(t))
-        assert (found["status"], bits(found["value"])) == ("stated", bits(wanted)), t
+        for given in (field, carrier):
+            found = rec.field_value(given, [4.0 * t - 2.0, 0.0, 0.0], float(t))
+            assert (found["status"], bits(found["value"])) == ("stated", bits(wanted)), t
     before = rec.field_value(field, [0.0, 0.0, 0.0], 0.5, "before")
     assert [before["epoch_id"], before["form"], bits(before["value"])] == [
         "rising",

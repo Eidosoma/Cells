@@ -903,11 +903,15 @@ def epoch_ids(epoch, given, what, axes):
 
 # ------------------------------------------------------------------ fields given by a rule
 
-# The engine's one evaluation of a rule (the name table's): the value a field gives at a place of
-# its frame and a time, and how it was got. A producer may ask it for its rule's value at a body's
-# place, so that what it records as `sampled_from` can be held against the rule it states; the
-# recorder itself holds no recorded value to the rule, as no validator does.
-field_value = C.field_value
+
+def field_value(field, place, time, side="at"):
+    """The value a field gives at a place of its frame and a time, and how it was got: the engine's
+    one evaluation of a rule (the name table's field_value), of a Field carrier as the recorder
+    writes it or of a field's declaration as a view gives it. A producer may ask it for its rule's
+    value at a body's place, so that what it records as `sampled_from` can be held against the rule
+    it states; the recorder itself holds no recorded value to the rule, as no validator does."""
+    declared = field_written(field) if isinstance(field, Field) else field
+    return C.field_value(declared, place, time, side)
 
 
 def field_written(given):
