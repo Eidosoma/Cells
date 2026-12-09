@@ -67,6 +67,10 @@
 //                                           space where the package says the runs share their world, the card's section
 //                                           with what each kind adds (KINDS), a sweep's chart and the difference, and the
 //                                           address's `compare` and `space`; where no arm is a run, no run is open (`idle`)
+//   FieldChoice     spatial_field.js        a field the runs give by a rule, shown (revision 2.0, step 3): the choice, the
+//                                           scale from the rule's exact ends, each way of drawing it (DRAWINGS: FieldSlice,
+//                                           FieldLevel) lent to each arm's scene as a FieldGuest, the timeline's marks of its
+//                                           epochs and the address's `field`; its probe is a Picked (spatial_inspector.js)
 //   legendOf        spatial_legend.js       the legend's keys and notes (a function: it holds nothing of its own)
 //   words           spatial_words.js        how numbers, times and a track's value at a time are written
 //   the playhead    src/spatial/playhead.js the timeline's run, the side, the steps along saved samples

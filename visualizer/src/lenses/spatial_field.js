@@ -20,9 +20,9 @@
 //
 // What is drawn, and what never is.
 //   - Nothing outside a region: the polygon of a slice or a level surface is the plane cut to the epoch's box, worked
-//     out in 64 bits; a rule that holds everywhere is drawn over the scene in sight (the cube the opening view is fitted
-//     to, `FieldChoice.room`), and the legend says that it has no edge. Outside every epoch (or outside the run) the
-//     slice is drawn over the scene in sight in the look of no value, never in a colour of the scale.
+//     out in 64 bits; a rule that holds everywhere is drawn over the scene in sight (what the run's shapes pass through,
+//     with room about it: the lens's `sightOf`), and the legend says that it has no edge. Outside every epoch (or
+//     outside the run) the slice is drawn over the scene in sight in the look of no value, never in a colour of the scale.
 //   - Nothing between epochs: the epoch at a time is the reader's own (epochAt, on the playhead's side), so the picture
 //     changes at an epoch's first instant, from one rule to the next, with no blend.
 //   - No fog: no volume is drawn, so none of its opacity can pass for an amount.
@@ -519,7 +519,7 @@ export class FieldGuest {
     // Where the base stands in the world: the frame's place and turn carry the field (the world's frame carries nothing).
     const turn = frame ? this.pose.quaternion.set(frame.orientation[0], frame.orientation[1], frame.orientation[2], frame.orientation[3]) : this.pose.quaternion.identity();
     const at = this.pose.position.set(base[0], base[1], base[2]).applyQuaternion(turn);
-    if (frame) at.add({ x: frame.position[0], y: frame.position[1], z: frame.position[2] });
+    if (frame) (at.x += frame.position[0]), (at.y += frame.position[1]), (at.z += frame.position[2]);
     group.quaternion.copy(turn);
     group.scale.setScalar(scale);
     group.position.set((at.x - origin[0]) * scale, (at.y - origin[1]) * scale, (at.z - origin[2]) * scale);
@@ -669,7 +669,7 @@ export class FieldChoice {
     return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}` : "";
   }
 
-  /** The scene in sight about an arm, in its field's frame: the cube the opening view is fitted to (the lens's `sightOf`), as the field's frame has it at the run's start. */
+  /** The scene in sight in an arm, in its field's frame (the lens's `sightOf`, brought into a frame of the field's own as that frame stands at the run's start). */
   roomOf(arm, field) {
     const { low, high } = this.view.sightOf(arm);
     if (field.frame_id === "world") return { low, high };
