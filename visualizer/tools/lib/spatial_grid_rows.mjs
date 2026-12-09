@@ -90,7 +90,8 @@ export async function gridRows(t) {
     for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
     await atRest();
   };
-  const redraw = `${LENS}.arms.forEach((arm) => arm.scene.field && (arm.scene.field.source.key = null)); ${LENS}.show(true); ${LENS}.stage.invalidate?.();`;
+  // Drawn again from the reader: the rows on the card forgotten (their keys), so that each is read anew.
+  const redraw = `${LENS}.arms.forEach((arm) => { const source = arm.scene.field?.source; if (source) { source.key = null; source.textures.forEach((held) => held && (held.rowKey = null)); } }); ${LENS}.show(true); ${LENS}.stage.invalidate?.();`;
 
   // The run `solved`'s level that is solved: 10 by 7 by 5 cells of 10 nm from (-50, -35, -25) nm, saved every 0.25 s from
   // 0 to 1 s, linear between saved times with a largest gap of 0.25 s, with a medium that leaves some cells out and a
@@ -111,7 +112,7 @@ export async function gridRows(t) {
     for (const place of middles) found.push(await gridPixel(0, place));
     return found.every((one) => (one.value !== null ? valued(one) : blanked(one)));
   };
-  await caught("a value drawn where the medium is left out or the mask is 0 (every place given to the card as valid)", blankRead, `(() => { const source = ${LENS}.arms[0].scene.field.source; source.realUpload = source.upload; source.upload = function (slot, found) { return source.realUpload.call(this, slot, { ...found, valid: new Uint8Array(found.valid.length).fill(1), values: found.values.map((v) => (Number.isFinite(v) ? v : 0)) }); }; ${redraw} })()`, `(() => { const source = ${LENS}.arms[0].scene.field.source; source.upload = source.realUpload; ${redraw} })()`);
+  await caught("a value drawn where the medium is left out or the mask is 0 (every place given to the card as valid)", blankRead, `(() => { const source = ${LENS}.arms[0].scene.field.source; source.realUpload = source.upload; source.upload = function (slot, found, ...more) { return source.realUpload.call(this, slot, { ...found, valid: new Uint8Array(found.valid.length).fill(1), values: found.values.map((v) => (Number.isFinite(v) ? v : 0)) }, ...more); }; ${redraw} })()`, `(() => { const source = ${LENS}.arms[0].scene.field.source; source.upload = source.realUpload; ${redraw} })()`);
   // Outside the grid (6 nm past its face at x = 50 nm, on the slice's plane) nothing of the field is drawn.
   const outsideRead = async () => {
     const found = await gridPixel(0, [56, 0, 0]);
@@ -245,7 +246,7 @@ export async function gridRows(t) {
     return state.sampleTime === 0.5 && state.status === "drawn" && found.every((one) => (one.value !== null ? valued(one) : blanked(one)));
   };
   check("grids: 5. a read that ends after the playhead has moved on is never painted: the picture is the playhead's time, each pixel the reader's own then", await lateRead());
-  await caught("a read painted when it ends, whatever the playhead (the time it was asked for)", lateRead, `(() => { const guest = ${LENS}.arms[0].scene.field, source = guest.source; source.realRequest = source.request; guest.realOnRead = guest.onRead; guest.onRead = () => {}; source.request = function (wanted) { const read = source.realRequest.call(this, wanted); read.then(() => { this.key = null; this.draw(wanted); ${LENS}.stage.invalidate?.(); }); return read; }; return true; })()`, `(() => { const guest = ${LENS}.arms[0].scene.field, source = guest.source; source.request = source.realRequest; guest.onRead = guest.realOnRead; ${redraw} return true; })()`);
+  await caught("a read painted when it ends, whatever the playhead (the time it was asked for)", lateRead, `(() => { const guest = ${LENS}.arms[0].scene.field, source = guest.source; source.realRequest = source.request; guest.realOnRead = guest.onRead; guest.onRead = () => {}; source.request = function (wanted) { const read = source.realRequest.call(this, wanted); read.then(() => { this.key = null; this.textures.forEach((held) => held && (held.rowKey = null)); this.draw(wanted); ${LENS}.stage.invalidate?.(); }); return read; }; return true; })()`, `(() => { const guest = ${LENS}.arms[0].scene.field, source = guest.source; source.request = source.realRequest; guest.onRead = guest.realOnRead; ${redraw} return true; })()`);
 
   // ---- 6. The reader's budget: what is held stays flat over a long play. Played through the run three times, the
   // reader keeps no more than the playhead's rows each time, and the store holds no more on the third time than the first.

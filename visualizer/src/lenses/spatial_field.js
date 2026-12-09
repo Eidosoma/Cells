@@ -497,8 +497,13 @@ export class FieldVolume {
 
   /** The steps along the line of sight: the box's diagonal in the level's cells, at most 2,048; the opacity, the visitor's. */
   lay(epoch = this.guest.epoch) {
-    const grid = epoch?.grid, u = this.box.uniforms;
-    if (grid) u.uSpSteps.value = Math.min(2048, Math.max(8, Math.ceil(Math.hypot(...grid.shape.map((n) => n / this.guest.source.factor)) * 1.5)));
+    const grid = epoch?.grid, u = this.box.uniforms, factor = this.guest.source.factor;
+    // Found again only where the grid or the level read changed: nothing is made at a frame.
+    if (grid && (grid !== this.stepsOf || factor !== this.stepsAt)) {
+      this.stepsOf = grid;
+      this.stepsAt = factor;
+      u.uSpSteps.value = Math.min(2048, Math.max(8, Math.ceil(Math.hypot(grid.shape[0] / factor, grid.shape[1] / factor, grid.shape[2] / factor) * 1.5)));
+    }
     u.uSpOpacity.value = this.guest.opacity;
   }
 

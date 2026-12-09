@@ -7,7 +7,8 @@
 //                screen and the reader's budget), which box of cells, which saved rows and the weight between them, by
 //                the track's own policy (the reader's GridField.when); each saved row held on the graphics card as a 3D
 //                texture of 32-bit values, read once from the reader (RunView.fieldBox) where its bricks are held, and
-//                kept while play moves between the same two saved times (only the weight changes). What a time needs
+//                kept while play moves between the same two saved times (only the weight changes), each row under its own
+//                key, so that a new pair of saved times reads only the row the card lacks. What a time needs
 //                is asked of the reader (fieldNeeds, prepareField: one read in flight, the latest want kept), and the
 //                lens waits for it as it waits for shapes. A texture carries the key of what it holds; a key that is not
 //                the playhead's own is never drawn: the look of loading is.
@@ -111,7 +112,9 @@ export class GridSource {
     this.run = guest.run;
     this.field = guest.field;
     this.reader = this.run.grids?.get(this.field.field_id) ?? null; // the reader's GridField (its policy, `when`)
-    this.textures = [null, null]; // the two saved rows on the card, each { texture, key }
+    this.textures = [null, null]; // two saved rows on the card, each { texture, data, rowKey, size, low }: either may be the earlier
+    this.slotA = 0; // the texture of the earlier saved row drawn (or the one row), and of the later
+    this.slotB = 0;
     this.key = null; // what the textures hold: epoch, level, box, member and rows
     this.reading = null; // the one read in flight: { key, promise }
     this.after = null; // the want that came while a read was in flight, read next
@@ -226,8 +229,8 @@ export class GridSource {
       last.shownAs = undefined;
       return last;
     }
-    const box = this.boxAt(grid, factor);
-    this.lastWant = { status: "grid", epoch, grid, level, factor, box, how: found.how, u: found.u ?? 0, sampleTime: found.sampleTime, nextTime: found.nextTime, time, side, member: this.member, segment: found.segment.id, r0, r1, whole: this.whole, slab: this.slab, shownAs: undefined, key: `${epoch.epoch_id}|${factor}|${JSON.stringify(box)}|${this.member}|${found.segment.id}#${r0},${r1}` };
+    const box = this.boxAt(grid, factor), rows = `${epoch.epoch_id}|${factor}|${JSON.stringify(box)}|${this.member}|${found.segment.id}`;
+    this.lastWant = { status: "grid", epoch, grid, level, factor, box, how: found.how, u: found.u ?? 0, sampleTime: found.sampleTime, nextTime: found.nextTime, time, side, member: this.member, segment: found.segment.id, r0, r1, whole: this.whole, slab: this.slab, shownAs: undefined, rows, key: `${rows}#${r0},${r1}` };
     return this.lastWant;
   }
 
@@ -317,24 +320,36 @@ export class GridSource {
         this.state = { status: "loading", wanted };
         return this.state;
       }
+      // Each saved row the want needs, by its own key: one the card holds already (the later row of the pair before, as
+      // play moves on) is kept and not read again; only the row it lacks is read.
       const times = wanted.how === "interpolated" ? [[wanted.sampleTime, "at"], [wanted.nextTime, "before"]] : [[wanted.shownAs ?? wanted.time, wanted.shownAs !== undefined ? "at" : wanted.side]];
-      const read = times.map(([time, side]) => this.run.fieldBox(this.field.field_id, time, { side, level: wanted.level, box: wanted.box, member: this.member }));
-      if (read.some((one) => !one.values)) {
+      const rowKeys = times.map((_, k) => `${wanted.rows}#${k ? wanted.r1 : wanted.r0}`), slots = [-1, -1];
+      rowKeys.forEach((rowKey, k) => {
+        const at = this.textures.findIndex((held) => held?.rowKey === rowKey);
+        if (at >= 0 && !slots.includes(at)) slots[k] = at;
+      });
+      rowKeys.forEach((_, k) => slots[k] < 0 && (slots[k] = [0, 1].find((slot) => !slots.includes(slot))));
+      const read = times.map(([time, side], k) => (this.textures[slots[k]]?.rowKey === rowKeys[k] ? null : this.run.fieldBox(this.field.field_id, time, { side, level: wanted.level, box: wanted.box, member: this.member })));
+      if (read.some((one) => one && !one.values)) {
         // Still loading once its read has ended: said as no value, so that the view never waits for it again and again.
-        const loading = read.some((one) => one.status === "loading"), readAlready = loading && this.lastRead?.key === wanted.key;
+        const loading = read.some((one) => one?.status === "loading"), readAlready = loading && this.lastRead?.key === wanted.key, missing = read.find((one) => one && !one.values);
         if (readAlready) this.forget();
-        this.state = { status: loading && !readAlready ? "loading" : "none", why: readAlready ? "unread" : (read.find((one) => !one.values)?.why ?? null), reason: readAlready ? "The reader read what this time needs and still gives no values." : (read.find((one) => !one.values)?.reason ?? null), wanted };
+        this.state = { status: loading && !readAlready ? "loading" : "none", why: readAlready ? "unread" : (missing?.why ?? null), reason: readAlready ? "The reader read what this time needs and still gives no values." : (missing?.reason ?? null), wanted };
         if (readAlready) this.lastRead = { key: wanted.key, result: { status: "unread", reason: this.state.reason } };
         return this.state;
       }
-      read.forEach((one, k) => this.upload(k, one));
-      const first = read[0], grid = wanted.grid, step = grid.spacing.map((s) => s * wanted.factor), base = this.guest.base;
+      read.forEach((one, k) => one && this.upload(slots[k], one, rowKeys[k]));
+      const first = this.textures[slots[0]], grid = wanted.grid, step = grid.spacing.map((s) => s * wanted.factor), base = this.guest.base;
+      this.slotA = slots[0];
+      this.slotB = rowKeys.length > 1 ? slots[1] : slots[0];
+      u.uSpGridA.value = this.textures[this.slotA].texture;
+      u.uSpGridB.value = this.textures[this.slotB].texture;
       u.uSpGridLow.value.set(grid.low[0] - base[0], grid.low[1] - base[1], grid.low[2] - base[2]);
       u.uSpGridStep.value.set(step[0], step[1], step[2]);
       u.uSpGridSize.value.set(first.size[0], first.size[1], first.size[2]);
       u.uSpGridFrom.value.set(first.low[0], first.low[1], first.low[2]);
       u.uSpGridMode.value = modeOf(grid);
-      u.uSpGridTwo.value = read.length > 1 ? 1 : 0;
+      u.uSpGridTwo.value = rowKeys.length > 1 ? 1 : 0;
       this.key = wanted.key;
       this.factor = wanted.factor;
       this.box = { size: first.size, low: first.low };
@@ -365,9 +380,10 @@ export class GridSource {
 
   /**
    * One saved row to the card: the reader's 64-bit values, given where `valid` is 1, copied once to 32 bits with NONE
-   * where there is no value, into the texture of that slot (made again only where the box's size changed).
+   * where there is no value, into the texture of that slot (made again only where the box's size changed), which then
+   * holds that row's key, its box's size and its first cell.
    */
-  upload(slot, found) {
+  upload(slot, found, rowKey) {
     const [nx, ny, nz] = found.size, count = nx * ny * nz;
     let held = this.textures[slot];
     if (!held || held.count !== count || held.nx !== nx || held.ny !== ny) {
@@ -383,8 +399,9 @@ export class GridSource {
     const { values, valid } = found, data = held.data;
     for (let n = 0; n < count; n += 1) data[n] = valid[n] ? values[n] : NONE;
     held.texture.needsUpdate = true;
-    this.uniforms[slot ? "uSpGridB" : "uSpGridA"].value = held.texture;
-    if (slot === 0 && !this.uniforms.uSpGridTwo.value) this.uniforms.uSpGridB.value = held.texture;
+    held.rowKey = rowKey;
+    held.size = found.size;
+    held.low = found.low;
   }
 
   /** The value the card draws at a place of the field's frame, worked out here by the same rule from the same 32-bit numbers: for a check and the probe's march. */
@@ -399,10 +416,10 @@ export class GridSource {
   fetch(k) {
     const { size, low } = this.box, i = k.map((c, a) => c - low[a]);
     if (i.some((c, a) => c < 0 || c >= size[a])) return null;
-    const n = (i[2] * size[1] + i[1]) * size[0] + i[0], a = this.textures[0].data[n];
+    const n = (i[2] * size[1] + i[1]) * size[0] + i[0], a = this.textures[this.slotA].data[n];
     if (a < -1e38) return null;
     if (!this.uniforms.uSpGridTwo.value) return a;
-    const b = this.textures[1].data[n];
+    const b = this.textures[this.slotB].data[n];
     if (b < -1e38) return null;
     return Math.fround(a + (b - a) * this.uniforms.uSpGridU.value);
   }

@@ -3060,6 +3060,13 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   assert.deepEqual(disagree(0.25, 0), []);
   await at(0.375);
   assert.deepEqual([guest.drawn().grid.how, guest.drawn().grid.u, disagree(0.375, 0)], ["interpolated", 0.5, []]);
+  // On to the next pair of saved times: the row the card holds (0.5 s's) is kept, now the earlier, and only 0.75 s's read.
+  let boxes = 0;
+  const box = run.fieldBox;
+  run.fieldBox = (...args) => ((boxes += 1), box.apply(run, args));
+  await at(0.625);
+  run.fieldBox = box;
+  assert.deepEqual([boxes, source.slotA, source.slotB, disagree(0.625, 0)], [1, 1, 0, []]);
   lens.setFieldFactor(2);
   await at(0.25);
   assert.deepEqual([guest.drawn().grid.factor, disagree(0.25, 1), lens.fields.found.low, lens.fields.found.high], [2, [], run.fieldRange("solved-level", { level: 0 }).low, run.fieldRange("solved-level", { level: 0 }).high]);
