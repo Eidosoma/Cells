@@ -148,6 +148,7 @@ PARAMETERS = {
     "bodies": ("Bodies in the picture", "1"),
     "rise": ("The rise of the medium's level along x while it is a gradient", "1/nm"),
     "members_most": ("The most members an epoch of the population holds", "1"),
+    "cells": ("The cells of the sheet", "1"),
 }
 
 
@@ -2288,6 +2289,48 @@ def junctions_compact(out):
     return folder
 
 
+def large_sheet(out, cells):
+    """A large sheet stated as tables, for measuring (written by --cells, never committed): a flat square of side k cells,
+    k the largest whole number whose square is at most `cells`, each cell a unit square, its member of the population
+    `cells` (cell i + k j at (i, j), its number i + k j); and its junctions across the edges two populations that join it,
+    `across-x` (from cell i + k j to i + 1 + k j) and `across-y` (from i + k j to i + k (j + 1)), since the edges of a
+    sheet of 2**19 cells, nearly twice as many, are past the limit of members an epoch. From 0 to 1 s, samples every 1/2 s:
+    an amount in each cell, (i + j) / k + t, and the flow through each junction, 1 - t, directed from its first end to
+    its second. The surface does not move: a static array of its (k + 1)**2 vertices."""
+    k = max(2, math.isqrt(cells))
+    folder, run_id, times = out / f"sheet-compact-{k * k}", "sheet-a", [0.0, 0.5, 1.0]
+    arrays, n = Arrays(run_id), k * k
+    corner = lambda i, j: i + (k + 1) * j  # noqa: E731
+    offsets = array("I", range(0, 4 * n + 1, 4))
+    named = array("I", (v for j in range(k) for i in range(k) for v in (corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1))))
+    places = array("d", (v for j in range(k + 1) for i in range(k + 1) for v in (float(i), float(j), 0.0)))
+    faces = {"face_offsets": arrays.add("e0-face-offsets", "uint32", ["face_bound"], [n + 1], offsets), "face_vertices": arrays.add("e0-face-vertices", "uint32", ["face_vertex"], [4 * n], named)}
+    faces["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [(k + 1) ** 2, 3], places, index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+    arrays.add("sheet-time", "float64", ["sample"], [3], times, times=times)
+    of = lambda kind, label: {"type": f"example.{kind}", "label": label}  # noqa: E731
+    domains = [
+        {"domain_id": "sheet-surface", "kind": "surface", "entity_id": "sheet", "frame_id": "world", "flat": True, "epochs": [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": (k + 1) ** 2, "face_count": n, "face_population": {"domain_id": "cells", "epoch_id": "c0"}, "arrays": faces}]},
+        {"domain_id": "cells", "kind": "population", "entity_id": "sheet", "of": of("cell", "Cell"), "epochs": [{"epoch_id": "c0", "start_s": 0.0, "end_s": None, "member_count": n, "arrays": {"numbers": arrays.add("cells-numbers", "uint32", ["entity"], [n], array("I", range(n)))}}]},
+    ]
+    amounts = array("d", ((i + j) / k + t for t in times for j in range(k) for i in range(k)))
+    on = {"stream_id": "sheet", "origin": INVENTED}
+    tracks = [{"track_id": "cell-amount", "kind": "quantity", "label": "An amount in each cell", "population_id": "cells", "quantity": {"meaning": "An invented amount in each cell", "unit": "amol", "role": "state"}, **on, "segments": [{"segment_id": "s0", "topology_epoch": "c0", "arrays": {"value": arrays.add("cell-amount-values", "float64", ["sample", "entity"], [3, n], amounts, times=times)}, "interpolation": {"value": "linear", "max_gap_s": 0.5, "basis": "Invented: a constant rate between samples"}}]}]
+    for name, step in (("across-x", (1, 0)), ("across-y", (0, 1))):
+        ends = [(i + k * j, i + step[0] + k * (j + step[1])) for j in range(k - step[1]) for i in range(k - step[0])]
+        count = len(ends)
+        table = {"numbers": arrays.add(f"{name}-numbers", "uint32", ["entity"], [count], array("I", range(count))), "from": arrays.add(f"{name}-from", "uint32", ["entity"], [count], array("I", (a for a, _ in ends))), "to": arrays.add(f"{name}-to", "uint32", ["entity"], [count], array("I", (b for _, b in ends)))}
+        domains.append({"domain_id": name, "kind": "population", "entity_id": "junctions", "of": of("junction", "Junction"), "joins": "cells", "epochs": [{"epoch_id": "j0", "start_s": 0.0, "end_s": None, "member_count": count, "arrays": table}]})
+        flows = array("d", (1.0 - t for t in times for _ in range(count)))
+        tracks.append({"track_id": f"{name}-flow", "kind": "quantity", "label": "The flow through each junction", "population_id": name, "quantity": {"meaning": "An invented flow through each junction, from its first end to its second", "unit": "amol/s", "role": "rate", "directed": "from_to"}, **on, "segments": [{"segment_id": "s0", "topology_epoch": "j0", "arrays": {"value": arrays.add(f"{name}-flow-values", "float64", ["sample", "entity"], [3, count], flows, times=times)}, "interpolation": {"value": "hold", "basis": "Invented: set at each sample and held to the next"}}]})
+    entities = [{"id": name, "label": label, "type": f"example.{name}", "instance_kind": "context", "lifetime": ALWAYS} for name, label in (("sheet", "A large sheet"), ("junctions", "Its junctions"))]
+    capabilities = ["raw_binary@1", "entity_quantity@1", "sheet_geometry@1", "junctions@1", C.POPULATIONS_CAPABILITY]
+    shapes = [{"representation_id": "sheet-faces", "entity_id": "sheet", "frame_id": "world", "kind": "surface", "domain_id": "sheet-surface", "origin": SURFACE_SHAPE}]
+    view = view_of(run_id, 0.0, 1.0, capabilities=capabilities, detail=invented("A flat square of invented cells, stated as tables, for measuring."), entities=entities, domains=domains, shapes=shapes, streams=[{"stream_id": "sheet", "label": "Every 1/2 s", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "sheet-time"}]}], tracks=tracks)
+    write_run(folder, run_id, view, arrays)
+    write_json(folder / C.MANIFEST_FILE, manifest({"id": "measure-sheet-compact", "title": "A large sheet stated as tables (for measuring)", "question": "How large a sheet stated as tables can be written, packed, checked and read?", "description": "Invented cells and junctions, for measuring. Nothing here is a result."}, [{"id": "subject-0", "label": "An invented sheet"}], [run_entry(run_id, "a", "A large sheet", {"cells": n})], capabilities))
+    return folder
+
+
 FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations, "junctions-compact": junctions_compact}
 
 
@@ -2297,6 +2340,7 @@ def main(argv=None):
     parser.add_argument("--only", nargs="+", choices=sorted(FIXTURES), help="write these fixtures only")
     parser.add_argument("--list", action="store_true", help="name the fixtures and write nothing")
     parser.add_argument("--members", type=int, help="write the fixture populations alone, its larger epoch holding this many members (at least 7; 2000, or 524288 for the limit), into OUT/populations-<members>, for measuring: it is never committed")
+    parser.add_argument("--cells", type=int, help="write a large sheet stated as tables alone, about this many cells (a square; 20000, or 524288 for the limit), into OUT/sheet-compact-<cells>, for measuring: it is never committed")
     args = parser.parse_args(argv)
     if args.list:
         print("\n".join(f"{name}  {FIXTURES[name].__doc__.strip().splitlines()[0]}" for name in sorted(FIXTURES)))
@@ -2308,6 +2352,11 @@ def main(argv=None):
         if args.only or not 7 <= args.members <= C.POPULATION_LIMIT:
             parser.error(f"--members writes the fixture populations alone, at 7 to {C.POPULATION_LIMIT} members")
         print(json.dumps({"out": out.name, "fixtures": {"populations": populations(out, args.members).name}}))
+        return 0
+    if args.cells is not None:
+        if args.only or args.members is not None or not 4 <= args.cells <= C.POPULATION_LIMIT:
+            parser.error(f"--cells writes a large sheet alone, of 4 to {C.POPULATION_LIMIT} cells")
+        print(json.dumps({"out": out.name, "fixtures": {"sheet-compact": large_sheet(out, args.cells).name}}))
         return 0
     written = {name: FIXTURES[name](out).name for name in (args.only or sorted(FIXTURES))}
     print(json.dumps({"out": out.name, "fixtures": written}))
