@@ -15,10 +15,10 @@ Direct Lean claims cover [69 of 75 laws](COVERAGE.md#registered-laws) and [37 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 22 of 24 | 17 of 17 | 16 checked · 1 open | 17 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 4 of 6 | 20 of 20 | 18 checked · 1 failed · 1 open | 16 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 50 of 50 | 48 checked · 1 failed · 1 open | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 31 of 31 | 30 checked · 1 failed | 24 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 32 of 32 | 30 checked · 1 failed · 1 open | 25 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 55 of 150 claims. Across 81 comparisons, two independent studies support the stated assumption in 43 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 56 of 151 claims. Across 82 comparisons, two independent studies support the stated assumption in 43 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -29,6 +29,8 @@ Both ATP-synthase laws now have proofs of the direction of ATP turnover and its 
 The two-step rotor stalls when opposing work per step equals the energy supplied by one ion. At fixed drive, increasing viscous drag slows forward rotation. Six measured sodium-motor speeds follow that ordering. The high-load torque plateau and the absence of a stopped sodium motor leave its quantitative stall open. [Proof and compiled controls](claims/serial-ion-rotor.md) · [Six measured loads](PROGRESS.md#fr78-serial-rotor)
 
 The finite-field exchange proof accounts for heat when a changed staging volume mixes back into a uniform field. At extreme single-voxel depletion, all nine cases follow float64 rounding and rollback. Only three reach the requested endpoint exactly. Two experiments resolve local release, with complete donor-to-field recovery still open. [Field proof and numerical finding](claims/continuum-field-exchange.md) · [Paired measurements](WET_LAB_EVIDENCE.md#pair-finite-donor-field-recovery)
+
+When several ports share a voxel, Lean proves they can allocate at most its whole volume and that positive returned stocks conserve the total. The CPU replay distinguishes an order-dependent refusal from loss of the exact endpoint. Root oxygen maps and paired droplet measurements leave the common field budget open. [Shared-voxel proof and controls](claims/overlapping-field-exchange.md) · [Experimental scope](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget)
 
 The thermodynamic audit now rejects incompatible reference intervals in either ordering. Five controls exercise incompatibility, a single touching point and positive-width overlap. [Interval proof and audit results](claims/joint-reaction-reference-intervals.md)
 
@@ -281,6 +283,14 @@ Replay the seven finite-field exchange cases and nine nearest-voxel depletion co
 ```bash
 "$cells_python" -B checks/continuum_field_exchange.py
 "$cells_python" -B checks/continuum_field_exchange.py --fp64-boundary
+```
+
+The shared-voxel driver runs six exact reference cases. On a Phase 2a engine, `--port-order` checks the public admission decision, grid, named debits and three-port allocation. The default also scores exact endpoint recovery. Engine modes return exit code 2 when the revision lacks multi-port exchange.
+
+```bash
+"$cells_python" -B checks/overlapping_field_exchange.py --reference-only
+"$cells_python" -B checks/overlapping_field_exchange.py --port-order
+"$cells_python" -B checks/overlapping_field_exchange.py
 ```
 
 These commands locate the compiled ATP-row zeros under both experimental load changes and check the five reference-interval controls. [Stall measurements](PROGRESS.md#synthase-gear-stall) · [Interval results](PROGRESS.md#landed-reference-intervals)

@@ -137,6 +137,17 @@
         "Finite-load figure readings, drive and stall provenance": "lean/checks/data/lo2013_rotor_loads.json"
       }
     },
+    "shared-voxel-rational-return": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "record_revision": "611dbc848828ac93f05691c6bfcfefd08f5a3796",
+      "sources": {
+        "Exact partition, material balance and positivity": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+      },
+      "driver": "lean/checks/overlapping_field_exchange.py",
+      "record": "lean/PROGRESS.md#fr84-overlapping-partition"
+    },
     "finite-continuum-port-exchange": {
       "kind": "engine",
       "models": [
@@ -5562,6 +5573,106 @@
             "replay": {
               "status": "partial",
               "assessment": "The compiled law reproduces the direction change at the conditional ions-per-turn bounds calculated from six finite-load central torques. The measured speed ordering supports the fixed-drive drag prediction. A matched stall energy comparison remains open."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "overlapping-field-exchange",
+      "category": "tissue-and-conservation",
+      "title": "Overlapping ports preserve positive stocks and share at most one voxel volume",
+      "statement": "At one neutral exchange boundary, each port draws the same fraction of its sampled stock and volume. All ports together draw at most the available fraction of each voxel. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.",
+      "assumptions": [
+        "A finite nonempty grid has equal positive voxel volumes. Each port’s nonnegative geometric weights sum to one over distinct voxels. The weights stay fixed over the exchange.",
+        "The volume divisor of a port is the largest total weight at any voxel it touches, with a lower bound of one. Its staged input is the corresponding share of the original stock. Initial voxel stocks and stage endpoints are positive.",
+        "A port taking up solute scales its drawn stock in proportion to its endpoint. A secreting port adds a uniform concentration increment to its allocated volume. The identities use exact real arithmetic."
+      ],
+      "uses": [
+        "continuum-field-exchange"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.OverlappingFieldExchange.one_le_divisor": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.share_nonneg": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.allocated_le": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.divisor_eq_one_of_no_overload": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.sample_concentration": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.share_reindex": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.returned_pos": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.shared_voxel_pos": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.return_change": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.return_reindex": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.material_balance": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.uptake_endpoint": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.secretion_endpoint": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.endpointStock_pos": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.exchange_conserves": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.nearest_two_shares": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+          "CellsProofs.Tissue.OverlappingFieldExchange.shared_two_endpoints": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean"
+        },
+        "sources": {
+          "Mathlib finite supremum bounds imported to bound every port allocation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721",
+          "Mathlib Equiv.sum_comp imported to reindex finite port sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658",
+          "Local port balance and proportional-uptake specialization": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [
+          "shared-voxel-rational-return"
+        ],
+        "result": "Six exact-rational controls pass across 16 orderings. The initial Phase 2a candidate gave two different three-port allocations. In the two-port return it preserved 2⁻⁵⁴ fmol in one order and refused the same positive endpoints in the other. The compiled tests score port order and recovery of the exact 3 × 2⁻⁵⁵ fmol independently. The published engine at the recorded baseline exposes the single-port mode. A corrected multi-port engine replay remains open."
+      },
+      "biology": {
+        "status": "not_assessable",
+        "observable": "Separately measured changes of each donor’s stock and the independently measured gain integrated over the common field in the same interval.",
+        "unit": "Amount per donor and over the receiving volume, in consistent molar units",
+        "finding": "Overlapping roots yield a directly measured oxygen field, and a separate droplet experiment tracks the sizes of two donors. The measured quantities do not determine their individual contributions to a complete common field.",
+        "evidence": [
+          {
+            "dataset_id": "koop_jakobsen2021_root_oxygen_overlap@1",
+            "manifest": "lean/checks/data/overlapping_field_exchange.json",
+            "citation": "Koop-Jakobsen, Meier and Mueller (2021), Fig. 2, LM2 and LM3",
+            "doi": "10.3389/fpls.2021.669751",
+            "locator": "Fig. 2 identifies overlapping oxygenated zones. Fig. 4 follows the aggregate response to light and dark.",
+            "context": "Oxygen released by roots of Elymus athericus enters waterlogged sediment.",
+            "role": "descriptive",
+            "uncertainty": "Two of four low-marsh preparations are identified as overlapping. Planar images resolve about five pixels per millimetre. There are no separate donor flux estimates for the overlap.",
+            "assessment": "A calibrated spatial map detects the common oxygen field. Each contributing root’s inventory change and the full field gain remain unresolved.",
+            "report": "lean/PROGRESS.md#fr84-overlapping-partition"
+          },
+          {
+            "dataset_id": "paul_dhar2022_evaporating_pair@1",
+            "manifest": "lean/checks/data/overlapping_field_exchange.json",
+            "citation": "Paul and Dhar (2022), paired evaporation series",
+            "doi": "10.1115/1.4055674",
+            "locator": "Paul’s thesis chapter 5, Figs. 5.2 and 5.4 and Table 5.2, details the paper’s optical records and inferred humidity.",
+            "context": "A 6 µL pendant and a 4 µL sessile water droplet evaporate simultaneously in air.",
+            "role": "descriptive",
+            "uncertainty": "Three runs per condition. The authors report deviations within 5% of the mean. The change in liquid volume depends on the geometry inferred from images.",
+            "assessment": "Both donor histories were observed. Local vapor humidity came from the evaporation-rate model, leaving the receiving field without an independent inventory.",
+            "report": "lean/PROGRESS.md#fr84-overlapping-partition"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "overlapping-donors-field-budget",
+            "assumption": "The sum of two donors’ stock changes can be recovered from an independent measurement of the same shared field over one interval, after accounting for other sources and sinks.",
+            "datasets": [
+              "koop_jakobsen2021_root_oxygen_overlap@1",
+              "paul_dhar2022_evaporating_pair@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Independent groups measured living roots in sediment and evaporating water droplets in air. The droplet thesis and paper use the same experiment.",
+            "comparison": "The roots supply a calibrated two-dimensional oxygen field. The droplet pair supplies two size histories and an inferred vapor field. Neither study measures both terms of the inventory balance in one preparation.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The exact model conserves material. A quantitative experimental replay requires donor-specific losses and a full field gain for the same event."
             }
           }
         ]
