@@ -466,3 +466,26 @@ Two codes are new: `field.grid` and `field.level`. `field.field` (a vector field
 `grid_limits`, and the engine's evaluation of a grid (`grid_spots`, `grid_value`, `lerp`). One more fixture,
 `field-grid`, packed by the suite with bricks of 4 cells; no other fixture changes, and Milestone 0's package is not
 recorded again: nothing it writes is new or required.
+
+**Step 6, its second half: an exchange between bodies and a field, as data** (`FIELDS.md`, with the lead's answer 5 and
+the answers of 9 December 2026), drafted on the branch `spatial-replay-20-exchange`, 9 December 2026, to be merged into
+`spatial-replay-20`:
+
+| Settled | Where |
+| --- | --- |
+| A track of kind `exchange` (`field_exchange@1` by presence): its `field_id`, a declared field given on a grid in each epoch it has rows in, a rule having no cells; its `amount`, `{meaning, unit, positive}`, `positive` always given, `from_field` or `to_field`; its arrays `cell` (`uint32`) and `amount` (`float64` or `float32`) over `[sample, entity, slot]`, and a mask over `[sample, entity]`, always given; both `sample_only`; each entry's `topology_epoch` a grid epoch it lies in | §7, §8.4 |
+| What a row's slots hold (agreed by the lead on 9 December 2026): the number of slots is the track's own, one or more; a row's slots name every cell the body exchanged with since the row saved before; slots on one cell add, signed; a slot not used gives the amount exactly 0 and names a cell of the grid, so that every cell of every slot is in range; the mask is the body's row's, and a row whose mask is 0 says nothing of that body; a segment's first row is masked; no amount read and not 0 on a cell where `present` is 0 | §8.4 |
+| A field with members: the amount's last axis `member`, in the field's order, and none on `cell` (agreed by the lead on 9 December 2026) | §8.4 |
+| A body that exchanges at more than one place gives each place as an entity, a part of it (agreed by the lead on 9 December 2026); a run that wants each interval's bounds saves its exchange on a stream at that interval | §8.4 |
+| An exchange of a population's members: `population_id` in place of `entity_ids`, each entry naming its population's epoch in `population_epoch` (the lane's choice) | §8.4 |
+| Each chunk's least and most of an exchange's amounts, over every slot and member of the bodies whose rows are read | §11.2 |
+| A large sheet's seams in the frame of the surface whose faces are the members joined (agreed by the lead on 9 December 2026), carrying the origin `seam_origin` their population states where its tables give `seam`, and only there | §8.3 |
+| `value.finite` wherever a number of JSON is checked for being finite (agreed by the lead on 9 December 2026): a problem said of a place where such a number stands, or of a field that holds one, takes that code | §5.6 |
+
+One code is new: `field.exchange`. `track.array`, `track.epoch`, `chunk.range`, `mask.values`, `lifetime.sample`,
+`population.track`, `population.table` and `value.finite` say more than they said. The name table gains
+`field_exchange@1` among the capabilities, the track kind `exchange`, `field_exchange_capability`,
+`exchange_amount_keys`, `exchange_positive`, `slot_axis` and `seam_origin`; `population_tracks` gains `exchange`
+and `junction_fields` `seam_origin`. One more fixture, `field-exchange`, and the
+fixture `junctions-compact` states its seams' origin; no other fixture changes, and Milestone 0's package is not
+recorded again: nothing it writes is new or required.

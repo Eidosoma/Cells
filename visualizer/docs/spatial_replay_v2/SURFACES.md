@@ -169,6 +169,13 @@ cells.
 > are declared one by one in the view, under its cap of 8 MiB. The compact form is designed in the lane's proposal
 > for populations, which the lead agreed for a later revision.
 
+> 9 December 2026. The compact tables are designed (`POPULATIONS.md`, "A large sheet", with the lead's answers 10
+> and 11) and built, on the lane's branch of revision 2.0 and not promoted: as data in step 5's second half, drawn
+> in the view's side of step 5 (`POPULATIONS.md`, "Built"). A sheet's cells are a population that a surface's epoch
+> names for its faces, and its junctions a population that joins it, each end a column or one declared entity, with
+> a seam where it has one: in the frame of the surface (agreed by the lead on 9 December 2026), with the origin its
+> population states (`seam_origin`, step 6's second half). Declaring each in JSON stays for a small sheet.
+
 ## What the answers add
 
 Proposed by the lane on 1 December 2026, and each point is put to the lead with the next reading (questions 7

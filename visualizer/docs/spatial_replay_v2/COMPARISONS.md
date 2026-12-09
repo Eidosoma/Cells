@@ -36,7 +36,7 @@ text below is as it was agreed, and "Where it stands" above speaks of the day it
 - **The fixtures:** `comparisons`, the worked example below with a third comparison of two models and their speeds
   paired, in invented numbers; every other fixture declares the parameters its runs give. Milestone 0's driver
   states its own package's arms as a sweep over the drag: neither arm is called a control in the driver or in
-  `MILESTONE_0.md`, so the kind the words support is a sweep, and it is flagged for the lead.
+  `MILESTONE_0.md`, so the kind the words support is a sweep: agreed by the lead on 9 December 2026.
 - **The choices open to the lead** are built as this document makes them, each still marked so: `"1"` as the unit of
   a parameter given words or `true` or `false`; the opening, arm by arm and repeat by repeat; the codes of the checks
   no answer names. **More choices were made in the building, each the lane's, open to the lead:**
@@ -46,7 +46,8 @@ text below is as it was agreed, and "Where it stands" above speaks of the day it
     required field of the manifest; the entries of `parameters` are held under `run.parameters`;
   - a run's or a refused pick's `parameters` that is missing or not an object is `run.parameters`, not `run.entry`,
     and the run is read on;
-  - a number that is not finite is a number to a sweep: it is `value.finite` alone, and not `comparison.sweep` too;
+  - a number that is not finite is a number to a sweep: it is `value.finite` alone, and not `comparison.sweep` too (the
+    lead, 9 December 2026: `value.finite` wherever a number of JSON is checked for being finite);
   - `aligned_at.event_kind` is held to the form of an event's kind, `<namespace>.<word>`;
   - the value a case gives a parameter, for a change or a sweep's point, is its first run's, or its refused pick's
     where it has no run (the case's runs and picks giving the same is held on its own);
@@ -55,8 +56,8 @@ text below is as it was agreed, and "Where it stands" above speaks of the day it
   - in the fixtures: the refused pick of `gaps` gives the parameters of its case, invented to fit its reason (a time
     step of 0.5 s); the fixture `comparisons` goes beyond the worked example with a parameter of words (`model`), one
     of `true` or `false` (`setting_held`, the parameter of the control's change) and a third comparison, two models;
-  - Milestone 0's torque schedule, a list, left the run's parameters (see below); and the packager keeps its version,
-    0.2.0, since the bytes it writes for a given source do not change.
+  - Milestone 0's torque schedule, a list, left the run's parameters (see below; agreed by the lead on 9 December
+    2026); and the packager keeps its version, 0.2.0, since the bytes it writes for a given source do not change.
 - **Still undecided, by this document's own words** ("What an answer asks of a text this document does not hold"):
   which code holds a number in JSON that is not finite or too large. It is built as answer 14 names it, `value.finite`
   for a parameter's number, and every other such number keeps its field's own code. The question is the lead's.
