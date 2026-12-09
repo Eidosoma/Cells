@@ -145,6 +145,19 @@ replay's parity before its lock, and tests. Its export is the same as the first 
 for the revision it states: 74 laws, six kinds, 37 operators and 14 active models, no declaration
 changed and no line moved. Its rename map is the same as the first 9 December one.
 
+A third refresh on 9 December uses clean main revision `d7788d4c49531ba38e75a44a677da11012ef2531`,
+after FR-86, FR-68's joint-feasibility certification, FR-84's hardening and two merges of the Lean
+proofs (D493). Its export lists 75 laws, six kinds, 37 operators and 14 active models: one law is
+new, `cells.cycle.proton_coupled_multi_atp_synthase@1`, and `cells.kind.transporter@1` lists it
+among the 24 laws it hosts (23 before). A cycle law's count of a row may now also be an exact
+integer linear combination of several parameters, written `{terms, offset}` with `terms` a list of
+`[parameter, scale]` (forms.py's `Linear`; the format page still names the affine form only), and a
+monomial rate's `share` may be a parameter's name; the new synthase's count at `H@N` is the first
+such count and its share the first such share. One piece's declaration line moved
+(`cells.operator.continuum_field_exchange@1`). FR-68's certification is a host audit's, and FR-84's
+hardening changed no declaration, so neither is in it. Its rename map is the same as the second
+9 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
