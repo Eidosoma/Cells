@@ -80,23 +80,22 @@ and "Where it stands" above speaks of the day it was written. A large sheet as p
 - **The documents:** the contract's text (`schema/SPATIAL_REPLAY.md`, "Populations"), the schema files and the
   registry, the specification (sections 6.1, 6.2, 7.2, 8.3 and 12.6), `AMENDMENTS.md`, `NEXT_REVISION.md`'s rows, and a
   sixth example of the producer's guide, two thousand bodies, one of which divides, run as printed by its test.
-- **The view is not changed.** It draws no population. A package that requires `populations@1` is refused in words,
-  since the view does not list it among what it draws: "This viewer does not play populations@1 yet, which the
-  package requires." (and, where only a run requires it, "Bodies born, retired and divided: This viewer does not play
-  populations@1 yet, which the run requires."), seen on the page in a browser on the lane's graphics card.
+- **The view was not changed by this round.** It drew no population then, and refused a package that requires
+  `populations@1` in words ("This viewer does not play populations@1 yet, which the package requires."). It draws
+  populations since the view's side of step 5 ("Built, 9 December 2026 ... a population drawn", below).
 
 **A member's id, where it is taken** (answer 7). Each place of a package where an entity's id is taken, whether it
 takes a member's id now, whether anything reads it there beyond the check, and what refuses a wrong one. A member's
 id is taken by its form, `<population>:`, the id of a population the view declares and a colon; whether its number is
 written the one way, and, once the population is held, stands in one of its tables, is held once, as `entity.id`,
-whatever the place. The view reads none of them yet: it refuses a package that requires `populations@1`. "Held" is
+whatever the place. The view reads a member's id where it draws a population, a shape's among them (below). "Held" is
 by the fixture `populations` (sound) or by a plant of a member in a table, one in none and one written `bodies:04`,
 each with one verdict and the same codes from both validators.
 
 | Where | Takes a member's id | Read beyond the check | Held by | A wrong one is refused by |
 | --- | --- | --- | --- | --- |
 | A track's `entity_ids` (a member's own track) | Yes | Yes, by the reader: `run.sample` and its kin by the member's id, its samples held to its life (`liveAt`) | The fixture; rows of the table of breaches | `entity.id`; an id of no entity and of no member's form, `track.entity` as before |
-| A shape's `entity_id` | Yes | No: the view, which would draw it, refuses the package | The fixture; plants | `entity.id`; otherwise `representation.field` as before |
+| A shape's `entity_id` | Yes | Yes, by the view: a followed member's own shape, drawn from its own tracks and not again by its population's | The fixture; plants | `entity.id`; otherwise `representation.field` as before |
 | A curve's `entity_id` (a member's own curve) | Yes | Only as an entity's: the curve's life is its entity's | Plants | `entity.id`; otherwise `domain.field` |
 | A surface's `entity_id` (a member's own skin) | Yes, by the same line of code as a curve's | As a curve's | Not planted on its own | `entity.id`; otherwise `domain.field` |
 | A field's `entity_id` (its medium) | Yes | No | Plants | `entity.id`; otherwise `field.field` |
@@ -159,7 +158,8 @@ and a category in a byte), 11.8 MB at 200,000 against its 10.9 MiB.
   limit fetches 59.2 MB and the store held 90.2 MB, past the 64 MiB that "The limit proposed" counts on. Rows cut along
   the entity axis, and a static resource for each epoch, are the remedies; neither is proposed here, and the lead may
   want both measured before the limit is kept ("For the lead", below).
-- **Not measured:** the draw on a graphics card (nothing is drawn yet), a pick, and a fetch over a network.
+- **Not measured here:** the draw on a graphics card and a pick, measured since by the view's side ("Built, 9 December
+  2026 ... a population drawn", below); and a fetch over a network.
 
 **The choices the building made, each the lane's, open to the lead.** Where this document marks a choice "open to
 the lead", it is built as the document makes it, and the mark is kept. These are new:
@@ -330,14 +330,11 @@ numbers of the population it `joins`, read with `standsIn` (bisection) where a c
 entity where `fromEntity` or `toEntity` is given; its seam's places are the six numbers of `seam` at its row where
 `has_seam` is 1. A summary is a quantity of the population's own entity: it stands on the card and charts with no
 `entity_id`, `track.summary` says what it is of, and a distribution's `members` are its bins. The cost at 2<sup>19</sup>
-cells is in the table above: 50 MB and 177 ms for a first frame. **What the merge must do in the view's files:** today
-the page refuses both new fixtures by `populations@1`, a capability's name, which its list of what it draws (`DRAWS`, in
-`src/lenses/spatial.js`) lacks: "This viewer does not play populations@1 yet, which the package requires." Once the
-drawing of a population adds `populations@1` to that list, nothing refuses a large sheet's `face_population` or `joins`,
-or a summary: the view would open them and draw them as it draws a population and a sheet, passing over what it does
-not read. The merge must either draw them, or refuse them by presence in the view (a surface's epoch with
-`face_population`, a population with `joins`, a quantity with `summary`), or the lead may give them capabilities of
-their own, which the proposal does not name.
+cells is in the table above: 50 MB and 177 ms for a first frame. **What the merge did in the view's files:** the drawing
+of a population, merged first, refused a large sheet by presence in the view (a surface's epoch with `face_population`,
+a population with `joins`) until the view drew it, and showed a summary as a quantity of the population's entity; both
+are drawn since, a summary said as what it is ("Built, 9 December 2026 ... a large sheet and a recorded summary, drawn",
+below).
 
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
 proposal's six questions are 7 to 12 there, and "answer 7" to "answer 12" in this text are the lead's on them. An
