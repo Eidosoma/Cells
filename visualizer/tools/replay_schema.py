@@ -622,6 +622,12 @@ def view_schema():
 def index_schema(level):
     defs = common_defs()
     rows = {"row_start": ref("count"), "row_count": {"allOf": [ref("count"), {"minimum": 1}]}, "time_min_s": {"description": "Required on the chunks of an array a segment or a track names, as its first row's time; absent on a curve's material coordinates. Held by the validators."}, "time_max_s": {"description": "As time_min_s, its last row's time."}}
+    # Each chunk's least and most (revision 2.0, step 4): numbers, both or neither. Which arrays give them, and that they
+    # are the least and the most of the values read, the validators hold (chunk.range). Bricks are step 6's: a chunk
+    # gives no brick, as an array's descriptor gives no bricks (chunk.brick).
+    least, most = C.RANGE_KEYS
+    rows |= {least: {"description": "On a chunk of an array a scale is read from (a quantity's values that are numbers), with value_max, the least of its values read (where the mask is 1), compared as numbers; neither where none is read, and neither on any other array. Held by the validators.", **ref("number")}, most: {"description": "With value_min: the most of the chunk's values read.", **ref("number")}, "brick": False}
+    pair = [when({"required": [least]}, {"required": [most]}), when({"required": [most]}, {"required": [least]})]
     # Both validators hold every entry of `resources`, named by a chunk or not: a path, a whole length and a digest.
     resources = {"description": "Each data file by its path, relative to the index, with its length and digest; every entry is held, and every file it names is read.", **obj(additionalProperties=ref("document"), propertyNames=ref("path"))}
     if level == "source":
@@ -634,11 +640,11 @@ def index_schema(level):
                 when(has("kind", {"const": npz}), {"required": ["member"], "properties": {"member": ref("words")}}),
             ],
         )
-        chunk = obj(["source", "row_start", "row_count"], {"source": locator, "resource": False, **rows})
+        chunk = obj(["source", "row_start", "row_count"], {"source": locator, "resource": False, **rows}, allOf=pair)
         top = {"format": {"const": C.SOURCE_ARRAYS_FORMAT}}
         required = ["format", "schema_version", "run_id", "arrays", "resources"]
     else:
-        chunk = obj(["resource", "byte_offset", "byte_length", "row_start", "row_count"], {"resource": ref("path"), "byte_offset": ref("count"), "byte_length": ref("count"), "source": False, **rows})
+        chunk = obj(["resource", "byte_offset", "byte_length", "row_start", "row_count"], {"resource": ref("path"), "byte_offset": ref("count"), "byte_length": ref("count"), "source": False, **rows}, allOf=pair)
         top = {"format": {"const": C.REPLAY_FORMAT}, "view": ref("path")}
         required = ["format", "schema_version", "run_id", "view", "arrays", "resources"]
     descriptor = obj(
@@ -650,8 +656,9 @@ def index_schema(level):
             "order": {"const": C.ARRAY_ORDER},
             "shape": array_of(ref("count"), minItems=1),
             "axes": {"type": "array", "items": ref("words"), "uniqueItems": True},
-            "index_maps": {"description": "For an axis of `axes`: one id for each place along it, each in words, no two the same.", **obj(additionalProperties={"type": "array", "items": ref("words"), "uniqueItems": True})},
+            "index_maps": {"description": "For an axis of `axes`: one id for each place along it, each in words, no two the same. A component axis is mapped to its components and a curve's points to their ids; an entity axis never (revision 2.0 removed index_maps.entity: a place along an entity axis is the track's own entity_ids, in order).", **obj(additionalProperties={"type": "array", "items": ref("words"), "uniqueItems": True}, propertyNames={"not": {"const": "entity"}})},
             "chunks": array_of(chunk),
+            "bricks": False,
         },
     )
     body = obj(

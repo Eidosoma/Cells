@@ -31,7 +31,7 @@
 // earlier revision (@2) as one that it no longer reads.
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, isEarlierRevision, liesOn, membersOf, membersWrong } from "./check.js";
+import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, givesRange, isEarlierRevision, liesOn, membersOf, membersWrong, rangesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
 import { valueAt } from "./fields.js";
@@ -1393,6 +1393,11 @@ export class RunView {
     if (track.categories) {
       const stray = values.value.find((value, n) => (mask === null || mask[n] !== 0) && !Object.hasOwn(track.categories, String(value)));
       if (stray !== undefined) this.note(new ReplayProblem("quantity.category", `${file}: the categorical array ${JSON.stringify(entry.arrays.value)} of the track ${JSON.stringify(track.id)} stores ${stray}, which its categories (${Object.keys(track.categories).join(", ")}) do not name.`, file, `${entry.at}.arrays.value`));
+    }
+    // Each chunk's least and most, where a scale is read from the values (revision 2.0, step 4: check.js, rangesWrong).
+    if (givesRange(track.declared, "value")) {
+      const id = entry.arrays.value, store = this.store;
+      for (const [k, said] of rangesWrong(store.descriptor(id), values.value, mask)) this.note(new ReplayProblem("chunk.range", `${store.file}: chunk ${k} of ${JSON.stringify(id)} ${said}.`, store.file, `arrays.${id}.chunks[${k}]`));
     }
     // The lifetime of a track on a domain's elements is the domain's entity's: sampled in a row where any element is unmasked.
     const unmasked = (row, place) => {

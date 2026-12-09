@@ -18,6 +18,10 @@ What it keeps to (specification, section 3.3):
   * The same source gives the same bytes: no clock is read, and nothing of the machine is written.
   * Each segment's arrays are cut at the same rows into resources of about --target bytes, so that a seek fetches
     one resource for the tracks of a segment.
+  * Each play chunk of an array a scale is read from (a quantity's values that are numbers, with or without members)
+    gives value_min and value_max, the least and the most of the values it writes that are read (where its entry's mask
+    is 1), or neither where none is (revision 2.0, step 4); no other chunk gives either. It cuts no bricks yet: no
+    array of step 4 gives them, and cut_bricks is the layout step 6's grid will be cut with.
 
 Exit status 0: packed; 1: the source or the result cannot be read, or the pack failed (and left nothing); 2: a wrong
 call, among them an OUT that is there and not an empty folder, or a folder beside it from another pack.
@@ -31,7 +35,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import itertools
 import json
+import math
 import os
 import shutil
 import sys
@@ -46,7 +52,9 @@ import check_replay_package as checker  # noqa: E402
 from lib import replay_contract as C  # noqa: E402
 
 TOOL = "visualizer/tools/pack_replay.py"
-VERSION = "0.2.0"  # raised whenever the bytes it writes for a source change
+# Raised whenever the bytes it writes for a source change. 0.3.0 (revision 2.0, step 4): each chunk's least and most, and
+# no map of an entity axis, which its sources no longer give.
+VERSION = "0.3.0"
 REPORT_FILE = C.REPORT_FILE
 
 
@@ -55,6 +63,30 @@ def little(values):
         values = array(values.typecode, values)
         values.byteswap()
     return values.tobytes()
+
+
+def cut_bricks(values, rows, grid, bricks, per, step):
+    """An array cut into bricks as the play level stores one (revision 2.0, step 4, built for step 6's grid;
+    docs/spatial_replay_v2/FIELDS.md, "Storage"): `values` flat in C order over [row, *grid, per]; runs of `step` rows,
+    each run every brick of the grid once in C order, the last axis fastest, a brick at the grid's high edge holding only
+    the cells there are (nothing padded). Returns [(row_start, row_count, brick, values)], each chunk's values flat in C
+    order over [its rows, its brick's cells, per], as the validators' bricks_wrong and bricksWrong hold them. No array
+    of step 4 gives bricks, so pack_run cuts none: step 6's packager cuts a field's arrays so, and the test reads back
+    what it cuts through the reader's brickPlace (src/spatial/arrays.js) and the validator's unbricked."""
+    counts, cells = C.brick_counts(grid, bricks), math.prod(grid)
+    strides = [math.prod(grid[a + 1 :]) for a in range(len(grid))]
+    out = []
+    for start in range(0, rows, step):
+        count = min(step, rows - start)
+        for brick in itertools.product(*(range(n) for n in counts)):
+            extent, low = C.brick_extent(grid, bricks, brick), [k * b for k, b in zip(brick, bricks)]
+            part = []
+            for row in range(start, start + count):
+                for local in itertools.product(*(range(e) for e in extent)):
+                    first = (row * cells + sum((low[a] + local[a]) * strides[a] for a in range(len(grid)))) * per
+                    part.extend(values[first : first + per])
+            out.append((start, count, list(brick), part))
+    return out
 
 
 def segment_groups(view, index):
@@ -101,6 +133,14 @@ def pack_run(package, out, run, target, report):
         resources[name] = {"byte_length": len(raw), "sha256": C.sha256(bytes(raw))}
         return places
 
+    scaled = checker.range_arrays(view)  # each array a scale is read from, with its entry's mask (or None)
+
+    def scale(key, values, start, count):
+        """The least and most of the values read in a play chunk's rows, as the chunk gives them; {} where none is read."""
+        shape, mask = index.arrays[key]["shape"], scaled[key]
+        found = checker.least_most(values[key], values[mask] if mask else None, start, count, shape[1], math.prod(shape[2:]))
+        return dict(zip(C.RANGE_KEYS, found)) if found else {}
+
     for number, (label, time_key, members) in enumerate(segment_groups(view, index)):
         values = {key: index.read(key) for key in members}
         times, rows = values[time_key], index.arrays[time_key]["shape"][0]
@@ -115,7 +155,8 @@ def pack_run(package, out, run, target, report):
             width = {key: row[key] // C.DTYPES[index.arrays[key]["dtype"]][1] for key in members}
             places = write_resource(name, [little(values[key][start * width[key] : (start + count) * width[key]]) for key in members])
             for key, (offset, length) in zip(members, places):
-                arrays[key]["chunks"].append({"resource": name, "row_start": start, "row_count": count, "byte_offset": offset, "byte_length": length, "time_min_s": times[start], "time_max_s": times[start + count - 1]})
+                chunk = {"resource": name, "row_start": start, "row_count": count, "byte_offset": offset, "byte_length": length, "time_min_s": times[start], "time_max_s": times[start + count - 1]}
+                arrays[key]["chunks"].append({**chunk, **(scale(key, values, start, count) if key in scaled else {})})
         listed.append({"segment": label, "arrays": members, "rows": rows, "resources": (rows + step - 1) // step})
     static = [key for key in index.arrays if key not in placed]
     if static:

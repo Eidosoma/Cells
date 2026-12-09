@@ -14,11 +14,14 @@
 //
 // It holds the documents and the tracks of the contract as it is frozen (revision 1.7), with the cut of revision 2.0
 // drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a document of an earlier revision
-// named as such) and the steps built so far: comparisons (step 2) and a field given by a rule with a quantity's
-// sampled_from (step 3: checkFields, checkSampled). It names a track of a kind it does not read as a problem, and an
-// epoch of a field given on a grid as a later step's.
+// named as such) and the steps built so far: comparisons (step 2), a field given by a rule with a quantity's
+// sampled_from (step 3: checkFields, checkSampled), and storage (step 4): each chunk's least and most of an array a scale
+// is read from (chunk.range: checkRanges where an array is named, rangesWrong where its rows are read, by the whole
+// check), no map of an entity axis (array.descriptor), and the layout of bricks (bricksWrong), which no array of this
+// step gives: `bricks` and `brick` are refused by name as step 6's (chunk.brick). It names a track of a kind it does not
+// read as a problem, and an epoch of a field given on a grid as a later step's.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -665,6 +668,8 @@ export function checkIndex(add, data, file, runId, view = null) {
     else resources.set(name, { byte_length: entry.byte_length, sha256: entry.sha256 });
   }
   const arrays = Object.create(null), sound = new Set(), broken = new Set();
+  // The arrays whose descriptor gives bricks, whatever it gives: they need array_bricks@1 (revision 2.0, step 4).
+  const bricked = Object.values(data.arrays).filter((d) => isObject(d) && own(d, "bricks")).length;
   for (const [key, d] of Object.entries(data.arrays)) {
     const field = `arrays.${key}`;
     broken.add(key); // until it is read on
@@ -677,8 +682,21 @@ export function checkIndex(add, data, file, runId, view = null) {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.`, file, field);
       continue;
     }
+    // Bricks are a field's on a grid (revision 2.0, step 6): no array of this step gives them, and one that does is said
+    // once, here, and not read on (its chunks are not rows).
+    if (own(d, "bricks") || d.chunks.some((chunk) => own(chunk, "brick"))) {
+      add("chunk.brick", `${file}: the array ${JSON.stringify(key)} ${BRICKS_LATER}.`, file, field);
+      continue;
+    }
     let good = true;
     for (const [axis, ids] of Object.entries(own(d, "index_maps") ? d.index_maps : {})) {
+      // Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a track names its entities once. The
+      // array is not read on, as one whose map is wrong is not.
+      if (axis === "entity") {
+        add("array.descriptor", `${file}: the array ${JSON.stringify(key)} ${NO_ENTITY_MAP}.`, file, `${field}.index_maps.entity`);
+        good = false;
+        continue;
+      }
       // One id for each place along the axis, each in words, no two the same.
       if (!axes.includes(axis) || !Array.isArray(ids) || ids.length !== shape[axes.indexOf(axis)] || !ids.every(isText) || new Set(ids).size !== ids.length) {
         add("array.descriptor", `${file}: the array ${JSON.stringify(key)} maps its axis ${JSON.stringify(axis)} to a list that is not one id for each place.`, file, `${field}.index_maps.${axis}`);
@@ -730,7 +748,126 @@ export function checkIndex(add, data, file, runId, view = null) {
     broken.delete(key);
     if (good) sound.add(key);
   }
-  return { arrays, sound, broken, resources, count: Object.keys(data.arrays).length };
+  return { arrays, sound, broken, resources, count: Object.keys(data.arrays).length, bricked, file };
+}
+
+// What is said of an array that gives bricks, or of a map of its entity axis (revision 2.0, step 4).
+const BRICKS_LATER = "gives bricks (or a chunk of it a brick): bricks are for the arrays of a field on a grid, revision 2.0's step 6, which this reader does not read yet";
+const NO_ENTITY_MAP = "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an entity axis is the track's own entity_ids, in order";
+
+// ---- each chunk's least and most (revision 2.0, step 4: docs/spatial_replay_v2/FIELDS.md, "Storage")
+
+/**
+ * Whether the array a track names under `role` gives each chunk's least and most ("Which arrays give them"): a
+ * quantity's values that are numbers, with or without members, wherever they lie, as the kind's table (TRACKS) has
+ * them: float64 or float32. Never a category's, a vector's, a mask, a time, a static array of a domain, or an array of
+ * geometry. The tools' validator holds the same (gives_range).
+ */
+export const givesRange = (track, role) => isObject(track) && track.kind === "quantity" && role === "value" && TRACKS.quantity(track).arrays.value.dtypes.includes("float32");
+
+/**
+ * The least and the most of the values read in rows [start, start + count) of an array over [row, place, per] (flat,
+ * in C order), with its mask over [row, place] (null: every value is read), compared as numbers: [low, high], or null
+ * where no value of those rows is read. With members (`per` above 1), over the whole chunk.
+ */
+export function leastMost(values, mask, start, count, places, per) {
+  let low = null, high = null;
+  for (let row = start; row < start + count; row += 1) {
+    for (let place = 0; place < places; place += 1) {
+      if (mask && !mask[row * places + place]) continue;
+      const first = (row * places + place) * per;
+      for (let n = first; n < first + per; n += 1) {
+        const value = values[n];
+        if (low === null || value < low) low = value;
+        if (high === null || value > high) high = value;
+      }
+    }
+  }
+  return low === null ? null : [low, high];
+}
+
+/** A chunk's least and most where it gives both as numbers; else null. */
+export const statedRange = (chunk) => (NAMES.range_keys.every((name) => own(chunk, name) && isNumber(chunk[name])) ? NAMES.range_keys.map((name) => chunk[name]) : null);
+
+/**
+ * What is wrong with each chunk's least and most of an array a scale is read from, its rows read whole (`values`, with
+ * the mask of its entry or null): [[k, words], ...]. Both, where any of its values is read, as those values' least and
+ * most compared as numbers (-0 and 0 are equal); neither where none is. A chunk whose keys are not both numbers is said
+ * where the array is named (checkRanges), and not here; nothing is held where the mask does not fit the values. The
+ * tools' validator holds the same (check_range).
+ */
+export function rangesWrong(d, values, mask) {
+  const rows = d.shape[0], places = d.shape.length > 1 ? d.shape[1] : 0, per = d.shape.slice(2).reduce((product, n) => product * n, 1), out = [];
+  if (places === 0 || per === 0 || (mask && mask.length !== rows * places)) return out;
+  for (const [k, chunk] of d.chunks.entries()) {
+    const given = NAMES.range_keys.some((name) => own(chunk, name)), stated = statedRange(chunk);
+    if (given && !stated) continue;
+    const found = leastMost(values, mask, chunk.row_start, chunk.row_count, places, per);
+    if (found === null ? stated === null : stated !== null && found[0] === stated[0] && found[1] === stated[1]) continue;
+    out.push([k, found === null ? "gives a least and a most, and no value of its rows is read: it gives neither" : `${stated ? `gives ${stated[0]} to ${stated[1]}` : "gives none"}, and its values read run from ${found[0]} to ${found[1]}`]);
+  }
+  return out;
+}
+
+/**
+ * The least and most of each chunk of every array a place of the view names (`used`): on an array a scale is read from
+ * (`ranged`), both or neither, each a number; on any other, neither. That they are the least and the most of the
+ * values read is held where the rows are read (rangesWrong). An array that nothing names is not held, as its time
+ * bounds are not. The tools' validator holds the same (check_ranges).
+ */
+function checkRanges(add, index, used, ranged) {
+  for (const key of used.keys()) {
+    const d = index.arrays[key];
+    for (const [k, chunk] of (d ? d.chunks : []).entries()) {
+      const given = NAMES.range_keys.filter((name) => own(chunk, name)), at = `arrays.${key}.chunks[${k}]`;
+      if (!given.length) continue;
+      if (!ranged.has(key)) add("chunk.range", `${index.file}: chunk ${k} of ${JSON.stringify(key)} gives ${given.join(" and ")}, and no scale is read from it: neither.`, index.file, at);
+      else if (!statedRange(chunk)) add("chunk.range", `${index.file}: chunk ${k} of ${JSON.stringify(key)} gives one of value_min and value_max alone, or one that is not a number.`, index.file, at);
+    }
+  }
+}
+
+// ---- bricks, for step 6's grid
+
+/**
+ * What is wrong with the layout of an array cut into bricks (docs/spatial_replay_v2/FIELDS.md, "Storage"), as
+ * [what, words], or null. `rows`: its rows along axis zero; `grid`: the cells along each axis it bricks; `bricks`: its
+ * descriptor's, a whole number of at least 1 for each of them (what: "bricks"); `cellBytes`: the bytes of one cell (its
+ * dtype's, times what is whole in every brick, such as a quantity's members); `chunks`: its chunks, each an object with
+ * row_start, row_count, brick and byte_length. The chunks take the rows in runs that follow on from row 0 to `rows`
+ * ("rows"), each run every brick once in C order, the last axis fastest, each chunk of the run giving the run's rows; a
+ * brick is a whole number within the grid for each axis ("outside"), stands once in its run ("twice"), and none is
+ * left out ("missing"); a chunk holds row_count times its brick's cells times cellBytes, a brick at the grid's high
+ * edge only the cells there are, nothing padded ("bytes"). No array of revision 2.0's step 4 gives bricks: step 6's
+ * validators call this for a field's arrays. The tools' validator gives the same (bricks_wrong).
+ */
+export function bricksWrong(rows, grid, bricks, cellBytes, chunks) {
+  if (!(Array.isArray(bricks) && bricks.length === grid.length && bricks.every((b) => isWhole(b) && b >= 1))) return ["bricks", `its bricks are not a whole number from 1 for each of ${grid.length} axes`];
+  const counts = brickCounts(grid, bricks), order = [[]];
+  for (const n of counts) order.splice(0, order.length, ...order.flatMap((head) => Array.from({ length: n }, (_, k) => [...head, k])));
+  let row = 0, k = 0;
+  while (row < rows) {
+    if (k >= chunks.length) return ["missing", `its chunks end at row ${row}, and it has ${rows} rows`];
+    const start = chunks[k].row_start, count = chunks[k].row_count;
+    if (!(isWhole(start) && isWhole(count) && start === row && count >= 1 && count <= rows - row)) return ["rows", `chunk ${k} starts at row ${JSON.stringify(start)} with ${JSON.stringify(count)} rows, at row ${row}`];
+    const seen = new Set();
+    for (const wanted of order) {
+      if (k >= chunks.length) return ["missing", `the run of rows from ${row} ends before its brick ${JSON.stringify(wanted)}`];
+      const chunk = chunks[k], brick = chunk.brick;
+      if (!(Array.isArray(brick) && brick.length === grid.length && brick.every(isWhole))) return ["outside", `chunk ${k} gives the brick ${JSON.stringify(brick)}, no place of ${JSON.stringify(counts)}`];
+      if (brick.some((n, a) => n < 0 || n >= counts[a])) return ["outside", `chunk ${k} gives the brick ${JSON.stringify(brick)}, outside the grid's ${JSON.stringify(counts)}`];
+      if (seen.has(brick.join(","))) return ["twice", `chunk ${k} gives the brick ${JSON.stringify(brick)} twice in the run from row ${row}`];
+      if (brick.join(",") !== wanted.join(",")) return ["missing", `chunk ${k} gives the brick ${JSON.stringify(brick)}, and ${JSON.stringify(wanted)} is next`];
+      if (!(isWhole(chunk.row_start) && isWhole(chunk.row_count) && chunk.row_start === start && chunk.row_count === count)) return ["rows", `chunk ${k} does not give its run's rows, ${count} from row ${start}`];
+      const held = count * brickExtent(grid, bricks, brick).reduce((product, n) => product * n, 1) * cellBytes;
+      if (!(isWhole(chunk.byte_length) && chunk.byte_length === held)) return ["bytes", `chunk ${k} is ${JSON.stringify(chunk.byte_length)} bytes, its cells ${held}`];
+      seen.add(brick.join(","));
+      k += 1;
+    }
+    row += count;
+  }
+  if (k !== chunks.length) return ["rows", `chunk ${k} lies past the last of its ${rows} rows`];
+  return null;
 }
 
 function unit(add, values, n, file, field, what) {
@@ -1347,6 +1484,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   const required = new Set(listOf(view, "required_capabilities").filter((name) => typeof name === "string"));
   // A run whose index holds an array reads it as a binary resource (section 5.6).
   if (index.count > 0 && !required.has(NAMES.arrays_capability)) add("capability.undeclared", `${file}: the run's index holds ${index.count} arrays, which need ${NAMES.arrays_capability}, and the run does not require it.`, file, "required_capabilities");
+  // An array whose descriptor gives bricks needs array_bricks@1, whatever it gives (revision 2.0, step 4).
+  if (index.bricked > 0 && !required.has(NAMES.bricks_capability)) add("capability.undeclared", `${file}: ${index.bricked} arrays of the run's index give bricks, which need ${NAMES.bricks_capability}, and the run does not require it.`, file, "required_capabilities");
+  const ranged = new Set(); // the arrays named where a scale is read from them (givesRange)
 
   // ---- streams
   const streams = new Map();
@@ -1479,6 +1619,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
           fits = false;
           continue;
         }
+        if (givesRange(track, role)) ranged.add(key); // named where a scale is read from it, whether or not it fits
         if (used.has(key)) {
           add("array.shared", `${file}: the array ${JSON.stringify(key)} is named by ${used.get(key)} and by ${where}.`, file, where);
           fits = false;
@@ -1505,7 +1646,6 @@ export function checkView(add, view, index, file, runId, { example = false, aske
           fits = false;
           continue;
         }
-        if (ids && want.axes.includes("entity") && JSON.stringify(ownValue(d.index_maps, "entity")) !== JSON.stringify(ids)) add("track.entity", `${file}: the array ${JSON.stringify(key)} lists its entities as ${JSON.stringify(ownValue(d.index_maps, "entity"))}, and the track ${JSON.stringify(name)} as ${JSON.stringify(ids)}: the same ids in the same order.`, file, where);
         if (!index.sound.has(key)) fits = false;
         arrays[role] = key;
       }
@@ -1730,6 +1870,9 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       read.entries.set(segment, entry && found ? Object.assign(entry, found) : null);
     }
   }
+  // ---- each chunk's least and most (revision 2.0, step 4), on every array a place of the view names: every place has
+  // named its arrays by now (the streams, the tracks, the domains' epochs and the curves' entries).
+  checkRanges(add, index, used, ranged);
 
   // ---- fields given by a rule (revision 2.0, step 3: docs/spatial_replay_v2/FIELDS.md), and each quantity sampled from one.
   const { declared: declaredFields, sound: fields } = checkFields(add, view, entities, frames, file, timed ? time : null, required);

@@ -9,7 +9,7 @@
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
-// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-3), held to numbers derived by hand from its own
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-4), held to numbers derived by hand from its own
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
@@ -24,8 +24,10 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
 import { apply } from "../src/spatial/math.js";
-import { DIMENSIONS, HANDS, SHAPES } from "../src/spatial/check.js";
+import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js";
+import { brickPlace } from "../src/spatial/arrays.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
+import { rangeOf } from "../src/spatial/range.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -101,7 +103,13 @@ test("a fixture and its play package are the same bytes each time they are writt
   assert.deepEqual(column("work-s1"), times.map((t) => 2048 * t));
   // The packager says what it did, names every document the view names, and writes nothing of the machine.
   const report = readJson(path.join(play, "driven-shaft", "packaging_report.json"));
-  assert.deepEqual([report.packager.tool, report.packager.version, report.omitted, report.converted, report.runs.map((run) => run.run_id)], ["visualizer/tools/pack_replay.py", "0.2.0", [], [], ["drag-1", "drag-2"]]);
+  assert.deepEqual([report.packager.tool, report.packager.version, report.omitted, report.converted, report.runs.map((run) => run.run_id)], ["visualizer/tools/pack_replay.py", "0.3.0", [], [], ["drag-1", "drag-2"]]);
+  // Each chunk of a quantity of numbers gives the least and the most of its values read (revision 2.0, step 4), by hand:
+  // in that segment the speed is -32 but at its masked last row, and the work runs from 4096 to 6144. A phase, a time and
+  // a mask give neither; and no array maps an entity axis.
+  const scaleOf = (id) => NAMES.range_keys.map((name) => index.arrays[id].chunks[0][name]);
+  assert.deepEqual([scaleOf("speed-s1"), scaleOf("work-s1"), scaleOf("phase-s1"), scaleOf("mechanics-time-s1"), scaleOf("speed-valid-s1")], [[-32, -32], [4096, 6144], [undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+  assert.ok(Object.values(index.arrays).every((d) => !Object.hasOwn(d.index_maps ?? {}, "entity")));
   // It carries each view over as it is, with its three declarations of detail: it reduces nothing, so it adds no entry
   // of its own, and it writes no `export` (its identity is in the play manifest's provenance). The driven shaft's
   // entries, as its fixture writes them: physical `invented` and `speed-rule`, recording `every-step`,
@@ -111,7 +119,7 @@ test("a fixture and its play package are the same bytes each time they are writt
     assert.deepEqual(playView, sourceView);
     assert.deepEqual(Object.values(playView.detail).map((entries) => entries.map((entry) => entry.id)), [["invented", "speed-rule"], ["every-step", "speed-at-changes", "one-shaft"], ["body-drawn", "shaft-drawn"]]);
   }
-  assert.deepEqual(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).provenance.packager, { tool: "visualizer/tools/pack_replay.py", version: "0.2.0" });
+  assert.deepEqual(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).provenance.packager, { tool: "visualizer/tools/pack_replay.py", version: "0.3.0" });
   assert.deepEqual(Object.keys(readJson(path.join(play, "driven-shaft", NAMES.manifest_file)).runs[0].documents).sort(), ["events.json", "evidence.json", "replay.json", "view.json"].map((name) => `runs/drag-1/${name}`));
   // Nothing is written over, and a play package is not packed again.
   assert.equal(tool("pack_replay.py", path.join(fixtures, "many-turns"), path.join(play, "many-turns")).status, 2);
@@ -251,6 +259,17 @@ edit(path.join(held, "runs", "body-a", "view.json"), (v) => {
   v.events = [HELD_EVENT];
 });
 restamp(held);
+// The driven shaft once more, the least of its work's first chunk written -0.0 where its values' least is 0.0: a least and
+// a most are compared as numbers (revision 2.0, step 4), so -0.0 and 0.0 are one, and the package is sound.
+const negativeZero = path.join(play, "driven-shaft-negative-zero");
+cpSync(path.join(play, "driven-shaft"), negativeZero, { recursive: true });
+{
+  const file = path.join(negativeZero, "runs", "drag-1", "replay.json"), data = readJson(file), MARK = "\u0000negative zero\u0000";
+  assert.equal(data.arrays["work-s0"].chunks[0].value_min, 0);
+  data.arrays["work-s0"].chunks[0].value_min = MARK;
+  writeFileSync(file, `${JSON.stringify(data, null, 1).replace(JSON.stringify(MARK), "-0.0")}\n`);
+}
+restamp(negativeZero);
 // The driven shaft once more as a package that is no example: no `example` in its manifest, its shaft of the engine's
 // registered type cells.rotor and its changes of torque of the engine's registered kind cells.control_set. Its source
 // is changed and packed here; the test below holds both levels, and breaches of the engine's names are made of it.
@@ -318,7 +337,9 @@ const maskAdded = (b, id, places) => {
     const more = Buffer.concat([raw, Buffer.alloc(d.shape[0] * places, 1)]);
     writeFileSync(file, more);
     i.resources[chunk.resource] = { byte_length: more.length, sha256: digest(more) };
-    i.arrays[`${id}-valid`] = { ...structuredClone(d), array_id: `${id}-valid`, dtype: "uint8", shape: [d.shape[0], places], axes: d.axes.slice(0, 2), index_maps: {}, chunks: [{ ...chunk, byte_offset: raw.length, byte_length: d.shape[0] * places }] };
+    // A mask gives no least and most (revision 2.0, step 4): the values' chunk's are not carried over to it.
+    const { value_min: _min, value_max: _max, ...bounds } = chunk;
+    i.arrays[`${id}-valid`] = { ...structuredClone(d), array_id: `${id}-valid`, dtype: "uint8", shape: [d.shape[0], places], axes: d.axes.slice(0, 2), index_maps: {}, chunks: [{ ...bounds, byte_offset: raw.length, byte_length: d.shape[0] * places }] };
   });
 };
 /** A junction's relationship of a kind (junction_from or junction_to). */
@@ -471,7 +492,7 @@ const BREACHES = [
   { ...BODY, name: "a pose track whose frame has another parent", code: "frame.track", make: (b) => b.view((v) => (trackOf(v, "body-pose").parent_frame_id = "part-0-frame")) },
   { ...BODY, name: "a pose track that lists a frame it does not drive", code: "frame.track", make: (b) => b.view((v) => (trackOf(v, "body-pose").frame_ids = ["part-0-frame"])) },
   { ...BODY, name: "a pose track that does not list a frame for each of its entities", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "body-pose").frame_ids = [])) },
-  { ...BODY, name: "an orientation array whose component axis is not xyzw", code: "track.array", make: (b) => b.index((i) => Object.assign(i.arrays["body-orientation"], { axes: ["sample", "entity", "wxyz"], index_maps: { entity: ["body-0"], wxyz: ["w", "x", "y", "z"] } })) },
+  { ...BODY, name: "an orientation array whose component axis is not xyzw", code: "track.array", make: (b) => b.index((i) => Object.assign(i.arrays["body-orientation"], { axes: ["sample", "entity", "wxyz"], index_maps: { wxyz: ["w", "x", "y", "z"] } })) },
   { ...BODY, name: "a pose whose orientation is interpolated linearly", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "body-pose").segments[0].interpolation.orientation = "linear")) },
   { ...HEADING, name: "a stored direction that is not of norm 1", code: "unit.norm", make: (b) => b.array("direction-values", (d) => (d[4] = 1.001)) },
   { ...HEADING, name: "a heading given as a full pose", code: "frame.track", make: (b) => b.view((v) => v.frames.push({ frame_id: "entity-frame", parent_frame_id: "world", pose_track_id: "entity-direction", origin: { kind: "simulated" } })) },
@@ -793,6 +814,32 @@ const BREACHES = [
   { ...RISING, name: "a quantity sampled_from that is no object", code: "field.field", make: (b) => b.view((v) => (trackOf(v, "level-met").quantity.sampled_from = "level")) },
   { ...RISING, name: "a quantity sampled_from a field of another unit", code: "field.field", make: (b) => b.view((v) => (trackOf(v, "level-met").quantity.unit = "1/nm")) },
   { ...RISING, name: "a quantity with members sampled_from a field", code: "field.field", also: ["capability.undeclared", "track.array"], make: (b) => b.view((v) => (trackOf(v, "level-met").quantity.members = [{ member_id: "m0", label: "First" }])) },
+  // Revision 2.0, step 4: storage (docs/spatial_replay_v2/FIELDS.md, "Storage"; POPULATIONS.md, answer 12).
+  // Each chunk's least and most: on an array a scale is read from (a quantity's values that are numbers), both or neither,
+  // the least and the most of the values read, compared as numbers; on any other array a place names, neither. The driven
+  // shaft's work in its first segment runs from 0 to 8192; its speed there is 64, its last row masked and storing 0; the
+  // gaps' ramp is read where its mask is 1; the junctions' amounts in each cell, three members, run from 0 to 13 together,
+  // and the first member's alone from 0.625 to 4.
+  { ...SHAFT, name: "a chunk whose least is above the least of its values read", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["work-s0"].chunks[0].value_min = Number.MIN_VALUE)) },
+  { ...SHAFT, name: "a chunk whose most is below the most of its values read", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["work-s0"].chunks[0].value_max = 8191)) },
+  { ...SHAFT, name: "a chunk that gives its least alone", code: "chunk.range", make: (b) => b.index((i) => delete i.arrays["work-s0"].chunks[0].value_max) },
+  { ...SHAFT, name: "a chunk that gives its most alone", code: "chunk.range", make: (b) => b.index((i) => delete i.arrays["work-s0"].chunks[0].value_min) },
+  { ...SHAFT, name: "a chunk whose least is words", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["work-s0"].chunks[0].value_min = "0")) },
+  { ...SHAFT, name: "a chunk with values read that gives no least and most", code: "chunk.range", make: (b) => b.index((i) => (delete i.arrays["speed-s0"].chunks[0].value_min, delete i.arrays["speed-s0"].chunks[0].value_max)) },
+  { ...SHAFT, name: "a chunk whose least counts the 0 its masked row stores", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["speed-s0"].chunks[0].value_min = 0)) },
+  { ...MASKED, name: "a least and a most on a chunk none of whose values is read", code: "chunk.range", make: (b) => b.array("ramp-valid", (m) => m.fill(0)) },
+  { ...JOINED, name: "a least and a most of one member, where a chunk's pair is over all its members", code: "chunk.range", make: (b) => b.index((i) => Object.assign(i.arrays["cell-amount-values"].chunks[0], { value_min: 0.625, value_max: 4 })) },
+  // On every other kind of array a place names: no scale is read from it.
+  ...[[TURNS, "shaft-time", "a segment's times"], [SHAFT, "speed-valid-s0", "a mask"], [TURNS, "shaft-phase-values", "a phase"], [CLOCKS, "slow-state-values", "a category"], [CLOCKS, "slow-vector-values", "a vector"], [BODY, "body-position", "a pose's position"], [BODY, "body-orientation", "a pose's orientation"], [HEADING, "direction-values", "a direction"], [CURVE, "centerline-s0", "a curve's points"], [CURVE, "material-s0", "a curve's material coordinates"], [JOINED, "e0-vertices", "a surface's static vertices"], [JOINED, "e0-face-offsets", "a surface's face offsets"]].map(([of, id, what]) => ({ ...of, name: `a least and a most on ${what}`, code: "chunk.range", make: (b) => b.index((i) => Object.assign(i.arrays[id].chunks[0], { value_min: 0, value_max: 1 })) })),
+  // The map of an entity axis is gone: a track names its entities once. An index that still gives one is refused where the
+  // array is declared, as a map that is not the contract's is, and the array is not read on.
+  { ...TURNS, name: "an array that still maps its entity axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["shaft-phase-values"].index_maps.entity = ["shaft-0"])) },
+  { ...JOINED, name: "an array of members that still maps its entity axis", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays["cell-amount-values"].index_maps = { entity: ["cell-0", "cell-1", "cell-2", "cell-3"] })) },
+  // Bricks are a field's on a grid (step 6): no array of step 4 gives them, so both validators refuse them by name wherever
+  // they stand, and require array_bricks@1 by their presence. What of their layout is held now is held by the test below.
+  { ...TURNS, name: "an array that gives bricks, its run requiring array_bricks@1", code: "chunk.brick", make: (b) => (b.manifest((m) => m.required_capabilities.push("array_bricks@1")), b.view((v) => v.required_capabilities.push("array_bricks@1")), b.index((i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
+  { ...TURNS, name: "an array that gives bricks, its run not requiring array_bricks@1", code: "chunk.brick", also: ["capability.undeclared"], make: (b) => b.index((i) => (i.arrays["sparse-angle-values"].bricks = [1])) },
+  { ...TURNS, name: "a chunk that gives a brick, of an array that gives no bricks", code: "chunk.brick", make: (b) => b.index((i) => (i.arrays["sparse-angle-values"].chunks[0].brick = [0])) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -811,10 +858,15 @@ const SOURCE_BREACHES = [
   // A surface at the source level, held as at the play level.
   { of: "sheet", name: "a face whose entity is not declared, in a source package", code: "surface.entities", make: (folder) => edit(path.join(folder, "runs", "sheet-a", "view.json"), (v) => (v.domains[0].epochs[0].face_entity_ids[3] = "cell-9")) },
   { of: "surface", name: "a moving surface's epoch with no track of its vertices, in a source package", code: "surface.vertices", make: (folder) => edit(path.join(folder, "runs", "surface-b", "view.json"), withoutVertices) },
+  // Storage (revision 2.0, step 4), at the source level as at the play level: a raw chunk and an .npz member's.
+  { of: "driven-shaft", name: "a source chunk whose most is below the most of its values read", code: "chunk.range", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["work-s0"].chunks[0].value_max = 8191)) },
+  { of: "driven-shaft", name: "an .npz member's chunk whose least is above the least of its values read", code: "chunk.range", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["work-s0"].chunks[0].value_min = 1)) },
+  { of: "many-turns", name: "a source array that still maps its entity axis", code: "array.descriptor", make: (folder) => edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["shaft-phase-values"].index_maps.entity = ["shaft-0"])) },
+  { of: "many-turns", name: "a source array that gives bricks, which only a packager would cut", code: "chunk.brick", make: (folder) => (["experiment_package.json", "runs/turns-a/view.json"].forEach((name) => edit(path.join(folder, name), (d) => d.required_capabilities.push("array_bricks@1"))), edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -1776,6 +1828,120 @@ test("a seek to any time gives what a seek through every resource gives, and an 
 // library is installed, and none is added: the evaluator below implements exactly the keywords the schema files use,
 // and refuses a schema that uses another. The schemas state structure only; the validators hold the rest.
 
+// ---------------------------------------------------------------- storage (revision 2.0, step 4)
+//
+// Each chunk of a quantity's values that are numbers gives the least and the most of its values read
+// (docs/spatial_replay_v2/FIELDS.md, "Storage"; the lead's answer 4), which the fixtures' tool, the recorder and the
+// packager write and both validators hold, and the reader's colour scale (src/spatial/range.js) is read from them and
+// from no resource. Held here against the values themselves, read whole through the reader's store and worked out here,
+// apart from every writer and validator: on every fixture's play package, and on the moving rod packed again into
+// resources of 2,048 bytes, so that each of its segments is cut into several chunks with a pair each. A masked value is
+// no value read; with members, the pair is over the whole chunk, so a member's scale is its quantity's. Its seconds: about
+// one (one pack and two openings of every run of nineteen packages). Its reason: the one claim of point 2 of the step,
+// that the scale's ends are the values' own and that nothing is fetched to find them, which no other test reaches.
+test("each chunk's least and most are those of its values read, and a scale is read from them alone: nothing fetched, its ends the values' own", async () => {
+  const cut = tool("pack_replay.py", path.join(fixtures, "moving-rod"), path.join(play, "moving-rod-cut"), "--target", "2048");
+  assert.equal(cut.status, 0, cut.stdout + cut.stderr);
+  assert.deepEqual(await checkPackage(folderResolver(path.join(play, "moving-rod-cut"))), { readable: true, problems: [], notes: [] });
+  let chunks = 0, cutUp = 0, scales = 0;
+  const wrong = [];
+  for (const name of [...FIXTURES, "moving-rod-cut"]) {
+    const pkg = await openPackage(folderResolver(path.join(play, name)));
+    for (const entry of pkg.runs) {
+      // The scales first, of a run that has read nothing: they fetch nothing.
+      const fresh = await pkg.openRun(entry.run_id), numbers = (run) => [...run.tracks.values()].filter((track) => track.kind === "quantity" && !track.categories && !track.declared.quantity.components);
+      const ranges = new Map();
+      for (const track of numbers(fresh)) ranges.set(track.id, await rangeOf(fresh, track.id, { member: (track.members?.length ?? 1) - 1 }));
+      assert.equal(fresh.store.held().fetched, 0, `${name}, ${entry.run_id}: a scale fetched a resource`);
+      // Then the values whole, through the store of another opening, and their least and most worked out here.
+      const run = await pkg.openRun(entry.run_id);
+      for (const resource of Object.keys(run.store.index.resources)) await run.store.read(resource);
+      for (const track of numbers(run)) {
+        let low = Infinity, high = -Infinity;
+        for (const segment of run.streams.get(track.stream).segments) {
+          const found = track.entries.get(segment.id);
+          if (!found) continue;
+          const id = found.arrays.value, mask = found.arrays.validity, d = run.store.descriptor(id), places = d.shape[1], per = d.shape.slice(2).reduce((product, n) => product * n, 1);
+          if (d.chunks.length > 1) cutUp += 1;
+          for (const [k, chunk] of d.chunks.entries()) {
+            let least = Infinity, most = -Infinity;
+            for (let row = chunk.row_start; row < chunk.row_start + chunk.row_count; row += 1) {
+              const at = run.store.row(id, row), flags = mask ? run.store.row(mask, row) : null;
+              for (let place = 0; place < places; place += 1) {
+                if (flags && flags.values[flags.offset + place] === 0) continue;
+                for (let m = 0; m < per; m += 1) {
+                  least = Math.min(least, at.values[at.offset + place * per + m]);
+                  most = Math.max(most, at.values[at.offset + place * per + m]);
+                }
+              }
+            }
+            const read = least !== Infinity, said = NAMES.range_keys.map((key) => chunk[key]);
+            // Compared as numbers: -0 and 0 are one.
+            if (read ? !(said[0] === least && said[1] === most) : said.some((value) => value !== undefined)) wrong.push(`${name}, ${entry.run_id}: ${id}, chunk ${k} gives ${JSON.stringify(said)}, and its values read run from ${least} to ${most}`);
+            chunks += 1;
+            low = Math.min(low, least);
+            high = Math.max(high, most);
+          }
+        }
+        const range = ranges.get(track.id);
+        if (!(range.low === low && range.high === high && range.count > 0 === (low !== Infinity) && range.note === null)) wrong.push(`${name}, ${entry.run_id}: the scale of ${track.id} is ${range.low} to ${range.high} (${range.count} chunks), and its values read run from ${low} to ${high}`);
+        scales += 1;
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+  assert.ok(chunks > 150 && cutUp >= 3 && scales > 60, `${chunks} chunks, ${cutUp} arrays of several chunks, ${scales} scales`);
+  // A category's scale is its named numbers, and a vector has none; neither is fetched for either.
+  const clocks = await open("two-clocks", "clocks-a"), state = await rangeOf(clocks, "slow-state"), vector = await rangeOf(clocks, "slow-vector");
+  assert.deepEqual([[...state.codes].sort(), state.count > 0, vector.count, vector.note, clocks.store.held().fetched], [[0, 1], true, 0, "Its values are not one number, and no scale is read of them.", 0]);
+});
+
+// Bricks are a field's on a grid (step 6): no array of step 4 may give them, so their layout is built as functions step 6
+// calls, and held here by calling them directly (FIELDS.md, "Storage", with answers 1, 4 and 6). The packager's cut
+// (tools/pack_replay.py, cut_bricks) of an invented array, seven rows over a grid of 5 by 3 by 4 cells with two members to
+// a cell, in bricks of 2 by 2 by 3, so that every axis ends in a part of a brick, the rows in runs of three: both
+// validators' checks of the layout (bricks_wrong and bricksWrong) pass it, the reader's addressing (brickPlace) finds
+// every value where the cut put it, and the tools' validator's unbricked gives the array back whole. Then each planted
+// fault, a brick twice, a brick missing, a padded edge, a brick outside the grid, a brick of no cells and a run whose
+// chunks give other rows, is named alike by both validators. Its seconds: under one (two Python processes). Its reason:
+// the layout step 6 will call, held before a grid exists, as the brief of the step asks.
+test("bricks, built for step 6: the packager's cut read back through the reader's addressing, and each planted fault named alike by both validators", () => {
+  const rows = 7, grid = [5, 3, 4], bricks = [2, 2, 3], per = 2, step = 3, cellBytes = 8 * per;
+  const values = [];
+  for (let r = 0; r < rows; r += 1) for (let z = 0; z < grid[0]; z += 1) for (let y = 0; y < grid[1]; y += 1) for (let x = 0; x < grid[2]; x += 1) for (let m = 0; m < per; m += 1) values.push(r * 1000 + z * 100 + y * 10 + x + m / 2);
+  const head = `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nimport pack_replay as P\nimport check_replay_package as V\na = json.load(sys.stdin)\n`;
+  const cutting = python(["-c", `${head}cut = P.cut_bricks(a["values"], a["rows"], a["grid"], a["bricks"], a["per"], a["step"])\nchunks = [{"row_start": s, "row_count": n, "brick": b, "byte_length": len(part) * 8} for s, n, b, part in cut]\nparts = [part for *_, part in cut]\nprint(json.dumps({"chunks": chunks, "parts": parts, "whole": V.unbricked(a["rows"], a["grid"], a["bricks"], a["per"], chunks, parts) == a["values"]}))`], { input: JSON.stringify({ rows, grid, bricks, per, step, values }) });
+  assert.equal(cutting.status, 0, cutting.stderr);
+  const { chunks, parts, whole } = JSON.parse(cutting.stdout);
+  // Three runs of rows (3, 3 and 1), each every one of the 3 by 2 by 2 bricks, in C order; and the array back whole.
+  assert.deepEqual([chunks.length, chunks.slice(0, 3).map((chunk) => chunk.brick), chunks.map((chunk) => chunk.row_start).filter((n, k) => k % 12 === 0), whole], [36, [[0, 0, 0], [0, 0, 1], [0, 1, 0]], [0, 3, 6], true]);
+  // The reader's addressing finds every value, of every member, where the cut put it; and nothing outside the array.
+  for (let r = 0, n = 0; r < rows; r += 1) for (let z = 0; z < grid[0]; z += 1) for (let y = 0; y < grid[1]; y += 1) for (let x = 0; x < grid[2]; x += 1, n += per) {
+    const place = brickPlace({ grid, bricks, per, chunks }, r, [z, y, x]);
+    assert.ok(parts[place.chunk][place.at] === values[n] && parts[place.chunk][place.at + 1] === values[n + 1], `row ${r}, cell ${[z, y, x]}`);
+  }
+  assert.deepEqual([brickPlace({ grid, bricks, per, chunks }, rows, [0, 0, 0]), brickPlace({ grid, bricks, per, chunks }, 0, [0, 3, 0])], [null, null]);
+  // Each fault planted in a copy of the layout, and the sound one; the edge brick [0, 0, 1] holds 2 by 2 by 1 cells.
+  const copy = () => chunks.map((chunk) => ({ ...chunk, brick: [...chunk.brick] }));
+  const plants = {
+    sound: { bricks, chunks: copy() },
+    twice: { bricks, chunks: copy().map((chunk, k) => (k === 1 ? { ...chunk, brick: [0, 0, 0] } : chunk)) },
+    missing: { bricks, chunks: copy().filter((_, k) => k !== 1) },
+    bytes: { bricks, chunks: copy().map((chunk, k) => (k === 1 ? { ...chunk, byte_length: 3 * 2 * 2 * 3 * cellBytes } : chunk)) },
+    outside: { bricks, chunks: copy().map((chunk, k) => (k === 0 ? { ...chunk, brick: [3, 0, 0] } : chunk)) },
+    bricks: { bricks: [2, 0, 3], chunks: copy() },
+    rows: { bricks, chunks: copy().map((chunk, k) => (k === 1 ? { ...chunk, row_count: 2 } : chunk)) },
+  };
+  assert.equal(chunks[1].byte_length, 3 * 2 * 2 * 1 * cellBytes); // the cut pads nothing at the high edge
+  const judged = python(["-c", `${head}print(json.dumps({name: V.bricks_wrong(a["rows"], a["grid"], plant["bricks"], a["cell_bytes"], plant["chunks"]) for name, plant in a["plants"].items()}))`], { input: JSON.stringify({ rows, grid, cell_bytes: cellBytes, plants }) });
+  assert.equal(judged.status, 0, judged.stderr);
+  const theirs = JSON.parse(judged.stdout);
+  for (const [name, plant] of Object.entries(plants)) {
+    const ours = bricksWrong(rows, grid, plant.bricks, cellBytes, plant.chunks), wanted = name === "sound" ? null : name;
+    assert.deepEqual([ours?.[0] ?? null, theirs[name]?.[0] ?? null], [wanted, wanted], `${name}: ${JSON.stringify([ours, theirs[name]])}`);
+  }
+});
+
 const SCHEMAS = path.join(ROOT, "schema", "spatial_replay");
 const SCHEMA_NAMES = ["experiment_package", "run_view", "source_arrays", "replay", "events", "refused"];
 const schemaOf = (name) => readJson(path.join(SCHEMAS, `${name}.schema.json`));
@@ -2006,17 +2172,26 @@ const SCHEMA_BREACHES = {
   "a region everywhere that gives a box's corner": "view",
   "a rule whose origin is not one of the six": "view",
   "a quantity sampled_from that is no object": "view",
+  // Storage (revision 2.0, step 4): what a schema can see of it, in one document.
+  "a chunk that gives its least alone": "index",
+  "a chunk that gives its most alone": "index",
+  "a chunk whose least is words": "index",
+  "an array that still maps its entity axis": "index",
+  "an array that gives bricks, its run requiring array_bricks@1": "index",
+  "a chunk that gives a brick, of an array that gives no bricks": "index",
 };
 const SOURCE_SCHEMA_BREACHES = {
   "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
   "a run with both a source index and a play index": ["experiment_package", NAMES.manifest_file],
   "a refused pick whose source document gives no reason": ["refused", "runs/refused/REFUSED.json"],
+  "a source array that still maps its entity axis": ["source_arrays", "runs/turns-a/source_arrays.json"],
+  "a source array that gives bricks, which only a packager would cut": ["source_arrays", "runs/turns-a/source_arrays.json"],
 };
 
 test("every document of every sound package fits its schema at both levels, and a structural breach does not", () => {
   // The sound packages: the fixtures at the source level, their play packages, and the sound variants made above.
   const sources = [...FIXTURES.map((name) => path.join(fixtures, name)), engineSource];
-  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine", "sheet-whole-counts", "forms-other"].map((name) => path.join(play, name));
+  const plays = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "driven-shaft-engine", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero"].map((name) => path.join(play, name));
   const used = new Map(), schemas = Object.fromEntries(SCHEMA_NAMES.map((name) => [name, schemaOf(name)]));
   let runs = 0, views = 0;
   for (const folder of [...sources, ...plays]) {
@@ -2640,7 +2815,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-3"); // the latest recording (its README)
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-4"); // the latest recording (its README)
 
 test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
   // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.
@@ -2678,6 +2853,15 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
     assert.equal(Object.values(before).filter((array) => array.dtype === "float64").length, 17);
     for (const kind of ["work", "heat"]) for (const k of [0, 1, 2]) assert.equal(before[`rotor-${kind}-value-s${k}`].dtype, "float64");
     for (const [id, array] of Object.entries(before)) assert.ok(after[id].dtype === array.dtype && JSON.stringify(after[id].shape) === JSON.stringify(array.shape) && after[id].bytes.equals(array.bytes), `${run}: ${id} is not its source's bytes`);
+    // Each chunk's least and most (revision 2.0, step 4), as the recorder wrote them and as the packager wrote them again:
+    // the speed is the torque over the drag in each segment, its masked left-limit row not read (32, -32 and 0 rad/s at
+    // the first drag, half that at twice it); the torque's schedule runs from -8 to 8; no array maps an entity axis.
+    const speed = 8 / (run === "drag-1x" ? 0.25 : 0.5);
+    for (const [root, file] of [[M0, "source_arrays.json"], [packed, "replay.json"]]) {
+      const index = readJson(path.join(root, "runs", run, file)), scale = (id) => NAMES.range_keys.map((key) => index.arrays[id].chunks[0][key]);
+      assert.deepEqual([0, 1, 2].map((k) => scale(`rotor-speed-value-s${k}`)).concat([scale("rotor-torque-value-s0"), scale("rotor-angle-value-s0"), scale("rotor-speed-validity-s0")]), [[speed, speed], [-speed, -speed], [0, 0], [-8, 8], [undefined, undefined], [undefined, undefined]]);
+      assert.ok(Object.values(index.arrays).every((d) => !Object.hasOwn(d.index_maps, "entity")), `${root}: ${run}`);
+    }
   }
 
   // The reader opens both runs: the engine's own numbers, with no word that they are invented, for development, not judged.

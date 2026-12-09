@@ -3,7 +3,8 @@
 // The contract is schema/SPATIAL_REPLAY.md, frozen at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md, with the
 // breaking cut of revision 2.0 drafted on this branch and not promoted (the formats @3, the schema version 3.0.0, and a
 // package of revision 1.6 or 1.7, @2, refused by its format, in words), with its steps built so far (comparisons; a field
-// given by a rule, whose forms are a table here, rule_forms, and whose evaluation is src/spatial/fields.js): the
+// given by a rule, whose forms are a table here, rule_forms, and whose evaluation is src/spatial/fields.js; storage: each
+// chunk's least and most, range_keys, and the layout of bricks, array_bricks@1, brickCounts and brickExtent): the
 // engine's lead agreed its names, and a name changes in the engine's table first
 // (src/cells/records/spatial_replay_contract.py, which tools/lib/replay_contract.py gives the tools). Every name the
 // reader uses is written here once, so that a renamed format, capability or field is changed in one place, and
@@ -74,7 +75,8 @@ export const NAMES = Object.freeze({
     "shape_forms@1": "Six more forms of a shape (an ellipsoid, a cylinder, a ring, a cone, a box and a helix), and a shape drawn so that what lies inside it can be seen",
     "quantity_members@1": "Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together",
     "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
-    "field_rule@1": "A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box"
+    "field_rule@1": "A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box",
+    "array_bricks@1": "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are"
   },
   "reserved_capabilities": [],
   "dtypes": {
@@ -288,6 +290,11 @@ export const NAMES = Object.freeze({
     2
   ],
   "field_rule_capability": "field_rule@1",
+  "range_keys": [
+    "value_min",
+    "value_max"
+  ],
+  "bricks_capability": "array_bricks@1",
   "field_ways": [
     "rule",
     "grid"
@@ -379,6 +386,11 @@ export const folderOf = (path) => (path.includes("/") ? path.slice(0, path.lastI
 
 /** Bytes of one row (one step along axis zero) of an array of that dtype and shape. */
 export const rowBytes = (dtype, shape) => DTYPES[dtype] * shape.slice(1).reduce((product, n) => product * n, 1);
+
+/** The number of bricks along each axis of a grid: its cells over a brick's, rounded up (revision 2.0, step 4). */
+export const brickCounts = (grid, bricks) => grid.map((n, a) => Math.ceil(n / bricks[a]));
+/** The cells one brick holds along each axis: a whole brick's, or at the grid's high edge only the cells there are. */
+export const brickExtent = (grid, bricks, brick) => grid.map((n, a) => Math.min(bricks[a], n - brick[a] * bricks[a]));
 
 /**
  * One thing a package has wrong, as the tools' validator says it (tools/check_replay_package.py --codes): a code,

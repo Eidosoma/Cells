@@ -11,8 +11,12 @@ an earlier revision. It holds step 2, comparisons (`docs/spatial_replay_v2/COMPA
 13 to 18): the manifest's `parameters` and `comparisons`, a run's `parameters` and `replicate` ("Parameters and
 comparisons", below). And it holds step 3, a field given by a rule (`docs/spatial_replay_v2/FIELDS.md`, with the
 lead's answers 1 to 3): a view's `fields`, required and possibly empty, each epoch given by a rule (`field_rule@1`),
-and a quantity's `sampled_from` ("Fields given by a rule", below). Steps 4 to 7 of `NEXT_REVISION.md`, and body
-models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
+and a quantity's `sampled_from` ("Fields given by a rule", below). And it holds step 4, storage, built on the branch
+`spatial-replay-20-storage` on 9 December 2026 (`docs/spatial_replay_v2/FIELDS.md`, "Storage", with answers 1, 4 and
+6; `POPULATIONS.md`, answer 12): each chunk's least and most (`value_min`, `value_max`, `chunk.range`), the end of
+`index_maps.entity` for every track, and the layout of bricks (`bricks`, `brick`, `array_bricks@1`), which no array of
+this revision gives yet ("The array indexes", below). Steps 5 to 7 of `NEXT_REVISION.md`, and body models, are not in
+it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -715,8 +719,9 @@ sample at a change of the torque is masked):
 ```
 
 **The kinds of track.** Each array has axis zero `sample`, with as many rows as its segment's times; the axes after
-it, and the dtypes it may have, are these. An entity axis is mapped (`index_maps.entity`) to the track's
-`entity_ids`, the same ids in the same order. A component axis `xyz` is mapped to `["x", "y", "z"]`, and `xyzw` to
+it, and the dtypes it may have, are these. An entity axis is not mapped: a place along it is the track's own
+`entity_ids`, in order, which a track names once (revision 2.0, step 4: an index that still gives `index_maps.entity`
+is refused, `array.descriptor`). A component axis `xyz` is mapped to `["x", "y", "z"]`, and `xyzw` to
 `["x", "y", "z", "w"]`. A point axis is mapped to the ids of the curve's points. A `vertex` and a `face` axis are not
 mapped: their epoch lists their ids, where it lists them, and each is known by its place otherwise. A `member` axis,
 the last of a quantity that lists members, is as long as that list and is not mapped: the quantity lists its members
@@ -821,7 +826,9 @@ through each of seven junctions; the two tracks' origins are left out here):
 ```
 
 The first track's array, `cell-amount-values`, is `float64` over `["sample", "entity", "member"]`, of the shape
-`[5, 4, 3]`, its entity axis mapped to the four cells and its member axis to nothing.
+`[5, 4, 3]`, neither its entity axis nor its member axis mapped: its places are the track's four cells and the
+quantity's three members, in order. Its one chunk gives the least and the most of all its values together, every
+member of every cell, `0.0` and `13.0` ("Each chunk's least and most", below).
 
 **A surface that moves, and a quantity on its faces or vertices.** A track of the kind `surface` gives the surface's
 vertices over time, in the epochs its entries name; what joins them is each epoch's own. A quantity whose
@@ -939,8 +946,9 @@ One JSON object for each run, at most 8 MiB, at the path its run's entry gives: 
 | `order` | `C` | required | | `array.descriptor` |
 | `shape` | list of whole numbers | required | At least one. | `array.descriptor` |
 | `axes` | list of words | required | One name for each place of `shape`, each once. A sampled array's first axis is `sample`. | `array.descriptor`, `track.array` |
-| `index_maps` | object | optional | For an axis of `axes`: a list of one id for each place along it, each in words, no two the same. | `array.descriptor` |
+| `index_maps` | object | optional | For an axis of `axes`: a list of one id for each place along it, each in words, no two the same. A component axis is mapped to its components and a curve's points to their ids (rule 14). Never an entity axis: a place along it is the track's own `entity_ids`, in order (revision 2.0, step 4). An array whose map is not so is not read on. | `array.descriptor`, `track.array` |
 | `chunks` | list of objects | required | The array's rows: they start at row 0 and follow on, each with at least one row, and hold the rows of `shape[0]` once each (below). | `array.descriptor`, `chunk.rows` |
+| `bricks` | | never, at this revision | Bricks are for the arrays of a field on a grid (revision 2.0, step 6). An array that gives `bricks`, or a chunk of which gives `brick`, is refused by name and not read on; its presence needs `array_bricks@1` all the same (rule 17). Their layout is built for step 6 ("Bricks", below). | `chunk.brick`, `capability.undeclared` |
 
 **A chunk at the source level**
 
@@ -950,6 +958,8 @@ One JSON object for each run, at most 8 MiB, at the path its run's entry gives: 
 | `resource` | | never | A source chunk gives its resource in `source`. | `chunk.source` |
 | `row_start`, `row_count` | whole numbers | required | Its first row and its number of rows (at least one). | `chunk.rows` |
 | `time_min_s`, `time_max_s` | times | see rule 1 | The times of its first and last rows. | `chunk.time` |
+| `value_min`, `value_max` | numbers | on an array a scale is read from, where any of its values is read | The least and the most of its values that are read ("Each chunk's least and most", below). | `chunk.range` |
+| `brick` | | never, at this revision | Step 6's ("Bricks", below). | `chunk.brick` |
 
 **A chunk at the play level**
 
@@ -960,6 +970,8 @@ One JSON object for each run, at most 8 MiB, at the path its run's entry gives: 
 | `source` | | never | A play chunk has no source locator. | `chunk.source` |
 | `row_start`, `row_count` | whole numbers | required | As at the source level. | `chunk.rows` |
 | `time_min_s`, `time_max_s` | times | see rule 1 | As at the source level. | `chunk.time` |
+| `value_min`, `value_max` | numbers | as at the source level | As at the source level, over the play chunk's own rows: the packager writes them for each chunk it cuts. | `chunk.range` |
+| `brick` | | never, at this revision | Step 6's ("Bricks", below). | `chunk.brick` |
 
 A raw chunk at the source level is held to `byte_length` and its bounds as a play chunk is.
 
@@ -968,7 +980,7 @@ saved as an `.npz`):
 
 ```json
 {"array_id": "speed-valid-s0", "dtype": "uint8", "byte_order": "little", "order": "C", "shape": [129, 1], "axes": ["sample", "entity"],
- "index_maps": {"entity": ["shaft-0"]},
+ "index_maps": {},
  "chunks": [{"source": {"kind": "raw", "resource": "data/native-0000.bin", "byte_offset": 3096, "byte_length": 129}, "row_start": 0, "row_count": 129, "time_min_s": 0.0, "time_max_s": 2.0}]}
 ```
 
@@ -978,9 +990,61 @@ saved as an `.npz`):
 
 ```json
 {"array_id": "speed-valid-s0", "dtype": "uint8", "byte_order": "little", "order": "C", "shape": [129, 1], "axes": ["sample", "entity"],
- "index_maps": {"entity": ["shaft-0"]},
+ "index_maps": {},
  "chunks": [{"resource": "data/segment-0000-0000.bin", "row_start": 0, "row_count": 129, "byte_offset": 3096, "byte_length": 129, "time_min_s": 0.0, "time_max_s": 2.0}]}
 ```
+
+The mask gives no least and most; the speed it masks does. Its play chunk, beside it in the same resource (the speed
+is 64 in this segment, and its last row, masked, stores 0, which is not read):
+
+```json
+{"resource": "data/segment-0000-0000.bin", "row_start": 0, "row_count": 129, "byte_offset": 2064, "byte_length": 1032, "time_min_s": 0.0, "time_max_s": 2.0, "value_min": 64.0, "value_max": 64.0}
+```
+
+**Each chunk's least and most** (revision 2.0, step 4: `docs/spatial_replay_v2/FIELDS.md`, "Storage", the lead's
+answer 4). A chunk of an array a scale is read from gives `value_min` and `value_max`: the least and the most of its
+values that are read, a value being read where its entry's mask is 1 (every value, where the entry names no mask).
+
+- **Both or neither.** A chunk none of whose values is read gives neither. No chunk gives one alone, and each is a
+  number (`chunk.range`).
+- **Compared as numbers**, so that `-0.0` and `0.0` are equal; the 64-bit number a key's JSON reads as is compared,
+  with no tolerance (`chunk.range`).
+- **With members,** the pair is over the whole chunk: every member of every entity (or element) read together, not a
+  pair for each member.
+- **A value that is not a number** never reaches it: a `float64` or `float32` array a place names holds only finite
+  values, masked or not (`value.finite`, below), and an array with one is not read on, so no least or most of it is
+  held.
+- **Which arrays give them.** At this revision, a quantity's values that are numbers, with or without members, on
+  entities, a curve's points or a surface's faces or vertices (the `value` of a `quantity` track whose table entry
+  above is `float64` or `float32`). Every other array a place names gives neither: a segment's times, a mask, a phase,
+  a quantity that is a category or a vector, a pose's position and orientation, a position, a direction, a curve's
+  points and material coordinates, a material frame, a surface's vertices and its static arrays (`chunk.range`). A
+  field's values, a level's and an exchange's amounts (step 6) will give them too, and a population table's arrays
+  (step 5) will not. The table "Which arrays give them" of `FIELDS.md` lists every one, with the lane's choices
+  marked open to the lead.
+- **Where they are held.** That a chunk gives both or neither, as numbers, and none on an array that gives neither,
+  wherever a place names the array; that they are the least and the most of its values read, where its rows are read
+  (as a quantity's categories are held, rule 23). An array that nothing names is not held to them, as it is not to
+  its time bounds (rule 1).
+- **Who writes them.** The recorder at the source level and the packager at the play level, each from the values it
+  writes; the fixtures' tool from its own. A colour scale is read from them and from no resource
+  (`src/spatial/range.js`).
+
+**Bricks** (revision 2.0, step 4, built for step 6: `FIELDS.md`, "Storage", answers 1, 4 and 6). An array of a field
+on a grid may be cut into bricks along the grid's axes: `bricks` on its descriptor, one whole number of at least 1 for
+each axis it bricks, and `brick` on each chunk, the place of its brick along each of them. Its chunks take the rows
+in runs that follow on from row 0, each run every brick once in C order (the last axis fastest), each chunk of a run
+giving the run's rows; and each holds the bytes of the cells it has, a brick at the grid's high edge holding only the
+cells there are, nothing padded. `chunk.rows` and `chunk.length` as written above, a chunk's rows following on and its
+bytes its rows times a whole row, cannot hold of such an array: it is held instead by the layout's own check
+(`bricks_wrong` in the tools' validator, `bricksWrong` in the reader's), read through `unbricked` and the reader's
+`brickPlace`, and cut by the packager's `cut_bricks`. **No array of this revision may give bricks**: they are a
+field's, and the field on a grid is step 6's. Both validators refuse `bricks` on any array, and `brick` on any chunk,
+by name, as step 6's, and read that array no further (`chunk.brick`); a run whose index has an array that gives
+`bricks` requires `array_bricks@1` all the same (rule 17). The layout's check, its reading and the packager's cut are
+held now by calling them directly, with planted faults (`tests/spatial_replay.test.mjs`); which arrays may give
+bricks, the static `present` mask's chunks (the one exception to "a static array is one chunk", answer 1) and the
+limits of 4 MiB a brick and 4 GiB a run's fields wait for the grid.
 
 **A data file** is read whole, no further than the length its entry in `resources` gives, and held to that length
 (`resource.length`) and to its SHA-256 (`resource.digest`); an entry that gives a length over 1 GiB is not read
@@ -1034,7 +1098,8 @@ Each rule is held by both validators unless it says otherwise; each names its co
    (`surface.entities`).
 6. **Masks.** An entry names its mask as `arrays.validity`, and only there. It is `uint8` over `[sample, entity]`
    (`[sample, point]` on a curve's points, `[sample, vertex]` or `[sample, face]` on a surface's), with as many rows
-   as the segment's times and an entity axis mapped to the track's entities (`track.array`, `track.entity`). It has
+   as the segment's times and a place along its entity axis for each of the track's entities, in order (`track.array`;
+   the axis is not mapped, rule 14). It has
    no `member` axis: the members of a quantity are given or missing together. It holds 0 and 1 only (`mask.values`). An array, a mask too,
    belongs to one entry: an array named by two places is refused (`array.shared`), so one mask serves one track in
    one segment.
@@ -1072,11 +1137,16 @@ Each rule is held by both validators unless it says otherwise; each names its co
 13. **A run id once**, across `runs` and `refused` together (`run.twice`).
 14. **One array, one place.** An array is named by one place only: a segment's `time`, one role of one entry
     (including `validity` and `material`), or one role of one epoch of a surface (`array.shared`). Each array a track
-    names fits its role: its dtype, its axes, its number of rows (its segment's times), its entity axis (the track's
-    entities), its component axis, its point, vertex or face axis and its member axis (`track.array`, `track.entity`).
-    Its descriptor's `array_id` is its key, and its chunks cover its rows once each, in order (`array.descriptor`,
-    `chunk.rows`). A static array is one chunk (`track.array` for a curve's material coordinates; `surface.faces`
-    and `surface.vertices` for a surface's epoch's).
+    names fits its role: its dtype, its axes, its number of rows (its segment's times), its entity axis (as long as
+    the track's entities, which are its places, in order), its component axis, its point, vertex or face axis and its
+    member axis (`track.array`). Its descriptor's `array_id` is its key, and its chunks cover its rows once each, in
+    order (`array.descriptor`, `chunk.rows`). A static array is one chunk (`track.array` for a curve's material
+    coordinates; `surface.faces` and `surface.vertices` for a surface's epoch's). Its map (`index_maps`) maps a
+    component axis to its components and a curve's points to their ids, and no other axis: never an entity axis
+    (revision 2.0, step 4; `array.descriptor`, said where the array is declared, which is then not read on), nor a
+    vertex, face or member axis (`track.array`). Each chunk of an array a scale is read from gives its least and most,
+    and no chunk of another array a place names gives either ("Each chunk's least and most"; `chunk.range`). No array
+    gives `bricks` and no chunk `brick` at this revision ("Bricks"; `chunk.brick`).
 15. **Times of a segment.** A segment's time array is declared, `float64`, of one axis with at least one row
     (`segment.time`) and finite (`value.finite`). It is read chunk by chunk, in order, and no further than the first
     thing wrong: a chunk's times increase strictly, and its first is after the `time_max_s` the chunk before it states
@@ -1098,6 +1168,8 @@ Each rule is held by both validators unless it says otherwise; each names its co
     - `junctions@1`: a relationship of the kind `junction_from` or `junction_to`, a quantity that gives `directed`, or
       a shape of the kind `segment`;
     - `field_rule@1` (revision 2.0, step 3): a field one of whose epochs gives the key `rule`, whatever it gives;
+    - `array_bricks@1` (revision 2.0, step 4): an array of the run's index whose descriptor gives the key `bricks`,
+      whatever it gives (and such an array is refused at this revision: "Bricks");
     - `lifetimes@1`: an entity that is born or retired (rule 5);
     - `events@1`: at least one event, in the view or in its events file;
     - `raw_binary@1`: at least one array in the run's index, at either level.
@@ -1209,6 +1281,9 @@ Each rule is held by both validators unless it says otherwise; each names its co
   vector) and each form with its value at a place in words: the table under "Fields given by a rule". A later form is
   one more entry, and one branch of each evaluation. **`region_kinds`**: `everywhere` (no field) and `box` (`low`,
   `high`).
+- **`range_keys`** (revision 2.0, step 4): `value_min`, `value_max`, each chunk's least and most of an array a scale
+  is read from. **`bricks_capability`**: `array_bricks@1`, what a run whose index has an array that gives `bricks`
+  requires.
 
 ### Capabilities
 
@@ -1232,6 +1307,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `quantity_members@1` | Quantities of numbers over a named axis of members, each member with an id and a label, given or missing together |
 | `junctions@1` | Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge |
 | `field_rule@1` | A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box |
+| `array_bricks@1` | Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are |
 <!-- end of capabilities -->
 
 **Reserved** (`reserved_capabilities`): none at this revision. Revision 1.6 reserved `sheet_geometry@1`, with no
@@ -1262,6 +1338,10 @@ These are written in each validator's own code and are not in `registry.json`:
   `label`, `entity_id`, `frame_id`, `quantity` and `epochs`, of an epoch's rule, `form`, `region` and `origin`, and of
   a region, `kind`; a quantity's `sampled_from` with its `field_id`. The reasons an evaluation gives for no value,
   `outside_epochs`, `outside_region` and `grid`, are the evaluations' own (`field_value`, `valueAt`).
+- Of storage (revision 2.0, step 4): which arrays give each chunk's least and most (`gives_range`, `givesRange`: the
+  `value` of a quantity whose table entry is `float64` or `float32`); the axis `entity`, which no map gives; the keys
+  `bricks` of a descriptor and `brick` of a chunk; and the layout of bricks with its kinds of fault, `bricks`, `rows`,
+  `outside`, `twice`, `missing` and `bytes` (`bricks_wrong`, `bricksWrong`).
 
 ## Where the two validators differ
 
@@ -1395,8 +1475,10 @@ A package that breaks it passes both.
 **Binary storage (section 11).**
 
 - That a chunk carries no `segment_id` and a descriptor no mask reference: such a field is passed over.
-- The values and time bounds of an array that nothing names (its descriptor and chunks are held, and the file its
-  chunks lie in is read).
+- The values, time bounds, and least and most of an array that nothing names (its descriptor and chunks are held, and
+  the file its chunks lie in is read).
+- That a chunk's least and most are written as the shortest text of their 64-bit numbers, or that a play chunk's pair
+  lies within its source chunk's: each is held against its own values read.
 - The size of a play resource, beyond the cap of a data file.
 
 ## Where the validators hold otherwise than the specification
@@ -1457,7 +1539,7 @@ makes a package unreadable; a note does not.
 | `capability.form` | problem | A capability, required or optional, is not written <name>@<major>: a name of lower-case letters, digits and underscores from a letter, and a whole major version from 1. |
 | `capability.unknown` | problem | A required capability is not one this contract defines; a reserved one is named as reserved. |
 | `capability.optional` | note | An optional capability is not one this contract defines: what needs it is left out. |
-| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
+| `capability.undeclared` | problem | A run holds a track or a domain whose capability it does not require (a surface: sheet_geometry@1), a quantity that lists members (quantity_members@1), a relationship of a junction's kinds, a quantity that says how it is signed (directed) or a segment (junctions@1), a shape of a form that needs one or a shape that says see_through (shape_forms@1), a field with an epoch that gives a rule (field_rule@1), an array whose descriptor gives bricks (array_bricks@1), an entity born or retired within it, an event or an array, and does not require lifetimes@1, events@1 or raw_binary@1 for it. |
 | `capability.scope` | problem | The manifest requires a capability that one of its runs does not require: a package requires only what every run requires. |
 | `run.entry` | problem | A run's entry in the manifest is missing a field, or names both or neither of source_arrays and replay for its level. |
 | `run.twice` | problem | Two runs of the manifest, or a run and a refused pick, or two refused picks, have one id: a run id stands once across runs and refused. |
@@ -1504,7 +1586,7 @@ makes a package unreadable; a note does not.
 | `track.kind` | problem | A track's kind is not one of the contract's, or is one this reader does not read yet. |
 | `track.stream` | problem | A track's stream is not declared. |
 | `track.segment` | problem | A track gives an entry for a segment its stream does not have, or two entries for one segment. |
-| `track.entity` | problem | A track names an entity that is not declared, or its array's entity axis does not list the same ids in the same order. |
+| `track.entity` | problem | A track names an entity that is not declared, or one twice. |
 | `track.array` | problem | A track's array is not declared, or its dtype, shape, component axis or member axis (as long as its quantity's members, and not mapped) does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk. |
 | `track.interpolation` | problem | A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates. |
 | `track.field` | problem | A required field of a track is missing or of the wrong type. |
@@ -1529,8 +1611,10 @@ makes a package unreadable; a note does not.
 | `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value, or a number of a field's rule or of its box, is a number of JSON that is not finite (too large for a 64-bit number). |
 | `index.format` | problem | A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such. |
 | `index.field` | problem | A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view. |
-| `array.descriptor` | problem | An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes. |
+| `array.descriptor` | problem | An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes; or it maps an axis to a list that is not one id for each place, or maps an entity axis (index_maps.entity, which revision 2.0 removed: a place along an entity axis is the track's own entity_ids, in order). |
 | `chunk.rows` | problem | An array's chunks do not cover its rows once each, in order. |
+| `chunk.range` | problem | A chunk of an array a scale is read from (a quantity's values that are numbers, with or without members) does not give value_min and value_max as the least and the most of its values that are read (where the mask is 1), compared as numbers, both or neither, and neither where no value of it is read; or a chunk of another array that a place names gives either. |
+| `chunk.brick` | problem | An array's descriptor gives bricks, or a chunk a brick: bricks are for the arrays of a field on a grid (revision 2.0, step 6), which this reader does not read yet. Where step 6 reads them, its chunks hold each brick of each run of rows once, in order, each with the bytes of the cells it has (bricks_wrong). |
 | `chunk.length` | problem | A chunk's bytes are not its rows times the bytes of one row. |
 | `chunk.bounds` | problem | A chunk reaches past the end of its resource. |
 | `chunk.source` | problem | A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length. |

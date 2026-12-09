@@ -73,7 +73,7 @@
       "uniqueItems": true
      },
      "index_maps": {
-      "description": "For an axis of `axes`: one id for each place along it, each in words, no two the same.",
+      "description": "For an axis of `axes`: one id for each place along it, each in words, no two the same. A component axis is mapped to its components and a curve's points to their ids; an entity axis never (revision 2.0 removed index_maps.entity: a place along an entity axis is the track's own entity_ids, in order).",
       "type": "object",
       "additionalProperties": {
        "type": "array",
@@ -81,6 +81,11 @@
         "$ref": "#/$defs/words"
        },
        "uniqueItems": true
+      },
+      "propertyNames": {
+       "not": {
+        "const": "entity"
+       }
       }
      },
      "chunks": {
@@ -123,10 +128,46 @@
         },
         "time_max_s": {
          "description": "As time_min_s, its last row's time."
+        },
+        "value_min": {
+         "description": "On a chunk of an array a scale is read from (a quantity's values that are numbers), with value_max, the least of its values read (where the mask is 1), compared as numbers; neither where none is read, and neither on any other array. Held by the validators.",
+         "$ref": "#/$defs/number"
+        },
+        "value_max": {
+         "description": "With value_min: the most of the chunk's values read.",
+         "$ref": "#/$defs/number"
+        },
+        "brick": false
+       },
+       "allOf": [
+        {
+         "if": {
+          "required": [
+           "value_min"
+          ]
+         },
+         "then": {
+          "required": [
+           "value_max"
+          ]
+         }
+        },
+        {
+         "if": {
+          "required": [
+           "value_max"
+          ]
+         },
+         "then": {
+          "required": [
+           "value_min"
+          ]
+         }
         }
-       }
+       ]
       }
-     }
+     },
+     "bricks": false
     }
    }
   },
@@ -156,6 +197,10 @@
    "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",
    "type": "string",
    "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
+  },
+  "number": {
+   "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",
+   "type": "number"
   },
   "count": {
    "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",

@@ -5,7 +5,7 @@
 // it. Resources are kept under a budget of bytes; the least lately used go first, and never one the state shown
 // needs. A request no longer wanted is cancelled. Nothing here knows of time or of drawing.
 
-import { DTYPES, LIMITS, ReplayProblem, TYPED, joinPath, folderOf, rowBytes } from "./contract.js";
+import { DTYPES, LIMITS, ReplayProblem, TYPED, brickCounts, brickExtent, joinPath, folderOf, rowBytes } from "./contract.js";
 
 const LITTLE = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 const hex = (buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -13,6 +13,34 @@ const hex = (buffer) => [...new Uint8Array(buffer)].map((byte) => byte.toString(
 /** The SHA-256 of some bytes, as lower-case hex. */
 export async function sha256(buffer) {
   return hex(await globalThis.crypto.subtle.digest("SHA-256", buffer));
+}
+
+/**
+ * Where one value of an array cut into bricks lies (revision 2.0, step 4, built for step 6's grid; FIELDS.md,
+ * "Storage"): { chunk, at }, the chunk that holds row `row` and the cell `cell` (one whole number along each axis of the
+ * grid), and the place of the cell's first number among the chunk's numbers, which are in C order over [the chunk's rows,
+ * its brick's cells, per]. `layout` is { grid, bricks, per, chunks }: the cells along each axis the array bricks, its
+ * bricks, the numbers of one cell (1, or a quantity's members), and its chunks, as bricksWrong (check.js) holds them:
+ * runs of rows, each run every brick once in C order, a brick at the grid's high edge holding only the cells there are.
+ * Null where the row or the cell is outside the array. No array of step 4 gives bricks: step 6's reader reads a field's
+ * values through it, and the test reads back, through it, what the packager cuts (tools/pack_replay.py, cut_bricks).
+ */
+export function brickPlace({ grid, bricks, per = 1, chunks }, row, cell) {
+  if (!(Array.isArray(cell) && cell.length === grid.length && cell.every((n, a) => Number.isInteger(n) && n >= 0 && n < grid[a]))) return null;
+  const counts = brickCounts(grid, bricks), each = counts.reduce((product, n) => product * n, 1), runs = chunks.length / each;
+  // The run that holds the row: the runs' first chunks start at increasing rows.
+  let low = 0, high = runs - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (chunks[middle * each].row_start <= row) low = middle;
+    else high = middle - 1;
+  }
+  const first = chunks[low * each];
+  if (!(row >= first.row_start && row < first.row_start + first.row_count)) return null;
+  const brick = cell.map((n, a) => Math.floor(n / bricks[a])), extent = brickExtent(grid, bricks, brick);
+  const k = low * each + brick.reduce((place, n, a) => place * counts[a] + n, 0);
+  const at = cell.reduce((place, n, a) => place * extent[a] + (n - brick[a] * bricks[a]), row - first.row_start);
+  return { chunk: k, at: at * per };
 }
 
 export class ArrayStore {

@@ -8,7 +8,9 @@ bytes every time. No engine runs: every number is invented, every package says s
 a result. The fixtures are what the packager (tools/pack_replay.py), the two validators and the reader's tests read.
 
 The contract is schema/SPATIAL_REPLAY.md, at revision 1.7 of docs/spatial_replay_v2/SPECIFICATION.md, with the cut of
-revision 2.0 drafted on this branch (the formats @3, the schema version 3.0.0). Standard library only.
+revision 2.0 drafted on this branch (the formats @3, the schema version 3.0.0) and its steps built so far: among them,
+step 4's storage, each chunk's least and most of an array a scale is read from (written by write_run, from the view)
+and no map of an entity axis. Standard library only.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import check_replay_package as V  # noqa: E402  (the contract's validator: which arrays give each chunk's least and most)
 from lib import replay_contract as C  # noqa: E402
 
 MADE_BY = "visualizer/tools/make_replay_fixtures.py"
@@ -55,18 +58,28 @@ class Arrays:
         self.items = []
 
     def add(self, array_id, dtype, axes, shape, values, *, index_maps=None, times=None):
-        """One array. `times` are the times of its rows where axis zero is `sample`: its chunk states their bounds."""
+        """One array. `times` are the times of its rows where axis zero is `sample`: its chunk states their bounds.
+        `index_maps` maps a component axis to its components and a curve's points to their ids. A map of an entity axis
+        is not written: revision 2.0 removed it (step 4), a place along that axis being the track's own entity_ids, and
+        the tools that write packages of their own with these functions (tools/lib/spatial_test_packages.py,
+        tools/make_chart_fixture.py) still hand one in."""
         if len(values) != math.prod(shape):
             raise ValueError(f"{array_id}: {len(values)} values for the shape {shape}")
-        self.items.append({"array_id": array_id, "dtype": dtype, "axes": list(axes), "shape": list(shape), "values": values, "index_maps": index_maps or {}, "times": times})
+        maps = {axis: ids for axis, ids in (index_maps or {}).items() if axis != "entity"}
+        self.items.append({"array_id": array_id, "dtype": dtype, "axes": list(axes), "shape": list(shape), "values": values, "index_maps": maps, "times": times})
         return array_id
 
-    def write(self, folder, kind="raw"):
-        """Write the data file under `folder` and return the index document. A run with no array has no data file."""
+    def write(self, folder, kind="raw", scaled=None):
+        """Write the data file under `folder` and return the index document. A run with no array has no data file.
+        `scaled`: each array a scale is read from, with its entry's mask or None (the validator's range_arrays): its
+        one chunk gives the least and the most of its values that are read, or neither where none is (revision 2.0,
+        step 4)."""
         if not self.items:
             return {"format": C.SOURCE_ARRAYS_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": self.run_id, "arrays": {}, "resources": {}}
         resource = "data/native-0000.bin" if kind == "raw" else "data/native-0000.npz"
         raw, arrays, members = bytearray(), {}, []
+        scaled = scaled or {}
+        stored = {item["array_id"]: array(C.DTYPES[item["dtype"]][0], item["values"]) for item in self.items}  # as the file holds them
         for item in self.items:
             code, size = C.DTYPES[item["dtype"]]
             packed = array(code, item["values"])
@@ -83,6 +96,10 @@ class Arrays:
             chunk = {"source": source, "row_start": 0, "row_count": item["shape"][0]}
             if item["times"] is not None:
                 chunk["time_min_s"], chunk["time_max_s"] = item["times"][0], item["times"][-1]
+            if item["array_id"] in scaled:
+                shape, mask = item["shape"], scaled[item["array_id"]]
+                found = V.least_most(stored[item["array_id"]], stored[mask] if mask else None, 0, shape[0], shape[1], math.prod(shape[2:]))
+                chunk.update(zip(C.RANGE_KEYS, found) if found else {})
             arrays[item["array_id"]] = {"array_id": item["array_id"], "dtype": item["dtype"], "byte_order": C.BYTE_ORDER, "order": C.ARRAY_ORDER, "shape": item["shape"], "axes": item["axes"], "index_maps": item["index_maps"], "chunks": [chunk]}
         if kind != "raw":
             # A zip that is the same bytes whenever it is written: stored, one date, one set of attributes.
@@ -219,8 +236,9 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, detail, frames
 
 
 def write_run(folder, run_id, view, arrays, *, kind="raw", events=None):
-    """One run's files: its arrays and their index, its view, its evidence, and its events where they are a file."""
-    write_json(folder / "runs" / run_id / "source_arrays.json", arrays.write(folder / "runs" / run_id, kind))
+    """One run's files: its arrays and their index, its view, its evidence, and its events where they are a file. Each
+    chunk of an array its view reads a scale from gives its least and most (revision 2.0, step 4)."""
+    write_json(folder / "runs" / run_id / "source_arrays.json", arrays.write(folder / "runs" / run_id, kind, V.range_arrays(view)))
     write_json(folder / "runs" / run_id / "view.json", view)
     write_json(folder / "runs" / run_id / "evidence.json", evidence(run_id))
     if events is not None:
