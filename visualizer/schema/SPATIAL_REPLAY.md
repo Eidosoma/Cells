@@ -1692,8 +1692,9 @@ one another; both, one alone, or two far apart added to a chunk that gives none;
 chunk's `brick` added to each array), 1,854 packages (1,788 unreadable); each array given another length along each
 axis, a mask added and each track given other entities, 2,175 packages, of which only the two of 8 December
 differed (gone since main's D490 was merged: below); and, on the tree before, each whole number of seven fixtures'
-documents written `n.0` and made 10<sup>12</sup>, 2,958 packages. No other verdict and no other set of codes differed, and neither stopped. On the tree before, the
-sweeps of every third value and of keys gave the same counts, with no difference.
+documents written `n.0` and made 10<sup>12</sup>, 2,958 packages. No other verdict and no other set of codes
+differed, and neither stopped. On the tree before, the sweeps of every third value and of keys gave the same counts,
+with no difference.
 
 **Held together since 9 December 2026** on populations, the first half of revision 2.0's step 5, outside the suite,
 the two run from one tree, whose validators, reader and tools are the branch's head: every value of the fixture
