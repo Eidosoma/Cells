@@ -729,6 +729,27 @@ def exchanged(*, cells=X_CELLS, amounts=X_AMOUNTS, mask=X_MASK, fields=None):
     return replace(run, tracks=(*run.tracks, exchange))
 
 
+def crowd_exchanged(*, mask=X_MASK):
+    """The medium on a grid with an exchange of a population's members: the population `crowd`,
+    one epoch over the run, its members 0 and 1, 1 retired at 0.875 s, with the cells and amounts
+    of e0's and e1's above, by the pair of the grid's epoch and the population's (step, p0)."""
+    run = grid_medium()
+    declared = {"domain_id": "crowd", "kind": "population", "entity_id": "crowd-all"}
+    declared |= {"of": {"type": "example.body", "label": "Body"}}
+    declared["epochs"] = [{"epoch_id": "p0", "start_s": 0.0, "end_s": None, "member_count": 2}]
+    table = {"numbers": u32(0, 1), "death_s": np.array([0.0, 0.875]), "retired": np.uint8([0, 1])}
+    crowd = rec.Domain(declared, {"p0": table})
+    track = {"track_id": "uptake", "kind": "exchange", "label": "What the crowd took"}
+    track |= {"field_id": "level", "population_id": "crowd", "stream_id": "mech"}
+    track |= {"amount": TAKEN, "origin": INVENTED}
+    key = ("step", "p0")
+    exchange = rec.Exchange(track, {key: X_CELLS}, {key: X_AMOUNTS}, {key: mask})
+    everyone = {"id": "crowd-all", "label": "The crowd", "type": "example.bodies"}
+    everyone |= {"instance_kind": "context", "lifetime": {"birth_s": None, "death_s": None}}
+    view = {**run.view, "entities": [*run.view["entities"], everyone]}
+    return replace(run, view=view, domains=(crowd,), tracks=(*run.tracks, exchange))
+
+
 # ------------------------------------------------------------------ a population (15)
 
 SWARM_E0 = {"numbers": u32(1, 3, 5), "birth_s": np.array([0.0, 0.0, 0.25])}
@@ -1043,7 +1064,9 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         # Revision 2.0, step 6: what a validator would refuse of an exchange, before anything is
         # written: its amount's way, a field the run does not give, a cell not of the grid, an
         # amount read on a cell where the medium is not, a first row not masked, a mask that is not
-        # 0 and 1, amounts of 16 bits; and an exchange of a population's members, not written yet.
+        # 0 and 1, amounts of 16 bits; an exchange that names both entities and a population; one
+        # of a population's members whose mask reads member 1 at 1 s, after its death at 0.875 s;
+        # and a large sheet's seam with no origin.
         (
             dict(run=exchanged(fields={"amount": {**TAKEN, "positive": "both"}})),
             "positive from_field",
@@ -1054,7 +1077,14 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=exchanged(mask=np.uint8([[1, 0], [1, 1], [1, 0]]))), "is not masked"),
         (dict(run=exchanged(mask=X_MASK * 2)), "holds other than 0 and 1"),
         (dict(run=exchanged(amounts=X_AMOUNTS.astype(np.float16))), "never converted"),
-        (dict(run=exchanged(fields={"population_id": "swarm"})), "of a population's members"),
+        (dict(run=exchanged(fields={"population_id": "swarm"})), "entity_ids and population_id"),
+        (dict(run=crowd_exchanged(mask=np.uint8([[0, 0], [1, 1], [1, 1]]))), "outside its life"),
+        (
+            dict(run=cells_sheet(walls={"w0": {"numbers": u32(0), "from": u32(0), "to": u32(1)}
+                                        | {"seam": np.zeros((1, 2, 3)) + [[[0.0], [1.0]]],
+                                           "has_seam": np.uint8([1])}})),
+            "seams and no seam_origin",
+        ),
         # Revision 2.0, step 4: a value that is not finite, masked or not (a missing value is
         # masked, never NaN; and a least or a most that is not a number has no JSON).
         (dict(run=toy(angle=np.where(TIMES[:, None] == 0.25, np.nan, ANGLE))), "not finite"),
@@ -2024,6 +2054,16 @@ def test_an_exchange_is_written_with_its_cells_and_amounts_as_given(tmp_path):
     index = json.loads((folder / "runs" / "toy" / "source_arrays.json").read_text())
     [chunk] = index["arrays"][entry["arrays"]["amount"]]["chunks"]
     assert [chunk["value_min"], chunk["value_max"]] == [-0.25, 0.5]
+    # The same rows as a population's members' (about 0.1 s more): its entry names the epoch of
+    # its population too, and populations@1 and lifetimes@1 are worked out (member 1 retired).
+    folder = tmp_path / "crowd"
+    assert write(folder, crowd_exchanged())["problems"] == []
+    tracks, view = entries(folder)
+    [entry] = tracks["uptake"]
+    assert [entry["topology_epoch"], entry["population_epoch"]] == ["step", "p0"]
+    assert {"populations@1", "lifetimes@1"} <= set(view["required_capabilities"])
+    assert stored(folder, entry["arrays"]["cell"]).tolist() == X_CELLS.tolist()
+    assert stored(folder, entry["arrays"]["amount"]).tolist() == X_AMOUNTS.tolist()
 
 
 # ------------------------------------------------------------------ 14. storage (step 4)
