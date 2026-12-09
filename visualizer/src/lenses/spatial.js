@@ -113,6 +113,7 @@ import { SpatialWorkbench } from "./spatial_workbench.js";
 import { LEGEND_STYLES, legendOf } from "./spatial_legend.js";
 import { COMPARE_STYLES, ComparisonChoice } from "./spatial_compare.js";
 import { FIELD_STYLES, FieldChoice, ROOM, SIGHT } from "./spatial_field.js";
+import { gridBox } from "./spatial_field_grid.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
 import { PopulationChoice, isMemberOf, rowOf } from "./spatial_population.js";
 import { sourceOf } from "./spatial_path.js";
@@ -344,6 +345,12 @@ export class SpatialLens {
         await run.prepare(time);
         const bounds = boundsOf(run, time);
         if (bounds) found.push(bounds);
+      }
+      // A run with no shape to draw (a medium and what bodies took from it, the bodies with no place): its picture is
+      // framed by the boxes of its fields' grids, in their own frames as they stand at the start.
+      if (!found.length) for (const field of run.fields?.values() ?? []) for (const epoch of field.epochs ?? []) if (epoch.grid) {
+        const box = gridBox(epoch.grid), centre = [0, 1, 2].map((n) => (box.low[n] + box.high[n]) / 2);
+        found.push({ centre, radius: Math.hypot(...[0, 1, 2].map((n) => (box.high[n] - box.low[n]) / 2)) });
       }
       return found; // the start is read last: it is the first state shown
     };

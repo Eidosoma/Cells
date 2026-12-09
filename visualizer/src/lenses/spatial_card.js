@@ -296,7 +296,8 @@ export class SpatialCard {
   exchangeControl() {
     const view = this.view, ex = view.exchanges, offered = ex.offered();
     const refused = ex.refusal ? h("p", { class: "sp-refused", role: "status" }, ex.refusal) : null;
-    if (!offered.length || view.traced) return refused;
+    // Offered where no shape is drawn too (a medium and what bodies with no place took from it): the marks are drawn.
+    if (!offered.length) return refused;
     const chosen = offered.find((item) => item.id === ex.id) ?? null;
     const out = [
       refused,

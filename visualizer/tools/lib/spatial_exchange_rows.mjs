@@ -58,7 +58,14 @@ export async function exchangeRows(t) {
         const p = new V3(place[0] - guest.base[0], place[1] - guest.base[1], place[2] - guest.base[2]).applyMatrix4(guest.group.matrixWorld).project(lens.stage.camera);
         const x = Math.round(((p.x + 1) / 2) * gl.drawingBufferWidth), y = Math.round(((p.y + 1) / 2) * gl.drawingBufferHeight);
         const at = found.status === "summed" ? [...found.cells].indexOf(cell) : -1, amount = at >= 0 ? found.amounts[at] : null;
+        // Only this cell's mark drawn: every other instance shrunk to nothing for the read, so that no mark in front of it
+        // is read in its place; then all as they were.
+        const matrix = guest.mesh.instanceMatrix, kept = matrix.array.slice(), k = guest.cells ? [...guest.cells.cells].indexOf(cell) : -1;
+        for (let n = 0; n < guest.mesh.count; n += 1) if (n !== k) for (let e = 0; e < 16; e += 1) matrix.array[16 * n + e] = e === 15 ? 1 : 0;
+        matrix.needsUpdate = true;
         const pixel = read(x, y);
+        matrix.array.set(kept);
+        matrix.needsUpdate = true;
         guest.group.visible = false;
         const bare = read(x, y);
         guest.group.visible = true;
@@ -69,7 +76,7 @@ export async function exchangeRows(t) {
       return out;
     })()`);
   /** Every mark the colour of the reader's own sum, and no mark where the reader names none. */
-  const marksHold = (found) => Array.isArray(found) && found.length > 0 && found.every((one) => (one.wanted === null ? near(one.pixel, one.bare, 2) : near(one.pixel, one.wanted)));
+  const marksHold = (found, most = 3) => Array.isArray(found) && found.length > 0 && found.every((one) => (one.wanted === null ? near(one.pixel, one.bare, 2) : near(one.pixel, one.wanted, most)));
   const nowWords = () => evaluate(`${ROOT_}.querySelector(".sp-exchange-now")?.textContent ?? ""`);
   const readerCells = (k, from, to, entity = null) => evaluate(`(() => { const arm = ${LENS}.arms[${k}], guest = ${LENS}.exchanges.guests.get(arm.run); const f = arm.run.exchangeCells(guest.track.track_id, ${from}, ${to}, { entity: ${JSON.stringify(entity)} }); return { cells: [...f.cells], amounts: [...f.amounts] }; })()`);
 
@@ -108,7 +115,8 @@ export async function exchangeRows(t) {
   await open("package=exchange-many&exchange=uptake&field=level%3Bacross%3Dz%3Bat%3D-5&time=0.75");
   const both = await evaluate(`(() => { const l = ${LENS}.chrome().legend; return { scale: l.scale?.unit ?? null, more: (l.scales ?? []).map((s) => [s.unit, s.ticks.map((tick) => tick.text)]) }; })()`);
   const under = await markPixels(0, some);
-  check("exchanges: 1. with the field's slice under them the marks are the reader's sums, and the legend holds the field's scale and the marks' own, which says which way is taking", marksHold(under) && both.scale === "uM" && both.more.length === 1 && both.more[0][0] === "amol" && /\(given\)$/.test(both.more[0][1][0]) && /\(taken\)$/.test(both.more[0][1][2]), JSON.stringify({ both, under: under?.slice(0, 2) }));
+  // With the field shown the stage is dressed without its filmic light: a mark's colour is read within 5 of 255 there.
+  check("exchanges: 1. with the field's slice under them the marks are the reader's sums, and the legend holds the field's scale and the marks' own, which says which way is taking", marksHold(under, 5) && both.scale === "uM" && both.more.length === 1 && both.more[0][0] === "amol" && /\(given\)$/.test(both.more[0][1][0]) && /\(taken\)$/.test(both.more[0][1][2]), JSON.stringify({ both, under: under?.filter((one) => !(one.wanted === null ? near(one.pixel, one.bare, 2) : near(one.pixel, one.wanted))) }));
   await picture("exchanges-field");
 
   // ---- 1. One body's own share, every body's added: the fixture's body-0 and body-1 both name cell 186 at 0.625 and
@@ -126,7 +134,7 @@ export async function exchangeRows(t) {
   await evaluate(`(${LENS}.setExchangeWay({ whose: null }), true)`);
   await atRest();
   const allWords = async () => /what every body together took and gave/.test(await nowWords());
-  check("exchanges: 5. every body's marks are said to be every body's", await allWords());
+  check("exchanges: 5. every body's marks are said to be every body's", await allWords(), await nowWords());
   await caught("every body's marks said to be one body's", allWords, `(() => { const ex = ${LENS}.exchanges; ex.realWhose = ex.whoseWords; ex.whoseWords = () => "Body 1's own share"; ex.guests.forEach((g) => (g.saidKey = "x")); ${LENS}.show(true); return true; })()`, `(() => { const ex = ${LENS}.exchanges; ex.whoseWords = ex.realWhose; ex.guests.forEach((g) => (g.saidKey = "x")); ${LENS}.show(true); return true; })()`);
   // A slot not used: body-1's name the cell (8, 5, 1), 128, where the medium is not, with the amount 0: no mark there.
   const unused = async () => (await markPixels(0, [128]))?.[0]?.wanted === null && near((await markPixels(0, [128]))[0].pixel, (await markPixels(0, [128]))[0].bare, 2);
@@ -153,7 +161,7 @@ export async function exchangeRows(t) {
     return marksHold(found) && (await evaluate(`${LENS}.exchanges.guests.get(${LENS}.arms[0].run).want.to`)) === 0.5;
   };
   check("exchanges: 5. a read that ends after the playhead has moved on is never painted: the marks are the playhead's own stretch", await late());
-  await caught("a late read painted (the read's stretch drawn when it ends)", late, `(() => { const lens = ${LENS}, g = lens.exchanges.guests.get(lens.arms[0].run); g.realRequest = g.request; g.request = function (want) { const asked = { ...want }; const p = g.realRequest.call(g, want); p.then(() => { g.realPlace ??= g.place; g.place = function (time, side, origin, scene) { g.draw(asked); g.key = asked.key; g.carry(time, side, origin, scene); }; }); return p; }; return true; })()`, `(() => { const g = ${LENS}.exchanges.guests.get(${LENS}.arms[0].run); g.request = g.realRequest; if (g.realPlace) g.place = g.realPlace; ${redraw} return true; })()`);
+  await caught("a late read painted (the read's stretch drawn when it ends)", late, `(async () => { const lens = ${LENS}, g = lens.exchanges.guests.get(lens.arms[0].run); await g.run.prepareExchange(g.track.track_id, 0.75, 1); g.realPlace = g.place; g.place = function (time, side, origin, scene) { g.draw({ ...g.want, from: 0.75, to: 1, key: "late" }); g.carry(time, side, origin, scene); }; return true; })()`, `(() => { const g = ${LENS}.exchanges.guests.get(${LENS}.arms[0].run); if (g.realPlace) g.place = g.realPlace; ${redraw} return true; })()`);
 
   // ---- 1. A body's card: what it took over the stretch, as the reader's total with its unit and way; and row by row.
   await open("package=exchange-many&exchange=uptake&time=0.75&select=spatial%3Aside-by-side%3Abody-5");
@@ -171,7 +179,9 @@ export async function exchangeRows(t) {
   check("trails: 2. every body's trail in one draw, each joined only where the run has its body between two saved places (never across a masked place, a segment's edge or a gap), the chosen body's drawn in full", rightly(trails) && trails.own[0] === trails.own[2] && trails.own[1] === 8 && /^The trails of 32 bodies of the kind of Body 6: each whole path, 288 saved places in one draw, [\d.]+ KiB on the card\./.test(trails.words), JSON.stringify(trails));
   await caught("a trail joined across a gap, a masked place and a segment's edge", async () => rightly(await joined()), `(() => { const lens = ${LENS}, held = lens.trails.held.get(lens.arms[0].run); const Trails = held.trails.constructor; held.realTrails = held.trails; held.trails = new Trails(held.trails.run, held.trails.bodies.map((one) => ({ id: one.id, places: { ...one.places, stretches: Int32Array.from([0, one.places.n]) } }))); held.trails.choice = lens.trails; lens.trail(); lens.show(true); return true; })()`, `(() => { const lens = ${LENS}, held = lens.trails.held.get(lens.arms[0].run); held.trails.dispose(); held.trails = held.realTrails; lens.trail(); lens.show(true); return true; })()`);
   // The last stretch: the places in (0.625, 0.875], as long as the exchange's stretch; coloured by the level each met.
-  await open("package=exchange-many&trails=last%40body-5&exchange=uptake%3Blast%3D0.25&time=0.875&select=spatial%3Aside-by-side%3Abody-0&colour=level-met");
+  await open("package=exchange-many&trails=last%40body-5&exchange=uptake%3Blast%3D0.25&time=0.875&select=spatial%3Aside-by-side%3Abody-0");
+  await evaluate(`(${LENS}.setColour("level-met"), true)`);
+  await atRest();
   await until(`Boolean(${LENS}.trails.held.get(${LENS}.arms[0].run)?.trails?.valued)`, 20000).catch(() => {});
   const last = await evaluate(`(() => { const lens = ${LENS}, tr = lens.trails.held.get(lens.arms[0].run).trails, run = lens.arms[0].run, n = tr.n; const row = 7, value = run.sample("level-met", tr.rows.t[row], "at", { entity: "body-0" }).value, rgb = lens.colouring ? lens.colouring.scale.at(value, [0, 0, 0]).map((v) => Math.round(v * 255)) : null; return { zero: tr.drawn(0), colour: [...tr.colours.subarray(3 * row, 3 * row + 3)], rgb, own: tr.own.drawRange.start === 0 }; })()`);
   check("trails: 2. the last stretch before the playhead, as long as the exchange's, each stretch in the colour of the level its body met at the saved place it ends at", same(last.zero, [[6, 7]]) && near(last.colour, last.rgb, 1) && last.own, JSON.stringify(last));
