@@ -32,7 +32,7 @@ def lined_up(out):
         times = [n * dt for n in range(9)]
         arrays = F.Arrays(run_id)
         arrays.add("value-time", "float64", ["sample"], [9], times, times=times)
-        arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], index_maps={"entity": ["body-0"]}, times=times)
+        arrays.add("value-values", "float64", ["sample", "entity"], [9, 1], [8.0 * max(0.0, t - at) for t in times], times=times)
         view = F.view_of(
             run_id,
             0.0,
@@ -112,7 +112,7 @@ def members_one(out):
     arrays, times = F.Arrays(run_id), [n * dt for n in range(5)]
     members = [{"member_id": f"m{k}", "label": f"Member {k + 1}"} for k in range(8)]
     arrays.add("value-time", "float64", ["sample"], [len(times)], times, times=times)
-    values = arrays.add("amount-values", "float64", ["sample", "entity", "member"], [len(times), 1, len(members)], [k + 4.0 * t for t in times for k in range(len(members))], index_maps={"entity": ["body-0"]}, times=times)
+    values = arrays.add("amount-values", "float64", ["sample", "entity", "member"], [len(times), 1, len(members)], [k + 4.0 * t for t in times for k in range(len(members))], times=times)
     track = {"track_id": "body-amounts", "kind": "quantity", "label": "Eight amounts", "entity_ids": ["body-0"], "stream_id": "values", "quantity": {"meaning": "An invented amount of each of eight members, k + 4t", "unit": "amol", "role": "state", "members": members}, "segments": [{"segment_id": "s0", "arrays": {"value": values}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": F.INVENTED}
     capabilities = ["raw_binary@1", "entity_quantity@1", "quantity_members@1"]
     view = F.view_of(
@@ -147,7 +147,7 @@ def two_cells(out):
     linear = {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
 
     def junction_track(track_id, label, values, quantity):
-        key = arrays.add(f"{track_id}-values", "float64", ["sample", "entity"], [len(times), 1], values, index_maps={"entity": ["j-b-a"]}, times=times)
+        key = arrays.add(f"{track_id}-values", "float64", ["sample", "entity"], [len(times), 1], values, times=times)
         return {"track_id": track_id, "kind": "quantity", "label": label, "entity_ids": ["j-b-a"], "stream_id": "sheet", "quantity": quantity, "segments": [{"segment_id": "s0", "arrays": {"value": key}, "interpolation": linear}], "origin": F.INVENTED}
 
     tracks = [
@@ -233,13 +233,13 @@ def sheet_cases(out):
         entities = [{"id": "sheet-0", "label": "A sheet of two cells", "type": "example.sheet", "instance_kind": "context", "lifetime": F.ALWAYS}] + [{"id": cell, "label": f"Cell {cell[-1].upper()}", "type": "example.cell", "instance_kind": "individual", "lifetime": F.ALWAYS} for cell in ("cell-a", "cell-b")]
         relationships = [{"kind": "part_of", "from": cell, "to": "sheet-0", "intervals": always} for cell in ("cell-a", "cell-b")]
         if joined:
-            flow = arrays.add("flow-values", "float64", ["sample", "entity"], [len(times), 1], [1.0] * len(times), index_maps={"entity": ["j-b-a"]}, times=times)
+            flow = arrays.add("flow-values", "float64", ["sample", "entity"], [len(times), 1], [1.0] * len(times), times=times)
             tracks.append({"track_id": "flow", "kind": "quantity", "label": "The flow through the junction", "entity_ids": ["j-b-a"], "stream_id": "sheet", "quantity": {"meaning": "An invented flow from the junction's first end to its second, 1", "unit": "amol/s", "role": "rate", "directed": "from_to"}, "segments": [{"segment_id": "s0", "arrays": {"value": flow}, "interpolation": held}], "origin": F.INVENTED})
             entities.append({"id": "j-b-a", "label": "Junction from cell-b to cell-a", "type": "example.junction", "instance_kind": "individual", "lifetime": F.ALWAYS})
             relationships += [{"kind": first_kind, "from": "j-b-a", "to": "cell-b", "intervals": always}, {"kind": second_kind, "from": "j-b-a", "to": "cell-a", "intervals": always}]
             capabilities += ["entity_quantity@1", "junctions@1"]
         if see:
-            value = arrays.add("cell-value-values", "float64", ["sample", "entity"], [len(times), 2], [k + t for t in times for k in range(2)], index_maps={"entity": ["cell-a", "cell-b"]}, times=times)
+            value = arrays.add("cell-value-values", "float64", ["sample", "entity"], [len(times), 2], [k + t for t in times for k in range(2)], times=times)
             tracks.append({"track_id": "cell-value", "kind": "quantity", "label": "A value of each cell", "entity_ids": ["cell-a", "cell-b"], "stream_id": "sheet", "quantity": {"meaning": "An invented value of each cell, k + t for the k-th", "unit": "1", "role": "state"}, "segments": [{"segment_id": "s0", "arrays": {"value": value}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: a constant rate between samples"}}], "origin": F.INVENTED})
             capabilities += ["entity_quantity@1", "shape_forms@1"]
         drawn = {"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each cell is drawn as a flat square of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"}
@@ -298,7 +298,7 @@ def rod_among_kinds(out):
         vertices, joins = F.add_faces(arrays, "plate-e0", faces)
         joins["vertices"] = arrays.add("plate-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [value for x, y in vertices for value in (52000.0 + 1000.0 * x, -20000.0 + 1000.0 * y, 2000.0)], index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])})
         on_faces = arrays.add("plate-face-values", "float64", ["sample", "face"], [len(times), len(faces)], [f + 4.0 * t for t in times for f in range(len(faces))], times=times)
-        amounts = arrays.add("rod-amount-values", "float64", ["sample", "entity", "member"], [len(times), 1, len(members)], [value for t in times for value in (1.0 + t, 8.0 - 2.0 * t)], index_maps={"entity": ["rod-0"]}, times=times)
+        amounts = arrays.add("rod-amount-values", "float64", ["sample", "entity", "member"], [len(times), 1, len(members)], [value for t in times for value in (1.0 + t, 8.0 - 2.0 * t)], times=times)
         view["required_capabilities"] = [*view["required_capabilities"], *(name for name in CAPABILITIES if name not in view["required_capabilities"])]
         view["entities"] += [thing("shell-0", "A shell the rod starts inside"), thing("block-0", "A block beside the path"), thing("plate-0", "A plate under the path")]
         view["representations"] += [
@@ -355,7 +355,7 @@ def many_forms(out, name="many-forms", see=True):
     arrays = F.Arrays(run_id)
     arrays.add("places-time", "float64", ["sample"], [len(times)], times, times=times)
     places = [v for t in times for n in range(count) for v in (2.0 * (n % 64) - 63.0, 2.0 * (n // 64) - 63.0, math.sin(4.0 * t + n / 8.0))]
-    arrays.add("places-values", "float64", ["sample", "entity", "xyz"], [len(times), count, 3], places, index_maps={"entity": ids, "xyz": list(F.C.COMPONENT_AXES["xyz"])}, times=times)
+    arrays.add("places-values", "float64", ["sample", "entity", "xyz"], [len(times), count, 3], places, index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])}, times=times)
     shapes = []
     for n, entity in enumerate(ids):
         kind, dimensions = FORMS[(n // 4) % len(FORMS)]
@@ -394,7 +394,7 @@ def field_many(out, count=2000):
     gradient = {"form": "gradient", "value": 2.0, "at": [0.0, 0.0, 0.0], "gradient": [0.03125, 0.0, 0.0], "region": {"kind": "box", "low": [-64.0, -64.0, -16.0], "high": [64.0, 64.0, 16.0]}, "origin": F.STATED}
     step = {"form": "step", "below": 1.0, "above": 3.0, "at": [0.0, 0.0, 0.0], "normal": [0.6, -0.8, 0.0], "region": {"kind": "everywhere"}, "origin": F.STATED}
     field = {"field_id": "level", "label": "The level of the medium", "entity_id": "medium", "frame_id": "world", "quantity": quantity, "epochs": [{"epoch_id": "gradient", "start_s": 0.0, "end_s": change, "rule": gradient}, {"epoch_id": "step", "start_s": change, "end_s": None, "rule": step}]}
-    arrays, maps = F.Arrays(run_id), {"entity": bodies}
+    arrays = F.Arrays(run_id)
     segments, times_of = F.cut_stream(arrays, "bodies", [[0, 1, 2, 3, 4], [4, 5, 6, 7, 8]], dt)
     moving = {"value": "linear", "max_gap_s": dt, "basis": "Invented: each body moves at a constant velocity"}
     places, met = [], []
@@ -403,11 +403,11 @@ def field_many(out, count=2000):
         found = [[F.C.field_value(field, place(n, t), t, side) for n in range(count)] for t, side in zip(times, sides)]
         values = [item["value"] if item["status"] == "stated" else 0.0 for row in found for item in row]
         valid = [1 if item["status"] == "stated" else 0 for row in found for item in row]
-        position = arrays.add(f"places-s{g}", "float64", ["sample", "entity", "xyz"], [len(times), count, 3], [v for t in times for n in range(count) for v in place(n, t)], index_maps={**maps, "xyz": list(F.C.COMPONENT_AXES["xyz"])}, times=times)
+        position = arrays.add(f"places-s{g}", "float64", ["sample", "entity", "xyz"], [len(times), count, 3], [v for t in times for n in range(count) for v in place(n, t)], index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])}, times=times)
         places.append({"segment_id": f"s{g}", "arrays": {"value": position}, "interpolation": moving})
-        named = {"value": arrays.add(f"level-met-s{g}", "float64", ["sample", "entity"], [len(times), count], values, index_maps=maps, times=times)}
+        named = {"value": arrays.add(f"level-met-s{g}", "float64", ["sample", "entity"], [len(times), count], values, times=times)}
         if not all(valid):
-            named["validity"] = arrays.add(f"level-met-valid-s{g}", "uint8", ["sample", "entity"], [len(times), count], valid, index_maps=maps, times=times)
+            named["validity"] = arrays.add(f"level-met-valid-s{g}", "uint8", ["sample", "entity"], [len(times), count], valid, times=times)
         policy = {"value": "sample_only"} if g == 1 else {"value": "linear", "max_gap_s": dt, "basis": "Invented: along a straight path through a gradient the level met changes at a constant rate"}
         met.append({"segment_id": f"s{g}", "arrays": named, "interpolation": policy})
     events = [{"event_id": "medium-changed", "kind": "example.medium_changed", "label": "The medium's level changes from a gradient to a step", "timing": {"kind": "exact", "time_s": change, "sequence": 0}, "entity_ids": ["medium"], "origin": F.STATED, "continuity": [{"track_id": "level-met", "continuous": False}, {"track_id": "places", "continuous": True}]}]
