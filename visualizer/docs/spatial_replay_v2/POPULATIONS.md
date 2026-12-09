@@ -63,10 +63,13 @@ and "Where it stands" above speaks of the day it was written. A large sheet as p
   given), `run.member(id, time)` one member by its id (its epoch, its row, whether it is alive, its birth, death and
   parent), `run.entitiesAt(track, time)` on a population's track every member's state at once as one typed array, its
   `numbers` the table's own column and `valid` 1 where a member is alive and given, and `run.sample(track, time,
-  side, { entity })` one member's value by its id, on the population's track or on a track of its own. A direction or
-  a pose between two samples is blended into the track's buffer in place (`arcInto`, beside `arc` and `slerp` in
-  `src/spatial/math.js`, the same operations in the same order and so the same bits, compared on 40,004 pairs), where
-  before each entity's arc made a few small arrays: 26 ms and not 559 ms for 524,288 headings on the lane's machine.
+  side, { entity })` one member's value by its id, on the population's track or on a track of its own. A direction
+  between two samples, on any track of entities that `entitiesAt` reads and not only a population's, is blended into
+  the track's buffer in place (`arcInto`, beside `arc` and `slerp` in `src/spatial/math.js`, the same operations in the
+  same order and so the same bits), where before each entity's arc made a few small arrays: 26 ms and not 559 ms for
+  524,288 headings on the lane's machine. The bits were compared outside the suite, on 40,004 pairs of directions and
+  of quaternions (near, near opposite, the same, opposite, with signed zeros); the suite's own reads of directions
+  between samples hold it as they held `arc`.
 - **The fixture `populations`:** eight bodies over two epochs, in invented numbers and neutral names, with a birth, a
   retirement, a division into two new members with their parent, a member born late with none, three tracks of the
   population (places, headings, sizes), one heading glyph for all, and two members followed at a finer step on a pose
