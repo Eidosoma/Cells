@@ -1,6 +1,8 @@
-// A field given by a rule, drawn in the spatial replay's view (src/lenses/spatial.js; docs/spatial_replay_v2/FIELDS.md,
-// "How the view would draw it" and "What the view must never draw"; VIEWER_AND_PACKAGER.md, section 12): the level of
-// a medium around the moving bodies, as the run states it, rule by rule, epoch by epoch.
+// A field given by a rule or on a grid, drawn in the spatial replay's view (src/lenses/spatial.js;
+// docs/spatial_replay_v2/FIELDS.md, "How the view would draw it" and "What the view must never draw";
+// VIEWER_AND_PACKAGER.md, sections 12 and 14): the level of a medium around the moving bodies, as the run states it,
+// rule by rule or from its saved values, epoch by epoch. An epoch on a grid takes its values from spatial_field_grid.js
+// (GridSource: the rows the playhead needs, read and awaited, on the card as textures, and the shader's one rule).
 //
 //   FieldChoice   the lens's one: the field shown ("Field" on the card, beside "Colour by"), how it is drawn, the slice's
 //                 place and turn, the level surface's value, the scale's ends (the rule's own, or the visitor's), whose
@@ -15,7 +17,9 @@
 //                           value at each of its points, worked out by the card in 32 bits from the epoch's numbers
 //                   level   FieldLevel: where the field equals a chosen value. For a gradient, the plane where it does,
 //                           cut to the region; for a step, the plane of the step, shown as a jump (a face of each of its
-//                           two values, hatched), never as a level; for a uniform field, none, and the card says why
+//                           two values, hatched), never as a level; for a uniform field, none, and the card says why; on a
+//                           grid, marched along the line of sight to the first crossing (MarchedBox), lit
+//                   volume  FieldVolume: on a grid only, see-through, its opacity the picture's own and the visitor's
 //   the words     what the card, the legend and a probe say of a rule (ruleWords, fieldLegend)
 //
 // What is drawn, and what never is.
@@ -25,7 +29,8 @@
 //     outside the run) the slice is drawn over the scene in sight in the look of no value, never in a colour of the scale.
 //   - Nothing between epochs: the epoch at a time is the reader's own (epochAt, on the playhead's side), so the picture
 //     changes at an epoch's first instant, from one rule to the next, with no blend.
-//   - No fog: no volume is drawn, so none of its opacity can pass for an amount.
+//   - No fog that passes for an amount: a volume is drawn only of a grid, and the legend says that how opaque it is is
+//     the picture's own and no amount. A rule is never drawn as a volume.
 //   - The picture and the number. The card works a slice's colours out in 32 bits; every number the view shows (a probe,
 //     the legend's ends, the card's words) is the reader's own, `run.field`, in 64 bits. The legend says so.
 //
@@ -1014,9 +1019,9 @@ export class FieldChoice {
     return false;
   }
 
-  /** Whether the field shown can be drawn as a volume: an epoch of it on a grid more than one layer deep along every axis. */
+  /** Whether the field shown can be drawn as a volume: an epoch of it on a grid of values on more than one layer along every axis. */
   volumeOffered() {
-    return this.view.arms.some((arm) => (this.fieldOf(arm) ?? arm.run.fields?.get(this.id))?.epochs.some((epoch) => epoch.grid && epoch.grid.shape.every((n) => n > (epoch.grid.values_at === "cell" ? 1 : 2))));
+    return this.view.arms.some((arm) => (this.fieldOf(arm) ?? arm.run.fields?.get(this.id))?.epochs.some((epoch) => epoch.grid && epoch.grid.shape.every((n) => n > 1)));
   }
 
   /** Whether any arm's field shown has an epoch on a grid. */

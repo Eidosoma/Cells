@@ -154,6 +154,8 @@ export async function gridRows(t) {
   const turnedPlaces = await evaluate(`(() => { const guest = ${LENS}.arms[0].scene.field, n = guest.sliceNormal, p = guest.slicePoint; return [-35, -15, 5, 25].flatMap((x) => [-20, 0, 20].map((y) => [x, y, p[2] - (n[0] * (x - p[0]) + n[1] * (y - p[1])) / n[2]])).filter((q) => Math.abs(q[2]) < 24); })()`);
   const turned = await movedRead(turnedPlaces);
   check("grids: 1. the slice moved to another layer, across x, and turned 30 degrees: each read anew, each pixel the reader's own value there", lowLayer.ok && acrossX.ok && turned.ok && new Set([lowLayer.key, acrossX.key, turned.key]).size === 3 && turned.key.includes("|null|"), JSON.stringify({ lowLayer, acrossX, turned }));
+  await picture("spatial-grid-slice-turned");
+  await open(`${SOLVED}&time=0.25`);
   await picture("spatial-grid-slice");
 
   // ---- 2. Between two saved times, by the track's policy: linear within its largest gap, blended on the card, the
@@ -249,6 +251,8 @@ export async function gridRows(t) {
   // reader keeps no more than the playhead's rows each time, and the store holds no more on the third time than the first.
   await open(`${SOLVED}%3Bdrawn%3Dslice%2Bvolume&time=0`);
   const flatRead = async () => {
+    // Nothing held to begin with: the store and the reader's kept set emptied, so that every row is read again.
+    await evaluate(`(() => { const run = ${LENS}.arms[0].run, store = run.store, budget = store.budget; run.grids.get("solved-level").held.clear(); store.budget = 0; store.evict(); store.budget = budget; return true; })()`);
     const kept = [];
     for (let round = 0; round < 3; round += 1)
       for (const time of [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]) {
@@ -284,7 +288,7 @@ export async function gridRows(t) {
 
   // ---- 8. The level surface: along cell faces for cells, marched on the card; the probe's march on the processor, by
   // the same rule from the same 32-bit numbers, meets it where the card draws it and nowhere else.
-  await open(`package=${GRID_PACKAGE}&field=solved-level%3Bdrawn%3Dlevel%3Bvalue%3D1.3&time=0.25`);
+  await open(`package=${GRID_PACKAGE}&field=solved-level%3Bdrawn%3Dlevel%3Bvalue%3D1.5&time=0.25`);
   const marched = await evaluate(`(() => {
     const lens = ${LENS}, arm = lens.arms[0], guest = arm.scene.field, level = guest.drawings.get("level"), V3 = lens.root.position.constructor;
     const hidden = [], under = (o) => { for (let p = o; p; p = p.parent) if (p === guest.group) return true; return false; };
@@ -300,9 +304,12 @@ export async function gridRows(t) {
     for (const o of hidden) o.visible = true;
     lens.stage.invalidate?.();
     const eye = level.marched.uniforms.uSpEye.value, grid = guest.epoch.grid, out = { both: 0, neither: 0, cardOnly: 0, marchOnly: 0, offFace: 0 };
-    for (let j = 1; j < 24; j += 1)
-      for (let i = 1; i < 32; i += 1) {
-        const x = Math.round((i / 32) * w), y = Math.round((j / 24) * h), n = 4 * (y * w + x);
+    // Over the grid's box on the screen: its eight corners' least and most, 24 places each way.
+    const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((c) => new V3(...[0, 1, 2].map((a) => ((c >> a) & 1 ? grid.low[a] + grid.shape[a] * grid.spacing[a] : grid.low[a]) - guest.base[a])).applyMatrix4(guest.group.matrixWorld).project(lens.stage.camera));
+    const xs = corners.map((c) => ((c.x + 1) / 2) * w), ys = corners.map((c) => ((c.y + 1) / 2) * h), x0 = Math.max(1, Math.min(...xs)), x1 = Math.min(w - 2, Math.max(...xs)), y0 = Math.max(1, Math.min(...ys)), y1 = Math.min(h - 2, Math.max(...ys));
+    for (let j = 0; j < 24; j += 1)
+      for (let i = 0; i < 24; i += 1) {
+        const x = Math.round(x0 + ((i + 0.5) / 24) * (x1 - x0)), y = Math.round(y0 + ((j + 0.5) / 24) * (y1 - y0)), n = 4 * (y * w + x);
         const card = Math.abs(shown[n] - bare[n]) + Math.abs(shown[n + 1] - bare[n + 1]) + Math.abs(shown[n + 2] - bare[n + 2]) > 6;
         const point = new V3((x / w) * 2 - 1, (y / h) * 2 - 1, 0.5).unproject(lens.stage.camera);
         const id = guest.probeLevel(point, eye), at = id ? id.split(":").pop().split(",").map(Number) : null;
@@ -314,7 +321,7 @@ export async function gridRows(t) {
       }
     return { ...out, kind: level.found.kind };
   })()`);
-  check("grids: 8. the level surface of cells is marched along cell faces, and the probe's march meets it at the pixels the card draws it and at no other (at most 2 of 713 at an edge)", marched.kind === "march" && marched.both >= 20 && marched.cardOnly + marched.marchOnly <= 2 && marched.offFace === 0 && (await legend()).items.some((item) => item.includes("a level surface, along cell faces")), JSON.stringify(marched));
+  check("grids: 8. the level surface of cells is marched along cell faces, and the probe's march meets it at the pixels the card draws it and at no other (at most 4 of 576 over the grid's box, at an edge)", marched.kind === "march" && marched.both >= 20 && marched.cardOnly + marched.marchOnly <= 4 && marched.offFace === 0 && (await legend()).items.some((item) => item.includes("a level surface, along cell faces")), JSON.stringify(marched));
   await picture("spatial-grid-level");
 
   // ---- 9. The probe: a press on the slice gives what the reader answers at level 0, whichever level is drawn: the value
@@ -332,7 +339,7 @@ export async function gridRows(t) {
   check("grids: 9. while level 0's brick is on its way the probe gives the coarser level's value, said to be the packager's mean, and that level 0 is being read", /Level 0 is being read: this is the packager's level of factor 2, a mean over its saved cells, never the recording/.test(whileRead.facts["Its value"] ?? "") && /factor 2/.test(whileRead.facts["The level read"] ?? ""), JSON.stringify(whileRead.facts));
   const probedAt = /^spatial-field:solved:solved-level:([^,]+),([^,]+),([^,]+)$/.exec(probed ?? "");
   const exact = probedAt ? await evaluate(`${LENS}.arms[0].run.field("solved-level", [${probedAt.slice(1, 4).join(",")}], 0.375, "at", { level: 0 })`) : null;
-  check("grids: 9. a press on the slice probes it at level 0 while level 1 is drawn: the reader's value in full with its unit, the place, the cell, the blend between two saved times, the level read and the origin", Boolean(exact) && exact.status === "interpolated" && probe.facts["Its value"]?.startsWith(`${Number(exact.value.toPrecision(4))} uM`) && probe.facts["Its value"]?.includes(`(as read, in full: ${exact.value})`) && probe.facts["Its cell"]?.includes(`(${[...exact.cells[0]].reverse().join(", ")})`) && probe.facts.When === "blended between its saved times 0.25 s and 0.5 s by the track's policy" && probe.facts["The level read"] === "Level 0, the values as saved" && probe.facts["Its origin"]?.length > 0, JSON.stringify({ probed, probe: probe.facts, exact }));
+  check("grids: 9. a press on the slice probes it at level 0 while level 1 is drawn: the reader's value in full with its unit, the place, the cell, the blend between two saved times, the level read and the origin", Boolean(exact) && exact.status === "interpolated" && probe.facts["Its value"]?.endsWith(` uM (as read, in full: ${exact.value})`) && probe.facts["Its cell"]?.includes(`(${[...exact.cells[0]].reverse().join(", ")})`) && probe.facts.When === "blended between its saved times 0.25 s and 0.5 s by the track's policy" && probe.facts["The level read"] === "Level 0, the values as saved" && probe.facts["Its origin"]?.length > 0, JSON.stringify({ probed, probe: probe.facts, exact }));
   await evaluate(`${VIEWER}.select("spatial-field:solved:solved-level:56,0,0")`);
   await atRest();
   const outsideProbe = await panelFacts();

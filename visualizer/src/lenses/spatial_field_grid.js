@@ -45,10 +45,13 @@ export function gridBox(grid) {
 /** The values along each axis at a level of factor `factor` (each axis's number divided by the factor, rounded up). */
 export const levelCells = (grid, factor) => grid.shape.map((n) => Math.ceil(n / factor));
 
+/** A whole number's ordinal in words' figures: 2nd, 4th, 8th. */
+export const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+
 /** A level in words: level 0 as saved; a coarser one as the packager's, by what its values are. */
 export function levelWords(grid, factor) {
   if (factor === 1) return "level 0, the values as saved";
-  return grid.values_at === "cell" ? `the packager's level of factor ${factor}: each value the mean of the saved values of ${factor} by ${factor} by ${factor} cells, never the recording` : `the packager's level of factor ${factor}: every ${factor}th saved node, never the recording between them`;
+  return grid.values_at === "cell" ? `the packager's level of factor ${factor}: each value the mean of the saved values of ${factor} by ${factor} by ${factor} cells, never the recording` : `the packager's level of factor ${factor}: every ${ordinal(factor)} saved node, never the recording between them`;
 }
 
 /**

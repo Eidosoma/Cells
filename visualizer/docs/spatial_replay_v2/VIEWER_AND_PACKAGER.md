@@ -1432,30 +1432,26 @@ Every play reached its run's end (5 of 5 in each), the look gave up no step, and
 
 ### For a field given on a grid (step 6)
 
-**What is ready.** The choice and everything round it does not depend on how an epoch gives its values: the card's
-section, the address's words, the one scale shared with a quantity sampled from the field and the visitor's ends, the
-legend's notes, the timeline's marks of the epochs, one space and a comparison's arms, the probe's id and its panel
-(which read `run.field`, whatever answers it), and the checks' way of reading a pixel against the reader's own value
-(`tools/lib/spatial_field_rows.mjs`, `pixelOf`). A new way of drawing is one class in `DRAWINGS` with the same three
-calls; `FieldGuest` already places a field's group by its frame and its epoch at each time, and lays its drawings only
-where the epoch changes; `cutBox` cuts a grid's box as it cuts a rule's; the packages' helper makes a variant of a
-packed fixture by rewriting a view.
+Built, section 14. What was ready stayed as it was: the choice and everything round it (the card's section, the
+address's words, the one scale shared with a quantity sampled from the field and the visitor's ends, the legend's notes,
+the timeline's marks of the epochs, one space and a comparison's arms, the probe's id and its panel), `FieldGuest`'s
+placing by frame and epoch, `cutBox`, the packages' helper, and the checks' way of reading a pixel against the reader's
+own value. What changed, as this subsection said it would:
 
-**What it will have to change.**
-
-- **The slice's colour,** from the rule's numbers in uniforms to a texture of the grid's values at the slice's level,
-  read with the grid's own `between` (nothing blended between `cell` values or `sample_only` nodes), and blended in the
-  shader between two saved times by the track's policy, within its `max_gap_s`: an epoch is no longer the only time the
-  picture changes.
-- **The ends,** from the corners of each box to the chunks' least and most at level 0 (`FIELDS.md`, "The colour
-  scale"), which are read, not worked out; the scale's words say which.
-- **Reading:** a grid's bricks are fetched, so a guest's `place` must ask the reader what a time needs and the lens
-  wait for it (`pending`), as shapes do; `run.field` answers "loading" there, which the probe has to say.
-- **The probe's words:** the cell or node, the saved time or the blend, the level it was read at.
-- **An epoch on a grid** is drawn now in the look of no value (its `rule` is absent); `boxOf`, `levelOf` and
-  `ruleEnds` read rules only, and `fieldLegend`'s forms are a rule's.
-- **A volume,** if one is drawn, with the legend's words that its opacity is the picture's own, and the "no fog" row
-  turned into one that holds those words.
+- **The slice's colour,** in an epoch on a grid, is a texture of the grid's values at the level read, read by the grid's
+  own `between` (nothing blended between `cell` values or `sample_only` nodes; `linear` nodes blended by hand), and
+  blended in the shader between two saved times by the track's policy, within its `max_gap_s`: the picture now changes
+  between epochs too.
+- **The ends** of a grid are the chunks' least and most at level 0 (`run.fieldRange`), read and not worked out, joined by
+  a rule's epochs' own (`ruleEnds`); the scale's words say which.
+- **Reading:** a guest says what a time needs and asks for it (`FieldGuest.waits`, `GridSource.request`), and the lens
+  waits for it (`waiting`, `pending`), as for shapes; the slice has the look of loading where its rows are not read.
+- **The probe's words** give the cell or node, the saved time or the blend, and the level read (`PickedField.gridPanel`),
+  and the coarser level's value while level 0 is read.
+- **An epoch on a grid** is drawn from its values; `boxOf`, `levelOf`, `ruleEnds` and the legend (`gridLegend`) read a
+  grid as well as a rule.
+- **A volume** is drawn of a grid, with the legend's words that its opacity is the picture's own and no amount. The row
+  "no fog" of this section stands for a rule, which is never drawn as a volume; the grid's rows hold the volume's words.
 
 ## 13. A population, drawn
 
@@ -1834,3 +1830,186 @@ own frame is the still frame's), one that fetches a resource in 69 ms at 200,704
   they now throw), so that the view's own `readMemberPlaces` and `memberSeries` go.
 - **A seam's frame.** The contract's row of `seam` does not say in which frame its places are; the view takes the frame of
   the sheet whose cells the junctions join.
+
+## 14. A field given on a grid, drawn
+
+Built on 9 December 2026 on the branch `spatial-replay-20-grid-view`, made from the lane's local integration branch
+`spatial-replay-20` at `1be16510b` (the grid's data, step 6's first half, merged), and not promoted: how the view draws a
+field whose epochs are given on a grid (`FIELDS.md`, "How the view would draw it" and "What the view must never draw";
+the data is the first half's "Built"), but an exchange's marks (its data is the next round's) and a vector field (only
+proposed). It reads what the reader gives (`run.field`, `run.fieldNeeds`, `run.prepareField`, `run.fieldBox`,
+`run.fieldRange`, `run.releaseField`) and, where the reader has no call for what the view needs, the reader's own grid
+(listed at the end of this section, each with the call that would replace it); it changes nothing in the contract, the
+reader or the validators. The view now draws `field_grid@1` and `array_bricks@1` (they are in the lens's `DRAWS`):
+before, it refused a package that requires them, in words. No row of the checks held that refusal, so none was turned.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| One arm's grid at the playhead (`GridSource`): the epoch, the level read and why, the box of cells, the saved rows by the track's policy and the weight between them (`want`), what the reader holds (`held`, `keeps`), one read in flight and the latest want after it (`request`), the rows on the card as two 3D textures of 32-bit values keyed by what they hold (`draw`, `upload`), no rows where there is no value (`forget`), the shader's rule on the processor (`valueAt`, `fetch`, `gridRule`) | `src/lenses/spatial_field_grid.js` |
+| The shader's one rule for a value at a place (`GRID_COMMON`: `spGridAt`, `spGrid`), the march through the grid's box (`MARCH_COMMON`), the volume's and the level surface's fragments (`VOLUME_FRAGMENT`, `LEVEL_FRAGMENT`), the level surface's march for a probe (`marchLevel`), a level's words (`levelWords`, `levelNote`) | `src/lenses/spatial_field_grid.js` |
+| The drawings: the slice's grid mode and its look while loading (`FieldSlice.setGrid`), the box a march is drawn in (`MarchedBox`), the volume (`FieldVolume`, a third entry of `DRAWINGS`), the level surface marched on a grid (`FieldLevel`) | `src/lenses/spatial_field.js` |
+| The guest's side: what a time needs and the lens's wait (`waits`), the picture's size (`fit`), the slab or the whole box (`shape`), the level surface's probe (`probeLevel`), what is drawn for a check (`drawn`, with `grid` and `volume`) | `src/lenses/spatial_field.js` (`FieldGuest`) |
+| The choice's side: a volume offered (`volumeOffered`), a grid shown (`gridded`), the opacity, the level read and the member (`opacity`, `factor`, `member`), the body whose path is charted (`along`), the scale's ends from level 0 (`ruleEnds`), the card's words of an epoch on a grid (`gridWords`), the legend (`gridLegend`) | `src/lenses/spatial_field.js` (`FieldChoice`) |
+| The lens's side: `DRAWS`, the wait for a grid's rows (`show`, `pending`), `setFieldOpacity`, `setFieldFactor`, `setFieldMember`, `setFieldAlong` | `src/lenses/spatial.js` |
+| The card: "Volume" where offered, "Member", "Opacity", "Level read", the field along a chosen body's path | `src/lenses/spatial_card.js` (`fieldControl`, `fieldAlong`) |
+| The field along a body's path: the track that records it, or the viewer's own working out within the budget | `src/lenses/spatial_field_path.js` (`recordedAlong`, `workedAlong`) |
+| A probe of a grid: what `run.field` answers at level 0, the coarser level's value while level 0 is read | `src/lenses/spatial_inspector.js` (`PickedField.gridPanel`) |
+| The packages its checks read, made from the fixture `field-grid`; its rows of the browser check; its measures (`--grid`) | `tools/lib/spatial_grid_packages.mjs`, `tools/lib/spatial_grid_rows.mjs`, `tools/measure_spatial.mjs` |
+
+**What the card shows.** Under "Field", each field's title says whether it is given by a rule, on a grid, or both. For a
+field with an epoch on a grid, beside what a rule's has: the card's words of each arm's epoch at the playhead give the
+grid (its cells or nodes, their size and corner, how values lie between them), the saved time or the blend between two,
+or why there is no value, the level read and the origin ("Epoch “g0”: on a grid of 10 by 7 by 5 cells of 10 by 10 by 10
+nm from (-50, -35, -25) nm, each cell's value its own, nothing blended between cells; blended between its saved times
+0.25 s and 0.5 s by the track's policy; read at level 0, the values as saved. Origin: ..."). **Drawn as** offers
+"Volume" beside "Slice" and "Level surface" wherever a grid's values lie on more than one layer along every axis.
+**Member** chooses which of a field's members is drawn. **Opacity**, with a volume: a slider of the picture's own opacity
+for each length unit of the line of sight, said to be the picture's own. **Level read:** "By the picture's size and the
+reader's budget", or a level the visitor chooses ("Level 0: as saved", "Level 1: the packager's, factor 2", ...). **The
+scale:** "From the saved values at level 0", or set by hand. With a body chosen in a run that draws the field: "Chart
+<the quantity> for <the body>, as recorded" where the run records what the body met (a quantity `sampled_from` the field
+that lists it), which adds that chart to the workbench; otherwise "The field along <the body>'s path: worked out by the
+viewer", a chart of the card's own under the field.
+
+**How it is drawn.**
+
+- **The rows on the card.** For each arm, the reader's own rule (`GridField.when`) finds from the stream's times alone
+  which saved rows the playhead needs and the weight between them: one row at a saved time or where the track holds,
+  two and a weight where it is linear and the times are no further apart than `max_gap_s`, none past it, and for a
+  `sample_only` field the saved row before, kept on the screen and said with its time. The view asks the reader what
+  they need (`fieldNeeds`), reads it (`prepareField`, awaited, never cancelled by a seek), and the lens waits for it as
+  it waits for shapes (`waiting`, `pending`). Each row is then read whole for the box drawn (`fieldBox`), copied once to
+  32 bits with a value no field has (-3e38) where `valid` is 0, and given to the card as a 3D texture; the two textures
+  carry the key of what they hold (the epoch, the level, the box, the member, the segment and the rows). A frame
+  between the same two saved times changes one number, the weight. A key that is not the playhead's is never drawn: the
+  slice has the look of loading (hatched in the tones of no value) and the volume and the level surface draw nothing
+  until the playhead's rows are read; the legend keys "Being read".
+- **One rule for a value at a place** (`spGrid`), in the shader and on the processor (`gridRule`, for the probe's march
+  and the checks): every value is read by its index (`texelFetch`), never through the card's filter, so that the
+  texture's filter blends nothing whatever it is set to. A `cell` value is its cell's (the cell that holds the place);
+  a `sample_only` node's value is the nearest node's, drawn about it; `linear` nodes are blended by hand between the
+  eight about the place, and only where all eight have values. Between two saved times the two rows are blended by the
+  weight, and only where both have a value. Where any value the rule reads is not given (not present, masked, outside
+  the grid, or outside the box read), there is no value: the slice has the look of no value there, the volume passes
+  through it, and the level surface crosses nothing.
+- **A slice** is cut to the grid's box by `cutBox`, as a rule's is to its region. Square across an axis, only the slab of
+  cells (or the two layers of linear nodes) it crosses is read; turned, the whole box. Its colour is the scale's own
+  table, as a rule's slice's.
+- **A see-through volume:** the grid's box drawn from its back faces, and along each line of sight a march of 1.5 times
+  the box's diagonal in the level's cells (at most 2,048 steps), each step's opacity `1 - exp(-opacity · step)`, its
+  colour the scale's, composed front to back and stopped at 98%. The opacity is the picture's own: two over the box's
+  diagonal unless the visitor sets it (a line across the whole box is then about 86% opaque), the visitor's to change on
+  the card, and the legend says it is no amount and no fog the run recorded. A field whose values lie on one layer
+  along any axis is not offered as a volume. Nothing is probed in a volume: its box is not among what a press meets.
+- **A level surface** is marched along the line of sight to the first crossing, in the fragment shader, through the
+  same box: across cell faces for `cell` values and `sample_only` nodes (a walk from cell to cell, the crossing on the
+  face between two cells whose values lie on either side of the level, its normal that face's), smooth only through
+  `linear` nodes (steps of a quarter cell, the crossing found by ten halvings, its normal the difference of the field
+  across half a cell each way), lit by that normal, and written at its own depth so that the bodies stand in front of it
+  or behind it as they are. A press marches the same ray on the processor by the same rule from the same 32-bit rows
+  (`marchLevel`) and probes the place it meets. **March, not mesh:** a march costs at each fragment up to the steps
+  along the line of sight (one or eight values read a step) and builds nothing, so a new value of the slider or a new
+  pair of saved times draws at once; a mesh would cost of the order of 2*n*² triangles for one sheet across *n*³ values
+  (about 33,000 at 128) built on the processor for each saved time and each value chosen, and a blend between two saved
+  times would need two meshes or one rebuilt at each frame. The march's cost is in the measures below.
+- **The level read** is chosen by the picture's size and the reader's budget: the finest whose values along the grid's
+  longest side are not more than twice the pixels the grid spans (a finer level shows nothing more), then coarser while
+  what it needs is over the budget. The visitor may choose one. The legend and the card name the level read; a coarser
+  one is "the packager's level of factor 2: each value the mean of the saved values of 2 by 2 by 2 cells, never the
+  recording" (or "every 2nd saved node" for nodes), chosen by the picture's size, by the budget (and how much the finer
+  would read), or by the visitor.
+- **The scale's ends are level 0's,** the least and the most of the chunks' `value_min` and `value_max` at level 0
+  (`fieldRange(id, {level: 0})`), read from the index and not worked out, whichever level is drawn, over every epoch of
+  every run shown, joined by a rule's epochs' own ends and by the recorded range of a quantity sampled from the field
+  that colours the bodies: one scale. The scale's words say so. For a field with members the pair is every member's
+  together (the data's answer 4).
+- **The reader's budget, 256 MiB,** is counted over what one arm's field needs at the time shown at the level read: the
+  bricks of its saved row (or two) for the box drawn, their masks, and the `present` mask's, by the bytes the manifest
+  gives each resource. Each run has its own store, so a page with two arms holds at most 256 MiB of field in each, and
+  one field is shown at a time. Where a level would need more, a coarser level is read and the legend says so, with the
+  bytes the finer would read; never part of the box as if whole. A read the reader refuses (`over_budget`, or failed) is
+  drawn as no value with its reason, never as loading without end. The store keeps up to the budget while a field is
+  shown and goes back to its own when none is. **Rows no longer needed are let go:** before the reader is asked for
+  another want's rows, it is told to keep nothing (`releaseField`), and the store lets go of the least lately used past
+  the budget, so that what is held stays flat over a long play (a row of the browser check plays the fixture three
+  times and holds the reader's kept set to one want's).
+- **A late read is never painted.** A read asked for one time and ended after the playhead moved on paints nothing: the
+  read only says that it ended, and the view places the playhead's own time again, which draws its own rows where they
+  are held and the look of loading where they are not. A change of level, of member, of field or of run makes a new
+  key or a new guest.
+- **A probe** on a slice or a level surface gives what `run.field` answers at level 0, whichever level is drawn: the
+  value with its unit and in full, the place in the field's frame, the cell (or the node, or the eight nodes blended),
+  the saved time, the time it is held from or the two it is blended between, the level read, the origin; or no value
+  and the reader's reason. While level 0's brick is on its way, the coarsest level the reader holds that has a value
+  there is given, said to be the packager's mean, and the brick is asked for; the panel is said again once it is read.
+- **An epoch on a grid among epochs by rules:** `boxOf`, `levelOf`, `ruleEnds` and the legend serve both; in the run that
+  changes from a rule to a grid each is drawn in its time, the timeline marks the change, and the card and the legend
+  say which is drawn.
+- **With what was built before:** under a population and under entities, the bodies coloured by a quantity sampled from
+  the field on the one scale; a comparison's arms side by side, each in its own room, and in one space one run's field
+  at a time; a field in a frame of its own carried by its frame.
+- **The field along a chosen body's path.** Where the run records what the body met, that is charted on the workbench,
+  as recorded. Where it does not, the viewer works it out: at each of the field's saved times, the field's value at
+  level 0 at the body's recorded place then (`run.field`), nothing between saved times; charted on the card under the
+  field, apart from every recorded series, said to be "Worked out by the viewer, not recorded", and reading no more than
+  the reader's budget: where the bricks its places need would pass it, it stops there and says from which time.
+
+**The address's words** (after `field=<id>`, each only where it is not the view's own): `drawn=` takes `volume` beside
+`slice` and `level` (`drawn=slice+volume`); `opacity=<number>` (with a volume: the picture's own opacity for each length
+unit of the line of sight, above 0); `factor=<1|2|4|8|16|32|64>` (the level read, by its factor; none: chosen by size and
+budget); `member=<member id>` (the member drawn of a field that lists members; none: its first); `along=<entity id>` (the
+body whose path the field is charted along, worked out by the viewer). A rule's reading is as it was.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "a field given on a grid", and the browser
+check's rows that begin "grids:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| `cell` values blended | Two places in one cell, 4 nm either side of its middle: one pixel, its value's; the view's rule gives the reader's value at every cell's middle and between | The shader's rule for linear nodes given to cells |
+| `sample_only` nodes blended | 8 nm either side of a node, its value's colour, on a scale of 2 to 14 set by hand | The same rule given to nodes known at their node only |
+| A texture's filter blending | The filter set to the card's linear changes no pixel: every value is read by its index | (none can be: the filter is not read; the rule that could blend is the row above's) |
+| A value between saved times against the policy, or past `max_gap_s` | Between two saved times 0.25 s apart, linear: each pixel the reader's own blend; with a largest gap of 0.2 s, the look of no value and the reader's `gap`; kept at its saved samples, the earlier saved values, the legend saying their time | The earlier saved time held past the gap; the next saved time's values drawn for a field kept at its samples |
+| A coarser level shown without its words | At level 1 each pixel the reader's value at level 1, and the legend and the card say the packager's mean | Level 1 drawn and said to be level 0 |
+| A volume's opacity said as an amount | The legend's and the card's words of the opacity: the picture's own, no amount | The legend's words made an amount in uM |
+| A value where `present` or the mask is 0, or outside the grid | The look of no value at every place the reader gives none (not present, masked); 6 nm past the grid's face, what stands there without the field | Every place given to the card as valid; the slice laid 20 nm past the grid's face |
+| A late read painted | The playhead sent to a time whose rows are not held and at once back: once every read has ended, the picture is the playhead's, each pixel the reader's | A read painted when it ends, at the time it was asked for |
+| The scale's ends taken from the level drawn | With level 1 drawn, the ends are level 0's least and most, which differ from level 1's | `fieldRange` read at the level drawn |
+| Rows held that are no longer needed | Played three times through, the reader keeps one want's rows, and the store holds no more on the third time than the first | Nothing let go |
+
+**What it costs: measured, 9 December 2026**
+
+MEASURED
+
+**What the view still needs of the reader** (asked of the data's builder, with the view's workarounds kept until then):
+
+- **The saved rows and the weight between them in one answer.** `run.fieldRows(fieldId, time, side)` giving `{ status:
+  "grid", epoch_id, segment, rows: [r0] or [r0, r1], how: "saved" | "held" | "interpolated", u, sampleTime, nextTime }`
+  from the stream's times alone, `{ status: "loading", resources }` while those times are not read, or `{ status:
+  "unavailable", why, reason, sampleTime, nextTime }` (`between_samples` with the saved time before, `gap`, `unsaved`).
+  The view calls the reader's own grid for it now: `run.grids.get(id).when(time, side, needs, keep)`, and reads its
+  `entries` and `track`.
+- **A saved row handed over in 32 bits, into the view's buffer.** `run.fieldRow(fieldId, segment, row, { level, box,
+  member, into, none })` writing the row's values for the box into `into` (a `Float32Array` the view keeps), as 32 bits
+  where the package holds 32 bits, and `none` where a value is not given, and giving `{ status, size, low, level,
+  sampleTime }`. Now `fieldBox` makes a `Float64Array` and a `Uint8Array` at each call (128 MiB and 16 MiB a row at 256 an
+  axis), which the view copies to 32 bits.
+- **A read that a seek cancels.** `run.prepareField(fieldId, time, { ..., signal })`, an `AbortSignal` that stops a read
+  no longer wanted, giving `{ status: "cancelled" }`. Now the view keeps one read in flight and the latest want after it,
+  and a long read runs to its end.
+- **The levels, and what the budget counts.** `run.fieldLevels(fieldId)` giving `[{ level, factor, shape }]`, and
+  `fieldNeeds` giving `total` (the bytes of every resource it needs, held or not) beside `bytes` (those not held). Now
+  the view counts the levels from the reader's `entries` and the bytes from `run.store.index.resources`.
+- **Keep one want and let go of the rest.** `run.releaseField(fieldId, { keep })` giving the reader's kept set as exactly
+  `keep` (resources' names), the store's budget left as it is. Now `releaseField` lets go of everything and sets the
+  store's budget, and the view calls it before each new want.
+- **The field's saved times.** `run.fieldTimes(fieldId)` giving `{ times: Float64Array, segments: [{ segment, rows,
+  leftLimit }] }`, for the field along a body's path. Now the view reads the reader's `track.stream_id` and `entries` and
+  the series' store's `timesOf`.
+- **What the reader keeps, for a check.** `run.fieldHeld(fieldId)` giving `{ resources, bytes }`. Now the rows read the
+  reader's `held` set.
+- **A slow read, for a check.** The rows that hold a late read and the probe while level 0 is read slow the store's
+  `read` in the page; a reader's hook for a delay (`store.delay`) would say it in one place.
+
+Every workaround above is kept until the call is there.

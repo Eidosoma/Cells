@@ -14,6 +14,7 @@ import { DETAIL, STATUS, holds, memberWords, number, originWords, positiveWords,
 import { junctionIndex, sharedEdges } from "./spatial_junctions.js";
 import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
 import { ruleOrigin, ruleWords } from "./spatial_field.js";
+import { ordinal } from "./spatial_field_grid.js";
 import { aliveCount, isMemberOf, lifeOf, livingAt, memberName, numberOf, rowOf } from "./spatial_population.js";
 import { faceIdOf, junctionsOf, shareEdge, sheetsOfPopulation } from "./spatial_sheet.js";
 import { sourceOf } from "./spatial_path.js";
@@ -578,7 +579,7 @@ class PickedField extends Picked {
       // again once read.
       const cell = [0, 1, 2].map((a) => Math.floor((at[a] - grid.low[a]) / grid.spacing[a]));
       this.asked = `${time}|${side}`;
-      run.prepareField(field.field_id, time, { side, level: 0, box: { low: cell.map((c) => c - 1), high: cell.map((c) => c + 2) } }).then(() => this.view.onChrome?.(), () => {});
+      run.prepareField(field.field_id, time, { side, level: 0, box: { low: cell.map((c) => c - 1), high: cell.map((c) => c + 2) } }).then(() => this.view.onPanel?.(), () => {});
     }
     if (found.status === "loading") {
       // Level 0 is being read: the coarsest level that holds the place now, said as the packager's mean, never the recording.
@@ -587,7 +588,7 @@ class PickedField extends Picked {
         const coarse = run.field(field.field_id, at, time, side, { level, member });
         if (coarse.value !== undefined) {
           shown = coarse;
-          note = `Level 0 is being read: this is the packager's level of factor ${coarse.level}, a mean over its saved cells, never the recording`;
+          note = `Level 0 is being read: this is the packager's level of factor ${coarse.level}, ${grid.values_at === "cell" ? "a mean over its saved cells" : "its saved nodes alone"}, never the recording`;
           break;
         }
       }
@@ -600,7 +601,7 @@ class PickedField extends Picked {
     facts.push(["Its epoch", `${epoch.epoch_id}, given on a grid of ${grid.shape.join(" by ")} ${grid.values_at === "cell" ? "cells" : "nodes"}${grid.values_at === "node" ? `, ${grid.between === "linear" ? "linear between them" : "known at its nodes only"}` : ""}`]);
     if (shown.cells?.length) facts.push([grid.values_at === "cell" ? "Its cell" : shown.cells.length > 1 ? "Its nodes" : "Its node", shown.cells.map((cell) => `(${[...cell].reverse().join(", ")})`).join(", ") + " along x, y and z"]);
     if (how) facts.push(["When", how]);
-    if (shown.level !== undefined) facts.push(["The level read", shown.level === 1 ? "Level 0, the values as saved" : `The packager's level of factor ${shown.level}: a mean over its saved cells (of every ${shown.level}th node), never the recording`]);
+    if (shown.level !== undefined) facts.push(["The level read", shown.level === 1 ? "Level 0, the values as saved" : grid.values_at === "cell" ? `The packager's level of factor ${shown.level}: each value the mean of ${shown.level} by ${shown.level} by ${shown.level} saved cells, never the recording` : `The packager's level of factor ${shown.level}: every ${ordinal(shown.level)} saved node, never the recording between them`]);
     if (shown.origin) facts.push(["Its origin", ruleOrigin(shown.origin)]);
     facts.push(["How it was got", "The reader's own call, in 64 bits, at the place pressed and the time shown, at level 0, whichever level the picture draws. The picture's colours are worked out by the graphics card in 32 bits."]);
     return this.panel(field.label, facts, "A place of a field the run gives on a grid: its value is the grid's own there, at the time shown, by the grid's and the track's rules.");
