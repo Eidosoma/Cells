@@ -360,6 +360,8 @@ class CellsViewer extends HTMLElement {
     if (query.get("body")) this.current?.setBody?.(query.get("body"));
     // And the path of one of its parts (`path=`: "sofar" or "whole", with "@<entity>" where it names one; src/lenses/spatial_path.js).
     if (query.get("path")) this.current?.setPath?.(query.get("path"));
+    // And a field the runs give by a rule, with how it is drawn (`field=`: src/lenses/spatial_field.js, parseField).
+    if (query.get("field")) this.current?.setField?.(query.get("field"));
     // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
     if (query.get("charts")) this.current?.setCharts?.(query.get("charts"));
     // And the comparison it states that is shown (`compare=<comparison id>`), its arms in one space (`space=one`; src/lenses/spatial_compare.js).
@@ -474,7 +476,7 @@ class CellsViewer extends HTMLElement {
         // folder the visitor chose has no address.
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.compare || own.space ? pack.id : undefined } });
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.field || own.compare || own.space ? pack.id : undefined } });
         };
         // A view whose parts change under an open panel (another run is loaded) asks for it again.
         lens.onPanel = () => {
@@ -902,7 +904,7 @@ class CellsViewer extends HTMLElement {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "compare", "space", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "compare", "space", "time", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
       // A view's own keys (a play package's `body` and `charts`): set where the view gives a value, taken away where it gives
       // none, left where it says nothing; a way back to the landing takes them away with the rest of a view's address.
       if (views) url.searchParams.delete("charts");
