@@ -1,8 +1,8 @@
 # FR-84: Conservative Moving-Cell ↔ 3D Reaction-Diffusion Continuum Field Exchange
 
-**Status:** Approved Phase 1 architectural specification (D142) — ready for commit to `docs/MOVING_FIELD_EXCHANGE_DESIGN.md` and Phase 1 implementation  
-**Date:** 2026-12-08 (UTC)  
-**Target repository path:** `docs/MOVING_FIELD_EXCHANGE_DESIGN.md`  
+**Status:** Phase 1 landed (D491; specification updated with Theorem 3 degenerate-limit & FP64 single-voxel refusal boundary clarifications)  
+**Date:** 2026-12-08 (UTC); updated 2026-12-09 (UTC)  
+**Repository path:** `docs/MOVING_FIELD_EXCHANGE_DESIGN.md`  
 **Engine models run:** `cells.model.resolved_pump_composite@1` over `cells.model.resolved_pump_tissue@3` (CPU FP64 in Phase 1; `ARS(2,2,2)` and IMEX Euler) with new composite operator `cells.operator.continuum_field_exchange@1`  
 **Contracts and references grounded:** `src/cells/operators/contract.py`, `src/cells/operators/liquid_routing.py`, `src/cells/operators/bath_schedule.py`, `src/cells/operators/species_reactions.py`, `src/cells/kinds/proton_buffer.py`, `docs/BUFFERED_HELD_BATH_DESIGN.md` (FR-80), `src/cells/models/pump_composite.py`, `src/cells/models/pump_composite_adapter.py`, `src/cells/models/surface_pump_v3.py`, `src/cells/models/surface_tissue.py`, `src/cells/models/surface_pump.py`, `src/cells/models/surface_pump_checks.py`, `src/cells/numerics/surface_field.py`, `src/cells/numerics/ideal_mixing.py`, `src/cells/laws/routes/passive_permeation.py`, `src/cells/laws/reactions/rapid_proton_buffer.py`, `src/cells/laws/reactions/rapid_binding.py`, `src/cells/registry/species_registry.py`, `src/cells/registry/buffered_proton_composition.py`, `src/cells/execution/vector_windows.py`, `src/cells/records/spatial_replay_contract.py`, `visualizer/docs/spatial_replay_v2/FIELDS.md`.
 
@@ -201,7 +201,7 @@ This yields **exact, closed-form, manifestly non-negative** finite-amplitude ste
 1. **Uptake ($\Delta S > 0$, $\gamma \equiv n_{\text{out}} / n_{\text{in}} \in (0, 1)$):**
    - **Concentration-weighted debit:** $\alpha_m \equiv w_m N_m / n_{\text{in}}$ ($\sum_m \alpha_m = 1$), $\Delta N_m = -\alpha_m \Delta S$ (with pivot remainder on $\arg\max_m \alpha_m$), giving post-uptake voxel inventory:
      $$N_m' = N_m - \alpha_m \Delta S = N_m\bigl(1 - w_m(1 - \gamma)\bigr) > 0.$$
-     **Unconditional positivity:** Because $w_m \in [0, 1]$ and $\gamma \in (0, 1)$, $1 - w_m(1 - \gamma) \ge \gamma > 0$ holds **unconditionally for every voxel** regardless of gradient steepness or how deeply the staged node depleted (even at $99.99\%$ single-interval depletion across a $100\times$ jump)!
+     **Unconditional positivity (exact arithmetic):** Because $w_m \in [0, 1]$ and $\gamma \in (0, 1)$, $1 - w_m(1 - \gamma) \ge \gamma > 0$ holds **unconditionally for every voxel** regardless of gradient steepness or how deeply the staged node depleted (even at $99.99\%$ single-interval depletion across a $100\times$ jump; see item 3 below for the IEEE-754 float64 single-voxel debit refusal boundary at $n_{\text{out}} \le \tfrac{1}{2}\operatorname{ulp}_-(n_{\text{in}})$)!
    - **Exact finite-amplitude stencil heat ($Q_{\text{stencil}}^{\text{up}} \ge 0$):**
      $$Q_{\text{stencil}}^{\text{up}} = \underbrace{10^{-3} RT\,\Delta S \sum_m w_m\,\phi\!\left(\frac{C_m}{C^{\text{in}}}\right)}_{\ge 0 \text{ (pre-mixing heat } Q_{\text{pre}} \text{)}} + \underbrace{10^{-3} RT\, V_{\text{vox}} \sum_m C_m'\left[(1 - w_m)\,\phi\!\left(\frac{C_m}{C_m'}\right) + w_m\,\phi\!\left(\frac{\gamma C_m}{C_m'}\right)\right]}_{\ge 0 \text{ (voxel return homogenization heat } Q_{\text{ret}} \text{)}} \ge 0.$$
    - **Exact algebraic identity:**
@@ -221,7 +221,12 @@ This yields **exact, closed-form, manifestly non-negative** finite-amplitude ste
      - Otherwise: direct $\phi(u) - (1+\eta)\phi((u+\eta)/(1+\eta))$.
    - **Exact algebraic identity:** $\Delta F_{\text{stage}} - \Delta F_{\text{grid,exch}} \equiv Q_{\text{stencil}}^{\text{sec}} \ge 0$.
 
-3. **Exact degenerate limits (both signs):** Whenever (i) $K_{\text{st}} = 1$ (`nearest`: $w_0 = 1$, $N_0 = n_{\text{in}}$, $N_0' = n_{\text{out}}$), (ii) the local stencil is uniform ($C_m \equiv C^{\text{in}}$), or (iii) $\Delta S = 0$, both $Q_{\text{pre}} \equiv 0$ and $Q_{\text{ret}} \equiv 0$ identically! *(Verified in Benchmark 2D: even at $99.99\%$ single-interval uptake across a $100\times$ discontinuous jump on 8 trilinear voxels, $|\Delta F_{\text{grid,exch}} - \Delta F_{\text{stage}} + Q_{\text{stencil}}| = 8.88 \times 10^{-16}\text{ pJ}$, $Q_{\text{stencil}} = 3.869\text{ pJ} > 0$, $\min N' = 0.0146\text{ fmol} > 0$.)* $\blacksquare$
+3. **Exact degenerate limits (both signs):**
+   - **(i) Single-voxel stencil** ($w_{m^*} = 1$, all other $w_m = 0$, e.g., `nearest` $K_{\text{st}} = 1$, so $N_{m^*} = n_{\text{in}}$ and $N_{m^*}' = n_{\text{out}}$) or **(iii) zero net transfer** ($\Delta S = 0$): **both** $Q_{\text{pre}} \equiv 0$ and $Q_{\text{ret}} \equiv 0$ identically.
+   - **(ii) Uniform local stencil** ($C_m \equiv C^{\text{in}}$): eliminates **pre-mixing heat** ($Q_{\text{pre}} \equiv 0$ identically for both uptake and secretion), **not** return homogenization heat $Q_{\text{ret}}$. Whenever $\Delta S \neq 0$ and any voxel has fractional weight $0 < w_m < 1$, returning the exchanged fractional volume $w_m V_{\text{vox}}$ to homogenize with the untouched $(1 - w_m) V_{\text{vox}}$ remainder releases strictly positive $Q_{\text{ret}} > 0$ (equal identically to the Jensen convexity gap $\Delta F_{\text{stage}} - \Delta F_{\text{grid,exch}}$). For example, with two equal voxels ($w = [0.5, 0.5]$, $N_0 = 1\text{ fmol}$, $V_{\text{vox}} = 1\text{ pL}$, $T = 310\text{ K}$) and $\Delta S = \pm 0.5\text{ fmol}$, $Q_{\text{pre}} = 0$ and $Q_{\text{ret}} = 0.218956\text{ pJ}$ (uptake) / $0.129747\text{ pJ}$ (secretion).
+   - **FP64 single-voxel debit refusal boundary:** In IEEE-754 float64 additive unstaging ($N_m' = N_m - \text{debit}_m$), when a single-voxel stencil ($w_{m^*} = 1$) depletes to $n_{\text{out}} \le \tfrac{1}{2}\operatorname{ulp}_-(n_{\text{in}})$ (i.e., $\le 2^{-54} n_{\text{in}}$ at powers of two such as $n_{\text{in}} = 1\text{ fmol}$, up to $< 2^{-53} n_{\text{in}}$ across a binade), $\Delta S = n_{\text{in}} - n_{\text{out}}$ rounds to $n_{\text{in}}$ so $N_{m^*} - \text{debit}_{m^*}$ rounds to $0.0$; the operator refuses fail-closed (`non_positive_inventory`, §4.2), preserving the original voxel unchanged, while endpoint free-energy changes $\Delta F(n_{\text{start}}, n_{\text{end}})$ remain finite via the cancellation-free both-tail branch outside $[2^{-40}, 2^{40}]$ (and multi-voxel stencils with fractional weights $0 < w_m < 1$ remain strictly positive and exact down to $n_{\text{out}} = 2^{-54} n_{\text{in}}$ and beyond).
+
+   *(Verified in Benchmark 2D: even at $99.99\%$ single-interval uptake across a $100\times$ discontinuous jump on 8 trilinear voxels, $|\Delta F_{\text{grid,exch}} - \Delta F_{\text{stage}} + Q_{\text{stencil}}| = 8.88 \times 10^{-16}\text{ pJ}$, $Q_{\text{stencil}} = 3.869\text{ pJ} > 0$, $\min N' = 0.0146\text{ fmol} > 0$.)* $\blacksquare$
 
 #### Theorem 4 — Exact Mid-Interval and Boundary Energy Telescoping (Zero Double-Counting)
 
@@ -523,8 +528,8 @@ Initial condition forms supported deterministically at bind time: `"uniform"`, `
 | --- | --- | --- |
 | Grid geometry (`shape: [Nx, Ny, Nz]`, `low_m`, `spacing_m`) | `fields[].epochs[].grid` (`shape`, `low`, `spacing`, `values_at: "cell"`) | Direct length-unit conversion (`m` $\to$ package length unit); capability `field_grid@1`. |
 | `field_amount_fmol / V_vox` (`[sample, S_g, Nz, Ny, Nx]`) | `track` of kind `field`, `arrays.value`: `[sample, z, y, x]` (single species) or `[sample, z, y, x, member]` (multi-species, `quantity_members@1`) | Exact `[z, y, x]` memory order (`x` last and fastest) — zero transpose per species. Chunks carry `value_min`/`value_max` (`chunk.range`); packager handles `bricks` (`array_bricks@1`) and coarser `levels`. |
-| `field_anchored_voxels` (`i + Nx*(j + Ny*k)`) & per-interval voxel debits (`[sample, P, K_st]`) | `track` of kind `exchange` (`field_exchange@1`): `cell: uint32 [sample, entity, slot]`, `amount: float64 [sample, entity, slot]`, `positive: "from_field"` | Exact 1-to-1 match (`FIELDS.md` line 126 linear index, line 204 arrays, line 213 multiple nonzero slots summing cleanly on display). |
-| `field_sampled_concentration_mM` (`[sample, S_g, P]`) | Entity `quantity` with `sampled_from: {"field_id": ...}` | Records the exact concentration the cell encountered along its trajectory without re-simulating wakes (`FIELDS.md` line 222). |
+| `field_anchored_voxels` (`i + Nx*(j + Ny*k)`) & per-interval voxel debits (`[sample, P, K_st]`) | `track` of kind `exchange` (`field_exchange@1`): `cell: uint32 [sample, entity, slot]`, `amount: float64 [sample, entity, slot]` (`FIELDS.md` on `main`; trailing `member` axis `[sample, entity, slot, member]` with `cell` staying `[sample, entity, slot]` agreed for revision 2.0 `spatial-replay-20`), `positive: "from_field"` | Exact 1-to-1 match for single-species tracks (`FIELDS.md` sections *"An epoch given on a grid"* for the cell linear index and *"An exchange between bodies and a field (`field_exchange@1`)"* for `cell`/`amount` shapes and multiple nonzero slots summing cleanly on display). |
+| `field_sampled_concentration_mM` (`[sample, S_g, P]`) | Entity `quantity` with `sampled_from: {"field_id": ...}` | Records the exact concentration the cell encountered along its trajectory without re-simulating wakes (`FIELDS.md` section *"The field as a body met it"*). |
 
 ---
 
@@ -572,7 +577,7 @@ Every refusal carries the canonical prefix `"cells.operator.continuum_field_exch
 **Run-time refusals (step returns start state, `valid = False`, never clips or repairs):**
 1. `position_out_of_bounds`: Non-finite port position or $\mathbf{x}_p \notin [\mathbf{x}_{\text{low}}, \mathbf{x}_{\text{high}}]$.
 2. `overlapping_port_footprints_phase1`: Two ports on a multi-port cell share a stencil voxel in Phase 1.
-3. `non_positive_inventory`: Any post-exchange staging node $n_{s,o_p}^{\text{out}} \le 0$ or post-update voxel $N_{s,\mathbf{v}}' \le 0$ or non-finite.
+3. `non_positive_inventory`: Any post-exchange staging node $n_{s,o_p}^{\text{out}} \le 0$, post-restage staging node $n_{s,o_p}^{\text{ref}} + \Delta n_{s,o_p} \le 0$, or post-update voxel $N_{s,\mathbf{v}}' \le 0$ or non-finite (including the IEEE-754 float64 single-voxel debit refusal boundary $n_{\text{out}} \le \tfrac{1}{2}\operatorname{ulp}_-(n_{\text{in}})$ — $\le 2^{-54} n_{\text{in}}$ at powers of two, up to $< 2^{-53} n_{\text{in}}$ across a binade — on a $w_{m^*} = 1$ stencil, where $\Delta S = n_{\text{in}} - n_{\text{out}}$ rounds to $n_{\text{in}}$ and $N_{m^*} - \text{debit}_{m^*}$ rounds to $0.0$, preserving the original voxel unchanged).
 4. `step_size_mismatch`: $|\Delta t - \Delta t_{\text{bound}}| > 10^{-6}\Delta t_{\text{bound}}$ (precomputed Thomas factors are bound to $\Delta t_{\text{exch}} = K_{\text{exch}}\Delta t$).
 5. `thomas_reconstruction_residual`: Flux-form reconstruction deviates from Thomas solve beyond $64\,\varepsilon\,\|N^{(1)}\|_\infty$.
 6. `heat_domain`: Any diffusion or stencil heat negative below `-1e-12 pJ` or non-finite.
@@ -644,7 +649,7 @@ Every refusal carries the canonical prefix `"cells.operator.continuum_field_exch
 
 ## 6. Locked Phase 1 Build Defaults & Implementation Checklist
 
-All architectural choices for Phase 1 are **locked** below so this specification can be committed directly to `docs/MOVING_FIELD_EXCHANGE_DESIGN.md` and handed to the Phase 1 builder without ambiguity:
+All architectural choices for Phase 1 are **locked** below (implemented in D491):
 
 | Parameter / Decision | Locked Phase 1 Default | Rationale |
 | --- | --- | --- |
