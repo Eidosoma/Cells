@@ -2255,11 +2255,12 @@ def field_exchange(out, bodies=None):
     b_times = b_times[0]
     taken = {"meaning": "The amount of the first substance moved between a body and a cell", "unit": "amol", "positive": "from_field"}
     if bodies:
-        # Many bodies on a lattice through the grid, each taking 0.125 amol from each cell of its block each row.
+        # Many bodies on a lattice through the grid, each taking 0.125 amol from each cell of its block where the medium is,
+        # each row (a cell of its block where the medium is not is met with no amount: its slot is not used).
         names = [f"body-{n}" for n in range(bodies)]
         side = max(1, round(bodies ** (1.0 / 3.0)) + 1)
         place = {name: [-5.0 * nx + 10.0 * nx * ((n % side) + 0.5) / side, -5.0 * ny + 10.0 * ny * (((n // side) % side) + 0.5) / side, -5.0 * nz + 10.0 * nz * ((n // side // side % side) + 0.5) / side] for n, name in enumerate(names)}
-        slots, met = 8, (lambda body, t0, t1: [(cell, 0.125) for cell in block_of(place[body], grid)])
+        slots, met = 8, (lambda body, t0, t1: [(cell, 0.125) for cell in block_of(place[body], grid) if present[cell]])
         alive, unused = (lambda body, t: True), (lambda body: 0)
         entities += [{"id": name, "label": f"Body {n}", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS} for n, name in enumerate(names)]
     else:
