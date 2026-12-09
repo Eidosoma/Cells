@@ -1,0 +1,24 @@
+{
+  "koop_jakobsen2021_root_oxygen_overlap@1": {
+    "doi": "10.3389/fpls.2021.669751",
+    "locator": "Figure 2, low-marsh preparations LM2 and LM3. Figure 4 follows the aggregate oxygenated area. Figure 5 profiles individual roots.",
+    "preparation": "Waterlogged sediment around living Elymus athericus roots.",
+    "measurement": "A two-point calibrated planar optode records the shared oxygen field as a percentage of atmospheric saturation.",
+    "low_marsh_replicates": 4,
+    "approximate_pixels_per_mm": 5,
+    "image_interval_in_light_min": 30,
+    "scope": "The authors identify overlapping oxygenated zones in two preparations. Oxygen supply to each contributing root and the full three-dimensional inventory were unmeasured."
+  },
+  "paul_dhar2022_evaporating_pair@1": {
+    "doi": "10.1115/1.4055674",
+    "methods_url": "https://www.researchgate.net/publication/388923537_Evaporative_thermo-fluid-dynamics_of_constrained_droplets_and_liquid_bridges",
+    "locator": "Paul, thesis chapter 5, figures 5.2 and 5.4 (drop histories) and table 5.2 (effective humidity). The thesis and paper report the same experiment.",
+    "preparation": "One pendant and one sessile water droplet evaporate simultaneously in a chamber.",
+    "initial_pendant_uL": 6,
+    "initial_sessile_uL": 4,
+    "repeats": 3,
+    "reported_max_fractional_run_deviation": 0.05,
+    "measurement": "Images track pendant diameter and sessile volume inferred from droplet shape over time.",
+    "scope": "The local effective humidity is inferred from the sessile evaporation rate. There is no independent spatial vapor measurement or time-matched total field gain."
+  }
+}
