@@ -308,6 +308,33 @@ class CellsViewer extends HTMLElement {
       // The Experiments tab's landing stands under the bar with no 3D stage too.
     }
     observe(this.bar, () => this.style.setProperty("--bar-height", `${this.bar.offsetHeight}px`));
+    // A press held on the species switch holds the chrome's drawing (renderChrome): the press is taken at its pointer's
+    // pressing, let go at its release or cancel, after which what waited is drawn once the click has been dealt with. A
+    // release the page never sees (outside the window) lets it go after two seconds.
+    const letGo = () => {
+      clearTimeout(this.chromeHeldTimer);
+      if (!this.chromeHeld) return;
+      this.chromeHeld = false;
+      if (!this.chromeWaiting) return;
+      this.chromeWaiting = false;
+      setTimeout(() => this.isConnected && this.renderChrome(), 0);
+    };
+    this.shadowRoot.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!event.composedPath().some((element) => element.classList?.contains("species-pick") || element.classList?.contains("species-option"))) return;
+        this.chromeHeld = true;
+        clearTimeout(this.chromeHeldTimer);
+        this.chromeHeldTimer = setTimeout(letGo, 2000);
+      },
+      { capture: true, signal }
+    );
+    window.addEventListener("pointerup", letGo, { signal });
+    window.addEventListener("pointercancel", letGo, { signal });
+    signal.addEventListener("abort", () => {
+      clearTimeout(this.chromeHeldTimer);
+      this.chromeHeld = this.chromeWaiting = false;
+    }, { once: true });
     const query = new URLSearchParams(location.search);
     // "still" turns transitions off, so a screenshot shows the settled state.
     if (query.get("still")) {
@@ -1077,6 +1104,14 @@ class CellsViewer extends HTMLElement {
   // ------------------------------------------------------------ rendering the interface
 
   renderChrome() {
+    // While a press is held on the species switch, its pill or a row of its list, the chrome waits to be drawn again until the
+    // press is let go (start(), above): a button or a row replaced between a press and its release never receives the click,
+    // so a press made as a late file or font arrived was lost (9 December 2026: the list did not open, or a row pressed was
+    // not chosen, on a loaded machine). The legend holds its own drawing for a press in the same way (src/ui/legend.js).
+    if (this.chromeHeld) {
+      this.chromeWaiting = true;
+      return;
+    }
     this.renderLegend();
     this.renderIndex();
     const chrome = this.withEntries(this.current?.chrome?.() || {});
@@ -1443,8 +1478,19 @@ class CellsViewer extends HTMLElement {
       const id = event.target.closest?.("[data-species]")?.dataset.species;
       if (id && id !== this.speciesMenu.active) this.moveSpecies(id, { scroll: false });
     });
-    list.addEventListener("click", (event) => {
+    // A row pressed is kept until its click. Should the rows move under a pointer that has not moved (the page's own font
+    // arriving during the press lays them out again), the release falls on another row and the click reaches only what the
+    // two rows share: the row pressed is the one meant, and it is chosen (9 December 2026, seen on a loaded machine). A
+    // pointer that moved to another row before its release chooses nothing, as before.
+    list.addEventListener("pointerdown", (event) => {
       const id = event.target.closest?.("[data-species]")?.dataset.species;
+      this.speciesPress = id ? { id, x: event.x, y: event.y } : null;
+    });
+    list.addEventListener("click", (event) => {
+      const press = this.speciesPress;
+      this.speciesPress = null;
+      let id = event.target.closest?.("[data-species]")?.dataset.species;
+      if (!id && press && Math.hypot(event.x - press.x, event.y - press.y) <= 8) id = press.id;
       if (id) this.chooseSpecies(id);
     });
     // While the list is open a clear sheet lies over the rest of the page: a press beside the

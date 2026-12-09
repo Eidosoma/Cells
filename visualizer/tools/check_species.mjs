@@ -672,6 +672,33 @@ try {
   check("the focus stays on the pill when the page's chrome is drawn again", (await focused()) === "pill", JSON.stringify(await focused()));
   await evaluate(`${V}.select(null)`);
   await sleep(200);
+  // A press on the switch is taken whatever the page does while it is held (9 December 2026: on a loaded machine the page's
+  // own font arrived between a press and its release; the chrome drawn again for it replaced the pill or the row pressed, and
+  // the rows laid out again in it moved under the still pointer, and the press was lost). Here the chrome is drawn again
+  // while the press is held, and on a row the rows move down by a row's height as well, so that the release falls elsewhere.
+  const heldPress = async (x, y, during) => {
+    await mouse("mouseMoved", x, y, { button: "none", buttons: 0 });
+    await mouse("mousePressed", x, y);
+    const said = await evaluate(during);
+    await mouse("mouseReleased", x, y, { buttons: 0 });
+    await sleep(350);
+    return said;
+  };
+  const pressedPill = await pill();
+  await heldPress(pressedPill.x, pressedPill.y, `${V}.renderChrome()`);
+  check("a press on the pill opens the list though the page's chrome is drawn again while the press is held", await settled(true), JSON.stringify(await list()));
+  if (!(await list()).open) await openList();
+  const ownRow = await rowAt("planarian");
+  const releasedOn = await heldPress(ownRow.x, ownRow.y, `(() => {
+    const v = ${V}, root = v.shadowRoot, row = root.querySelector('.species-list [data-species="planarian"]');
+    v.renderChrome();
+    row.closest(".species-section").style.paddingTop = row.offsetHeight + "px";
+    const hit = root.elementFromPoint(${ownRow.x}, ${ownRow.y});
+    return hit?.closest?.("[data-species]")?.dataset.species ?? hit?.className ?? null;
+  })()`);
+  const rowClosed = await settled(false);
+  s = await state();
+  check("a press on a row chooses that row though the chrome is drawn again and the rows move under the still pointer before the press is let go", releasedOn !== "planarian" && rowClosed && s.species === "planarian", JSON.stringify([releasedOn, rowClosed, s.species]));
 
   await pressSpecies("syn3a");
   s = await state();
