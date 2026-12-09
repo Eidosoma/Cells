@@ -320,6 +320,17 @@
      },
      "frame_id": {
       "$ref": "#/$defs/id"
+     },
+     "taxon": {
+      "description": "An identifier of the NCBI Taxonomy: a whole number from 1, judged by its value; no validator looks it up.",
+      "allOf": [
+       {
+        "$ref": "#/$defs/count"
+       },
+       {
+        "minimum": 1
+       }
+      ]
      }
     }
    }
@@ -1510,6 +1521,9 @@
        "says": {
         "$ref": "#/$defs/words"
        },
+       "label": {
+        "$ref": "#/$defs/words"
+       },
        "model": {
         "$ref": "#/$defs/words"
        },
@@ -1540,7 +1554,112 @@
          "$ref": "#/$defs/words"
         }
        },
-       "stage": false
+       "stage": false,
+       "pieces": {
+        "description": "The named pieces of code that compute what the entry applies to; no validator looks one up.",
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "id",
+          "role"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*\\.[a-z][A-Za-z0-9_]*@(0|[1-9][0-9]*)$"
+          },
+          "role": {
+           "enum": [
+            "model",
+            "kind",
+            "law",
+            "operator"
+           ]
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       },
+       "parameters": {
+        "description": "The numbers the pieces ran with: each a parameter the manifest declares, its value and where it comes from.",
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "parameter_id",
+          "value",
+          "source"
+         ],
+         "properties": {
+          "parameter_id": {
+           "$ref": "#/$defs/id"
+          },
+          "value": {
+           "description": "A number (finite), words, or true or false, as a run's parameter is; equal to the run's own where it gives the parameter, the kind judged first.",
+           "type": [
+            "number",
+            "string",
+            "boolean"
+           ]
+          },
+          "source": {
+           "$ref": "#/$defs/words"
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       },
+       "reads": {
+        "type": "object",
+        "properties": {
+         "tracks": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+         },
+         "fields": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+         }
+        },
+        "additionalProperties": false,
+        "minProperties": 1,
+        "description": "What the component takes in: tracks and fields the view declares."
+       },
+       "sets": {
+        "type": "object",
+        "properties": {
+         "tracks": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+         },
+         "event_kinds": {
+          "type": "array",
+          "items": {
+           "$ref": "#/$defs/namespaced"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+         }
+        },
+        "additionalProperties": false,
+        "minProperties": 1,
+        "description": "What the component determines: tracks the view declares and kinds of event."
+       }
       }
      }
     },
@@ -1609,7 +1728,12 @@
          "source",
          "packaging"
         ]
-       }
+       },
+       "label": false,
+       "pieces": false,
+       "parameters": false,
+       "reads": false,
+       "sets": false
       }
      }
     },
@@ -1669,12 +1793,173 @@
        "context_only": {
         "type": "boolean"
        },
-       "stage": false
+       "stage": false,
+       "label": false,
+       "pieces": false,
+       "parameters": false,
+       "reads": false,
+       "sets": false
       }
      }
     }
    },
    "additionalProperties": false
+  },
+  "body_models": {
+   "description": "Optional (revision 2.0, step 8): the run's body models; a view that lists any requires body_model@1.",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "body_model_id",
+     "entity_id",
+     "kind",
+     "origin",
+     "ports"
+    ],
+    "properties": {
+     "body_model_id": {
+      "$ref": "#/$defs/id"
+     },
+     "entity_id": {
+      "$ref": "#/$defs/words"
+     },
+     "kind": {
+      "enum": [
+       "rod_bacterium"
+      ]
+     },
+     "taxon": {
+      "description": "An identifier of the NCBI Taxonomy: a whole number from 1, judged by its value; no validator looks it up.",
+      "allOf": [
+       {
+        "$ref": "#/$defs/count"
+       },
+       {
+        "minimum": 1
+       }
+      ]
+     },
+     "origin": {
+      "allOf": [
+       {
+        "$ref": "#/$defs/origin"
+       },
+       {
+        "properties": {
+         "kind": {
+          "const": "illustrative"
+         }
+        }
+       }
+      ]
+     },
+     "ports": {
+      "type": "object",
+      "properties": {
+       "pose": {
+        "type": "object",
+        "required": [
+         "frame_id"
+        ],
+        "properties": {
+         "frame_id": {
+          "$ref": "#/$defs/id"
+         }
+        },
+        "additionalProperties": false
+       },
+       "shape": {
+        "type": "object",
+        "required": [
+         "representation_id",
+         "stands_for"
+        ],
+        "properties": {
+         "representation_id": {
+          "$ref": "#/$defs/id"
+         },
+         "stands_for": {
+          "$ref": "#/$defs/words"
+         }
+        },
+        "additionalProperties": false
+       },
+       "turning": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "entity_id",
+          "frame_id",
+          "role",
+          "leaves",
+          "foot"
+         ],
+         "properties": {
+          "entity_id": {
+           "$ref": "#/$defs/words"
+          },
+          "frame_id": {
+           "$ref": "#/$defs/id"
+          },
+          "role": {
+           "$ref": "#/$defs/words"
+          },
+          "leaves": {
+           "enum": [
+            "+axis",
+            "-axis"
+           ]
+          },
+          "foot": {
+           "enum": [
+            "mount",
+            "placed"
+           ]
+          },
+          "state_track_id": {
+           "$ref": "#/$defs/id"
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       },
+       "places": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "required": [
+          "track_id",
+          "place",
+          "display"
+         ],
+         "properties": {
+          "track_id": {
+           "$ref": "#/$defs/id"
+          },
+          "place": {
+           "$ref": "#/$defs/words"
+          },
+          "display": {
+           "enum": [
+            "tint",
+            "beads",
+            "level"
+           ]
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1
+       }
+      },
+      "additionalProperties": false
+     }
+    },
+    "additionalProperties": false
+   }
   },
   "required_capabilities": {
    "$ref": "#/$defs/required_capabilities"
@@ -1759,7 +2044,8 @@
      "array_bricks@1",
      "field_grid@1",
      "field_exchange@1",
-     "populations@1"
+     "populations@1",
+     "body_model@1"
     ]
    }
   },

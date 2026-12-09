@@ -81,7 +81,8 @@ export const NAMES = Object.freeze({
     "array_bricks@1": "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are",
     "field_grid@1": "A quantity in space, a field, given in an epoch on a regular grid of cells or of nodes, its samples on a track of kind field, with a static mask of where the medium is and coarser levels the packager makes",
     "field_exchange@1": "An exchange between bodies and a field given on a grid: for each body and each row, the cells it met since the row saved before and the amount that moved with each, signed",
-    "populations@1": "Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members"
+    "populations@1": "Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members",
+    "body_model@1": "A view's body models: an entity that may be drawn with a viewer's model of a kind of body the registry names, its frames and tracks bound to the kind's ports, an illustration"
   },
   "reserved_capabilities": [],
   "dtypes": {
@@ -181,7 +182,7 @@ export const NAMES = Object.freeze({
   },
   "detail": {
     "physical_approximation": {
-      "words": ["model", "equations", "validity", "evidence"],
+      "words": ["label", "model", "equations", "validity", "evidence"],
       "lists": ["resolved", "eliminated", "assumptions"],
       "flags": []
     },
@@ -400,7 +401,163 @@ export const NAMES = Object.freeze({
   "summary_where": { "box": ["frame_id", "low", "high"], "category": ["track_id", "value"] },
   "bin_keys": ["low", "high"],
   "population_tracks": ["position", "direction", "rigid_pose", "phase", "quantity", "exchange"],
-  "population_shapes": ["marker", "sphere", "capsule", "heading_glyph", "ellipsoid", "cylinder", "ring", "cone", "box", "helix"]
+  "population_shapes": ["marker", "sphere", "capsule", "heading_glyph", "ellipsoid", "cylinder", "ring", "cone", "box", "helix"],
+  "detail_physical_only": [
+    "label",
+    "pieces",
+    "parameters",
+    "reads",
+    "sets"
+  ],
+  "piece_keys": [
+    "id",
+    "role"
+  ],
+  "piece_roles": [
+    "model",
+    "kind",
+    "law",
+    "operator"
+  ],
+  "piece_pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*\\.[a-z][A-Za-z0-9_]*@(0|[1-9][0-9]*)$",
+  "detail_parameter_keys": [
+    "parameter_id",
+    "value",
+    "source"
+  ],
+  "reads_keys": [
+    "tracks",
+    "fields"
+  ],
+  "sets_keys": [
+    "tracks",
+    "event_kinds"
+  ],
+  "body_model_capability": "body_model@1",
+  "body_model_keys": [
+    "body_model_id",
+    "entity_id",
+    "kind",
+    "taxon",
+    "origin",
+    "ports"
+  ],
+  "body_model_required": [
+    "body_model_id",
+    "entity_id",
+    "kind",
+    "origin",
+    "ports"
+  ],
+  "body_origin": "illustrative",
+  "body_ports": [
+    "pose",
+    "shape",
+    "turning",
+    "places"
+  ],
+  "body_port_keys": {
+    "pose": [
+      "frame_id"
+    ],
+    "shape": [
+      "representation_id",
+      "stands_for"
+    ]
+  },
+  "turning_keys": [
+    "entity_id",
+    "frame_id",
+    "role",
+    "leaves",
+    "foot",
+    "state_track_id"
+  ],
+  "turning_required": [
+    "entity_id",
+    "frame_id",
+    "role",
+    "leaves",
+    "foot"
+  ],
+  "place_keys": [
+    "track_id",
+    "place",
+    "display"
+  ],
+  "leaves": [
+    "+axis",
+    "-axis"
+  ],
+  "feet": [
+    "mount",
+    "placed"
+  ],
+  "body_displays": {
+    "tint": {
+      "roles": [
+        "state",
+        "categorical"
+      ],
+      "signed": false
+    },
+    "beads": {
+      "roles": [
+        "rate"
+      ],
+      "signed": true
+    },
+    "level": {
+      "roles": [
+        "state"
+      ],
+      "signed": false
+    }
+  },
+  "body_kinds": {
+    "rod_bacterium": {
+      "required": [
+        "pose",
+        "shape"
+      ],
+      "shapes": [
+        "capsule"
+      ],
+      "surfaces": [
+        "cell_membrane",
+        "outer_surface"
+      ],
+      "roles": [
+        "flagellum"
+      ],
+      "places": {
+        "envelope": {
+          "of": "body",
+          "displays": [
+            "tint"
+          ]
+        },
+        "cytoplasm": {
+          "of": "body",
+          "displays": [
+            "level"
+          ]
+        },
+        "filament": {
+          "of": "turning",
+          "displays": [
+            "tint"
+          ]
+        },
+        "motor": {
+          "of": "turning",
+          "displays": [
+            "beads"
+          ]
+        }
+      }
+    }
+  }
 });
 
 export const FORMATS = NAMES.formats;

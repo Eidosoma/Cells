@@ -215,7 +215,7 @@ def manifest_schema():
             "level": {"enum": list(C.LEVELS)},
             "experiment": experiment,
             "example": {"description": "The package's numbers are invented: `says` gives that in words.", **obj(["says"], {"says": ref("words")})},
-            "subjects": array_of(obj(["id", "label"], {"id": ref("id"), "label": ref("words")})),
+            "subjects": array_of(obj(["id", "label"], {"id": ref("id"), "label": ref("words"), "taxon": TAXON})),
             "parameters": {"description": "The parameters a run may give, each once: required, and empty where there are none.", **array_of(parameter)},
             "runs": array_of(run, minItems=1),
             "comparisons": {"description": "How the package's runs relate, each a comparison of a kind of the table: required, and empty where there are none.", **array_of(comparison)},
@@ -491,6 +491,54 @@ def event_schema():
     )
 
 
+# A taxon (an identifier of the NCBI Taxonomy, revision 2.0, step 8): a whole number from 1, held by its value.
+TAXON = {"description": "An identifier of the NCBI Taxonomy: a whole number from 1, judged by its value; no validator looks it up.", "allOf": [ref("count"), {"minimum": 1}]}
+
+
+def physical_parts():
+    """What a physical approximation names of how a part is modelled (revision 2.0, step 8; MODELLED_PARTS.md): its
+    pieces, its numbers as it ran, and what a component reads and sets. Each is refused on the other two lists."""
+    piece = obj(list(C.PIECE_KEYS), {"id": {"type": "string", "pattern": C.PIECE_PATTERN}, "role": {"enum": list(C.PIECE_ROLES)}}, additionalProperties=False)
+    number = obj(list(C.DETAIL_PARAMETER_KEYS), {"parameter_id": ref("id"), "value": {"description": "A number (finite), words, or true or false, as a run's parameter is; equal to the run's own where it gives the parameter, the kind judged first.", "type": ["number", "string", "boolean"]}, "source": ref("words")}, additionalProperties=False)
+    ids = {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": True}
+    kinds = {"type": "array", "items": ref("namespaced"), "minItems": 1, "uniqueItems": True}
+    return {
+        "pieces": {"description": "The named pieces of code that compute what the entry applies to; no validator looks one up.", **array_of(piece, minItems=1)},
+        "parameters": {"description": "The numbers the pieces ran with: each a parameter the manifest declares, its value and where it comes from.", **array_of(number, minItems=1)},
+        "reads": obj([], {"tracks": ids, "fields": ids}, additionalProperties=False, minProperties=1, description="What the component takes in: tracks and fields the view declares."),
+        "sets": obj([], {"tracks": ids, "event_kinds": kinds}, additionalProperties=False, minProperties=1, description="What the component determines: tracks the view declares and kinds of event."),
+    }
+
+
+def body_model_schema():
+    """A view's body model (revision 2.0, step 8; BODY_MODELS.md): an entity drawn with a model of a kind the registry
+    names, its ports bound. What the registry allows of each kind, and what a port names, the validators hold."""
+    turning = obj(list(C.TURNING_REQUIRED), {"entity_id": ref("words"), "frame_id": ref("id"), "role": ref("words"), "leaves": {"enum": list(C.LEAVES)}, "foot": {"enum": list(C.FEET)}, "state_track_id": ref("id")}, additionalProperties=False)
+    place = obj(list(C.PLACE_KEYS), {"track_id": ref("id"), "place": ref("words"), "display": {"enum": list(C.BODY_DISPLAYS)}}, additionalProperties=False)
+    ports = obj(
+        [],
+        {
+            "pose": obj(["frame_id"], {"frame_id": ref("id")}, additionalProperties=False),
+            "shape": obj(["representation_id", "stands_for"], {"representation_id": ref("id"), "stands_for": ref("words")}, additionalProperties=False),
+            "turning": array_of(turning, minItems=1),
+            "places": array_of(place, minItems=1),
+        },
+        additionalProperties=False,
+    )
+    return obj(
+        list(C.BODY_MODEL_REQUIRED),
+        {
+            "body_model_id": ref("id"),
+            "entity_id": ref("words"),
+            "kind": {"enum": list(C.BODY_KINDS)},
+            "taxon": TAXON,
+            "origin": {"allOf": [ref("origin"), {"properties": {"kind": {"const": C.BODY_ORIGIN}}}]},
+            "ports": ports,
+        },
+        additionalProperties=False,
+    )
+
+
 def detail_schema():
     """A view's three declarations of detail: exactly these three lists, each entry typed by its list's named fields."""
     lists = {}
@@ -504,6 +552,10 @@ def detail_schema():
             **{key: {"type": "boolean"} for key in named["flags"]},
             "stage": {"description": "Where the reduction was made; absent, the source. A source package states none of the packaging (the Python validator; it reads the level in the manifest).", "enum": list(C.DETAIL_STAGES)} if name == "recording_reduction" else False,
         }
+        if name == "physical_approximation":
+            properties.update(physical_parts())
+        else:
+            properties.update({key: False for key in C.DETAIL_PHYSICAL_ONLY})
         lists[name] = array_of(obj(["id", "applies_to", "says"], properties))
     return obj(list(C.DETAIL), lists, additionalProperties=False)
 
@@ -640,6 +692,7 @@ def view_schema():
             "instance_kind": {"enum": list(C.INSTANCE_KINDS)},
             "lifetime": obj(["birth_s", "death_s"], {"birth_s": ref("number_or_null"), "death_s": ref("number_or_null")}),
             "frame_id": ref("id"),
+            "taxon": TAXON,
         },
     )
     relationship = obj(
@@ -692,6 +745,7 @@ def view_schema():
             "provenance": obj(properties={"reference": {"description": "The document the provenance names, where it is a string: a path inside the package.", **when({"type": "string"}, ref("path"))}}),
             "unavailable": {"type": "array"},
             "detail": detail_schema(),
+            "body_models": {"description": "Optional (revision 2.0, step 8): the run's body models; a view that lists any requires body_model@1.", **array_of(body_model_schema())},
             "required_capabilities": ref("required_capabilities"),
             "optional_capabilities": ref("optional_capabilities"),
             "laws": {"description": "Optional; read by no validator."},

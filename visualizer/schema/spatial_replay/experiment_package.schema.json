@@ -153,6 +153,17 @@
      },
      "label": {
       "$ref": "#/$defs/words"
+     },
+     "taxon": {
+      "description": "An identifier of the NCBI Taxonomy: a whole number from 1, judged by its value; no validator looks it up.",
+      "allOf": [
+       {
+        "$ref": "#/$defs/count"
+       },
+       {
+        "minimum": 1
+       }
+      ]
      }
     }
    }
@@ -619,7 +630,8 @@
      "array_bricks@1",
      "field_grid@1",
      "field_exchange@1",
-     "populations@1"
+     "populations@1",
+     "body_model@1"
     ]
    }
   },

@@ -431,6 +431,15 @@ const onlyJunctions = (keep) => (b) => {
     }
   });
 };
+// Body models (revision 2.0, step 8; BODY_MODELS.md): the moving rod's model (foot mount) and the schematic mounts'
+// (foot placed), each rod-0 drawn as a rod_bacterium, its five parts flagella, rod-level on the envelope and part-state
+// on the filaments. What models a part (MODELLED_PARTS.md): the driven shaft's speed-rule and drive, and the comparisons'
+// shaft-model in each run.
+const ROD = { of: "moving-rod", run: "rates-1" }, PLACED = { of: "schematic-mounts", run: "rates-1" };
+const modelOf = (view) => view.body_models[0];
+const entryOf = (view, id) => view.detail.physical_approximation.find((entry) => entry.id === id);
+/** A value written into a document as text where JSON.stringify cannot write it (a number too large for 64 bits). */
+const asText = (file, text) => writeFileSync(file, readFileSync(file, "utf8").replace('"BIG"', text));
 const BREACHES = [
   { ...TURNS, name: "a manifest of the first replay path", code: "manifest.format", make: (b) => b.manifest((m) => (m.format = "cells.experiment_package@1")) },
   // A package of revision 1.6 or 1.7 of this contract (its formats @2, its schema version 2.0.0), which a reader of
@@ -1236,6 +1245,83 @@ const BREACHES = [
     });
   } },
   { ...COMPACT, name: "a seam_origin on a population that joins none", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "cells").seam_origin = { kind: "simulated", says: "Invented." })) },
+  // Body models (revision 2.0, step 8; BODY_MODELS.md, "What a validator would hold"), each under one code.
+  { ...ROD, name: "body models in a run that does not require body_model@1", code: "capability.undeclared", make: dropped("body_model@1") },
+  { ...ROD, name: "body models that are not a list", code: "body.model", make: (b) => b.view((v) => (v.body_models = { model: modelOf(v) })) },
+  { ...ROD, name: "a body model with a field of no body model", code: "body.model", make: (b) => b.view((v) => (modelOf(v).colour = "red")) },
+  { ...ROD, name: "a body model with no origin", code: "body.model", make: (b) => b.view((v) => delete modelOf(v).origin) },
+  { ...ROD, name: "a body model of an entity the view does not declare", code: "body.model", make: (b) => b.view((v) => (modelOf(v).entity_id = "rod-9")) },
+  { ...ROD, name: "two body models of one entity", code: "body.model", make: (b) => b.view((v) => v.body_models.push({ ...structuredClone(modelOf(v)), body_model_id: "rod-0-again" })) },
+  { ...ROD, name: "a body model of a kind the registry does not name", code: "body.model", make: (b) => b.view((v) => (modelOf(v).kind = "coccus")) },
+  { ...ROD, name: "a body model with a port its kind does not have (centreline)", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.centreline = { track_id: "rod-path" })) },
+  { ...ROD, name: "a body model with no shape, which every kind requires", code: "body.model", make: (b) => b.view((v) => delete modelOf(v).ports.shape) },
+  { ...ROD, name: "a body model with no pose, which its kind requires", code: "body.model", make: (b) => b.view((v) => delete modelOf(v).ports.pose) },
+  { ...ROD, name: "a pose bound to a frame that is not the body's", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.pose.frame_id = "part-0-frame")) },
+  { ...ROD, name: "a shape bound to a shape of another entity", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.shape.representation_id = "part-0-pointer")) },
+  { ...ROD, name: "a shape bound to a form the kind does not accept", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.shape.representation_id = "rod-mark")) },
+  { ...ROD, name: "a shape that stands for a surface the kind does not list", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.shape.stands_for = "cell_wall")) },
+  { ...ROD, name: "a turning part bound to a frame that does not hang from the body's by a phase", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].frame_id = "rod-frame")) },
+  { ...ROD, name: "a turning part bound to an entity that is not its frame's", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].entity_id = "part-1")) },
+  { ...ROD, name: "a turning part of a role the kind does not name", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].role = "pilus")) },
+  { ...ROD, name: "a turning part that leaves by neither end of its axis", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].leaves = "sideways")) },
+  { ...ROD, name: "a turning part with a foot of no kind", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].foot = "floating")) },
+  { ...PLACED, name: "a foot on a mount the run declares an illustration", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].foot = "mount")) },
+  { ...ROD, name: "a turning part's state that is no quantity with categories", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[0].state_track_id = "rod-level")) },
+  { ...ROD, name: "one frame bound twice", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.turning[1] = { ...modelOf(v).ports.turning[0] })) },
+  { ...ROD, name: "a place of the body shown with a quantity of the turning parts", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.places[0].track_id = "part-state")) },
+  { ...ROD, name: "a place the kind does not name", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.places[0].place = "flagellum")) },
+  { ...ROD, name: "a display the place does not take", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.places[0].display = "beads")) },
+  { ...ROD, name: "a tint of a quantity of a role a tint does not take (a rate)", code: "body.model", make: (b) => b.view((v) => (modelOf(v).ports.places[0].track_id = "rod-speed")) },
+  { ...ROD, name: "beads of a rate that is neither signed nor directed", code: "body.model", make: (b) => b.view((v) => {
+    // The rod's speed, a rate with no sign, made a quantity of part 0, at the motor of the parts.
+    trackOf(v, "rod-speed").entity_ids = ["part-0"];
+    modelOf(v).ports.places = [{ track_id: "rod-speed", place: "motor", display: "beads" }];
+  }) },
+  { ...ROD, name: "a body model whose origin is not illustrative", code: "body.model", make: (b) => b.view((v) => (modelOf(v).origin.kind = "simulated")) },
+  { ...ROD, name: "a body model whose origin is of no kind of the contract", code: "origin.kind", make: (b) => b.view((v) => (modelOf(v).origin.kind = "guessed")) },
+  { ...ROD, name: "a body model's taxon that is true", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = true)) },
+  { ...ROD, name: "a body model's taxon in words", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = "83333")) },
+  { ...ROD, name: "a body model's taxon with a fraction part", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = 83333.5)) },
+  { ...ROD, name: "a body model's taxon of 0", code: "body.model", make: (b) => b.view((v) => (modelOf(v).taxon = 0)) },
+  { ...ROD, name: "a body model's taxon too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (modelOf(v).taxon = "BIG")), asText(b.viewFile(), "1e400")) },
+  { ...ROD, name: "an entity's taxon that is true", code: "entity.field", make: (b) => b.view((v) => (v.entities[0].taxon = true)) },
+  { ...ROD, name: "a subject's taxon in words", code: "manifest.field", make: (b) => b.manifest((m) => (m.subjects[0].taxon = "83333")) },
+  // What models a part (revision 2.0, step 8; MODELLED_PARTS.md, "What the validators would hold" and the component's).
+  { ...SHAFT, name: "pieces on a recording reduction", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction[0].pieces = [{ id: "example.model.driven_shaft@1", role: "model" }])) },
+  { ...SHAFT, name: "a label on a rendering representation", code: "detail.field", make: (b) => b.view((v) => (v.detail.rendering_representation[0].label = "The body")) },
+  { ...SHAFT, name: "reads on a recording reduction", code: "detail.field", make: (b) => b.view((v) => (v.detail.recording_reduction[0].reads = { tracks: ["shaft-phase"] })) },
+  { ...SHAFT, name: "pieces that are an empty list", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces = [])) },
+  { ...SHAFT, name: "a piece with a field of no piece", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].link = "https://example.org/")) },
+  { ...SHAFT, name: "a piece whose id has no @", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "example.model.driven_shaft")) },
+  { ...SHAFT, name: "a piece whose namespace has a capital", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "Example.model.driven_shaft@1")) },
+  { ...SHAFT, name: "a piece whose version has a leading zero", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "example.model.driven_shaft@01")) },
+  { ...SHAFT, name: "a piece whose id is one word alone", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "driven_shaft@1")) },
+  { ...SHAFT, name: "a piece of a role there is not", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].role = "solver")) },
+  { ...SHAFT, name: "one piece named twice in an entry", code: "detail.field", make: (b) => b.view((v) => entryOf(v, "speed-rule").pieces.push({ ...entryOf(v, "speed-rule").pieces[0] })) },
+  { ...SHAFT, name: "a piece in the engine's namespace in a package of invented numbers", code: "name.reserved", make: (b) => b.view((v) => (entryOf(v, "speed-rule").pieces[0].id = "cells.model.resolved_pump_tissue@3")) },
+  { ...SHAFT, name: "numbers as it ran that are an empty list", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters = [])) },
+  { ...SHAFT, name: "a number as it ran with no source", code: "detail.field", make: (b) => b.view((v) => delete entryOf(v, "speed-rule").parameters[0].source) },
+  { ...SHAFT, name: "a number as it ran of a parameter the manifest does not declare", code: "run.parameters", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[0].parameter_id = "stiffness")) },
+  { ...SHAFT, name: "one parameter given twice in an entry", code: "detail.field", make: (b) => b.view((v) => entryOf(v, "speed-rule").parameters.push({ ...entryOf(v, "speed-rule").parameters[0] })) },
+  { ...SHAFT, name: "a number as it ran of no kind a parameter may have", code: "run.parameters", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[1].value = null)) },
+  { ...SHAFT, name: "a number as it ran too large for a 64-bit number", code: "value.finite", make: (b) => (b.view((v) => (entryOf(v, "speed-rule").parameters[1].value = "BIG")), asText(b.viewFile(), "1e400")) },
+  { ...SHAFT, name: "a number as it ran whose source is no words", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[0].source = " ")) },
+  { ...SHAFT, name: "a number as it ran other than its run's", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[0].value = 2)) },
+  // The kind before the value (answer 4), both ways: true is not the run's 1 (drag-1's drag), and 0 is not the run's false.
+  { ...SHAFT, name: "a number as it ran that is true where its run gives 1", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "speed-rule").parameters[0].value = true)) },
+  { ...COMPARED, name: "a number as it ran that is 0 where its run gives false", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "shaft-model").parameters = [{ parameter_id: "setting_held", value: 0, source: "Invented" }])) },
+  { ...SHAFT, name: "a label that is empty", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").label = "")) },
+  { ...SHAFT, name: "a label that is not words", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").label = 7)) },
+  { ...SHAFT, name: "reads that is an empty object", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads = {})) },
+  { ...SHAFT, name: "reads with a key it does not have", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.event_kinds = ["example.torque_set"])) },
+  { ...SHAFT, name: "sets with a key it does not have", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").sets.fields = ["level"])) },
+  { ...SHAFT, name: "reads of an empty list of tracks", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.tracks = [])) },
+  { ...SHAFT, name: "reads of a track the view does not declare", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.tracks = ["shaft-pressure"])) },
+  { ...SHAFT, name: "reads of one track twice", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.tracks = ["shaft-phase", "shaft-phase"])) },
+  { ...SHAFT, name: "reads of a field the view does not declare", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").reads.fields = ["level"])) },
+  { ...SHAFT, name: "sets of a track the view does not declare", code: "detail.field", make: (b) => b.view((v) => entryOf(v, "invented").sets.tracks.push("shaft-pressure")) },
+  { ...SHAFT, name: "sets of a kind of event not written <namespace>.<word>", code: "detail.field", make: (b) => b.view((v) => (entryOf(v, "invented").sets.event_kinds = ["torque set"])) },
+  { ...SHAFT, name: "sets of a kind of event in the engine's namespace in a package of invented numbers", code: "name.reserved", make: (b) => b.view((v) => (entryOf(v, "invented").sets.event_kinds = ["cells.control_set"])) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [

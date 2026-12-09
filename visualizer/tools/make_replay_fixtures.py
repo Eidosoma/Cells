@@ -370,9 +370,16 @@ def many_turns(out):
     return folder
 
 
-def driven_detail(dt):
+def driven_detail(dt, drag=1.0, torque=64.0):
     """The driven shaft's three declarations of detail, each list filled: what its invented numbers follow, how they
-    were kept, and how they are drawn. Between them they apply to the run, to tracks, to an entity and to shapes."""
+    were kept, and how they are drawn. Between them they apply to the run, to tracks, to an entity and to shapes.
+
+    Revision 2.0, step 8 (MODELLED_PARTS.md): the rule names its pieces, in the invented namespace `example` (a package
+    that carries example names none in `cells`), and its numbers as it ran, each with where it comes from; and the run's
+    own entry is a component with no shape, the drive: it has a label, reads the shaft's angle, sets the torque and the
+    work it does, and says each change of the torque as an event of the kind example.torque_set. The rule reads the
+    torque the drive sets, so a card joins the two. (The drive is the run's own entry, not one of its own, so that the
+    list of what the run models is the one the view's checks hold.)"""
     rule = {
         "id": "speed-rule",
         "applies_to": {"tracks": ["shaft-speed", "shaft-work", "shaft-heat"]},
@@ -383,6 +390,20 @@ def driven_detail(dt):
         "eliminated": ["The shaft's inertia"],
         "assumptions": ["The drag is the same throughout a run", "The torque changes only where an event says so"],
         "validity": "These invented numbers only",
+        "pieces": [{"id": "example.model.driven_shaft@1", "role": "model"}, {"id": "example.law.linearDrag@2", "role": "law"}],
+        "parameters": [
+            {"parameter_id": "drag_pN_nm_s_per_rad", "value": drag, "source": "Invented: the arm's own setting, as its run's parameters give it"},
+            {"parameter_id": "torque_pN_nm", "value": torque, "source": "Invented: the size of the torque the drive sets, as a measurement's reference would be given"},
+        ],
+        "reads": {"tracks": ["shaft-torque"]},
+        "sets": {"tracks": ["shaft-speed", "shaft-heat"]},
+    }
+    drive = {
+        "label": "The invented drive",
+        "reads": {"tracks": ["shaft-phase"]},
+        "sets": {"tracks": ["shaft-torque", "shaft-work"], "event_kinds": ["example.torque_set"]},
+        "pieces": [{"id": "example.operator.stepped_drive@1", "role": "operator"}],
+        "parameters": [{"parameter_id": "torque_pN_nm", "value": torque, "source": "Invented: set by the example"}],
     }
     kept = [
         {
@@ -407,7 +428,9 @@ def driven_detail(dt):
         {"id": "body-drawn", "applies_to": {"representations": ["body-shape"]}, "says": "The body is a sphere drawn for context: no state of a model is behind it.", "primitive": "A sphere", "magnification": "None: drawn in the run's nanometres", "context_only": True},
         {"id": "shaft-drawn", "applies_to": {"representations": ["shaft-shape", "shaft-mark"]}, "says": "The shaft is drawn as a capsule with a mark on it, turned by its recorded angle; their sizes are the picture's choice.", "primitive": "A capsule and a marker", "tessellation": "The picture's own", "context_only": False},
     ]
-    return invented("The speed is the torque over the drag; the angle, the work and the heat follow from it.", recording=kept, rendering=drawn, physical=[rule])
+    detail = invented("The speed is the torque over the drag; the angle, the work and the heat follow from it.", recording=kept, rendering=drawn, physical=[rule])
+    detail["physical_approximation"][0].update(drive)
+    return detail
 
 
 def driven_shaft(out):
@@ -472,7 +495,7 @@ def driven_shaft(out):
             0.0,
             end,
             capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1"],
-            detail=driven_detail(dt),
+            detail=driven_detail(dt, drag, torque),
             frames=frames,
             entities=entities,
             shapes=shapes,
@@ -1031,7 +1054,23 @@ def moving_rod(out, schematic=False):
     times = [n * dt for n in range(steps + 1)]
     changes = [0, 96, 128, 192, 224, 256]
     parts = [f"part-{k}" for k in range(5)]
-    capabilities = ["raw_binary@1", "rigid_pose@1", "phase_attachment@1", "entity_quantity@1", "events@1"]
+    capabilities = ["raw_binary@1", "rigid_pose@1", "phase_attachment@1", "entity_quantity@1", "events@1", C.BODY_MODEL_CAPABILITY]
+    # The model of a body the run declares (revision 2.0, step 8; BODY_MODELS.md, its example): the rod may be drawn as a
+    # rod-shaped bacterium, its capsule the cell membrane, its five parts flagella that leave along +axis, each standing
+    # on its mount (or, where the run declares the mounts an illustration, placed by the kind's rule), its level shown on
+    # the envelope and the parts' state on the filaments. It names no organism: no taxon.
+    model = {
+        "body_model_id": "rod-0-model",
+        "entity_id": "rod-0",
+        "kind": "rod_bacterium",
+        "origin": {"kind": "illustrative", "says": "Invented numbers: the rod is drawn as a rod-shaped bacterium for context."},
+        "ports": {
+            "pose": {"frame_id": "rod-frame"},
+            "shape": {"representation_id": "rod-shape", "stands_for": "cell_membrane"},
+            "turning": [{"entity_id": part, "frame_id": f"{part}-frame", "role": "flagellum", "leaves": "+axis", "foot": "placed" if schematic else "mount", "state_track_id": "part-state"} for part in parts],
+            "places": [{"track_id": "rod-level", "place": "envelope", "display": "tint"}, {"track_id": "part-state", "place": "filament", "display": "tint"}],
+        },
+    }
 
     def reversed_at(k, n):
         """Whether part k turns in reverse through the step that starts at n."""
@@ -1158,6 +1197,7 @@ def moving_rod(out, schematic=False):
             tracks=tracks,
             events="events.json",
         )
+        view["body_models"] = [model]
         write_run(folder, run_id, view, arrays, events=events)
         runs.append(run_entry(run_id, case_id, label, {"rate": rate, "sample_interval_s": dt, "move_per_step_nm": step}))
     experiment = {"id": "fixture-moving-rod", "title": "A moving rod (conformance fixture)", "question": "Is a body with turning parts placed by its recorded pose, and each part turned by its recorded angle and no more?", "description": "An invented rod moves along a path fifteen of its lengths long, turning twice, with five parts that each turn about a hundred times a second and reverse a few times, at the full rates and at three quarters of them. Nothing here is a result."}
@@ -1794,6 +1834,28 @@ def flat_epochs(out):
     return folder
 
 
+def shaft_models(inertia):
+    """How each model of the shaft in the fixture comparisons is modelled (revision 2.0, step 8; MODELLED_PARTS.md, "Two runs
+    that model one thing at different detail"): an entry of one id, `shaft-model`, in every run, each saying its own
+    model, so that two runs of the comparison of the kind models pair them; and an entry the model with inertia alone has,
+    `inertia`, which pairs with none. They give no numbers as it ran: the rows of the table change the runs' own."""
+    entry = {
+        "id": "shaft-model",
+        "label": "How the shaft turns",
+        "applies_to": {"entities": ["shaft-0"], "tracks": ["angle", "spin" if inertia else "speed"]},
+        "says": "The shaft's speed eases to the setting over the drag over one sample." if inertia else "The shaft turns with no inertia: its speed is the setting over the drag at once.",
+        "resolved": ["The shaft's angle", "Its speed", *(["Its inertia"] if inertia else [])],
+        "eliminated": ["Thermal motion", *([] if inertia else ["The shaft's inertia"])],
+        "reads": {"tracks": ["setting"]},
+        "sets": {"tracks": ["spin" if inertia else "speed", "angle"]},
+        "pieces": [{"id": "example.model.shaft_with_inertia@1" if inertia else "example.model.shaft@1", "role": "model"}],
+    }
+    if not inertia:
+        return [entry]
+    eases = {"id": "inertia", "applies_to": {"tracks": ["spin"]}, "says": "Invented: the shaft's inertia makes its speed ease to the setting over one sample.", "resolved": ["The shaft's inertia"]}
+    return [entry, eases]
+
+
 def comparisons(out):
     """The worked example of docs/spatial_replay_v2/COMPARISONS.md: a driven shaft in five runs and a refused pick.
 
@@ -1863,7 +1925,7 @@ def comparisons(out):
             0.0,
             1.0,
             capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1", *(["events@1"] if events else [])],
-            detail=invented("The speed is the setting over the drag, or eases to it over one sample in the model with inertia; the angle follows from it."),
+            detail=invented("The speed is the setting over the drag, or eases to it over one sample in the model with inertia; the angle follows from it.", physical=shaft_models(inertia)),
             frames=frames,
             entities=entities,
             shapes=shapes,
