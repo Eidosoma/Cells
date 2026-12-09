@@ -80,6 +80,7 @@ export const NAMES = Object.freeze({
     "field_rule@1": "A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box",
     "array_bricks@1": "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are",
     "field_grid@1": "A quantity in space, a field, given in an epoch on a regular grid of cells or of nodes, its samples on a track of kind field, with a static mask of where the medium is and coarser levels the packager makes",
+    "field_exchange@1": "An exchange between bodies and a field given on a grid: for each body and each row, the cells it met since the row saved before and the amount that moved with each, signed",
     "populations@1": "Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members"
   },
   "reserved_capabilities": [],
@@ -99,7 +100,8 @@ export const NAMES = Object.freeze({
     "curve",
     "material_frames",
     "surface",
-    "field"
+    "field",
+    "exchange"
   ],
   "interpolations": [
     "sample_only",
@@ -117,7 +119,8 @@ export const NAMES = Object.freeze({
     "curve": "curve_geometry@1",
     "material_frames": "material_frames@1",
     "surface": "sheet_geometry@1",
-    "field": "field_grid@1"
+    "field": "field_grid@1",
+    "exchange": "field_exchange@1"
   },
   "quantity_roles": [
     "state",
@@ -341,6 +344,10 @@ export const NAMES = Object.freeze({
   },
   "field_grid_capability": "field_grid@1",
   "field_vector_capability": "field_vector@1",
+  "field_exchange_capability": "field_exchange@1",
+  "exchange_amount_keys": ["meaning", "unit", "positive"],
+  "exchange_positive": ["from_field", "to_field"],
+  "slot_axis": "slot",
   "grid_keys": ["shape", "low", "spacing", "values_at", "between", "basis", "arrays"],
   "grid_values_at": ["cell", "node"],
   "grid_between": ["sample_only", "linear"],
@@ -391,7 +398,7 @@ export const NAMES = Object.freeze({
   },
   "summary_where": { "box": ["frame_id", "low", "high"], "category": ["track_id", "value"] },
   "bin_keys": ["low", "high"],
-  "population_tracks": ["position", "direction", "rigid_pose", "phase", "quantity"],
+  "population_tracks": ["position", "direction", "rigid_pose", "phase", "quantity", "exchange"],
   "population_shapes": ["marker", "sphere", "capsule", "heading_glyph", "ellipsoid", "cylinder", "ring", "cone", "box", "helix"]
 });
 

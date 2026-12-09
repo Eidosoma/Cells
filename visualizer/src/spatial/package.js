@@ -43,6 +43,7 @@ import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkCo
 import { openingOf } from "./comparisons.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
+import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
 import { GridField, verifyGrids } from "./grid_reader.js";
 import { IDENTITY, arc, arcInto, compose, norm, phaseAttachment, slerp } from "./math.js";
 
@@ -51,14 +52,42 @@ import { IDENTITY, arc, arcInto, compose, norm, phaseAttachment, slerp } from ".
  *  arrays, bricked or not (array_bricks@1: RunView.field, fieldNeeds, prepareField, fieldBox, releaseField), and a
  *  population (populations@1) is read, its members' tables and the state of its tracks (RunView.population,
  *  RunView.entitiesAt, RunView.member); what draws any of them is the view's. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1"]);
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1", "field_exchange@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** A document's data, or undefined where it is not UTF-8 JSON. Every document is read for a path of a machine as it is parsed. */
-function parse(buffer, file, add, field = null) {
+/** Where a JSON value holds a number that is not finite: a literal too large for a 64-bit number (infinite_paths). */
+function infinitePaths(data, at = "") {
+  if (Array.isArray(data)) return data.flatMap((value, k) => infinitePaths(value, `${at}[${k}]`));
+  if (isObject(data)) return Object.entries(data).flatMap(([key, value]) => infinitePaths(value, at ? `${at}.${key}` : key));
+  return typeof data === "number" && !Number.isFinite(data) ? [at] : [];
+}
+
+/**
+ * The lead's ruling of 9 December 2026: a number of JSON that is not finite (a literal too large for a 64-bit number) is
+ * value.finite wherever a validator reads a number, and nothing more is said of that field. Each problem said of a field of
+ * a document (or of an object that holds it) where such a number stands (`infinite`: document -> its places) is said as
+ * value.finite in its place; what is said of another field stands. The tools' validator holds the same (finite_said).
+ */
+export function finiteSaid(problems, infinite) {
+  for (const item of problems) {
+    const places = infinite.get(item.file), field = item.field;
+    if (item.code === "value.finite" || !places?.length || typeof field !== "string") continue;
+    if (places.some((place) => place === field || place.startsWith(`${field}.`) || place.startsWith(`${field}[`))) {
+      item.code = "value.finite";
+      item.says = `${item.file}: ${field} holds a number of JSON that is not finite (too large for a 64-bit number), where a number is read.`;
+    }
+  }
+  return problems;
+}
+
+/**
+ * A document's data, or undefined where it is not UTF-8 JSON. Every document is read for a path of a machine as it is
+ * parsed, and for its numbers that are not finite (`infinite`, document -> places, where given: finiteSaid).
+ */
+function parse(buffer, file, add, field = null, infinite = null) {
   let data;
   try {
     // A byte order mark is kept, and is not JSON: a document that begins with one is refused, as the tools' validator does.
@@ -68,6 +97,7 @@ function parse(buffer, file, add, field = null) {
     return undefined;
   }
   checkMachinePaths(add, data, file);
+  infinite?.set(file, infinitePaths(data));
   return data;
 }
 
@@ -93,21 +123,23 @@ export function namedDocuments(view) {
  * `supports` is what this reader can play.
  */
 export async function openPackage(resolver, { supports = SUPPORTED } = {}) {
-  const problems = [], notes = [];
+  const problems = [], notes = [], infinite = new Map();
   const add = (code, says, file = null, field = null) => (code === "capability.optional" ? notes : problems).push({ code, file, field, says });
   const raw = await readDocument(resolver, MANIFEST_FILE, LIMITS.manifest, add);
-  const manifest = raw ? parse(raw, MANIFEST_FILE, add) : undefined;
+  const manifest = raw ? parse(raw, MANIFEST_FILE, add, null, infinite) : undefined;
   let level = manifest === undefined ? null : checkManifest(add, manifest);
   if (level === "source") {
     add("manifest.level", `${MANIFEST_FILE} is a source package: a viewer plays a play package, which tools/pack_replay.py makes of it.`, MANIFEST_FILE, "level");
     level = null;
   }
-  return new ReplayPackage({ resolver, manifest: isObject(manifest) ? manifest : null, level, problems, notes, supports });
+  return new ReplayPackage({ resolver, manifest: isObject(manifest) ? manifest : null, level, problems, notes, supports, infinite });
 }
 
 export class ReplayPackage {
-  constructor({ resolver, manifest, level, problems, notes, supports }) {
+  constructor({ resolver, manifest, level, problems, notes, supports, infinite = new Map() }) {
     this.resolver = resolver;
+    /** Each document read, by its path: the places of its numbers that are not finite (finiteSaid). */
+    this.infinite = infinite;
     this.manifest = manifest;
     this.level = level;
     this.problems = problems;
@@ -160,7 +192,7 @@ export class ReplayPackage {
     if (!(isObject(stated) && isCount(stated.byte_length) && typeof stated.sha256 === "string")) add("document.missing", `${MANIFEST_FILE}: the refused pick ${JSON.stringify(entry.run_id)} does not give the length and SHA-256 of ${file}.`, MANIFEST_FILE, `${at}.documents`);
     else if (raw && (raw.byteLength !== stated.byte_length || (await sha256(raw)) !== stated.sha256)) add("document.digest", `${file} is not the ${stated.byte_length} bytes with the SHA-256 that ${MANIFEST_FILE} gives.`, file, `${at}.documents`);
     if (!raw) return null;
-    const data = parse(raw, file, asRefusal, `${at}.file`);
+    const data = parse(raw, file, asRefusal, `${at}.file`, this.infinite);
     if (data === undefined || !checkRefusedFile(add, data, entry)) return null;
     return { run_id: entry.run_id, case_id: entry.case_id, reason: data.reason };
   }
@@ -216,8 +248,8 @@ export class ReplayPackage {
       return raw;
     };
     const viewRaw = await held(entry.view), indexRaw = await held(entry.replay);
-    const view = viewRaw ? parse(viewRaw, entry.view, add, `${at}.view`) : undefined;
-    const indexData = indexRaw ? parse(indexRaw, entry.replay, add) : undefined;
+    const view = viewRaw ? parse(viewRaw, entry.view, add, `${at}.view`, this.infinite) : undefined;
+    const indexData = indexRaw ? parse(indexRaw, entry.replay, add, null, this.infinite) : undefined;
     const index = indexData === undefined ? null : checkIndex(add, indexData, entry.replay, runId, entry.view);
     const read = view === undefined ? null : checkView(add, view, index, entry.view, runId, { example: own(this.manifest, "example"), asked: this.manifest.required_capabilities });
     // Every other JSON document the view names is held to the manifest too; a reader reads none that is not listed.
@@ -232,7 +264,7 @@ export class ReplayPackage {
     const document = (name, field) => {
       const found = beside.get(name);
       if (!found?.raw) return undefined;
-      if (!parsed.has(found.path)) parsed.set(found.path, parse(found.raw, found.path, add, field));
+      if (!parsed.has(found.path)) parsed.set(found.path, parse(found.raw, found.path, add, field, this.infinite));
       return parsed.get(found.path);
     };
     // The run's events: the view's own list, or the file it names.
@@ -940,6 +972,9 @@ export class RunView {
     /** The reader of each field given on a grid whose track is held, by the field's id (grid_reader.js). A field's track
      *  is kept here, not among the run's tracks: no seek of the run's own touches it. */
     this.grids = new Map();
+    /** The reader of each exchange between bodies and a field whose entries are held (exchange_reader.js), by its track's
+     *  id. An exchange's track is kept here, not among the run's tracks: no seek of the run's own touches it. */
+    this.exchanges = new Map();
     /** The sound domains of the run, by id, each opened by the reader of its kind (READERS): where the elements a track's
      *  values lie on are, and its topology epochs. */
     this.domains = new Map();
@@ -975,8 +1010,14 @@ export class RunView {
       if (!this.grids.has(item.field)) this.grids.set(item.field, new GridField(this, this.fields.get(item.field), found.track, new Map()));
       this.grids.get(item.field).entries.set(item.segment, { epoch: item.epoch, grid: item.grid, cells: item.cells, per: item.per, arrays: item.arrays, levels: item.levels, present: item.present, policy: entry.policy, at: item.at });
     }
+    // Each exchange between bodies and a field: its entries that both checks hold (check.js, checkOnExchanges), by segment.
+    for (const item of read.exchanges?.entries ?? []) {
+      if (!item.readable) continue;
+      if (!this.exchanges.has(item.track)) this.exchanges.set(item.track, new ExchangeReader(this, read.tracks.get(item.track).track, new Map()));
+      this.exchanges.get(item.track).entries.set(item.segment, item);
+    }
     for (const [id, found] of read.tracks) {
-      if (!found.sound || found.track.kind === "field") continue; // a field's track is read with its field (above)
+      if (!found.sound || found.track.kind === "field" || found.track.kind === "exchange") continue; // read with its field (above)
       const declared = found.track, entities = declared.entity_ids, holds = TRACKS[declared.kind](declared), axis = elementAxis(declared), onPoints = axis === "point";
       // `unitRole` is the array of unit rows that is held to its norm as each row is read: a direction's, whose masked
       // rows are exempt. A pose's and a material frame's quaternions are every one of them held when a chunk of them is
@@ -1600,6 +1641,59 @@ export class RunView {
     return at.result ?? at.grid.box(at.epoch, time, side, { level, box, member });
   }
 
+  /** The reader of an exchange, or the answer that says why there is none. */
+  exchangeOf(trackId) {
+    const found = typeof trackId === "string" ? this.exchanges.get(trackId) : undefined;
+    return found ? { reader: found } : { result: { status: "unavailable", why: "no_exchange", reason: `The run has no readable exchange ${JSON.stringify(trackId)}.` } };
+  }
+
+  /**
+   * What an exchange needs over a stretch of time (from, to]: { status: "exchange", resources, bytes } (the bytes of those
+   * not read yet), or { status: "loading", resources } while its segments' times are not read (ExchangeReader.needs). A
+   * row says what moved since the row saved before it, so a stretch holds the rows saved after `from` and at or before `to`.
+   */
+  exchangeNeeds(trackId, from, to) {
+    const at = this.exchangeOf(trackId);
+    return at.result ?? at.reader.needs(from, to);
+  }
+
+  /**
+   * Read what an exchange needs over a stretch, within a budget of bytes (256 MiB unless said), as requests no seek cancels;
+   * an AbortSignal (`signal`) cancels them, and nothing late is kept: resolves to { status: "read" }, { status: "over_budget",
+   * bytes, budget }, { status: "cancelled" }, or why none. What it reads is kept until releaseExchange.
+   */
+  async prepareExchange(trackId, from, to, { budget = NAMES.grid_limits.held, signal = null } = {}) {
+    const at = this.exchangeOf(trackId);
+    return at.result ?? at.reader.prepare(from, to, { budget, signal });
+  }
+
+  /**
+   * The cells one body (`entity`, an entity's id or a member's) or every body took from or gave to over a stretch (from,
+   * to], each with its summed amount, signed as recorded: { status: "summed", cells: Uint32Array, amounts: Float64Array,
+   * positive, unit, epoch_id, rows } in increasing order of cell, for one member of a field that lists members (`member`,
+   * its id or its place); { status: "loading", resources } while a row is not read; or why not (ExchangeReader.cells).
+   * Slots of one body that name one cell add, as every row of the stretch does; no object is made for a cell or a slot.
+   */
+  exchangeCells(trackId, from, to, { entity = null, member = 0 } = {}) {
+    const at = this.exchangeOf(trackId);
+    return at.result ?? at.reader.cells(from, to, { entity, member });
+  }
+
+  /**
+   * Each body's total over a stretch (from, to], signed as recorded: { status: "summed", bodies, totals: Float64Array,
+   * positive, unit, rows }, with `total` where one body is asked (ExchangeReader.totals): the track's entity ids, or a
+   * population's member numbers in increasing order.
+   */
+  exchangeTotals(trackId, from, to, { entity = null, member = 0 } = {}) {
+    const at = this.exchangeOf(trackId);
+    return at.result ?? at.reader.totals(from, to, { entity, member });
+  }
+
+  /** Let go of what an exchange asked to keep: the store's own budget again (64 MiB unless said). */
+  releaseExchange(trackId, { budget = 64 << 20 } = {}) {
+    this.exchanges.get(trackId)?.release(budget);
+  }
+
   /** The epoch of a domain in force at a time, on a side (its declaration, as the view gives it), or null. */
   epoch(domainId, time, side = "at") {
     return this.domains.get(domainId)?.epochAt(time, side) ?? null;
@@ -1949,6 +2043,12 @@ export class RunView {
       const parts = timesOf.get(`${stream}\n${segment}`);
       return parts ? whole(parts) : undefined;
     });
+    // The exchanges between bodies and a field (revision 2.0, step 6): their rows, read only for an entry held against its
+    // grid and its population's epoch (D490), as the tools' validator reads them (check_on_exchanges).
+    verifyExchanges(this, touch, (stream, segment) => {
+      const parts = timesOf.get(`${stream}\n${segment}`);
+      return parts ? whole(parts) : undefined;
+    });
     // No track's rows are held to times that cannot themselves be read (rule 15): what was said of a track's rows
     // against such a segment's declared times is taken back, as the tools' validator never says it there.
     for (let k = this.problems.length - 1; k >= 0; k -= 1) {
@@ -1994,7 +2094,8 @@ export async function checkPackage(resolver) {
   if (pkg.level) {
     // What the packager says it did, where it is there: a JSON document of the package too. A player never reads it.
     const raw = await readDocument(resolver, NAMES.report_file, LIMITS.json, (code, ...rest) => code !== "path.missing" && add(code, ...rest));
-    if (raw) parse(raw, NAMES.report_file, add);
+    if (raw) parse(raw, NAMES.report_file, add, null, pkg.infinite);
   }
+  finiteSaid(problems, pkg.infinite);
   return { readable: problems.length === 0, problems, notes };
 }

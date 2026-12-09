@@ -994,6 +994,7 @@ and is not in the name table.
 | `material_frames` | `material_frames@1` | `orientation`: `[point, xyzw]`, `float64` | `orientation`: `slerp`, `hold`, `sample_only` |
 | `surface` | `sheet_geometry@1` | `vertices`: `[vertex, xyz]`, `float64` | `vertices`: `linear`, `hold`, `sample_only` |
 | `field` | `field_grid@1` | `value`: `[z, y, x]`, `float64` or `float32`; with a last axis `member` where its field lists members; `validity` over `[z, y, x]`; and at the play level its levels (below) | `linear`, `hold`, `sample_only` |
+| `exchange` | `field_exchange@1` | `cell`: `[entity, slot]`, `uint32`; `amount`: `[entity, slot]`, `float64` or `float32`; `amount` with a last axis `member` where its field lists members; and `validity` over `[entity]`, always given | `cell`: `sample_only`; `amount`: `sample_only` |
 <!-- end of track kinds -->
 
 Every kind may name a mask, `validity`: `uint8` over `[sample, entity]`, or `[sample, point]` for a curve, its
@@ -1608,6 +1609,7 @@ Each rule is held by both validators unless it says otherwise; each names its co
 | `field_rule@1` | A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box |
 | `array_bricks@1` | Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are |
 | `field_grid@1` | A quantity in space, a field, given in an epoch on a regular grid of cells or of nodes, its samples on a track of kind field, with a static mask of where the medium is and coarser levels the packager makes |
+| `field_exchange@1` | An exchange between bodies and a field given on a grid: for each body and each row, the cells it met since the row saved before and the amount that moved with each, signed |
 | `populations@1` | Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members |
 <!-- end of capabilities -->
 
@@ -1995,13 +1997,14 @@ makes a package unreadable; a note does not.
 | `field.epoch` | problem | A field's epochs are not a list of at least one, in time order inside the run with no gap and no overlap, each with an id of its own, its start_s and its end_s (null: the run's end, the last only), as a domain's are; or an epoch does not give exactly one of rule and grid. |
 | `field.grid` | problem | An epoch's grid (revision 2.0, step 6) gives a key a grid does not give, or no shape of three whole numbers from 1 with fewer than 2**32 values, no low corner of three numbers, no spacing of three numbers above 0, values at neither cells nor nodes, a between that is not sample_only or linear on nodes (or one on cells), no basis in words beside linear (or one elsewhere), or arrays other than present; or its present mask is not a static uint8 array over its z, y and x, in one chunk or cut into bricks, holding only 0 and 1. |
 | `field.level` | problem | A field track's entry gives levels in a source package (they are the packager's); or its levels are not a list of {factor, value, validity} with the factors 2, 4, 8 and so on; or a level's values or mask are not what its level 0 makes: a cell's mean over its fine cells, given where every one is read, a node's own value. |
+| `field.exchange` | problem | An exchange (revision 2.0, step 6) names no field by an id, or one that is not declared; its amount is not {meaning, unit, positive} with its meaning and its unit in words and positive one of from_field and to_field; an entry names an epoch of its field that is not given on a grid (a rule has no cells), or gives no mask; a segment's first row is not masked; a cell is not a cell of the grid, in any slot of any row; or an amount that is read and is not 0 is on a cell where the grid's present mask is 0. |
 | `field.rule` | problem | An epoch's rule is not an object of a form of the table (uniform, gradient, step) with that form's fields, each a number or three numbers, and no field of another form; or its region is not everywhere, or a box with three numbers in its low and its high, its low below its high in every part, and no field of another kind. |
 | `event.field` | problem | An event has no id of its own, or its kind is not <namespace>.<word>, or it names an entity or a track that is not declared. |
 | `event.timing` | problem | An event's timing is not an exact time inside the run with a sequence of its own, or an interval in order inside the run. |
 | `event.boundary` | problem | A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number. |
 | `event.interval` | problem | An event known only within an interval is given a track to break: it cannot drive a switch. |
 | `events.file` | problem | A run's events file is not an object with the run's id and a list of events. |
-| `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value, or a number of a field's rule or of its box, is a number of JSON that is not finite (too large for a 64-bit number). |
+| `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a number of JSON that a validator reads (a parameter's value, a number of a field's rule or of its box, a time, a count, a place) is not finite, a literal too large for a 64-bit number: said in place of the field's own code, and nothing more of that field. |
 | `index.format` | problem | A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such. |
 | `index.field` | problem | A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view. |
 | `array.descriptor` | problem | An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes; or it maps an axis to a list that is not one id for each place, or maps an entity axis (index_maps.entity, which revision 2.0 removed: a place along an entity axis is the track's own entity_ids, in order). |

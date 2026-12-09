@@ -401,6 +401,16 @@ def track_schema():
     field_entries = entries_of(*roles({"kind": "field"}), epoch=True)
     field_entries["properties"]["segments"]["items"]["properties"]["levels"] = array_of(level, minItems=1)
     kind("field", {"required": ["field_id", "entity_ids"], "properties": {"field_id": ref("id"), "entity_ids": {"maxItems": 1}, "population_id": False}, "allOf": [field_entries]})
+    # An exchange between bodies and a field (revision 2.0, step 6): its field, its amount's meaning and unit in words and
+    # which way it is positive; each entry names its grid epoch and gives its mask, and one of a population's members also
+    # its population's epoch. That the field is declared and gives a grid there, that every cell is a cell of it, that a
+    # segment's first row is masked and that no amount read is on a cell not present, are the validators'.
+    amount = obj(list(C.EXCHANGE_AMOUNT_KEYS), {"meaning": ref("words"), "unit": ref("words"), "positive": {"enum": list(C.EXCHANGE_POSITIVE)}}, additionalProperties=False)
+    exchange_entries = entries_of(*roles({"kind": "exchange"}), epoch=True)
+    entry = exchange_entries["properties"]["segments"]["items"]
+    entry["properties"]["arrays"]["required"] = [*entry["properties"]["arrays"]["required"], "validity"]
+    entry["properties"]["population_epoch"] = {"description": "The epoch of the track's population that holds the entry, for an exchange of a population's members (its grid epoch is its topology_epoch).", "type": "string"}
+    kind("exchange", {"required": ["field_id", "amount"], "properties": {"field_id": ref("id"), "amount": amount}, "allOf": [exchange_entries]})
     assert {item["if"]["properties"]["kind"]["const"] for item in kinds} == set(C.TRACK_KINDS) == set(checker.TRACKS), "every kind of track has its rules here"
     # Exactly one of entity_ids and population_id; a track of a population lies on its members, in an epoch of it.
     of_population = {"properties": {"kind": {"enum": list(C.POPULATION_TRACKS)}, "association": {"const": "entity"}, "segments": {"items": {"required": ["topology_epoch"], "properties": {"topology_epoch": {"type": "string"}}}}}}
@@ -800,6 +810,7 @@ VARIANTS = [
     ("`material_frames`", {"kind": "material_frames"}),
     ("`surface`", {"kind": "surface"}),
     ("`field`", {"kind": "field"}),
+    ("`exchange`", {"kind": "exchange"}),
 ]
 
 
@@ -830,6 +841,8 @@ def track_table():
             parts.append("and `material`, a static array (below)")
         if track["kind"] == "field":
             parts.append("with a last axis `member` where its field lists members; `validity` over `[z, y, x]`; and at the play level its levels (below)")
+        if track["kind"] == "exchange":
+            parts.append("`amount` with a last axis `member` where its field lists members; and `validity` over `[entity]`, always given")
         allowed = [code(policy) if list(policies) == ["value"] else f"`{role}`: {code(policy)}" for role, policy in policies.items()]
         lines.append(f"| {label} | {capability} | {'; '.join(parts)} | {'; '.join(allowed)} |")
     assert kinds == set(checker.TRACKS) == set(C.TRACK_KINDS), "every kind of track is in the table"

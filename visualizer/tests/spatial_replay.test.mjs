@@ -48,7 +48,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid", "field-exchange"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -359,6 +359,8 @@ const RISING = { of: "field-rule", run: "rising" }, LEVEL_RUN = { of: "field-rul
 // A field given on a grid (revision 2.0, step 6): the fixture field-grid's two runs, the grid of a field's first epoch, and
 // one change to the values of an array's first chunk alone (the breaker's array() changes every chunk).
 const GRID = { of: "field-grid", run: "solved" }, SWITCH = { of: "field-grid", run: "switching" };
+// An exchange between bodies and a field (revision 2.0, step 6): the fixture field-exchange's two runs.
+const TAKEN = { of: "field-exchange", run: "taken" }, CROWD = { of: "field-exchange", run: "crowd" };
 const gridOf = (view, k = 0) => view.fields[k].epochs[0].grid;
 const firstChunk = (b, id, change) => {
   let done = false;
@@ -1142,6 +1144,71 @@ const BREACHES = [
   { ...GRID, name: "a node level's value that is not its node's", code: "field.level", make: (b) => firstChunk(b, "node-level-s0-l2", (p) => (p[2] += 1)) },
   { ...GRID, name: "a level's mask that holds a value other than 0 and 1", code: "mask.values", make: (b) => firstChunk(b, "solved-level-s0-l2-valid", (p) => (p[0] = 2)) },
   { ...GRID, name: "a level's chunk whose least is not its values' least", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["solved-level-s0-l2"].chunks[0].value_min -= 1)) },
+  // ---- an exchange between bodies and a field (revision 2.0, step 6: FIELDS.md, "An exchange between bodies and a
+  // field"). The fixture field-exchange: in the run `taken`, level-exchange of seven bodies over 12 slots on the grid of
+  // 10 by 7 by 5 cells (its present mask 0 where i >= 8 and j >= 5), every 1/8 s from 0 to 1 s, flat over [row, body,
+  // slot], body-1's slots not used naming the cell (8, 5, 1), where the medium is not, and body-3 born at 0.375 s;
+  // two-levels-exchange of body-0 with the two members of a grid of nodes; in the run `crowd`, swarm-exchange of the
+  // population swarm's members (q0: 0, 1, 2; q1: 0, 2, 3), an entry for each of its epochs (population_epoch).
+  { ...TAKEN, name: "an exchange that names no field", code: "field.exchange", make: (b) => b.view((v) => delete trackOf(v, "level-exchange").field_id) },
+  { ...TAKEN, name: "an exchange of a field that is not declared", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").field_id = "elsewhere")) },
+  { ...TAKEN, name: "an exchange's amount that does not say which way is positive", code: "field.exchange", make: (b) => b.view((v) => delete trackOf(v, "level-exchange").amount.positive) },
+  { ...TAKEN, name: "an exchange's amount positive a third way", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").amount.positive = "both")) },
+  { ...TAKEN, name: "an exchange's amount that gives another key", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").amount.role = "rate")) },
+  { ...TAKEN, name: "an exchange's amount whose unit is not words", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").amount.unit = " ")) },
+  { ...TAKEN, name: "an exchange's entry that names no epoch of its field", code: "field.exchange", make: (b) => b.view((v) => (trackOf(v, "level-exchange").segments[0].topology_epoch = "g9")) },
+  // A field given by a rule has no cells: an exchange with it is refused.
+  { ...TAKEN, name: "an exchange with a field given by a rule", code: "field.exchange", make: (b) => b.view((v) => {
+    v.fields.push({ field_id: "set-level", label: "A level set by a rule", entity_id: "medium", frame_id: "world", quantity: { meaning: "A level", unit: "uM", role: "state" }, epochs: [{ epoch_id: "r0", start_s: 0, end_s: null, rule: { form: "uniform", value: 1, region: { kind: "everywhere" }, origin: { kind: "prescribed", provider_ref: "fixture", says: "Invented: a level set." } } }] });
+    v.required_capabilities.push("field_rule@1");
+    Object.assign(trackOf(v, "level-exchange"), { field_id: "set-level" });
+    trackOf(v, "level-exchange").segments[0].topology_epoch = "r0";
+  }) },
+  { ...TAKEN, name: "an exchange's entry outside its epoch", code: "track.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[0].start_s = 0.5)) },
+  { ...TAKEN, name: "an exchange's entry that gives no mask", code: "field.exchange", make: (b) => b.view((v) => delete trackOf(v, "level-exchange").segments[0].arrays.validity) },
+  // What a row's slots hold (the lead's rule of 9 December 2026): the first row of a segment is masked; every slot of every
+  // row names a cell of the grid, a slot not used and a masked row's too; a slot not used gives the amount 0, so that an
+  // amount read and not 0 on a cell where the medium is not is refused; the number of slots is the track's own, 1 or more.
+  { ...TAKEN, name: "an exchange whose segment's first row is not masked", code: "field.exchange", make: (b) => b.array("level-exchange-valid-s0", (m) => (m[2] = 1)) },
+  { ...TAKEN, name: "a cell that is not a cell of the grid, in a slot of a masked row", code: "field.exchange", make: (b) => b.array("level-exchange-cell-s0", (c) => (c[0] = 350)) },
+  { ...TAKEN, name: "a slot not used whose amount read is not 0, on a cell where the medium is not", code: "field.exchange", make: (b) => b.array("level-exchange-amount-s0", (a) => (a[(1 * 7 + 1) * 12 + 8] = 0.5)) },
+  { ...TAKEN, name: "an exchange of no slot", code: "track.array", make: (b) => b.index((i) => {
+    for (const key of ["level-exchange-cell-s0", "level-exchange-amount-s0"]) {
+      const d = i.arrays[key];
+      d.shape[2] = 0;
+      d.chunks[0].byte_length = 0;
+      delete d.chunks[0].value_min;
+      delete d.chunks[0].value_max;
+    }
+  }) },
+  // A field whose quantity lists members: the exchange's amount carries them last, and its cells none (the lane's choice).
+  { ...TAKEN, name: "a field's members that an exchange's amount does not carry", code: "track.array", make: (b) => b.view((v) => (v.fields[0].quantity.members = [{ member_id: "m0", label: "First" }])) },
+  { ...TAKEN, name: "an exchange's mask that holds a value other than 0 and 1", code: "mask.values", make: (b) => b.array("level-exchange-valid-s0", (m) => (m[7] = 2)) },
+  { ...TAKEN, name: "an exchange's chunk whose most is not its amounts' most", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["level-exchange-amount-s0"].chunks[0].value_max += 1)) },
+  { ...TAKEN, name: "an exchange's amount that is not a number", code: "value.finite", make: (b) => b.array("level-exchange-amount-s0", (a) => (a[7 * 12] = Number.NaN)) },
+  { ...TAKEN, name: "an exchange's body read before its birth", code: "lifetime.sample", make: (b) => b.array("level-exchange-valid-s0", (m) => (m[1 * 7 + 3] = 1)) },
+  { ...TAKEN, name: "an exchange in a run that does not require field_exchange@1", code: "capability.undeclared", make: dropped("field_exchange@1") },
+  // A population's members (revision 2.0, step 6): each entry names its population's epoch, and holds as many members.
+  { ...CROWD, name: "a population's exchange whose entry names no epoch of its population", code: "population.track", make: (b) => b.view((v) => delete trackOf(v, "swarm-exchange").segments[0].population_epoch) },
+  { ...CROWD, name: "a population's exchange whose entry lies outside its population's epoch", code: "population.track", make: (b) => b.view((v) => (trackOf(v, "swarm-exchange").segments[0].population_epoch = "q1")) },
+  { ...CROWD, name: "a population's exchange of another number of members than its epoch", code: "population.track", also: ["population.table"], make: (b) => b.view((v) => (domainOf(v, "swarm").epochs[0].member_count = 4)) },
+  { ...CROWD, name: "a population's member's exchange read before its birth", code: "lifetime.sample", make: (b) => {
+    b.array("swarm-q0-born", (f) => (f[2] = 1));
+    b.array("swarm-q0-birth_s", (s) => (s[2] = 0.3));
+    b.array("swarm-q1-born", (f) => (f[1] = 1));
+    b.array("swarm-q1-birth_s", (s) => (s[1] = 0.3));
+  } },
+  // Two entries of a track whose arrays are swapped: each holds another epoch's count and the other segment's times. The
+  // count alone is said, as neither validator reads the rows of an entry it has not held (D490; until 9 December 2026 the
+  // tools' validator said chunk.time as well).
+  { ...CURVE, name: "two entries of a curve's track whose arrays are swapped", code: "track.epoch", make: (b) => b.view((v) => {
+    const s = trackOf(v, "curve-0-centerline").segments;
+    [s[0].arrays, s[1].arrays] = [s[1].arrays, s[0].arrays];
+  }) },
+  { ...BODIES, name: "two entries of a population's track whose arrays are swapped", code: "population.track", make: (b) => b.view((v) => {
+    const s = trackOf(v, "sizes").segments;
+    [s[0].arrays, s[1].arrays] = [s[1].arrays, s[0].arrays];
+  }) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
