@@ -64,6 +64,7 @@
   "junctions@1": "Junctions: entities that join two others, each end named by a relationship of its own kind, with how a quantity of them is signed, and a straight seam where the two ends share no edge",
   "field_rule@1": "A quantity in space, a field, given in an epoch by a rule of the contract's table (a uniform value, a gradient or a step), everywhere or in a box",
   "array_bricks@1": "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a brick at the grid's high edge holding only the cells there are",
+  "field_grid@1": "A quantity in space, a field, given in an epoch on a regular grid of cells or of nodes, its samples on a track of kind field, with a static mask of where the medium is and coarser levels the packager makes",
   "populations@1": "Many like bodies as a population: a domain whose epochs each give a table of members in typed arrays, each member an entity whose id is the population's and its number, and tracks and shapes that name the population in place of its members"
  },
  "reserved_capabilities": [],
@@ -82,7 +83,8 @@
   "quantity",
   "curve",
   "material_frames",
-  "surface"
+  "surface",
+  "field"
  ],
  "interpolations": [
   "sample_only",
@@ -99,7 +101,8 @@
   "quantity": "entity_quantity@1",
   "curve": "curve_geometry@1",
   "material_frames": "material_frames@1",
-  "surface": "sheet_geometry@1"
+  "surface": "sheet_geometry@1",
+  "field": "field_grid@1"
  },
  "quantity_roles": [
   "state",
@@ -343,6 +346,47 @@
    "low",
    "high"
   ]
+ },
+ "field_grid_capability": "field_grid@1",
+ "field_vector_capability": "field_vector@1",
+ "grid_keys": [
+  "shape",
+  "low",
+  "spacing",
+  "values_at",
+  "between",
+  "basis",
+  "arrays"
+ ],
+ "grid_values_at": [
+  "cell",
+  "node"
+ ],
+ "grid_between": [
+  "sample_only",
+  "linear"
+ ],
+ "grid_axes": [
+  "z",
+  "y",
+  "x"
+ ],
+ "grid_statics": [
+  "present"
+ ],
+ "bricked_roles": [
+  "value",
+  "validity",
+  "level value",
+  "level validity",
+  "present"
+ ],
+ "level_factor": 2,
+ "grid_limits": {
+  "values": 4294967296,
+  "brick": 4194304,
+  "fields": 4294967296,
+  "held": 268435456
  },
  "populations_capability": "populations@1",
  "member_mark": ":",

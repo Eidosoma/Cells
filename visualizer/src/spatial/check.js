@@ -187,7 +187,25 @@ export const TRACKS = {
   // A surface's vertices where it moves: three numbers for each of its epoch's vertices, in the frame of its domain, in
   // the epoch each entry names (what joins them is the epoch's own).
   surface: () => ({ arrays: { vertices: { axes: ["vertex", "xyz"], dtypes: ["float64"] } }, policies: { vertices: ["linear", "hold", "sample_only"] }, place: SURFACE_PLACE }),
+  // A field's samples on a grid (revision 2.0, step 6): values over the grid's z, y and x, and its members last where its
+  // field lists them (fieldRoles, with the view), held to the grid once the fields are read.
+  field: () => fieldRoles(null),
 };
+
+/**
+ * The arrays of a field's track (FIELDS.md, "The samples: a track of kind field") and the policies its values may use:
+ * its values over the grid's z, y and x, float32 or float64, with a last axis of members where its field lists `members`
+ * (a list, or null). The tools' validator holds the same (field_roles).
+ */
+export function fieldRoles(members) {
+  return { arrays: { value: { axes: members ? [...NAMES.grid_axes, MEMBER_AXIS] : [...NAMES.grid_axes], dtypes: ["float64", "float32"] } }, policies: { value: ["linear", "hold", "sample_only"] } };
+}
+
+/** The field a field's track names, as the view declares it (the first with that id), or null (field_declared). */
+export function fieldDeclared(view, track) {
+  const named = ownValue(track, "field_id");
+  return (Array.isArray(view?.fields) ? view.fields : []).find((field) => isObject(field) && typeof named === "string" && field.field_id === named) ?? null;
+}
 const CATEGORY = new RegExp(NAMES.patterns.category); // a category's number, written as a JSON object's key: whole, with no leading zero
 
 /** The numbers a categorical quantity names, as their words, where its categories are sound; else null. */
@@ -694,27 +712,22 @@ export function checkIndex(add, data, file, runId, view = null) {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.`, file, field);
       continue;
     }
-    // Bricks are a field's on a grid (revision 2.0, step 6): no array of this step gives them, and one that does is said
-    // once, here, and not read on (its chunks are not rows).
+    // Bricks are a field's on a grid (revision 2.0, step 6), cut by the packager: an array whose axes are not a grid's is
+    // said once, here, and not read on; one that may give them is held to their layout (checkBricked).
     if (own(d, "bricks") || d.chunks.some((chunk) => own(chunk, "brick"))) {
-      add("chunk.brick", `${file}: the array ${JSON.stringify(key)} ${BRICKS_LATER}.`, file, field);
-      continue;
-    }
-    let good = true;
-    for (const [axis, ids] of Object.entries(own(d, "index_maps") ? d.index_maps : {})) {
-      // Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a track names its entities once. The
-      // array is not read on, as one whose map is wrong is not.
-      if (axis === "entity") {
-        add("array.descriptor", `${file}: the array ${JSON.stringify(key)} ${NO_ENTITY_MAP}.`, file, `${field}.index_maps.entity`);
-        good = false;
+      const layout = brickedShape(axes, shape);
+      if (layout === null) {
+        add("chunk.brick", `${file}: the array ${JSON.stringify(key)} ${BRICKS_NOT_GRID}.`, file, field);
         continue;
       }
-      // One id for each place along the axis, each in words, no two the same.
-      if (!axes.includes(axis) || !Array.isArray(ids) || ids.length !== shape[axes.indexOf(axis)] || !ids.every(isText) || new Set(ids).size !== ids.length) {
-        add("array.descriptor", `${file}: the array ${JSON.stringify(key)} maps its axis ${JSON.stringify(axis)} to a list that is not one id for each place.`, file, `${field}.index_maps.${axis}`);
-        good = false;
-      }
+      const good = checkBricked(add, file, key, d, layout, resources);
+      if (good === null) continue;
+      arrays[key] = d;
+      broken.delete(key);
+      if (good) sound.add(key);
+      continue;
     }
+    let good = mapsSound(add, file, key, d, axes, shape);
     let rows = 0, covered = true;
     const row = rowBytes(d.dtype, shape);
     for (const [k, chunk] of d.chunks.entries()) {
@@ -763,9 +776,88 @@ export function checkIndex(add, data, file, runId, view = null) {
   return { arrays, sound, broken, resources, count: Object.keys(data.arrays).length, bricked, file };
 }
 
-// What is said of an array that gives bricks, or of a map of its entity axis (revision 2.0, step 4).
-const BRICKS_LATER = "gives bricks (or a chunk of it a brick): bricks are for the arrays of a field on a grid, revision 2.0's step 6, which this reader does not read yet";
+// What is said of an array that gives bricks where none may (revision 2.0, step 6), or of a map of its entity axis (step 4).
+const BRICKS_NOT_GRID = "gives bricks (or a chunk of it a brick), and its axes are not the z, y and x of a grid, after its samples where it has them and before its members where it has them: only a field's values and masks, each level's and a grid's present mask give bricks";
 const NO_ENTITY_MAP = "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an entity axis is the track's own entity_ids, in order";
+
+/** Whether an array's maps are the contract's (said where not): no map of an entity axis, and one id for each place along an axis it maps, each in words, no two the same. */
+function mapsSound(add, file, key, d, axes, shape) {
+  let good = true;
+  const field = `arrays.${key}`;
+  for (const [axis, ids] of Object.entries(own(d, "index_maps") ? d.index_maps : {})) {
+    // Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a track names its entities once. The
+    // array is not read on, as one whose map is wrong is not.
+    if (axis === "entity") {
+      add("array.descriptor", `${file}: the array ${JSON.stringify(key)} ${NO_ENTITY_MAP}.`, file, `${field}.index_maps.entity`);
+      good = false;
+      continue;
+    }
+    // One id for each place along the axis, each in words, no two the same.
+    if (!axes.includes(axis) || !Array.isArray(ids) || ids.length !== shape[axes.indexOf(axis)] || !ids.every(isText) || new Set(ids).size !== ids.length) {
+      add("array.descriptor", `${file}: the array ${JSON.stringify(key)} maps its axis ${JSON.stringify(axis)} to a list that is not one id for each place.`, file, `${field}.index_maps.${axis}`);
+      good = false;
+    }
+  }
+  return good;
+}
+
+/**
+ * The layout of an array that may give bricks, from its axes and its shape, or null where its axes are not a grid's:
+ * [sample,] z, y, x [, member]. { rows, grid, per }: its rows along the axes before the grid's (its samples, or one row
+ * for a static array), the cells along z, y and x, and the numbers of one cell. The tools' validator holds the same
+ * (bricked_shape).
+ */
+export function brickedShape(axes, shape) {
+  const lead = axes[0] === "sample" ? 1 : 0, tail = axes.slice(lead + 3);
+  if (axes.slice(lead, lead + 3).join(",") !== NAMES.grid_axes.join(",") || !(tail.length === 0 || (tail.length === 1 && tail[0] === MEMBER_AXIS))) return null;
+  return { rows: lead ? shape[0] : 1, grid: shape.slice(lead, lead + 3), per: tail.length ? shape[shape.length - 1] : 1 };
+}
+
+/**
+ * An array cut into bricks (array_bricks@1, revision 2.0, step 6), held to its layout as the tools' validator holds it
+ * (Index.bricked): its maps as any array's, its bricks and its chunks' rows, bricks and bytes (bricksWrong: chunk.rows
+ * where a chunk's rows do not follow on as its run's, chunk.length where its bytes are not its rows times its brick's
+ * cells, chunk.brick for every other fault), one brick of one row at most the limit of a brick (chunk.brick), and each
+ * chunk's place in its data file. Returns whether every chunk is located, or null where it cannot be read on.
+ */
+function checkBricked(add, file, key, d, layout, resources) {
+  const field = `arrays.${key}`;
+  let good = mapsSound(add, file, key, d, d.axes, d.shape);
+  const cell = DTYPES[d.dtype] * layout.per;
+  const wrong = bricksWrong(layout.rows, layout.grid, d.bricks, cell, d.chunks);
+  if (wrong) {
+    add(wrong[0] === "rows" ? "chunk.rows" : wrong[0] === "bytes" ? "chunk.length" : "chunk.brick", `${file}: the array ${JSON.stringify(key)} is cut into bricks, and ${wrong[1]}.`, file, field);
+    return null;
+  }
+  if (d.bricks.reduce((product, n) => product * n, 1) * cell > NAMES.grid_limits.brick) {
+    add("chunk.brick", `${file}: the array ${JSON.stringify(key)} is cut into bricks of ${JSON.stringify(d.bricks)} cells of ${cell} bytes, over ${NAMES.grid_limits.brick.toLocaleString("en-US")} bytes a brick.`, file, `${field}.bricks`);
+    return null;
+  }
+  for (const [k, chunk] of d.chunks.entries()) {
+    const at = `${field}.chunks[${k}]`;
+    if (!(!own(chunk, "source") && typeof chunk.resource === "string" && isCount(chunk.byte_offset) && isCount(chunk.byte_length))) {
+      add("chunk.source", `${file}: a chunk of ${JSON.stringify(key)} does not locate its bytes as a play package does.`, file, at);
+      good = false;
+      continue;
+    }
+    if (!safePath(chunk.resource)) {
+      add("path.form", `${file}: ${JSON.stringify(chunk.resource)} is not a path inside the package.`, file, at);
+      good = false;
+      continue;
+    }
+    const entry = resources.get(chunk.resource);
+    if (!entry) {
+      add("resource.entry", `${file}: ${chunk.resource} is not in resources with its length and SHA-256.`, file, `resources.${chunk.resource}`);
+      good = false;
+      continue;
+    }
+    if (chunk.byte_offset + chunk.byte_length > entry.byte_length) {
+      add("chunk.bounds", `${file}: a chunk of ${JSON.stringify(key)} ends at byte ${chunk.byte_offset + chunk.byte_length} of ${chunk.resource}, which is ${entry.byte_length} bytes.`, file, at);
+      good = false;
+    }
+  }
+  return good;
+}
 
 // ---- each chunk's least and most (revision 2.0, step 4: docs/spatial_replay_v2/FIELDS.md, "Storage")
 
@@ -775,7 +867,7 @@ const NO_ENTITY_MAP = "maps its entity axis (index_maps.entity), which revision 
  * them: float64 or float32. Never a category's, a vector's, a mask, a time, a static array of a domain, or an array of
  * geometry. The tools' validator holds the same (gives_range).
  */
-export const givesRange = (track, role) => isObject(track) && track.kind === "quantity" && role === "value" && TRACKS.quantity(track).arrays.value.dtypes.includes("float32");
+export const givesRange = (track, role) => (isObject(track) && track.kind === "field" ? role === "value" : isObject(track) && track.kind === "quantity" && role === "value" && TRACKS.quantity(track).arrays.value.dtypes.includes("float32"));
 
 /**
  * The least and the most of the values read in rows [start, start + count) of an array over [row, place, per] (flat,
@@ -1809,10 +1901,11 @@ const elementsWords = (axis) => (own(ELEMENT_AXES, axis) ? ELEMENT_AXES[axis].sp
 // ---------------------------------------------------------------- fields given by a rule (revision 2.0, step 3)
 
 /** The capabilities a field needs of its reader, decided by its declaration alone, sound or not: field_rule@1 wherever
- *  one of its epochs gives the key `rule`, whatever it gives. The tools' validator holds the same (field_needs). */
+ *  one of its epochs gives the key `rule`, and field_grid@1 wherever one gives the key `grid`, whatever they give. The
+ *  tools' validator holds the same (field_needs). */
 export function fieldNeeds(field) {
-  const epochs = ownValue(field, "epochs");
-  return Array.isArray(epochs) && epochs.some((epoch) => own(epoch, "rule")) ? [NAMES.field_rule_capability] : [];
+  const epochs = ownValue(field, "epochs"), listed = Array.isArray(epochs) ? epochs.filter(isObject) : [];
+  return [...(listed.some((epoch) => own(epoch, "rule")) ? [NAMES.field_rule_capability] : []), ...(listed.some((epoch) => own(epoch, "grid")) ? [NAMES.field_grid_capability] : [])].sort();
 }
 
 /** What a rule's value is as a number: "finite", "infinite" (a number of JSON too large for 64 bits), or null (no number:
@@ -1822,10 +1915,45 @@ const numberKind = (value) => (typeof value === "number" ? (Number.isFinite(valu
 // kind, is no field of this one.
 const RULE_FIELDS = Object.freeze([...new Set(Object.values(NAMES.rule_forms).flatMap((spec) => Object.keys(spec.fields)))]);
 const REGION_FIELDS = Object.freeze([...new Set(Object.values(NAMES.region_kinds).flat())]);
-// What the quantity of a field given by a rule does not give: a rule's value is one number at a place, in the quantity's
-// unit. A vector field is field_vector@1's, a later step's; members and a sign are not a field's; sampled_from is said of
-// a quantity of an entity. Nor is a field a category.
-const FIELD_NOT = Object.freeze(["components", "members", "directed", "sampled_from", "summary"]);
+// What the quantity of a field does not give: a sign is not a field's; sampled_from is said of a quantity of an entity; a
+// summary of a population's. Nor is a field a category. A vector field (`components`) is field_vector@1's, proposed and
+// not designed, and is refused by that name. Members are a grid's alone: a rule gives one number at a place.
+const FIELD_NOT = Object.freeze(["directed", "sampled_from", "summary"]);
+
+/**
+ * What is wrong with an epoch's grid (FIELDS.md, "An epoch given on a grid"), each [code, words], in the order the tools'
+ * validator holds it (grid_problems): a key a grid does not give; its shape, three whole numbers from 1 with fewer values
+ * than the limit; its low corner, three numbers; its spacing, three numbers above 0; values_at, cell or node; between,
+ * on nodes only and then sample_only or linear; basis in words, with linear only; arrays, whose one key may be present,
+ * an array's id. A number of JSON that is not finite is value.finite, and nothing more of it is held.
+ */
+export function gridProblems(grid) {
+  if (!isObject(grid)) return [["field.grid", "is not an object"]];
+  const out = [];
+  const stray = Object.keys(grid).filter((key) => !NAMES.grid_keys.includes(key));
+  if (stray.length) out.push(["field.grid", `gives ${stray.join(", ")}, which a grid does not give`]);
+  const shape = ownValue(grid, "shape");
+  if (!(Array.isArray(shape) && shape.length === 3 && shape.every((n) => isWhole(n) && n >= 1))) out.push(["field.grid", "has no shape of three whole numbers from 1 (x, y and z)"]);
+  else if (shape[0] * shape[1] * shape[2] >= NAMES.grid_limits.values) out.push(["field.grid", `has ${(shape[0] * shape[1] * shape[2]).toLocaleString("en-US")} values, and a grid has fewer than ${NAMES.grid_limits.values.toLocaleString("en-US")}`]);
+  for (const [name, positive] of [["low", false], ["spacing", true]]) {
+    const wrong = numbersWrong(ownValue(grid, name), "triple", name);
+    if (wrong) out.push(wrong[0] === "field.rule" ? ["field.grid", wrong[1]] : wrong);
+    else if (positive && !grid[name].every((n) => n > 0)) out.push(["field.grid", `has a ${name} that is not above 0 along every axis`]);
+  }
+  const at = ownValue(grid, "values_at");
+  if (!NAMES.grid_values_at.includes(at)) out.push(["field.grid", `gives its values at ${pyRepr(at)}, not at a ${NAMES.grid_values_at.join(" or a ")}`]);
+  const between = ownValue(grid, "between"), basis = ownValue(grid, "basis");
+  if (at === "node" && !NAMES.grid_between.includes(between)) out.push(["field.grid", `gives its values at nodes and the field between them as ${pyRepr(between)}, not one of ${NAMES.grid_between.join(", ")}`]);
+  else if (at === "cell" && own(grid, "between")) out.push(["field.grid", "gives its values for cells and says what lies between nodes"]);
+  if (between === "linear" && at === "node" && !isText(basis)) out.push(["field.grid", "is linear between its nodes and gives no basis in words"]);
+  else if (own(grid, "basis") && !(between === "linear" && at === "node")) out.push(["field.grid", "gives a basis, which only a grid linear between its nodes has"]);
+  const arrays = own(grid, "arrays") ? grid.arrays : {};
+  if (!(isObject(arrays) && Object.keys(arrays).every((key) => NAMES.grid_statics.includes(key) && isId(arrays[key])))) out.push(["field.grid", `gives arrays that are not ${NAMES.grid_statics.join(" and ")}, an array's id`]);
+  return out;
+}
+
+/** A value as Python's repr writes it in the tools' validator's words: a string in single quotes, null as None. */
+const pyRepr = (value) => (value === undefined || value === null ? "None" : typeof value === "string" ? `'${value}'` : JSON.stringify(value));
 
 /** What is wrong with a rule's number, or its three numbers (`kind`: "number", "triple" or "unit"), as [code, words], or
  *  null: as the tools' validator says it (numbers_wrong). */
@@ -1886,7 +2014,7 @@ function checkFields(add, view, entities, frames, file, time, required) {
   const declared = new Map(), sound = new Map();
   for (const [f, field] of listOf(view, "fields").entries()) {
     const at = `fields[${f}]`;
-    for (const need of fieldNeeds(field)) if (!required.has(need)) add("capability.undeclared", `${file}: the field at ${at} has an epoch given by a rule, which needs ${need}, and the run does not require it.`, file, at);
+    for (const need of fieldNeeds(field)) if (!required.has(need)) add("capability.undeclared", `${file}: the field at ${at} has an epoch given ${need === NAMES.field_rule_capability ? "by a rule" : "on a grid"}, which needs ${need}, and the run does not require it.`, file, at);
     if (!(isObject(field) && isId(field.field_id) && !declared.has(field.field_id))) {
       add("field.field", `${file}: the field at ${at} has no id of its own among the view's fields.`, file, at);
       continue;
@@ -1906,11 +2034,16 @@ function checkFields(add, view, entities, frames, file, time, required) {
     }
     const given = FIELD_NOT.filter((key) => own(quantity, key));
     if (isObject(quantity) && quantity.role === "categorical") given.push("the role categorical");
+    const epochs = ownValue(field, "epochs"), listed = Array.isArray(epochs) ? epochs.filter(isObject) : [];
+    if (own(quantity, "members") && listed.some((epoch) => own(epoch, "rule"))) given.push("members, and an epoch given by a rule, which gives one number at a place");
     if (given.length) {
-      add("field.field", `${file}: the quantity of the field ${JSON.stringify(name)} gives ${given.join(", ")}: a field given by a rule is one number at a place, in its quantity's unit.`, file, `${at}.quantity`);
+      add("field.field", `${file}: the quantity of the field ${JSON.stringify(name)} gives ${given.join(", ")}: a field is a number at a place, or its members' numbers on a grid, in its unit.`, file, `${at}.quantity`);
       good = false;
     }
-    const epochs = ownValue(field, "epochs");
+    if (own(quantity, "components")) {
+      add("field.field", `${file}: the quantity of the field ${JSON.stringify(name)} gives components: a vector field is ${NAMES.field_vector_capability}'s, which is proposed and not designed, and this reader does not read it.`, file, `${at}.quantity`);
+      good = false;
+    }
     if (!epochsInOrder(epochs, time)) {
       add("field.epoch", `${file}: the epochs of the field ${JSON.stringify(name)} are not a list of at least one in time order inside the run with no gap and no overlap, each with an id of its own, start_s and end_s (null: the run's end, the last only), as a domain's are.`, file, `${at}.epochs`);
       good = false;
@@ -1919,10 +2052,16 @@ function checkFields(add, view, entities, frames, file, time, required) {
       const here = `${at}.epochs[${k}]`;
       if (!isObject(epoch)) continue; // said of the epochs, above
       const ways = NAMES.field_ways.filter((way) => own(epoch, way));
-      if (!(ways.length === 1 && ways[0] === "rule")) {
-        const says = ways.length === 1 ? "gives its values on a grid, which is a later step's and is not read yet" : `gives ${ways.length ? "both" : "neither"} of rule and grid: exactly one`;
-        add("field.epoch", `${file}: the epoch at ${here} ${says}.`, file, here);
+      if (ways.length !== 1) {
+        add("field.epoch", `${file}: the epoch at ${here} gives ${ways.length ? "both" : "neither"} of rule and grid: exactly one.`, file, here);
         good = false;
+        continue;
+      }
+      if (ways[0] === "grid") {
+        for (const [code, words] of gridProblems(epoch.grid)) {
+          add(code, `${file}: the grid of the epoch at ${here} ${words}.`, file, `${here}.grid`);
+          good = false;
+        }
         continue;
       }
       const rule = epoch.rule;
@@ -1961,6 +2100,163 @@ function checkSampled(add, view, tracks, fields, file) {
     const theirs = isObject(field.quantity) ? field.quantity.unit : null;
     if (isText(quantity.unit) && isText(theirs) && quantity.unit !== theirs) add("field.field", `${file}: the quantity of the track ${name} is in ${JSON.stringify(quantity.unit)}, and the field ${JSON.stringify(named)} it is sampled_from in ${JSON.stringify(theirs)}.`, file, at);
   }
+}
+
+// ---------------------------------------------------------------- fields given on a grid (revision 2.0, step 6)
+
+/** A grid's values along z, y and x, as its arrays hold them: its shape the other way round. */
+export const gridCells = (grid) => [...grid.shape].reverse();
+/** The values along z, y and x of a level of `factor`: each axis's divided by it, rounded up. */
+export const levelShape = (cells, factor) => cells.map((n) => Math.ceil(n / factor));
+const product = (list) => list.reduce((total, n) => total * n, 1);
+
+/**
+ * The form of a grid's present mask (FIELDS.md, "An epoch given on a grid"), as the tools' validator holds it before it
+ * reads its values (check_present): declared, named once, a static uint8 array over [z, y, x] of the grid's cells, no
+ * map, no time bounds, in one chunk or cut into bricks. Said as field.grid; one named twice as array.shared. Whether it
+ * holds only 0 and 1 is held where it is read (RunView.verify). Returns whether its form is sound.
+ */
+function presentForm({ add, index, used, file }, key, cells, where, what) {
+  if (index.broken.has(key)) return false;
+  const d = index.arrays[key];
+  if (!d) return add("field.grid", `${file}: ${what} names the array ${JSON.stringify(key)}, which is not declared.`, file, where), false;
+  if (used.has(key)) return add("array.shared", `${file}: the array ${JSON.stringify(key)} is named by ${used.get(key)} and by ${where}.`, file, where), false;
+  used.set(key, where);
+  const fits = d.dtype === "uint8" && d.axes.join(",") === NAMES.grid_axes.join(",") && d.shape.join(",") === cells.join(",") && !(own(d, "index_maps") && Object.keys(d.index_maps).length) && (own(d, "bricks") || d.chunks.length === 1);
+  const timed = d.chunks.some((chunk) => own(chunk, "time_min_s") || own(chunk, "time_max_s"));
+  if (!fits || timed) return add("field.grid", `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)} in ${d.chunks.length} chunks; ${what} is a static uint8 array over ${JSON.stringify(NAMES.grid_axes)} of ${JSON.stringify(cells)}, with no map and no time bounds, in one chunk or cut into bricks.`, file, where), false;
+  return true;
+}
+
+/** Whether a level's array is declared and of the form wanted: dtype, axes, shape, no map (level_fits). */
+function levelFits(index, key, dtype, axes, shape) {
+  const d = typeof key === "string" ? index.arrays[key] : undefined;
+  return Boolean(d) && d.dtype === dtype && d.axes.join(",") === axes.join(",") && d.shape.join(",") === shape.join(",") && !(own(d, "index_maps") && Object.keys(d.index_maps).length);
+}
+
+/**
+ * The form of an entry's levels (FIELDS.md, "The samples"; answer 4), as the tools' validator holds it (level_forms): a
+ * list, each {factor, value, validity}, the factors 2, 4, 8 and so on (field.level); each array declared, of the level's
+ * shape and the dtype of level 0, its values with its field's members, with no map, named once (track.array,
+ * array.shared). Held at the first level that is not so, and no further. Returns each level whose form is sound, as
+ * { factor, value, validity, shape }; a level's values are a scale's (ranged) from then on.
+ */
+function levelForms({ add, index, used, file, ranged }, item, cells, per) {
+  const { entry, at, track: name, segment } = item, levels = entry.levels, out = [];
+  if (!Array.isArray(levels)) return add("field.level", `${file}: the field track ${JSON.stringify(name)} gives levels in ${JSON.stringify(segment)} that are not a list of levels.`, file, `${at}.levels`), out;
+  const d0 = index.arrays[item.arrays.value], rows = d0.shape[0], many = d0.axes[d0.axes.length - 1] === MEMBER_AXIS;
+  for (const [j, level] of levels.entries()) {
+    const here = `${at}.levels[${j}]`, factor = NAMES.level_factor ** (j + 1);
+    const good = isObject(level) && Object.keys(level).sort().join(",") === "factor,validity,value";
+    if (!(good && isWhole(level.factor) && level.factor === factor)) return add("field.level", `${file}: the field track ${JSON.stringify(name)} gives a level at ${j} that is not {factor, value, validity} with the factor ${factor}.`, file, here), out;
+    const shape = levelShape(cells, factor);
+    const wanted = { value: [d0.dtype, ["sample", ...NAMES.grid_axes, ...(many ? [MEMBER_AXIS] : [])], [rows, ...shape, ...(many ? [per] : [])]], validity: ["uint8", ["sample", ...NAMES.grid_axes], [rows, ...shape]] };
+    for (const [role, [kind, axes, size]] of Object.entries(wanted)) {
+      const key = level[role], where = `${here}.${role}`;
+      if (typeof key === "string" && index.broken.has(key)) return out;
+      if (!levelFits(index, key, kind, axes, size)) return add("track.array", `${file}: the field track ${JSON.stringify(name)} names ${JSON.stringify(key)} as the ${role} of its level of factor ${factor} in ${JSON.stringify(segment)}, which is not a declared ${kind} array over ${JSON.stringify(axes)} of ${JSON.stringify(size)} with no map.`, file, where), out;
+      if (used.has(key)) return add("array.shared", `${file}: the array ${JSON.stringify(key)} is named by ${used.get(key)} and by ${where}.`, file, where), out;
+      used.set(key, where);
+    }
+    ranged.add(level.value);
+    out.push({ factor, value: level.value, validity: level.validity, shape, at: here });
+  }
+  return out;
+}
+
+/**
+ * The fields given on a grid, as the tools' validator holds them before it reads their values (check_on_fields): each
+ * grid epoch's present mask (presentForm); each field's track: its field declared, and no other track of it
+ * (track.field), its one entity the field's (track.field); each of its entries: an epoch of its field given on a grid
+ * that holds the entry's segment (track.epoch), its arrays of the grid's cells and its field's members (track.array), and
+ * the form of its levels (levelForms); each array that gives bricks and is named where none may be (chunk.brick); and the
+ * bytes of the run's fields over all levels (size.cap). Returns what the reader reads of them, and what RunView.verify
+ * holds of their values: { presents, entries }, each entry held, with its field, its epoch, its grid's cells, its
+ * members' number, its arrays and its levels. A field that is not sound is said of the field, and its track is not held.
+ */
+function checkOnFields(ctx, view, tracks, grids, declared, sound, entities, supports) {
+  const { add, index, used, file } = ctx;
+  const presents = new Map(), okBricks = new Set(), entries = [];
+  let total = 0;
+  for (const name of [...sound.keys()].sort()) {
+    const field = declared.get(name);
+    for (const [k, epoch] of field.epochs.entries()) {
+      if (!isObject(epoch.grid)) continue;
+      const key = own(epoch.grid, "arrays") ? ownValue(epoch.grid.arrays, "present") : undefined;
+      if (key === undefined) {
+        presents.set(`${name}\n${epoch.epoch_id}`, { form: true, key: null });
+        continue;
+      }
+      const f = (Array.isArray(view.fields) ? view.fields : []).findIndex((item) => isObject(item) && item.field_id === name);
+      const form = presentForm(ctx, key, gridCells(epoch.grid), `fields[${Math.max(f, 0)}].epochs[${k}].grid.arrays.present`, `the present mask of the epoch ${pyRepr(epoch.epoch_id)} of the field ${pyRepr(name)}`);
+      presents.set(`${name}\n${epoch.epoch_id}`, { form, key });
+      okBricks.add(key);
+      if (index.arrays[key] && index.arrays[key].axes.join(",") === NAMES.grid_axes.join(",")) total += product(index.arrays[key].shape);
+    }
+  }
+  const held = new Set(), samples = new Map();
+  for (const [name, read] of tracks) {
+    const track = read.track;
+    if (track.kind !== "field" || !isId(track.field_id)) continue;
+    const named = track.field_id, at = read.at;
+    if (!declared.has(named)) {
+      add("track.field", `${file}: the field track ${JSON.stringify(name)} names the field ${JSON.stringify(named)}, which is not declared.`, file, `${at}.field_id`);
+      continue;
+    }
+    if (samples.has(named)) {
+      add("track.field", `${file}: the field track ${JSON.stringify(name)} names the field ${JSON.stringify(named)}, whose samples are on the track ${JSON.stringify(samples.get(named))}: a field's samples are on one track.`, file, `${at}.field_id`);
+      continue;
+    }
+    samples.set(named, name);
+    if (!sound.has(named)) continue; // what is wrong with the field is said of it
+    const medium = declared.get(named).entity_id, ids = track.entity_ids;
+    if (!(Array.isArray(ids) && ids.every((id) => typeof id === "string" && entities.has(id)))) continue; // said as track.entity
+    if (!(ids.length === 1 && ids[0] === medium)) {
+      add("track.field", `${file}: the field track ${JSON.stringify(name)} gives the entities ${JSON.stringify(ids)}: a field's track is of its field's one entity, [${JSON.stringify(medium)}].`, file, `${at}.entity_ids`);
+      continue;
+    }
+    held.add(name);
+  }
+  for (const item of grids) {
+    const name = item.track, track = tracks.get(name).track;
+    if (!held.has(name) || !item.complete) continue;
+    const field = declared.get(track.field_id), { entry, at, segment } = item, named = entry.topology_epoch;
+    const epoch = field.epochs.find((one) => isObject(one.grid) && typeof named === "string" && one.epoch_id === named);
+    if (!epoch) {
+      add("track.epoch", `${file}: the field track ${JSON.stringify(name)} names the epoch ${JSON.stringify(named)} for ${JSON.stringify(segment)}, which is not an epoch of its field given on a grid.`, file, `${at}.topology_epoch`);
+      continue;
+    }
+    const support = supports.get(`${track.stream_id}\n${segment}`);
+    if (support && !insideEpoch(support, epoch)) {
+      add("track.epoch", `${file}: the field track ${JSON.stringify(name)} runs in ${JSON.stringify(segment)} from ${support.start_s} to ${support.end_s}, outside its epoch ${JSON.stringify(named)}.`, file, `${at}.topology_epoch`);
+      continue;
+    }
+    const cells = gridCells(epoch.grid), members = listedMembers(field.quantity), per = members ? members.length : 1;
+    const rows = index.arrays[item.arrays.value].shape[0];
+    const wrong = Object.entries(item.arrays).find(([role, key]) => index.arrays[key].shape.join(",") !== [rows, ...cells, ...(members && role === "value" ? [per] : [])].join(","));
+    if (wrong) {
+      add("track.array", `${file}: the field track ${JSON.stringify(name)} holds ${JSON.stringify(index.arrays[wrong[1]].shape)} in the array ${JSON.stringify(wrong[1])} (${wrong[0]}) in ${JSON.stringify(segment)}, and its epoch ${JSON.stringify(named)} is a grid of ${JSON.stringify(cells)}.`, file, `${at}.arrays.${wrong[0]}`);
+      continue;
+    }
+    for (const key of Object.values(item.arrays)) {
+      okBricks.add(key);
+      total += product(index.arrays[key].shape) * DTYPES[index.arrays[key].dtype];
+    }
+    const levels = own(entry, "levels") ? levelForms(ctx, item, cells, per) : [];
+    for (const level of levels) {
+      for (const key of [level.value, level.validity]) {
+        okBricks.add(key);
+        total += product(index.arrays[key].shape) * DTYPES[index.arrays[key].dtype];
+      }
+    }
+    entries.push({ track: name, field: track.field_id, segment, epoch: epoch.epoch_id, grid: epoch.grid, cells, per, arrays: item.arrays, levels, at, present: presents.get(`${track.field_id}\n${epoch.epoch_id}`) ?? { form: false, key: null }, timed: item.timed, sound: item.sound });
+  }
+  for (const key of used.keys()) {
+    const d = index.arrays[key];
+    if (d && own(d, "bricks") && !okBricks.has(key)) add("chunk.brick", `${file}: the array ${JSON.stringify(key)} gives bricks and is named by ${used.get(key)}, where an array gives none: only a field's values and mask, each level's and a grid's present mask give them.`, file, `arrays.${key}`);
+  }
+  if (total > NAMES.grid_limits.fields) add("size.cap", `${file}: the run's fields over all levels, with their masks, are ${total.toLocaleString("en-US")} bytes, over the limit of ${NAMES.grid_limits.fields.toLocaleString("en-US")}.`, file, "fields");
+  return { presents, entries };
 }
 
 /**
@@ -2061,6 +2357,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   const tracks = new Map();
   const points = []; // each entry of a track on a curve's points, held with the curve's domain below
   const members = []; // each entry of a track of a population, held with the population below
+  const grids = []; // each entry of a field's track, held with the fields below (revision 2.0, step 6)
   for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
     const at = `tracks[${t}]`;
     if (!(isObject(track) && isId(track.track_id) && !tracks.has(track.track_id))) {
@@ -2120,6 +2417,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       if (!(isId(track.parent_frame_id) && poseFrames(track))) add("track.field", `${file}: the pose track ${JSON.stringify(name)} gives its parent frame (parent_frame_id) and the frame each of its ${Array.isArray(track.entity_ids) ? track.entity_ids.length : 0} entities drives (frame_ids), each once and in the entities' order.`, file, at);
     }
     if ((kind === "position" || kind === "direction") && !isId(track.frame_id)) add("track.field", `${file}: the ${kind} track ${JSON.stringify(name)} names no frame (frame_id) its values are expressed in.`, file, `${at}.frame_id`);
+    // A field's track names its field by an id; the rest is held with the fields below (revision 2.0, step 6).
+    if (kind === "field" && !isId(track.field_id)) add("track.field", `${file}: the field track ${JSON.stringify(name)} names no field by an id (field_id): it gives ${JSON.stringify(track.field_id)}.`, file, at);
     if (!Array.isArray(track.segments)) add("track.field", `${file}: the track ${JSON.stringify(name)} gives no list of entries (segments), one for each segment of its stream it has data in.`, file, `${at}.segments`);
     const segments = typeof track.stream_id === "string" ? streams.get(track.stream_id) : undefined;
     if (!segments) {
@@ -2128,7 +2427,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     }
     read.sound = ids !== null || populated;
     if (populated) read.population = track.population_id;
-    const holds = TRACKS[kind](track);
+    // A field's members are its field's, where the field lists them (revision 2.0, step 6).
+    const holds = kind === "field" ? fieldRoles(listedMembers(fieldDeclared(view, track)?.quantity)) : TRACKS[kind](track);
     for (const [g, entry] of (Array.isArray(track.segments) ? track.segments : []).entries()) {
       const here = `${at}.segments[${g}]`, segment = isObject(entry) ? entry.segment_id : null;
       if (!segments.has(segment) || read.entries.has(segment)) {
@@ -2143,7 +2443,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       const arrays = {};
       let fits = true;
       // A validity mask: one value for each sampled element (an entity, or a point of a curve), 0 or 1.
-      const roles = own(named, "validity") ? { ...holds.arrays, validity: { axes: [base], dtypes: ["uint8"] } } : holds.arrays;
+      const roles = own(named, "validity") ? { ...holds.arrays, validity: { axes: kind === "field" ? [...NAMES.grid_axes] : [base], dtypes: ["uint8"] } } : holds.arrays;
       for (const [role, want] of Object.entries(roles)) {
         const key = ownValue(named, role), d = typeof key === "string" ? index.arrays[key] : null, where = `${here}.arrays.${role}`;
         if (index.broken.has(key)) {
@@ -2173,6 +2473,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
           // them; a member axis is not mapped, as its quantity lists its members.
           shaped = shaped && want.axes.every((axis) => !own(components, axis) || JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]));
           shaped = shaped && want.axes.every((axis) => !own(ELEMENT_AXES, axis) || (ELEMENT_AXES[axis].spec.ids === null ? Array.isArray(ownValue(d.index_maps, axis)) : !own(d.index_maps, axis)));
+          shaped = shaped && want.axes.every((axis) => !NAMES.grid_axes.includes(axis) || !own(d.index_maps, axis));
           return shaped && want.axes.every((axis) => axis !== MEMBER_AXIS || !own(d.index_maps, axis));
         };
         if (!shapedWith(counts[0])) {
@@ -2195,6 +2496,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
         add("track.interpolation", `${file}: the track ${JSON.stringify(name)} interpolates in ${JSON.stringify(segment)} and gives no largest gap (max_gap_s) with its basis.`, file, `${here}.interpolation`);
         fits = false;
       }
+      if (kind === "field") grids.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here, timed: Boolean(timed), sound: ids !== null });
       if (populated) members.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       else if (base !== "entity") points.push({ track: name, segment, entry, arrays, complete: Object.keys(arrays).length === Object.keys(roles).length, at: here });
       if (fits && listed && timed) read.entries.set(segment, { arrays, policy, at: here });
@@ -2435,12 +2737,14 @@ export function checkView(add, view, index, file, runId, { example = false, aske
       read.entries.set(segment, entry && found ? Object.assign(entry, found) : null);
     }
   }
-  // ---- each chunk's least and most (revision 2.0, step 4), on every array a place of the view names: every place has
-  // named its arrays by now (the streams, the tracks, the domains' epochs and the curves' entries).
-  checkRanges(add, index, used, ranged);
-
-  // ---- fields given by a rule (revision 2.0, step 3: docs/spatial_replay_v2/FIELDS.md), and each quantity sampled from one.
+  // ---- fields, given by a rule or on a grid (revision 2.0, steps 3 and 6: docs/spatial_replay_v2/FIELDS.md), each field
+  // track's entries against its grid, and each quantity sampled from a field.
   const { declared: declaredFields, sound: fields } = checkFields(add, view, entities, frames, file, timed ? time : null, required);
+  const grided = checkOnFields({ add, index, used, file, ranged }, view, tracks, grids, declaredFields, fields, entities, supports);
+
+  // ---- each chunk's least and most (revision 2.0, step 4), on every array a place of the view names: every place has
+  // named its arrays by now (the streams, the tracks, the domains' epochs, the curves' entries and the fields' levels).
+  checkRanges(add, index, used, ranged);
   checkSampled(add, view, tracks, declaredFields, file);
 
   // A shape's track: a declared track of the kind it needs that records the shape's entity, in the shape's frame. A
@@ -2553,7 +2857,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   // ---- a member's id where an entity's is taken (revision 2.0, step 5): written the one way, said here; standing in its
   // population's tables, held when they are read (package.js, RunView.verify).
   for (const [field, words] of memberIdsWrong(entityPlaces(view), populations)) add("entity.id", `${file}: ${field} ${words}.`, file, field);
-  return { streams, tracks, frames, entities, lives, shapes, domains, fields, junctions, populations, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
+  return { streams, tracks, frames, entities, lives, shapes, domains, fields, grids: grided, junctions, populations, start: timed ? time.start_s : null, end: timed ? time.end_s : null, example };
 }
 
 /** The capabilities a view's relationships need of its reader, decided by their kinds alone, wherever one is given (the

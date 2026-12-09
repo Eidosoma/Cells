@@ -48,12 +48,15 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
+// The field on a grid is packed with bricks of 4 cells along each axis, so that every axis of it ends in a partial brick
+// and it has levels (revision 2.0, step 6: make_replay_fixtures.py, field_grid).
+const PACKED_WITH = { "field-grid": ["--brick", "4"] };
 for (const name of FIXTURES) {
-  const packed = tool("pack_replay.py", path.join(fixtures, name), path.join(play, name));
+  const packed = tool("pack_replay.py", path.join(fixtures, name), path.join(play, name), ...(PACKED_WITH[name] ?? []));
   assert.equal(packed.status, 0, packed.stdout + packed.stderr);
 }
 // One run cut into resources of at most 4096 bytes, so that a seek can land between two of them.
@@ -77,7 +80,7 @@ test("a fixture and its play package are the same bytes each time they are writt
   const again = path.join(scratch, "again");
   assert.equal(tool("make_replay_fixtures.py", path.join(again, "fixtures")).status, 0);
   sameFolders(fixtures, path.join(again, "fixtures"));
-  for (const name of FIXTURES) assert.equal(tool("pack_replay.py", path.join(again, "fixtures", name), path.join(again, "play", name)).status, 0);
+  for (const name of FIXTURES) assert.equal(tool("pack_replay.py", path.join(again, "fixtures", name), path.join(again, "play", name), ...(PACKED_WITH[name] ?? [])).status, 0);
   for (const name of FIXTURES) sameFolders(path.join(play, name), path.join(again, "play", name));
   // The phase array's bytes in the play package are its bytes in the source package.
   const at = (root, file) => path.join(root, "many-turns", "runs", "turns-a", file);
@@ -844,9 +847,11 @@ const BREACHES = [
   { ...RISING, name: "a field's epochs that do not meet", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].start_s = 0.625)) },
   { ...RISING, name: "a field's epoch that ends after the run", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].end_s = 2)) },
   { ...RISING, name: "two epochs of a field with one id", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].epoch_id = "gradient")) },
-  { ...RISING, name: "an epoch with both rule and grid", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].grid = { shape: [2, 2, 2] })) },
+  // Since revision 2.0's step 6 a grid is read and needs field_grid@1: the run requires it here, so that the one fault is the epoch's.
+  { ...RISING, name: "an epoch with both rule and grid", code: "field.epoch", make: (b) => b.view((v) => ((v.fields[0].epochs[1].grid = { shape: [2, 2, 2] }), v.required_capabilities.push("field_grid@1"))) },
   { ...RISING, name: "an epoch with neither rule nor grid", code: "field.epoch", make: (b) => b.view((v) => delete v.fields[0].epochs[1].rule) },
-  { ...RISING, name: "an epoch given on a grid", code: "field.epoch", make: (b) => b.view((v) => { const epoch = v.fields[0].epochs[1]; epoch.grid = { shape: [2, 2, 2] }; delete epoch.rule; }) },
+  // Refused by name until revision 2.0's step 6; now read: a sound grid whose run does not require field_grid@1.
+  { ...RISING, name: "an epoch given on a grid", code: "capability.undeclared", make: (b) => b.view((v) => { const epoch = v.fields[0].epochs[1]; epoch.grid = { shape: [2, 2, 2], low: [0, 0, 0], spacing: [1, 1, 1], values_at: "cell" }; delete epoch.rule; }) },
   // A rule: a form of the table with its fields and no other form's; a region of a known kind; every number finite
   // (value.finite), a normal of unit norm (unit.norm), and its origin (origin.kind).
   { ...RISING, name: "a rule that is not an object", code: "field.rule", make: (b) => b.view((v) => (v.fields[0].epochs[1].rule = "step")) },
@@ -2553,12 +2558,10 @@ const SCHEMA_BREACHES = {
   "a field's quantity with no unit": "view",
   "a field's quantity that is a vector": "view",
   "a field's quantity of a category": "view",
-  "a field's quantity with members": "view",
   "a field's quantity that is itself sampled_from a field": "view",
   "a field with no epochs": "view",
   "an epoch with both rule and grid": "view",
   "an epoch with neither rule nor grid": "view",
-  "an epoch given on a grid": "view",
   "a rule that is not an object": "view",
   "a rule of a form not in the table": "view",
   "a uniform rule that gives a field of another form": "view",

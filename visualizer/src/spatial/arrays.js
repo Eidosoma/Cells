@@ -43,6 +43,31 @@ export function brickPlace({ grid, bricks, per = 1, chunks }, row, cell) {
   return { chunk: k, at: at * per };
 }
 
+/**
+ * The values of an array cut into bricks as one typed array in C order over [rows, ...grid, per], from its chunks (their
+ * rows and bricks, as bricksWrong holds them) and each chunk's values (`parts`: C order over [its rows, its brick's cells,
+ * per]). The reader's whole check reads a field's arrays through it; the tools' validator has the same (unbricked).
+ */
+export function unbricked({ rows, grid, per = 1 }, bricks, chunks, parts, Typed) {
+  const cells = grid.reduce((product, n) => product * n, 1), out = new Typed(rows * cells * per);
+  const strides = grid.map((_, a) => grid.slice(a + 1).reduce((product, n) => product * n, 1));
+  for (const [k, chunk] of chunks.entries()) {
+    const part = parts[k], extent = brickExtent(grid, bricks, chunk.brick), low = chunk.brick.map((n, a) => n * bricks[a]);
+    const run = extent[extent.length - 1] * per, lead = extent.slice(0, -1);
+    // Each run of cells along the last axis lies whole in the brick and in the grid: copied at once.
+    const places = lead.reduce((list, e) => list.flatMap((place) => Array.from({ length: e }, (_, i) => [...place, i])), [[]]);
+    let n = 0;
+    for (let row = chunk.row_start; row < chunk.row_start + chunk.row_count; row += 1) {
+      for (const place of places) {
+        const cell = place.reduce((sum, i, a) => sum + (low[a] + i) * strides[a], 0) + low[low.length - 1];
+        out.set(part.subarray(n, n + run), (row * cells + cell) * per);
+        n += run;
+      }
+    }
+  }
+  return out;
+}
+
 export class ArrayStore {
   /**
    * `index` is a run's replay index, already checked (check.js); `file` its path in the package; `budget` the bytes

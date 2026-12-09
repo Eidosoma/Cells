@@ -394,6 +394,13 @@ def track_schema():
     })
     # A surface's vertices where it moves: its one entity, its domain; each entry names its epoch.
     kind("surface", {**lies_on_domain(checker.TRACKS["surface"]["place"]), "allOf": [entries_of(*roles({"kind": "surface"}), epoch=True)]})
+    # A field's samples on a grid (revision 2.0, step 6): its field, its one entity (the field's medium) and no population;
+    # each entry names its grid epoch, and at the play level may give its levels, each {factor, value, validity}. That a
+    # source gives none, that the factors are 2, 4, 8 and so on, and that the entity is the field's, are the validators'.
+    level = obj(["factor", "value", "validity"], {"factor": {"allOf": [ref("count"), {"minimum": C.LEVEL_FACTOR}]}, "value": ref("id"), "validity": ref("id")}, additionalProperties=False)
+    field_entries = entries_of(*roles({"kind": "field"}), epoch=True)
+    field_entries["properties"]["segments"]["items"]["properties"]["levels"] = array_of(level, minItems=1)
+    kind("field", {"required": ["field_id", "entity_ids"], "properties": {"field_id": ref("id"), "entity_ids": {"maxItems": 1}, "population_id": False}, "allOf": [field_entries]})
     assert {item["if"]["properties"]["kind"]["const"] for item in kinds} == set(C.TRACK_KINDS) == set(checker.TRACKS), "every kind of track has its rules here"
     # Exactly one of entity_ids and population_id; a track of a population lies on its members, in an epoch of it.
     of_population = {"properties": {"kind": {"enum": list(C.POPULATION_TRACKS)}, "association": {"const": "entity"}, "segments": {"items": {"required": ["topology_epoch"], "properties": {"topology_epoch": {"type": "string"}}}}}}
@@ -554,12 +561,12 @@ def domain_schema():
 
 
 def field_schema():
-    """A field given by a rule (revision 2.0, step 3: docs/spatial_replay_v2/FIELDS.md): its id, label, entity (its medium)
-    and frame; its quantity, a quantity object that is one number at a place (no components, members, sign, sampled_from
-    or category: the validators' check_fields); and its epochs, at least one, each giving a rule of a form of the name
-    table with that form's fields and no other form's, in a region of a kind of the table, with its origin. An epoch given
-    on a grid is a later step's, and is not read yet. That the epochs meet in time order inside the run, that a box's low
-    is below its high, that every number is finite and a normal a unit vector, are the validators'."""
+    """A field, given by a rule or on a grid (revision 2.0, steps 3 and 6: docs/spatial_replay_v2/FIELDS.md): its id,
+    label, entity (its medium) and frame; its quantity, a quantity object with no components, sign, sampled_from or
+    category (the validators' check_fields), which may list members; and its epochs, at least one, each giving exactly one
+    of a rule of a form of the name table with that form's fields and no other form's, in a region of a kind of the
+    table, with its origin; and a grid. That the epochs meet in time order inside the run, that a box's low is below its
+    high, that every number is finite and a normal a unit vector, are the validators'."""
     kinds = {"number": ref("number"), "triple": ref("triple"), "unit": {"description": "Three numbers, a unit vector (rule 7: its norm is the validators').", **ref("triple")}}
     every = list(dict.fromkeys(name for spec in C.RULE_FORMS.values() for name in spec["fields"]))
     forms = [when(has("form", {"const": form}), {"required": list(spec["fields"]), "properties": {**{name: kinds[kind] for name, kind in spec["fields"].items()}, **{name: False for name in every if name not in spec["fields"]}}}) for form, spec in C.RULE_FORMS.items()]
@@ -568,8 +575,24 @@ def field_schema():
     region = obj(["kind"], {"kind": {"enum": list(C.REGION_KINDS)}}, allOf=regions)
     rule = obj(["form", "region", "origin"], {"form": {"enum": list(C.RULE_FORMS)}, "region": region, "origin": ref("origin")}, allOf=forms)
     grid, ruled = C.FIELD_WAYS[1], C.FIELD_WAYS[0]
-    epoch = obj(["epoch_id", "start_s", "end_s", ruled], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null"), ruled: rule, grid: False})
-    one_number = {"properties": {**{key: False for key in ("components", "members", "directed", "sampled_from")}, "role": {"not": {"const": "categorical"}}}}
+    # A grid (revision 2.0, step 6): its shape along x, y and z, its low corner, its spacing, whether a value is a cell's
+    # or a node's, and on nodes how the field goes between them (linear with its basis); its static present mask, where
+    # it gives one. Fewer than 2**32 values, a spacing above 0, and the mask's form are the validators'.
+    node, linear = C.GRID_VALUES_AT[1], C.GRID_BETWEEN[1]
+    shape = {"type": "array", "items": {"allOf": [ref("count"), {"minimum": 1}]}, "minItems": 3, "maxItems": 3}
+    grid_form = obj(
+        ["shape", "low", "spacing", "values_at"],
+        {"shape": shape, "low": ref("triple"), "spacing": ref("triple"), "values_at": {"enum": list(C.GRID_VALUES_AT)}, "between": {"enum": list(C.GRID_BETWEEN)}, "basis": ref("words"), "arrays": obj(properties={name: ref("id") for name in C.GRID_STATICS}, additionalProperties=False)},
+        additionalProperties=False,
+        allOf=[
+            when(has("values_at", {"const": node}), {"required": ["between"]}, {"properties": {"between": False}}),
+            when({"required": ["between"], "properties": {"between": {"const": linear}}}, {"required": ["basis"]}, {"properties": {"basis": False}}),
+        ],
+    )
+    epoch = obj(["epoch_id", "start_s", "end_s"], {"epoch_id": ref("id"), "start_s": ref("number"), "end_s": ref("number_or_null"), ruled: rule, grid: grid_form}, oneOf=[{"required": [ruled]}, {"required": [grid]}])
+    # A field's quantity is no vector (field_vector@1 is not designed), no sign, no category, and not itself sampled from
+    # a field; members are a grid's (that a field with members gives no rule is the validators').
+    one_number = {"properties": {**{key: False for key in ("components", "directed", "sampled_from")}, "role": {"not": {"const": "categorical"}}}}
     return obj(
         ["field_id", "label", "entity_id", "frame_id", "quantity", "epochs"],
         {
@@ -677,9 +700,10 @@ def index_schema(level):
     rows = {"row_start": ref("count"), "row_count": {"allOf": [ref("count"), {"minimum": 1}]}, "time_min_s": {"description": "Required on the chunks of an array a segment or a track names, as its first row's time; absent on a curve's material coordinates. Held by the validators."}, "time_max_s": {"description": "As time_min_s, its last row's time."}}
     # Each chunk's least and most (revision 2.0, step 4): numbers, both or neither. Which arrays give them, and that they
     # are the least and the most of the values read, the validators hold (chunk.range). Bricks are step 6's: a chunk
-    # gives no brick, as an array's descriptor gives no bricks (chunk.brick).
+    # gives a brick only where its array gives bricks, at the play level (revision 2.0, step 6; their layout is the
+    # validators', chunk.brick); a source package gives none.
     least, most = C.RANGE_KEYS
-    rows |= {least: {"description": "On a chunk of an array a scale is read from (a quantity's values that are numbers), with value_max, the least of its values read (where the mask is 1), compared as numbers; neither where none is read, and neither on any other array. Held by the validators.", **ref("number")}, most: {"description": "With value_min: the most of the chunk's values read.", **ref("number")}, "brick": False}
+    rows |= {least: {"description": "On a chunk of an array a scale is read from (a quantity's values that are numbers), with value_max, the least of its values read (where the mask is 1), compared as numbers; neither where none is read, and neither on any other array. Held by the validators.", **ref("number")}, most: {"description": "With value_min: the most of the chunk's values read.", **ref("number")}}
     pair = [when({"required": [least]}, {"required": [most]}), when({"required": [most]}, {"required": [least]})]
     # Both validators hold every entry of `resources`, named by a chunk or not: a path, a whole length and a digest.
     resources = {"description": "Each data file by its path, relative to the index, with its length and digest; every entry is held, and every file it names is read.", **obj(additionalProperties=ref("document"), propertyNames=ref("path"))}
@@ -693,11 +717,12 @@ def index_schema(level):
                 when(has("kind", {"const": npz}), {"required": ["member"], "properties": {"member": ref("words")}}),
             ],
         )
-        chunk = obj(["source", "row_start", "row_count"], {"source": locator, "resource": False, **rows}, allOf=pair)
+        chunk = obj(["source", "row_start", "row_count"], {"source": locator, "resource": False, "brick": False, **rows}, allOf=pair)
         top = {"format": {"const": C.SOURCE_ARRAYS_FORMAT}}
         required = ["format", "schema_version", "run_id", "arrays", "resources"]
     else:
-        chunk = obj(["resource", "byte_offset", "byte_length", "row_start", "row_count"], {"resource": ref("path"), "byte_offset": ref("count"), "byte_length": ref("count"), "source": False, **rows}, allOf=pair)
+        whole = {"type": "array", "items": ref("count"), "minItems": len(C.GRID_AXES), "maxItems": len(C.GRID_AXES)}
+        chunk = obj(["resource", "byte_offset", "byte_length", "row_start", "row_count"], {"resource": ref("path"), "byte_offset": ref("count"), "byte_length": ref("count"), "source": False, "brick": {"description": "Where its array gives bricks: the place of the chunk's brick along z, y and x.", **whole}, **rows}, allOf=pair)
         top = {"format": {"const": C.REPLAY_FORMAT}, "view": ref("path")}
         required = ["format", "schema_version", "run_id", "view", "arrays", "resources"]
     descriptor = obj(
@@ -711,7 +736,7 @@ def index_schema(level):
             "axes": {"type": "array", "items": ref("words"), "uniqueItems": True},
             "index_maps": {"description": "For an axis of `axes`: one id for each place along it, each in words, no two the same. A component axis is mapped to its components and a curve's points to their ids; an entity axis never (revision 2.0 removed index_maps.entity: a place along an entity axis is the track's own entity_ids, in order).", **obj(additionalProperties={"type": "array", "items": ref("words"), "uniqueItems": True}, propertyNames={"not": {"const": "entity"}})},
             "chunks": array_of(chunk),
-            "bricks": False,
+            "bricks": False if level == "source" else {"description": "The cells of one brick along z, y and x, each at least 1 (needs array_bricks@1): only a field's values and masks, its levels' and a grid's present mask give them.", "type": "array", "items": {"allOf": [ref("count"), {"minimum": 1}]}, "minItems": len(C.GRID_AXES), "maxItems": len(C.GRID_AXES)},
         },
     )
     body = obj(
@@ -774,6 +799,7 @@ VARIANTS = [
     ("`curve`", {"kind": "curve"}),
     ("`material_frames`", {"kind": "material_frames"}),
     ("`surface`", {"kind": "surface"}),
+    ("`field`", {"kind": "field"}),
 ]
 
 
@@ -802,6 +828,8 @@ def track_table():
             parts.append(f"`{role}`: {shape}, {code(dtypes, ' or ')}")
         if track["kind"] == "curve":
             parts.append("and `material`, a static array (below)")
+        if track["kind"] == "field":
+            parts.append("with a last axis `member` where its field lists members; `validity` over `[z, y, x]`; and at the play level its levels (below)")
         allowed = [code(policy) if list(policies) == ["value"] else f"`{role}`: {code(policy)}" for role, policy in policies.items()]
         lines.append(f"| {label} | {capability} | {'; '.join(parts)} | {'; '.join(allowed)} |")
     assert kinds == set(checker.TRACKS) == set(C.TRACK_KINDS), "every kind of track is in the table"

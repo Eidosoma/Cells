@@ -93,6 +93,74 @@ export function valueAt(field, place, time, side = "at") {
   return { status: "stated", value, epoch_id: id, form: rule.form, origin: rule.origin };
 }
 
+// ---- a field given on a grid (revision 2.0, step 6: FIELDS.md, "An epoch given on a grid")
+//
+// The engine's evaluation is grid_spots and grid_value in src/cells/records/spatial_replay_contract.py, and the two give
+// the same 64 bits for the same values at the same place (tests/spatial_replay.test.mjs compares them as bits).
+
+export const OUTSIDE_GRID = "The place is outside the grid: the field has no value there.";
+export const BETWEEN_NODES = "The field is given at the grid's nodes only, and the place is not one.";
+export const NOT_PRESENT = "The place is where the medium is not (the grid's present mask is 0 there).";
+export const MASKED_CELL = "The value there is missing from the run at this time (its mask is 0).";
+
+/** a + u * (b - a): the one blend of two 64-bit numbers, in time and in space, one operation at a time (the engine's lerp). */
+export const lerp = (a, b, u) => a + u * (b - a);
+
+/**
+ * Where a place of the field's frame lies on a grid: along each axis (x, y, z) the place's fraction of the spacing from
+ * the low corner, t = (p - low) / spacing, one subtraction and one division in 64 bits; then, for cells, the one cell that
+ * holds the place (min(floor(t), n - 1): the grid is closed at its high face); for nodes, the node it is where t is whole
+ * (so that a node's own value is its saved one), else, where `between` is linear, the two about it and the fraction past
+ * the lower. Returns { axes }: for x, y and z, the one or two places along that axis, each [index, fraction] (the fraction
+ * past the lower of two, else null); or { why }: "outside_grid" or "between_nodes".
+ */
+export function gridSpots(grid, place) {
+  const node = grid.values_at === "node", linear = grid.between === "linear", axes = [];
+  for (let a = 0; a < 3; a += 1) {
+    const n = grid.shape[a], t = (place[a] - grid.low[a]) / grid.spacing[a], top = node ? n - 1 : n;
+    if (!(0 <= t && t <= top)) return { why: "outside_grid" };
+    if (!node) {
+      axes.push([[Math.min(Math.floor(t), n - 1), null]]);
+      continue;
+    }
+    const whole = Math.floor(t);
+    if (t === whole) axes.push([[whole, null]]);
+    else if (!linear) return { why: "between_nodes" };
+    else axes.push([[whole, t - whole], [whole + 1, null]]);
+  }
+  return { axes };
+}
+
+/**
+ * The value a grid gives at a place from one saved time's values. `at(z, y, x)` gives one cell's or node's { value,
+ * present, valid } (present and valid 1 or 0), or null where its values are not read yet. A cell's value is its own;
+ * between nodes the blend is linear along x, then y, then z, each lerp(a, b, f) with f the place's fraction past the lower
+ * node, and only along the axes where the place lies between two. Returns { value, cells } (cells: each [z, y, x] read,
+ * in the order the blend takes them), or { why }: "outside_grid", "between_nodes", "loading", "not_present" (a cell or node
+ * it needs is where the medium is not) or "masked" (one it needs is missing at this time). The engine's grid_value gives
+ * the same.
+ */
+export function gridValue(grid, place, at) {
+  const spots = gridSpots(grid, place);
+  if (spots.why) return { why: spots.why };
+  const [xs, ys, zs] = spots.axes, cells = [], got = [];
+  for (const [z] of zs) for (const [y] of ys) for (const [x] of xs) cells.push([z, y, x]);
+  for (const [z, y, x] of cells) {
+    const one = at(z, y, x);
+    if (!one) return { why: "loading" };
+    got.push(one);
+  }
+  if (got.some((one) => !one.present)) return { why: "not_present" };
+  if (got.some((one) => !one.valid)) return { why: "masked" };
+  let n = 0;
+  const across = (spots, next) => {
+    const ends = spots.map(() => next());
+    return ends.length === 1 ? ends[0] : lerp(ends[0], ends[1], spots[0][1]);
+  };
+  const value = across(zs, () => across(ys, () => across(xs, () => got[n++].value)));
+  return { value, cells };
+}
+
 /** The id of the field a quantity is sampled from (its `sampled_from`, FIELDS.md "The field as a body met it"), or null. */
 export const sampledFrom = (track) => track?.declared?.quantity?.sampled_from?.field_id ?? null;
 
