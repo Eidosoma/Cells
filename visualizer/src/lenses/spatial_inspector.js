@@ -247,7 +247,7 @@ class Picked {
     const view = this.view, library = libraryOf(view.pageScene), run = this.run, id = this.id, arm = this.arm;
     const { modelled, stated } = partOf(run, { entityId, trackIds: tracks.map((track) => track.id), shapeIds: shapes.map((shape) => shape.representation_id) }, { label, illustration, library, who });
     const made = sourceWords(view.pkg?.source?.() ?? null);
-    return { modelled, stated, lead: (said) => leadOf(run, id.startsWith("spatial:") ? entityId : null, said ? { ...modelled, illustration: null } : modelled, more(), { stated, library, made, live: view.inspector.liveFor(), arm, at: view.readAt(arm) }) };
+    return { modelled, stated, lead: (said) => view.inspector.drawnLead(leadOf(run, id.startsWith("spatial:") ? entityId : null, said ? { ...modelled, illustration: null } : modelled, more(), { stated, library, made, live: view.inspector.liveFor(id), arm, at: view.readAt(arm) })) };
   }
 
   /** The member chosen of a quantity that lists members (the lens's, its id), or null. */
@@ -866,9 +866,9 @@ class PickedEntry extends Picked {
     if (from && run.entities.has(from)) opens.push({ title: "Opened from", items: [{ id: entityId(run.id, from), label: run.entities.get(from).label }], count: null });
     const made = sourceWords(view.pkg?.source?.() ?? null);
     const lead = () => {
-      const live = view.inspector.liveFor();
+      const live = view.inspector.liveFor(this.id);
       for (const one of sides) one.at = view.readAt(one.arm);
-      return entryLead(sides, { marked: markedWords, library, made, live, pairedBy: pairing?.comparison ?? null });
+      return view.inspector.drawnLead(entryLead(sides, { marked: markedWords, library, made, live, pairedBy: pairing?.comparison ?? null }));
     };
     return this.panel(nameOf(this.kept), facts, "How the run says this is modelled, in its own words: each field under its own name.", { opens, modelled: { sides, marked: marked ? [...marked] : null, paired: pairing?.comparison ?? null }, lead });
   }
@@ -952,36 +952,61 @@ export class SpatialInspector {
   }
 
   /**
-   * The values that follow the playhead on the card drawn now (the picture of what an entry reads and sets): begun anew
-   * with each card the panel draws. Each is { element, read, arm }.
+   * What follows the playhead on the card drawn now, of the part or entry `id`: the values of the picture of what an entry
+   * reads and sets (each { element, read, arm }), and the card's facts (followFacts). Begun anew with each card the panel
+   * draws; `drawnLead` keeps the card's lead, by which its panel is found.
    */
-  liveFor() {
-    this.live = { items: [], said: new Map(), written: -Infinity };
+  liveFor(id) {
+    this.live = { id, lead: null, items: [], written: -Infinity };
     return this.live.items;
   }
 
+  drawnLead(element) {
+    if (this.live) this.live.lead = element;
+    return element;
+  }
+
   /**
-   * Say the card's values again at the playhead (the card's readout, at each drawn frame): only where an arm's time or side
-   * moved, at most four times a second while the run plays, and only what changed is written.
+   * Say the card's values and facts again at the playhead (the card's readout, at each drawn frame): at most four times a
+   * second while the run plays, and only what changed is written, in place.
    */
   readoutLive() {
     const live = this.live, view = this.view;
-    if (!live?.items.length) return;
-    if (!live.items[0].element.isConnected) return void (live.items.length = 0); // the card was drawn again, or closed
+    if (!live?.lead?.isConnected) return; // no card, or it was drawn again, or closed
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (view.player.playing && now - live.written < 250) return;
+    live.written = now;
     const at = new Map();
     for (const item of live.items) {
       if (!at.has(item.arm)) at.set(item.arm, view.readAt(item.arm));
-      const { time, side } = at.get(item.arm), key = `${time}|${side}`;
-      if (live.said.get(item) === key) continue;
-      live.said.set(item, key);
-      const said = item.read(time, side), value = said.value === undefined || said.value === null ? "" : String(said.value);
+      const { time, side } = at.get(item.arm), said = item.read(time, side), value = said.value === undefined || said.value === null ? "" : String(said.value);
       if (item.element.textContent !== said.text) item.element.textContent = said.text;
       if (item.how && item.how.textContent !== (said.title ?? "")) item.how.textContent = said.title ?? "";
       if (item.element.dataset.value !== undefined && item.element.dataset.value !== value) item.element.dataset.value = value;
     }
-    live.written = now;
+    this.followFacts(live);
+  }
+
+  /**
+   * The card's facts at the playhead (its run time, its values, its state, its life): the part described again at the time
+   * shown, and each fact's words written in place where they changed. Where the facts are others than those drawn (one
+   * came or went), the panel is drawn again, its scroll kept.
+   */
+  followFacts(live) {
+    const body = live.lead.closest(".panel-body"), list = body?.querySelector(":scope > .facts"), facts = this.find(live.id)?.describe()?.facts;
+    if (!list || !facts) return;
+    const terms = [...list.querySelectorAll(":scope > dt")];
+    if (terms.length !== facts.length || facts.some(([label], k) => terms[k].textContent !== label)) {
+      const panel = body.parentElement, top = body.scrollTop;
+      this.view.onPanel?.();
+      const again = panel?.querySelector(":scope > .panel-body");
+      if (again) again.scrollTop = top;
+      return;
+    }
+    facts.forEach(([, value], k) => {
+      const dd = terms[k].nextElementSibling;
+      if (dd.textContent !== String(value)) dd.textContent = value;
+    });
   }
 
   /**

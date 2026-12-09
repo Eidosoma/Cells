@@ -38,6 +38,8 @@ writeModelledPackages(path.join(packages, "driven-shaft"), path.join(scratch, "m
 // The page's scene as the viewer holds it: its Laws library and its Engine map (tools/lib/build_page.mjs puts the one into the other).
 const SCENE = { ...JSON.parse(readFileSync(path.join(ROOT, "data", "architecture", "architecture.scene.json"), "utf8")), laws: JSON.parse(readFileSync(path.join(ROOT, "data", "laws", "pieces.json"), "utf8")) };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The one row of a model the library lists with no piece of its own (the pump tissue's fuel kind). */
+const FUEL_ROW = "cells.fuel_kind.maintained_chemical_reservoirs@1";
 async function viewOf(folder, { compare = null } = {}) {
   const lens = new SpatialLens(null, null, { resolver: folderResolver(folder), local: true, document: null, autoplay: false });
   if (compare) lens.setComparison(compare);
@@ -64,7 +66,7 @@ const NEVER = {
   },
   /** A piece said to be held that the library does not hold by its id exactly, or one held said not to be. */
   heldWrongly(library, entries) {
-    const exact = new Set([...library.pieces.filter((piece) => piece.where === "declared").map((piece) => piece.id), ...library.frames.map((frame) => frame.id)]);
+    const exact = new Set([...library.pieces.filter((piece) => piece.where === "declared").map((piece) => piece.id), ...library.frames.map((frame) => frame.id), ...[...library.rowOnly.values()].map((row) => row.id)]);
     return entries.flatMap((entry) => entry.pieces.filter((piece) => piece.held !== exact.has(piece.id)).map((piece) => piece.id));
   },
   /** A number as it ran that is not the entry's own value, with the manifest's label and unit and the entry's source. */
@@ -104,6 +106,10 @@ test("the part's card from step 8's data: pieces resolved only from pieces by th
   // Planted: the library's own lookup (its moves and its bare ids) would hold the two of them; its card would describe the third.
   assert.ok(raw.piece("cells.adenylate_kinase@1") && raw.piece("cells.junction_ungated@1") && libraryCard(raw, "laws:cells.operator.rotor_drag@1"));
   assert.equal(pieceOf(null, { id: "cells.kind.transporter@1", role: "kind" }).held, false); // a page with no library holds none
+  // A row of a model with no piece of its own (a fuel kind) is said as the library says it: a row of that model, in its role.
+  const fuel = pieceOf(library, { id: FUEL_ROW, role: "kind" });
+  assert.deepEqual([fuel.held, fuel.eyebrow, fuel.declares, fuel.card, fuel.places], [true, "A row of cells.model.resolved_pump_tissue@3 · fuel kind", [["Model", "cells.model.resolved_pump_tissue@3"], ["Role", "fuel kind"]], `laws:${FUEL_ROW}`, []]);
+  assert.match(fuel.plain, /a row with no entry of its own in the engine's declarations/);
 
   // The engine's run: its rotor's two pieces held, each by the library's label, with what it declares and its places on
   // the Engine map; its drag as it ran, the run's own, with its source; it states nothing it reads or sets.
@@ -112,7 +118,7 @@ test("the part's card from step 8's data: pieces resolved only from pieces by th
   const card = rotor.describe("spatial:drag-1x:rotor").stated;
   const [model, kind] = card[0].pieces;
   assert.deepEqual([model.id, model.role, model.held, model.label, model.eyebrow, model.card, model.places.map((place) => place.id), model.declares.map(([name]) => name)], ["cells.model.resolved_pump_tissue@3", "model", true, "cells.model.resolved_pump_tissue@3", "A model · inner model", "laws:cells.model.resolved_pump_tissue@3", ["models.pump_tissue", "models.modular"], ["Type", "Rows"]]);
-  assert.deepEqual([kind.id, kind.held, kind.card, kind.places, kind.declares.map(([name, value]) => [name, value.length])], ["cells.kind.transporter@1", true, "laws:cells.kind.transporter@1", [{ id: "laws.transporters", label: "Transporters and proton buffer" }], [["Owns", 4], ["Units", 32], ["Signs", 11]]]);
+  assert.deepEqual([kind.id, kind.held, kind.card, kind.places, kind.declares.map(([name, value]) => [name, value.length])], ["cells.kind.transporter@1", true, "laws:cells.kind.transporter@1", [{ id: "laws.transporters", label: "Transporters and proton buffer" }], ["owns", "units", "signs"].map((key) => [key[0].toUpperCase() + key.slice(1), Object.keys(raw.piece("cells.kind.transporter@1").declared[key]).length])]);
   assert.deepEqual(card[0].numbers.map((item) => [item.id, item.text, item.label, item.unit]), [["drag_pN_nm_s_per_rad", "0.25", "Drag on the rotor", "pN nm s/rad"]]);
   assert.equal(rotor.describe("spatial:drag-2x:rotor").stated[0].numbers[0].value, 0.5);
   assert.equal(card[0].readsSets, null);

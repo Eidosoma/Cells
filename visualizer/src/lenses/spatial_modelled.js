@@ -52,8 +52,9 @@ export const ROLES = Object.freeze({ model: "The model", kind: "A kind", law: "A
 
 /** The keys of a piece's declaration the card says, in the Laws library's own words for each (laws_card.js). */
 const DECLARES = Object.freeze(["Reads", "Owns", "Writes", "Units", "Signs"]);
-/** Of a model, what its declaration says of its rows. */
+/** Of a model, what its declaration says of its rows; of a row with no piece of its own, its model and its role. */
 const MODEL_DECLARES = Object.freeze(["Type", "Holds", "Rows"]);
+const ROW_DECLARES = Object.freeze(["Model", "Role"]);
 
 /** The words beside the picture of what a component reads and sets (MODELLED_PARTS.md, "How the view would draw it"). */
 export const NO_CAUSE = "What the package states this component reads and sets, each with its recorded value at the time shown: no account of cause, and nothing of how much one moved the other.";
@@ -139,9 +140,9 @@ function whyWords(run, said, label) {
 /**
  * The viewer's own Laws library and Engine map, from the page's scene (the viewer hands it to the view: src/ui/viewer.js),
  * read once for each scene: { library, held, drawn, meta, parts, revision }, or null where the page carries no library.
- * `held` is every piece the engine's declarations list and every model, by its id exactly as the library writes it: a
- * piece named in a design note alone is not declared, and an id the library's table of moves would turn into another is
- * not looked up through it.
+ * `held` is every piece the engine's declarations list, every model, and every row of a model that has no piece of its own
+ * (a fuel kind), by its id exactly as the library writes it: a piece named in a design note alone is not declared, and an
+ * id the library's table of moves would turn into another is not looked up through it.
  */
 const LIBRARIES = new WeakMap();
 export function libraryOf(scene) {
@@ -156,6 +157,7 @@ export function libraryOf(scene) {
     const held = new Map();
     for (const piece of library?.pieces ?? []) if (piece.where === "declared" && piece.declared) held.set(piece.id, { piece });
     for (const frame of library?.frames ?? []) held.set(frame.id, { frame });
+    for (const row of library?.rowOnly.values() ?? []) if (!held.has(row.id)) held.set(row.id, { row });
     LIBRARIES.set(scene, library ? { library, held, drawn: drawnIn(scene), meta: scene.meta ?? null, parts: new Map((scene.entities ?? []).map((entity) => [entity.id, entity])), revision: library.manifest.revision } : null);
   }
   return LIBRARIES.get(scene);
@@ -168,7 +170,8 @@ export const libraryWords = (library) => `The viewer's Laws library says this, r
  * A piece an entry names (`pieces[]`: { id, role }), resolved in the viewer's own library by its id as written: { id, role,
  * held: true, label, eyebrow, plain, declares: [[name, words or [lines]]], card, places: [{ id, label }] } where the
  * library holds it (its label, the kind of piece it is and what it declares, as the Laws library's own card says them; its
- * card's page id; its places on the Engine map that the page draws), else { id, role, held: false }.
+ * card's page id; its places on the Engine map that the page draws), else { id, role, held: false }. A row of a model
+ * with no piece of its own is said as the library says it: a row of that model, in its role, with no piece of its own.
  */
 export function pieceOf(library, { id, role }) {
   const found = library?.held.get(id);
@@ -183,7 +186,7 @@ export function pieceOf(library, { id, role }) {
       if (section?.items?.length) declares.push([name, section.items.map((item) => (item.detail ? `${item.label}: ${item.detail}` : item.label))]);
       else if (fact) declares.push([name, fact[1]]);
     }
-  } else for (const name of MODEL_DECLARES) for (const [label, value] of said.facts ?? []) if (label === name) declares.push([name, value]);
+  } else for (const name of found.frame ? MODEL_DECLARES : ROW_DECLARES) for (const [label, value] of said.facts ?? []) if (label === name) declares.push([name, value]);
   const places = ((said.related ?? []).find((group) => group.title === "On the Engine view")?.ids ?? []).map((place) => ({ id: place, label: library.parts.get(place)?.label ?? place }));
   return { id, role, held: true, label: said.label, eyebrow: said.eyebrow, plain: said.plain ?? null, declares, card: pageId(id), places };
 }

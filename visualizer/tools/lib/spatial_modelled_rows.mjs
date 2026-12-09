@@ -13,7 +13,7 @@
 
 import { MEDIUM_PACKAGE, MODELLED_PACKAGE, WORDED_PIECE, modelledPackage } from "./spatial_modelled_packages.mjs";
 
-export const SECTIONS = Object.freeze(["outline", "card", "source", "list", "sides", "address", "many", "engine", "plants", "values", "medium", "pairs", "back", "phone"]);
+export const SECTIONS = Object.freeze(["outline", "card", "source", "list", "sides", "address", "many", "engine", "plants", "values", "medium", "pairs", "back", "phone", "follow"]);
 
 /** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR, MEDIUM, COMPARED }. */
 export async function modelledRows(t) {
@@ -93,13 +93,18 @@ export async function modelledRows(t) {
         return { run: block.dataset.run ?? partRun, entry, pieces, numbers, picture };
       });
     })()`);
-  /** The viewer's own Laws library, read from the page's scene: the ids it holds (each declared piece and each model), its revision, and each one's places on the Engine map the page draws. */
+  /**
+   * The viewer's own Laws library, read from the page's scene: the ids it holds (each declared piece, each model, and each
+   * row of a model that is no piece of the list, a fuel kind), its revision, and each one's places on the Engine map the
+   * page draws (a row has none).
+   */
   const library = () =>
     evaluate(`(() => {
       const v = ${VIEWER}, raw = v.model.raw.laws, drawn = (id) => { const part = v.model.get(id); return Boolean(part) && v.model.lensOf(part) === "engine"; };
-      const held = {};
+      const held = {}, listed = new Set(raw.pieces.map((piece) => (piece.id.split("@")[0].includes(".") ? piece.id : "cells." + piece.id)));
       for (const piece of raw.pieces) if (piece.where === "declared" && piece.declared) held[piece.id] = [piece.box?.id, piece.declared.piece === "operator" ? "op." + piece.id : null].filter((id) => id && drawn(id));
       for (const model of raw.models) held[model.id] = (model.boxes ?? []).map((box) => box.id).filter(drawn);
+      for (const model of raw.models) for (const row of model.declared.rows) if (row.role !== "inner model" && !listed.has(row.declared_id) && !Object.hasOwn(held, row.declared_id)) held[row.declared_id] = [];
       return { held, revision: raw.stamp.manifest.revision };
     })()`);
   /** Whether every value on the pictures drawn now is the reader's own at the time shown, in its run, by its track's policy. */
@@ -519,6 +524,73 @@ export async function modelledRows(t) {
     const rotor = await fits();
     await picture("spatial-modelled-phone-pieces");
     check("modelled: on a phone's window in the dark theme, an entry's card with its pieces, numbers and picture of what is read and set, and the engine run's card with its library's pieces, stand in the window, two runs' columns one under the other", [narrow, rotor].every((said) => said && Object.values(said).every(Boolean)), JSON.stringify({ narrow, rotor }));
+    await page("Emulation.setEmulatedMedia", { features: [] });
+    await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  }
+
+  // ---- The card follows the playhead whole: each fact that is a value at the time shown (its run time, its values, its
+  // state, its life) is written again in place as the playhead moves, only where it changed, at most four times a second
+  // while the run plays, the panel's scroll kept. By hand from the driven shaft's rule: its speed 64 rad/s until the torque
+  // is reversed at 2 s, -64 until it is taken away at 3 s, then 0; the population's member 6 retired at 0.5 s.
+  if (runs("follow")) {
+    // The panel's body is what scrolls (src/ui/styles.js): its scroll is the visitor's place on the card.
+    const factsNow = () => evaluate(`(() => { const body = ${ROOT_}.querySelector("cells-panel > .panel-body"), terms = [...body.querySelectorAll(":scope > .facts > dt")]; return { facts: Object.fromEntries(terms.map((dt) => [dt.textContent, dt.nextElementSibling.textContent])), inPlace: terms.length > 0 && terms.every((dt) => dt.nextElementSibling.dataset.drawn === "1"), lead: body.querySelector(".sp-modelled")?.dataset.drawn === "1", top: body.scrollTop }; })()`);
+    /** Mark the facts and the lead as drawn, scroll the panel's body, and count from now the writes to each fact's words, by its label. */
+    const watch = (top) => evaluate(`(() => { const body = ${ROOT_}.querySelector("cells-panel > .panel-body"), list = body.querySelector(":scope > .facts"), seen = { written: {}, times: [] }; for (const dd of list.querySelectorAll(":scope > dd")) dd.dataset.drawn = "1"; const lead = body.querySelector(".sp-modelled"); if (lead) lead.dataset.drawn = "1"; body.scrollTop = ${top}; window.cellsFactsSeen = seen; window.cellsFactsWatch?.disconnect(); window.cellsFactsWatch = new MutationObserver((records) => { for (const record of records) { const dd = (record.target.nodeType === 1 ? record.target : record.target.parentElement)?.closest("dd"), label = dd?.previousElementSibling?.textContent; if (!label) continue; seen.written[label] = (seen.written[label] ?? 0) + 1; if (label === "Run time") seen.times.push(performance.now()); } }); window.cellsFactsWatch.observe(list, { subtree: true, childList: true, characterData: true }); return body.scrollTop; })()`);
+    const seen = () => evaluate(`(() => { window.cellsFactsWatch?.disconnect(); return window.cellsFactsSeen; })()`);
+    /** Seek to a time, the facts watched: what they say then, whether each was written in place, and only those whose words changed. */
+    const moved = async (time, side = "at") => {
+      const before = await factsNow(), top = await watch(60);
+      await seek(time, side);
+      const after = await factsNow(), written = (await seen()).written;
+      const changed = Object.keys(after.facts).filter((label) => after.facts[label] !== before.facts[label]).sort();
+      return { after, top, changed, written, only: JSON.stringify(Object.keys(written).sort()) === JSON.stringify(changed) };
+    };
+    await open(`package=${MODELLED_PACKAGE}&time=1.25&select=spatial:drag-1:shaft-0`);
+    const first = await factsNow(), later = await moved(2.5), last = await moved(3.25);
+    const follows = (said, time, speed) => said.after.facts["Run time"] === `${time} s` && said.after.facts["Angular speed"]?.startsWith(`${speed} rad/s`) && said.after.inPlace && said.after.lead && said.after.top === said.top && said.only;
+    check("modelled: the card follows the playhead whole: its run time and its values at the time shown are written again in place as it moves, only those whose words changed, the panel's scroll kept", first.facts["Angular speed"]?.startsWith("64 rad/s") && follows(later, 2.5, -64) && follows(last, 3.25, 0) && later.top > 0, JSON.stringify({ first: first.facts, later, last }));
+    await caught("a fact left at the time the card was drawn", async () => {
+      await seek(3.25);
+      return follows(await moved(1.75), 1.75, 64);
+    },`(() => { const inspector = ${LENS}.inspector; inspector.realFollow = inspector.followFacts; inspector.followFacts = () => {}; return true; })()`, `(() => { const inspector = ${LENS}.inspector; inspector.followFacts = inspector.realFollow; return true; })()`);
+    // While the run plays, the run time is written at most four times a second, and the scroll stays where it was.
+    await seek(0.25);
+    await watch(60);
+    const playing = await evaluate(`(async () => { const lens = ${LENS}; lens.player.play(); await new Promise((resolve) => setTimeout(resolve, 1500)); lens.player.pause(); const times = window.cellsFactsSeen.times, gaps = times.slice(1).map((t, k) => t - times[k]); return { writes: times.length, least: gaps.length ? Math.min(...gaps) : null, top: ${ROOT_}.querySelector("cells-panel > .panel-body").scrollTop }; })()`);
+    await seen();
+    check("modelled: while the run plays, the card's run time follows it, written at most four times a second, the panel's scroll kept", playing.writes >= 3 && playing.least >= 240 && playing.top === 60, JSON.stringify(playing));
+    // An entry's own card follows too; and a member's life where it changes: member 6 retired at 0.5 s.
+    await open(`package=${MODELLED_PACKAGE}&time=1.25&select=spatial-entry:drag-1:speed-rule@shaft-0`);
+    const entry = await moved(2.5);
+    await open(`package=populations&time=0.25&select=spatial:bodies-a:bodies:6`);
+    const alive = await factsNow(), gone = await moved(0.75);
+    check("modelled: an entry's card's run time follows the playhead, and a member's life where it changes: alive at 0.25 s, not alive at 0.75 s after its retirement at 0.5 s", entry.after.facts["Run time"] === "2.5 s" && entry.after.inPlace && entry.only && alive.facts["Its life in the run"]?.includes("· alive at the time shown") && gone.after.facts["Its life in the run"]?.includes("not alive at the time shown") && gone.after.facts["Run time"] === "0.75 s" && gone.after.top === gone.top, JSON.stringify({ entry: entry.after.facts, alive: alive.facts, gone }));
+    // A row of a model with no piece of its own (a fuel kind) is said as the library says it, not as a piece not held. No
+    // package names one: the engine run's entry is given one in the page, as a producer naming it would.
+    await open(`package=${ROTOR}&time=1&select=spatial:drag-1x:rotor`);
+    const FUEL = "cells.fuel_kind.maintained_chemical_reservoirs@1";
+    await evaluate(`(() => { ${LENS}.arms[0].run.view.detail.physical_approximation[0].pieces.push({ id: "${FUEL}", role: "kind" }); ${VIEWER}.renderPanel(); return true; })()`);
+    await atRest();
+    const rowSaid = async () => {
+      const piece = (await stated())[0]?.pieces.find((one) => one.id === FUEL);
+      return Boolean(piece) && piece.held && piece.label === `${FUEL} · A row of cells.model.resolved_pump_tissue@3 · fuel kind` && !piece.notHeld && same(piece.presses, [["sp-piece-card", `laws:${FUEL}`]]) && (await piecesRead()).length === 0;
+    };
+    check("modelled: a row of a model with no piece of its own (a fuel kind) is said as the library says it: a row of its model, in its role, a press from its card in the Laws library", await rowSaid(), JSON.stringify({ pieces: (await stated())[0]?.pieces, bad: await piecesRead() }));
+    await caught("a row of a model with no piece of its own said as a piece not held", rowSaid, wrap(`(stated) => { stated.pieces = stated.pieces.map((piece) => (piece.id === "${FUEL}" ? { id: piece.id, role: piece.role, held: false } : piece)); }`), unwrap);
+    await evaluate(`${ROOT_}.querySelector('cells-panel .sp-piece[data-piece="${FUEL}"] .sp-piece-card').click()`);
+    const rowCard = await until(`${VIEWER}.state.lens === "laws" && ${VIEWER}.state.selected === "laws:${FUEL}" && (${ROOT_}.querySelector("cells-panel h2")?.textContent ?? "") === "${FUEL}"`, 30000);
+    await evaluate(`(history.back(), true)`);
+    const rowBack = await until(`${VIEWER}.state.lens === "experiments" && ${VIEWER}.state.selected === "spatial:drag-1x:rotor"`, 30000);
+    check("modelled: the fuel kind's card in the Laws library is a press away, and the browser's back returns to the rotor's card", rowCard && rowBack);
+    await evaluate(`(() => { ${LENS}.arms[0].run.view.detail.physical_approximation[0].pieces.pop(); ${VIEWER}.renderPanel(); return true; })()`);
+    // On a phone's window in the dark theme: the card follows in place, the sheet's scroll kept.
+    await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+    await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+    await open(`package=${MODELLED_PACKAGE}&time=1.25&select=spatial:drag-1:shaft-0`);
+    const phone = await moved(2.5);
+    await picture("spatial-modelled-follow-phone");
+    check("modelled: on a phone's window in the dark theme the card follows the playhead in place, its scroll kept", follows(phone, 2.5, -64) && (await evaluate(`matchMedia("(prefers-color-scheme: dark)").matches`)), JSON.stringify(phone));
     await page("Emulation.setEmulatedMedia", { features: [] });
     await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
   }
