@@ -1285,6 +1285,61 @@ test("a heading is a position and a direction, and nothing gives it a turn about
   assert.equal(run.pose("entity-direction", T).status, "unavailable");
   assert.equal(run.sample("entity-direction", T).status, "unavailable");
   assert.deepEqual([run.shapes.get("entity-heading").kind, run.tracks.get("entity-direction").frame], ["heading_glyph", "world"]);
+  // Every entity's heading at once (`entitiesAt`) is blended in place (`arcInto`, src/spatial/math.js), and gives the 64
+  // bits that `arc` gives one heading, and `slerp` one turn: on pairs of directions and of quaternions, equal, opposite,
+  // nearly opposite, near, with signed zeros and of no length, and made of a linear congruential sequence, the same every
+  // time; as the reader reads them, the entity's numbers in the middle of a row of three. A planted fault is caught.
+  const math = path.join(ROOT, "src", "spatial", "math.js"), { arc, slerp, arcInto } = await import(pathToFileURL(math).href);
+  const bits = (value) => {
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, value);
+    return view.getBigUint64(0).toString(16);
+  };
+  let seed = 12345;
+  const next = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1;
+  const unit = (width) => {
+    const drawn = Array.from({ length: width }, next), length = Math.hypot(...drawn);
+    return drawn.map((value) => value / length);
+  };
+  const PAIRS = [];
+  for (const width of [3, 4]) {
+    const one = width === 3 ? [1, 0, 0] : [0, 0, 0, 1], none = Array(width).fill(0), minus = one.map((value) => -value);
+    PAIRS.push([`equal (${width})`, one, one, 0.5], [`opposite (${width})`, one, minus, 0.5], [`of no length (${width})`, none, one, 0.5], [`both of no length (${width})`, none, none, 0.25]);
+    PAIRS.push([`signed zeros (${width})`, one.map((value) => (value ? value : -0)), one, 0.25], [`at either end (${width})`, unit(width), unit(width), 1]);
+    for (let k = 0; k < 300; k += 1) {
+      const a = unit(width), u = [0, 1, 0.5, Math.abs(next()), 1e-17, 1 - 1e-16][k % 6];
+      const [name, b] = k % 5 === 0 ? ["near", a.map((value) => value + 1e-12 * next())] : k % 7 === 0 ? ["nearly opposite", a.map((value) => -value + 1e-10 * next())] : ["made", unit(width)];
+      PAIRS.push([`${name} ${k} (${width})`, a, b, u]);
+    }
+  }
+  const whole = (a, b, u) => {
+    const found = a.length === 4 ? slerp(Float64Array.from(a), Float64Array.from(b), u) : arc(Float64Array.from(a), Float64Array.from(b), u);
+    return found ? Array.from(found, bits) : null;
+  };
+  const inPlace = (into, a, b, u) => {
+    const width = a.length, rowA = new Float64Array(3 * width), rowB = new Float64Array(3 * width), out = new Float64Array(3 * width).fill(7);
+    rowA.set(a, width);
+    rowB.set(b, width);
+    const wrote = into(rowA, width, rowB, width, width, u, out, width), untouched = [...out.subarray(0, width), ...out.subarray(2 * width)].every((value) => value === 7);
+    return !untouched ? "written outside its place" : wrote ? Array.from(out.subarray(width, 2 * width), bits) : out.every((value) => value === 7) ? null : "written though no arc joins them";
+  };
+  const differ = (into) => PAIRS.filter(([, a, b, u]) => JSON.stringify(inPlace(into, a, b, u)) !== JSON.stringify(whole(a, b, u))).map(([name]) => name);
+  assert.deepEqual(differ(arcInto), []);
+  // By hand: two opposite directions, and two of no length, have no arc; a direction of no length and +x half way give
+  // +x times sin(pi/4) (a stored direction is never of no length: unit.norm); q and -q are one turn, given as q.
+  assert.deepEqual(["opposite (3)", "of no length (3)", "both of no length (4)", "opposite (4)"].map((name) => whole(...PAIRS.find(([pair]) => pair === name).slice(1))), [null, [bits(Math.sin(Math.PI / 4)), "0", "0"], null, ["0", "0", "0", "3ff0000000000000"]]);
+  let planted = 0;
+  const plantedWith = async (old, replacement) => {
+    const source = readFileSync(math, "utf8");
+    assert.equal(source.split(old).length, 2, `the planted text stands once in math.js: ${old}`);
+    const file = path.join(scratch, `math-planted-${(planted += 1)}.mjs`);
+    writeFileSync(file, source.replace(old, replacement));
+    return (await import(pathToFileURL(file).href)).arcInto;
+  };
+  const noTurn = differ(await plantedWith("flip = -1;", "flip = 1;"));
+  assert.ok(noTurn.includes("opposite (4)") && noTurn.some((name) => name.startsWith("nearly opposite") && name.endsWith("(4)")), `a turn not taken to the first's side: ${JSON.stringify(noTurn.slice(0, 5))}`);
+  const bySine = differ(await plantedWith("const angle = 2 * Math.atan2(Math.sqrt(apart), together);", "const angle = 2 * Math.asin(Math.sqrt(apart) / 2);"));
+  assert.ok(bySine.length > 0, "the angle worked out by its sine is caught");
 });
 
 test("an entity is alive from its birth to its retirement, a division gives new ids, and nothing is shown outside a life", async () => {
