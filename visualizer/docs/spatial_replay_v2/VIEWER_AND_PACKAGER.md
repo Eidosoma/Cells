@@ -1590,6 +1590,10 @@ and the browser check's rows that begin "populations:"), each with a fault plant
 
 **For the builder who draws a large sheet and a recorded summary.**
 
+- **Until a large sheet is drawn, it is named and not played.** A run with a surface's epoch that names `face_population`,
+  or a population that `joins` another, is refused in words (`undrawnSheet` in `src/lenses/spatial_population.js`, called
+  where the lens refuses a shape it cannot draw), so that a view which draws `populations@1` never plays such a sheet with
+  its surface drawn and its junctions left out in silence. The builder who draws it removes that refusal.
 - **A large sheet** (`POPULATIONS.md`, "A large sheet"): a surface's epoch that names `face_population` has its faces in
   its population's table order, so a quantity of the cells' population colours face *f* from row *f* of `run.entitiesAt`
   of that epoch, with no list to map: `SurfaceDrawing.paintEntities` (`src/lenses/spatial_surface.js`) finds its slots in

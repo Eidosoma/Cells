@@ -48,7 +48,7 @@ import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resol
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 import { POPULATION_VARIANTS as CROWD_VARIANTS, writePopulationPackages } from "../tools/lib/spatial_population_packages.mjs";
-import { aliveCount, histogramOf } from "../src/lenses/spatial_population.js";
+import { aliveCount, histogramOf, undrawnSheet } from "../src/lenses/spatial_population.js";
 import { undrawnCrowd } from "../src/lenses/spatial_kinds.js";
 import { NAMES } from "../src/spatial/contract.js";
 import { createServer, listPackages } from "../tools/serve.mjs";
@@ -2980,6 +2980,10 @@ test("every form a population's shape may have is drawn, each in at most two dra
   near(capsules.find((item) => item.n === 15).head, [0, -1, 0], 1e-7);
   scene.dispose();
   assert.deepEqual([undrawnCrowd({ representation_id: "a", population_id: "bodies", kind: "sphere", pose_track_id: "poses" }), undrawnCrowd({ representation_id: "b", population_id: "bodies", kind: "sphere", see_through: true }), undrawnCrowd({ representation_id: "c", entity_id: "x", kind: "sphere" })], ["this viewer does not draw a population's shape placed by a pose track yet (a): the reader gives no population's poses as one typed array, and the view reads no member one by one", "this viewer does not draw a population's shape see-through yet (b): its glass would want an order among every member", null]);
+  // A large sheet (POPULATIONS.md): a surface whose cells are a population's, and junctions that join one, named and not
+  // played; a population and a surface of their own are drawn.
+  const sheetOf = (...domains) => undrawnSheet({ view: { domains } });
+  assert.deepEqual([sheetOf({ domain_id: "skin", kind: "surface", epochs: [{ epoch_id: "e0" }, { epoch_id: "e1", face_population: { population_id: "cells", epoch_id: "c0" } }] }), sheetOf({ domain_id: "cells", kind: "population", epochs: [] }, { domain_id: "links", kind: "population", joins: "cells", epochs: [] }), sheetOf({ domain_id: "bodies", kind: "population", epochs: [] }, { domain_id: "skin", kind: "surface", epochs: [{ epoch_id: "e0" }] }), sheetOf()], ["this viewer does not draw a large sheet yet (skin): its cells are the members of a population, and their junctions another's", "this viewer does not draw a large sheet yet (links): its junctions are the members of a population that joins another's", null, null]);
   const glass = await viewOf(path.join(populationVariants, "glass"));
   assert.equal(glass.failed?.words, "Bodies born, retired and divided: this viewer does not draw a population's shape see-through yet (body-arrows): its glass would want an order among every member.");
   glass.dispose();

@@ -89,6 +89,20 @@ export function followedOf(run, populationId) {
   return Uint32Array.from([...found].sort((a, b) => a - b));
 }
 
+/**
+ * Why a run's large sheet (POPULATIONS.md, "A large sheet": a surface whose cells are a population's members, named by
+ * an epoch's `face_population`, and a population of junctions that `joins` another) is not drawn yet, in words, or null.
+ * This viewer draws a population's shapes and not yet a sheet's cells and junctions as populations: such a package is
+ * named and not played, never played with its junctions left out in silence.
+ */
+export function undrawnSheet(run) {
+  for (const domain of run.view?.domains ?? []) {
+    if (domain?.kind === "surface" && (domain.epochs ?? []).some((epoch) => epoch?.face_population !== undefined)) return `this viewer does not draw a large sheet yet (${domain.domain_id}): its cells are the members of a population, and their junctions another's`;
+    if (domain?.kind === "population" && domain.joins !== undefined) return `this viewer does not draw a large sheet yet (${domain.domain_id}): its junctions are the members of a population that joins another's`;
+  }
+  return null;
+}
+
 /** The most members any epoch of a population holds, from the run's own declaration. */
 export function mostOf(run, populationId) {
   const domain = (run.view?.domains ?? []).find((item) => item.domain_id === populationId);
