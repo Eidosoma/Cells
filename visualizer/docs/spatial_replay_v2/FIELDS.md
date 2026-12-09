@@ -343,7 +343,11 @@ into it. Nothing is drawn. What is built:
   between bodies and a field".
 - **What a row's slots hold, stated as the lead agreed it on 9 December 2026,** in the contract's text, the producer's
   guide and here: the number of slots is the track's own, any number of 1 or more; a row's slots name every cell the body
-  exchanged with since the row saved before; slots that name one cell add, signed. **A slot not used gives the amount
+  exchanged with since the row saved before; slots that name one cell add, signed; and where two bodies name one cell
+  in one row, each entity's slots give its own signed share, the cell's total for the row being the sum over the
+  entities that name it (agreed by the lead on 9 December 2026, and held by nothing new: no validator sums across
+  entities; the fixture's body-0 and body-1 name one cell in two rows, one taking and one giving, and the reader's
+  answer for every body adds them, for one body gives its own). **A slot not used gives the amount
   exactly 0 and names a cell of the grid** (any one, in bounds), so that every `cell` of every slot is held in range with
   no exception, a masked row's too; **the mask is the body's row's, and a row whose mask is 0 says nothing of that
   body,** whatever its slots hold. The document gave an exchange no mask of its own shape; the mask is over `[sample,
@@ -659,6 +663,9 @@ body.
   the cell's amount for that body and row is their sum, signed, and the view shows the sum. No slot replaces
   another. Agreed by the lead on 9 December 2026, with the rule of a slot not used (above), which the lead asked be
   stated.
+- **Two bodies that name one cell in one row:** each entity's slots give that entity's own signed share on the cell,
+  and the cell's total for the row is the sum over the entities that name it. Several slots on one cell are one
+  entity's; this is several entities. Agreed by the lead on 9 December 2026; no validator sums across entities.
 - **No amount on a cell that is not there** (answer 5). An amount that is read (its row's mask is 1) and is not 0
   names a cell where the grid's `present` is 1. A grid with no `present` is there everywhere.
 - **A field with members:** an exchange's `amount` has a last axis `member`, the field's members in its order, and

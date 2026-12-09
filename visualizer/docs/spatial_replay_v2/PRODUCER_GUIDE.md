@@ -997,7 +997,8 @@ package(sys.argv[1], "exchange-example", "Bodies that take from a level on a gri
   amounts carry them last, `[time, body, slot, member]`, and its cells none. The mask, `validity`, is each body's row's.
 - **What a row's slots hold** (agreed by the lead on 9 December 2026): the number of slots is the track's own, any
   number of 1 or more; a row's slots name every cell the body exchanged with since the row saved before; slots that
-  name one cell add, signed. A slot not used gives the amount exactly 0 and names a cell of the grid (any one), so that
+  name one cell add, signed; two bodies that name one cell in one row each give their own share, and the cell's total
+  is their sum. A slot not used gives the amount exactly 0 and names a cell of the grid (any one), so that
   every cell of every slot is a cell of the grid; a row whose mask is 0 says nothing of that body, whatever its slots
   hold. A run that wants each exchange interval's own bounds saves its exchange on a stream at that interval.
 - **The recorder refuses** a first row that is not masked, a cell that is not one of the grid's, and an amount read

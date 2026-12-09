@@ -2211,7 +2211,8 @@ def field_exchange(out, bodies=None):
           of the four blocks it met since the row before, more than one block's eight, each with its sum;
         - body-1 at (15 + 5 t, 15 + 5 t, -10) gives 0.25 amol to each cell of its block each row (an amount of -0.25):
           the cells (6..7, 4..5, 1..2), beside the region the present mask leaves out; its slots not used name the cell
-          (8, 5, 1), where the medium is not, with the amount 0;
+          (8, 5, 1), where the medium is not, with the amount 0. body-0 and body-1 both name the cell (6, 4, 2), 186, in
+          the rows at 0.625 and 0.75 s, one taking and one giving: two bodies on one cell in one row, each its own share;
         - body-2 at (-20, -10, 0) takes 0.5 and 0.25 amol from the cell it is in, in two slots, and 0.125 from the cell
           below it, each row: three slots used of twelve, the rest naming cell 0 with the amount 0;
         - body-3 at (-20, 10, 0), born at 0.375 s, and body-4 at (20, -10, 0), retired at 0.625 s, as body-2, masked

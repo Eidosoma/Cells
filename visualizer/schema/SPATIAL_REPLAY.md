@@ -958,7 +958,9 @@ kind (`capability.undeclared`).
 of 1 or more. A row's slots name every cell the body exchanged with since the row saved before, so that a body that
 moved between two saved rows names every cell it met on the way, which may be more than one step's stencil holds.
 Slots that name one cell add, signed: the cell's amount for that body and row is their sum, and no slot replaces
-another. **A slot not used** gives the amount exactly 0 and names a cell of the grid, any one, so that every `cell` of
+another. **Two bodies that name one cell in one row:** each entity's slots give that entity's own signed share on the
+cell, and the cell's total for the row is the sum over the entities that name it (agreed by the lead on 9 December
+2026); no validator sums across entities, and the reader's answer for every body adds them. **A slot not used** gives the amount exactly 0 and names a cell of the grid, any one, so that every `cell` of
 every slot of every row is a cell of the grid, with no exception (`field.exchange`). **The mask is the body's row's:** a
 row whose mask is 0 says nothing of that body, whatever its slots hold; its cells are still cells of the grid. Of the
 lead's two cases, then, a slot not used is the first (`amount = 0` with a cell in bounds), and the second (masked by

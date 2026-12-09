@@ -3864,6 +3864,14 @@ test("an exchange is read over a stretch of time as typed arrays: each cell's su
   // Every body at once: the cells in increasing order, each once, their sums adding to the bodies' totals.
   const all = taken.exchangeCells("level-exchange", 0, 1);
   assert.deepEqual([all.cells.every((cell, k) => k === 0 || all.cells[k - 1] < cell), all.amounts.reduce((sum, amount) => sum + amount, 0)], [true, 34.875]);
+  // Two bodies on one cell in one row (the lead, 9 December 2026): over (0.5, 0.625], one row, body-0 at x = -45 + 90 t
+  // has the cell (6, 4, 2), 186, in its block at three of its four steps, 0.375 taken, and body-1 gives it 0.25. Every
+  // body's answer adds the two, 0.125; each body's stays its own.
+  const onCell = (entity) => {
+    const found = taken.exchangeCells("level-exchange", 0.5, 0.625, entity ? { entity } : {});
+    return [found.rows, found.amounts[found.cells.indexOf(186)]];
+  };
+  assert.deepEqual([onCell(null), onCell("body-0"), onCell("body-1")], [[1, 0.125], [1, 0.375], [1, -0.25]]);
   // A field that lists members: one member's amounts. body-0 gives 0.25 of m0 and 0.5 of m1 to each of the 8 nodes of
   // its block each row after the first, to the field (positive to_field): 16 and 32.
   await taken.prepareExchange("two-levels-exchange", 0, 1);
