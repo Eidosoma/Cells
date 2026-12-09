@@ -27,6 +27,7 @@ import CellsProofs.Chemistry.MitochondrialCycles
 import CellsProofs.Chemistry.MitochondrialCharge
 import CellsProofs.Chemistry.MitochondrialReactions
 import CellsProofs.Chemistry.MitochondrialStall
+import CellsProofs.Chemistry.RespiratoryQuinone
 import CellsProofs.Chemistry.ATPSynthase
 import CellsProofs.Chemistry.Polymerisation
 import CellsProofs.Chemistry.ProducerReplacement
@@ -59,6 +60,7 @@ import CellsProofs.Tissue.ChargeAnchor
 import CellsProofs.Tissue.CompartmentWash
 import CellsProofs.Tissue.ContinuumFieldExchange
 import CellsProofs.Tissue.OverlappingFieldExchange
+import CellsProofs.Tissue.OverlappingFieldHeat
 import CellsProofs.Tissue.CurrentInjection
 import CellsProofs.Tissue.DivisionBridge
 import CellsProofs.Tissue.IntegerSegregation

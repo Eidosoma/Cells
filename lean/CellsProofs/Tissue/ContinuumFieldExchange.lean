@@ -64,13 +64,13 @@ theorem blend_pos {w x y : ℝ} (hw : 0 ≤ w) (hw' : w ≤ 1) (hx : 0 < x) (hy 
   · simpa [blend] using hx
   · exact add_pos_of_nonneg_of_pos (mul_nonneg (sub_nonneg.mpr hw') hx.le) (mul_pos hp hy)
 
-private theorem relative_expand (linear : ℝ) {x a : ℝ} (hx : 0 < x) (ha : 0 < a) :
+theorem relative_expand (linear : ℝ) {x a : ℝ} (hx : 0 < x) (ha : 0 < a) :
     relative x a = ideal linear x - x * (Real.log a + 1 + linear) + a := by
   rw [relative, klFun_apply, Real.log_div hx.ne' ha.ne', ideal]
   field_simp [ha.ne']
   ring
 
-private theorem weighted_relative (linear : ℝ) (w x : ι → ℝ) {a : ℝ}
+theorem weighted_relative (linear : ℝ) (w x : ι → ℝ) {a : ℝ}
     (hs : ∑ i, w i = 1) (hmean : mean w x = a) (hx : ∀ i, 0 < x i) (ha : 0 < a) :
     ∑ i, w i * relative (x i) a = (∑ i, w i * ideal linear (x i)) - ideal linear a := by
   calc
@@ -108,7 +108,7 @@ theorem energy_balance (linear : ℝ) (w x y : ι → ℝ) {a b : ℝ}
     weighted_relative linear w x hs hax hx ha, weighted_relative linear w y hs hby hy hb]
   ring
 
-private theorem relative_nonneg {x a : ℝ} (hx : 0 < x) (ha : 0 < a) : 0 ≤ relative x a :=
+theorem relative_nonneg {x a : ℝ} (hx : 0 < x) (ha : 0 < a) : 0 ≤ relative x a :=
   mul_nonneg ha.le (klFun_nonneg (div_nonneg hx.le ha.le))
 
 private theorem return_nonneg {w x y : ℝ} (hw : 0 ≤ w) (hw' : w ≤ 1)

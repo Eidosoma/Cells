@@ -1,5 +1,27 @@
 # Cells proof comparisons
 
+<a id="fr84-shared-heat"></a>
+
+## 9 December 2026 · Heat from simultaneous field returns
+
+For a neutral solute, Lean proves that the change in staging free energy at the effective port volumes minus the grid free-energy change equals the heat released on sampling and return. Each term is nonnegative for proportional uptake and uniform secretion. Active ports divide the untouched portion’s return heat in proportion to their volume shares at that voxel. This includes the case where a port occupies its allocated volume but transfers no solute, leaving that volume in the untouched portion. [Proof and assumptions](CellsProofs/Tissue/OverlappingFieldHeat.lean)
+
+At 310 K two ports each drew 0.5 fmol from the same 1 fmol voxel. Returning 0.25 and 0.75 fmol restored the voxel exactly. Their return heat was 0.197727 and 0.139439 pJ, totaling 0.337166 pJ. Returning 0.75 fmol from both produced zero mixing heat despite the net secretion. For a three-port partial overlap, the two active ports were assigned 0.346383 and 0.221637 pJ and the idle port received zero. Omitting the untouched parcel or splitting its heat equally misses the active ports’ separate readouts. [Inputs, independent energy ledger and replay](checks/overlapping_field_heat.py)
+
+The reference uses rational voxel allocations and 72-digit decimal logarithms. Six controls cover 16 port orderings. On the Phase 2a candidate, NumPy and compiled CPU JAX matched every port’s heat and staging energy. The largest absolute energy residual was 8.33 × 10⁻¹⁷ pJ. At the published baseline the driver exposes the reference and reports that the multi-port kernel is unavailable. Its engine registration awaits a landed revision. The previously reviewed candidate also passed the port-order controls for allocation and rollback. At the deep-depletion boundary both orders refused the positive exact endpoint. Calorimetry paired with individual donor and field inventories remains open. [Port-order and endpoint criteria](#fr84-overlapping-partition)
+
+<a id="fr82-respiratory-quinone"></a>
+
+## 9 December 2026 · Charge, stall and heat in two respiratory laws
+
+In the nonpumping NADH law a chemical proton is consumed on the N side and transmembrane charge is zero. In the quinol oxidase law, one O₂ accepts four electrons and the population declares 0–12 outward proton equivalents. At a positive count h, increasing oxygen activity by a factor f at fixed pH and quinone ratio shifts the stall voltage by −RT ln(f)/(F h), with voltage measured N minus P. At h = 0 the stall is entirely chemical. Lean proves these statements, the direction of both rates, their saturation bounds, detailed balance and nonnegative dissipation. [Respiratory proofs](CellsProofs/Chemistry/RespiratoryQuinone.lean)
+
+On the resolved pump tissue model, the compiled transporter probe matched analytical rates, signed stoichiometric rows, charge, heat and forward/reverse ratios in 378 population states at 310.15 K. Across the 12 positive counts, all 24 O₂-row voltage zeros met the 10⁻⁸ mV tolerance. The largest error in the predicted fourfold oxygen shift was 2.54 × 10⁻¹² mV. At h = 8 the shift was −4.63138 mV. The nonpumping NADH law stalled at 1 mM NAD and the zero-charge oxidase at 0.125 mM O₂ across all three voltage clamps in these synthetic standards. [Compiled checks and inputs](checks/respiratory_quinone.py)
+
+Two independent preparations of wild-type *E. coli* bo₃ released more than one outward proton equivalent per electron. The 1997 study measured 1.75 ± 0.08 (SD, 11 experiments). The 2019 study measured 1.72 ± 0.24 and 1.83 ± 0.04 (two reconstitutions per medium, spread unspecified). Both used calibrated bulk acidification after an oxygen pulse and share an orientation protocol. These central estimates correspond to 7.00, 6.88 and 7.32 outward H⁺ per O₂. Cells gives 8 for its ideal eight-proton population. One outward H⁺ per electron is supplied by quinol oxidation. Subtracting that contribution infers an additional 0.72–0.83 H⁺ per electron. Effective tight coupling at exactly 8 remains open. [Verkhovskaya et al., Fig. 1 and Table 1](https://doi.org/10.1073/pnas.94.19.10128) · [Graf et al., Fig. 4 and Table 1](https://doi.org/10.1038/s41598-019-40723-2)
+
+For type-II NADH oxidation, bacterial vesicle controls distinguish respiratory turnover from gradient formation. Yeast Ndi1 reduces quinone in reconstituted membranes, and a separate cellular bypass restores oxygen consumption while membrane potential stays low. A paired measurement of isolated Ndi1 turnover and translocated protons with a quantitative detection limit is still missing. [Bacterial vesicles](https://doi.org/10.1021/bi00398a029) · [Ndi1 activity, Fig. 4A](https://doi.org/10.1074/jbc.M115.641498) · [Respiration and potential, Fig. 3E,G](https://doi.org/10.1016/j.molcel.2015.12.002) · [Measurement manifest](checks/data/respiratory_quinone.json)
+
 <a id="fr84-overlapping-partition"></a>
 
 ## 9 December 2026 · Several ports drawing on one field voxel
