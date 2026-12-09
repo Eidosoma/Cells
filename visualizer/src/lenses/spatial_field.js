@@ -847,9 +847,11 @@ export class FieldChoice {
   nowWords(arm) {
     const field = arm.run.fields?.get(this.id);
     if (!field) return `${arm.label} states no field “${this.offered().find((item) => item.id === this.id)?.label ?? this.id}”.`;
-    const { time, side } = this.view.readAt(arm), epoch = epochOf(arm.run, field, time, side), length = arm.run.view.coordinates.length_unit;
-    if (!epoch) return "No epoch of the field holds this time: it has no value anywhere, and the slice is drawn in the look of no value.";
-    return `Epoch “${epoch.epoch_id}”: ${ruleWords(epoch.rule, field.quantity?.unit, length)}. Origin: ${ruleOrigin(epoch.rule?.origin)}`;
+    const { time, side } = this.view.readAt(arm), epoch = epochOf(arm.run, field, time, side);
+    // Read at each frame by the card: written once for each epoch of each field, and kept.
+    const said = (this.said ??= new WeakMap()), key = epoch ?? field;
+    if (!said.has(key)) said.set(key, epoch ? `Epoch “${epoch.epoch_id}”: ${ruleWords(epoch.rule, field.quantity?.unit, arm.run.view.coordinates.length_unit)}. Origin: ${ruleOrigin(epoch.rule?.origin)}` : "No epoch of the field holds this time: it has no value anywhere, and the slice is drawn in the look of no value.");
+    return said.get(key);
   }
 
   /** Why an arm draws no level surface now, in words, or null where it draws one (or none is asked for). */

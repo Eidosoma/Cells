@@ -154,6 +154,30 @@ export async function fieldRows(t) {
   );
   const legendAt = await legend();
   check("fields: 2. a rule that holds everywhere is drawn over the scene in sight, and the legend says it has no edge", (await drawn())[0].slice?.length >= 3 && legendAt.note.includes("A rule that holds everywhere has no edge: it is drawn over the scene in sight"), legendAt.note.slice(0, 400));
+  // Moved and turned on the card: across y, at a place the slider gives, turned 30 degrees toward z. The plane through
+  // (middle, at, middle) with the normal (0, cos 30°, sin 30°): each place of the rising run's polygon on it and in the
+  // box, a pixel on it the reader's value there, and the address that carries it opens on the same slice.
+  await chooseOn("Slice across", "1");
+  await evaluate(`(() => { const input = ${ROOT_}.querySelector(".sp-field-at input"); input.value = "20"; input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); })()`);
+  await atRest();
+  await evaluate(`(() => { const input = ${ROOT_}.querySelector(".sp-field-turn input"); input.value = "30"; input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); })()`);
+  await atRest();
+  const turned = async () => {
+    const state = await evaluate(`({ at: ${F}.at, axis: ${F}.axis, turn: ${F}.turn, point: ${F}.pointFor(${LENS}.arms[1]) })`), polygon = (await drawn())[1].slice ?? [];
+    const angle = (30 * Math.PI) / 180, normal = [0, Math.cos(angle), Math.sin(angle)], on = (p) => Math.abs(normal[1] * (p[1] - state.point[1]) + normal[2] * (p[2] - state.point[2])) < 1e-9;
+    // A place on the plane: 40 nm along x from its point, where the gradient gives 2 + 40/32.
+    const found = await pixelOf(1, [40, state.point[1], state.point[2]]);
+    return { state, polygon, found, ok: state.axis === 1 && state.turn === 30 && Math.abs(state.at - 20) < 1 && polygon.length >= 3 && polygon.every((p) => on(p) && p.every((value, n) => Math.abs(value) <= [64, 64, 16][n] + 1e-9)) && valued(found) && found.value === 3.25 };
+  };
+  const turnedRead = await turned(), turnedAddress = await address();
+  await open(`package=${FIELD_PACKAGE}&time=0.25&field=${encodeURIComponent(turnedAddress ?? "")}`);
+  const relinked = await turned();
+  check("fields: 2. the card moves the slice across y and turns it 30 degrees toward z: each place of its polygon on that plane and in the box, a pixel on it the reader's value, and the address that carries it opens on the same slice", turnedRead.ok && turnedAddress === `level;across=y;at=${turnedRead.state.at};turn=30` && relinked.ok, JSON.stringify({ turnedRead, turnedAddress, relinked: relinked.ok }));
+  // A gradient with no edge: drawn over the scene in sight, its ends the rule's own at that scene's corners.
+  await open(`package=${fieldPackage("everywhere")}&time=0.25&field=level`);
+  const edgeless = await evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[1], room = lens.fields.rooms.get(arm.run), values = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => arm.run.field("level", [k & 1 ? room.high[0] : room.low[0], k & 2 ? room.high[1] : room.low[1], k & 4 ? room.high[2] : room.low[2]], 0.25, "at").value); return { low: Math.min(...values, 1, 2), high: Math.max(...values, 3, 2), scale: [lens.fields.scale.low, lens.fields.scale.high], room }; })()`);
+  const past = await pixelOf(1, [90, 10, 0]);
+  check("fields: 2. a gradient that holds everywhere is drawn past where its box was, over the scene in sight, its ends read at that scene's corners by the reader's call", same(edgeless.scale, [edgeless.low, edgeless.high]) && edgeless.high > 4 && valued(past) && past.value === 2 + 90 / 32, JSON.stringify({ edgeless, past }));
   // The look of no value, where no epoch holds the time: the rising run's first epoch begins at 0.25 s in this variant.
   await open(`package=${fieldPackage("late")}&time=0.125&field=level`);
   const blankRead = async () => {
@@ -264,6 +288,15 @@ export async function fieldRows(t) {
   await atRest();
   const chartTitle = await evaluate(`${LENS}.workbench.drawn.map((d) => d.pic.querySelector(".ch-chart-title")?.textContent || "").join(" | ")`);
   check("fields: 8. the level a body met is charted as recorded, named with the field it is sampled from", chartTitle.includes("The level each body met, sampled from The level of the medium"), chartTitle);
+  // Where the runs do not say the level was sampled from the field, it is charted under its own name, and does not
+  // share the field's scale: while the field is shown it is not offered to colour by, and the card says why.
+  await open(`package=${fieldPackage("unsampled")}&time=0.25&field=level`);
+  await evaluate(`${LENS}.setCharts("rows(level-met@body-0)")`);
+  await until(`!${LENS}.workbench.busy`, 20000);
+  await atRest();
+  const plainTitle = await evaluate(`${LENS}.workbench.drawn.map((d) => d.pic.querySelector(".ch-chart-title")?.textContent || "").join(" | ")`);
+  const notOffered = await evaluate(`(() => { const option = ${ROOT_}.querySelector('select[aria-label="Colour by"] option[value="level-met"]'); return option ? [option.disabled, option.textContent] : null; })()`);
+  check("fields: 8. a quantity not sampled from the field is charted under its own name, and while the field is shown it is not offered to colour by, with why", plainTitle.includes("The level each body met") && !plainTitle.includes("sampled from") && notOffered?.[0] === true && notOffered[1].includes("only a quantity sampled from that field shares it"), JSON.stringify({ plainTitle, notOffered }));
 
   // ---- 9. In a comparison: one scale for both arms; the change names the rule's parameter, and the card's words of each
   // arm's rule say the same; in one space one arm's field is drawn at a time, and the legend and the card say whose.
@@ -273,6 +306,12 @@ export async function fieldRows(t) {
   const rise = /: (\S+) 1\/nm here, (\S+) 1\/nm in the control/.exec(changeLine ?? "");
   const gradientOf = (words) => /changing by \((\S+), 0, 0\) 1\/nm/.exec(words ?? "")?.[1] ?? (words?.includes("uniform:") ? "0" : null);
   check("fields: 9. both arms on one scale; the change names the rule's rise, and the card's words of each arm's rule give the same: 0.03125 1/nm in the rising run, none in the control", same((await legend()).scale.ticks, ["0", "4"]) && Boolean(rise) && gradientOf(rules[3]) === rise[1] && gradientOf(rules[1]) === rise[2], JSON.stringify({ changeLine, rules }));
+  // And the two pictures: in each arm, two places 32 nm apart along x, each pixel the scale's colour of the reader's
+  // value there; their values differ by 32 times the arm's rise, 1 in the rising run and 0 in the control.
+  const apart = [];
+  for (const k of [0, 1]) apart.push([await pixelOf(k, [0, 40, 0]), await pixelOf(k, [32, 40, 0])]);
+  const rises = rise ? [Number(rise[2]), Number(rise[1])] : [];
+  check("fields: 9. the two pictures say what the change says: 32 nm along x the rising run's slice rises by 1 and the control's by 0, each pixel the reader's value on the one scale", apart.every((pair) => pair.every(valued)) && apart.every((pair, k) => pair[1].value - pair[0].value === 32 * rises[k]) && !near(apart[1][0].pixel, apart[1][1].pixel, 2) && near(apart[0][0].pixel, apart[0][1].pixel, 1), JSON.stringify({ apart, rises }));
   await evaluate(`${LENS}.setSpace("one")`);
   await atRest();
   const overlaid = async () => ({ drawn: (await drawn()).map((one) => (one ? one.epoch : null)), note: (await legend()).note, address: await address(), of: await evaluate(`${ROOT_}.querySelector('select[aria-label="Field of"]')?.value ?? null`) });
@@ -289,11 +328,22 @@ export async function fieldRows(t) {
   check("fields: 10. no fog: no volume is drawn, and every drawing of the field is opaque", await noFog());
   await caught("a slice drawn half see-through", noFog, `(() => { const m = ${LENS}.arms[1].scene.field.drawings.get("slice").material; m.transparent = true; m.opacity = 0.5; })()`, `(() => { const m = ${LENS}.arms[1].scene.field.drawings.get("slice").material; m.transparent = false; m.opacity = 1; })()`);
   // Nothing between saved times but by the track's policy: the level a body met is kept at its saved samples only once
-  // the level steps, so between two of them (0.8 s) a body coloured by it has no value.
+  // the level steps. At a saved time (0.75 s) each body's mark is drawn in its recorded level's colour on the field's
+  // scale; between two (0.8 s) each is drawn in the look of no value, as the scene paints it.
   await chooseOn("Colour by", "level-met");
+  const marksPainted = () => evaluate(`(() => { const lens = ${LENS}, arm = lens.arms[1], scene = arm.scene, t = lens.timeOf(arm); return scene.shapes.map((shape, i) => { const met = arm.run.sample("level-met", t, "at", { entity: shape.entity_id }); return { entity: shape.entity_id, blank: scene.blankAt[i], met: met.value ?? null, colour: scene.blankAt[i] ? null : "#" + scene.valueColour[i].getHexString(), wanted: met.value === undefined ? null : "#" + lens.fields.scale.at(met.value, [0, 0, 0]).map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("") }; }); })()`);
+  await seek(0.75);
+  const atSaved = await marksPainted();
   await seek(0.8);
-  const between = await evaluate(`(() => { const arm = ${LENS}.arms[1]; return ["body-0", "body-1", "body-2"].map((entity) => arm.run.sample("level-met", 0.8, "at", { entity }).value ?? null); })()`);
-  check("fields: 10. nothing between saved times but by the track's policy: where the level met is kept at its saved samples only, no body has a value between two of them", same(between, [null, null, null]), JSON.stringify(between));
+  const betweenRead = async () => (await marksPainted()).every((mark) => mark.blank === 1 && mark.met === null);
+  const hexNear = (a, b) => Boolean(a && b) && near([1, 3, 5].map((at) => parseInt(a.slice(at, at + 2), 16)), [1, 3, 5].map((at) => parseInt(b.slice(at, at + 2), 16)), 1);
+  check("fields: 10. nothing between saved times but by the track's policy: at a saved time each body is its recorded level's colour on the field's scale; between two, where the level met is kept at its saved samples only, each has the look of no value", atSaved.every((mark) => mark.blank === 0 && hexNear(mark.colour, mark.wanted)) && (await betweenRead()), JSON.stringify({ atSaved, between: await marksPainted() }));
+  await caught(
+    "a scene that colours the bodies between two saved samples from the one before",
+    betweenRead,
+    `(() => { const scene = ${LENS}.arms[1].scene; scene.keptRow = scene.colourRow; scene.colourRow = function (time, side) { return scene.keptRow.call(this, 0.75, side); }; ${LENS}.show(true); })()`,
+    `(() => { const scene = ${LENS}.arms[1].scene; scene.colourRow = scene.keptRow; ${LENS}.show(true); })()`
+  );
   await picture("spatial-field-level");
 
   // ---- 11. On a phone's window in the dark theme: the card's field section and the legend's keys stand in the window.

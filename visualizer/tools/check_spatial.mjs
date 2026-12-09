@@ -112,14 +112,17 @@
 //   - a field given by a rule (revision 2.0, step 3), on the fixture field-rule and five packages made from it
 //     (tools/lib/spatial_field_packages.mjs), its rows in tools/lib/spatial_field_rows.mjs: the page with no field chosen
 //     as it was; the field offered on the card with its unit, its epoch, form and origin at the playhead, and the address;
-//     a slice in the rule's colours, the reader's value at each place read off the picture, only inside a box, over the
-//     scene in sight where a rule has no edge, and the look of no value where no epoch holds the time; a level surface of
-//     a gradient, a step's plane as a jump, none for a uniform field or a zero gradient, with the card's words why; one
-//     scale for both runs from the rule's own numbers, shared with the level the bodies met, and ends set by hand; a
-//     probe's panel with the reader's value, place, epoch, form and origin, or its reason for none; the change of epoch
-//     at its instant, marked on the timeline; the level met charted with its field's name; a comparison's change and each
-//     arm's rule saying the same, and one run's field at a time in one space; no fog; and the card on a phone's window in
-//     the dark theme. With a planted fault after each "never draw" row;
+//     a slice in the rule's colours, the reader's value at each place read off the picture, only inside a box, moved and
+//     turned on the card and opened again by its address, over the scene in sight where a rule has no edge (a gradient
+//     with no edge, its ends read at that scene's corners), and the look of no value where no epoch holds the time; a
+//     level surface of a gradient, a step's plane as a jump, none for a uniform field or a zero gradient, with the card's
+//     words why; one scale for both runs from the rule's own numbers, shared with the level the bodies met, and ends set
+//     by hand; a probe's panel with the reader's value, place, epoch, form and origin, or its reason for none, in the
+//     world's frame and in a frame of the field's own; the change of epoch at its instant, marked on the timeline; the
+//     level met charted with its field's name, and under its own name where it is not sampled from the field; a
+//     comparison's change, each arm's rule and each arm's picture saying the same, and one run's field at a time in one
+//     space; no fog; bodies coloured by the level met only at its saved samples; and the card and the legend on a phone's
+//     window in the dark theme. With a planted fault after each "never draw" row;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.

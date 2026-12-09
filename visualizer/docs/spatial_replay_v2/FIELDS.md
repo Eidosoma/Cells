@@ -102,7 +102,9 @@ lead", it is built as the document makes it, and the mark is kept. These are new
 **Not built, and left for later steps:** an epoch given on a grid, the track of kind `field`, bricks and each chunk's
 least and most (steps 4 and 6), an exchange and a vector field (step 6), and all of "How the view would draw it". The
 view opens a package that holds a field, shows its bodies and a quantity `sampled_from` the field as any quantity,
-and draws no field.
+and draws no field. (Superseded below, "Built, 9 December 2026 ... the drawing of a field given by a rule": the drawing
+of a rule is built. And the last sentence was wrong when it was written: the view did not open such a package, but
+refused it by name, since `field_rule@1` was not among the capabilities it draws.)
 
 **For the builder who draws a field.** The reader's one call is `run.field(fieldId, [x, y, z], time, side = "at")`.
 It answers `{ status: "stated", value, unit, epoch_id, form, origin }`, or `{ status: "unavailable", why, reason }`,

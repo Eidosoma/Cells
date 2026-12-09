@@ -1378,7 +1378,7 @@ check's rows that begin "fields:"), each with a fault planted that the check mus
 | A colour of the scale where the field has no value | Outside every epoch the slice's colour is one of the two tones of no value (read off the picture), and its form is none | A field that keeps its last epoch's rule |
 | Anything between two epochs | Just before the change the gradient's value at a place, at it the step's, each the reader's, read off the picture | A picture read on the side before at every time |
 | A volume's fog as an amount | No volume is drawn, and every drawing of the field is opaque | A slice drawn half see-through |
-| Anything between saved times but by the track's policy | The level a body met is kept at its saved samples only once the level steps: between two of them no body has a value | (the reader's own policy, held by its own tests) |
+| Anything between saved times but by the track's policy | Bodies coloured by the level they met, kept at its saved samples only once the level steps: at a saved time each mark is its recorded value's colour on the field's scale, between two each is painted in the look of no value | A scene that colours them between two saved samples from the one before |
 | Ends read by sampling | No place of 400 in each box and each epoch gives a value past the ends | Ends read at the middle of each box |
 
 ### What it costs: measured, 9 December 2026
@@ -1420,5 +1420,34 @@ Every play reached its run's end (5 of 5 in each), the look gave up no step, and
   places) and one texture (the scale's table, 3,073 entries of four 32-bit numbers, 48 KiB); a level surface two
   geometries, which the graphics library holds only once it has been drawn. Nothing grew over the
   seeks but the heap, and that by what it grows without a field.
+- **Since measured:** the card's words of each run's rule, which it read at every frame, are now written once for each
+  epoch and kept (`FieldChoice.nowWords`). Nothing else of the drawing changed after these runs.
 - **Not measured:** anything in software; a field in one space or side by side with a comparison's two arms at 2,000
   bodies; the browser check's own pixel readings, which are checks, not measures.
+
+### For a field given on a grid (step 6)
+
+**What is ready.** The choice and everything round it does not depend on how an epoch gives its values: the card's
+section, the address's words, the one scale shared with a quantity sampled from the field and the visitor's ends, the
+legend's notes, the timeline's marks of the epochs, one space and a comparison's arms, the probe's id and its panel
+(which read `run.field`, whatever answers it), and the checks' way of reading a pixel against the reader's own value
+(`tools/lib/spatial_field_rows.mjs`, `pixelOf`). A new way of drawing is one class in `DRAWINGS` with the same three
+calls; `FieldGuest` already places a field's group by its frame and its epoch at each time, and lays its drawings only
+where the epoch changes; `cutBox` cuts a grid's box as it cuts a rule's; the packages' helper makes a variant of a
+packed fixture by rewriting a view.
+
+**What it will have to change.**
+
+- **The slice's colour,** from the rule's numbers in uniforms to a texture of the grid's values at the slice's level,
+  read with the grid's own `between` (nothing blended between `cell` values or `sample_only` nodes), and blended in the
+  shader between two saved times by the track's policy, within its `max_gap_s`: an epoch is no longer the only time the
+  picture changes.
+- **The ends,** from the corners of each box to the chunks' least and most at level 0 (`FIELDS.md`, "The colour
+  scale"), which are read, not worked out; the scale's words say which.
+- **Reading:** a grid's bricks are fetched, so a guest's `place` must ask the reader what a time needs and the lens
+  wait for it (`pending`), as shapes do; `run.field` answers "loading" there, which the probe has to say.
+- **The probe's words:** the cell or node, the saved time or the blend, the level it was read at.
+- **An epoch on a grid** is drawn now in the look of no value (its `rule` is absent); `boxOf`, `levelOf` and
+  `ruleEnds` read rules only, and `fieldLegend`'s forms are a rule's.
+- **A volume,** if one is drawn, with the legend's words that its opacity is the picture's own, and the "no fog" row
+  turned into one that holds those words.
