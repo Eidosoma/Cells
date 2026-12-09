@@ -1,5 +1,43 @@
 # Cells proof comparisons
 
+<a id="fr84-finite-exchange"></a>
+
+## 9 December 2026 · Finite material and heat exchange with a continuum field
+
+For a single neutral species and one finite port, fourteen Lean theorems relate the change in the staging volume to the amounts debited or credited across its voxels. The same ideal free energy and voxel volume apply on both sides. The stage free-energy change minus the summed field change equals the heat of pre-mixing and return mixing. Both uptake and secretion have nonnegative heat. Mathlib supplies convexity of relative entropy and strict convexity of the ideal mixing energy. The axiom reports contain only `propext`, `Classical.choice` and `Quot.sound`. [Proof](CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Engine kernel](../src/cells/numerics/continuum_grid.py#L850)
+
+At `8cd57e352`, seven compiled CPU FP64 cases matched a 70-digit independent endpoint calculation. The largest material residual was 6.7 × 10⁻¹⁶ fmol and the largest heat difference was 3.6 × 10⁻¹⁵ pJ. The compiled composite-world test also passed through moving and stationary depletion, secretion and the shared-stock ledger. [Replay](checks/continuum_field_exchange.py) · [Composite-world controls](../tests/unit/test_exchange_current_area_runs.py#L306)
+
+**Correction to Theorem 3, item 3(ii).** With two equal weights, each voxel initially at 1 fmol in 1 pL at 310 K, reducing the stage from 1 to 0.5 fmol leaves 0.75 fmol per voxel and releases 0.218956 pJ. Raising it to 1.5 fmol leaves 1.25 fmol per voxel and releases 0.129747 pJ. In a uniform field the pre-mixing term vanishes. Mixing the returned fraction with the untouched stock gives strictly positive heat whenever the stage stock changes and any weight lies strictly between zero and one. Zero transfer and a single active voxel give zero heat in exact arithmetic. The compiled kernel agrees. [Design statement](../docs/MOVING_FIELD_EXCHANGE_DESIGN.md#L224)
+
+**Numerical finding for Cells.** At a one-voxel footprint starting at 1 fmol, a prescribed positive end stock of 2⁻⁵³ fmol was accepted. At 2⁻⁵⁴ fmol, float64 rounds the debit `1 − end` to 1. Subtracting it from the voxel produces zero, and the kernel's stage free-energy change becomes nonfinite. The public operator half-step refuses the exchange and retains the original voxel. The controls use the same parsed moving-port world, whose 0.25 fmol reference represents both prescribed endpoints exactly. They exercise the exchange boundary directly. Whether an unforced inner trajectory reaches the failing endpoint remains open. [Operator boundary](../src/cells/operators/continuum_field_exchange.py#L1438) · [Replay and controls](checks/continuum_field_exchange.py)
+
+Chabanon et al. imaged a dye plume leaving a single vesicle. Kursula et al. calibrated the dissolved oxygen field around a shrinking bubble, with a detection limit near 3.5 mg/L. The measurements establish localized release. The paired donor loss, complete field gain and heat for one finite exchange remain open. [Vesicle, Fig. 4C–D](https://doi.org/10.1016/j.bpj.2017.03.018) · [Oxygen field, Figs. 5–8](https://doi.org/10.1007/s12650-026-01115-7) · [Oxygen images and calibration](https://doi.org/10.15480/882.15833)
+
+<a id="fr68-reference-intervals"></a>
+
+## 9 December 2026 · FR-68 audit of independent reaction references
+
+At engine revision `8cd57e352`, three independent estimates of the same neutral reaction free energy were set to 0, +1.5 and −1.5 in units of RT, each with an admissible band of ±1. The high estimate requires a value of at least +0.5 and the low estimate requires at most −0.5. When the zero estimate had the first ID, `cells audit-thermodynamics` exited 0. Both selected cycle residuals had magnitude 1.5 against an allowance of 2 plus rounding. Exchanging only the IDs of the zero and high estimates gave exit 2. The newly selected high–low cycle had residual 3 against 2 plus rounding. The extreme pair alone also gave exit 2. A control with estimates 0, +1 and −1 admitted the common value 0 and gave exit 0. [Reproduce all four cases](checks/thermodynamic_reference_intervals.py) · [Audit specification, §3.3](../docs/THERMODYNAMIC_CONSISTENCY_DESIGN.md#33-unified-stoichiometric-network-and-exact-rational-nullspace-loop-closure)
+
+The public audit checks a basis of cycles. With nonzero uncertainty bands, that verdict can depend on reference IDs and leave incompatible estimates undetected. A claim of joint consistency would require one set of species potentials satisfying all the bands simultaneously. The existing Lean closure theorem assumes a single set of exact species potentials. [Exact closure theorem](CellsProofs/Chemistry/ReactionCycles.lean)
+
+### New coverage and experimental leads
+
+The four FR-82 cycles and the FR-84 continuum-field exchange operator have open entries in the catalog. CPU replays of ATP cargo stall, reversible symport, sodium–calcium exchange and the scalar loaded rotor reproduced their frozen outputs byte for byte. The continuum operator's finite exchange identity is a direct proof target. For coupled rotors, D492 identifies total viscous heat as the quantity invariant under shaft reordering. [Law coverage](COVERAGE.md#registered-laws) · [Operator coverage](COVERAGE.md#registered-operators) · [Finite field exchange](../docs/MOVING_FIELD_EXCHANGE_DESIGN.md) · [Coupled rotor heat](../docs/COUPLED_ROTARY_LOAD_DESIGN.md)
+
+For FR-82 ATP synthase, independent laboratories estimated 2.9 ± 0.2 H⁺/ATP in yeast and 3.3 ± 0.1 in thermophilic Bacillus PS3. Both inferred coupling from the driving force at zero net ATP turnover. These values can anchor separate stall comparisons for the two enzymes. Direct, simultaneous H⁺ and ATP flux measurements remain open. [Petersen et al., Fig. 4](https://doi.org/10.1073/pnas.1202799109) · [Soga et al., Fig. 3](https://doi.org/10.1073/pnas.1700801114)
+
+<a id="atp-cargo-stall"></a>
+
+## 7 December 2026 · Held-fuel ATP transport of charged and neutral cargo
+
+For `cells.cycle.atp_driven_transporter_mass_action_positive@2`, one forward cycle consumes one maintained ATP at N and moves n cargo molecules from N to P. Let g be the hydrolysis free energy in units of RT, z the cargo valence, and ψ = F(V_N − V_P)/(RT). The proved charged stall is ψ = (ln(c_P/c_N) + g/n)/z. A positive cycle flux requires z(ψ − ψ_stall) > 0. A neutral cargo stalls at g + n ln(c_P/c_N) = 0 at every voltage. These statements assume an active population, positive free concentrations and the law’s domain. Six Lean theorems specialize the cycle law and use only `propext`, `Classical.choice` and `Quot.sound`. [Lean proof](CellsProofs/Transport/ATPCargo.lean) · [Engine law](../src/cells/laws/pumps/atp_transporter_v2.py)
+
+The compiled CPU replay covered n = 1 through 4 with valences −2, −1, 0, +1 and +2. It reversed the host orientation at n = 2 and doubled ADP in a second series. Across 32 current zeros the largest absolute error was 1.21 × 10⁻¹² mV. All 16 shifts from doubling ADP matched within 1.54 × 10⁻¹² mV. The eight neutral cases carried cargo at zero current and stalled when the chemical drive was balanced. All 120 comparisons of net and one-way rates agreed with the 60-digit reference within 4.31 × 10⁻¹⁵ of the sum of the one-way rates. The prior symport and sodium–calcium exchanger replays also returned byte-identical reports on the engine with FR-78. [CPU replay](checks/atp_cargo.py) · [Independent decimal rate](../tests/unit/test_cycle_kind.py#L2007)
+
+Briskin and colleagues found current suppression around −147 mV (−149 mV in the abstract) in a red-beet plasma membrane pump. They held cis pH at 7.5 and trans pH at 5.0. At one proton per ATP, their estimated hydrolysis energy of −7.36 kcal/mol and their printed 59 mV per pH unit give a compiled stall at −171.66 mV, 24.66 mV more negative than the value in the Results. The replay represents the estimated total fuel drive once and uses the paper’s pH coefficient because the bilayer assay temperature was unreported. The earlier red-beet vesicle study supplied the coupling from proton influx and ATP hydrolysis. It shares the first author. In Figure 6 the voltage endpoint has no reported uncertainty or resolved negative-current branch. Free nucleotide activities and pump-associated leakage at stall remain open. The quantitative agreement is not assessable. [Current, Fig. 6 and Eqs. 2–3](https://doi.org/10.1104/pp.108.1.393) · [Vesicle coupling measurement](https://doi.org/10.1104/pp.95.1.242) · [Replay inputs](checks/data/briskin1995_pump_stall.json)
+
 <a id="sodium-calcium-exchange"></a>
 
 ## 7 December 2026 · Sodium–calcium exchanger reversal in two preparations

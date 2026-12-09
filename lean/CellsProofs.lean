@@ -56,6 +56,7 @@ import CellsProofs.Tissue.BathSchedule
 import CellsProofs.Tissue.CellReplacement
 import CellsProofs.Tissue.ChargeAnchor
 import CellsProofs.Tissue.CompartmentWash
+import CellsProofs.Tissue.ContinuumFieldExchange
 import CellsProofs.Tissue.CurrentInjection
 import CellsProofs.Tissue.DivisionBridge
 import CellsProofs.Tissue.IntegerSegregation
@@ -67,6 +68,7 @@ import CellsProofs.Tissue.RegionalTracer
 import CellsProofs.Tissue.RestrictedLumen
 import CellsProofs.Tissue.WallWash
 import CellsProofs.Transport.ATPCycle
+import CellsProofs.Transport.ATPCargo
 import CellsProofs.Transport.ChargedPermeation
 import CellsProofs.Transport.ConditionedVoltage
 import CellsProofs.Transport.ConstantField

@@ -15,6 +15,11 @@
     "cells.assembly_mechanics.permeating_lumen@1": "membrane-transport",
     "cells.assembly_mechanics.pore_episode@1": "molecular-assembly",
     "cells.cycle.ion_rotary_step@1": "pumps-and-cotransport",
+    "cells.cycle.ion_rotary_serial@1": "pumps-and-cotransport",
+    "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1": "pumps-and-cotransport",
+    "cells.cycle.nadh_quinone_oxidoreductase_nonpumping@1": "reactions-and-binding",
+    "cells.cycle.quinol_oxygen_proton_cycle@1": "pumps-and-cotransport",
+    "cells.cycle.pep_sugar_phosphotransferase@1": "pumps-and-cotransport",
     "cells.cycle.nak_atp_mass_action_nonnegative@1": "pumps-and-cotransport",
     "cells.cycle.adenylate_kinase@1": "reactions-and-binding",
     "cells.assembly_geometry.bilayer_geometry@1": "molecular-assembly",
@@ -36,6 +41,58 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "finite-continuum-port-exchange": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "8cd57e352b263754abc5ebe2b27cf44c184d3263",
+      "record_revision": "ce1cd856717c298fec3e65a44cc417f8520996e1",
+      "sources": {
+        "Positive amounts, finite-debit kernel and pivot updates": "src/cells/numerics/continuum_grid.py#L850",
+        "Stable relative-entropy kernels": "src/cells/numerics/continuum_grid.py#L107",
+        "Port boundary admission and rollback": "src/cells/operators/continuum_field_exchange.py#L1438",
+        "Parsed port fixture for the prescribed-endpoint controls": "tests/unit/test_species_exchange.py#L300",
+        "Existing finite-amplitude and zero-transfer test": "tests/unit/test_species_exchange.py#L757",
+        "Compiled composite moving-port and ledger controls": "tests/unit/test_exchange_current_area_runs.py#L306",
+        "Theorem 3 and its uniform-field clause": "docs/MOVING_FIELD_EXCHANGE_DESIGN.md#L190"
+      },
+      "driver": "lean/checks/continuum_field_exchange.py",
+      "record": "lean/PROGRESS.md#fr84-finite-exchange",
+      "record_inputs": {
+        "Finite-port proof": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+      }
+    },
+    "atp-cargo-stall": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.atp_driven_transporter_mass_action_positive@2"
+      ],
+      "operators": [],
+      "engine_revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
+      "record_revision": "2f3b956043d6da2b2737402bc8f725a5b3d413a7",
+      "sources": {
+        "Transported cargo, held fuel and stoichiometric range": "src/cells/laws/pumps/atp_transporter_v2.py#L52",
+        "Cycle free energy and held drive": "src/cells/kinds/transporter.py#L2729",
+        "Stage current and heat": "src/cells/kinds/transporter.py#L4104",
+        "Independent 60-digit one-way rates": "tests/unit/test_cycle_kind.py#L2007",
+        "Neutral transport parity with version 1": "tests/unit/test_cycle_kind.py#L2792"
+      },
+      "record_inputs": {
+        "Lean proof": "lean/CellsProofs/Transport/ATPCargo.lean",
+        "Published stall inputs and coupling provenance": "lean/checks/data/briskin1995_pump_stall.json"
+      },
+      "driver": "lean/checks/atp_cargo.py",
+      "record": "lean/PROGRESS.md#atp-cargo-stall"
+    },
     "sodium-calcium-exchanger-reversal": {
       "kind": "engine",
       "models": [
@@ -5155,6 +5212,167 @@
     }
   },
   "claims": [
+    {
+      "id": "continuum-field-exchange",
+      "category": "tissue-and-conservation",
+      "title": "Finite field exchange conserves stock and releases the ideal mixing heat",
+      "statement": "At one neutral port the summed voxel change equals the stage change. The stage free-energy change minus the field free-energy change equals nonnegative mixing heat for finite uptake and secretion. A uniform field releases positive return-mixing heat when the stage changes and a voxel has fractional weight.",
+      "assumptions": [
+        "One finite staging volume equals one voxel volume. The species has positive stock throughout, a common ideal-solution standard state and positive absolute temperature. Energies in the proof are divided by the positive RT conversion in pJ/fmol.",
+        "Weights on distinct footprint voxels lie in [0, 1] and sum to one. The stage begins at the weighted mean a. Uptake scales each drawn stock by b/a for 0 < b ≤ a. Secretion adds b − a ≥ 0 to each drawn stock. A pivot receives the remainder of the single transfer.",
+        "The identity concerns one exchange boundary with fixed weights. The separate diffusion step, boundary reservoirs and changes in footprint geometry between boundaries have their own accounting."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.ContinuumFieldExchange.material_balance": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.pivot_remainder": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.uptake_debit": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.secretion_credit": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.blend_pos": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.energy_balance": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.uptake_stage": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.uptake_heat_nonneg": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.secretion_stage": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.secretion_relative_le": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.secretion_heat_nonneg": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.zero_exchange": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.single_voxel_heat": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.uniform_split_heat_pos": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+        },
+        "sources": {
+          "Mathlib klFun and its convexity, imported for the secretion contraction": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L49",
+          "Mathlib klFun_nonneg, imported to bound return-mixing heat": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
+          "Mathlib strictConvexOn_mul_log, specialized to positive heat at a fractional weight": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/NegMulLog.lean#L122"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "finite-continuum-port-exchange"
+        ],
+        "result": "Seven compiled cases matched a 70-digit endpoint reference. The composite-world conservation and depletion test passed. At a prescribed nearest-voxel endpoint of 2⁻⁵⁴ fmol from 1 fmol the candidate rounded to zero, stage energy became nonfinite and the public half-step refused. Its adjacent 2⁻⁵³ fmol control passed. Reachability of the refused endpoint in an unforced trajectory remains open."
+      },
+      "biology": {
+        "status": "not_assessable",
+        "observable": "Solute lost by a finite donor and gained over the entire surrounding concentration field in the same exchange, with an independent mixing-heat readout.",
+        "unit": "fmol per event, concentration and pJ",
+        "finding": "Two laboratories imaged localized outward release. The measurements leave total donor-to-field recovery and event heat unresolved.",
+        "evidence": [
+          {
+            "dataset_id": "chabanon2017_osmotic_episode@1",
+            "manifest": "lean/checks/data/vesicle_pore_cargo.json",
+            "citation": "Chabanon et al. (2017), Fig. 4C–D and Movie S7",
+            "doi": "10.1016/j.bpj.2017.03.018",
+            "locator": "The line scan and images follow a single pore and its outward dye plume. Fig. 4B uses a different movie.",
+            "context": "A giant vesicle contained a fluorescent glucose analogue under hypotonic stress.",
+            "role": "descriptive",
+            "uncertainty": "Frames are about 83 ms apart. Absolute lumen loss and a calibrated three-dimensional bath integral are unavailable.",
+            "assessment": "The movie resolves release near one opening. It supplies timing and direction for a finite donor.",
+            "report": "lean/PROGRESS.md#fr84-finite-exchange"
+          },
+          {
+            "dataset_id": "kursula2026_bubble_oxygen_field@1",
+            "manifest": "lean/checks/data/continuum_field_release.json",
+            "citation": "Kursula et al. (2026), Figs. 3–8",
+            "doi": "10.1007/s12650-026-01115-7",
+            "locator": "Figs. 5 and 7 show the local field and radial profiles. Fig. 8 integrates the detected dissolved mass.",
+            "context": "A shrinking oxygen bubble was imaged together with the liquid oxygen field around it.",
+            "role": "descriptive",
+            "uncertainty": "The initial bubble diameter was 223 ± 4 µm (SD, n = 3). Liquid concentration uncertainty was about 2 mg/L and the detection limit about 3.5 mg/L.",
+            "assessment": "Gas inventory is inferred from geometry. The estimated liquid mass uses spatial symmetry and a concentration cutoff. Heat was unmeasured.",
+            "report": "lean/PROGRESS.md#fr84-finite-exchange"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "finite-donor-field-recovery",
+            "assumption": "The loss from one neutral donor equals the gain integrated over the surrounding finite field during an exchange.",
+            "datasets": [
+              "chabanon2017_osmotic_episode@1",
+              "kursula2026_bubble_oxygen_field@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Separate groups imaged a vesicle dye plume and a gas bubble dissolving in water. Their instruments, preparations and records differ.",
+            "comparison": "Both resolve local release. The vesicle has an uncalibrated plume, and the bubble study integrates detectable dissolved oxygen with a symmetry assumption. Neither supplies independent, complete inventories on both sides.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The synthetic port replay tests exact inventory accounting. A same-event experimental comparison needs independently measured donor loss and complete field gain."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "atp-cargo-stall",
+      "category": "pumps-and-cotransport",
+      "title": "Cargo valence sets the voltage dependence of ATP-driven transport",
+      "statement": "An active charged transporter stalls at ψ = (ln(c_P/c_N) + g/n)/z and transports cargo from N to P when z(ψ − ψ_stall) is positive. A neutral cargo stalls when g + n ln(c_P/c_N) = 0, independently of voltage.",
+      "assumptions": [
+        "One forward cycle consumes one maintained ATP at N and transports n cargo from N to P. The engine admits n = 1 through 4. The charge in elementary-charge units per cycle is n z.",
+        "Free cargo and fuel activities, absolute temperature, available capacity and the common saturation factor are positive. g is the fuel hydrolysis free energy divided by RT and ψ = F(V_N − V_P)/(RT). The engine’s factored form admits |ΔG/RT| ≤ 80.",
+        "The proton-pump comparison uses the reported hydrolysis-energy estimate and pH coefficient. A separate flux assay supplies the coupling. The synthetic rates are used only to locate the current zero."
+      ],
+      "uses": [
+        "atp-cycle"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.atp_driven_transporter_mass_action_positive@2"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.ATPCargo.drive_from_concentrations": "lean/CellsProofs/Transport/ATPCargo.lean",
+          "CellsProofs.Transport.ATPCargo.drive_relative_to_stall": "lean/CellsProofs/Transport/ATPCargo.lean",
+          "CellsProofs.Transport.ATPCargo.charged_stall_iff": "lean/CellsProofs/Transport/ATPCargo.lean",
+          "CellsProofs.Transport.ATPCargo.charged_forward_iff": "lean/CellsProofs/Transport/ATPCargo.lean",
+          "CellsProofs.Transport.ATPCargo.fuel_shift": "lean/CellsProofs/Transport/ATPCargo.lean",
+          "CellsProofs.Transport.ATPCargo.neutral_stall_iff": "lean/CellsProofs/Transport/ATPCargo.lean"
+        },
+        "sources": {
+          "Cells specializes the existing active cycle direction, stall and neutral-voltage theorems": "https://github.com/Eidosoma/Cells/blob/c7765550a0cbc0c60c930ea65ae5be353a00c2ea/lean/CellsProofs/Transport/ATPCycle.lean#L31",
+          "Cells imports Mathlib’s log of a quotient for the free concentration ratio": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "atp-cargo-stall"
+        ],
+        "result": "The 32 charged current roots agreed with the formula within 1.21 × 10⁻¹² mV and the 16 shifts after doubling ADP within 1.54 × 10⁻¹² mV. Eight neutral controls verified voltage independence and chemical stall. Across 120 rate comparisons the largest discrepancy was 4.31 × 10⁻¹⁵ of the one-way sum."
+      },
+      "biology": {
+        "status": "not_assessable",
+        "observable": "Cis-minus-trans voltage at suppression of ATP-dependent membrane current for a known proton activity gradient and maintained hydrolysis free energy.",
+        "unit": "mV",
+        "finding": "The Results give an approximate suppression voltage without an endpoint uncertainty. A separate vesicle experiment from the same investigator group supplied the one-proton coupling used for prediction. [Coupling assay](https://doi.org/10.1104/pp.95.1.242)",
+        "evidence": [
+          {
+            "dataset_id": "briskin1995_pump_suppression@1",
+            "manifest": "lean/checks/data/briskin1995_pump_stall.json",
+            "citation": "Briskin, Basu and Assmann (1995)",
+            "doi": "10.1104/pp.108.1.393",
+            "locator": "Figure 6 and equations 2–3, p. 397. The abstract reports approximately −149 mV.",
+            "context": "Red-beet plasma membrane H⁺-ATPase in a planar bilayer. Cis pH 7.5, trans pH 5.0. Nominal ATP/ADP/Pi were 0.5/20/40 mM.",
+            "role": "descriptive",
+            "evaluation": [
+              "Current suppression with a 2.5-unit opposing pH gradient"
+            ],
+            "excluded": [
+              "The 1.09 H⁺/ATP ratio inferred using this endpoint"
+            ],
+            "observed": -147,
+            "predicted": -171.66,
+            "uncertainty": "No uncertainty or replicate count is given for the voltage endpoint. The current approaches zero without a resolved negative branch. Free fuel activities and the bilayer assay temperature are unreported.",
+            "assessment": "Using the authors’ hydrolysis estimate of −7.36 kcal/mol and their 59 mV per pH unit, the compiled pump stalls 24.66 mV more negative than the Results value. The voltage was not used to set any input.",
+            "report": "lean/PROGRESS.md#atp-cargo-stall"
+          }
+        ]
+      }
+    },
     {
       "id": "sodium-calcium-exchanger-reversal",
       "category": "pumps-and-cotransport",

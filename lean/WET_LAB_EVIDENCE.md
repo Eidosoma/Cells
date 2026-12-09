@@ -9,7 +9,7 @@ Each row names one Cells assumption and two public primary experimental records.
 | Supported by both studies | 42 |
 | Challenged by both studies | 10 |
 | Different experimental results | 5 |
-| Comparison unresolved | 15 |
+| Comparison unresolved | 16 |
 | Independent replication unconfirmed | 5 |
 
 ## Cells replay results
@@ -22,7 +22,7 @@ The last column records what Cells predicts for the observable the studies share
 | Shared observable reproduced | 14 |
 | Representable with declared inputs | 11 |
 | Partial replay or missing inputs | 21 |
-| Replicated target unresolved | 21 |
+| Replicated target unresolved | 22 |
 | Awaiting replay | 2 |
 
 <a id="replicated-observations-missed-by-the-tested-law"></a>
@@ -116,6 +116,7 @@ D351 requires at least two independent labs to measure the same quantity on the 
 
 | Assumption and claim | Measurements and scope | Independence and sources | Cells replay |
 | --- | --- | --- | --- |
+| <a id="pair-finite-donor-field-recovery"></a>The loss from one neutral donor equals the gain integrated over the surrounding finite field during an exchange. [Finite field exchange conserves stock and releases the ideal mixing heat](claims/continuum-field-exchange.md#biological-evidence) | Both resolve local release. The vesicle has an uncalibrated plume, and the bubble study integrates detectable dissolved oxygen with a symmetry assumption. Neither supplies independent, complete inventories on both sides. | Separate groups imaged a vesicle dye plume and a gas bubble dissolving in water. Their instruments, preparations and records differ. [Chabanon et al. (2017), Fig. 4C–D and Movie S7](https://doi.org/10.1016/j.bpj.2017.03.018) · [Kursula et al. (2026), Figs. 3–8](https://doi.org/10.1007/s12650-026-01115-7) | **Replicated target unresolved.** The synthetic port replay tests exact inventory accounting. A same-event experimental comparison needs independently measured donor loss and complete field gain. |
 | <a id="pair-site-uptake-steady-occupancy"></a>One rapidly equilibrating site class with independently measured rates predicts uptake after a dose change. [Steady site occupancy gives the saturable import rate](claims/steady-site-uptake.md#biological-evidence) | One low-dose series maintained roughly steady surface binding for 15 min. In the other preparation apparent internalisation rates fell from 0.47 to 0.20 min⁻¹ across three doses. Uptake in both experiments contributed to the rate estimates. | Distinct investigators and preparations used separate EGF measurements in human and mouse fibroblasts. [Wiley and Cunningham (1982), Figs. 6–8](https://doi.org/10.1016/S0021-9258(18)34709-4) · [Felder et al. (1992), Fig. 3 and Table II](https://doi.org/10.1083/jcb.117.1.203) | **Replicated target unresolved.** A quantitative comparison requires independently fixed rates and a measured free-ligand time course over the uptake interval. |
 | <a id="pair-vesicle-pore-dissolved-cargo"></a>The open-pore cargo balance predicts the amount of dissolved cargo lost during a single osmotic episode. [An open pore carries solute with the liquid and down its concentration gradient](claims/vesicle-pore-cargo-balance.md#biological-evidence) | Both observations link a visible pore to dye escape. Neither supplies calibrated inventory, volume and pore geometry together. The nested-vesicle signal also declines while the pore is closed. | Different groups collected the two records, using a hypotonic single vesicle and an osmotically balanced nested vesicle. [Chabanon et al. (2017), Fig. 4C–D and Movie S7](https://doi.org/10.1016/j.bpj.2017.03.018) · [Kirchhofer (2021), doctoral thesis, Fig. 5.5](https://doi.org/10.25932/publishup-52842) | **Replicated target unresolved.** The compiled synthetic episode closes its cargo books against an independent solve. The two experiments do not supply a same-episode input and output series for scoring the amount. |
 | <a id="pair-swelling-solute-gross-turnover"></a>Swelling changes the gross production and loss rates of the measured intracellular solute. [Solute amount and water volume determine concentration during swelling](claims/fr65-turnover-volume.md#biological-evidence) | In hepatocytes calculated ATP concentration fell while ATP amount rose slightly. Trout cells lost taurine per g dry solids during volume recovery. Neither series separately measured production and loss of that solute. | Independent hepatocyte ATP and trout red-cell taurine experiments measured different solutes. The trout measurements also appear on the osmotic-water claim. [Meijer et al. (1993), Figs. 1–3 and Table 2](https://doi.org/10.1111/j.1432-1033.1993.tb18053.x) · [Guizouarn et al. (2000), Fig. 1 and Table 1](https://doi.org/10.1111/j.1469-7793.2000.t01-1-00147.x) | **Awaiting replay.** The proved identities relate concentration to the net amount and water volume. A joint compiled replay and independent gross-rate observations of the same solute remain open. |
@@ -161,12 +162,13 @@ Claims with at least two datasets awaiting their first paired review (12). Sever
 
 ## Seeking a second dataset
 
-<details><summary>Claims with one recorded dataset (25)</summary>
+<details><summary>Claims with one recorded dataset (26)</summary>
 
 - [A fixed-gate current curve identifies the product of channel abundance and availability](claims/clamped-channel-current.md#biological-evidence)
 - [A held bath can return to its original composition after supplying solute and work to tissue](claims/scheduled-bath-exchange.md#biological-evidence)
 - [A size-triggered division preserves each membrane species across both daughter records](claims/size-threshold-division.md#biological-evidence)
 - [An inward membrane tube reduces the lumen inside a vesicle’s outer contour](claims/vesicle-deflation-geometry.md#biological-evidence)
+- [Cargo valence sets the voltage dependence of ATP-driven transport](claims/atp-cargo-stall.md#biological-evidence)
 - [Charge carriers reconcile daughter volume and membrane shares at division](claims/isopotential-division.md#biological-evidence)
 - [Each compartment belongs to one cell and its charge sets its lumen voltage](claims/owned-compartment-inventory.md#biological-evidence)
 - [Electroneutral symport reverses when endpoint concentration products are equal](claims/reversible-electroneutral-symport.md#biological-evidence)
