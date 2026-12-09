@@ -36,12 +36,17 @@ function inFieldFrame(run, field, place, time) {
  * body's recorded place, its series store the field's saved times).
  */
 export async function workedAlong(view, arm, field, bodyId, { budget = BUDGET } = {}) {
-  const run = arm.run, grid = run.grids?.get(field.field_id);
-  if (!grid) return { why: "the field has no saved values on a grid in this run" };
+  const run = arm.run;
+  // The field's saved times, segment after segment, as the reader gives them (`fieldTimes`): their chunks read first.
+  let saved = run.fieldTimes(field.field_id);
+  for (let tries = 0; saved.status === "loading" && tries < 4; tries += 1) {
+    await Promise.all(saved.resources.map((name) => run.store.read(name)));
+    saved = run.fieldTimes(field.field_id);
+  }
+  if (saved.status !== "times") return { why: saved.status === "loading" ? "the field's saved times could not be read" : "the field has no saved values on a grid in this run" };
   const body = view.inspector.find(entityId(run.id, bodyId));
   if (!body) return { why: `this run has no part ${JSON.stringify(bodyId)}` };
-  const segments = (run.streams.get(grid.track.stream_id)?.segments ?? []).filter((segment) => grid.entries.has(segment.id));
-  const times = segments.length ? await view.series.timesOf(run, segments) : new Float64Array(0);
+  const segments = saved.segments, times = saved.times;
   const n = times.length, t = new Float64Array(n), v = new Float64Array(n), ok = new Uint8Array(n), segs = new Int32Array(segments.length + 1), limits = new Uint8Array(segments.length);
   let at = 0;
   segments.forEach((segment, g) => {

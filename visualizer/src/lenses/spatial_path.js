@@ -28,15 +28,14 @@
 // points, 3 for its colours and 8 for the pair that joins it to the next, beside the 32 or 33 its places cost.
 
 import * as T from "../three.js";
-import { ReplayProblem } from "../spatial/contract.js";
-import { noPlaces, pathEntities, placeSource, readPlaces, rowAt, stretchesOf } from "../spatial/places.js";
+import { pathEntities, placeSource, readPlaces, rowAt } from "../spatial/places.js";
 import { colourRead } from "./spatial_colour.js";
 import { BLANK } from "./spatial_finish.js";
-import { isMemberOf, numberOf, rowOf } from "./spatial_population.js";
+import { isMemberOf, numberOf } from "./spatial_population.js";
 
 // A member of a population (populations@1) has a path too (POPULATIONS.md, "How the view would draw it": a chosen member
 // may show its trail): its saved places on its population's position track in the world, read at its row of each
-// epoch's table (readMemberPlaces), or, for one of the followed few, the origin of its own frame where its own pose moves
+// epoch's table (the reader's readPlaces, by `run.memberRows` and `run.lifeOf`), or, for one of the followed few, the origin of its own frame where its own pose moves
 // that frame in the world (placeSource's rule, its finer step). The same rules as an entity's: saved places only,
 // joined only where its policy joins them. A population's tracks list no entities: the entities' own rule
 // (src/spatial/places.js) is given the run without them, and a member's places are read here.
@@ -80,81 +79,8 @@ export function sourceOf(run, id) {
   return { entity: id, track: position, role: "value", place: -1, member: numberOf(id), label: position.label };
 }
 
-/**
- * A member's saved places read whole from its population's position track, in the form `readPlaces` gives an entity's:
- * in each segment, its row of the table of the segment's epoch (none there: no place in that segment), each place where
- * it was saved, no place where its sample is masked or it is not alive by its row of the table (the reader's own rule).
- * Copied out of the run's store as each chunk is read; nothing is made for any other member.
- */
-export async function readMemberPlaces(run, source) {
-  const { track, entity, member } = source, store = run.store, population = track.population;
-  if (!store || !population) return noPlaces(run, entity, "This run did not save it.");
-  const segments = (run.streams.get(track.stream)?.segments ?? []).filter((segment) => track.entries.get(segment.id));
-  const n = segments.reduce((sum, segment) => sum + segment.rows, 0);
-  const t = new Float64Array(n), xyz = new Float64Array(3 * n), ok = new Uint8Array(n);
-  const segs = new Int32Array(segments.length + 1), limits = new Uint8Array(segments.length), joins = new Float64Array(segments.length), spans = [];
-  // A chunk of an array, held long enough to be copied in the turn it is found read.
-  const chunkOf = async (id, k) => {
-    let view = store.chunk(id, k);
-    for (let tries = 0; !view && tries < 4; tries += 1) {
-      await store.read(store.descriptor(id).chunks[k].resource);
-      view = store.chunk(id, k);
-    }
-    if (!view) throw new ReplayProblem("resource.held", `${store.file}: the array ${JSON.stringify(id)} could not be held long enough to be read whole.`, store.file, `arrays.${id}`);
-    return view;
-  };
-  // An epoch's table, read through the store as often as it must be.
-  const tableOf = async (epochId) => {
-    const epoch = population.epochOf(epochId);
-    for (let tries = 0; tries < 4; tries += 1) {
-      const needs = new Set(), table = population.tableOf(epoch, needs, new Set());
-      if (table !== undefined) return table;
-      for (const name of needs) await store.read(name);
-    }
-    return null;
-  };
-  let at = 0;
-  for (const [g, segment] of segments.entries()) {
-    const entry = track.entries.get(segment.id), policy = entry.policy?.value;
-    segs[g] = at;
-    limits[g] = segment.leftLimit ? 1 : 0;
-    spans.push({ start: segment.start, end: segment.end, endInclusive: segment.endInclusive });
-    joins[g] = policy === "linear" && Number.isFinite(entry.policy?.max_gap_s) ? entry.policy.max_gap_s : Infinity;
-    for (const [k, chunk] of store.descriptor(segment.timeId).chunks.entries()) t.set(await chunkOf(segment.timeId, k), at + chunk.row_start);
-    const table = await tableOf(entry.epoch), place = table ? rowOf(table.numbers, member) : -1;
-    if (place >= 0) {
-      const values = entry.arrays.value, mask = entry.arrays.validity, count = entry.count;
-      for (const [k, chunk] of store.descriptor(values).chunks.entries()) {
-        const view = await chunkOf(values, k);
-        for (let row = 0; row < chunk.row_count; row += 1) for (let axis = 0; axis < 3; axis += 1) xyz[3 * (at + chunk.row_start + row) + axis] = view[row * count * 3 + 3 * place + axis];
-      }
-      if (mask) for (const [k, chunk] of store.descriptor(mask).chunks.entries()) {
-        const view = await chunkOf(mask, k);
-        for (let row = 0; row < chunk.row_count; row += 1) ok[at + chunk.row_start + row] = view[row * count + place];
-      }
-      else ok.fill(1, at, at + segment.rows);
-      // No place outside its life, by its row of the table: a left-limit sample on the side before.
-      for (let row = at; row < at + segment.rows; row += 1) if (ok[row] && population.aliveAt(member, t[row], limits[g] && row === at + segment.rows - 1 ? "before" : "at") !== true) ok[row] = 0;
-    }
-    at += segment.rows;
-  }
-  segs[segments.length] = n;
-  const places = { runId: run.id, entity, trackId: track.id, stream: track.stream, n, t, xyz, ok, segs, spans, limits, joins, stretches: null, low: [Infinity, Infinity, Infinity], high: [-Infinity, -Infinity, -Infinity], note: null };
-  for (let row = 0; row < n; row += 1) {
-    if (!ok[row]) continue;
-    for (let axis = 0; axis < 3; axis += 1) {
-      const value = xyz[3 * row + axis];
-      if (value < places.low[axis]) places.low[axis] = value;
-      if (value > places.high[axis]) places.high[axis] = value;
-    }
-  }
-  if (!(places.low[0] <= places.high[0])) (places.low = [0, 0, 0]), (places.high = [0, 0, 0]);
-  places.stretches = stretchesOf(places);
-  return places;
-}
-
 /** A part's saved places, read whole: an entity's (src/spatial/places.js), or a member's. */
-const placesOf = (run, source) => (source.member !== undefined ? readMemberPlaces(run, source) : readPlaces(run, source));
+const placesOf = (run, source) => readPlaces(run, source);
 
 /** How a path is drawn: `sofar`, up to the playhead; `whole`, all of it, the part still to come fainter. */
 export const PATH_MODES = Object.freeze([Object.freeze({ id: "sofar", label: "So far" }), Object.freeze({ id: "whole", label: "Whole" })]);

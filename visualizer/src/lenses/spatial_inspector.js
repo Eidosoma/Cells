@@ -610,7 +610,7 @@ class PickedField extends Picked {
     }
     if (found.status === "loading") {
       // Level 0 is being read: the coarsest level that holds the place now, said as the packager's mean, never the recording.
-      const levels = 1 + (run.grids?.get(field.field_id)?.entries.values().next().value?.levels?.length ?? 0);
+      const levels = Math.max(1, run.fieldLevels(field.field_id).length);
       for (let level = levels - 1; level > 0; level -= 1) {
         const coarse = run.field(field.field_id, at, time, side, { level, member });
         if (coarse.value !== undefined) {
@@ -669,20 +669,29 @@ function memberRow(run, population, number, time, side) {
     if (row >= 0) return { epoch: now.epoch, table: now, row, now: true };
   }
   for (const epoch of population.epochs) {
-    const table = population.tables.get(epoch.epoch_id), row = table ? rowOf(table.numbers, number) : -1;
+    const table = epochTable(run, population, epoch), row = table ? rowOf(table.numbers, number) : -1;
     if (row >= 0) return { epoch: epoch.epoch_id, table, row, now: false };
   }
   return null;
 }
 
 /**
+ * The table of one epoch of a population, as the reader gives it at the epoch's start (`run.population`), or null while
+ * it is not read: the reader's own answer, not its held tables.
+ */
+function epochTable(run, population, epoch) {
+  const found = run.population(population.id, epoch.start_s, "at");
+  return found.status === "read" && found.epoch === epoch.epoch_id ? found : null;
+}
+
+/**
  * The daughters of a member in the tables the reader holds of its population: each member whose parent is its number,
  * once, in order. A pass over each table's own columns: nothing is made for a member that is no daughter.
  */
-function daughtersOf(population, number) {
+function daughtersOf(run, population, number) {
   const found = new Set();
   for (const epoch of population.epochs) {
-    const table = population.tables.get(epoch.epoch_id);
+    const table = epochTable(run, population, epoch);
     if (!table?.has_parent) continue;
     for (let k = 0; k < table.count; k += 1) if (table.has_parent[k] && table.parent[k] === number) found.add(table.numbers[k]);
   }
@@ -753,7 +762,7 @@ class PickedMember extends Picked {
       const parent = found.table.has_parent && found.table.has_parent[found.row] ? found.table.parent[found.row] : null;
       facts.push(["Its parent", parent === null ? "None recorded" : name(parent)]);
     }
-    const daughters = daughtersOf(population, number);
+    const daughters = daughtersOf(run, population, number);
     facts.push(["Its daughters", daughters.length ? daughters.map(name).join(", ") : "None in the tables read"]);
     // Its values at the time shown, each with how it was got: its population's tracks at its row, and its own tracks; a
     // junction's quantity that is directed says which way it counts positive, between its two ends by name.
@@ -939,7 +948,7 @@ export class SpatialInspector {
       const said = new RegExp(`^(?:${population.id.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:|${population.of.label.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+)?(0|[1-9][0-9]{0,9})$`).exec(words);
       if (!said) continue;
       const number = Number(said[1]);
-      if (!population.epochs.some((epoch) => population.tables.get(epoch.epoch_id) && rowOf(population.tables.get(epoch.epoch_id).numbers, number) >= 0)) continue;
+      if (!population.epochs.some((epoch) => rowOf(epochTable(run, population, epoch)?.numbers ?? [], number) >= 0)) continue;
       out.push({ id: entityId(run.id, `${population.id}:${number}`), label: memberName(run, population, number), kind: "part", keywords: words });
     }
     return out;

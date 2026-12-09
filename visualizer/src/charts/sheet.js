@@ -22,10 +22,9 @@
 
 import { lineupWords, number, seconds } from "../lenses/spatial_words.js";
 import { isMemberOf, memberName, numberOf } from "../lenses/spatial_population.js";
-import { memberSeries } from "./members.js";
 import { timelineRun } from "../spatial/playhead.js";
 import { sampledName } from "../spatial/fields.js";
-import { TURNS, extentOf, rateOf } from "../spatial/series.js";
+import { TURNS, emptySeries, extentOf, rateOf } from "../spatial/series.js";
 import { GUTTER, KINDS, PAD, defaultKind, niceTicks } from "./kinds.js";
 import { WORKED } from "./request.js";
 import { group, line, path, rect, svgOf, text, widthOf, wrap } from "./scene.js";
@@ -230,7 +229,10 @@ export async function specOf(chart, { runs, arms, shifts, series }) {
           row.lacking.push(`${arms[arm].label}: this run keeps ${name} at its saved samples only, and nothing is worked out of it.`);
           continue;
         }
-        const read = population ? await memberSeries(series, run, track.id, entity) : await series.read(run, track.id, entity, member?.member_id ?? null), shown = asked.worked ? workedCached(read, asked.worked) : read;
+        let read = await series.read(run, track.id, entity, population ? null : member?.member_id ?? null);
+        // A member no table of its population lists has no series at all, and the chart says why (the reader's memberRows).
+        if (population && (await run.memberRows(entity, track.id)).every((item) => item.row < 0)) read = { ...emptySeries({ id: run.id, tracks: new Map() }, track.id, entity, `No table of the population ${JSON.stringify(String(entity).split(":")[0])} in this run lists ${entity}.`), entity };
+        const shown = asked.worked ? workedCached(read, asked.worked) : read;
         if (read.note) row.lacking.push(`${arms[arm].label}: ${read.note}`);
         else if (shown.note) row.lacking.push(`${arms[arm].label}: ${shown.note}`);
         row.parts.push({ arm, run: run.id, series: shown, shift: shifts[arm] ?? 0, extent: extentCached(shown) });

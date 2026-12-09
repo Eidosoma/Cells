@@ -14,7 +14,7 @@
 // The choice lives here, on the view's workbench; the card reads it and holds none.
 
 import { offered, offeredMembers } from "../charts/sheet.js";
-import { memberFits, memberSeries } from "../charts/members.js";
+import { memberFits } from "../charts/members.js";
 import { changesOf, neighbourChange, sidesAt } from "../spatial/changes.js";
 import { isMemberOf, memberName, numberOf } from "./spatial_population.js";
 
@@ -100,7 +100,7 @@ export class StepChoice {
         // A member's state (memberStates) is read as one member's series of its population's track (src/charts/members.js).
         const track = arm.run.tracks.get(state.track_id);
         if (!(track?.population ? isMemberOf(state.entity_id, track.population.id) : track?.entities?.includes(state.entity_id))) continue;
-        const series = track.population ? await memberSeries(view.series, arm.run, state.track_id, state.entity_id) : await view.series.read(arm.run, state.track_id, state.entity_id, state.member_id ?? null);
+        const series = await view.series.read(arm.run, state.track_id, state.entity_id, state.member_id ?? null);
         for (const own of changesOf(series)) {
           const time = lining.stop(arm.k, own);
           if (!at.has(time)) at.set(time, []);
