@@ -3649,8 +3649,9 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 //     (x = 2, past the plane); body B none at 0.25 s, where it has left the box (x = 5).
 //   - the rod drawn by a model (step 8): its model's bindings as handed in, and what models its parts, with the drag
 //     as it ran, the run's own.
-// Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 2 to 4 s
-// with all ten (the recorder ten times, the packager ten times, on packages of a few hundred bytes).
+// Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 6.8 s with
+// all ten in the whole suite, the test files running side by side (the recorder ten times, the packager ten times, on
+// packages of a few hundred bytes).
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
@@ -4007,7 +4008,7 @@ test("an exchange is read over a stretch of time as typed arrays: each cell's su
 });
 
 test("a body's model and what models a part, as the reader keeps them: the convention's guesses each answered by a binding, a part's entries and numbers, the source, and two models paired", async () => {
-  // Its seconds: about 0.4 (five runs opened). Its reason: the reader's calls of revision 2.0's step 8 (modelled.js),
+  // Its seconds: 0.15 in the whole suite (five runs opened, Milestone 0's recording packed once). Its reason: the reader's calls of revision 2.0's step 8 (modelled.js),
   // which no other test reaches. By hand from the makers' words: the moving rod's model binds rod-0 and its five parts as
   // flagella standing on their mounts, rod-level on the envelope and part-state on the filaments; the schematic mounts'
   // stand placed. Each binding is held to what the view's convention (src/bodies/binding.js) works out where it guesses.
