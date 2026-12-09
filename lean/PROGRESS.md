@@ -1,5 +1,19 @@
 # Cells proof comparisons
 
+<a id="fr68-reference-intervals"></a>
+
+## 9 December 2026 · FR-68 audit of independent reaction references
+
+At engine revision `8cd57e352`, three independent estimates of the same neutral reaction free energy were set to 0, +1.5 and −1.5 in units of RT, each with an admissible band of ±1. The high estimate requires a value of at least +0.5 and the low estimate requires at most −0.5. When the zero estimate had the first ID, `cells audit-thermodynamics` exited 0. Both selected cycle residuals had magnitude 1.5 against an allowance of 2 plus rounding. Exchanging only the IDs of the zero and high estimates gave exit 2. The newly selected high–low cycle had residual 3 against 2 plus rounding. The extreme pair alone also gave exit 2. A control with estimates 0, +1 and −1 admitted the common value 0 and gave exit 0. [Reproduce all four cases](checks/thermodynamic_reference_intervals.py) · [Audit specification, §3.3](../docs/THERMODYNAMIC_CONSISTENCY_DESIGN.md#33-unified-stoichiometric-network-and-exact-rational-nullspace-loop-closure)
+
+The public audit checks a basis of cycles. With nonzero uncertainty bands, that verdict can depend on reference IDs and leave incompatible estimates undetected. A claim of joint consistency would require one set of species potentials satisfying all the bands simultaneously. The existing Lean closure theorem assumes a single set of exact species potentials. [Exact closure theorem](CellsProofs/Chemistry/ReactionCycles.lean)
+
+### New coverage and experimental leads
+
+The four FR-82 cycles and the FR-84 continuum-field exchange operator have open entries in the catalog. CPU replays of ATP cargo stall, reversible symport, sodium–calcium exchange and the scalar loaded rotor reproduced their frozen outputs byte for byte. The continuum operator's finite exchange identity is a direct proof target. For coupled rotors, D492 identifies total viscous heat as the quantity invariant under shaft reordering. [Law coverage](COVERAGE.md#registered-laws) · [Operator coverage](COVERAGE.md#registered-operators) · [Finite field exchange](../docs/MOVING_FIELD_EXCHANGE_DESIGN.md) · [Coupled rotor heat](../docs/COUPLED_ROTARY_LOAD_DESIGN.md)
+
+For FR-82 ATP synthase, independent laboratories estimated 2.9 ± 0.2 H⁺/ATP in yeast and 3.3 ± 0.1 in thermophilic Bacillus PS3. Both inferred coupling from the driving force at zero net ATP turnover. These values can anchor separate stall comparisons for the two enzymes. Direct, simultaneous H⁺ and ATP flux measurements remain open. [Petersen et al., Fig. 4](https://doi.org/10.1073/pnas.1202799109) · [Soga et al., Fig. 3](https://doi.org/10.1073/pnas.1700801114)
+
 <a id="atp-cargo-stall"></a>
 
 ## 7 December 2026 · Held-fuel ATP transport of charged and neutral cargo

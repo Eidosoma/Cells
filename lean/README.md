@@ -6,14 +6,14 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [66 of 70 laws](COVERAGE.md#registered-laws) and [36 of 36 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [66 of 74 laws](COVERAGE.md#registered-laws) and [36 of 37 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 16 of 17 | 16 of 16 | 16 checked | 15 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 19 of 20 | 15 of 15 | 14 checked · 1 open | 15 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 4 of 5 | 19 of 19 | 17 checked · 1 failed · 1 open | 15 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 19 of 23 | 15 of 15 | 14 checked · 1 open | 15 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 4 of 6 | 19 of 19 | 17 checked · 1 failed · 1 open | 15 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 50 of 50 | 48 checked · 1 failed · 1 open | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 30 of 30 | 30 checked | 23 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
