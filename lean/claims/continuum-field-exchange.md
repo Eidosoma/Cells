@@ -1,0 +1,78 @@
+<!-- Generated from lean/claims.json by scripts/generate_claims.py. -->
+
+# Finite field exchange conserves stock and releases the ideal mixing heat
+
+At one neutral port the summed voxel change equals the stage change. The stage free-energy change minus the field free-energy change equals nonnegative mixing heat for finite uptake and secretion. A uniform field releases positive return-mixing heat when the stage changes and a voxel has fractional weight.
+
+## Assumptions
+
+- One finite staging volume equals one voxel volume. The species has positive stock throughout, a common ideal-solution standard state and positive absolute temperature. Energies in the proof are divided by the positive RT conversion in pJ/fmol.
+- Weights on distinct footprint voxels lie in [0, 1] and sum to one. The stage begins at the weighted mean a. Uptake scales each drawn stock by b/a for 0 < b ≤ a. Secretion adds b − a ≥ 0 to each drawn stock. A pivot receives the remainder of the single transfer.
+- The identity concerns one exchange boundary with fixed weights. The separate diffusion step, boundary reservoirs and changes in footprint geometry between boundaries have their own accounting.
+
+## Lean proof
+
+**Proved**
+
+- [CellsProofs.Tissue.ContinuumFieldExchange.material_balance](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L40)
+- [CellsProofs.Tissue.ContinuumFieldExchange.pivot_remainder](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L46)
+- [CellsProofs.Tissue.ContinuumFieldExchange.uptake_debit](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L51)
+- [CellsProofs.Tissue.ContinuumFieldExchange.secretion_credit](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L57)
+- [CellsProofs.Tissue.ContinuumFieldExchange.blend_pos](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L61)
+- [CellsProofs.Tissue.ContinuumFieldExchange.energy_balance](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L96)
+- [CellsProofs.Tissue.ContinuumFieldExchange.uptake_stage](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L127)
+- [CellsProofs.Tissue.ContinuumFieldExchange.uptake_heat_nonneg](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L133)
+- [CellsProofs.Tissue.ContinuumFieldExchange.secretion_stage](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L143)
+- [CellsProofs.Tissue.ContinuumFieldExchange.secretion_relative_le](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L148)
+- [CellsProofs.Tissue.ContinuumFieldExchange.secretion_heat_nonneg](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L164)
+- [CellsProofs.Tissue.ContinuumFieldExchange.zero_exchange](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L170)
+- [CellsProofs.Tissue.ContinuumFieldExchange.single_voxel_heat](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L175)
+- [CellsProofs.Tissue.ContinuumFieldExchange.uniform_split_heat_pos](../CellsProofs/Tissue/ContinuumFieldExchange.lean#L181)
+
+Direct proof subject `cells.operator.continuum_field_exchange@1`
+
+Proof sources [Mathlib klFun and its convexity, imported for the secretion contraction](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L49) · [Mathlib klFun_nonneg, imported to bound return-mixing heat](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145) · [Mathlib strictConvexOn_mul_log, specialized to positive heat at a fractional weight](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/NegMulLog.lean#L122)
+
+## Numerical comparison
+
+**Failed.** Seven compiled cases matched a 70-digit endpoint reference. The composite-world conservation and depletion test passed. At a prescribed nearest-voxel endpoint of 2⁻⁵⁴ fmol from 1 fmol the candidate rounded to zero, stage energy became nonfinite and the public half-step refused. Its adjacent 2⁻⁵³ fmol control passed. Reachability of the refused endpoint in an unforced trajectory remains open.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.model.resolved_pump_tissue@3`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Positive amounts, finite-debit kernel and pivot updates](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/src/cells/numerics/continuum_grid.py#L850) · [Stable relative-entropy kernels](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/src/cells/numerics/continuum_grid.py#L107) · [Port boundary admission and rollback](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/src/cells/operators/continuum_field_exchange.py#L1438) · [Parsed port fixture for the prescribed-endpoint controls](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/tests/unit/test_species_exchange.py#L300) · [Existing finite-amplitude and zero-transfer test](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/tests/unit/test_species_exchange.py#L757) · [Compiled composite moving-port and ledger controls](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/tests/unit/test_exchange_current_area_runs.py#L306) · [Theorem 3 and its uniform-field clause](https://github.com/Eidosoma/Cells/blob/8cd57e352b263754abc5ebe2b27cf44c184d3263/docs/MOVING_FIELD_EXCHANGE_DESIGN.md#L190) · [Finite-port proof](https://github.com/Eidosoma/Cells/blob/ce1cd856717c298fec3e65a44cc417f8520996e1/lean/CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/ce1cd856717c298fec3e65a44cc417f8520996e1/lean/checks/continuum_field_exchange.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/ce1cd856717c298fec3e65a44cc417f8520996e1/lean/PROGRESS.md#fr84-finite-exchange)
+
+[Tested engine 8cd57e352b26](https://github.com/Eidosoma/Cells/commit/8cd57e352b263754abc5ebe2b27cf44c184d3263) · [Evidence checkpoint ce1cd856717c](https://github.com/Eidosoma/Cells/commit/ce1cd856717c298fec3e65a44cc417f8520996e1)
+
+## Biological evidence
+
+**Not assessable.** Solute lost by a finite donor and gained over the entire surrounding concentration field in the same exchange, with an independent mixing-heat readout.
+
+- [The loss from one neutral donor equals the gain integrated over the surrounding finite field during an exchange.](../WET_LAB_EVIDENCE.md#pair-finite-donor-field-recovery) · Comparison unresolved
+
+Two laboratories imaged localized outward release. The measurements leave total donor-to-field recovery and event heat unresolved.
+
+**Unit** fmol per event, concentration and pJ
+
+### chabanon2017_osmotic_episode@1
+
+A giant vesicle contained a fluorescent glucose analogue under hypotonic stress. The line scan and images follow a single pore and its outward dye plume. Fig. 4B uses a different movie. [Chabanon et al. (2017), Fig. 4C–D and Movie S7](https://doi.org/10.1016/j.bpj.2017.03.018)
+
+- **Evidence role** descriptive
+
+Frames are about 83 ms apart. Absolute lumen loss and a calibrated three-dimensional bath integral are unavailable.
+
+The movie resolves release near one opening. It supplies timing and direction for a finite donor. [Dataset manifest](../checks/data/vesicle_pore_cargo.json) · [Comparison verdict](../PROGRESS.md#fr84-finite-exchange)
+
+### kursula2026_bubble_oxygen_field@1
+
+A shrinking oxygen bubble was imaged together with the liquid oxygen field around it. Figs. 5 and 7 show the local field and radial profiles. Fig. 8 integrates the detected dissolved mass. [Kursula et al. (2026), Figs. 3–8](https://doi.org/10.1007/s12650-026-01115-7)
+
+- **Evidence role** descriptive
+
+The initial bubble diameter was 223 ± 4 µm (SD, n = 3). Liquid concentration uncertainty was about 2 mg/L and the detection limit about 3.5 mg/L.
+
+Gas inventory is inferred from geometry. The estimated liquid mass uses spatial symmetry and a concentration cutoff. Heat was unmeasured. [Dataset manifest](../checks/data/continuum_field_release.json) · [Comparison verdict](../PROGRESS.md#fr84-finite-exchange)
+
+[Claim index](../README.md#proof-index) · [Editable register](../claims.json)

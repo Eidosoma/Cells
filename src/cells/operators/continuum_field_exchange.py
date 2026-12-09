@@ -38,7 +38,6 @@ import numpy as np
 
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields
-from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump as first
 from cells.numerics import continuum_grid as cg
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid
@@ -1378,14 +1377,24 @@ def apply_event(state, control, p, *, xp):
     prev_ok = xp.all(xp.isfinite(n_prev) & (n_prev > 0.0))
 
     dn = n_in - n_prev
-    safe_prev = xp.where(n_prev > 0.0, n_prev, 1.0)
-    safe_dn = xp.where((n_prev > 0.0) & (n_in > 0.0), dn, 0.0)
-    df_restage_sp = adapter.species_chemical_free_energy_pJ(
-        safe_prev, safe_dn, p.field_voxel_volume_pL, p.temperature, xp=xp
+    restage_nonzero = dn != 0.0
+    safe_prev = xp.where(xp.isfinite(n_prev) & (n_prev > 0.0), n_prev, 1.0)
+    safe_in = xp.where(xp.isfinite(n_in) & (n_in > 0.0), n_in, 1.0)
+    df_restage_sp = xp.where(
+        restage_nonzero,
+        cg.ideal_dF_endpoints_pJ(safe_prev, safe_in, p.field_voxel_volume_pL, p.temperature, xp=xp),
+        0.0,
     )
-    mag_restage_sp = adapter.species_chemical_magnitude_pJ(
-        safe_prev, safe_dn, p.field_voxel_volume_pL, p.temperature, xp=xp
+    mag_restage_sp = xp.where(
+        restage_nonzero,
+        cg.ideal_dF_endpoints_magnitude_pJ(
+            safe_prev, safe_in, p.field_voxel_volume_pL, p.temperature, xp=xp
+        ),
+        0.0,
     )
+    restage_ok = xp.all(xp.isfinite(df_restage_sp) & xp.isfinite(mag_restage_sp))
+    staged_after = ref_sp + (inc_sp + dn)
+    staged_pos_ok = xp.all(xp.isfinite(staged_after) & (staged_after > 0.0))
     df_restage_p = species_sum(df_restage_sp, xp=xp)
     mag_restage_s = entity_sum(mag_restage_sp, axis=1, xp=xp)
 
@@ -1405,7 +1414,7 @@ def apply_event(state, control, p, *, xp):
         field_energy_magnitude_pJ=state.field_energy_magnitude_pJ + mag_restage_s,
     )
 
-    start_ok = disjoint_ok & sample_ok & prev_ok
+    start_ok = disjoint_ok & sample_ok & prev_ok & restage_ok & staged_pos_ok
     valid = clock_ok & pos_ok & xp.where(at_start, start_ok, True)
     apply_mask = at_start & valid
     out_state = type(state)(
@@ -1573,9 +1582,12 @@ def _grid_energy_residual(row, p, *, xp):
         dF_grid - sum_p F_stage_inner + sum_s Q_diff + sum_p Q_stencil - sum_s W_bc.
     """
     s_g = row.field_amount_fmol.shape[0]
-    dn = row.field_amount_fmol - p.field_initial_amount_fmol
-    df_vox = adapter.species_chemical_free_energy_pJ(
-        p.field_initial_amount_fmol, dn, p.field_voxel_volume_pL, p.temperature, xp=xp
+    df_vox = cg.ideal_dF_endpoints_pJ(
+        p.field_initial_amount_fmol,
+        row.field_amount_fmol,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        xp=xp,
     )
     df_grid_s = compensated_axis_sum(df_vox.reshape((s_g, -1)), axis=1, xp=xp)
     df_grid = species_sum(df_grid_s, xp=xp)
@@ -1587,9 +1599,12 @@ def _grid_energy_residual(row, p, *, xp):
 
 
 def _grid_energy_magnitude(row, p, *, xp):
-    dn = row.field_amount_fmol - p.field_initial_amount_fmol
-    df_mag_vox = adapter.species_chemical_magnitude_pJ(
-        p.field_initial_amount_fmol, dn, p.field_voxel_volume_pL, p.temperature, xp=xp
+    df_mag_vox = cg.ideal_dF_endpoints_magnitude_pJ(
+        p.field_initial_amount_fmol,
+        row.field_amount_fmol,
+        p.field_voxel_volume_pL,
+        p.temperature,
+        xp=xp,
     )
     df_mag = species_sum(entity_sum(df_mag_vox, axis=(1, 2, 3), xp=xp), xp=xp)
     return (

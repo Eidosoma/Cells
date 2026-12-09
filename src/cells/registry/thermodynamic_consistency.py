@@ -5,8 +5,9 @@ reference-condition alignment, cited reaction free energies / equilibrium consta
 Hess-law / Wegscheider loop closure across species-registry bindings, passive local reactions,
 transporter cycle populations, and independent or cited reactions.
 
-Pure host-side arithmetic (exact ``fractions.Fraction`` RREF nullspace and 50-digit
-``decimal.Decimal`` energy sums): nothing here reaches any traced JAX program (D148).
+Pure host-side arithmetic (exact ``fractions.Fraction`` RREF nullspace, exact rational Farkas /
+simplex joint-feasibility certification, and 50-digit ``decimal.Decimal`` energy conversions):
+nothing here reaches any traced JAX program (D148).
 """
 
 from __future__ import annotations
@@ -71,33 +72,43 @@ def _to_fraction(value) -> Fraction:
     raise ValueError(f"Unsupported value {value!r} for rational conversion")
 
 
+def _exact_energy_fraction(value, label: str) -> Fraction:
+    """Exact rational representation of a finite energy/band value."""
+    if isinstance(value, bool):
+        raise ConfigError(f"{label} must be a finite number, not bool")
+    if isinstance(value, Fraction):
+        return value
+    if isinstance(value, int):
+        return Fraction(value)
+    if isinstance(value, (Decimal, float)):
+        if not math.isfinite(value):
+            raise ConfigError(f"{label} must be finite, got {value!r}")
+        return Fraction(value)
+    raise ConfigError(f"{label} must be a finite number, got {type(value).__name__}")
+
+
 def _lcm(a: int, b: int) -> int:
     return abs(a * b) // math.gcd(a, b) if a and b else 0
 
 
-def rational_nullspace(matrix: list[list[Fraction]]) -> tuple[tuple[int, ...], ...]:
-    """Exact canonical basis of ker(M) over Q as primitive integer tuples.
+def _rref_exact(
+    exact: list[list[Fraction]],
+) -> tuple[list[list[Fraction]], list[int], list[int]]:
+    """Exact Gauss-Jordan RREF over Q returning ``(a_rref, indep_rows, pivot_cols)``.
 
-    Uses Gauss-Jordan RREF over ``fractions.Fraction`` so rank and nullspace vectors suffer zero
-    floating-point conditioning error. Each basis vector is scaled to primitive integers with its
-    first nonzero entry positive and verified against ``M @ c == 0`` identically in exact
-    rational arithmetic. Raises ``ValueError`` on ragged row lengths or non-finite entries.
+    ``indep_rows`` indexes ``rank`` linearly independent original rows of ``exact`` and
+    ``pivot_cols`` indexes the ``rank`` pivot columns so that the ``rank x rank`` submatrix
+    ``M = exact[indep_rows, pivot_cols]`` is invertible and ``a_rref = M^{-1} exact[indep_rows]``.
     """
-    if not matrix:
-        return ()
-    m = len(matrix)
-    n = len(matrix[0])
-    for r_idx, row in enumerate(matrix):
-        if len(row) != n:
-            raise ValueError(
-                f"Ragged matrix in rational_nullspace: row {r_idx} has length {len(row)}, "
-                f"expected {n}"
-            )
+    m = len(exact)
+    if m == 0:
+        return [], [], []
+    n = len(exact[0])
     if n == 0:
-        return ()
+        return [], [], []
 
-    exact = [[_to_fraction(x) for x in row] for row in matrix]
     rref = [row[:] for row in exact]
+    row_perm = list(range(m))
     pivots: list[int] = []
     row_idx = 0
     for col in range(n):
@@ -110,6 +121,7 @@ def rational_nullspace(matrix: list[list[Fraction]]) -> tuple[tuple[int, ...], .
             continue
         if pivot_row != row_idx:
             rref[row_idx], rref[pivot_row] = rref[pivot_row], rref[row_idx]
+            row_perm[row_idx], row_perm[pivot_row] = row_perm[pivot_row], row_perm[row_idx]
         piv_val = rref[row_idx][col]
         if piv_val != 1:
             rref[row_idx] = [x / piv_val for x in rref[row_idx]]
@@ -121,15 +133,24 @@ def rational_nullspace(matrix: list[list[Fraction]]) -> tuple[tuple[int, ...], .
         row_idx += 1
         if row_idx == m:
             break
+    return rref[:row_idx], row_perm[:row_idx], pivots
 
+
+def _nullspace_from_rref(
+    exact: list[list[Fraction]],
+    a_rref: list[list[Fraction]],
+    pivots: list[int],
+    n_cols: int,
+) -> tuple[tuple[int, ...], ...]:
+    """Construct primitive integer kernel basis from RREF and self-verify ``exact @ c == 0``."""
     pivot_set = set(pivots)
-    free_cols = [c for c in range(n) if c not in pivot_set]
+    free_cols = [c for c in range(n_cols) if c not in pivot_set]
     basis: list[tuple[int, ...]] = []
     for free_col in free_cols:
-        vec = [Fraction(0)] * n
+        vec = [Fraction(0)] * n_cols
         vec[free_col] = Fraction(1)
         for r, piv_col in enumerate(pivots):
-            vec[piv_col] = -rref[r][free_col]
+            vec[piv_col] = -a_rref[r][free_col]
         denom_lcm = 1
         for x in vec:
             denom_lcm = _lcm(denom_lcm, x.denominator)
@@ -146,10 +167,292 @@ def rational_nullspace(matrix: list[list[Fraction]]) -> tuple[tuple[int, ...], .
                 break
         # Verify exact kernel membership M @ c == 0 in rational arithmetic against converted matrix.
         for row in exact:
-            if sum(row[j] * ints[j] for j in range(n)) != 0:
+            if sum(row[j] * ints[j] for j in range(n_cols)) != 0:
                 raise AssertionError("Nullspace vector failed exact rational S @ c == 0 check")
         basis.append(tuple(ints))
     return tuple(basis)
+
+
+def _solve_linear_exact(
+    matrix_a: list[list[Fraction]],
+    rhs_b: list[Fraction],
+) -> list[Fraction]:
+    """Solve a square nonsingular linear system ``matrix_a @ x = rhs_b`` in exact Q arithmetic."""
+    r = len(matrix_a)
+    aug = [list(matrix_a[i]) + [rhs_b[i]] for i in range(r)]
+    for col in range(r):
+        pivot_row = None
+        for i in range(col, r):
+            if aug[i][col] != 0:
+                pivot_row = i
+                break
+        if pivot_row is None:
+            raise AssertionError("Singular pivot submatrix in exact rational linear solve")
+        if pivot_row != col:
+            aug[col], aug[pivot_row] = aug[pivot_row], aug[col]
+        piv = aug[col][col]
+        if piv != 1:
+            aug[col] = [x / piv for x in aug[col]]
+        for i in range(r):
+            if i != col and aug[i][col] != 0:
+                factor = aug[i][col]
+                aug[i] = [aug[i][j] - factor * aug[col][j] for j in range(r + 1)]
+    return [aug[i][r] for i in range(r)]
+
+
+def _scale_to_primitive_int_cycle(
+    c_raw: list[Fraction],
+    g_fracs: list[Fraction],
+) -> tuple[int, ...]:
+    """Scale a nonzero rational cycle to primitive integers oriented with ``c^T g > 0``."""
+    denom_lcm = 1
+    for x in c_raw:
+        denom_lcm = _lcm(denom_lcm, x.denominator)
+    ints = [int(x * denom_lcm) for x in c_raw]
+    g = 0
+    for v in ints:
+        g = math.gcd(g, abs(v))
+    if g == 0:
+        raise AssertionError("Dual Farkas certificate produced zero cycle")
+    if g > 1:
+        ints = [v // g for v in ints]
+    res = sum(ints[e] * g_fracs[e] for e in range(len(ints)))
+    if res < 0:
+        ints = [-v for v in ints]
+    elif res == 0:
+        for v in ints:
+            if v != 0:
+                if v < 0:
+                    ints = [-u for u in ints]
+                break
+    return tuple(ints)
+
+
+def _check_joint_feasibility(
+    matrix: list[list[Fraction]],
+    active_species: list[str],
+    g_fracs: list[Fraction],
+    b_fracs: list[Fraction],
+    *,
+    rref_data: tuple[list[list[Fraction]], list[int], list[int]] | None = None,
+) -> tuple[bool, dict[str, Fraction] | None, tuple[int, ...] | None]:
+    """Exact rational Farkas / simplex test for ``exists mu in Q^k: |s_e^T mu - g_e| <= b_e``.
+
+    By Farkas's lemma over Q, either:
+      - ``(True, mu_map, None)`` where ``mu_map`` is an exact rational witness potential vector
+        self-verified against ``|(S^T mu)_e - g_e| <= b_e`` for every edge ``e``; or
+      - ``(False, None, c_int)`` where ``c_int`` is a primitive integer cycle self-verified
+        against ``S @ c_int == 0`` and ``|c_int^T g| > sum_e |c_int[e]| * b_e``.
+
+    Uses an exact pure-stdlib ``Fraction`` simplex solver with Bland's anti-cycling rule on the
+    bounded dual Farkas LP:
+        max  sum_e u_e (-g_e - b_e) + sum_e v_e (g_e - b_e)
+        s.t. A_rref (u - v) = 0,  sum_e (u_e + v_e) + s = 1,  u, v, s >= 0
+    where ``A_rref = M^{-1} S[indep_rows, :]`` has small rational entries so high-precision
+    energy values remain confined to the objective row.
+    """
+    m = len(g_fracs)
+    k = len(active_species)
+    if m == 0:
+        return True, {}, None
+
+    if rref_data is None:
+        a_rref, indep_rows, pivot_cols = _rref_exact(matrix) if matrix else ([], [], [])
+    else:
+        a_rref, indep_rows, pivot_cols = rref_data
+    r = len(pivot_cols)
+
+    # Degenerate case r == 0: S is identically zero (no active species or cancelling rows).
+    if r == 0:
+        worst_e = None
+        worst_excess = Fraction(0)
+        for e in range(m):
+            excess = abs(g_fracs[e]) - b_fracs[e]
+            if excess > worst_excess:
+                worst_excess = excess
+                worst_e = e
+        if worst_e is None:
+            return True, {sp: Fraction(0) for sp in active_species}, None
+        sign = 1 if g_fracs[worst_e] >= 0 else -1
+        c_int = tuple(sign if j == worst_e else 0 for j in range(m))
+        for row in matrix:
+            if sum(row[j] * c_int[j] for j in range(m)) != 0:
+                raise AssertionError("Zero-rank certificate failed S @ c == 0")
+        if abs(sum(c_int[e] * g_fracs[e] for e in range(m))) <= sum(
+            abs(c_int[e]) * b_fracs[e] for e in range(m)
+        ):
+            raise AssertionError("Zero-rank certificate failed strict violation check")
+        return False, None, c_int
+
+    # Full column rank case d == m - r == 0: no stoichiometric cycles; S^T mu = g is always exact.
+    if r == m:
+        m_transpose = [
+            [matrix[indep_rows[j]][pivot_cols[i]] for j in range(r)] for i in range(r)
+        ]
+        rhs = [g_fracs[pivot_cols[i]] for i in range(r)]
+        mu_indep = _solve_linear_exact(m_transpose, rhs)
+        mu_vec = [Fraction(0)] * k
+        for j, sp_idx in enumerate(indep_rows):
+            mu_vec[sp_idx] = mu_indep[j]
+        for e in range(m):
+            pred = sum(matrix[i][e] * mu_vec[i] for i in range(k))
+            if abs(pred - g_fracs[e]) > b_fracs[e]:
+                raise AssertionError("Full-rank primal witness failed exact edge bound check")
+        return True, {active_species[i]: mu_vec[i] for i in range(k)}, None
+
+    # General case (r > 0, d = m - r > 0): bounded dual Farkas LP with Bland's anti-cycling rule.
+    # Variables: 0..m-1 = u_0..u_{m-1}, m..2m-1 = v_0..v_{m-1}, 2m = s.
+    n_vars = 2 * m + 1
+    n_rows = r + 1
+    zero = Fraction(0)
+    one = Fraction(1)
+
+    tab: list[list[Fraction]] = []
+    for i in range(r):
+        row_a = a_rref[i]
+        tab.append(list(row_a) + [-x for x in row_a] + [zero, zero])
+    # Normalization row: sum_e (u_e + v_e) + s = 1, eliminating initial basic u_p (p in pivot_cols).
+    norm_row = [one] * (n_vars + 1)
+    for i in range(r):
+        row_i = tab[i]
+        for j in range(n_vars + 1):
+            if row_i[j] != 0:
+                norm_row[j] -= row_i[j]
+    tab.append(norm_row)
+
+    basis = list(pivot_cols) + [2 * m]
+    c_obj = (
+        [-g_fracs[e] - b_fracs[e] for e in range(m)]
+        + [g_fracs[e] - b_fracs[e] for e in range(m)]
+        + [zero]
+    )
+    rc = list(c_obj)
+    obj = zero
+    for i in range(n_rows):
+        coef = rc[basis[i]]
+        if coef != 0:
+            row_i = tab[i]
+            for j in range(n_vars):
+                if row_i[j] != 0:
+                    rc[j] -= coef * row_i[j]
+            obj += coef * row_i[n_vars]
+
+    max_pivots = max(50_000, 50 * n_vars * n_rows)
+    for _ in range(max_pivots):
+        # Bland's entering rule: smallest variable index with strictly positive reduced cost.
+        enter = None
+        for j in range(n_vars):
+            if rc[j] > 0:
+                enter = j
+                break
+        if enter is None:
+            break
+
+        # Bland's leaving rule: minimum ratio tab[i][rhs] / tab[i][enter], tie-break by basis[i].
+        leave_row = None
+        best_key: tuple[Fraction, int] | None = None
+        for i in range(n_rows):
+            a_ie = tab[i][enter]
+            if a_ie > 0:
+                key = (tab[i][n_vars] / a_ie, basis[i])
+                if best_key is None or key < best_key:
+                    best_key = key
+                    leave_row = i
+        if leave_row is None:
+            raise AssertionError("Bounded dual Farkas LP appeared unbounded")
+
+        piv = tab[leave_row][enter]
+        lrow = tab[leave_row]
+        if piv != 1:
+            lrow = [x / piv for x in lrow]
+            tab[leave_row] = lrow
+        for i in range(n_rows):
+            if i != leave_row:
+                fac = tab[i][enter]
+                if fac != 0:
+                    row_i = tab[i]
+                    for j in range(n_vars + 1):
+                        if lrow[j] != 0:
+                            row_i[j] -= fac * lrow[j]
+        rc_enter = rc[enter]
+        obj += rc_enter * lrow[n_vars]
+        for j in range(n_vars):
+            if lrow[j] != 0:
+                rc[j] -= rc_enter * lrow[j]
+        basis[leave_row] = enter
+    else:
+        raise RuntimeError(
+            f"Exact Farkas simplex exceeded safety cap ({max_pivots} pivots) on "
+            f"{k}-species, {m}-edge network"
+        )
+
+    if obj < 0:
+        raise AssertionError(f"Dual Farkas LP optimal objective {obj!r} < 0")
+
+    if obj > 0:
+        vals = [zero] * n_vars
+        for i in range(n_rows):
+            vals[basis[i]] = tab[i][n_vars]
+        c_raw = [vals[m + e] - vals[e] for e in range(m)]
+        c_int = _scale_to_primitive_int_cycle(c_raw, g_fracs)
+        for row in matrix:
+            if sum(row[e] * c_int[e] for e in range(m)) != 0:
+                raise AssertionError("Farkas infeasibility certificate failed S @ c == 0")
+        lhs = abs(sum(c_int[e] * g_fracs[e] for e in range(m)))
+        rhs = sum(abs(c_int[e]) * b_fracs[e] for e in range(m))
+        if lhs <= rhs:
+            raise AssertionError(
+                f"Farkas infeasibility certificate failed strict violation check ({lhs} <= {rhs})"
+            )
+        return False, None, c_int
+
+    # obj == 0: jointly feasible. Extract simplex multipliers directly from final reduced costs:
+    # column s = e_r => rc[2m] = -theta (= -obj = 0), and
+    # column u_{p_i} = e_i + e_r => rc[p_i] = c[p_i] - (pi_i + theta).
+    theta = -rc[2 * m]
+    if theta != 0:
+        raise AssertionError(f"Expected theta == 0 at obj == 0 optimality, got {theta!r}")
+    pi_rref = [c_obj[pivot_cols[i]] - rc[pivot_cols[i]] - theta for i in range(r)]
+    m_transpose = [
+        [matrix[indep_rows[j]][pivot_cols[i]] for j in range(r)] for i in range(r)
+    ]
+    mu_indep = _solve_linear_exact(m_transpose, [-x for x in pi_rref])
+    mu_vec = [zero] * k
+    for j, sp_idx in enumerate(indep_rows):
+        mu_vec[sp_idx] = mu_indep[j]
+    for e in range(m):
+        pred = sum(matrix[i][e] * mu_vec[i] for i in range(k))
+        if abs(pred - g_fracs[e]) > b_fracs[e]:
+            raise AssertionError(
+                f"Primal witness potential failed exact edge bound on edge {e}: "
+                f"|{pred} - {g_fracs[e]}| > {b_fracs[e]}"
+            )
+    return True, {active_species[i]: mu_vec[i] for i in range(k)}, None
+
+
+def rational_nullspace(matrix: list[list[Fraction]]) -> tuple[tuple[int, ...], ...]:
+    """Exact canonical basis of ker(M) over Q as primitive integer tuples.
+
+    Uses Gauss-Jordan RREF over ``fractions.Fraction`` so rank and nullspace vectors suffer zero
+    floating-point conditioning error. Each basis vector is scaled to primitive integers with its
+    first nonzero entry positive and verified against ``M @ c == 0`` identically in exact
+    rational arithmetic. Raises ``ValueError`` on ragged row lengths or non-finite entries.
+    """
+    if not matrix:
+        return ()
+    n = len(matrix[0])
+    for r_idx, row in enumerate(matrix):
+        if len(row) != n:
+            raise ValueError(
+                f"Ragged matrix in rational_nullspace: row {r_idx} has length {len(row)}, "
+                f"expected {n}"
+            )
+    if n == 0:
+        return ()
+
+    exact = [[_to_fraction(x) for x in row] for row in matrix]
+    a_rref, _indep_rows, pivots = _rref_exact(exact)
+    return _nullspace_from_rref(exact, a_rref, pivots, n)
 
 
 def _values_match(quantity: str, a, b, temperature_tolerance_K: float) -> bool:
@@ -481,101 +784,216 @@ def audit_reaction_network(
     *,
     loop_tolerance_RT: float | None = None,
 ) -> dict:
-    """Run exact rational nullspace Hess-law / Wegscheider loop-closure checks on a set of edges.
+    """Run exact rational Hess-law / Wegscheider loop-closure and joint-feasibility certification.
 
-    Columns are ordered tightest-band first so tight loops remain isolated in pivot columns.
-    Refuses duplicate edge IDs and invalid ``loop_tolerance_RT`` with ``ConfigError``.
-    Zero-stoichiometry edges always form unit nullspace loops and are checked uniformly.
-    Returns ``{"ok": bool, "loops": [...], "findings": [...]}``.
+    In default per-edge-band mode (``loop_tolerance_RT is None``) and exact zero-tolerance mode
+    (``loop_tolerance_RT == 0.0``), certifies **joint feasibility** (``certification ==
+    "joint_feasibility"``) via Farkas's lemma over Q: either there exists an exact species
+    potential vector ``mu`` satisfying ``|s_e^T mu - dG_e/RT| <= b_e`` for every edge (returned in
+    ``witness_potentials_RT``), or an exact primitive integer violating cycle ``c in ker(S)`` is
+    emitted (independent of edge ID ordering). In explicit positive scalar override mode
+    (``loop_tolerance_RT > 0.0``), checks the RREF basis cycles against that scalar cap and labels
+    ``certification == "basis_cycles_only"``, ``joint_feasible == None``.
+
+    Columns are ordered tightest-band first so tight basis loops remain isolated in pivot columns.
+    Refuses duplicate edge IDs, non-finite/negative bands, and invalid ``loop_tolerance_RT`` with
+    ``ConfigError``. Zero-stoichiometry edges always form unit nullspace loops and are checked
+    uniformly.
     """
     if loop_tolerance_RT is not None:
         loop_tolerance_RT = species_registry._nonnegative(loop_tolerance_RT, "loop_tolerance_RT")
 
+    certify_joint = loop_tolerance_RT is None or loop_tolerance_RT == 0.0
+    certification = "joint_feasibility" if certify_joint else "basis_cycles_only"
+
     seen_ids: set[str] = set()
+    validated_edges: list[tuple[NetworkEdge, Fraction, Fraction]] = []
     for edge in edges:
         if edge.id in seen_ids:
             raise ConfigError(f"Duplicate network edge id {edge.id!r}")
         seen_ids.add(edge.id)
+        g_q = _exact_energy_fraction(edge.dG_RT, f"Network edge {edge.id!r}: dG_RT")
+        b_raw_q = _exact_energy_fraction(edge.band_RT, f"Network edge {edge.id!r}: band_RT")
+        if b_raw_q < 0:
+            raise ConfigError(
+                f"Network edge {edge.id!r}: band_RT must be non-negative, got {edge.band_RT!r}"
+            )
+        validated_edges.append((edge, g_q, b_raw_q))
 
-    ordered = sorted(
-        edges,
-        key=lambda e: (e.band_RT, KIND_RANK.get(e.kind, 99), e.id),
+    if not validated_edges:
+        return {
+            "ok": True,
+            "certification": certification,
+            "joint_feasible": True if certify_joint else None,
+            "witness_potentials_RT": {} if certify_joint else None,
+            "infeasibility_certificate": None,
+            "loops": [],
+            "findings": [],
+        }
+
+    ordered_triples = sorted(
+        validated_edges,
+        key=lambda item: (item[2], KIND_RANK.get(item[0].kind, 99), item[0].id),
     )
-    if not ordered:
-        return {"ok": True, "loops": [], "findings": []}
+    ordered = [item[0] for item in ordered_triples]
+    g_fracs = [item[1] for item in ordered_triples]
+    eps_q = Fraction(EPS)
+    ulps_q = Fraction(POTENTIAL_ULPS)
+    if loop_tolerance_RT == 0.0:
+        b_fracs = [Fraction(0)] * len(ordered)
+    else:
+        b_fracs = [
+            b_raw_q + ulps_q * eps_q * abs(g_q)
+            for _, g_q, b_raw_q in ordered_triples
+        ]
 
     active_species = sorted({sp for edge in ordered for sp, nu in edge.stoichiometry if nu != 0})
     if not active_species:
         # Every zero-stoichiometry edge is a 1-edge closed loop (ker(S) = Q^n; F4).
+        matrix: list[list[Fraction]] = []
+        rref_data: tuple[list[list[Fraction]], list[int], list[int]] = ([], [], [])
         basis = tuple(
             tuple(1 if j == i else 0 for j in range(len(ordered)))
             for i in range(len(ordered))
         )
     else:
         row_index = {sp: i for i, sp in enumerate(active_species)}
-        matrix: list[list[Fraction]] = [
-            [Fraction(0)] * len(ordered) for _ in range(len(active_species))
-        ]
+        matrix = [[Fraction(0)] * len(ordered) for _ in range(len(active_species))]
         for col, edge in enumerate(ordered):
             for sp, nu in edge.stoichiometry:
                 q = _to_fraction(nu)
                 if q != 0:
                     matrix[row_index[sp]][col] += q
-        basis = rational_nullspace(matrix)
+        a_rref, indep_rows, pivot_cols = _rref_exact(matrix)
+        rref_data = (a_rref, indep_rows, pivot_cols)
+        basis = _nullspace_from_rref(matrix, a_rref, pivot_cols, len(ordered))
+
     loops_report: list[dict] = []
     findings: list[dict] = []
+    scalar_tol_q = None if loop_tolerance_RT is None else Fraction(loop_tolerance_RT)
 
-    with localcontext() as ctx:
-        ctx.prec = FREE_ENERGY_DIGITS
-        eps_dec = Decimal(EPS)
-        ulps_dec = Decimal(POTENTIAL_ULPS)
-        for idx, coeffs in enumerate(basis):
-            terms = [
-                (ordered[j], c) for j, c in enumerate(coeffs) if c != 0
-            ]
-            residual = sum(Decimal(c) * edge.dG_RT for edge, c in terms)
-            ln_k_sum = -residual
-            if loop_tolerance_RT is not None:
-                band = Decimal(loop_tolerance_RT)
-            else:
-                band = sum(Decimal(abs(c)) * edge.band_RT for edge, c in terms)
-                mag = sum(Decimal(abs(c)) * abs(edge.dG_RT) for edge, c in terms)
-                band += ulps_dec * eps_dec * mag
-            loop_ok = abs(residual) <= band
-            cycle_map = {edge.id: c for edge, c in terms}
-            entry = {
-                "index": idx,
-                "coefficients": cycle_map,
-                "residual_RT": float(residual),
-                "ln_K_sum": float(ln_k_sum),
-                "band_RT": float(band),
-                "ok": loop_ok,
-            }
-            loops_report.append(entry)
-            if not loop_ok:
-                cycle_str = " + ".join(
-                    f"({c:+d})*{edge.id}" for edge, c in terms
+    for idx, coeffs in enumerate(basis):
+        terms = [(ordered[j], c) for j, c in enumerate(coeffs) if c != 0]
+        res_q = sum((c * g_fracs[j] for j, c in enumerate(coeffs) if c != 0), Fraction(0))
+        ln_k_q = -res_q
+        if scalar_tol_q is not None:
+            band_q = scalar_tol_q
+        else:
+            band_q = sum((abs(c) * b_fracs[j] for j, c in enumerate(coeffs) if c != 0), Fraction(0))
+        loop_ok = abs(res_q) <= band_q
+        cycle_map = {edge.id: c for edge, c in terms}
+        entry = {
+            "index": idx,
+            "source": "rref_basis",
+            "coefficients": cycle_map,
+            "residual_RT": float(res_q),
+            "ln_K_sum": float(ln_k_q),
+            "band_RT": float(band_q),
+            "ok": loop_ok,
+        }
+        loops_report.append(entry)
+        if not loop_ok:
+            cycle_str = " + ".join(f"({c:+d})*{edge.id}" for edge, c in terms)
+            findings.append(
+                _finding(
+                    "loop_closure_violation",
+                    f"loop:{idx}",
+                    f"Thermodynamic loop {idx} [{cycle_str}] violates Hess's law / "
+                    f"Wegscheider's condition: sum(c * dG°/RT) = {float(res_q):+.6e} RT "
+                    f"(sum(c * ln K) = {float(ln_k_q):+.6e}), exceeding band "
+                    f"{float(band_q):.3e} RT",
+                    {
+                        "index": idx,
+                        "source": "rref_basis",
+                        "coefficients": cycle_map,
+                        "residual_RT": float(res_q),
+                        "ln_K_sum": float(ln_k_q),
+                        "band_RT": float(band_q),
+                    },
                 )
+            )
+
+    joint_feasible: bool | None = None
+    witness_potentials_RT: dict[str, float] | None = None
+    infeasibility_certificate: dict | None = None
+
+    if certify_joint:
+        joint_feasible, witness_mu_q, cert_int = _check_joint_feasibility(
+            matrix, active_species, g_fracs, b_fracs, rref_data=rref_data
+        )
+        if joint_feasible:
+            if findings:
+                raise AssertionError(
+                    "Farkas inconsistency: basis loop failed despite verified primal witness"
+                )
+            assert witness_mu_q is not None
+            witness_potentials_RT = {sp: float(val) for sp, val in witness_mu_q.items()}
+        else:
+            assert cert_int is not None
+            cert_terms = [(ordered[j], c) for j, c in enumerate(cert_int) if c != 0]
+            cert_res_q = sum(
+                (c * g_fracs[j] for j, c in enumerate(cert_int) if c != 0), Fraction(0)
+            )
+            cert_ln_k_q = -cert_res_q
+            cert_band_q = sum(
+                (abs(c) * b_fracs[j] for j, c in enumerate(cert_int) if c != 0), Fraction(0)
+            )
+            if abs(cert_res_q) <= cert_band_q:
+                raise AssertionError("Farkas certificate did not strictly exceed its loop band")
+            cert_cycle_map = {edge.id: c for edge, c in cert_terms}
+            infeasibility_certificate = {
+                "coefficients": cert_cycle_map,
+                "residual_RT": float(cert_res_q),
+                "ln_K_sum": float(cert_ln_k_q),
+                "band_RT": float(cert_band_q),
+            }
+            neg_cert = tuple(-v for v in cert_int)
+            matched_failing_basis = any(
+                not loops_report[i]["ok"] and (basis[i] == cert_int or basis[i] == neg_cert)
+                for i in range(len(basis))
+            )
+            if not matched_failing_basis:
+                cert_idx = len(loops_report)
+                loops_report.append(
+                    {
+                        "index": cert_idx,
+                        "source": "joint_feasibility_certificate",
+                        "coefficients": cert_cycle_map,
+                        "residual_RT": float(cert_res_q),
+                        "ln_K_sum": float(cert_ln_k_q),
+                        "band_RT": float(cert_band_q),
+                        "ok": False,
+                    }
+                )
+                cert_cycle_str = " + ".join(f"({c:+d})*{edge.id}" for edge, c in cert_terms)
                 findings.append(
                     _finding(
                         "loop_closure_violation",
-                        f"loop:{idx}",
-                        f"Thermodynamic loop {idx} [{cycle_str}] violates Hess's law / "
-                        f"Wegscheider's condition: sum(c * dG°/RT) = {float(residual):+.6e} RT "
-                        f"(sum(c * ln K) = {float(ln_k_sum):+.6e}), exceeding band "
-                        f"{float(band):.3e} RT",
+                        "loop:joint_feasibility",
+                        f"Thermodynamic network is jointly infeasible; Farkas cycle "
+                        f"[{cert_cycle_str}] violates Hess's law / Wegscheider's condition: "
+                        f"sum(c * dG°/RT) = {float(cert_res_q):+.6e} RT "
+                        f"(sum(c * ln K) = {float(cert_ln_k_q):+.6e}), exceeding band "
+                        f"{float(cert_band_q):.3e} RT",
                         {
-                            "index": idx,
-                            "coefficients": cycle_map,
-                            "residual_RT": float(residual),
-                            "ln_K_sum": float(ln_k_sum),
-                            "band_RT": float(band),
+                            "index": cert_idx,
+                            "source": "joint_feasibility_certificate",
+                            "coefficients": cert_cycle_map,
+                            "residual_RT": float(cert_res_q),
+                            "ln_K_sum": float(cert_ln_k_q),
+                            "band_RT": float(cert_band_q),
                         },
                     )
                 )
+            if not findings:
+                raise AssertionError("Joint infeasibility must emit at least one finding")
 
     return {
         "ok": not findings,
+        "certification": certification,
+        "joint_feasible": joint_feasible,
+        "witness_potentials_RT": witness_potentials_RT,
+        "infeasibility_certificate": infeasibility_certificate,
         "loops": loops_report,
         "findings": findings,
     }
@@ -1502,6 +1920,9 @@ def audit_spec(
     # ------------------------------------------------------------------ Stage F: Loop closure
     loop_result = audit_reaction_network(edges, loop_tolerance_RT=loop_tolerance_RT)
     findings.extend(loop_result["findings"])
+    independent_loop_count = sum(
+        1 for loop in loop_result["loops"] if loop.get("source") != "joint_feasibility_certificate"
+    )
 
     return {
         "format": FORMAT,
@@ -1509,6 +1930,10 @@ def audit_spec(
         "model_temperature_K": model_temp,
         "standard_concentration_mM": c0_common_mM,
         "strict_sources": strict_sources,
+        "certification": loop_result["certification"],
+        "joint_feasible": loop_result["joint_feasible"],
+        "witness_potentials_RT": loop_result["witness_potentials_RT"],
+        "infeasibility_certificate": loop_result["infeasibility_certificate"],
         "summary": {
             "species_potentials": len(potentials_report),
             "bindings": len(bindings_report),
@@ -1517,7 +1942,9 @@ def audit_spec(
             "cited_reactions": len(cited_report),
             "transforms": len(all_transforms),
             "network_edges": len(edges),
-            "independent_loops": len(loop_result["loops"]),
+            "independent_loops": independent_loop_count,
+            "certification": loop_result["certification"],
+            "joint_feasible": loop_result["joint_feasible"],
             "findings": len(findings),
         },
         "potentials": potentials_report,

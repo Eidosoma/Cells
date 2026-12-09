@@ -46,7 +46,7 @@ Proof sources [Mathlib intermediate value theorem, specialized to the two ends o
 
 **Open.** Rates or angular speed under measured torque, drag and ion driving force in a specified preparation.
 
-Bovine and ovine ATP synthase structures support an eight-subunit ring. The ovine model has shared template ancestry. These structures supply no operating torque or rate under load. [Rotor evidence and provenance](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/lean/WET_LAB_EVIDENCE.md#pair-mammalian-rotor-coupling)
+Bovine and ovine ATP synthase structures support an eight-subunit ring. The ovine model has shared template ancestry. A separate sodium-driven motor series links increasing prescribed drag to decreasing speed. Its load measurements leave this law’s numerical residual bound untested. [Rotor structures and provenance](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/lean/WET_LAB_EVIDENCE.md#pair-mammalian-rotor-coupling) · [Six finite-load observations](https://github.com/Eidosoma/Cells/blob/dc8532a69a4c05e95503b16705b9aa592fdffdd8/lean/PROGRESS.md#fr78-serial-rotor)
 
 **Unit** cycles/s per rotor, rad/s and pN·nm
 

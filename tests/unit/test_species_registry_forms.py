@@ -1019,3 +1019,384 @@ def test_fr68_review_regressions(tmp_path, capsys, monkeypatch):
     assert len(p1) == 1 and len(p2) == 1
 
 
+def test_fr68_joint_feasibility_certification(tmp_path, capsys):
+    """FR-68 exact rational joint-feasibility certification (Farkas's lemma over Q):
+    ID-order invariance across all 6 permutations of the 3-estimate counterexample (network,
+    audit_spec, CLI), multi-step cycle cancellation hidden from RREF basis, exact 0.0 vs
+    positive loop_tolerance_RT certification labeling, degenerate cases, and 30-edge stress test."""
+    import itertools
+    import random
+    import time
+
+    ab = (("A", Fraction(-1)), ("B", Fraction(1)))
+
+    # 1. Three independent estimates of A -> B: (0, +1.5, -1.5 RT), each ±1.0 RT (infeasible)
+    #    and (0, +1.0, -1.0 RT) (tight feasible boundary) across all 3! = 6 ID permutations.
+    base_raw = sheet_with_buffer()
+    base_spec = parse_spec(copy.deepcopy(base_raw))
+    ids = ("e1", "e2", "e3")
+
+    for perm in itertools.permutations(ids):
+        id_zero, id_pos, id_neg = perm
+        infeas_edges = [
+            tc.NetworkEdge(id_zero, "cited_reaction", ab, Decimal("0.0"), Decimal("1.0"), "s0"),
+            tc.NetworkEdge(id_pos, "cited_reaction", ab, Decimal("1.5"), Decimal("1.0"), "s1"),
+            tc.NetworkEdge(id_neg, "cited_reaction", ab, Decimal("-1.5"), Decimal("1.0"), "s2"),
+        ]
+        net = tc.audit_reaction_network(infeas_edges)
+        assert net["ok"] is False
+        assert net["certification"] == "joint_feasibility"
+        assert net["joint_feasible"] is False
+        assert net["witness_potentials_RT"] is None
+        cert = net["infeasibility_certificate"]
+        assert cert is not None
+        assert cert["coefficients"] == {id_pos: 1, id_neg: -1}
+        assert math.isclose(cert["residual_RT"], 3.0, rel_tol=0.0, abs_tol=1e-12)
+        assert cert["residual_RT"] > cert["band_RT"]
+        assert any(
+            f["code"] == "loop_closure_violation"
+            and set(f["details"]["coefficients"]) == {id_pos, id_neg}
+            and math.isclose(abs(f["details"]["residual_RT"]), 3.0, rel_tol=0.0, abs_tol=1e-12)
+            for f in net["findings"]
+        )
+        if id_zero == "e1":
+            # When the 0 RT edge is the RREF pivot, both basis loops pass individually, yet
+            # joint-feasibility certification catches and emits the violating (+1.5, -1.5) cycle.
+            rref_loops = [lp for lp in net["loops"] if lp["source"] == "rref_basis"]
+            cert_loops = [
+                lp for lp in net["loops"] if lp["source"] == "joint_feasibility_certificate"
+            ]
+            assert len(rref_loops) == 2 and all(lp["ok"] for lp in rref_loops)
+            assert len(cert_loops) == 1 and cert_loops[0]["ok"] is False
+            assert any(f["scope"] == "loop:joint_feasibility" for f in net["findings"])
+
+        # End-to-end audit_spec + CLI (charge-balanced Na -> K, both valence +1).
+        infeas_cited = (
+            registry.CitedReaction(
+                id_zero, (("Na", -1), ("K", 1)), "est_0", dG_RT=0.0, tolerance_RT=1.0,
+                independent=True,
+            ),
+            registry.CitedReaction(
+                id_pos, (("Na", -1), ("K", 1)), "est_pos", dG_RT=1.5, tolerance_RT=1.0,
+                independent=True,
+            ),
+            registry.CitedReaction(
+                id_neg, (("Na", -1), ("K", 1)), "est_neg", dG_RT=-1.5, tolerance_RT=1.0,
+                independent=True,
+            ),
+        )
+        rep = tc.audit_spec(base_spec, cited_reactions=infeas_cited)
+        assert rep["ok"] is False
+        assert rep["certification"] == "joint_feasibility"
+        assert rep["joint_feasible"] is False
+        assert rep["summary"]["certification"] == "joint_feasibility"
+        assert rep["summary"]["joint_feasible"] is False
+        assert rep["summary"]["independent_loops"] == 2
+        assert rep["infeasibility_certificate"]["coefficients"] == {
+            f"cited:{id_pos}": 1,
+            f"cited:{id_neg}": -1,
+        }
+        raw_infeas = copy.deepcopy(base_raw)
+        raw_infeas["model"]["thermodynamic_references"] = dict(
+            reactions=[
+                dict(
+                    id=id_zero,
+                    stoichiometry={"Na": -1, "K": 1},
+                    dG_RT=0.0,
+                    tolerance_RT=1.0,
+                    source="est_0",
+                    independent=True,
+                ),
+                dict(
+                    id=id_pos,
+                    stoichiometry={"Na": -1, "K": 1},
+                    dG_RT=1.5,
+                    tolerance_RT=1.0,
+                    source="est_pos",
+                    independent=True,
+                ),
+                dict(
+                    id=id_neg,
+                    stoichiometry={"Na": -1, "K": 1},
+                    dG_RT=-1.5,
+                    tolerance_RT=1.0,
+                    source="est_neg",
+                    independent=True,
+                ),
+            ]
+        )
+        cfg_path = tmp_path / f"infeas_{'_'.join(perm)}.json"
+        cfg_path.write_text(json.dumps(raw_infeas))
+        rc = cli.main(["audit-thermodynamics", str(cfg_path)])
+        cli_out = json.loads(capsys.readouterr().out)
+        assert rc == 2
+        assert cli_out["ok"] is False
+        assert cli_out["certification"] == "joint_feasibility"
+        assert cli_out["joint_feasible"] is False
+
+        # Feasible 4th case: (0, +1.0, -1.0 RT) with ±1.0 RT -> exact tight witness mu_B - mu_A = 0.
+        feas_edges = [
+            tc.NetworkEdge(id_zero, "cited_reaction", ab, Decimal("0.0"), Decimal("1.0"), "s0"),
+            tc.NetworkEdge(id_pos, "cited_reaction", ab, Decimal("1.0"), Decimal("1.0"), "s1"),
+            tc.NetworkEdge(id_neg, "cited_reaction", ab, Decimal("-1.0"), Decimal("1.0"), "s2"),
+        ]
+        net_ok = tc.audit_reaction_network(feas_edges)
+        assert net_ok["ok"] is True
+        assert net_ok["certification"] == "joint_feasibility"
+        assert net_ok["joint_feasible"] is True
+        assert net_ok["infeasibility_certificate"] is None
+        mu = net_ok["witness_potentials_RT"]
+        assert mu is not None and set(mu) == {"A", "B"}
+        for edge in feas_edges:
+            assert abs((mu["B"] - mu["A"]) - float(edge.dG_RT)) <= float(edge.band_RT) + 1e-12
+
+        feas_cited = (
+            registry.CitedReaction(
+                id_zero, (("Na", -1), ("K", 1)), "est_0", dG_RT=0.0, tolerance_RT=1.0,
+                independent=True,
+            ),
+            registry.CitedReaction(
+                id_pos, (("Na", -1), ("K", 1)), "est_pos", dG_RT=0.9, tolerance_RT=1.0,
+                independent=True,
+            ),
+            registry.CitedReaction(
+                id_neg, (("Na", -1), ("K", 1)), "est_neg", dG_RT=-0.9, tolerance_RT=1.0,
+                independent=True,
+            ),
+        )
+        rep_ok = tc.audit_spec(base_spec, cited_reactions=feas_cited)
+        assert rep_ok["ok"] is True
+        assert rep_ok["certification"] == "joint_feasibility"
+        assert rep_ok["joint_feasible"] is True
+        w_spec = rep_ok["witness_potentials_RT"]
+        assert abs((w_spec["K"] - w_spec["Na"]) - 0.0) <= 1.0 + 1e-12
+        assert abs((w_spec["K"] - w_spec["Na"]) - 0.9) <= 1.0 + 1e-12
+        assert abs((w_spec["K"] - w_spec["Na"]) - (-0.9)) <= 1.0 + 1e-12
+
+        if id_zero in ("e1", "e2") and id_pos == "e3":
+            # Verify CLI exit 0 on feasible configs (both pivot-zero and pivot-nonzero ID orders).
+            raw_feas = copy.deepcopy(raw_infeas)
+            for rxn in raw_feas["model"]["thermodynamic_references"]["reactions"]:
+                if rxn["id"] == id_pos:
+                    rxn["dG_RT"] = 0.9
+                elif rxn["id"] == id_neg:
+                    rxn["dG_RT"] = -0.9
+            cfg_ok = tmp_path / f"feas_{'_'.join(perm)}.json"
+            cfg_ok.write_text(json.dumps(raw_feas))
+            rc_ok = cli.main(["audit-thermodynamics", str(cfg_ok)])
+            cli_ok = json.loads(capsys.readouterr().out)
+            assert rc_ok == 0 and cli_ok["ok"] is True and cli_ok["joint_feasible"] is True
+
+    # 2. Multi-step 4-species bridge network where both RREF basis loops pass (|2.5| <= 3.0),
+    #    yet eliminating the shared B->C bridge yields cycle e1 - e3 - e4 + e5 (5.0 > 4.0 RT).
+    bridge_defs = [
+        ("e1", (("A", Fraction(-1)), ("B", Fraction(1))), Decimal("0.0")),
+        ("e2", (("B", Fraction(-1)), ("C", Fraction(1))), Decimal("0.0")),
+        ("e3", (("C", Fraction(-1)), ("D", Fraction(1))), Decimal("0.0")),
+        ("e4", (("A", Fraction(-1)), ("C", Fraction(1))), Decimal("-2.5")),
+        ("e5", (("B", Fraction(-1)), ("D", Fraction(1))), Decimal("2.5")),
+    ]
+    bridge_edges = [
+        tc.NetworkEdge(eid, "cited_reaction", st, dg, Decimal("1.0"), "bridge")
+        for eid, st, dg in bridge_defs
+    ]
+    bridge_rep = tc.audit_reaction_network(bridge_edges)
+    rref_bridge = [lp for lp in bridge_rep["loops"] if lp["source"] == "rref_basis"]
+    assert len(rref_bridge) == 2 and all(lp["ok"] for lp in rref_bridge)
+    assert bridge_rep["ok"] is False
+    assert bridge_rep["certification"] == "joint_feasibility"
+    assert bridge_rep["joint_feasible"] is False
+    assert bridge_rep["infeasibility_certificate"]["coefficients"] == {
+        "e1": 1,
+        "e3": -1,
+        "e4": -1,
+        "e5": 1,
+    }
+    assert math.isclose(bridge_rep["infeasibility_certificate"]["residual_RT"], 5.0, abs_tol=1e-12)
+
+    rng = random.Random(2026)
+    id_pool = ["x0", "x1", "x2", "x3", "x4"]
+    for _ in range(15):
+        shuffled_ids = id_pool[:]
+        rng.shuffle(shuffled_ids)
+        rename = dict(zip([d[0] for d in bridge_defs], shuffled_ids, strict=True))
+        perm_edges = [
+            tc.NetworkEdge(rename[eid], "cited_reaction", st, dg, Decimal("1.0"), "bridge")
+            for eid, st, dg in bridge_defs
+        ]
+        rng.shuffle(perm_edges)
+        p_rep = tc.audit_reaction_network(perm_edges)
+        assert p_rep["ok"] is False
+        assert p_rep["joint_feasible"] is False
+        assert p_rep["infeasibility_certificate"]["coefficients"] == {
+            rename["e1"]: 1,
+            rename["e3"]: -1,
+            rename["e4"]: -1,
+            rename["e5"]: 1,
+        }
+
+    # Relaxing e4, e5 to ±1.9 makes the bridge network jointly feasible (3.8 <= 4.0).
+    bridge_ok = tc.audit_reaction_network(
+        [
+            tc.NetworkEdge(
+                eid,
+                "cited_reaction",
+                st,
+                Decimal("-1.9") if eid == "e4" else (Decimal("1.9") if eid == "e5" else dg),
+                Decimal("1.0"),
+                "bridge",
+            )
+            for eid, st, dg in bridge_defs
+        ]
+    )
+    assert bridge_ok["ok"] is True and bridge_ok["joint_feasible"] is True
+    mu_b = bridge_ok["witness_potentials_RT"]
+    for eid, st, dg in bridge_defs:
+        target = -1.9 if eid == "e4" else (1.9 if eid == "e5" else float(dg))
+        pred = sum(float(nu) * mu_b[sp] for sp, nu in st)
+        assert abs(pred - target) <= 1.0 + 1e-12
+
+    # 3. Exact 0.0 vs positive loop_tolerance_RT certification labeling, plus degenerate/tree cases.
+    empty_def = tc.audit_reaction_network([])
+    assert empty_def["ok"] is True and empty_def["certification"] == "joint_feasibility"
+    assert empty_def["joint_feasible"] is True and empty_def["witness_potentials_RT"] == {}
+    empty_zero = tc.audit_reaction_network([], loop_tolerance_RT=0.0)
+    assert empty_zero["certification"] == "joint_feasibility"
+    assert empty_zero["joint_feasible"] is True
+    empty_pos = tc.audit_reaction_network([], loop_tolerance_RT=2.0)
+    assert empty_pos["certification"] == "basis_cycles_only"
+    assert empty_pos["joint_feasible"] is None
+    assert empty_pos["witness_potentials_RT"] is None
+
+    # Tree network (full column rank, d == 0): exact witness potential, zero loops.
+    bc = (("B", Fraction(-1)), ("C", Fraction(1)))
+    ca = (("C", Fraction(-1)), ("A", Fraction(1)))
+    tree_edges = [
+        tc.NetworkEdge("t1", "cited_reaction", ab, Decimal("1.25"), Decimal("0"), "t"),
+        tc.NetworkEdge("t2", "cited_reaction", bc, Decimal("-0.75"), Decimal("0"), "t"),
+    ]
+    tree_rep = tc.audit_reaction_network(tree_edges)
+    assert tree_rep["ok"] is True and tree_rep["joint_feasible"] is True and tree_rep["loops"] == []
+    mu_t = tree_rep["witness_potentials_RT"]
+    assert math.isclose(mu_t["B"] - mu_t["A"], 1.25, abs_tol=1e-12)
+    assert math.isclose(mu_t["C"] - mu_t["B"], -0.75, abs_tol=1e-12)
+
+    # Zero-stoichiometry and cancelling-stoichiometry edges (r == 0).
+    cancel_st = (("A", Fraction(1)), ("A", Fraction(-1)))
+    cancel_ok = tc.audit_reaction_network(
+        [tc.NetworkEdge("c0", "cited_reaction", cancel_st, Decimal("0.5"), Decimal("1.0"), "s")]
+    )
+    assert cancel_ok["ok"] is True and cancel_ok["joint_feasible"] is True
+    cancel_bad = tc.audit_reaction_network(
+        [tc.NetworkEdge("c1", "cited_reaction", cancel_st, Decimal("-2.0"), Decimal("1.0"), "s")]
+    )
+    assert cancel_bad["ok"] is False and cancel_bad["joint_feasible"] is False
+    assert cancel_bad["infeasibility_certificate"]["coefficients"] == {"c1": -1}
+
+    # Exact zero-tolerance mode (loop_tolerance_RT == 0.0) certifies joint_feasibility with b_e = 0.
+    exact_cycle = [
+        tc.NetworkEdge("z1", "cited_reaction", ab, Decimal("1.0"), Decimal("1.0"), "s"),
+        tc.NetworkEdge("z2", "cited_reaction", bc, Decimal("2.0"), Decimal("1.0"), "s"),
+        tc.NetworkEdge("z3", "cited_reaction", ca, Decimal("-3.0"), Decimal("1.0"), "s"),
+    ]
+    z_ok = tc.audit_reaction_network(exact_cycle, loop_tolerance_RT=0.0)
+    assert z_ok["ok"] is True and z_ok["certification"] == "joint_feasibility"
+    assert z_ok["joint_feasible"] is True
+    z3_pert = Decimal("-3.0") + Decimal("1e-25")
+    perturbed_cycle = exact_cycle[:2] + [
+        tc.NetworkEdge("z3", "cited_reaction", ca, z3_pert, Decimal("1.0"), "s"),
+    ]
+    z_bad = tc.audit_reaction_network(perturbed_cycle, loop_tolerance_RT=0.0)
+    assert z_bad["ok"] is False and z_bad["certification"] == "joint_feasibility"
+    assert z_bad["joint_feasible"] is False
+
+    # Explicit positive scalar override labels basis_cycles_only and joint_feasible=None.
+    pivot_zero_edges = [
+        tc.NetworkEdge("e1", "cited_reaction", ab, Decimal("0.0"), Decimal("1.0"), "s0"),
+        tc.NetworkEdge("e2", "cited_reaction", ab, Decimal("1.5"), Decimal("1.0"), "s1"),
+        tc.NetworkEdge("e3", "cited_reaction", ab, Decimal("-1.5"), Decimal("1.0"), "s2"),
+    ]
+    override_rep = tc.audit_reaction_network(pivot_zero_edges, loop_tolerance_RT=2.0)
+    assert override_rep["certification"] == "basis_cycles_only"
+    assert override_rep["joint_feasible"] is None
+    assert override_rep["witness_potentials_RT"] is None
+    assert override_rep["infeasibility_certificate"] is None
+    assert override_rep["ok"] is True
+    spec_override = tc.audit_spec(base_spec, loop_tolerance_RT=2.0)
+    assert spec_override["certification"] == "basis_cycles_only"
+    assert spec_override["joint_feasible"] is None
+    assert spec_override["summary"]["certification"] == "basis_cycles_only"
+    assert spec_override["summary"]["joint_feasible"] is None
+
+    # Invalid negative band / non-finite dG_RT refused with ConfigError.
+    with pytest.raises(ConfigError, match="band_RT"):
+        tc.audit_reaction_network(
+            [tc.NetworkEdge("neg_b", "cited_reaction", ab, Decimal("0.0"), Decimal("-0.1"), "s")]
+        )
+    with pytest.raises(ConfigError, match="dG_RT"):
+        tc.audit_reaction_network(
+            [tc.NetworkEdge("nan_g", "cited_reaction", ab, Decimal("NaN"), Decimal("0.1"), "s")]
+        )
+
+    # 4. Performance / stress check: 15-species, 30-edge coupled network (< 0.5 s).
+    stress_rng = random.Random(68)
+    n_sp, n_edges = 15, 30
+    sp_names = [f"S{i}" for i in range(n_sp)]
+    mu_true = {sp: Decimal(stress_rng.randint(-200, 200)) / Decimal(10) for sp in sp_names}
+    stress_edges = []
+    for e_idx in range(n_edges):
+        if e_idx < n_sp - 1:
+            stoich = ((sp_names[e_idx], Fraction(-1)), (sp_names[e_idx + 1], Fraction(1)))
+        elif e_idx == n_edges - 1:
+            stoich = (
+                (sp_names[0], Fraction(-1)),
+                (sp_names[3], Fraction(1, 2)),
+                (sp_names[7], Fraction(1, 2)),
+            )
+        else:
+            a_sp, b_sp = stress_rng.sample(sp_names, 2)
+            stoich = ((a_sp, Fraction(-1)), (b_sp, Fraction(1)))
+        exact_dg = sum(
+            Decimal(nu.numerator) / Decimal(nu.denominator) * mu_true[sp]
+            for sp, nu in stoich
+        )
+        jitter = Decimal(stress_rng.randint(-8, 8)) / Decimal(100)
+        stress_edges.append(
+            tc.NetworkEdge(
+                f"rxn_{e_idx:02d}", "cited_reaction", stoich, exact_dg + jitter, Decimal("0.1"),
+                "stress",
+            )
+        )
+
+    t0 = time.perf_counter()
+    stress_ok = tc.audit_reaction_network(stress_edges)
+    dt_feas = time.perf_counter() - t0
+    assert dt_feas < 0.5, f"Feasible 30-edge solve took {dt_feas:.3f}s"
+    assert stress_ok["ok"] is True and stress_ok["joint_feasible"] is True
+    mu_s = stress_ok["witness_potentials_RT"]
+    for edge in stress_edges:
+        pred = sum(float(nu) * mu_s[sp] for sp, nu in edge.stoichiometry)
+        assert abs(pred - float(edge.dG_RT)) <= float(edge.band_RT) + 1e-11
+
+    corrupt_last = dataclasses.replace(
+        stress_edges[-1], dG_RT=stress_edges[-1].dG_RT + Decimal("2.0")
+    )
+    stress_infeas_edges = stress_edges[:-1] + [corrupt_last]
+    t1 = time.perf_counter()
+    stress_bad = tc.audit_reaction_network(stress_infeas_edges)
+    dt_infeas = time.perf_counter() - t1
+    assert dt_infeas < 0.5, f"Infeasible 30-edge solve took {dt_infeas:.3f}s"
+    assert stress_bad["ok"] is False and stress_bad["joint_feasible"] is False
+    cert_s = stress_bad["infeasibility_certificate"]
+    assert cert_s is not None and abs(cert_s["residual_RT"]) > cert_s["band_RT"]
+    # Independently verify S @ c == 0 for the returned stress certificate.
+    edge_by_id = {e.id: e for e in stress_infeas_edges}
+    for sp in sp_names:
+        net_sp = sum(
+            c * next((nu for s, nu in edge_by_id[eid].stoichiometry if s == sp), Fraction(0))
+            for eid, c in cert_s["coefficients"].items()
+        )
+        assert net_sp == 0
+
+
+

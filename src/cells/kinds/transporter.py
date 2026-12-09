@@ -1139,7 +1139,7 @@ def role_species(declaration):
         counts = {
             name
             for row in rows
-            if (name := forms.count_parameter(row["per_cycle"])) is not None
+            for name in forms.count_parameters(row["per_cycle"])
         }
         node = {"N": n_node, "P": p_node}
         out.append(

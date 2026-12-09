@@ -119,6 +119,7 @@ __all__ = (
     "RouteLaw",
     "active",
     "count_parameter",
+    "count_parameters",
     "cycle_changes",
     "hosted_laws",
     "resolve_count",
@@ -321,10 +322,34 @@ def _affine_count(value):
     )
 
 
+def _linear_count(value):
+    """An exact integer Linear count duck-typed (without importing forms): a NamedTuple with
+    fields (terms, offset), non-empty tuple of distinct (parameter, nonzero int scale) pairs,
+    and int offset (FR-86)."""
+    if not (
+        isinstance(value, tuple)
+        and getattr(value, "_fields", None) == ("terms", "offset")
+        and isinstance(value.terms, tuple)
+        and value.terms
+        and _exact_int(value.offset)
+    ):
+        return False
+    seen = set()
+    for item in value.terms:
+        if not (isinstance(item, tuple) and len(item) == 2):
+            return False
+        name, scale = item
+        if not _named(name) or name in seen or not (_exact_int(scale) and scale != 0):
+            return False
+        seen.add(name)
+    return True
+
+
 def _count(value):
     """A declared count per cycle: an integer, a population parameter's name (with optional
-    leading "-"), or an integer Affine(parameter, scale, offset) (FR-82)."""
-    return _named(value) or _exact_int(value) or _affine_count(value)
+    leading "-"), an integer Affine(parameter, scale, offset) (FR-82), or an integer
+    Linear(terms, offset) (FR-86)."""
+    return _named(value) or _exact_int(value) or _affine_count(value) or _linear_count(value)
 
 
 def count_parameter(value):
@@ -336,6 +361,17 @@ def count_parameter(value):
     return None
 
 
+def count_parameters(value):
+    """The population parameter names referenced by a declared count, in declared order."""
+    if _linear_count(value):
+        return tuple(name for name, _ in value.terms)
+    if _affine_count(value):
+        return (value.parameter,)
+    if _named(value):
+        return (value[1:] if value.startswith("-") else value,)
+    return ()
+
+
 def _exact_int_value(raw, what):
     """Verify `raw` is a finite non-bool integer value and return it as exact `int`."""
     if not _number(raw) or float(raw) != round(float(raw)):
@@ -344,14 +380,23 @@ def _exact_int_value(raw, what):
 
 
 def resolve_count(value, parameters):
-    """Evaluate a declared count (integer, signed parameter name, or integer Affine) against
-    an entity's parameter mapping, returning an exact int."""
+    """Evaluate a declared count (integer, signed parameter name, integer Affine, or integer
+    Linear) against an entity's parameter mapping, returning an exact int."""
     if _exact_int(value):
         return value
     if _affine_count(value):
         raw = parameters[value.parameter]
         return (
             value.scale * _exact_int_value(raw, f"affine count {value!r} ({value.parameter!r})")
+            + value.offset
+        )
+    if _linear_count(value):
+        return (
+            sum(
+                scale
+                * _exact_int_value(parameters[name], f"linear count {value!r} ({name!r})")
+                for name, scale in value.terms
+            )
             + value.offset
         )
     if _named(value):
@@ -380,7 +425,8 @@ def _form_changes(cycle):
     ):
         return (), [
             "its cycle's changes() returns a tuple of {role, per_cycle, mode} rows: a named role "
-            "and mode, and a count that is an integer, a parameter's name, or an integer Affine"
+            "and mode, and a count that is an integer, a parameter's name, an integer Affine, or "
+            "an integer Linear"
         ]
     return tuple({key: row[key] for key in CHANGE_ROW} for row in rows), []
 

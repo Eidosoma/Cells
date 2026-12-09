@@ -177,6 +177,25 @@ def _format_count(count):
         else:
             expr = f"{term} - {-o}"
         return _c(expr)
+    if isinstance(count, dict) and {"terms", "offset"} <= set(count):
+        parts = []
+        for index, (p, s) in enumerate(count["terms"]):
+            if index == 0:
+                parts.append(p if s == 1 else f"-{p}" if s == -1 else f"{s}*{p}")
+            elif s == 1:
+                parts.append(f" + {p}")
+            elif s == -1:
+                parts.append(f" - {p}")
+            elif s > 0:
+                parts.append(f" + {s}*{p}")
+            else:
+                parts.append(f" - {-s}*{p}")
+        o = count["offset"]
+        if o > 0:
+            parts.append(f" + {o}")
+        elif o < 0:
+            parts.append(f" - {-o}")
+        return _c("".join(parts))
     return str(count)
 
 
