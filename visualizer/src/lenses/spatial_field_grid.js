@@ -5,13 +5,14 @@
 //
 //   GridSource   one arm's grid at the playhead: which epoch, which level of the packager's (by the picture's size on the
 //                screen and the reader's budget), which box of cells, which saved rows and the weight between them, by
-//                the track's own policy (the reader's GridField.when); each saved row held on the graphics card as a 3D
-//                texture of 32-bit values, read once from the reader (RunView.fieldBox) where its bricks are held, and
-//                kept while play moves between the same two saved times (only the weight changes), each row under its own
-//                key, so that a new pair of saved times reads only the row the card lacks. What a time needs
-//                is asked of the reader (fieldNeeds, prepareField: one read in flight, the latest want kept), and the
-//                lens waits for it as it waits for shapes. A texture carries the key of what it holds; a key that is not
-//                the playhead's own is never drawn: the look of loading is.
+//                the track's own policy (the reader's RunView.fieldRows); each saved row held on the graphics card as a 3D
+//                texture of 32-bit values, written once by the reader into the texture's own array (RunView.fieldRow, no
+//                64-bit box made) where its bricks are held, and kept while play moves between the same two saved times
+//                (only the weight changes), each row under its own key, so that a new pair of saved times reads only the
+//                row the card lacks. What a time needs is asked of the reader (fieldNeeds, prepareField: one read in
+//                flight, cancelled by its signal when a newer want comes, which is read once it has stopped), and the lens
+//                waits for it as it waits for shapes. A texture carries the key of what it holds; a key that is not the
+//                playhead's own is never drawn: the look of loading is.
 //   GRID_COMMON  the shader's one rule for a value at a place (spGrid): a cell's own value in the cell, nothing blended;
 //                a `sample_only` node's value in the region nearest it, nothing blended (the legend says it is known at
 //                its node only); `linear` nodes blended in the cell between eight nodes; and between two saved times the
@@ -21,8 +22,8 @@
 //                on the processor for a probe (marchLevel), by one rule: across cell faces for cells and `sample_only`
 //                nodes, smooth through `linear` nodes only.
 //
-// Nothing is made at a frame and nothing for a cell: a row's values go to the card once, as the reader gives them, copied
-// to 32 bits in one pass; a frame between the same two saved times changes one number.
+// Nothing is made at a frame and nothing for a cell: a row's values go to the card once, as the reader writes them, in 32
+// bits; a frame between the same two saved times changes one number.
 
 import * as T from "../three.js";
 import { number } from "./spatial_words.js";
@@ -111,13 +112,16 @@ export class GridSource {
     this.guest = guest;
     this.run = guest.run;
     this.field = guest.field;
-    this.reader = this.run.grids?.get(this.field.field_id) ?? null; // the reader's GridField (its policy, `when`)
+    // The field's levels as the reader gives them ([{ level, factor, shape }], the shape along x, y and z); none where the
+    // run has no readable samples of it.
+    this.levelList = this.run.fieldLevels?.(this.field.field_id) ?? [];
+    this.readable = this.levelList.length > 0;
     this.textures = [null, null]; // two saved rows on the card, each { texture, data, rowKey, size, low }: either may be the earlier
     this.slotA = 0; // the texture of the earlier saved row drawn (or the one row), and of the later
     this.slotB = 0;
     this.key = null; // what the textures hold: epoch, level, box, member and rows
-    this.reading = null; // the one read in flight: { key, promise }
-    this.after = null; // the want that came while a read was in flight, read next
+    this.reading = null; // the one read in flight: { key, promise, stop } (stop: its AbortController)
+    this.after = null; // the want that came while a read was in flight, read once that one has stopped
     this.factor = 1; // the level drawn, by its factor
     this.asked = null; // the visitor's level (a factor), or null: chosen by size and budget
     this.pixels = 0; // the picture's pixels to one of the run's units, as the scene last said (fit)
@@ -127,7 +131,6 @@ export class GridSource {
     this.over = null; // where the reader's budget made the level coarser: { factor, bytes, budget } of the level asked
     this.budget = BUDGET; // the reader's budget for this field, in bytes (a check may lower it)
     this.lastRead = null; // the last read's want and answer: { key, result }
-    this.needs = new Set(); // the stream's resources a time needs, filled again at each want (no Set made at a frame)
     this.kept = { key: null, names: [] }; // the resources the drawn want needs, found once for each want
     this.uniforms = {
       uSpGridA: { value: null },
@@ -142,19 +145,13 @@ export class GridSource {
     };
     this.empty = blank3D();
     this.uniforms.uSpGridA.value = this.uniforms.uSpGridB.value = this.empty;
-    this.levels = this.countLevels();
+    this.levels = Math.max(1, this.levelList.length);
     this.state = { status: "none" }; // what the picture shows now: { status: "drawn" | "loading" | "none", why, ... }
   }
 
-  /** How many levels the packager made of the field (0 the saved one), from the first entry's declaration. */
-  countLevels() {
-    const entry = this.reader?.entries.values().next().value;
-    return 1 + (entry?.levels?.length ?? 0);
-  }
-
-  /** The factor of each level, finest first. */
+  /** The factor of each level, finest first (the reader's `fieldLevels`). */
   get factors() {
-    return Array.from({ length: this.levels }, (_, k) => 2 ** k);
+    return this.levelList.length ? this.levelList.map((level) => level.factor) : [1];
   }
 
   /**
@@ -180,7 +177,7 @@ export class GridSource {
     for (; k < factors.length; k += 1) {
       const need = this.run.fieldNeeds(this.field.field_id, time, { side, level: k, box: this.boxAt(grid, factors[k]) });
       if (need.status !== "grid") break;
-      const total = need.resources.reduce((sum, name) => sum + (this.run.store.index.resources[name]?.byte_length ?? 0), 0);
+      const total = need.total; // the bytes of every resource it needs, held or not (the reader's count)
       if (total <= this.budget) break;
       this.over ??= { factor: factors[k], bytes: total, budget: this.budget };
     }
@@ -201,27 +198,24 @@ export class GridSource {
 
   /**
    * What the playhead wants at a time, on a side: the epoch on a grid, its level, its box and the saved rows by the track's
-   * policy; or why nothing is drawn. Nothing is read: the reader's own rule (`when`) finds the rows from the stream's
-   * times alone. Returns { status, key, ... }: "grid" (rows to draw), "none" (no value, and why), "times" (the stream's
+   * policy; or why nothing is drawn. Nothing is read: the reader finds the rows from the stream's times alone
+   * (`fieldRows`). Returns { status, key, ... }: "grid" (rows to draw), "none" (no value, and why), "times" (the stream's
    * times are being read).
    */
   want(epoch, time, side) {
-    if (!epoch?.grid || !this.reader) return { status: "none", why: epoch?.grid ? "its samples cannot be read" : "rule" };
-    const grid = epoch.grid, needs = this.needs;
-    needs.clear();
-    const found = this.reader.when(time, side, needs, null);
-    if (found.result) {
-      const result = found.result;
-      if (result.status === "loading") return { status: "times", needs: new Set(needs) };
+    if (!epoch?.grid || !this.readable) return { status: "none", why: epoch?.grid ? "its samples cannot be read" : "rule" };
+    const grid = epoch.grid, found = this.run.fieldRows(this.field.field_id, time, side);
+    if (found.status === "loading") return { status: "times", needs: new Set(found.resources ?? []) };
+    if (found.status !== "grid") {
       // A field kept at its saved samples only stays on the screen between them with the time it was saved at.
-      if (result.why === "between_samples" && Number.isFinite(result.sampleTime)) return this.wantAt(epoch, result.sampleTime, "at", { shownAs: result.sampleTime });
-      return { status: "none", why: result.why, reason: result.reason, sampleTime: result.sampleTime, nextTime: result.nextTime };
+      if (found.why === "between_samples" && Number.isFinite(found.sampleTime)) return this.wantAt(epoch, found.sampleTime, "at", { shownAs: found.sampleTime });
+      return { status: "none", why: found.why, reason: found.reason, sampleTime: found.sampleTime, nextTime: found.nextTime };
     }
-    if (found.entry.epoch !== epoch.epoch_id) return { status: "none", why: "unsaved", reason: "No saved sample of the field holds this time." };
+    if (found.epoch_id !== epoch.epoch_id) return { status: "none", why: "unsaved", reason: "No saved sample of the field holds this time." };
     const level = this.levelFor(grid, epoch, time, side), factor = this.factors[level];
     // The same rows at the same level, box and member as the last want: that want, its weight and time moved on (no key made).
     const last = this.lastWant, r0 = found.rows[0], r1 = found.rows.length > 1 ? found.rows[1] : -1;
-    if (last && last.epoch === epoch && last.level === level && last.member === this.member && last.segment === found.segment.id && last.r0 === r0 && last.r1 === r1 && last.whole === this.whole && last.slab === this.slab) {
+    if (last && last.epoch === epoch && last.level === level && last.member === this.member && last.segment === found.segment && last.r0 === r0 && last.r1 === r1 && last.whole === this.whole && last.slab === this.slab) {
       last.u = found.u ?? 0;
       last.time = time;
       last.side = side;
@@ -229,8 +223,8 @@ export class GridSource {
       last.shownAs = undefined;
       return last;
     }
-    const box = this.boxAt(grid, factor), rows = `${epoch.epoch_id}|${factor}|${JSON.stringify(box)}|${this.member}|${found.segment.id}`;
-    this.lastWant = { status: "grid", epoch, grid, level, factor, box, how: found.how, u: found.u ?? 0, sampleTime: found.sampleTime, nextTime: found.nextTime, time, side, member: this.member, segment: found.segment.id, r0, r1, whole: this.whole, slab: this.slab, shownAs: undefined, rows, key: `${rows}#${r0},${r1}` };
+    const box = this.boxAt(grid, factor), rows = `${epoch.epoch_id}|${factor}|${JSON.stringify(box)}|${this.member}|${found.segment}`;
+    this.lastWant = { status: "grid", epoch, grid, level, factor, box, how: found.how, u: found.u ?? 0, sampleTime: found.sampleTime, nextTime: found.nextTime, time, side, member: this.member, segment: found.segment, r0, r1, whole: this.whole, slab: this.slab, shownAs: undefined, rows, key: `${rows}#${r0},${r1}` };
     return this.lastWant;
   }
 
@@ -245,7 +239,8 @@ export class GridSource {
   held(wanted) {
     if (wanted.status === "times") return false;
     if (wanted.status !== "grid" || wanted.key === this.key) return true;
-    // Read and refused (over the budget, failed): nothing more is waited for; the picture says why (draw).
+    // Read and refused (over the budget, failed): nothing more is waited for; the picture says why (draw). A read cancelled
+    // by a newer want is no refusal, and is never kept as the last read (request).
     if (this.lastRead?.key === wanted.key && this.lastRead.result?.status !== "read") return true;
     const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
     return need.status === "grid" ? need.bytes === 0 : need.status !== "loading";
@@ -263,8 +258,9 @@ export class GridSource {
   }
 
   /**
-   * Ask the reader for what `wanted` needs (prepareField, within the budget): one read at a time; a want that comes while
-   * one is in flight is kept and read after it, the latest only. Resolves once the read in flight and any after it end.
+   * Ask the reader for what `wanted` needs (prepareField, within the budget): one read at a time. A want that comes while
+   * one is in flight cancels it by its signal (what it read late is let go, not held) and is read once it has stopped, the
+   * latest only. Resolves once the read in flight and any after it end.
    */
   request(wanted) {
     if (wanted.status === "times") {
@@ -273,31 +269,39 @@ export class GridSource {
     }
     if (wanted.status !== "grid") return Promise.resolve();
     if (this.reading) {
-      if (this.reading.key !== wanted.key) this.after = wanted;
+      if (this.reading.key !== wanted.key) {
+        this.after = wanted;
+        this.reading.stop.abort(); // no longer the playhead's: stopped, and nothing it reads late is kept
+      }
       return this.reading.promise;
     }
-    // Rows no longer needed are let go before others are read: the reader keeps only what this want needs, and the store
-    // lets go of the least lately used past the budget, so that what is held stays flat over a long play.
-    if (this.readKey !== undefined && this.readKey !== wanted.key) this.run.releaseField(this.field.field_id, { budget: BUDGET });
-    this.readKey = wanted.key;
+    // Rows no longer needed are let go before others are read: the reader keeps exactly what this want needs (`keep`),
+    // the store's budget left as it is, and the store lets go of the least lately used past the budget, so that what is
+    // held stays flat over a long play. Never while a read is in flight: none is.
+    const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
+    if (need.status === "grid") this.run.releaseField(this.field.field_id, { keep: need.resources });
+    const stop = new AbortController();
     const promise = this.run
-      .prepareField(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box, budget: this.budget })
+      .prepareField(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box, budget: this.budget, signal: stop.signal })
       .catch((error) => ({ status: "failed", reason: String(error?.message || error) }))
       .then((result) => {
         this.reading = null;
-        this.lastRead = { key: wanted.key, result };
+        // A read cancelled by a newer want says nothing of this want: it is not kept as the last read, so that this time,
+        // asked for again, is read again and never said to have no value.
+        if (result?.status !== "cancelled") this.lastRead = { key: wanted.key, result };
         const next = this.after;
         this.after = null;
         return next ? this.request(next) : result;
       });
-    this.reading = { key: wanted.key, promise };
+    this.reading = { key: wanted.key, promise, stop };
     return promise;
   }
 
   /**
-   * Draw what the playhead wants, where its rows are held: the two saved rows read from the reader (fieldBox at each saved
-   * time), copied to 32 bits, sent to the card; or only the weight, where the textures already hold those rows. Where they
-   * are not held, the look of loading: a texture of another time, level, box or field is never drawn as the playhead's.
+   * Draw what the playhead wants, where its rows are held: the two saved rows written by the reader into the textures' own
+   * 32-bit arrays (fieldRow, by segment and row), sent to the card; or only the weight, where the textures already hold
+   * those rows. Where they are not held, the look of loading: a texture of another time, level, box or field is never
+   * drawn as the playhead's.
    */
   draw(wanted) {
     const u = this.uniforms;
@@ -322,23 +326,22 @@ export class GridSource {
       }
       // Each saved row the want needs, by its own key: one the card holds already (the later row of the pair before, as
       // play moves on) is kept and not read again; only the row it lacks is read.
-      const times = wanted.how === "interpolated" ? [[wanted.sampleTime, "at"], [wanted.nextTime, "before"]] : [[wanted.shownAs ?? wanted.time, wanted.shownAs !== undefined ? "at" : wanted.side]];
-      const rowKeys = times.map((_, k) => `${wanted.rows}#${k ? wanted.r1 : wanted.r0}`), slots = [-1, -1];
+      const rows = wanted.r1 >= 0 ? [wanted.r0, wanted.r1] : [wanted.r0];
+      const rowKeys = rows.map((row) => `${wanted.rows}#${row}`), slots = [-1, -1];
       rowKeys.forEach((rowKey, k) => {
         const at = this.textures.findIndex((held) => held?.rowKey === rowKey);
         if (at >= 0 && !slots.includes(at)) slots[k] = at;
       });
       rowKeys.forEach((_, k) => slots[k] < 0 && (slots[k] = [0, 1].find((slot) => !slots.includes(slot))));
-      const read = times.map(([time, side], k) => (this.textures[slots[k]]?.rowKey === rowKeys[k] ? null : this.run.fieldBox(this.field.field_id, time, { side, level: wanted.level, box: wanted.box, member: this.member })));
-      if (read.some((one) => one && !one.values)) {
+      const read = rows.map((row, k) => (this.textures[slots[k]]?.rowKey === rowKeys[k] ? null : this.readRow(slots[k], wanted, row, rowKeys[k])));
+      if (read.some((one) => one && one.status !== "read")) {
         // Still loading once its read has ended: said as no value, so that the view never waits for it again and again.
-        const loading = read.some((one) => one?.status === "loading"), readAlready = loading && this.lastRead?.key === wanted.key, missing = read.find((one) => one && !one.values);
+        const loading = read.some((one) => one?.status === "loading"), readAlready = loading && this.lastRead?.key === wanted.key, missing = read.find((one) => one && one.status !== "read");
         if (readAlready) this.forget();
         this.state = { status: loading && !readAlready ? "loading" : "none", why: readAlready ? "unread" : (missing?.why ?? null), reason: readAlready ? "The reader read what this time needs and still gives no values." : (missing?.reason ?? null), wanted };
         if (readAlready) this.lastRead = { key: wanted.key, result: { status: "unread", reason: this.state.reason } };
         return this.state;
       }
-      read.forEach((one, k) => one && this.upload(slots[k], one, rowKeys[k]));
       const first = this.textures[slots[0]], grid = wanted.grid, step = grid.spacing.map((s) => s * wanted.factor), base = this.guest.base;
       this.slotA = slots[0];
       this.slotB = rowKeys.length > 1 ? slots[1] : slots[0];
@@ -349,7 +352,7 @@ export class GridSource {
       u.uSpGridSize.value.set(first.size[0], first.size[1], first.size[2]);
       u.uSpGridFrom.value.set(first.low[0], first.low[1], first.low[2]);
       u.uSpGridMode.value = modeOf(grid);
-      u.uSpGridTwo.value = rowKeys.length > 1 ? 1 : 0;
+      u.uSpGridTwo.value = rows.length > 1 ? 1 : 0;
       this.key = wanted.key;
       this.factor = wanted.factor;
       this.box = { size: first.size, low: first.low };
@@ -378,13 +381,20 @@ export class GridSource {
     this.key = null;
   }
 
+  /** The box's cells along x, y and z at a level: the whole level's (the reader's `fieldLevels`), or the box's own. */
+  sizeOf(wanted) {
+    if (wanted.box) return wanted.box.high.map((h, a) => h - wanted.box.low[a]);
+    return this.levelList[wanted.level]?.shape ?? levelCells(wanted.grid, wanted.factor);
+  }
+
   /**
-   * One saved row to the card: the reader's 64-bit values, given where `valid` is 1, copied once to 32 bits with NONE
-   * where there is no value, into the texture of that slot (made again only where the box's size changed), which then
-   * holds that row's key, its box's size and its first cell.
+   * One saved row to the card: written by the reader into the texture of that slot (`fieldRow`, `into` its own 32-bit
+   * array, NONE where there is no value; the texture made again only where the box's size changed), which then holds that
+   * row's key, its box's size and its first cell. The slot holds no row while it is written: a row the reader cannot give
+   * yet leaves it holding none, never a part of two. Returns the reader's answer.
    */
-  upload(slot, found, rowKey) {
-    const [nx, ny, nz] = found.size, count = nx * ny * nz;
+  readRow(slot, wanted, row, rowKey) {
+    const [nx, ny, nz] = this.sizeOf(wanted), count = nx * ny * nz;
     let held = this.textures[slot];
     if (!held || held.count !== count || held.nx !== nx || held.ny !== ny) {
       held?.texture.dispose();
@@ -396,12 +406,14 @@ export class GridSource {
       texture.generateMipmaps = false;
       this.textures[slot] = held = { texture, data, count, nx, ny };
     }
-    const { values, valid } = found, data = held.data;
-    for (let n = 0; n < count; n += 1) data[n] = valid[n] ? values[n] : NONE;
+    held.rowKey = null;
+    const found = this.run.fieldRow(this.field.field_id, wanted.segment, row, { level: wanted.level, box: wanted.box, member: this.member, into: held.data, none: NONE });
+    if (found.status !== "read") return found;
     held.texture.needsUpdate = true;
     held.rowKey = rowKey;
     held.size = found.size;
     held.low = found.low;
+    return found;
   }
 
   /** The value the card draws at a place of the field's frame, worked out here by the same rule from the same 32-bit numbers: for a check and the probe's march. */

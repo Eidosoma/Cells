@@ -11,11 +11,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as T from "three";
-import { SpatialLens } from "../src/lenses/spatial.js";
+import { DRAWS, SpatialLens } from "../src/lenses/spatial.js";
+import { markPlace, stretchRows, wayOf } from "../src/lenses/spatial_exchange.js";
 import { SpatialCard, endSide } from "../src/lenses/spatial_card.js";
 import { charts, lineupWords, valueWords } from "../src/lenses/spatial_words.js";
 import { ArmScene, MARKER_PIXELS, MARK_FLOOR, boundsOf, extentOf } from "../src/lenses/spatial_scene.js";
@@ -3068,12 +3069,12 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   await at(0.375);
   assert.deepEqual([guest.drawn().grid.how, guest.drawn().grid.u, disagree(0.375, 0)], ["interpolated", 0.5, []]);
   // On to the next pair of saved times: the row the card holds (0.5 s's) is kept, now the earlier, and only 0.75 s's read.
-  let boxes = 0;
-  const box = run.fieldBox;
-  run.fieldBox = (...args) => ((boxes += 1), box.apply(run, args));
+  let rowsRead = 0;
+  const readRow = run.fieldRow;
+  run.fieldRow = (...args) => ((rowsRead += 1), readRow.apply(run, args));
   await at(0.625);
-  run.fieldBox = box;
-  assert.deepEqual([boxes, source.slotA, source.slotB, disagree(0.625, 0)], [1, 1, 0, []]);
+  run.fieldRow = readRow;
+  assert.deepEqual([rowsRead, source.slotA, source.slotB, disagree(0.625, 0)], [1, 1, 0, []]);
   lens.setFieldFactor(2);
   await at(0.25);
   assert.deepEqual([guest.drawn().grid.factor, disagree(0.25, 1), lens.fields.found.low, lens.fields.found.high], [2, [], run.fieldRange("solved-level", { level: 0 }).low, run.fieldRange("solved-level", { level: 0 }).high]);
@@ -3411,4 +3412,127 @@ test("how a part is modelled: every field of each entry that applies, nothing fo
   assert.equal(many.step(1), "spatial:rates-1:rod-3-part-3");
   assert.equal(many.arms[0].run.tracks.get("rod-speed").entities.length, 32);
   many.dispose();
+});
+
+// An exchange between bodies and a field, drawn, and every body's trail at once (revision 2.0: src/lenses/spatial_exchange.js,
+// src/lenses/spatial_trails.js; VIEWER_AND_PACKAGER.md, section 16), from the fixture field-exchange and the check's own
+// 32 bodies side by side (tools/lib/spatial_test_packages.py, exchange-many): each mark the reader's own sum on its cell
+// over the stretch, every body's added or one body's own share, nothing between two saved rows, the sign as recorded; a
+// body's row-by-row amounts the reader's; each trail joined only within its body's unbroken stretches. The browser check
+// reads the picture itself (tools/lib/spatial_exchange_rows.mjs). About 2 s: two small packages packed, two lenses opened.
+test("an exchange drawn: each mark the reader's sum on its cell over the stretch, every body's or one body's own, nothing between saved rows; every body's trail joined only where the run has it", async () => {
+  assert.ok(DRAWS.includes("field_exchange@1"));
+  const folder = path.join(scratch, "exchange");
+  assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "field-exchange"), path.join(folder, "field-exchange")).status, 0);
+  const lens = await viewOf(path.join(folder, "field-exchange"));
+  const settle = async (time) => {
+    lens.player.seek(time, "at");
+    for (let k = 0; k < 400; k += 1) {
+      lens.show(true);
+      if (!lens.pending && [...lens.exchanges.guests.values()].every((guest) => guest.state.status !== "loading")) break;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    lens.show(true);
+  };
+  lens.setExchange("level-exchange");
+  await settle(0.75);
+  const arm = lens.arms.find((one) => one.run.id === "taken"), run = arm.run, guest = lens.exchanges.of(arm);
+  const reader = (to, entity = null) => run.exchangeCells("level-exchange", run.start - 1, to, { entity });
+  // Every mark is the reader's own sum on its cell, in the colour of that sum; cell 186 holds body-0's and body-1's shares added.
+  const all = reader(0.75);
+  assert.deepEqual([guest.state.status, [...guest.cells.cells], [...guest.cells.amounts]], ["drawn", [...all.cells], [...all.amounts]]);
+  const scale = lens.exchanges.scale(), rgb = [0, 0, 0];
+  for (const cell of all.cells) {
+    const mark = guest.markOf(cell), wanted = new T.Color().setRGB(...scale.at(all.amounts[all.cells.indexOf(cell)], rgb), T.SRGBColorSpace);
+    assert.ok(Math.abs(mark.linear[0] - wanted.r) < 1e-6 && Math.abs(mark.linear[2] - wanted.b) < 1e-6, `cell ${cell}`);
+    assert.deepEqual(mark.place, markPlace(guest.grid, cell, [0, 0, 0]));
+  }
+  const share = (found) => found.amounts[[...found.cells].indexOf(186)];
+  assert.equal(guest.markOf(186).amount, share(all));
+  // Between two saved rows the stretch holds the same rows: nothing is asked of the reader, and nothing is drawn anew.
+  let asked = 0;
+  const cells = run.exchangeCells;
+  run.exchangeCells = (...args) => ((asked += 1), cells.apply(run, args));
+  await settle(0.8);
+  run.exchangeCells = cells;
+  assert.deepEqual([asked, guest.markOf(186).amount], [0, share(all)]);
+  // One body: its own share on the cell it shares with another, and the words say whose.
+  lens.setExchangeWay({ whose: "body-1" });
+  await settle(0.75);
+  const own = reader(0.75, "body-1");
+  assert.deepEqual([guest.markOf(186).amount, [...guest.cells.cells], lens.exchanges.whoseWords(run)], [share(own), [...own.cells], "Body 1's own share"]);
+  assert.notEqual(share(own), share(all));
+  assert.match(lens.exchanges.nowWords(), /what Body 1's own share took and gave over \(0, 0\.75\] s/);
+  // The last stretch: the rows in (0.5, 0.75], the reader's own sums; the address carries it.
+  lens.setExchangeWay({ whose: null, stretch: "last", length: 0.25 });
+  await settle(0.75);
+  const last = run.exchangeCells("level-exchange", 0.5, 0.75);
+  assert.deepEqual([[...guest.cells.cells], [...guest.cells.amounts], lens.address().exchange], [[...last.cells], [...last.amounts], "level-exchange;last=0.25"]);
+  assert.deepEqual(stretchRows(Float64Array.from([0, 0.125, 0.25, 0.25, 0.5]), 0.125, 0.25), [2, 3]);
+  // The sign as recorded: an exchange whose positive is to the field, its marks' way the track's.
+  lens.setExchange("two-levels-exchange;member=m1");
+  await settle(0.5);
+  const given = lens.exchanges.of(arm), track = given.track, m1 = run.exchangeCells("two-levels-exchange", run.start - 1, 0.5, { member: 1 });
+  assert.deepEqual([[...given.cells.amounts], wayOf(track, given.cells.amounts[0]), lens.exchanges.legend().scale.ticks.map((tick) => tick.text).at(-1)], [[...m1.amounts], "given to the field", `${lens.exchanges.ends.most} (given)`]);
+  // A body's amounts row by row: each saved row's own total, none at a segment's first row.
+  lens.setExchange("level-exchange");
+  const rows = await lens.exchanges.seriesOf(arm, "body-0");
+  assert.equal(rows.ok[0], 0);
+  for (let r = 1; r < rows.n; r += 1) assert.equal(rows.v[r], run.exchangeTotals("level-exchange", rows.t[r - 1], rows.t[r], { entity: "body-0" }).total);
+  lens.dispose();
+  // Every body's trail: the 32 bodies side by side, joined only within each body's unbroken stretches (body-5's pose
+  // masked at 0.375 s; body-7 born then; the stream cut at 0.5 s; 0.5 to 0.75 s past the largest gap).
+  writeTestPackages(ROOT, ["exchange-many"], fixtures, folder);
+  const many = await viewOf(path.join(folder, "exchange-many"));
+  many.setSelection("spatial:side-by-side:body-5");
+  many.setTrails("whole");
+  for (let k = 0; k < 400 && (many.trails.busy || ![...many.trails.held.values()][0]?.trails); k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  many.show(true);
+  const trails = [...many.trails.held.values()][0].trails;
+  assert.deepEqual([trails.bodies.length, trails.drawn(5), trails.drawn(7), trails.drawn(0)], [32, [[0, 1], [1, 2], [6, 7], [7, 8]], [[3, 4], [6, 7], [7, 8]], [[0, 1], [1, 2], [2, 3], [3, 4], [6, 7], [7, 8]]]);
+  assert.deepEqual([trails.own.drawRange.start, trails.own.drawRange.count], [2 * trails.pairStart[5], 8]);
+  assert.match(many.trails.words(), /^The trails of 32 bodies of the kind of Body 6: each whole path, 288 saved places in one draw/);
+  many.dispose();
+});
+
+// 32 bodies, each with five turning parts (the check's own rods-many), played: what one drawn frame asks of the reader is
+// counted, so that a cost that grows with the bodies, or something read again for each part it carries, cannot come back
+// unseen, whatever the machine's load (the lane's measure of 9 December 2026: 815 ms a frame while playing, 21 ms still).
+// Each body's pose is read once a frame (not once more for each of its parts), each part's angle at most twice (its
+// sharpness reads the saved sample inside the frame's stretch and the stretch's end; the part is placed by that reading),
+// and the parts' swept forms of one outline share one body of revolution, made once. About 3 s: the package is packed
+// (or taken from the test above) and played for 30 frames.
+test("32 bodies with five turning parts each, played: a frame reads each body's pose once and each part's angle at most twice, and like swept forms are made once", async () => {
+  const rods = path.join(scratch, "rods");
+  if (!existsSync(path.join(rods, "rods-many"))) writeTestPackages(ROOT, ["rods-many"], fixtures, rods);
+  const lens = await viewOf(path.join(rods, "rods-many"));
+  const run = lens.arms[0].run, counts = new Map();
+  lens.player.seek(0.5, "at");
+  for (let k = 0; k < 200; k += 1) {
+    await Promise.all(lens.arms.map((arm) => arm.run.prepare(lens.timeOf(arm), { side: "at" })));
+    lens.show(true);
+    if (!lens.waiting) break;
+  }
+  for (const name of ["pose", "frame", "sample"]) {
+    const real = run[name];
+    run[name] = function (...args) {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+      return real.apply(this, args);
+    };
+  }
+  lens.player.playing = true;
+  const seen = [];
+  for (let k = 1; k <= 30; k += 1) {
+    lens.player.time = 0.5 + k / 60;
+    counts.clear();
+    lens.show();
+    seen.push(Object.fromEntries(counts));
+  }
+  lens.player.playing = false;
+  const most = (name) => Math.max(...seen.map((one) => one[name] ?? 0));
+  // 32 bodies' frames each read once by their pose (frame and pose), 160 turning parts' frames composed in the view.
+  assert.deepEqual([most("pose"), most("frame"), most("sample") <= 2 * 160], [32, 64, true], JSON.stringify(seen.slice(0, 3)));
+  const made = lens.arms[0].scene.bodies.filter((body) => body.made);
+  assert.deepEqual([made.length, new Set(made.map((body) => body.mesh.geometry.attributes.position)).size], [160, new Set(made.map((body) => JSON.stringify(body.loops))).size]);
+  lens.dispose();
 });

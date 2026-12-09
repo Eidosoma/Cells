@@ -112,7 +112,7 @@ export async function gridRows(t) {
     for (const place of middles) found.push(await gridPixel(0, place));
     return found.every((one) => (one.value !== null ? valued(one) : blanked(one)));
   };
-  await caught("a value drawn where the medium is left out or the mask is 0 (every place given to the card as valid)", blankRead, `(() => { const source = ${LENS}.arms[0].scene.field.source; source.realUpload = source.upload; source.upload = function (slot, found, ...more) { return source.realUpload.call(this, slot, { ...found, valid: new Uint8Array(found.valid.length).fill(1), values: found.values.map((v) => (Number.isFinite(v) ? v : 0)) }, ...more); }; ${redraw} })()`, `(() => { const source = ${LENS}.arms[0].scene.field.source; source.upload = source.realUpload; ${redraw} })()`);
+  await caught("a value drawn where the medium is left out or the mask is 0 (every place given to the card as valid)", blankRead, `(() => { const run = ${LENS}.arms[0].run; run.realRow = run.fieldRow; run.fieldRow = (id, segment, row, more) => run.realRow(id, segment, row, { ...more, none: 0 }); ${redraw} })()`, `(() => { const run = ${LENS}.arms[0].run; run.fieldRow = run.realRow; ${redraw} })()`);
   // Outside the grid (6 nm past its face at x = 50 nm, on the slice's plane) nothing of the field is drawn.
   const outsideRead = async () => {
     const found = await gridPixel(0, [56, 0, 0]);
@@ -187,7 +187,7 @@ export async function gridRows(t) {
   };
   const probeKept = await evaluate(`${LENS}.arms[0].run.field("solved-level", [-25, -10, 0], 0.375, "at").why`);
   check("grids: 2. a field kept at its saved samples only stays on the screen as saved at 0.25 s, its values then, the legend saying that time; the reader gives no value between, and nothing is blended", (await keptRead()) && probeKept === "between_samples", JSON.stringify({ state: (await drawn())[0].grid, probeKept }));
-  await caught("a field kept at its saved samples drawn with its next saved time's values", keptRead, `(async () => { const run = ${LENS}.arms[0].run; await run.prepareField("solved-level", 0.5, { side: "at", level: 0 }); run.realBox = run.fieldBox; run.fieldBox = (id, time, more) => run.realBox(id, time === 0.25 ? 0.5 : time, more); ${redraw} return true; })()`, `(() => { const run = ${LENS}.arms[0].run; run.fieldBox = run.realBox; ${redraw} return true; })()`);
+  await caught("a field kept at its saved samples drawn with its next saved time's values", keptRead, `(async () => { const run = ${LENS}.arms[0].run; await run.prepareField("solved-level", 0.5, { side: "at", level: 0 }); const a = run.fieldRows("solved-level", 0.25, "at"), b = run.fieldRows("solved-level", 0.5, "at"); run.realRow = run.fieldRow; run.fieldRow = (id, segment, row, more) => (segment === a.segment && row === a.rows[0] ? run.realRow(id, b.segment, b.rows[0], more) : run.realRow(id, segment, row, more)); ${redraw} return true; })()`, `(() => { const run = ${LENS}.arms[0].run; run.fieldRow = run.realRow; ${redraw} return true; })()`);
 
   // ---- 3. Nodes: linear ones blended between the eight about a place, as the reader blends them; nodes known at their
   // node only (the variant `apart`) each drawn about its node, nothing blended, and the reader gives no value between.
@@ -236,10 +236,11 @@ export async function gridRows(t) {
   let round = 0;
   const lateRead = async () => {
     const far = away[round++ % away.length];
-    await evaluate(`(() => { const store = ${LENS}.arms[0].run.store; store.quick ??= store.read; store.read = (name, ...more) => new Promise((done) => setTimeout(done, 1200)).then(() => store.quick.call(store, name, ...more)); ${LENS}.seek(${far}, "at"); ${LENS}.seek(0.5, "at"); return true; })()`);
+    // The store's own hook slows each read (the reader's `store.delay`), so that a read ends after the playhead moved on.
+    await evaluate(`(() => { const store = ${LENS}.arms[0].run.store; store.delay = () => new Promise((done) => setTimeout(done, 1200)); ${LENS}.seek(${far}, "at"); ${LENS}.seek(0.5, "at"); return true; })()`);
     await atRest();
     await until(`!${F}.busy`, 20000);
-    await evaluate(`(() => { const store = ${LENS}.arms[0].run.store; store.read = store.quick; return true; })()`);
+    await evaluate(`(() => { ${LENS}.arms[0].run.store.delay = null; return true; })()`);
     await atRest();
     const state = (await drawn())[0].grid, found = [];
     for (const place of middles.slice(0, 6)) found.push(await gridPixel(0, place));
@@ -253,18 +254,18 @@ export async function gridRows(t) {
   await open(`${SOLVED}%3Bdrawn%3Dslice%2Bvolume&time=0`);
   const flatRead = async () => {
     // Nothing held to begin with: the store and the reader's kept set emptied, so that every row is read again.
-    await evaluate(`(() => { const run = ${LENS}.arms[0].run, store = run.store, budget = store.budget; run.grids.get("solved-level").held.clear(); store.budget = 0; store.evict(); store.budget = budget; return true; })()`);
+    await evaluate(`(() => { const run = ${LENS}.arms[0].run, budget = run.store.budget; run.releaseField("solved-level", { budget: 0 }); run.releaseField("solved-level", { budget }); return true; })()`);
     const kept = [];
     for (let round = 0; round < 3; round += 1)
       for (const time of [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]) {
         await seek(time);
-        kept.push(await evaluate(`(() => { const run = ${LENS}.arms[0].run; return [run.grids.get("solved-level").held.size, run.store.held().bytes]; })()`));
+        kept.push(await evaluate(`(() => { const run = ${LENS}.arms[0].run; return [run.fieldHeld("solved-level").resources.length, run.store.held().bytes]; })()`));
       }
     const first = kept.slice(0, 9), last = kept.slice(18);
     return Math.max(...last.map((one) => one[0])) <= Math.max(...first.map((one) => one[0])) && Math.max(...last.map((one) => one[1])) <= Math.max(...first.map((one) => one[1])) && Math.max(...kept.map((one) => one[0])) < 3 * Math.min(...kept.map((one) => one[0]).filter(Boolean));
   };
   check("grids: 6. what the reader keeps for the field stays flat over a long play: the rows no longer needed are let go", await flatRead());
-  await caught("rows no longer needed kept (nothing let go)", flatRead, `(() => { const run = ${LENS}.arms[0].run; run.realRelease = run.releaseField; run.releaseField = () => {}; return true; })()`, `(() => { const run = ${LENS}.arms[0].run; run.releaseField = run.realRelease; return true; })()`);
+  await caught("rows no longer needed kept (nothing let go)", flatRead, `(() => { const run = ${LENS}.arms[0].run; run.realRelease = run.releaseField; run.releaseField = (id, options = {}) => (options.keep ? undefined : run.realRelease(id, options)); return true; })()`, `(() => { const run = ${LENS}.arms[0].run; run.releaseField = run.realRelease; return true; })()`);
 
   // ---- 7. The see-through volume: offered for a grid more than one layer deep; its opacity the picture's own and the
   // visitor's, said so, and no amount; nothing probed in it.
@@ -328,14 +329,14 @@ export async function gridRows(t) {
   // ---- 9. The probe: a press on the slice gives what the reader answers at level 0, whichever level is drawn: the value
   // with its unit, the place, the cell, the saved time or the blend, the level, the origin.
   await open(`${SOLVED}%3Bfactor%3D2&time=0.375`);
-  await evaluate(`(() => { const store = ${LENS}.arms[0].run.store; store.quick ??= store.read; store.read = (name, ...more) => new Promise((done) => setTimeout(done, 2500)).then(() => store.quick.call(store, name, ...more)); return true; })()`);
+  await evaluate(`(() => { ${LENS}.arms[0].run.store.delay = () => new Promise((done) => setTimeout(done, 2500)); return true; })()`);
   // Pressed, and the panel read at once, without waiting for the page to rest (the probe's read is its own, not the view's).
   const at = await screenOf(0, [-25, -10, 0]);
   for (const [type, extra] of [["mouseMoved", { button: "none", buttons: 0 }], ["mousePressed", {}], ["mouseReleased", { buttons: 0 }]]) await page("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1, ...extra });
   await until(`Boolean(${ROOT_}.querySelector("cells-panel .facts dt"))`, 10000);
   const whileRead = await panelFacts();
   await until(`(${ROOT_}.querySelector("cells-panel .facts")?.textContent ?? "").includes("Level 0, the values as saved")`, 20000).catch(() => {});
-  await evaluate(`(() => { const store = ${LENS}.arms[0].run.store; store.read = store.quick; return true; })()`);
+  await evaluate(`(() => { ${LENS}.arms[0].run.store.delay = null; return true; })()`);
   const probed = await evaluate(`${VIEWER}.state.selected`), probe = await panelFacts();
   check("grids: 9. while level 0's brick is on its way the probe gives the coarser level's value, said to be the packager's mean, and that level 0 is being read", /Level 0 is being read: this is the packager's level of factor 2, a mean over its saved cells, never the recording/.test(whileRead.facts["Its value"] ?? "") && /factor 2/.test(whileRead.facts["The level read"] ?? ""), JSON.stringify(whileRead.facts));
   const probedAt = /^spatial-field:solved:solved-level:([^,]+),([^,]+),([^,]+)$/.exec(probed ?? "");

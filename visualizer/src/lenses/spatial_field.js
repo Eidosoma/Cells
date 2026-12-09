@@ -781,7 +781,7 @@ export class FieldGuest {
     const slice = this.drawings.get("slice"), level = this.drawings.get("level"), state = this.source.state;
     const found = { epoch: this.epoch?.epoch_id ?? null, slice: slice?.shown ? slice.polygon.drawn : null, level: level ? { kind: level.found.kind, why: level.found.why ?? null, polygon: level.mesh.visible ? level.polygon.drawn : null } : null };
     // A field with an epoch on a grid: its volume and what its source shows now (a rule's field says what it said).
-    if (!this.source.reader) return found;
+    if (!this.source.readable) return found;
     return { ...found, volume: this.drawings.has("volume") ? Boolean(this.drawings.get("volume").mesh.visible) : null, grid: this.epoch?.grid ? { status: state.status, factor: this.source.factor, how: state.how ?? null, sampleTime: state.sampleTime ?? null, nextTime: state.nextTime ?? null, shownAs: state.shownAs ?? null, u: state.u ?? null, key: this.source.key, why: state.why ?? null } : null };
   }
 
@@ -1181,7 +1181,8 @@ export class FieldChoice {
     const between = grid.values_at === "cell" ? "each cell's value its own, nothing blended between cells" : grid.between === "linear" ? "blended between its nodes, as the run states (linear)" : "known at its nodes only (sample_only): each node's value drawn about it, nothing blended";
     const when = state.status === "loading" ? "being read" : state.status === "none" ? `no value now: ${stopped(state.reason ?? state.why ?? "none")}` : state.shownAs !== undefined ? `as saved at ${number(state.shownAs)} s, shown until its next saved time: kept at its saved samples only, it has no value between them` : state.how === "interpolated" ? `blended between its saved times ${number(state.sampleTime)} s and ${number(state.nextTime)} s by the track's policy` : state.how === "held" ? `held from its saved time ${number(state.sampleTime)} s by the track's policy` : `as saved at ${number(state.sampleTime)} s`;
     const level = guest ? levelWords(grid, guest.source.factor) : "";
-    const origin = arm.run.grids?.get(field.field_id)?.track.origin;
+    // The origin the package declares on the track that saves the field.
+    const origin = (arm.run.view?.tracks ?? []).find((track) => track.kind === "field" && track.field_id === field.field_id)?.origin;
     const words = `Epoch “${epoch.epoch_id}”: on a grid of ${cells}, ${between}; ${when}; read at ${level}. Origin: ${ruleOrigin(origin)}`;
     this.gridSaid.set(arm.run, { key, words });
     return words;

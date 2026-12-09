@@ -21,9 +21,12 @@ import { MEMBER_LIMIT, memberBytes, memberFits } from "../charts/members.js";
 import { recordedAlong, workedAlong } from "./spatial_field_path.js";
 import { parseId } from "./spatial_ids.js";
 import { entryCardId, listOf, sourceOf as madeFrom } from "./spatial_modelled.js";
+import { exchangesWith } from "./spatial_exchange.js";
 
 /** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
 const BUDGET_MIB = 256;
+/** A table of more values than this is written at most four times a second while the run plays (readout). */
+export const MANY_VALUES = 16;
 
 /** What a population calls its members, in the plural and in small letters: "Body" gives "bodies". */
 export const pluralOf = (label) => (/[^aeiou]y$/i.test(label) ? `${label.slice(0, -1)}ies` : /(s|x|ch|sh)$/i.test(label) ? `${label}es` : `${label}s`).toLowerCase();
@@ -94,11 +97,13 @@ export class SpatialCard {
       this.lineupChoice(),
       this.drawnAs(),
       this.pathControl(),
+      this.trailsControl(),
       // Where nothing is drawn, the traces are the view: first, above the values at the playhead.
       view.traced ? this.traces() : null,
       // Above the values: in sight when the legend takes its room for a scale.
       this.colourControl(),
       this.fieldControl(),
+      this.exchangeControl(),
       this.populationControl(),
       this.table(),
       this.sideNote,
@@ -262,6 +267,64 @@ export class SpatialCard {
    * where the slice stands and how it is turned, the level surface's value, the scale's ends (the rule's own, or set by
    * hand, as a chart's), and in one space whose field is drawn.
    */
+  /**
+   * Every body's trail of the kind of the part chosen (spatial_trails.js): none, the last stretch before the playhead (as
+   * long as the exchange's stretch), so far, or the whole run's; and what they hold, in words.
+   */
+  trailsControl() {
+    const view = this.view, trails = view.trails, chosen = view.chosenPart() ?? trails.entity;
+    const refused = trails.refusal ? h("p", { class: "sp-refused", role: "status" }, trails.refusal) : null;
+    if (view.traced || (!chosen && !trails.mode)) return refused;
+    const run = view.arms[0]?.run, label = chosen && run ? partLabel(run, chosen) : "";
+    const select = h(
+      "select",
+      { class: "run-select", "aria-label": "Trails", "aria-busy": trails.busy ? "true" : null, onchange: (event) => view.setTrails(event.target.value || null, chosen) },
+      h("option", { value: "", selected: !trails.mode }, "None"),
+      h("option", { value: "last", selected: trails.mode === "last", title: "Every body's saved places over the last stretch before the playhead, joined" }, `The last ${number(trails.lengthOf())} s`),
+      h("option", { value: "sofar", selected: trails.mode === "sofar", title: "Every body's saved places up to the playhead, joined" }, "So far"),
+      h("option", { value: "whole", selected: trails.mode === "whole", title: "Every body's saved places over the whole run, joined" }, "The whole run")
+    );
+    const words = trails.words();
+    return [refused, h("label", { class: "sp-choice sp-trails" }, h("span", {}, `Trails of its kind${label ? ` (${label})` : ""}`), select), words ? h("p", { class: "sp-drawn-says sp-trails-says", role: "status" }, words) : null];
+  }
+
+  /**
+   * What the bodies took from a field and gave to it (spatial_exchange.js): which exchange, over which stretch (the whole
+   * run so far, or the last stretch before the playhead, its length in seconds), whose (every body together, or one body's
+   * own share), the member of a field that lists members, and what the marks show now, in words.
+   */
+  exchangeControl() {
+    const view = this.view, ex = view.exchanges, offered = ex.offered();
+    const refused = ex.refusal ? h("p", { class: "sp-refused", role: "status" }, ex.refusal) : null;
+    // Offered where no shape is drawn too (a medium and what bodies with no place took from it): the marks are drawn.
+    if (!offered.length) return refused;
+    const chosen = offered.find((item) => item.id === ex.id) ?? null;
+    const out = [
+      refused,
+      h(
+        "label",
+        { class: "sp-choice sp-exchange" },
+        h("span", {}, "What moved"),
+        h("select", { class: "run-select", "aria-label": "What moved", "aria-busy": ex.busy ? "true" : null, onchange: (event) => view.setExchange(event.target.value || null) }, h("option", { value: "", selected: !chosen }, "Nothing"), ...offered.map((item) => h("option", { value: item.id, selected: item.id === ex.id }, item.label)))
+      ),
+    ];
+    if (!chosen) return out;
+    out.push(h("label", { class: "sp-choice sp-exchange-stretch" }, h("span", {}, "Over"), h("select", { class: "run-select", "aria-label": "Over", onchange: (event) => view.setExchangeWay({ stretch: event.target.value }) }, h("option", { value: "sofar", selected: ex.stretch === "sofar" }, "The whole run so far"), h("option", { value: "last", selected: ex.stretch === "last" }, "The last stretch before the playhead"))));
+    if (ex.stretch === "last") out.push(h("label", { class: "sp-choice sp-exchange-last" }, h("span", {}, "Its length, s"), h("input", { class: "sp-exchange-length", type: "number", min: "0", step: "any", value: String(ex.lengthOf()), "aria-label": "The stretch's length in seconds", onchange: (event) => Number(event.target.value) > 0 && view.setExchangeWay({ length: Number(event.target.value) }) })));
+    // Whose: every body together, or one body's own share: each body listed where there are few, else the one chosen.
+    const home = view.arms.find((arm) => ex.trackOf(arm))?.run ?? view.arms[0]?.run, named = view.selected ? parseId(view.selected) : null;
+    const picked = named?.entityId && ex.trackOf(view.arms.find((arm) => arm.run.id === named.runId) ?? {}) && exchangesWith(ex.trackOf(view.arms.find((arm) => arm.run.id === named.runId)), named.entityId) ? named.entityId : null;
+    const listed = chosen.bodies && chosen.bodies.length <= 64 ? chosen.bodies : [...new Set([ex.whose, picked].filter(Boolean))];
+    const whose = h("select", { class: "run-select", "aria-label": "Whose", onchange: (event) => view.setExchangeWay({ whose: event.target.value || null }) }, h("option", { value: "", selected: !ex.whose }, "Every body together"), ...listed.map((id) => h("option", { value: id, selected: ex.whose === id }, `${partLabel(home, id)}: its own share`)));
+    out.push(h("label", { class: "sp-choice sp-exchange-whose" }, h("span", {}, "Whose"), whose));
+    const members = home?.fields.get(chosen.field)?.quantity?.members ?? [];
+    if (members.length) out.push(h("label", { class: "sp-choice sp-exchange-member" }, h("span", {}, "Member"), h("select", { class: "run-select", "aria-label": "Member moved", onchange: (event) => view.setExchangeWay({ member: event.target.value }) }, ...members.map((member, k) => h("option", { value: member.member_id, selected: ex.member ? ex.member === member.member_id : k === 0 }, member.label ?? member.member_id)))));
+    const now = h("p", { class: "sp-exchange-now", role: "status" }, ex.nowWords());
+    ex.nowElement = now;
+    out.push(now);
+    return out;
+  }
+
   fieldControl() {
     const view = this.view, fields = view.fields, offered = fields.offered();
     this.fieldLines = [];
@@ -757,6 +820,12 @@ export class SpatialCard {
   /** Fill the card's values and move its cursor: what follows the playhead without drawing the card again. */
   readout() {
     const view = this.view, side = view.player.side, now = performance.now();
+    // A table of many values (a run of many bodies, each part's angle a track of its own) is written at most four times a
+    // second while it plays, as its lists of members are: each value written is a change to the page, and the page's
+    // labels then read its layout again at the next frame. Paused, at once.
+    const many = this.cells.length > MANY_VALUES && view.player.playing;
+    if (many && now - (this.valuesWritten ?? -Infinity) < 250) return this.readoutRest(view, side);
+    this.valuesWritten = now;
     for (const { track, cells, all } of this.cells) {
       // Every member, under the row, only while that list is open: written again when the playhead is still, and at
       // most four times a second while it plays, so that a long list opened costs no drawn frame its length.
@@ -776,6 +845,11 @@ export class SpatialCard {
         all.filled = now;
       }
     }
+    this.readoutRest(view, side);
+  }
+
+  /** The rest of the card's readout at the playhead: its charts' playheads, the field's words, a population's lines, the distance measured. */
+  readoutRest(view, side) {
     for (const chart of this.charts) chart.move(view.player.time);
     for (const chart of this.fieldCharts ?? []) chart.move(view.player.time);
     for (const item of this.moving) item.move(view.player.time);

@@ -72,7 +72,7 @@ const NOTES = [
 export function legendOf(view) {
   const pkg = view.pkg, arms = view.arms;
   // A body model drawn, and a part's path: each with its own key and words (spatial_body.js, spatial_path.js).
-  const model = bodyLegend(view), path = pathLegend(view), field = fieldLegend(view);
+  const model = bodyLegend(view), path = pathLegend(view), field = fieldLegend(view), marks = view.exchanges?.legend() ?? null;
   // The shapes that are in the picture: not those of the entities a model draws in their place.
   const all = arms.flatMap((arm) => [...arm.run.shapes.values()].filter((shape, i) => !arm.scene?.modelled[i]));
   const recorded = all.some((shape) => !kindOf(shape).mark && shape.origin?.kind !== "illustrative");
@@ -96,6 +96,7 @@ export function legendOf(view) {
     ...(overlaid ? arms.map((arm, k) => ({ label: `${arm.label}: its tone`, swatch: `sp-arm-${k}`, passive: true })) : []),
     ...(model ? model.items : []),
     ...(path ? path.items : []),
+    ...(marks ? marks.items : []),
     ...(field ? field.items : []),
     ...(recorded ? [{ label: colouring ? "Recorded shape: glossy" : "A shape the run records: smooth and glossy", swatch: `sp-simulated${form}`, passive: true }] : []),
     ...(drawnAs ? [{ label: colouring ? "Illustration: not a run" : "Illustration: not a run. Matte, with fine rings", swatch: `sp-context${form}`, passive: true }] : []),
@@ -142,6 +143,8 @@ export function legendOf(view) {
   const said = NOTES.filter((note) => (colouring ? note.coloured : note.plain) && note.when(picture)).map((note) => (typeof note.says === "function" ? note.says(picture) : note.says));
   // A field shown: its own notes, after the words that the numbers are invented (spatial_field.js, fieldLegend).
   if (field) said.splice(picture.example ? 1 : 0, 0, ...field.notes);
+  // An exchange's marks: their own notes, after the field's (spatial_exchange.js, ExchangeChoice.legend).
+  if (marks) said.push(...marks.notes);
   // That the numbers are invented is said in the legend's own box, first, as on the picture (rule 6); `example` gives
   // the same words to the card where a narrow window folds the legend away. The notes are a list: each on its own line.
   // With nothing chosen to colour by, the legend's scale is the key to a recorded state's tones on a model's turning parts.
@@ -152,7 +155,10 @@ export function legendOf(view) {
   // it": from what it gives), there so that the legend takes no more room.
   const modelledBy = colouring ? arms.map((arm) => ({ arm, entry: entriesOf(arm.run).find((one) => Array.isArray(one.applies_to?.tracks) && one.applies_to.tracks.includes(colouring.track.id)) })).find((item) => item.entry) : null;
   const colourScale = colouring ? { ...colouring.scale.legend, ...(modelledBy ? { select: entryCardId(modelledBy.arm.run.id, modelledBy.entry.id), selectWords: "How it is modelled" } : {}) } : null;
-  return field ? { ...legend, scale: view.fields.scale.legend } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  const drawn = field ? { ...legend, scale: view.fields.scale.legend } : colouring ? { ...legend, scale: colourScale } : model?.scale ? { ...legend, scale: model.scale } : legend;
+  // The marks' scale, the amount's own: the legend's one where nothing else holds it, else a second under it.
+  if (!marks?.scale) return drawn;
+  return drawn.scale ? { ...drawn, scales: [marks.scale] } : { ...drawn, scale: marks.scale };
 
   /**
    * The legend's note where a body model or a part's path is drawn: not the list of short notes, but one note that

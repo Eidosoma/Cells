@@ -267,8 +267,12 @@ class CellsViewer extends HTMLElement {
     }
     if (this.stage) {
       this.labels = new LabelLayer(this.labelBox, this.stage, (id) => this.select(id, { fly: false }));
-      this.labels.blocked = () => this.blockedRects();
-      this.stage.afterRender.add(() => this.labels.layout());
+      // The panels the labels keep clear of, read at the frame's start, before the view writes its card and the labels
+      // their places: read after those writes, each frame's read laid the whole page out again (100 ms a frame at 32
+      // bodies of five parts, 9 December 2026). Where none was read this frame (a layout asked outside one), at once.
+      this.labels.blocked = () => this.blockedNow ?? this.blockedRects();
+      this.stage.onTick(() => ((this.blockedNow = this.blockedRects()), false));
+      this.stage.afterRender.add(() => (this.labels.layout(), (this.blockedNow = null)));
       this.stage.afterRender.add(() => this.updateScaleBar());
       this.stage.onTick((dt, time, real) => this.current?.update(dt, time, real) || false);
       this.stage.onPalette((palette) => {
@@ -364,6 +368,10 @@ class CellsViewer extends HTMLElement {
     if (query.get("path")) this.current?.setPath?.(query.get("path"));
     // And a field the runs give by a rule, with how it is drawn (`field=`: src/lenses/spatial_field.js, parseField).
     if (query.get("field")) this.current?.setField?.(query.get("field"));
+    // And what the bodies took from a field and gave to it (`exchange=`: src/lenses/spatial_exchange.js, parseExchange).
+    if (query.get("exchange")) this.current?.setExchange?.(query.get("exchange"));
+    // And every body's trail at once (`trails=`: src/lenses/spatial_trails.js, parseTrails).
+    if (query.get("trails")) this.current?.setTrails?.(query.get("trails"));
     // And what was chosen of its populations (`population=`: "lineage" and "of=<quantity>"; src/lenses/spatial_population.js).
     if (query.get("population")) this.current?.setPopulation?.(query.get("population"));
     // A play package's charts (src/lenses/spatial_workbench.js): `charts=`, in the grammar of src/charts/request.js.
@@ -480,7 +488,7 @@ class CellsViewer extends HTMLElement {
         // folder the visitor chose has no address.
         if (pack && pack.resolver?.kind === "http" && lens.address) lens.onAddress = () => {
           const own = lens.address();
-          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.field || own.compare || own.space || own.population || own.select ? pack.id : undefined } });
+          if (this.current === lens) this.writeAddress({ own: { ...own, package: own.charts || own.body || own.path || own.field || own.exchange || own.trails || own.compare || own.space || own.population || own.select ? pack.id : undefined } });
         };
         // A view whose list of parts says something of the playhead's time (a population's members alive then) asks for the list again.
         lens.onIndex = () => {
@@ -913,7 +921,7 @@ class CellsViewer extends HTMLElement {
         url.searchParams.delete("lens");
         url.hash = lens;
       }
-      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "population", "compare", "space", "time", "side", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
+      if (views) for (const key of ["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "time", "side", "record", "layers", "strength", "play"]) url.searchParams.delete(key);
       // A view's own keys (a play package's `body` and `charts`): set where the view gives a value, taken away where it gives
       // none, left where it says nothing; a way back to the landing takes them away with the rest of a view's address.
       if (views) url.searchParams.delete("charts");
