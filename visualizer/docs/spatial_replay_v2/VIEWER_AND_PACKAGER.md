@@ -1665,3 +1665,165 @@ limit), and that 2<sup>15</sup> is where playing at the run's own speed holds; b
 timeline shows and the picture does not hide. What would move it: rows cut along the entity axis (`POPULATIONS.md`,
 "Past it"), places and headings at 32 bits with a stated error, the next rows fetched further ahead of the playhead, and
 the blend between two rows done on the graphics card. It is measured once, on one card, on a busy machine.
+
+### 13.1 A large sheet and a recorded summary, drawn
+
+Built on 9 December 2026 on the branch `spatial-replay-20-sheet-view`, made from the lane's integration branch
+`spatial-replay-20` at `5a206c60a` (the population's view merged with a large sheet and summaries as data), and not
+promoted: a large sheet drawn as surfaces are, its cells and junctions found in their tables (`POPULATIONS.md`, "A large
+sheet" and the data's "Built ... a large sheet and summaries"), and a summary a run records over a population said as
+what it is ("Summaries"). The refusal of a large sheet (`undrawnSheet`) is gone. It reads what the reader gives
+(`run.surface`'s `facePopulation` and `faceNumbers`, `run.population` of junctions, `run.member` of a junction,
+`track.summary`), and changes nothing in the contract, the reader or the validators.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A large sheet: whose its faces are (`facesNamed`), face *f*'s member (`faceIdOf`), a face's life (`faceTable`, `faceLives`), its junctions as the rows of the populations that join its cells (`joiningOf`, `joinTables`, `TableJoins`), their seams (`SeamRods`), a cell's junctions (`junctionsOf`, `shareEdge`) | `src/lenses/spatial_sheet.js` |
+| One rule for a straight seam, a segment's and a row's (`seamTurn`, `seamSize`, `ROD`) | `src/lenses/spatial_segment.js` |
+| The sheet's drawing: a slab where its faces are entities or members, its outlines, face *f* coloured by row *f* (`paintMembers`), a face not drawn while its member is not alive (`faceMask`, in `EpochMesh.write`), its bands and seams by the epochs in force of their tables (`joinedAt`, `seamsOf`), a press on a face picking its member | `src/lenses/spatial_surface.js` |
+| The bands found from rows (`EdgeJunctions` given a `TableJoins`: `rows`, `idOf`, `holdsAt`) | `src/lenses/spatial_junctions.js` |
+| What colours a large sheet (a quantity of its cells', or of its junctions', populations: `SurfaceKind.covers`, `colours`), and its seams' ends among its spots | `src/lenses/spatial_kinds.js` |
+| The life rule, stated once (`livingAt`, `lifeOf`, `livesChange`); a member's name (`memberName`); the populations a sheet draws (`PopulationChoice.shown`, its `as`) and the summaries over one (`summaries`) | `src/lenses/spatial_population.js` |
+| A cell's and a junction's panel (`PickedMember`: drawn as, its two ends, its seam, its junctions' quantities with their way, `junctionDrawn`); an entity of several populations; the list's line (`partWords`) | `src/lenses/spatial_inspector.js` |
+| The card: a block for each population (`populationBlock`), a summary said as what it is (`summaryWords`), its value (`recordedWords`), a recorded distribution (`distributionReadout`, `binWords`) | `src/lenses/spatial_card.js` |
+| The steps offer a member's states (`memberStates`) | `src/lenses/spatial_workbench_steps.js` |
+| A chart's row names a member as the page does | `src/charts/sheet.js` |
+| The packages its checks read (`junctions-recorded`, `sheet-renumbered`) and the browser check's rows | `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_sheet_rows.mjs` |
+| What a large sheet's drawing costs (`--sheet`) | `tools/measure_spatial.mjs` |
+
+**How it is drawn.**
+
+- **As a sheet stated entity by entity is.** A large sheet that says it is flat is a slab, its faces' outlines drawn, in
+  its surface's finish. Face *f* is row *f* of the table of the population epoch the surface's epoch names: a quantity of
+  that population colours it from place *f* of the reader's row (`run.entitiesAt`), where that row is of the named epoch,
+  with nothing looked up for a face; a press on it picks `<population>:<number>`.
+- **A face only while its member is alive.** The face's member's life is asked of the table by the life rule
+  (`livingAt`), and a face whose member is not alive is folded to nothing, as a face with a vertex not given is. Both
+  validators hold a face's member alive throughout its surface's epoch; the view holds it too, and where the table gives
+  no member born or retired within the run, nothing is asked at a frame.
+- **A junction on its cells' edge.** A row of a population that joins the sheet's cells, both of whose ends are columns,
+  both faces of the epoch shown, sharing an edge, and that states no seam, is a band on that edge, its cells found by
+  `from` and `to` among the faces' numbers (bisection), in two passes over typed columns: drawn as an explicit junction's
+  band, coloured by a quantity of its population at its row, with its dart where the quantity is directed.
+- **A seam where it is recorded.** A row that states a seam (`has_seam` 1) is drawn as a segment's seam is (one rule,
+  `src/lenses/spatial_segment.js`): a rod from one place to the other, in the frame of the sheet whose cells it joins
+  (the contract does not say the frame of a seam's places: this is the view's reading, for the lead), one mesh for each
+  population's seams. It is in the finish of what the run records, since a table states no illustration; faint glass
+  where another quantity colours the picture; coloured, with its dart, where a quantity of its population does.
+- **A constant end as the part it is.** A junction with an end that is a declared entity (`from_entity_id`,
+  `to_entity_id`) and no seam is drawn as an explicit junction whose end has no shape: not at all. It is listed and
+  chosen, and its panel names that entity, a press away.
+- **The same picture.** The fixture `junctions-compact` states the sheet of the fixture `junctions` through populations,
+  and the two are drawn alike: pixel for pixel at five times (0, 0.25, 0.375, 0.5 and 1 s), uncoloured and coloured by the
+  cells' amounts, against the check's own `junctions-recorded`, which is `junctions` with its one seam stated as recorded
+  rather than as an illustration. The fixture `junctions` states that seam an illustration (drawn in the illustration's
+  finish and tone), which a table cannot: against it, the two pictures differ within the seam's box on the screen alone.
+  Both pictures are taken in the rich look held whole (`look=full`) and with contact shade off, whose noise three.js
+  makes anew at random in each page (`GTAOPass`): one package opened twice is otherwise not one picture.
+
+**Everything a population has, a sheet's cells have** (and its junctions, members of their own populations):
+
+- **A press** on a face picks the cell: its panel says it is drawn as a face of the sheet, its life, its values, and each
+  quantity of its junctions at each of them, with which way it counts positive ("Junction 0 (joins), with Cell 0: 0.5
+  amol/s, counted positive from Cell 0 to Cell 1"); each junction a press away. A junction's panel says where it is drawn
+  (a band, its seam, or not, and why), its two ends by name, each a press away, its seam's places, and the way each of its
+  directed quantities counts.
+- **The list of parts** has one line for an entity of several populations, each one's count by its id ("The sheet's
+  junctions: 5 (joins), 1 (bath-joins), 1 (node-joins) alive at 0.25 s (the viewer's count)"), and finds a cell by its
+  number. Where two populations of a run call their members alike, a member's name carries its population's id ("Junction
+  0 (joins)"), in the panel, the list, the card and a chart.
+- **The card** has a block for each population drawn, with its own count, its own finder, and what the run records over
+  it. A chart of a member's quantity names it; the viewer's own histogram is of any population's quantity of one number;
+  the steps offer a member's states as an entity's. A cell has no recorded place of its own (its face's corners are its
+  sheet's): it is not kept in the middle, and has no path.
+
+**A recorded summary, said as what it is.**
+
+- **Under the population's name, on the card:** each summary's statistic, what it is a statistic of, and its `where` in
+  words (a box with its frame, or those in a state by its category's word), with its origin: "Bodies in the box: recorded
+  by the run, the count of the bodies in a box from (-16, -1, -1) to (0, 9, 1) nm in the frame “world” · simulated
+  (Invented numbers, written as a model's output would be)."
+- **Beside the viewer's own:** a recorded statistic of one number stands as its own line under the viewer's count, its
+  value the reader's at the time shown, "Recorded by the run: ... The run's own number, not worked out by the viewer."; a
+  recorded distribution stands beside the viewer's own histogram, as a figure of its own, its bins in the order the run
+  records them, each said as the half-open bin it is ("[1, 2) nm: 3"), drawn solid where the viewer's histogram is hatched.
+  Where the two disagree, both are shown and nothing more is said: no validator works a summary out again, and the view
+  judges nothing.
+- **A chart of a summary** needs no member: it is a quantity of the population's own entity (`line(count-in-box)`); a
+  distribution is charted a bin at a time, as any quantity's member is.
+
+**What the view never draws, this round's checks** (`tests/spatial_view.test.mjs`, "a large sheet", and the browser
+check's rows that begin "a large sheet:" and "summaries:"), each with its planted fault:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A large sheet otherwise than the same sheet stated entity by entity | Pixel for pixel, as above; in Node, the bands', the seam's and the darts' matrices and colours equal, uncoloured, by the cells' amounts and by the flow on one scale | The compact sheet's bands found by entity id, as an explicit sheet's are: none |
+| A junction of the compact form drawn between the wrong two cells | The renumbered sheet (cells 10, 13, 17, 20) gives the same picture and the same bands, and its faces pick their own numbers | Each junction's second end the next junction's |
+| A cell of a large sheet drawn outside its life | In Node: a stand-in table in which cell 2 is born at 0.25 s (no sound package can have one; both validators refuse it, and so does the packager): its face folded at 0.125 s, drawn at 0.25 and 0.5 s | The cells' lives taken to change nowhere (the life rule not asked) |
+| A recorded count replaced by the viewer's | At 0.75 s the recorded count in the box is the reader's, and differs from the viewer's 7 | The recorded line given the viewer's count |
+| The two merged into one number | Two lines, each labelled: the viewer's and the run's | The recorded count added into the viewer's line, its own line gone |
+| A bin drawn closed at its high edge | Each bin said "[low, high)", in the run's order, its edges the run's | "]" for ")" |
+
+**What it costs: measured, 9 December 2026.** With `tools/measure_spatial.mjs --packed FOLDER --sheet`, on the large
+sheet the maker's `--cells` writes (`sheet-compact-<cells>`: a flat square of unit cells, its junctions across x and
+across y two populations, an amount in each cell and a flow through each junction, three saved times in 1 s; never
+committed), at 19,881 and 524,176 cells as the brief asks and at 65,536 and 200,704 between them, packed with the
+packager's default target. Each in a window of 1440 by 900, one browser on processors 12 to 15 and 28 to 31, on the
+graphics card (the page reported the L4 through Vulkan in every run, the card's log said so, and no other process was
+on the card as each run began); 3 openings, 3 rounds of 10 seeks, 3 plays and 3 more with each frame's cost. The
+machine was shared, at a load average of 2.4 to 4.6. Revision `4cb2316ca`, no change uncommitted. Measured once.
+
+| Cells | 19,881 | 65,536 | 200,704 | 524,176 |
+| --- | --- | --- | --- | --- |
+| Junctions (bands), seams | 39,480, 0 | 130,560, 0 | 400,512, 0 | 1,046,904, 0 |
+| First picture, from the navigation's start: median (least to most) | 2.15 s (1.79 to 2.60) | 2.64 s (2.22 to 3.01) | 3.18 s (2.83 to 3.43) | 4.67 s (4.57 to 5.74) |
+| Fetched while opening | 2.87 MB | 9.45 MB | 19.3 MB | 50.3 MB |
+| Between frames while playing: median (95 in 100 under); frames, and new states | 19.0 ms (23.8); 52, 52 | 20.4 ms (26.7); 49, 49 | 42.7 ms (45.7); 23, 23 | 121 ms (123); 8, 8 |
+| A still frame, drawn and waited for (a pixel read back): median (95 in 100 under) | 11.7 ms (18.0) | 12.7 ms (42.2) | 59.3 ms (65.0) | 205 ms (209) |
+| A press's ray: median (most) | 22 ms (65) | 65 ms (151) | 173 ms (379) | 411 ms (1,125) |
+| Held on the processor: its own arrays; the reader's stores; the page's heap | 11.3 MB; 2.86 MB; 16.8 MB | 37.2 MB; 9.43 MB; 16.8 MB | 114 MB; 19.3 MB; 16.7 MB | 297 MB; 50.3 MB; 16.3 MB |
+| Given to the graphics card | 10.3 MB | 33.7 MB | 103 MB | 269 MB |
+| Draw calls; triangles in a frame (the whole stage, shadows and contact shade among them) | 16; 1.66 M | 16; 5.49 M | 16; 16.8 M | 16; 44.0 M |
+
+Every play reached its end, with no script error; the look gave up one step at 200,704 cells. A seek that fetches nothing
+is drawn in 15 to 18 ms as the page's own frame times it (`gl.finish`, which does not wait for the card here: the card's
+own frame is the still frame's), one that fetches a resource in 69 ms at 200,704 and 0.40 s at 524,176 cells.
+
+- **No object for a cell or a junction.** The page's heap is 16.3 to 16.8 MB at every size: what grows is typed, the
+  sheet's own arrays (about 570 bytes a cell at 524,176, two fifths of it its junctions' bands, the rest the slab's
+  corners, outlines and walls) and the reader's stores.
+- **Where a large sheet stops playing smoothly, and why.** Up to 65,536 cells every frame of a play shows a new state at
+  the screen's rate (19 to 20 ms). At 200,704 every frame still shows one, but 43 ms apart, and at 524,176, 121 ms apart:
+  the playhead moves on with the clock, so a play shows a seventh of the frames it would. What limits it is the graphics
+  card's draw, not the reader: the sheet does not move, and its three saved times are one resource, read once. Each
+  frame draws every face of the slab twice (its top and its bottom) and every junction's band, a box of 12 triangles, and
+  draws them again for the shadows and for contact shade: 44 million triangles at 524,176 cells, a still frame of 205 ms.
+  The page's own work in a frame is 13 ms there. So about 65,536 cells (2<sup>16</sup>) plays at the screen's rate on the
+  L4; past it the frame is the card's.
+- **A press** costs a ray against every triangle of the slab and every band: 0.41 s at 524,176 cells, at most 1.1 s.
+- **What would move it,** none built here: a band a few pixels across drawn as a flat mark, as a population's member is
+  (section 13), and no shadow cast by a band; a press on a flat sheet found by the cell under it (the plane and a grid of
+  its faces) rather than by every triangle. A coloured play, whose faces' colours change at each new state, is not measured.
+- **Not measured:** a laptop's card; a fetch over a network; a sheet whose vertices move, or with seams; a run of many
+  saved times.
+
+**What the view still needs of the reader** (asked of the data's builder, with the view's workarounds kept until then):
+
+- **A population's poses as one typed array.** `run.entitiesAt(trackId, time, side)` on a pose track of a population,
+  where it now refuses a track of two arrays, giving `{ status, epoch, count, numbers, population, positions:
+  Float64Array(3 · count), orientations: Float64Array(4 · count), valid: Uint8Array(count), sampleTime }` (each member's
+  place and its turn at its row, in its track's frame, the reader's blend between two samples as for a direction), so
+  that a population's shape placed by a pose track is drawn (it is named and not played now: `undrawnCrowd`).
+- **A member's rows and life, documented.** `run.memberRows(memberId, trackId)` giving, for each segment of the track,
+  `{ segment, epoch, row }` (its row of that segment's epoch's table, or -1), and `run.lifeOf(memberId)` giving `{ birth_s,
+  death_s }` from the tables without the whole check: the view's charts and paths read them now through the population's
+  reader itself (`population.tableOf`, `population.aliveAt`, `population.tables`, `population.checked.data`;
+  `src/charts/members.js`, `src/lenses/spatial_path.js`, `src/lenses/spatial_inspector.js`).
+- **`places.js` and `series.js` on a population's track.** `placeSource(run, memberId)` giving a member's source on its
+  population's position track `{ entity: memberId, track, role: "value", member: number }`, and `series.read(run, trackId,
+  memberId)` with `keyOf` and `emptySeries` taking a member's id on a population's track (where `track.entities` is null
+  they now throw), so that the view's own `readMemberPlaces` and `memberSeries` go.
+- **A seam's frame.** The contract's row of `seam` does not say in which frame its places are; the view takes the frame of
+  the sheet whose cells the junctions join.

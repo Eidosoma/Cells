@@ -336,6 +336,46 @@ a population with `joins`) until the view drew it, and showed a summary as a qua
 are drawn since, a summary said as what it is ("Built, 9 December 2026 ... a large sheet and a recorded summary, drawn",
 below).
 
+**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: a population drawn, the view's side of
+step 5.** Built as "How the view would draw it" and "What the view must never draw" hold it, but a large sheet and a
+recorded summary (the next paragraph), on the branch `spatial-replay-20-population-view`, made from the lane's local
+integration branch `spatial-replay-20` at `34d229972` and merged into it. `VIEWER_AND_PACKAGER.md`, section 13, says
+what stands, where, and what it costs. The view now draws `populations@1` (it is in its `DRAWS`). In short: each shape of a
+population is drawn in one draw of its form's triangles and one of its flat marks, however many members, from one buffer
+of seven numbers a member (its place about the picture's local origin, composed in 64 bits, its heading and its value),
+which the scene writes from the reader's typed rows with nothing made for a member or at a frame; every kind a
+population's shape may be is drawn (a marker, a sphere, a capsule, a heading glyph and the six forms), and one placed by a
+pose track, or see-through, is named and not played; a member that covers a few pixels is a flat mark, which the legend
+says is the picture's detail; a member is drawn only where the reader gives its place, and a followed member only by its
+own shape; colour by a member's quantity is the scale's own map, on the field's scale where it is sampled from one; a press
+picks a member, whose panel gives its life, its parent and its daughters, each a press away, and its values; the list of
+parts has one line for a population, with the viewer's count at the playhead, and finds a member by its number, as the
+card does; a chart of a member names it (`track@bodies:17`), and one that names none is said and never spread; the
+viewer's own count and histogram are labelled as its own; lineage is off as it opens and is the picture's own; two arms
+each with a population stand side by side and in one space, over a field. Each of "What the view must never draw" is held
+by a check with a fault planted, but a roll, which no number of the buffer can carry. Measured once on the lane's graphics
+card from 8 to 2<sup>19</sup> members (section 13, "What it costs"): what grows is typed, the page's heap staying at 16 MB;
+2<sup>19</sup> members as flat marks are a still frame of 7 ms judged and 14 ms drawn, as forms 79 ms drawn; up to 20,000
+every frame of a play shows a new state at the screen's rate, at 65,536 each still does but 56 ms apart, and at 200,000
+and past it a play skips most states while each one-row resource arrives (30.9 MB at 2<sup>19</sup>; a seek that fetches
+one, 0.58 s). The finding, open to the lead: 2<sup>19</sup> can stay the most that opens, steps and seeks, and about
+2<sup>15</sup> is where playing at the run's own speed holds, inferred from where a row of the tracks passes half the
+4 MiB a resource aims at (from 35,546 members), between the sizes measured; rows cut along the entity axis would move it.
+
+**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: a large sheet and a recorded summary,
+drawn.** On the branch `spatial-replay-20-sheet-view`, made from `spatial-replay-20` at `5a206c60a`
+(`VIEWER_AND_PACKAGER.md`, section 13.1). A large sheet is drawn as surfaces are, its cells the faces the surface names,
+coloured by row *f* with nothing looked up and each drawn only while its member is alive, its junctions found in their
+tables (a band on the edge their two cells share, found by `from` and `to` among the faces' numbers; a seam where the
+run states one, drawn as a segment's; one with a constant end, as an explicit junction whose end has no shape, not at
+all): the fixtures `junctions-compact` and `junctions` give one picture, held pixel for pixel at five times, but the
+seam, which `junctions` states an illustration and a table cannot. A sheet's cells and junctions have what a
+population's members have (a press, a panel with their junctions' quantities and the way each counts, the list, a chart,
+the viewer's own count and histogram, the steps), and a summary is said as what it is, its count beside the viewer's own
+and its distribution beside the viewer's own histogram, its bins half open, each labelled, never merged. Measured once
+on the lane's card: a large sheet plays at the screen's rate up to about 65,536 cells (2<sup>16</sup>); past it the
+frame is the card's draw of every face and every junction's band, 205 ms for 524,176 cells and 1,046,904 junctions.
+
 **How the answers are numbered.** The lead numbered them as `NEXT_REVISION.md` gathers the questions, 1 to 23. This
 proposal's six questions are 7 to 12 there, and "answer 7" to "answer 12" in this text are the lead's on them. An
 answer on another document is named with its document.
