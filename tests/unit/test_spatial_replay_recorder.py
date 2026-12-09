@@ -87,10 +87,13 @@ What revision 2.0's step 3 adds on the viewer lane's branch (FIELDS.md), written
    what a body met on its path, the limit from the left at the change, a step's sum of -0.0 above
    its plane and the smallest number below 0 below it, a gradient's terms added strictly from the
    left, a uniform -0.0, a box's face in it and one step past it out, and an epoch's first instant
-   and end on both sides. Five rows of claim 2 refuse, with nothing written: by name, a field given
-   on a grid (a later step's) and a time of 32 bits; and what a validator would refuse, a rule's
-   number that is not finite, a box whose low is not below its high, and a quantity sampled_from
-   a field the run has not.
+   and end on both sides. Five rows of claim 2 refuse, with nothing written: an epoch that gives
+   both a rule and a grid (a grid refused by name until step 6) and a time of 32 bits; and what a
+   validator would refuse, a rule's number that is not finite, a box whose low is not below its
+   high, and a quantity sampled_from a field the run has not. Revision 2.0, step 6: a field given
+   on a grid is written with its samples as given (one test), and six rows of claim 2 refuse a
+   grid of the wrong form, a vector field, a present mask that is not the grid's, values of 16
+   bits, a mask that is not 0 and 1, and samples on a segment across the change of epochs.
 
 What revision 2.0's step 4 adds on the viewer lane's branch (FIELDS.md, "Storage"; POPULATIONS.md,
 answer 12), written since 0.3.0+lane.1:
@@ -647,18 +650,22 @@ LEVELS = {"meaning": "The medium's level", "unit": "1", "role": "state"}
 HOLD = {"value": "hold"}
 
 
-def medium(*, rising=RISING, box=BOX, sampled="level", grid=None, epochs=None):
+def medium(*, rising=RISING, box=BOX, sampled="level", grid=None, epochs=None, samples=None):
     """The toy with a medium whose level a rule gives (revision 2.0, step 3): a gradient in a box
     until 0.5 s, 2 at the origin and rising 1/2 a nm along x; then a step across x = 1, 1 below
     and 3 above, everywhere. e0 records the level it met (`met`, sampled_from the field), its row
-    saved at 0.5 s the later epoch's (`after`)."""
+    saved at 0.5 s the later epoch's (`after`). With `grid` (revision 2.0, step 6), the epochs it
+    names are given on a grid in place of a rule, with `samples` (Field's stream_id, values,
+    validity, present, policy and origin)."""
     base = toy()
+    rules = {"rising": {**rising, "region": box, "origin": SET}, "step": STEP}
     level = rec.Field(
         {"field_id": "level", "label": "The level", "entity_id": "medium", "frame_id": "world"}
         | {"quantity": LEVELS},
-        rule={"rising": {**rising, "region": box, "origin": SET}, "step": STEP},
+        rule={key: rule for key, rule in rules.items() if key not in (grid or {})},
         epochs=epochs or (("rising", 0.0, 0.5), ("step", 0.5, None)),
         grid=grid,
+        **(samples or {}),
     )
     said = {**LEVELS, "meaning": "The level where e0 is", "sampled_from": {"field_id": sampled}}
     declared = {"track_id": "met", "kind": "quantity", "entity_ids": ["e0"], "stream_id": "mech"}
@@ -667,6 +674,35 @@ def medium(*, rising=RISING, box=BOX, sampled="level", grid=None, epochs=None):
     )
     view = {**base.view, "entities": [*base.view["entities"], MEDIUM]}
     return replace(base, view=view, tracks=(*base.tracks, met), fields=(level,))
+
+
+# A field given on a grid (revision 2.0, step 6): the medium's level a rule until 0.5 s, then on a
+# grid of 3 by 2 by 1 cells from the origin, cells of 1 nm, saved on the stream mech at 0.5, 0.75
+# and 1 s: 32-bit values, the cell (2, 1, 0) not where the medium is, the cell (0, 0, 0) missing
+# at 0.75 s.
+GRID = {"shape": [3, 2, 1], "low": [0.0, 0.0, 0.0], "spacing": [1.0, 1.0, 1.0], "values_at": "cell"}
+SAMPLES = np.arange(18, dtype=np.float32).reshape(3, 1, 2, 3) / np.float32(4)
+VALID = np.ones((3, 1, 2, 3), np.uint8)
+VALID[1, 0, 0, 0] = 0
+PRESENT = np.ones((1, 2, 3), np.uint8)
+PRESENT[0, 1, 2] = 0
+LINEAR_GRID = {"value": "linear", "max_gap_s": 0.25, "basis": "Invented: a constant rate"}
+
+
+def grid_medium(*, grid=GRID, values=SAMPLES, validity=VALID, present=PRESENT, cut=0.5,
+                components=False):
+    """The medium, its level given on a grid from 0.5 s (GRID, SAMPLES), its samples on mech."""
+    samples = {"stream_id": "mech", "values": {"step": values}, "validity": {"step": validity}}
+    samples |= {"present": {"step": present}, "policy": LINEAR_GRID, "origin": INVENTED}
+    run = medium(grid={"step": grid}, samples=samples)
+    if components:
+        quantity = {**LEVELS, "components": ["x", "y", "z"], "basis_frame_id": "world"}
+        fields = (replace(run.fields[0], fields={**run.fields[0].fields, "quantity": quantity}),)
+        run = replace(run, fields=fields)
+    if cut != 0.5:
+        streams = (replace(run.streams[0], boundaries=(cut,)), *run.streams[1:])
+        run = replace(run, streams=streams)
+    return run
 
 
 # ------------------------------------------------------------------ a population (15)
@@ -946,10 +982,14 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
             ),
             "gives no number for 'cut_s'",
         ),
-        # Revision 2.0, step 3: by name, a field given on a grid (a later step's) and a time of 32
-        # bits; and what a validator would refuse of a field: a rule's number that is not finite, a
-        # box whose low is not below its high, a quantity sampled_from a field the run has not.
-        (dict(run=medium(grid={"shape": [2, 2, 2]})), "given on a grid, which is a later step"),
+        # Revision 2.0, step 3: an epoch with both a rule and a grid (until step 6, a grid was
+        # refused by name here) and a time of 32 bits; and what a validator would refuse of a
+        # field: a rule's number that is not finite, a box whose low is not below its high, a
+        # quantity sampled_from a field the run has not.
+        (
+            dict(run=replace(medium(), fields=(replace(medium().fields[0], grid={"step": GRID}),))),
+            "gives both of a rule",
+        ),
         (
             dict(run=medium(epochs=(("rising", np.float32(0.0), 0.5), ("step", 0.5, None)))),
             "gives a time as a float32 number",
@@ -960,6 +1000,22 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
             "has a box whose low is not below its high",
         ),
         (dict(run=medium(sampled="nowhere")), "which names no declared field"),
+        # Revision 2.0, step 6: what a validator would refuse of a field given on a grid, before
+        # anything is written: a grid of the wrong form, a vector field, a present mask that is
+        # not the grid's, values not of the grid's cells or of 16 bits, a mask that is not 0 and
+        # 1, and samples on a segment across the change from the rule to the grid.
+        (
+            dict(run=grid_medium(grid=GRID | {"spacing": [1.0, 0.0, 1.0]})),
+            "spacing that is not above 0",
+        ),
+        (dict(run=grid_medium(components=True)), "field_vector@1"),
+        (
+            dict(run=grid_medium(present=np.ones((1, 2, 2), np.uint8))),
+            "the present mask of the epoch",
+        ),
+        (dict(run=grid_medium(values=SAMPLES.astype(np.float16))), "never converted"),
+        (dict(run=grid_medium(validity=VALID * 2)), "holds other than 0 and 1"),
+        (dict(run=grid_medium(cut=0.25)), "lies across a change of the epochs"),
         # Revision 2.0, step 4: a value that is not finite, masked or not (a missing value is
         # masked, never NaN; and a least or a most that is not a number has no JSON).
         (dict(run=toy(angle=np.where(TIMES[:, None] == 0.25, np.nan, ANGLE))), "not finite"),
@@ -1808,6 +1864,35 @@ def test_a_field_given_by_a_rule_is_written_as_given_and_evaluated_to_the_bit(tm
     asked = ((0.0, "at"), (0.5, "at"), (0.5, "before"), (0.0, "before"))
     held = [at(negative, [0, 0, 0], time, side, 0.5)["status"] for time, side in asked]
     assert held == ["stated", "unavailable", "stated", "unavailable"]
+
+
+def test_a_field_given_on_a_grid_is_written_with_its_samples_as_given(tmp_path):
+    # Its seconds: about 0.1 (one toy written and checked). Its reason: the recorder's grid, which
+    # no other test of the engine's reaches. The grid epoch is written as given, with its present
+    # mask named; its samples one track of kind field, its one entry the segment from 0.5 s, its
+    # values the producer's 32 bits as given, its mask, and its chunk's least and most over the
+    # values read where the mask and present are both 1 (0 to 4 by hand: every value of k/4 for k
+    # from 0 to 17 but 5/4, 11/4 and 17/4, the cell not present, and 3/2, the cell missing at
+    # 0.75 s).
+    folder = tmp_path / "medium"
+    assert write(folder, grid_medium())["problems"] == []
+    tracks, view = entries(folder)
+    [field] = view["fields"]
+    assert field["epochs"][1] == {
+        "epoch_id": "step", "start_s": 0.5, "end_s": None,
+        "grid": {**GRID, "arrays": {"present": "level-present-step"}},
+    }
+    assert {"field_grid@1", "field_rule@1"} <= set(view["required_capabilities"])
+    [entry] = tracks["level-samples"]
+    assert [entry["segment_id"], entry["topology_epoch"]] == ["s1", "step"]
+    values = stored(folder, entry["arrays"]["value"])
+    mask = stored(folder, entry["arrays"]["validity"])
+    assert [values.dtype.name, values.tobytes() == SAMPLES.tobytes()] == ["float32", True]
+    assert mask.tolist() == VALID.tolist()
+    assert stored(folder, "level-present-step").tolist() == PRESENT.tolist()
+    index = json.loads((folder / "runs" / "toy" / "source_arrays.json").read_text())
+    [chunk] = index["arrays"][entry["arrays"]["value"]]["chunks"]
+    assert [chunk["value_min"], chunk["value_max"]] == [0.0, 4.0]
 
 
 # ------------------------------------------------------------------ 14. storage (step 4)
