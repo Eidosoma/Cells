@@ -427,7 +427,7 @@ fixtures write `provider_ref` and `says`) are not read. Every track, frame, shap
 | `instance_kind` | `individual`, `aggregate` or `context` | required | | `entity.field` |
 | `lifetime` | object | required | `birth_s` and `death_s`, each present, each a time or `null` (the run's start, the run's end); where both are numbers, `birth_s` is before `death_s`. The entity is alive over `[birth_s, death_s)` (rule 5). | `entity.field`, `capability.undeclared` |
 | `frame_id` | id | optional | A declared frame or `world`. | `entity.field` |
-| `taxon` | whole number | optional | An identifier of the NCBI Taxonomy for the organism the entity is of: a whole number from 1 to the whole-number limit, judged by its value (`83333.0` is 83333), never `true` or `false`, words or a number with a fraction part (the lead's ruling of 9 December 2026, step 8). No validator looks it up. The recorder takes an exact `int` alone (D487). | `entity.field`, `value.finite` |
+| `taxon` | whole number | optional | An identifier of the NCBI Taxonomy for the organism the entity is of: a whole number from 1 to the whole-number limit, judged by its value (`83333.0` is 83333), never `true` or `false`, words or a number with a fraction part (the lead's ruling of 9 December 2026, step 8; held on an entity and on a subject as on a body model, in both validators, approved by the lead on 9 December 2026). No validator looks it up. The recorder takes an exact `int` alone (D487). | `entity.field`, `value.finite` |
 
 Invented numbers (the fixture `many-turns`):
 
@@ -1275,7 +1275,7 @@ Exactly three lists, each required and each possibly empty: `physical_approximat
 | `applies_to` | `"run"`, or object | required | The run; or an object of one or more of `tracks`, `entities` and `representations` (no other), each a list of at least one string, each an id the view declares there. | `detail.field`, `detail.applies` |
 | `says` | words | required | The declaration in words. | `detail.field` |
 | `stage` | `source` or `packaging` | optional, `recording_reduction` only | Where the reduction was made; absent, the source. On another list's entry it is refused. The tools' validator refuses `packaging` in a source package. | `detail.field` |
-| `label`, `pieces`, `parameters`, `reads`, `sets` | below | optional, `physical_approximation` only | What models a part (revision 2.0, step 8): on another list's entry each is refused. | `detail.field` |
+| `label`, `pieces`, `parameters`, `reads`, `sets` | below | optional, `physical_approximation` only | What models a part (revision 2.0, step 8): on another list's entry each is refused by name (approved by the lead on 9 December 2026). | `detail.field` |
 
 The named fields of each list, held to their type where they are given (any other field is passed over):
 
@@ -1360,7 +1360,7 @@ that kind's ports. A view that lists any requires `body_model@1` (`capability.un
   body) or a bound turning part (a place of the parts); a place the kind names, each of the body or of its parts; a
   display the place takes; and a quantity of one number of a role the display takes: `tint` a level or a category
   (`state`, `categorical`), `level` a level (`state`), `beads` a rate (`rate`) that is signed (its `sign` in words: the
-  lane's reading, open to the lead) or `directed`, and no category (answer 6).
+  lane's reading, approved by the lead on 9 December 2026) or `directed`, and no category (answer 6; the roles each display takes, approved by the lead on 9 December 2026).
 
 **The registry of kinds,** in the name table (`body_kinds`, with `body_displays`; answer 6):
 
@@ -1368,8 +1368,9 @@ that kind's ports. A view that lists any requires `body_model@1` (`capability.un
 | --- | --- | --- | --- | --- | --- |
 | `rod_bacterium` | `pose`, `shape` | `capsule` | `cell_membrane`, `outer_surface` | `flagellum` | `envelope` (body: `tint`), `cytoplasm` (body: `level`), `filament` (parts: `tint`), `motor` (parts: `beads`) |
 
-The display each place takes is the lane's choice, open to the lead: it is the one the viewer's library gives each place
-(`src/bodies/rod_bacterium.js`).
+The first kind, `rod_bacterium`, as the table gives it (its required ports, its shape's form and what it may stand
+for, the role `flagellum`, its four places), and the display each place takes, the lane's choice, are approved by the lead on 9 December 2026: the
+display is the one the viewer's library gives each place (`src/bodies/rod_bacterium.js`).
 
 **What a viewer holds, and no validator** (`BODY_MODELS.md`): that it has a model of the kind and a file for the taxon,
 that the declared shape's size is one the organism can have, and that a part whose `foot` is `mount` stands on the

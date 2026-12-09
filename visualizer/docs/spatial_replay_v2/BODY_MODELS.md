@@ -168,8 +168,8 @@ Both validators, with one code for each breach, as for every part of the contrac
 
 - **Not a category:** the quantity gives no `categories`, and its role is not `categorical`. Both validators hold
   this of a quantity today.
-- **Signed or directed:** the quantity states its sign convention in `sign`, in words, or says `directed`. *The
-  lane's choice, open to the lead,* for what "signed" is read from. Two facts stand behind it. Revisions 1.6 and
+- **Signed or directed:** the quantity states its sign convention in `sign`, in words, or says `directed`. The
+  lane's choice for what "signed" is read from, approved by the lead on 9 December 2026. Two facts stand behind it. Revisions 1.6 and
   1.7 read no `sign` of a quantity: the fixtures write one, in words, and both validators pass it over. And
   revision 1.7 holds `directed` to quantities all of whose entities are junctions (`SURFACES.md`), which the body
   and its turning parts are not. So as things stand only `sign` can say it on a track that a `places` entry may
@@ -346,7 +346,7 @@ above, in the place named.
 - **`foot: "mount"` stays refused on a frame declared an illustration** (answer 6). Nothing is added: the
   validators' list already had it, and now names the answer.
 
-**The lane's choice, open to the lead:** what a validator reads as "signed" for `beads`. It is the quantity's
+**The lane's choice, approved by the lead on 9 December 2026:** what a validator reads as "signed" for `beads`. It is the quantity's
 `sign`, in words, since revision 1.7 holds `directed` to quantities of junctions and no revision reads `sign` yet
 ("What is read for `beads`").
 
@@ -359,7 +359,7 @@ text, or taken as 83333 by both?
 > `83333.0` in the Python recorder while accepting whole-number values in JSON/JS reader validation.
 
 So the type's test of answer 1 is the recorder's, on what a producer hands it, and a validator judges a taxon in a
-document as it judges every other whole number, by its value. **The lane's reading, open to the lead:** the
+document as it judges every other whole number, by its value. **The lane's reading, approved by the lead on 9 December 2026:** the
 tools' validator, which reads the same JSON as the reader, takes `83333.0` as 83333 too, so that the two
 validators give one verdict on one package.
 
@@ -396,18 +396,19 @@ contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models"), in the s
   of the body or of its parts with the displays it takes; and `body_displays`, each display with the roles of a
   quantity it takes and whether it asks for a signed one. The engine's table (`spatial_replay_contract.py`), the
   registry file (`visualizer/schema/spatial_replay/registry.json`) and the reader's copy (`src/spatial/contract.js`)
-  are held equal. The first kind is `rod_bacterium`, as the table of ports above has it; **the display each place takes
-  is the lane's choice, open to the lead:** `envelope` and `filament` a `tint`, `cytoplasm` a `level`, `motor`
-  `beads`, as the viewer's library draws each place (`src/bodies/rod_bacterium.js`). A `tint` takes a level or a
-  category (`state`, `categorical`); `level` a level; `beads` a rate that is signed (its `sign` in words) or
-  `directed`, and no category.
+  are held equal. The first kind is `rod_bacterium`, as the table of ports above has it (its required ports, its
+  shape's form and what it may stand for, the role `flagellum`, its four places and the display each takes: approved by the lead on 9 December 2026);
+  **the display each place takes** is the lane's choice, approved by the lead on 9 December 2026: `envelope` and `filament` a `tint`, `cytoplasm` a
+  `level`, `motor` `beads`, as the viewer's library draws each place (`src/bodies/rod_bacterium.js`). A `tint` takes a
+  level or a category (`state`, `categorical`); `level` a level; `beads` a rate that is signed (its `sign` in words)
+  or `directed`, and no category (the roles each display takes, and "signed" read so: approved by the lead on 9 December 2026).
 - **A taxon, held by its value** (the lead's ruling of 8 December 2026, and the brief of step 8): a whole number from
   1 to the whole-number limit, `83333.0` and `1e0` read as 83333 and 1 by both validators; `true`, `false`, words, a
   fraction, 0 and a negative number refused. It is held where it stands on a body model (`body.model`), and also on
   an entity (`entity.field`) and on a subject (`manifest.field`): the contract read neither before, and the recorder
-  already held both to an exact `int` (D487). That the validators hold the two is **the lane's choice, open to the
-  lead**: a validator that passed them over would let a package say `"taxon": true` of an entity where the
-  recorder refuses it. The recorder keeps `check_taxon`, an exact `int`, on all three.
+  already held both to an exact `int` (D487). That the validators hold the two is **the lane's choice, approved by the lead on 9 December 2026**:
+  a validator that passed them over would let a package say `"taxon": true` of an entity where the recorder refuses
+  it. The recorder keeps `check_taxon`, an exact `int`, on all three.
 - **The recorder** writes a view's `body_models` as the producer gives them, works out `body_model@1` itself, and
   refuses, with `RecordingRefused` and the validators' words, a body model they would refuse ("the body models of
   ... are not sound: ..."). The packager carries them unchanged into the play view.
@@ -431,7 +432,7 @@ contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models"), in the s
 - **What the merge must do on the view's side.** The page refuses a run that requires a capability its own list
   (`DRAWS`, `src/lenses/spatial.js`) does not hold, so until the view adds `body_model@1` there it refuses
   `moving-rod`, `schematic-mounts`, `bodies-in-medium` and the view's own `rods-many`, all of which now require it.
-  The reader's list (`SUPPORTED`) holds it. Adding it is honest once the binding reads the declared model
+  The reader's list (`SUPPORTED`) holds it (approved by the lead on 9 December 2026). Adding it is honest once the binding reads the declared model
   (`run.bodyModel`) before the convention, which can then go. `bodies-in-medium` requires `field_exchange@1` too,
   which `DRAWS` does not hold yet (the view draws no exchange): the page opens it only once the view draws an
   exchange, or lists the capability as one it shows in words.
