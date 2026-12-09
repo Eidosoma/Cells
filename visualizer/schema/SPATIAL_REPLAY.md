@@ -1201,6 +1201,13 @@ Each rule is held by both validators unless it says otherwise; each names its co
   comparisons". A later kind is one more entry. **`no_unit`**: `1`, the unit of a parameter given words, or `true` or
   `false`. **`pair_kinds`**: `tracks`, `entities`. **`sweep_parameters`**: `1`, `2`, how many parameters a sweep is
   over.
+- **`field_rule_capability`** (revision 2.0, step 3): `field_rule@1`, what a field with an epoch that gives `rule`
+  requires. **`field_ways`**: `rule`, `grid`, the keys by which an epoch gives a field's values, exactly one of them.
+  **`rule_forms`**: `uniform` (its field `value`), `gradient` (`value`, `at`, `gradient`) and `step` (`below`,
+  `above`, `at`, `normal`), each field with what it is (`number`, `triple`, or `unit`: three numbers that are a unit
+  vector) and each form with its value at a place in words: the table under "Fields given by a rule". A later form is
+  one more entry, and one branch of each evaluation. **`region_kinds`**: `everywhere` (no field) and `box` (`low`,
+  `high`).
 
 ### Capabilities
 
@@ -1249,6 +1256,11 @@ These are written in each validator's own code and are not in `registry.json`:
   terminal sample role), `refused` (a refused pick's status) and `run` (what `applies_to` may be in place of an
   object).
 - The policies that need `max_gap_s` and `basis`: `linear`, `slerp`, `phase_linear` (`INTERPOLATED` in both).
+- Of a field given by a rule (revision 2.0, step 3): what its quantity does not give, `components`, `members`,
+  `directed` and `sampled_from` (`FIELD_NOT` in both), and the role `categorical`; the fields of a field, `field_id`,
+  `label`, `entity_id`, `frame_id`, `quantity` and `epochs`, of an epoch's rule, `form`, `region` and `origin`, and of
+  a region, `kind`; a quantity's `sampled_from` with its `field_id`. The reasons an evaluation gives for no value,
+  `outside_epochs`, `outside_region` and `grid`, are the evaluations' own (`field_value`, `valueAt`).
 
 ## Where the two validators differ
 
