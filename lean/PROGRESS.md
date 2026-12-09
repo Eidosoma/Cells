@@ -1,5 +1,60 @@
 # Cells proof comparisons
 
+<a id="fr82-sugar-phosphotransfer"></a>
+
+## 9 December 2026 · PEP-dependent sugar transport
+
+The four signed rates for a forward cycle are −1 external sugar, −1 internal PEP, +1 internal sugar phosphate and +1 internal pyruvate per unit extent. With the declared base-form charges, charge balances separately on each side. For positive activities and a positive forward prefactor, the external sugar at stall is exp(g₀) × sugar phosphate × pyruvate / PEP. Multiplying PEP by four divides this root by four. Multiplying pyruvate by four multiplies the root by four. The forward/reverse ratio is external sugar divided by its stall value. [Proof](CellsProofs/Chemistry/SugarPhosphotransfer.lean)
+
+The compiled transporter on the resolved pump tissue model matched uptake, reversal and equilibrium across four chemical loads and three voltages. Its 36 states had zero charge and external work. The largest absolute rate error was 2.61 × 10⁻¹⁸ fmol/s. The external sugar row crossed zero at 0.5, 0.125, 1 and 2 mM, respectively, at −120, 0 and +60 mV under synthetic standards. Each root was within 10⁻¹² mM of its prediction. Changing voltage left the rates, material rows and heat bitwise identical within each chemical clamp. [Compiled replay](checks/sugar_phosphotransfer.py)
+
+Two independent labs observed forward sugar uptake coupled to PEP phosphate. In whole cells, Thompson and Thomas measured first-minute tangents of 9.9 for sugar uptake and 10.7 for PEP depletion, both in µmol per gram dry cells per minute. Their ratio was 0.925 against the compiled 1.00. The paper provides no error for that ratio. In membrane vesicles, Kaback recovered donor label in sugar phosphate. Combined donor and product label approached the initial donor label, with a co-migrating phosphoglycerate contribution to the donor spot. The latter assay measures label recovery. A second absolute uptake/depletion ratio, paired pyruvate and a biochemical reversal series remain open. [Thompson and Thomas, Figs. 2 and 4](https://doi.org/10.1128/jb.130.2.583-595.1977) · [Kaback, Fig. 7 and Table III](https://doi.org/10.1016/S0021-9258(19)34196-1)
+
+<a id="hill-product-response"></a>
+
+## 9 December 2026 · Independent Hill reads and channel opening
+
+For any finite set of reads at positive concentrations, Lean proves that the dimensionless product lies in (0, 1] and gives the signed derivative of its logarithm with respect to each log concentration. A padded read contributes one and has zero slope. At zero concentration an activating read with positive exponent sets the product to zero and an inhibiting read has unit factor. The optional grn-lean check specializes the two upstream dose-ordering proofs to a read with fixed background. Seven compiled mixed-read controls matched a 90-digit power-form reference to 1.12 × 10⁻¹⁶ absolute factor error. Three single-read zero controls returned 0, 1 and 1 for activation, inhibition and padding. [Proof](CellsProofs/Chemistry/HillProduct.lean) · [Optional upstream check](checks/hill/Response.lean) · [Compiled replay](checks/hill/product.py)
+
+If steady channel open probability is a fixed scale times independent IP₃ and calcium factors, raising IP₃ must give the same fold change at either calcium level. Three corners of a positive concentration grid then determine the fourth. The compiled tissue host preserved this identity at the concentrations of both papers. The comparison below uses published mean markers retrospectively. It assumes a constant background within each preparation and uses no fitted Hill parameters.
+
+| Preparation | Calcium levels (µM) | Measured IP₃ gain at low and high calcium | Fourth opening probability from three corners | Measured fourth |
+| --- | ---: | ---: | ---: | ---: |
+| Canine cerebellar channels, IP₃ 0.2 to 2 µM | 0.10, 0.30 | ≈1.69, 10.83 | ≈0.405% | ≈2.6% |
+| Rat type-3 channels, IP₃ 3 to 10 µM | 2.0, ≈5.2 | ≈1.52, 2.81 | ≈39.6% | ≈73% |
+
+The first series reports SEM for five experiments at each IP₃ level and corrects between-channel variation in maximum opening. A constant multiplier per IP₃ series cancels in the gain ratio. The second reports SEM and 44, 130, 7 and 17 analyzed current traces across the four points. The 130-trace SEM is obscured in the artwork. Neither grid supplies the covariance for uncertainty on the four-corner ratio. Both central-value comparisons challenge assigning the whole response to a separable factor. The preparations have different receptor contexts, and the host exposes a modifier of transfer. A full native channel replay and a matched-subtype replication remain open. [Kaftan et al., Figs. 1–2](https://pmc.ncbi.nlm.nih.gov/articles/PMC2229389/#F2) · [Vais et al., Fig. 1C](https://pmc.ncbi.nlm.nih.gov/articles/PMC3514735/#fig1)
+
+<a id="fr84-trace-secretion"></a>
+
+## 9 December 2026 · Heat of secretion into a trace-loaded voxel
+
+The trace-stock check compares each port’s heat and stage energy, both final stocks and the normalized total energy residual with a 440-digit free-energy reference. A first voxel starts at 10⁻³⁰⁰ fmol. At stocks of 10¹⁰ and 10³⁰ fmol in the second voxel, the secreting port returns ten times its start. A third control at 10³⁰ fmol returns 1 + 10⁻¹⁰ times its start. The checks use the binary64 input values, both port orders and both NumPy and compiled CPU JAX. Each port is scored on its own scale. [Replay and tolerance](checks/overlapping_field_trace_heat.py)
+
+The earlier candidate passed two of twelve observations and underbooked one port’s heat by as much as 19.94%. The revised candidate passed all twelve. The largest scaled per-port heat error was 1.03 × 10⁻¹⁵, and the largest normalized balance residual was 3.11 × 10⁻¹⁶, both below 10⁻¹³. All 32 ordinary backend/order observations still passed. These results concern numerical heat on the reviewed candidate. A separate port-order replay on the same candidate reproduced the rounded allocation in every order. Both orders refused and rolled back at the exact positive endpoint of 3 × 2⁻⁵⁵ fmol. Qualification on a published multi-port engine remains open. [Ordinary cases](#fr84-shared-heat) · [Endpoint and order control](#fr84-overlapping-partition)
+
+<a id="fr84-shared-heat"></a>
+
+## 9 December 2026 · Heat from simultaneous field returns
+
+For a neutral solute, Lean proves that the change in staging free energy at the effective port volumes minus the grid free-energy change equals the heat released on sampling and return. Each term is nonnegative for proportional uptake and uniform secretion. Active ports divide the untouched portion’s return heat in proportion to their volume shares at that voxel. This includes the case where a port occupies its allocated volume but transfers no solute, leaving that volume in the untouched portion. [Proof and assumptions](CellsProofs/Tissue/OverlappingFieldHeat.lean)
+
+At 310 K two ports each drew 0.5 fmol from the same 1 fmol voxel. Returning 0.25 and 0.75 fmol restored the voxel exactly. Their return heat was 0.197727 and 0.139439 pJ, totaling 0.337166 pJ. Returning 0.75 fmol from both produced zero mixing heat despite the net secretion. For a three-port partial overlap, the two active ports were assigned 0.346383 and 0.221637 pJ and the idle port received zero. Omitting the untouched parcel or splitting its heat equally misses the active ports’ separate readouts. [Inputs, independent energy ledger and replay](checks/overlapping_field_heat.py)
+
+The reference uses rational voxel allocations and 72-digit decimal logarithms. Six controls cover 16 port orderings. On the Phase 2a candidate, NumPy and compiled CPU JAX matched every port’s heat and staging energy. The largest absolute energy residual was 8.33 × 10⁻¹⁷ pJ. At the published baseline the driver exposes the reference and reports that the multi-port kernel is unavailable. Its engine registration awaits a landed revision. The previously reviewed candidate also passed the port-order controls for allocation and rollback. At the deep-depletion boundary both orders refused the positive exact endpoint. Calorimetry paired with individual donor and field inventories remains open. [Port-order and endpoint criteria](#fr84-overlapping-partition)
+
+<a id="fr82-respiratory-quinone"></a>
+
+## 9 December 2026 · Charge, stall and heat in two respiratory laws
+
+In the nonpumping NADH law a chemical proton is consumed on the N side and transmembrane charge is zero. In the quinol oxidase law, one O₂ accepts four electrons and the population declares 0–12 outward proton equivalents. At a positive count h, increasing oxygen activity by a factor f at fixed pH and quinone ratio shifts the stall voltage by −RT ln(f)/(F h), with voltage measured N minus P. At h = 0 the stall is entirely chemical. Lean proves these statements, the direction of both rates, their saturation bounds, detailed balance and nonnegative dissipation. [Respiratory proofs](CellsProofs/Chemistry/RespiratoryQuinone.lean)
+
+On the resolved pump tissue model, the compiled transporter probe matched analytical rates, signed stoichiometric rows, charge, heat and forward/reverse ratios in 378 population states at 310.15 K. Across the 12 positive counts, all 24 O₂-row voltage zeros met the 10⁻⁸ mV tolerance. The largest error in the predicted fourfold oxygen shift was 2.54 × 10⁻¹² mV. At h = 8 the shift was −4.63138 mV. The nonpumping NADH law stalled at 1 mM NAD and the zero-charge oxidase at 0.125 mM O₂ across all three voltage clamps in these synthetic standards. [Compiled checks and inputs](checks/respiratory_quinone.py)
+
+Two independent preparations of wild-type *E. coli* bo₃ released more than one outward proton equivalent per electron. The 1997 study measured 1.75 ± 0.08 (SD, 11 experiments). The 2019 study measured 1.72 ± 0.24 and 1.83 ± 0.04 (two reconstitutions per medium, spread unspecified). Both used calibrated bulk acidification after an oxygen pulse and share an orientation protocol. These central estimates correspond to 7.00, 6.88 and 7.32 outward H⁺ per O₂. Cells gives 8 for its ideal eight-proton population. One outward H⁺ per electron is supplied by quinol oxidation. Subtracting that contribution infers an additional 0.72–0.83 H⁺ per electron. Effective tight coupling at exactly 8 remains open. [Verkhovskaya et al., Fig. 1 and Table 1](https://doi.org/10.1073/pnas.94.19.10128) · [Graf et al., Fig. 4 and Table 1](https://doi.org/10.1038/s41598-019-40723-2)
+
+For type-II NADH oxidation, bacterial vesicle controls distinguish respiratory turnover from gradient formation. Yeast Ndi1 reduces quinone in reconstituted membranes, and a separate cellular bypass restores oxygen consumption while membrane potential stays low. A paired measurement of isolated Ndi1 turnover and translocated protons with a quantitative detection limit is still missing. [Bacterial vesicles](https://doi.org/10.1021/bi00398a029) · [Ndi1 activity, Fig. 4A](https://doi.org/10.1074/jbc.M115.641498) · [Respiration and potential, Fig. 3E,G](https://doi.org/10.1016/j.molcel.2015.12.002) · [Measurement manifest](checks/data/respiratory_quinone.json)
+
 <a id="fr84-overlapping-partition"></a>
 
 ## 9 December 2026 · Several ports drawing on one field voxel
