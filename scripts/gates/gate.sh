@@ -15,7 +15,10 @@
 #      additions (ADDITIONS_FROM) and the removals (REMOVED_OK_FILE) declared before the gate;
 #   2. the guard set and the test files the head changed against the base, within
 #      PRELOCK_TEST_SECONDS of their rows (default 600; the rest are left to the tiers), through the
-#      tier runner, each against its row (scripts/gates/gate_steps.py select);
+#      tier runner, each against its row (scripts/gates/gate_steps.py select); plus, whenever
+#      src/cells/records/spatial_replay* or watched visualizer spatial-replay parity files changed,
+#      the cross-language Node parity suite (`node --test visualizer/tests/spatial_replay.test.mjs`
+#      with `CELLS_ENGINE_PYTHON="$PY"`), failing fast before the lane lock;
 #   2a. with SELECT (a landing with no src/ change; D229 rule 3): the tier-1/2 files the change can
 #      reach, from the nightly's scope map (scripts/gates/scope.py select; SELECT=auto reads
 #      GATE_CACHE/scope-map.json, else SELECT names a map). A refused selection (a src/ change, a
@@ -189,7 +192,7 @@ collect() {  # TREE PREFIX: every test ID under tests/, in the tier runner's env
 
 prelock() {  # Steps 0-2; returns 1 at the first refusal.
   local P=$OUT/prelock base_ids found rc start ruff_bin smap
-  local -a changed_py=()
+  local -a changed_py=() changed_sr=()
   mkdir -p "$P/ids"
   start=$(date +%s)
   steps preflight "$S" "$B" "$P/preflight.json" > "$P/preflight.log" 2>&1
@@ -241,6 +244,26 @@ prelock() {  # Steps 0-2; returns 1 at the first refusal.
   rc=$?; log "prelock tests exit $rc ($(short "$P/select.log")): $(short "$P/tests-verdict.log")"
   [ $rc -eq 0 ] || { log "stopped at the pre-lock tests"; return 1; }
   cold_check "the pre-lock tests" "$P" || return 1
+  mapfile -t changed_sr < <(steps spatial-replay-changed "$S" "$B" 2> /dev/null)
+  if [ ${#changed_sr[@]} -gt 0 ]; then
+    if [ -f "$S/visualizer/tests/spatial_replay.test.mjs" ]; then
+      if ! command -v node > /dev/null 2>&1; then
+        log "prelock spatial-replay parity: node not found (${#changed_sr[@]} changed spatial-replay files)"
+        log "stopped at spatial-replay parity"
+        return 1
+      fi
+      (cd "$S" && CELLS_ENGINE_PYTHON="$PY" light node --test visualizer/tests/spatial_replay.test.mjs) > "$P/spatial-replay.log" 2>&1
+      rc=$?
+      log "prelock spatial-replay parity (${#changed_sr[@]} changed files) exit $rc: $(tail -n 5 "$P/spatial-replay.log" | tr '\n' ' ' | cut -c1-400)"
+      [ $rc -eq 0 ] || { log "stopped at spatial-replay parity"; return 1; }
+    elif [ -f "$B/visualizer/tests/spatial_replay.test.mjs" ]; then
+      log "prelock spatial-replay parity: visualizer/tests/spatial_replay.test.mjs removed in head (${#changed_sr[@]} changed files)"
+      log "stopped at spatial-replay parity"
+      return 1
+    else
+      log "prelock spatial-replay parity: skipped (visualizer/tests/spatial_replay.test.mjs absent in head and base)"
+    fi
+  fi
   steps prelock-passed "$P/tests-verdict.json" "$P/passed-files.txt" > "$P/passed-files.log" 2>&1 \
     && log "prelock passed files reusable in tiers: $(short "$P/passed-files.log")"
   if [ -n "${SELECT:-}" ]; then  # 2a. A selection error or refusal runs the full tiers, never fewer.

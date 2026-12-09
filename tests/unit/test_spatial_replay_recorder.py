@@ -1308,6 +1308,19 @@ def test_each_capability_is_worked_out_from_what_a_run_holds(tmp_path):
     assert entries(folder, "filament")[1]["representations"] == SEE_THROUGH  # As declared.
     manifest = json.loads((folder / C.MANIFEST_FILE).read_bytes())
     assert manifest["required_capabilities"] == ["raw_binary@1"]  # What every run requires.
+    # Cross-language contract registry parity (0.001 s, host-only): catches drift between
+    # src/cells/records/spatial_replay_contract.py and visualizer/schema/spatial_replay/registry.json.
+    registry = ROOT / "visualizer" / "schema" / "spatial_replay" / "registry.json"
+    if registry.is_file():
+        published = json.loads(registry.read_text(encoding="utf-8"))
+        engine_names = json.loads(json.dumps(C.names()))
+        assert published == engine_names
+        first_cap = next(iter(published["capabilities"]))
+        planted = {
+            **published,
+            "capabilities": {k: v for k, v in published["capabilities"].items() if k != first_cap},
+        }
+        assert planted != engine_names
 
 
 # ------------------------------------------------------------------ 11. members and junctions

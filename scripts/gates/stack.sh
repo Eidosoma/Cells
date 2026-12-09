@@ -120,6 +120,19 @@ rerun() {  # STAGE K SNAP DIR ITEM...: the failing check alone on one tree.
       (cd "$snap" && PYTHONPATH="$snap/src:$snap" $RUN "$PY" -B scripts/test_tiers.py run --tiers \
         "$dir/subset.json" --tier 1 2 9 --out "$dir/run" --cpus "$RCPUS" --cap 300 \
         ${tier_cache_args[@]+"${tier_cache_args[@]}"} > "$dir/run.log" 2>&1) ;;
+    spatial-replay)
+      if [ -f "$snap/visualizer/tests/spatial_replay.test.mjs" ]; then
+        if ! command -v node > /dev/null 2>&1; then
+          echo "node not found" > "$dir/check.log"
+          echo 1 > "$dir/rc"
+        else
+          (cd "$snap" && CELLS_ENGINE_PYTHON="$PY" $RUN node --test visualizer/tests/spatial_replay.test.mjs) > "$dir/check.log" 2>&1
+          echo $? > "$dir/rc"
+        fi
+      else
+        echo "spatial_replay.test.mjs absent in $snap" > "$dir/check.log"
+        echo 0 > "$dir/rc"
+      fi ;;
     crossrev)
       base_x=$OUT/gate/crossrev/base
       [ -d "$base_x" ] || base_x=$(from_log "crossrev base from the cache")/sides
