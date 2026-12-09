@@ -1462,7 +1462,7 @@ packed fixture by rewriting a view.
 Built on 9 December 2026 on the branch `spatial-replay-20-population-view`, made from the lane's local integration branch
 `spatial-replay-20` at `34d229972`, and not promoted: how the view draws a population (`POPULATIONS.md`, "How the view
 would draw it" and "What the view must never draw"; the data is step 5's first half, its "Built"), but a large sheet and
-a recorded summary, which wait for their data. It reads what the reader gives (`run.entitiesAt`, `run.population`,
+a recorded summary, which the second round drew (section 13.1, below). It reads what the reader gives (`run.entitiesAt`, `run.population`,
 `run.member`, `run.sample` with a member's id), and changes nothing in the contract, the reader or the validators. The view
 now draws `populations@1` (it is in the lens's `DRAWS`): before, it refused a package that requires it, in words.
 
@@ -1588,31 +1588,9 @@ and the browser check's rows that begin "populations:"), each with a fault plant
 | A smoothed path | A member's path is its saved places, each where it was saved | A place put in between two saved places |
 | A roll | Nothing can carry one: a member's heading is three numbers, and a heading, a capsule, a cylinder, a ring and a cone are each the same all the way round their axis. A helix turned to a heading shows a turn about it chosen by the picture (the shortest turn from its declared axis), and the legend says so | None can be planted: no number of the buffer turns a member about its heading |
 
-**For the builder who draws a large sheet and a recorded summary.**
-
-- **Until a large sheet is drawn, it is named and not played.** A run with a surface's epoch that names `face_population`,
-  or a population that `joins` another, is refused in words (`undrawnSheet` in `src/lenses/spatial_population.js`, called
-  where the lens refuses a shape it cannot draw), so that a view which draws `populations@1` never plays such a sheet with
-  its surface drawn and its junctions left out in silence. The builder who draws it removes that refusal.
-- **A large sheet** (`POPULATIONS.md`, "A large sheet"): a surface's epoch that names `face_population` has its faces in
-  its population's table order, so a quantity of the cells' population colours face *f* from row *f* of `run.entitiesAt`
-  of that epoch, with no list to map: `SurfaceDrawing.paintEntities` (`src/lenses/spatial_surface.js`) finds its slots in
-  `track.entities`, which a population's track has not, and is where that row is to be read. A face then is a member:
-  its press can give the member's page id (`spatial:<run>:<cells>:<number>`), and `PickedMember` gives its panel, its life,
-  its parent and its daughters as they are; the list of parts' line and the finding by number (`membersAsked`), the card's
-  count and histogram (`PopulationChoice`), lineage and a member's chart serve any population, whatever draws it. A
-  population of junctions joins two populations' rows: the bands on edges (`src/lenses/spatial_junctions.js`) find a
-  junction's two cells by their entities, and will find them by the `from` and `to` columns.
-- **A recorded summary** (`POPULATIONS.md`, "Summaries"): a quantity of the population's own entity, on a track that lists
-  that one entity, so the card's table already gives it under that entity's name and the charts chart it with no member
-  named. What is left: its `summary` said in words beside it (statistic, of which quantity, where); the card's count line
-  set beside a recorded count of the same population, each said for what it is, never one in place of the other; and a
-  recorded distribution, a quantity with members as bins, drawn beside the viewer's own histogram and kept apart from it.
-
-**What the reader would give that the view needs** (asked of the data's builder): a population's poses as one typed
-array (`run.entitiesAt` refuses a track of two arrays), so that a shape placed by a pose track is drawn; and, for the
-places and the charts, the reader's own word for a member's row and life in a segment, where the view now asks the
-population's reader (`tableOf`, `aliveAt`) itself.
+**A large sheet and a recorded summary** were left to a second round: until it, a large sheet was named and not played
+(`undrawnSheet`, gone since). Section 13.1 says what it built. The reader's calls the view still needs are at the end of
+section 13.1.
 
 ### What it costs: measured, 9 December 2026
 
