@@ -48,7 +48,7 @@ import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resol
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
 import { POPULATION_VARIANTS as CROWD_VARIANTS, writePopulationPackages } from "../tools/lib/spatial_population_packages.mjs";
-import { aliveCount, histogramOf } from "../src/lenses/spatial_population.js";
+import { aliveCount, histogramOf, livingAt } from "../src/lenses/spatial_population.js";
 import { undrawnCrowd } from "../src/lenses/spatial_kinds.js";
 import { NAMES } from "../src/spatial/contract.js";
 import { createServer, listPackages } from "../tools/serve.mjs";
@@ -61,7 +61,7 @@ test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
-const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "populations", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "junctions-compact", "lives", "many-turns", "populations", "sheet", "surface", "two-clocks"];
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
@@ -74,9 +74,10 @@ assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtur
 // "members-one", one body with a quantity of eight members (no fixture has members on one part, or a list to cut);
 // and "two-cells", one junction drawn on an edge whose flow changes sign (none of the fixture's drawn junctions does);
 // and "sheet-cases", two cells three ways: flat with a corner masked and a state of each vertex, turned up at their edge,
-// and see-through, one of them listed clockwise (no fixture has any of these).
+// and see-through, one of them listed clockwise (no fixture has any of these); and "sheet-renumbered", the fixture
+// junctions-compact with its cells numbered apart from their faces' places (none of the fixture's cells is).
 const own = path.join(scratch, "own");
-writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet", "members-one", "two-cells", "sheet-cases"], fixtures, own);
+writeTestPackages(ROOT, ["lined-up", "surface-drawn", "flat-sheet", "members-one", "two-cells", "sheet-cases", "sheet-renumbered"], fixtures, own);
 const cases = (run) => openPackage(folderResolver(path.join(own, "sheet-cases"))).then((pkg) => pkg.openRun(run));
 const open = async (name, run) => (await openPackage(folderResolver(path.join(packages, name)))).openRun(run);
 const COLOURS = { simulated: new T.Color("#246"), context: new T.Color("#888"), mark: new T.Color("#c48") };
@@ -1835,6 +1836,102 @@ test("junctions: on the edge two cells share, a segment's line where they share 
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.equal(Object.fromEntries(two.describe("spatial:cells-a:j-b-a").facts)["A difference across the junction, counted positive"], "Cell A's value less Cell B's");
   two.dispose();
+});
+
+test("a large sheet: its cells a population's faces and its junctions found in their tables, drawn as the same sheet stated entity by entity, each never-draw with a fault planted", async () => {
+  // The fixture junctions-compact states the sheet of the fixture junctions through populations (its maker's docstring):
+  // cell-k is cells:k, face k; j-0-1, j-0-2, j-1-3, j-2-3 and j-0-3 are joins:0 to joins:4, the last with its seam from
+  // (1, 1, 0.5) to (3, 3, 0.5); j-bath and j-node are bath-joins:0 and node-joins:0, each with an end a declared entity.
+  // The check's own sheet-renumbered is the same with its cells numbered 10, 13, 17 and 20 (tools/lib/spatial_test_packages.py).
+  const explicit = await open("junctions", "junctions-a"), compact = await open("junctions-compact", "junctions-a");
+  const renumbered = await (await openPackage(folderResolver(path.join(own, "sheet-renumbered")))).openRun("junctions-a");
+  for (const run of [explicit, compact, renumbered]) for (const time of [0, 0.25]) await run.prepare(time);
+  const sceneOf = (run, colouring = null) => {
+    const scene = new ArmScene(run, { scale: 1, colours: TONES, colouring });
+    scene.place(0.25);
+    return scene;
+  };
+  const bands = (scene) => {
+    const edges = scene.surfaces[0].edgesNow, out = [];
+    for (let j = 0; j < edges.count; j += 1) out.push(Array.from(edges.bands.instanceMatrix.array.subarray(16 * j, 16 * j + 16), (value) => Math.round(value * 1e9) / 1e9).join(","));
+    return out.sort();
+  };
+  const [one, two, three] = [explicit, compact, renumbered].map((run) => sceneOf(run));
+  // Its four bands on the same four edges, the slab as deep, the outlines drawn; the seam's rod where the segment's is.
+  assert.deepEqual([bands(two), bands(three), two.surfaces[0].slab, two.surfaces[0].depth, Boolean(two.surfaces[0].current.seams)], [bands(one), bands(one), true, 0.25, true]);
+  const rod = [...one.forms.values()].find((form) => form.key.startsWith("cylinder:")), seams = two.surfaces[0].rodsNow;
+  assert.deepEqual([seams.length, seams[0].count, seams[0].population.id, seams[0].finish], [1, 1, "joins", "recorded"]);
+  assert.deepEqual(Array.from(seams[0].rods.instanceMatrix.array.subarray(0, 16)), Array.from(rod.mesh.instanceMatrix.array.subarray(0, 16)));
+  // A press on a face picks its cell as a member, on a band its junction, on the seam its junction; renumbered, its own numbers.
+  const id = (rest) => `spatial:junctions-a:${rest}`;
+  assert.deepEqual([pickDown(two, 0.5, 1.5), pickDown(two, 2, 0.6), pickDown(two, 1.6, 1.6), pickDown(three, 0.5, 1.5), pickDown(three, 3.5, 3.5), pickDown(three, 2, 0.6)], [id("cells:0"), id("joins:0"), id("joins:4"), id("cells:10"), id("cells:20"), id("joins:0")]);
+  for (const scene of [one, two, three]) scene.dispose();
+
+  // Coloured by the cells' amounts (one track of one id in both), on one scale: each face's colour is its cell's, row f's.
+  const amounts = await rangeOf(explicit, "cell-amount"), byAmount = scaleOf(explicit.tracks.get("cell-amount"), [amounts], { arms: [{ run: explicit, label: "a" }] });
+  const faceColours = (scene) => Array.from(scene.surfaces[0].current.paints.faceRGB, (value) => Math.round(value * 1e7) / 1e7);
+  const [amountOne, amountTwo] = [explicit, compact].map((run) => sceneOf(run, { trackId: "cell-amount", scale: byAmount }));
+  assert.deepEqual(faceColours(amountTwo), faceColours(amountOne));
+  assert.ok(amountTwo.surfaces[0].current.paints.faceBlank.every((blank) => blank === 0));
+  for (const scene of [amountOne, amountTwo]) scene.dispose();
+  // Coloured by the flow, on the explicit sheet's scale (its own track covers seven junctions, the compact form's five):
+  // each band and the seam take their junction's colour, and each dart points the same way.
+  const flows = await rangeOf(explicit, "junction-flow"), byFlow = scaleOf(explicit.tracks.get("junction-flow"), [flows], { arms: [{ run: explicit, label: "a" }] });
+  const flowOne = sceneOf(explicit, { trackId: "junction-flow", scale: byFlow }), flowTwo = sceneOf(compact, { trackId: "joins-flow", scale: byFlow });
+  const coloured = (scene) => {
+    const edges = scene.surfaces[0].edgesNow, out = [];
+    for (let j = 0; j < edges.count; j += 1) out.push([...edges.bands.instanceMatrix.array.subarray(16 * j, 16 * j + 16), ...edges.bands.instanceColor.array.subarray(3 * j, 3 * j + 3), ...edges.arrows.instanceMatrix.array.subarray(16 * j, 16 * j + 16)].map((value) => Math.round(value * 1e7) / 1e7).join(","));
+    return out.sort();
+  };
+  assert.deepEqual(coloured(flowTwo), coloured(flowOne));
+  const segment = [...flowOne.forms.values()].find((form) => form.key.startsWith("cylinder:")), dart = flowOne.forms.get("dart:ink"), seam = flowTwo.surfaces[0].rodsNow[0];
+  near([...seam.rods.instanceColor.array.subarray(0, 3), ...seam.darts.instanceMatrix.array.subarray(0, 16)], [...segment.mesh.instanceColor.array.subarray(0, 3), ...dart.mesh.instanceMatrix.array.subarray(0, 16)], 1e-6);
+  for (const scene of [flowOne, flowTwo]) scene.dispose();
+
+  // Never drawn: a cell outside its life. No sound package has one within its surface's epoch (both validators refuse it),
+  // so the reader is given a stand-in table in which cells:2 is born at 0.25 s: its face is folded to nothing before then,
+  // drawn from then, and the life rule (livingAt) is asked of the table, row 2. Planted: the life of the cells taken to
+  // change nowhere (the rule not asked): its face is drawn before its birth, and the reading fails.
+  const real = compact.population.bind(compact);
+  compact.population = (domainId, time, side, more) => {
+    const found = real(domainId, time, side, more);
+    return domainId === "cells" && found.status === "read" ? { ...found, born: Uint8Array.of(0, 0, 1, 0), birth_s: Float64Array.of(0, 0, 0.25, 0) } : found;
+  };
+  const lives = new ArmScene(compact, { scale: 1, colours: TONES }), folded = (time) => {
+    lives.place(time);
+    const mesh = lives.surfaces[0].current, start = mesh.faceOffsets[2] * 3, end = mesh.faceOffsets[3] * 3;
+    return mesh.position.subarray(start, end).every((value) => value === 0);
+  };
+  assert.deepEqual([folded(0.125), folded(0.25), folded(0.5), folded(0.125)], [true, false, false, true]);
+  lives.surfaces[0].current.lives.changes = false;
+  assert.equal(folded(0.125), false, "planted: the cells' lives taken to change nowhere: cells:2 is drawn before its birth");
+  lives.surfaces[0].current.lives.changes = true;
+  assert.equal(folded(0.125), true);
+  lives.dispose();
+  compact.population = real;
+  // The life rule is stated once (spatial_population.js, livingAt): the viewer's count is the rows it holds alive.
+  const table = { count: 4, born: Uint8Array.of(0, 1, 0, 1), birth_s: Float64Array.of(0, 0.25, 0, 0.5), retired: Uint8Array.of(1, 0, 0, 1), death_s: Float64Array.of(0.25, 0, 0, 0.75) };
+  for (const [time, side] of [[0, "at"], [0.25, "at"], [0.25, "before"], [0.5, "before"], [0.75, "at"], [0.75, "before"]]) assert.equal(aliveCount(table, time, side), [0, 1, 2, 3].filter((k) => livingAt(table, k, time, side)).length);
+  assert.deepEqual([0, 1, 2, 3].map((k) => [livingAt(table, k, 0.25, "at"), livingAt(table, k, 0.25, "before")]), [[false, true], [true, false], [true, true], [false, false]]);
+
+  // The page: the cells' and the junctions' panels, the list's lines and a member found by number (the renumbered sheet).
+  const lens = new SpatialLens(null, null, { resolver: folderResolver(path.join(packages, "junctions-compact")), document: null, autoplay: false });
+  await lens.ready;
+  await rested(lens);
+  lens.seek(0.25);
+  await rested(lens);
+  const facts = (rest) => Object.fromEntries(lens.describe(id(rest)).facts);
+  assert.deepEqual([facts("cells:1")["Drawn as"], facts("cells:1")["The flow through each junction, at its junctions"]], ["a face of the surface of A sheet of cells: the face its population's table puts it at, its row", "Junction 0 (joins), with Cell 0: 0.5 amol/s, counted positive from Cell 0 to Cell 1 · Junction 2 (joins), with Cell 3: 0.5 amol/s, counted positive from Cell 1 to Cell 3 · simulated"]);
+  assert.deepEqual([facts("joins:0")["Drawn as"], facts("joins:0")["Its first end"], facts("joins:0")["Its second end"], facts("joins:0")["The flow through each junction, counted positive"]], ["a band on the edge between Cell 0 and Cell 1, a form of the picture's own", "Cell 0", "Cell 1", "From Cell 0 to Cell 1"]);
+  assert.deepEqual([facts("joins:4")["Drawn as"], facts("joins:4")["Its seam"], facts("bath-joins:0")["Drawn as"], facts("bath-joins:0")["Its first end"]], ["its seam: a rod from one place to the other, as a segment is drawn, its width the picture's own", "From (1, 1, 0.5) to (3, 3, 0.5) nm, as its junctions' table states it", "Not drawn: one of its ends is A bath, a declared part and no cell of the sheet, and it states no seam", "A bath"]);
+  assert.deepEqual(lens.sections("")[0].entities.slice(0, 2).map((item) => item.label), ["A sheet of cells: 4 alive at 0.25 s (the viewer's count)", "The sheet's junctions: 5 (joins), 1 (bath-joins), 1 (node-joins) alive at 0.25 s (the viewer's count)"]);
+  assert.deepEqual(lens.sections("junction 0")[0].entities.slice(0, 3).map((item) => item.id).sort(), [id("bath-joins:0"), id("joins:0"), id("node-joins:0")]);
+  lens.dispose();
+  const again = new SpatialLens(null, null, { resolver: folderResolver(path.join(own, "sheet-renumbered")), document: null, autoplay: false });
+  await again.ready;
+  await rested(again);
+  assert.deepEqual([again.findMember(17, "cells"), again.findMember(2, "cells"), again.describe(id("cells:17")).label], [id("cells:17"), null, "Cell 17"]);
+  again.dispose();
 });
 
 test("a sheet's totals on the card under its own name, and a bath and a node no shape draws: listed, chosen, and where their values come from", async () => {

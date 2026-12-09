@@ -16,7 +16,7 @@ import { MOST_TURN } from "./spatial_field.js";
 import { sampledFrom, sampledName } from "../spatial/fields.js";
 import { SpatialChart } from "./spatial_chart.js";
 import { hasEnds } from "../spatial/range.js";
-import { partLabel } from "./spatial_path.js";
+import { partLabel, sourceOf } from "./spatial_path.js";
 import { MEMBER_LIMIT, memberBytes, memberFits } from "../charts/members.js";
 
 /** What a population calls its members, in the plural and in small letters: "Body" gives "bodies". */
@@ -338,25 +338,15 @@ export class SpatialCard {
     const view = this.view, crowd = view.crowd, shown = crowd.shown();
     this.crowdLines = [];
     this.histograms = [];
+    this.recordedLines = [];
+    this.distributions = [];
     this.lineageLine = null;
     if (!shown.length) return null;
-    const first = shown[0], one = first.population.of.label, plural = pluralOf(one);
-    const kinds = [...new Set(shown.flatMap((item) => item.shapes.map((shape) => `${shape.kind.replace("_", " ")}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`)))].join(", ");
-    const head = h("p", { class: "sp-crowd-head" }, `${first.entity?.label ?? first.population.id}: ${plural}, each “${one}” and its number, drawn as a ${kinds}, one for each ${one.toLowerCase()} the run records at the time shown.`);
-    // The viewer's count at the playhead, in each arm: filled by readout.
-    this.crowdLines = shown.map((item) => ({ ...item, line: h("p", { class: "sp-crowd-count", role: "status" }), last: null }));
-    const thinned = shown.flatMap(({ arm, population }) => crowd.thinned(arm.run, population).map((words) => h("p", { class: "sp-crowd-thinned" }, `${view.arms.length > 1 ? `${arm.label}: ` : ""}How the run says it recorded them: “${words.replace(/\.$/, "")}”. The viewer's count is of the ${plural} it saved.`)));
-    // Finding a member by its number: the page chooses it, as a press in the picture or the list does.
-    const said = h("p", { class: "sp-crowd-found", role: "status", hidden: true });
-    const box = h("input", { class: "sp-crowd-number", type: "number", min: "0", step: "1", inputmode: "numeric", "aria-label": `Find a ${one.toLowerCase()} by its number` });
-    const find = () => {
-      const number = Number(box.value), id = box.value !== "" && Number.isInteger(number) && number >= 0 ? view.findMember(number) : null;
-      said.hidden = Boolean(id);
-      said.textContent = id ? "" : box.value === "" || !Number.isInteger(number) || number < 0 ? `A ${one.toLowerCase()}'s number is a whole number, 0 or more.` : `No ${one} ${number} in the tables of the population read so far.`;
-      if (id) emit(box, "cells-select", { id, fly: true });
-    };
-    const finder = h("div", { class: "sp-crowd-find", role: "search" }, h("label", {}, h("span", {}, `Find a ${one.toLowerCase()} by its number `), box), h("button", { type: "button", class: "sp-crowd-go", onclick: find }, "Find"));
-    box.addEventListener("keydown", (event) => event.key === "Enter" && find());
+    // One block for each population shown, by its id (the first arm's words): what it is and how it is drawn, the viewer's
+    // count in each arm, what the run records over it beside that count, and finding a member by its number.
+    const firsts = [];
+    for (const item of shown) if (!firsts.some((one) => one.population.id === item.population.id)) firsts.push(item);
+    const blocks = firsts.flatMap((first) => this.populationBlock(first, shown.filter((item) => item.population.id === first.population.id)));
     // The member chosen: kept in the middle, charted by its id (the workbench, `track@<member>` in the address), where
     // reading one member's series fits what a chart of one member reads (src/charts/members.js, memberFits).
     const chosen = view.chosenMember(), quantities = crowd.quantities();
@@ -367,9 +357,10 @@ export class SpatialCard {
           "div",
           { class: "sp-crowd-chosen", role: "group", "aria-label": "The member chosen" },
           h("p", {}, `${view.describe(view.selected)?.label ?? chosen.member} chosen (${chosen.member}).`),
-          h("button", { type: "button", class: "pill-button sp-crowd-follow", "aria-pressed": String(view.follow === chosen.member), onclick: () => view.setFollow(view.follow === chosen.member ? null : chosen.member) }, "Keep it in the middle"),
+          // Kept in the middle where the run records a place of it (a large sheet's cell has none of its own: its face's corners are its sheet's).
+          sourceOf(chosen.arm.run, chosen.member).none ? null : h("button", { type: "button", class: "pill-button sp-crowd-follow", "aria-pressed": String(view.follow === chosen.member), onclick: () => view.setFollow(view.follow === chosen.member ? null : chosen.member) }, "Keep it in the middle"),
           ...fits.map((item) => h("button", { type: "button", class: "pill-button sp-crowd-chart", onclick: () => this.chartMember(item.id, chosen.member) }, `Chart its ${item.label.toLowerCase()}`)),
-          past.length ? h("p", { class: "sp-crowd-thinned" }, `Not charted here: ${past.map((item) => item.label.toLowerCase()).join(", ")}, of which one ${one.toLowerCase()}'s series is one place of every row of ${(memberBytes(chosen.arm.run, past[0].id) / 1e6).toFixed(1)} MB of the run's resources, past the ${MEMBER_LIMIT / 1048576} MiB a chart of one member reads.`) : null
+          past.length ? h("p", { class: "sp-crowd-thinned" }, `Not charted here: ${past.map((item) => item.label.toLowerCase()).join(", ")}, of which one ${(chosen.arm.run.populations?.get(chosen.member.split(":")[0])?.of.label ?? "member").toLowerCase()}'s series is one place of every row of ${(memberBytes(chosen.arm.run, past[0].id) / 1e6).toFixed(1)} MB of the run's resources, past the ${MEMBER_LIMIT / 1048576} MiB a chart of one member reads.`) : null
         )
       : null;
     // The viewer's own histogram of a quantity at the saved time shown: chosen here, drawn apart, filled by readout.
@@ -389,11 +380,91 @@ export class SpatialCard {
         })
       : [];
     for (const item of this.histograms) item.figure = h("figure", { class: "sp-crowd-histogram", "aria-label": "The viewer's own histogram: worked out by the viewer, not recorded" }, item.words, h("div", { class: "sp-crowd-bars", "aria-hidden": "true" }, ...item.bars));
-    // Lineage: the picture's own lines, off as every package opens.
-    this.lineageLine = crowd.lineage ? h("p", { class: "sp-crowd-lineage-says", role: "status" }) : null;
-    const lineage = h("button", { type: "button", class: "pill-button sp-crowd-lineage", "aria-pressed": String(crowd.lineage), title: "Lines from where a parent was last recorded to where each of its daughters is: the picture's own, not recorded", onclick: () => view.setLineage(!crowd.lineage) }, "Lineage: the picture's own lines");
+    // The viewer's own histograms and the run's recorded distributions stand side by side, each said for what it is.
+    const figures = this.histograms.length || this.distributions.length ? h("div", { class: "sp-crowd-figures" }, ...this.histograms.map((item) => item.figure), ...this.distributions.map((item) => item.figure)) : null;
+    // Lineage: the picture's own lines, off as every package opens, where a population is drawn by its own shapes.
+    const crowds = shown.some((item) => item.as === "shapes");
+    this.lineageLine = crowd.lineage && crowds ? h("p", { class: "sp-crowd-lineage-says", role: "status" }) : null;
+    const lineage = crowds ? h("button", { type: "button", class: "pill-button sp-crowd-lineage", "aria-pressed": String(crowd.lineage), title: "Lines from where a parent was last recorded to where each of its daughters is: the picture's own, not recorded", onclick: () => view.setLineage(!crowd.lineage) }, "Lineage: the picture's own lines") : null;
     const unread = crowd.words ? h("p", { class: "sp-refused", role: "status" }, crowd.words) : null;
-    return h("section", { class: "sp-crowd", "aria-label": `${first.entity?.label ?? first.population.id}: the population` }, head, ...this.crowdLines.map(({ line }) => line), ...thinned, finder, said, member, choose, ...this.histograms.map((item) => item.figure), lineage, this.lineageLine, unread);
+    const first = firsts[0];
+    return h("section", { class: "sp-crowd", "aria-label": `${first.entity?.label ?? first.population.id}: ${firsts.length > 1 ? "the populations" : "the population"}` }, ...blocks, member, choose, figures, lineage, this.lineageLine, unread);
+  }
+
+  /**
+   * One population's block (populationControl): what it is and how its members are drawn; the viewer's count in each arm
+   * (filled by readout); what the run records over it (its summaries, POPULATIONS.md, "Summaries"), each said as what it
+   * is: its statistic, what it is a statistic of, where, and its origin, with its value at the time shown beside the
+   * viewer's own count, recorded by the run and never merged with it (a recorded distribution stands beside the
+   * viewer's own histogram); what the run says of how it recorded them; and finding a member by its number.
+   */
+  populationBlock(first, items) {
+    const view = this.view, crowd = view.crowd, population = first.population, one = population.of.label, plural = pluralOf(one), sheet = first.shapes.map((shape) => first.arm.run.entities.get(shape.entity_id)?.label ?? shape.entity_id).join(", ");
+    const kinds = [...new Set(items.flatMap((item) => item.shapes.map((shape) => `${shape.kind.replace("_", " ")}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`)))].join(", ");
+    const drawn = first.as === "faces" ? `drawn as the faces of ${sheet}, each the face its table puts it at` : first.as === "junctions" ? `drawn on ${sheet}: each as a band on the edge its two cells share, or as its seam where the run states one; one with an end that is a part with no shape, and no seam, is listed and not drawn` : `drawn as a ${kinds}`;
+    const head = h("p", { class: "sp-crowd-head" }, `${first.entity?.label ?? population.id}${first.entity && crowd.shown().filter((item) => item.entity === first.entity && item.arm === first.arm).length > 1 ? ` (${population.id})` : ""}: ${plural}, each “${one}” and its number, ${drawn}, one for each ${one.toLowerCase()} the run records at the time shown.`);
+    // The viewer's count at the playhead, in each arm: filled by readout.
+    const lines = items.map((item) => ({ ...item, line: h("p", { class: "sp-crowd-count", role: "status" }), last: null }));
+    this.crowdLines.push(...lines);
+    // What the run records over it: one line for each statistic of one number, its value filled by readout beside the
+    // viewer's count; one figure for each distribution, beside the viewer's own histogram (populationControl).
+    const recorded = [], said = [];
+    for (const { arm } of items) {
+      for (const track of crowd.summaries(arm.run, population)) {
+        const prefix = view.arms.length > 1 ? `${arm.label}: ` : "";
+        said.push(h("p", { class: "sp-crowd-summary" }, `${prefix}${track.label}: recorded by the run, ${this.summaryWords(arm.run, track)} · ${track.declared.origin.kind}${track.declared.origin.says ? ` (${track.declared.origin.says.replace(/\.$/, "")})` : ""}.`));
+        if (track.summary.statistic === "distribution") {
+          const bins = (track.members ?? []).map(() => h("span", { class: "sp-recorded-bar" })), words = h("figcaption", { role: "status" }), list = h("p", { class: "sp-recorded-bins", role: "status" });
+          const figure = h("figure", { class: "sp-recorded-distribution", "aria-label": `${track.label}: recorded by the run, not worked out by the viewer` }, words, h("div", { class: "sp-recorded-bars", "aria-hidden": "true" }, ...bins), list);
+          this.distributions.push({ arm, track, bins, words, list, figure });
+        } else recorded.push({ arm, track, line: h("p", { class: "sp-crowd-recorded", role: "status" }) });
+      }
+    }
+    this.recordedLines.push(...recorded);
+    const thinned = items.flatMap(({ arm }) => crowd.thinned(arm.run, population).map((words) => h("p", { class: "sp-crowd-thinned" }, `${view.arms.length > 1 ? `${arm.label}: ` : ""}How the run says it recorded them: “${words.replace(/\.$/, "")}”. The viewer's count is of the ${plural} it saved.`)));
+    // Finding a member by its number: the page chooses it, as a press in the picture or the list does.
+    const found = h("p", { class: "sp-crowd-found", role: "status", hidden: true });
+    const box = h("input", { class: "sp-crowd-number", type: "number", min: "0", step: "1", inputmode: "numeric", "aria-label": `Find a ${one.toLowerCase()} by its number${new Set(crowd.shown().map((item) => item.population.id)).size > 1 ? ` (${population.id})` : ""}` });
+    const find = () => {
+      const number = Number(box.value), id = box.value !== "" && Number.isInteger(number) && number >= 0 ? view.findMember(number, population.id) : null;
+      found.hidden = Boolean(id);
+      found.textContent = id ? "" : box.value === "" || !Number.isInteger(number) || number < 0 ? `A ${one.toLowerCase()}'s number is a whole number, 0 or more.` : `No ${one} ${number} in the tables of the population read so far.`;
+      if (id) emit(box, "cells-select", { id, fly: true });
+    };
+    const finder = h("div", { class: "sp-crowd-find", role: "search" }, h("label", {}, h("span", {}, `Find a ${one.toLowerCase()} by its number `), box), h("button", { type: "button", class: "sp-crowd-go", onclick: find }, "Find"));
+    box.addEventListener("keydown", (event) => event.key === "Enter" && find());
+    return [head, ...lines.map(({ line }) => line), ...recorded.map(({ line }) => line), ...said, ...thinned, finder, found];
+  }
+
+  /**
+   * What a quantity recorded over a population is (POPULATIONS.md, "Summaries"), in words, from its `summary` as the run
+   * states it (the reader's `track.summary`): its statistic, what it is a statistic of, and where (a box with its frame,
+   * or those in a state, by its named value).
+   */
+  summaryWords(run, track) {
+    const summary = track.summary, population = run.populations?.get(summary.population_id), plural = population ? pluralOf(population.of.label) : `members of “${summary.population_id}”`;
+    const of = summary.of_track_id ? `“${run.tracks.get(summary.of_track_id)?.label ?? summary.of_track_id}”` : null;
+    const what = {
+      count: `the count of the ${plural}`,
+      sum: `the sum of ${of} over the ${plural}`,
+      mean: `the mean of ${of} over the ${plural}`,
+      least: `the least of ${of} over the ${plural}`,
+      most: `the most of ${of} over the ${plural}`,
+      quantile: `the ${number(summary.q)} quantile of ${of} over the ${plural}`,
+      distribution: `the distribution of ${of} over the ${plural}, in ${track.members?.length ?? 0} bins, each from its low edge up to and not including its high edge, in the order the run records them`,
+    }[summary.statistic] ?? `a statistic “${summary.statistic}” of the ${plural}`;
+    const where = summary.where, unit = run.view.coordinates?.length_unit ?? "";
+    if (where?.kind === "box") return `${what} in a box from (${where.low.map(number).join(", ")}) to (${where.high.map(number).join(", ")}) ${unit} in the frame “${where.frame_id}”`;
+    if (where?.kind === "category") {
+      const state = run.tracks.get(where.track_id), word = state?.declared.quantity?.categories?.[String(where.value)] ?? `category ${where.value}`;
+      return `${what} whose “${state?.label ?? where.track_id}” is “${word}”`;
+    }
+    return what;
+  }
+
+  /** A bin of a recorded distribution in words, as the half-open bin it is: "[1, 2) nm", from its low edge up to and not including its high edge. */
+  binWords(member, unit) {
+    return `[${number(member.low)}, ${number(member.high)})${unit ? ` ${unit}` : ""}`;
   }
 
   /** Chart a member's quantity by its id on the workbench (`track@<member>`), opened where it is closed. */
@@ -654,6 +725,12 @@ export class SpatialCard {
       if (item.last !== found.count) (changed = item.last !== null), (item.last = found.count);
     }
     if (changed) view.onIndex?.(); // the list of parts gives the count too
+    // What the run records over a population, at the time shown, each beside the viewer's own and never in its place.
+    for (const item of this.recordedLines ?? []) {
+      const prefix = view.arms.length > 1 ? `${item.arm.label}: ` : "", text = `${prefix}${this.recordedWords(item.arm, item.track)}`;
+      if (item.line.textContent !== text) item.line.textContent = text;
+    }
+    for (const item of this.distributions ?? []) this.distributionReadout(item);
     for (const item of this.histograms ?? []) {
       const found = crowd.histogram(item.arm, item.of), track = item.arm.run.tracks.get(item.of), prefix = view.arms.length > 1 ? `${item.arm.label}: ` : "";
       const unit = found.unit ? ` ${found.unit}` : "";
@@ -671,6 +748,38 @@ export class SpatialCard {
       const text = `Lineage, the picture's own: ${drawn} ${drawn === 1 ? "line" : "lines"} from where a parent was last recorded to where its daughter is now.${unread ? ` ${unread} not drawn: their parent's last place is not read yet, and nothing is fetched for lineage.` : ""}${past ? ` ${past} not drawn: their parents died at more times than lineage reads.` : ""}`;
       if (this.lineageLine.textContent !== text) this.lineageLine.textContent = text;
     }
+  }
+
+  /**
+   * A recorded statistic of one number at the time shown, in words: its value as the reader gives it (RunView.sample,
+   * the track's own policy, the same as the card's table), said to be the run's and not the viewer's. A count stands so
+   * beside the viewer's own count, and where the two differ the page shows both and says nothing more.
+   */
+  recordedWords(arm, track) {
+    const { time, side } = this.view.readAt(arm), said = valueWords(arm.run, track, time, side, 0, null);
+    return `Recorded by the run: ${track.label}, ${said.text ?? "no value"} at ${seconds(time)}${said.title ? ` (${said.title.replace(/\.$/, "")})` : ""}. The run's own number, not worked out by the viewer.`;
+  }
+
+  /**
+   * A recorded distribution at the time shown (POPULATIONS.md, "Summaries"): each of its bins, the half-open bin it is
+   * (binWords), in the order the run records them, with its count, as bars and in words, said to be the run's and not
+   * the viewer's. Read as the quantity it is (RunView.sample): nothing is worked out again from the members' rows.
+   */
+  distributionReadout(item) {
+    const { arm, track, bins, words, list } = item, { time, side } = this.view.readAt(arm), run = arm.run;
+    const found = run.sample(track.id, time, side), values = found.values ?? null, unit = run.tracks.get(track.summary.of_track_id)?.unit ?? "", shown = unit && unit !== "1" ? unit : "";
+    const counts = (track.members ?? []).map((member, k) => (values && values[k] !== null && values[k] !== undefined && Number.isFinite(values[k]) ? values[k] : null));
+    const most = Math.max(1, ...counts.filter((count) => count !== null));
+    const prefix = this.view.arms.length > 1 ? `${arm.label}: ` : "";
+    const caption = values ? `${prefix}Recorded by the run at ${seconds(time)}, not worked out by the viewer: ${track.label}, ${track.members.length} bins in the order the run records them, each from its low edge up to and not including its high edge.` : `${prefix}Recorded by the run: ${track.label}, no value at ${seconds(time)}${found.reason ? ` (${found.reason.replace(/\.$/, "")})` : ""}.`;
+    if (words.textContent !== caption) words.textContent = caption;
+    const text = (track.members ?? []).map((member, k) => `${this.binWords(member, shown)}: ${counts[k] === null ? "no value" : number(counts[k])}`).join(" · ");
+    if (list.textContent !== text) list.textContent = text;
+    bins.forEach((bar, k) => {
+      const height = counts[k] === null ? "0%" : `${Math.round((100 * counts[k]) / most)}%`;
+      if (bar.style.height !== height) bar.style.height = height;
+      bar.title = `${this.binWords(track.members[k], shown)}: ${counts[k] === null ? "no value" : number(counts[k])}`;
+    });
   }
 
   /**
@@ -786,4 +895,12 @@ export const CARD_STYLES = `
 .sp-crowd-histogram figcaption{font-size:11px;line-height:1.35;color:var(--muted);font-variant-numeric:tabular-nums}
 .sp-crowd-bars{display:flex;align-items:flex-end;gap:1px;height:34px}
 .sp-crowd-bar{flex:1;min-height:1px;background:repeating-linear-gradient(135deg,var(--muted) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px var(--muted)}
+.sp-crowd-recorded,.sp-crowd-summary,.sp-recorded-bins{margin:0;font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums}
+.sp-crowd-recorded{border-left:2px solid var(--fg);padding-left:7px}
+.sp-crowd-summary{color:var(--muted)}
+.sp-crowd-figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px}
+.sp-recorded-distribution{margin:0;display:grid;gap:3px;border:1px solid var(--line);border-radius:6px;padding:5px 6px}
+.sp-recorded-distribution figcaption{font-size:11px;line-height:1.35;font-variant-numeric:tabular-nums}
+.sp-recorded-bars{display:flex;align-items:flex-end;gap:2px;height:34px}
+.sp-recorded-bar{flex:1;min-height:1px;background:var(--fg)}
 `;

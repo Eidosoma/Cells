@@ -36,6 +36,39 @@ export const facePopulationsOf = (domain) => new Set((domain?.epochs ?? []).map(
 /** The populations of junctions of a run that join one of `populations` (ids): the reader's, in the run's order. */
 export const joiningOf = (run, populations) => [...(run.populations?.values() ?? [])].filter((population) => population.joins && populations.has(population.joins));
 
+/** The surface shapes of a run whose faces are the members of the population `populationId` in some epoch: a large sheet's cells are drawn as its faces. */
+export const sheetsOfPopulation = (run, populationId) => [...run.shapes.values()].filter((shape) => shape.kind === "surface" && facePopulationsOf((run.view?.domains ?? []).find((domain) => domain.domain_id === shape.domain_id)).has(populationId));
+
+/** Whether the faces of two members of a large sheet's cells (by their numbers) share an edge in the epoch `found` (the reader's surface). */
+export function shareEdge(found, a, b) {
+  const numbers = found?.faceNumbers, fa = numbers ? rowOf(numbers, a) : -1, fb = numbers ? rowOf(numbers, b) : -1;
+  if (fa < 0 || fb < 0) return false;
+  const { twin, face } = edgeTwins(found.faceOffsets, found.faceVertices);
+  for (let c = found.faceOffsets[fa]; c < found.faceOffsets[fa + 1]; c += 1) if (twin[c] >= 0 && face[twin[c]] === fb) return true;
+  return false;
+}
+
+/**
+ * The junctions of a cell of a large sheet at a time, on a side (a member `number` of the population the junctions join):
+ * [{ population, id, first, other }] for each row of each population of junctions that joins it (joiningOf) whose `from`
+ * or `to` is its number: the junction's member id, whether the cell is its first end, and the id of its other end (a
+ * member's, or the declared entity named on the domain). Read from the tables in force, a pass over their typed columns;
+ * made where a cell's panel asks.
+ */
+export function junctionsOf(run, population, number, time, side) {
+  const out = [];
+  for (const { population: joining, table } of joinTables(run, joiningOf(run, new Set([population.id])), time, side) ?? []) {
+    for (let row = 0; row < table.count; row += 1) {
+      const from = table.from ? table.from[row] : null, to = table.to ? table.to[row] : null;
+      if (from !== number && to !== number) continue;
+      const first = from === number;
+      const other = first ? (to === null ? joining.toEntity : memberId(population.id, to)) : from === null ? joining.fromEntity : memberId(population.id, from);
+      out.push({ population: joining, id: memberId(joining.id, table.numbers[row]), first, other });
+    }
+  }
+  return out;
+}
+
 /** Face f's id on the page: the declared entity it is (`face_entity_ids`), or its member's id (`face_population`), or null. Made where one is asked for. */
 export function faceIdOf(found, f) {
   if (found?.faceEntityIds) return found.faceEntityIds[f] ?? null;

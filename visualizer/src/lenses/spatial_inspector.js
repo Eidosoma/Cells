@@ -14,7 +14,8 @@ import { DETAIL, STATUS, holds, memberWords, number, originWords, positiveWords,
 import { junctionIndex, sharedEdges } from "./spatial_junctions.js";
 import { entityId, faceId, parseId, pointId } from "./spatial_ids.js";
 import { ruleOrigin, ruleWords } from "./spatial_field.js";
-import { aliveCount, isMemberOf, numberOf, rowOf } from "./spatial_population.js";
+import { aliveCount, isMemberOf, lifeOf, livingAt, memberName, numberOf, rowOf } from "./spatial_population.js";
+import { faceIdOf, junctionsOf, shareEdge, sheetsOfPopulation } from "./spatial_sheet.js";
 import { sourceOf } from "./spatial_path.js";
 
 const COUNTED = { individual: "One individual", aggregate: "An aggregate of many", context: "Context" };
@@ -307,10 +308,13 @@ class PickedEntity extends Picked {
     const edge = junction && !shapes.length ? edgeOf(run, junction, time, side) : null;
     const named = [...shapes.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`), ...sheets.map((shape) => `a face of the surface of ${run.entities.get(shape.entity_id)?.label ?? shape.entity_id}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`)];
     if (edge?.sheet) named.push(`a band on the edge between ${name(junction.from)} and ${name(junction.to)}, a form of the picture's own`);
-    // A population's own entity (populations@1): the bodies as a whole, drawn as each of its members by its shapes.
-    const population = [...(run.populations?.values() ?? [])].find((item) => item.checked?.data?.entity_id === id) ?? null;
-    const crowd = population ? [...run.shapes.values()].filter((shape) => shape.population_id === population.id) : [];
+    // A population's own entity (populations@1): the bodies as a whole, drawn as each of its members by its shapes; an
+    // entity may be several populations' (a large sheet's junctions, three tables of one sheet's).
+    const populations = [...(run.populations?.values() ?? [])].filter((item) => item.checked?.data?.entity_id === id);
+    const crowd = [...run.shapes.values()].filter((shape) => populations.some((population) => shape.population_id === population.id));
     if (crowd.length) named.push(`each of its members, ${crowd.map((shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`).join(", ")}`);
+    const joining = populations.filter((item) => item.joins);
+    if (joining.length) named.push(`its junctions${populations.length > 1 ? ` (${joining.map((item) => item.id).join(", ")})` : ""}, each as a band on the edge its two cells share, or as its seam where the run states one`);
     const drawn = named.length ? named.join(", ") : `Not drawn: ${edge?.why ?? "the run gives it no shape"}`;
     const ends = junction ? [["Its first end", name(junction.from)], ["Its second end", name(junction.to)]] : [];
     const signs = junction ? tracks.filter((track) => track.directed).map((track) => [`${track.label}, counted positive`, positiveWords(track.directed, name(junction.from), name(junction.to))]) : [];
@@ -347,11 +351,12 @@ class PickedEntity extends Picked {
     facts.push(...this.life(id, time, side));
     // Its members at the time shown: how many its table in force gives alive, worked out by the viewer from the run's
     // saved lives only (the run's own count, where it records one, is one of its quantities above); each a press away.
-    const members = population ? run.population(population.id, time, side) : null;
-    if (population) {
-      facts.push(["Each member is", `${population.of.label} and its number (${population.of.type})`]);
-      if (members.status === "read") facts.push(["Its members at the time shown", `${aliveCount(members, time, side).toLocaleString("en-US")} alive, of the ${members.count.toLocaleString("en-US")} its table of the epoch ${members.epoch} lists: worked out by the viewer from the run's saved lives only, of the members the run saved`]);
-      else facts.push(["Its members at the time shown", members.status === "loading" ? "Being read" : `No table: ${stopped(members.reason ?? "")}`]);
+    const tables = populations.map((population) => ({ population, members: run.population(population.id, time, side) }));
+    for (const { population, members } of tables) {
+      const of = populations.length > 1 ? ` (the population “${population.id}”)` : "";
+      facts.push([`Each member is${of}`, `${population.of.label} and its number (${population.of.type})`]);
+      if (members.status === "read") facts.push([`Its members at the time shown${of}`, `${aliveCount(members, time, side).toLocaleString("en-US")} alive, of the ${members.count.toLocaleString("en-US")} its table of the epoch ${members.epoch} lists: worked out by the viewer from the run's saved lives only, of the members the run saved`]);
+      else facts.push([`Its members at the time shown${of}`, members.status === "loading" ? "Being read" : `No table: ${stopped(members.reason ?? "")}`]);
     }
     const frame = entity.frame_id ? run.frames.get(entity.frame_id)?.frame : null;
     if (frame?.phase_attachment) {
@@ -366,22 +371,23 @@ class PickedEntity extends Picked {
     // A junction's two ends, each to be chosen; and an end's junctions, each with the part at its other end.
     if (junction) opens.push({ title: "Its two ends", items: [junction.from, junction.to].map((end) => ({ id: entityId(run.id, end), label: name(end) })), count: null });
     // A population's members alive at the time, the first POINTS_LISTED, each a press away: found by number otherwise.
-    if (members?.status === "read") {
-      const items = [], before = side === "before";
-      for (let k = 0; k < members.count && items.length < POINTS_LISTED; k += 1) {
-        if (members.born && members.born[k] && !(before ? members.birth_s[k] < time : members.birth_s[k] <= time)) continue;
-        if (members.retired && members.retired[k] && !(before ? time <= members.death_s[k] : time < members.death_s[k])) continue;
-        items.push({ id: entityId(run.id, `${population.id}:${members.numbers[k]}`), label: `${population.of.label} ${members.numbers[k]}` });
-      }
-      if (items.length) opens.push({ title: `${items.length < aliveCount(members, time, side) ? `The first ${items.length} of its members` : "Its members"} alive at this time (any other is found by its number in the list of parts)`, items, count: aliveCount(members, time, side) });
+    for (const { population, members } of tables) {
+      if (members.status !== "read") continue;
+      const items = [];
+      for (let k = 0; k < members.count && items.length < POINTS_LISTED; k += 1) if (livingAt(members, k, time, side)) items.push({ id: entityId(run.id, `${population.id}:${members.numbers[k]}`), label: memberName(run, population, members.numbers[k]) });
+      const alive = aliveCount(members, time, side), of = populations.length > 1 ? ` (the population “${population.id}”)` : "";
+      if (items.length) opens.push({ title: `${items.length < alive ? `The first ${items.length} of its members` : "Its members"}${of} alive at this time (any other is found by its number in the list of parts)`, items, count: alive });
     }
     const joined = junctionIndex(run).ends.get(id) ?? [];
     if (joined.length) opens.push({ title: "Its junctions", items: joined.map(({ junction: item, other }) => ({ id: entityId(run.id, item.id), label: `${name(item.id)}, with ${name(other)}` })), count: joined.length });
     for (const shape of shapes.filter((item) => item.domain_id)) {
       const surface = run.surface(shape.domain_id, time, side);
       if (!surface.faceCount) continue;
-      const listed = Math.min(POINTS_LISTED, surface.faceCount), cells = surface.faceEntityIds;
-      const items = Array.from({ length: listed }, (_, f) => (cells ? { id: entityId(run.id, cells[f]), label: run.entities.get(cells[f])?.label ?? cells[f] } : { id: faceId(run.id, shape.domain_id, surface.epoch, f), label: `Face ${f + 1}${surface.faceIds ? ` (${surface.faceIds[f]})` : ""}` }));
+      const listed = Math.min(POINTS_LISTED, surface.faceCount);
+      const items = Array.from({ length: listed }, (_, f) => {
+        const cell = faceIdOf(surface, f); // a sheet's cell: its entity, or its member (a large sheet's)
+        return cell ? { id: entityId(run.id, cell), label: partName(run, cell) } : { id: faceId(run.id, shape.domain_id, surface.epoch, f), label: `Face ${f + 1}${surface.faceIds ? ` (${surface.faceIds[f]})` : ""}` };
+      });
       opens.push({ title: `${listed < surface.faceCount ? `The first ${listed} of its faces` : "Its faces"} at this time (its epoch ${surface.epoch})`, items, count: surface.faceCount });
     }
     for (const track of tracks.filter((item) => item.kind === "curve")) {
@@ -566,6 +572,12 @@ function populationOfMember(run, id) {
   return population && isMemberOf(id, population.id) ? population : null;
 }
 
+/** A part's name on the page: a declared entity's label, or a member's name (memberName), by its id. */
+function partName(run, id) {
+  const entity = run.entities.get(id), population = entity ? null : populationOfMember(run, id);
+  return entity ? entity.label : population ? memberName(run, population, numberOf(id)) : id;
+}
+
 /**
  * A member's row in the tables the reader holds of its population: { epoch, table, row } of the epoch in force at a time
  * where it lists the member, else of the first epoch read that does; null where no table read lists it. Its life and
@@ -613,7 +625,7 @@ class PickedMember extends Picked {
   }
 
   get label() {
-    return `${this.population.of.label} ${this.number}`;
+    return memberName(this.run, this.population, this.number);
   }
 
   /** Its recorded place: on its population's position track in the world, or its own frame's origin where it is followed. */
@@ -631,36 +643,79 @@ class PickedMember extends Picked {
 
   describe() {
     const { run, population, member, number } = this, { time, side } = this.view.readAt(this.arm);
-    const found = memberRow(run, population, number, time, side), name = (n) => `${population.of.label} ${n}`;
+    const found = memberRow(run, population, number, time, side), name = (n) => memberName(run, population, n);
     const entity = run.entities.get(population.checked?.data?.entity_id);
     const facts = [...this.head(time, side), ["Its id", member], ["Kind", population.of.type], ["Counted as", `One individual, a member of ${entity?.label ?? population.id} (the population “${population.id}”)`]];
-    // What draws it: a shape of its own (one of the followed few), else its population's shapes.
-    const own = [...run.shapes.values()].filter((shape) => shape.entity_id === member), crowd = [...run.shapes.values()].filter((shape) => shape.population_id === population.id);
+    // What draws it: a shape of its own (one of the followed few), else its population's shapes; a large sheet's cell, a
+    // face of the sheet (spatial_sheet.js); a large sheet's junction, a band on its cells' edge or its seam.
+    const own = [...run.shapes.values()].filter((shape) => shape.entity_id === member), crowd = [...run.shapes.values()].filter((shape) => shape.population_id === population.id), sheets = sheetsOfPopulation(run, population.id);
     const shown = (shape) => `${shape.kind}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`;
-    facts.push(["Drawn as", own.length ? `${own.map(shown).join(", ")}: its own, from its own tracks; its population's shape does not draw it again` : crowd.length ? `${crowd.map(shown).join(", ")}, its population's, one for each member` : "Not drawn: its population has no shape"]);
-    facts.push(...illustrationFacts(run, own.length ? own : crowd));
+    const junction = population.joins ? run.member(member, time, side) : null, ends = junction?.status === "read" ? [junction.from, junction.to] : null;
+    const endName = (id) => partName(run, id);
+    const drawn = own.length
+      ? `${own.map(shown).join(", ")}: its own, from its own tracks; its population's shape does not draw it again`
+      : crowd.length
+        ? `${crowd.map(shown).join(", ")}, its population's, one for each member`
+        : sheets.length
+          ? `${sheets.map((shape) => `a face of the surface of ${run.entities.get(shape.entity_id)?.label ?? shape.entity_id}${shape.origin?.kind === "illustrative" ? " (an illustration)" : ""}`).join(", ")}: the face its population's table puts it at, its row`
+          : ends
+            ? this.junctionDrawn(junction, endName, time, side)
+            : "Not drawn: its population has no shape";
+    facts.push(["Drawn as", drawn]);
+    if (ends) facts.push(["Its first end", endName(ends[0])], ["Its second end", endName(ends[1])]);
+    if (junction?.seam) facts.push(["Its seam", `From ${placeWords(junction.seam[0])} to ${placeWords(junction.seam[1])} ${run.view.coordinates.length_unit}, as its junctions' table states it`]);
+    facts.push(...illustrationFacts(run, own.length ? own : crowd.length ? crowd : sheets));
     if (!found) facts.push(["Its life in the run", "No table of its population read so far lists it."]);
     else {
-      const life = { birth_s: found.table.born && found.table.born[found.row] ? found.table.birth_s[found.row] : null, death_s: found.table.retired && found.table.retired[found.row] ? found.table.death_s[found.row] : null };
-      const alive = run.alive(member, time, side);
+      const life = lifeOf(found.table, found.row), alive = found.now && livingAt(found.table, found.row, time, side);
       facts.push(["Its life in the run", `${life.birth_s === null ? "From the start" : `From ${seconds(life.birth_s)}`} ${life.death_s === null ? "to the end" : `until ${seconds(life.death_s)}`} · ${alive ? "alive at the time shown" : "not alive at the time shown"} · its population's table: ${found.now ? `the epoch ${found.epoch}, in force` : `the epoch ${found.epoch}; it is in no table at this time`}`]);
       const parent = found.table.has_parent && found.table.has_parent[found.row] ? found.table.parent[found.row] : null;
       facts.push(["Its parent", parent === null ? "None recorded" : name(parent)]);
     }
     const daughters = daughtersOf(population, number);
     facts.push(["Its daughters", daughters.length ? daughters.map(name).join(", ") : "None in the tables read"]);
-    // Its values at the time shown, each with how it was got: its population's tracks at its row, and its own tracks.
+    // Its values at the time shown, each with how it was got: its population's tracks at its row, and its own tracks; a
+    // junction's quantity that is directed says which way it counts positive, between its two ends by name.
     const tracks = [...run.tracks.values()].filter((track) => track.population === population || track.entities?.includes(member));
     for (const track of tracks) {
       const said = valueWords(run, track, time, side, track.population ? member : track.entities.indexOf(member), this.chosen(track));
       facts.push([`${track.label}${track.population ? "" : " (its own)"}`, `${said.text} · ${track.declared.origin.kind}${said.title ? ` · ${said.title}` : ""}`]);
+      if (ends && track.directed) facts.push([`${track.label}, counted positive`, positiveWords(track.directed, endName(ends[0]), endName(ends[1]))]);
     }
-    facts.push(...this.detailFacts(member, tracks, own.length ? own : crowd));
+    // A large sheet's cell: each quantity of its junctions, at each of them, with which way it counts positive.
+    const joined = sheets.length ? junctionsOf(run, population, number, time, side) : [];
+    for (const track of [...new Set(joined.map((item) => item.population))].flatMap((joining) => [...run.tracks.values()].filter((item) => item.population === joining && item.kind === "quantity"))) {
+      const here = joined.filter((item) => item.population === track.population).map((item) => {
+        const said = valueWords(run, track, time, side, item.id, this.chosen(track)), [first, second] = item.first ? [this.label, endName(item.other)] : [endName(item.other), this.label];
+        return `${endName(item.id)}, with ${endName(item.other)}: ${said.text}${track.directed ? `, counted positive ${positiveWords(track.directed, first, second).replace(/^From/, "from")}` : ""}`;
+      });
+      facts.push([`${track.label}, at its junctions`, `${here.join(" · ")} · ${track.declared.origin.kind}`]);
+    }
+    facts.push(...this.detailFacts(member, tracks, own.length ? own : crowd.length ? crowd : sheets));
     const opens = [];
+    if (ends) opens.push({ title: "Its two ends", items: ends.map((id) => ({ id: entityId(run.id, id), label: endName(id) })), count: null });
+    if (joined.length) opens.push({ title: "Its junctions", items: joined.map((item) => ({ id: entityId(run.id, item.id), label: `${endName(item.id)}, with ${endName(item.other)}` })), count: joined.length });
     if (found?.table.has_parent && found.table.has_parent[found.row]) opens.push({ title: "Its parent", items: [{ id: entityId(run.id, `${population.id}:${found.table.parent[found.row]}`), label: name(found.table.parent[found.row]) }], count: null });
     if (daughters.length) opens.push({ title: "Its daughters", items: daughters.map((n) => ({ id: entityId(run.id, `${population.id}:${n}`), label: name(n) })), count: daughters.length });
     if (entity) opens.push({ title: "Its population", items: [{ id: entityId(run.id, entity.id), label: entity.label }], count: null });
     return this.panel(this.label, facts, "A member of a population, by its number: its life, its parent and its values are its population's tables' and tracks', read at its row.", { opens });
+  }
+
+  /**
+   * Where a large sheet's junction is drawn at a time (spatial_sheet.js), from what the reader gives of it (RunView.member):
+   * by its seam where it states one; else on the edge its two cells share, where both ends are cells of a sheet drawn and
+   * they share one; else, as an explicit junction with an end that has no shape, nowhere, and why.
+   */
+  junctionDrawn(junction, endName, time, side) {
+    const run = this.run;
+    if (junction.seam) return "its seam: a rod from one place to the other, as a segment is drawn, its width the picture's own";
+    const cells = [junction.from, junction.to].every((id) => isMemberOf(id, this.population.joins));
+    if (!cells) return `Not drawn: one of its ends is ${endName([junction.from, junction.to].find((id) => !isMemberOf(id, this.population.joins)))}, a declared part and no cell of the sheet, and it states no seam`;
+    for (const shape of sheetsOfPopulation(run, this.population.joins)) {
+      const surface = run.surface(shape.domain_id, time, side);
+      if (surface.faceNumbers && shareEdge(surface, numberOf(junction.from), numberOf(junction.to))) return `a band on the edge between ${endName(junction.from)} and ${endName(junction.to)}, a form of the picture's own`;
+    }
+    return "Not drawn: its two cells share no edge at this time, and it states no seam";
   }
 }
 
@@ -726,10 +781,12 @@ export class SpatialInspector {
 
   /** A part's line in the list: its label, and for a population's own entity, its members alive at the time (the viewer's count). */
   partWords(run, entity, time, side) {
-    const population = [...(run.populations?.values() ?? [])].find((item) => item.checked?.data?.entity_id === entity.id);
-    if (!population) return entity.label;
-    const table = run.population(population.id, time, side);
-    return table.status === "read" ? `${entity.label}: ${aliveCount(table, time, side).toLocaleString("en-US")} alive at ${seconds(time)} (the viewer's count)` : entity.label;
+    const populations = [...(run.populations?.values() ?? [])].filter((item) => item.checked?.data?.entity_id === entity.id);
+    const counts = populations.map((population) => [population, run.population(population.id, time, side)]).filter(([, table]) => table.status === "read");
+    if (!counts.length) return entity.label;
+    // An entity of several populations (a large sheet's junctions, in three tables) says each one's count, by its id.
+    const said = counts.map(([population, table]) => `${aliveCount(table, time, side).toLocaleString("en-US")}${counts.length > 1 ? ` (${population.id})` : ""}`).join(", ");
+    return `${entity.label}: ${said} alive at ${seconds(time)} (the viewer's count)`;
   }
 
   /**
@@ -743,7 +800,7 @@ export class SpatialInspector {
       if (!said) continue;
       const number = Number(said[1]);
       if (!population.epochs.some((epoch) => population.tables.get(epoch.epoch_id) && rowOf(population.tables.get(epoch.epoch_id).numbers, number) >= 0)) continue;
-      out.push({ id: entityId(run.id, `${population.id}:${number}`), label: `${population.of.label} ${number}`, kind: "part", keywords: words });
+      out.push({ id: entityId(run.id, `${population.id}:${number}`), label: memberName(run, population, number), kind: "part", keywords: words });
     }
     return out;
   }

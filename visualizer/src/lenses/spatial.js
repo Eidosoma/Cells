@@ -116,7 +116,7 @@ import { FIELD_STYLES, FieldChoice, ROOM, SIGHT } from "./spatial_field.js";
 import { MARK, charts, seconds } from "./spatial_words.js";
 import { PopulationChoice, isMemberOf, rowOf } from "./spatial_population.js";
 import { sourceOf } from "./spatial_path.js";
-import { parseId } from "./spatial_ids.js";
+import { entityId, parseId } from "./spatial_ids.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
@@ -1225,8 +1225,8 @@ export class SpatialLens {
    * A member of a population found by its number, in the first arm that holds it in a table read so far: its page id,
    * or null. The page chooses it (the card emits it, as the list does).
    */
-  findMember(number) {
-    for (const arm of this.arms) for (const found of this.inspector.membersAsked(arm.run, String(number))) return found.id;
+  findMember(number, populationId = null) {
+    for (const arm of this.arms) for (const found of this.inspector.membersAsked(arm.run, String(number))) if (!populationId || found.id === entityId(arm.run.id, `${populationId}:${number}`)) return found.id;
     return null;
   }
 

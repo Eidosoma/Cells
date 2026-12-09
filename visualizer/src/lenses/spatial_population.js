@@ -789,20 +789,41 @@ export class PopulationChoice {
     this.held = null; // the last histogram worked out: { key, result }, so that a still frame works nothing out again
   }
 
-  /** The populations drawn in the arms shown: [{ arm, population (the reader's), entity, shapes }], each once in each arm. */
+  /**
+   * The populations drawn in the arms shown: [{ arm, population (the reader's), entity, shapes, as }], each once in each
+   * arm. `as` is how its members are drawn: "shapes" (its own shapes, one for each member), "faces" (the cells of a large
+   * sheet, each a face of `shapes`, the sheet's surface), or "junctions" (a large sheet's junctions, on its cells' edges
+   * or by their seams, `shapes` the sheet's surface).
+   */
   shown() {
     const out = [];
     for (const arm of this.view.arms) {
-      const run = arm.run, seen = new Set();
-      for (const shape of crowdsOf(run)) {
-        if (seen.has(shape.population_id)) continue;
-        const population = run.populations?.get(shape.population_id);
-        if (!population) continue;
-        seen.add(shape.population_id);
-        out.push({ arm, population, entity: run.entities.get(population.checked?.data?.entity_id) ?? null, shapes: crowdsOf(run).filter((item) => item.population_id === shape.population_id) });
+      const run = arm.run, seen = new Set(), add = (population, shapes, as) => {
+        if (!population || seen.has(population.id)) return;
+        seen.add(population.id);
+        out.push({ arm, population, entity: run.entities.get(population.checked?.data?.entity_id) ?? null, shapes, as });
+      };
+      for (const shape of crowdsOf(run)) add(run.populations?.get(shape.population_id), crowdsOf(run).filter((item) => item.population_id === shape.population_id), "shapes");
+      // A large sheet: the population its surface's faces are, and those of junctions that join it (spatial_sheet.js).
+      for (const shape of run.shapes.values()) {
+        if (shape.kind !== "surface") continue;
+        const domain = (run.view?.domains ?? []).find((item) => item.domain_id === shape.domain_id);
+        for (const id of new Set((domain?.epochs ?? []).map((epoch) => epoch?.face_population?.domain_id).filter(Boolean))) {
+          add(run.populations?.get(id), [shape], "faces");
+          for (const joining of run.populations?.values() ?? []) if (joining.joins === id) add(joining, [shape], "junctions");
+        }
       }
     }
     return out;
+  }
+
+  /**
+   * What a run records over a population (POPULATIONS.md, "Summaries"): its quantities whose `summary` names the
+   * population (the reader's `track.summary`, the run's statement, read as given), in the run's order. Each is the run's,
+   * never worked out again here, and never put in the place of the viewer's own.
+   */
+  summaries(run, population) {
+    return [...run.tracks.values()].filter((track) => track.summary?.population_id === population.id);
   }
 
   /** The quantities of one number of the populations shown, each once: [{ id, label, unit, population }]. */

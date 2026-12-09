@@ -21,7 +21,7 @@
 // A sheet carries no cursor: where the playhead stands is the page's, not the chart's.
 
 import { lineupWords, number, seconds } from "../lenses/spatial_words.js";
-import { isMemberOf, numberOf } from "../lenses/spatial_population.js";
+import { isMemberOf, memberName, numberOf } from "../lenses/spatial_population.js";
 import { memberSeries } from "./members.js";
 import { timelineRun } from "../spatial/playhead.js";
 import { sampledName } from "../spatial/fields.js";
@@ -82,8 +82,8 @@ export const workedOf = (track) => (samplesOnly(track) ? [] : worksOf(track));
  * the one place that asks.
  */
 export const populationOf = (track) => track.population?.id ?? track.declared?.population_id ?? null;
-/** How a member of a population is named in a row: what the population calls a member, and its number ("Body 17"). */
-const memberLabel = (run, track, memberId) => `${track.population?.of?.label ?? "Member"} ${numberOf(memberId)}`;
+/** How a member of a population is named in a row: as the page names it (memberName: "Body 17", "Junction 0 (joins)"). */
+const memberLabel = (run, track, memberId) => (track.population ? memberName(run, track.population, numberOf(memberId)) : `Member ${numberOf(memberId)}`);
 /** How many of a quantity's members a refusal names before it says how many more there are. */
 const MEMBERS_SAID = 6;
 const firstWith = (runs, trackId) => runs.find((run) => run.tracks.has(trackId)) ?? null;

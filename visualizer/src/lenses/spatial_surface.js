@@ -96,7 +96,9 @@ export function sheetDepth(run, domainId, found = null) {
 export function cutFaces(faceOffsets, faceVertices, vertices) {
   const held = CUTS.get(faceVertices);
   if (held) return held;
-  const faces = faceOffsets.length - 1, out = [], normal = [0, 0, 0], u = [0, 0, 0], v = [0, 0, 0];
+  // A face's corners in its own plane are written into points made once for the whole cut, the most any face has (a large
+  // sheet's faces are many: no point is made for a face's corner).
+  const faces = faceOffsets.length - 1, out = [], normal = [0, 0, 0], u = [0, 0, 0], v = [0, 0, 0], pool = [], contour = [];
   for (let f = 0; f < faces; f += 1) {
     const start = faceOffsets[f], n = faceOffsets[f + 1] - start;
     if (n === 3) {
@@ -115,10 +117,11 @@ export function cutFaces(faceOffsets, faceVertices, vertices) {
     v[0] = normal[1] * u[2] - normal[2] * u[1];
     v[1] = normal[2] * u[0] - normal[0] * u[2];
     v[2] = normal[0] * u[1] - normal[1] * u[0];
-    const contour = [];
+    contour.length = 0;
     for (let c = 0; c < n; c += 1) {
       const p = faceVertices[start + c] * 3;
-      contour.push(new T.Vector2(vertices[p] * u[0] + vertices[p + 1] * u[1] + vertices[p + 2] * u[2], vertices[p] * v[0] + vertices[p + 1] * v[1] + vertices[p + 2] * v[2]));
+      if (c === pool.length) pool.push(new T.Vector2());
+      contour.push(pool[c].set(vertices[p] * u[0] + vertices[p + 1] * u[1] + vertices[p + 2] * u[2], vertices[p] * v[0] + vertices[p + 1] * v[1] + vertices[p + 2] * v[2]));
     }
     for (const [a, b, c] of T.ShapeUtils.triangulateShape(contour, [])) out.push(start + a, start + b, start + c);
   }
