@@ -223,8 +223,12 @@ def torque_changes(result):
 # ------------------------------------------------------------------ what the package says
 
 
-def detail(step):
-    """The view's three declarations of detail (SPECIFICATION.md, section 10.3)."""
+def detail(step, drag):
+    """The view's three declarations of detail (SPECIFICATION.md, section 10.3). The rotor's
+    physical approximation names the pieces its `model` sentence names, the model and the kind,
+    each with its role (revision 2.0, step 8; MODELLED_PARTS.md), and the drag as it ran, with
+    where it comes from. The driver's sources name no law of the rotor's own: its route law and its
+    solvers are the tissue's, not the rotor's, and are not named here."""
     tracks = ["rotor-angle", "rotor-speed", "rotor-work", "rotor-heat"]
     physical = {
         "id": "overdamped-rotor",
@@ -241,6 +245,17 @@ def detail(step):
         "assumptions": ["A free rotor: no population turns it", "A constant drag"],
         "validity": "Speeds at which the drag dominates inertia; a development run, not judged",
         "evidence": "The engine's own checks of the run (the rotor's energy and turns ledgers)",
+        "pieces": [{"id": MODEL, "role": "model"}, {"id": KIND, "role": "kind"}],
+        "parameters": [
+            {
+                "parameter_id": "drag_pN_nm_s_per_rad",
+                "value": drag,
+                "source": (
+                    "The driver's own setting of the arm (ARMS in "
+                    "validation/spatial_replay/m0_rotor.py): one drag, and twice that drag"
+                ),
+            }
+        ],
     }
     kept = [
         {
@@ -289,7 +304,7 @@ def detail(step):
     }
 
 
-def view_of(times):
+def view_of(times, drag):
     """The view's own sections of one arm (the recorder writes its streams, tracks and events)."""
     words = {
         "positive": "counter-clockwise in the picture",
@@ -360,7 +375,7 @@ def view_of(times):
                 "reason": "The run saved one row at each change, the speed of the step after it.",
             },
         ],
-        "detail": detail(float(np.max(np.diff(times)))),
+        "detail": detail(float(np.max(np.diff(times))), drag),
     }, words
 
 
@@ -370,7 +385,7 @@ def recorded_run(run_id, drag, result, manifest_sha256):
     changes = torque_changes(result)
     cuts = tuple(t for t, _ in changes[1:])
     step = float(np.max(np.diff(times)))
-    view, words = view_of(times)
+    view, words = view_of(times, drag)
     history, observed = result.history, result.observations
 
     def track(track_id, label, meaning, unit, role, sign, values, policy, at="same", **more):
