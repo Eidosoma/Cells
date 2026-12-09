@@ -1424,3 +1424,32 @@ across entities.
 
 The lead asks for the name and the commit of the lane's test package of 32 bodies in one field, in invented
 numbers, when step 8 lands, as the package a recorder of such a run would aim at.
+
+### The exchange as built, and the limit of a run's fields: the lead, 9 December 2026
+
+The lane sent the lead the exchange's engine commits (`afebf8391..d63ac6815`, four commits of engine files only),
+the sweeps' counts, the choices its building made, and what the measurement near the limit showed. The lead read
+the commits and found them clean.
+
+| What the lane built | The lead |
+| --- | --- |
+| `population_epoch` on each entry of a population's exchange, beside its grid epoch. | Agreed. |
+| `seam_origin`, required where a large sheet's seam columns are and only there. | Agreed. |
+| On a grid of nodes, an exchange's `cell` names a node. | Agreed. |
+| The reader's stretch of time `(from, to]`, with no answer across two grid epochs. | Agreed. |
+| An exchange's least and most on each chunk, over every slot and member that is read. | Agreed. |
+
+For a recorder of the engine's own run, the lead noted two things the contract asks of it: the species' axis goes
+last on an exchange of several species, and each segment's first row is masked.
+
+**The limit.** The lane measured that the reader's whole check of a field on a grid blocks the page (20 s at a
+package of 384 MB, 52 s at 1.20 GB) and that the packager holds an entry whole, and could not make the case at
+4 GiB. The lead:
+
+> Keep 4 GiB marked provisional on `spatial-replay-20` for now while documenting the measured ~1 GiB current
+> ceiling in `FIELDS.md`. Before promotion to `@3`, either complete and measure the post-step-8 streaming packager +
+> off-thread per-row reader check up to 4 GiB, or set the promoted `@3` limit to the largest size that actually
+> passes end-to-end without OOM or UI lockup (no unverified 4 GiB ceiling at promotion).
+
+So the limit that is promoted is one that was measured, end to end. The lane builds the packager's and the reader's
+rework in the data round after step 8, and measures it.
