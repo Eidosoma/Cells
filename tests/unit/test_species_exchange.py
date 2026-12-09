@@ -1912,17 +1912,58 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
         df_g32 = float(np.sum(cg.ideal_dF_endpoints_pJ(grid32, g32_np, v_vox, t_K, xp=np)))
         assert abs(float(np.sum(df32_np)) - df_g32 - float(np.sum(q32_np))) < 1e-13
 
-        # Reversed and random-shuffled 32-port permutation invariance
+        # Reversed and random-shuffled 32-port 0-ULP bitwise permutation invariance (NumPy & JAX)
+        part32_jnp = jax.jit(lambda i, wt: cg.compute_overlap_partitions(i, wt, n_vox32, xp=jnp))
+        run32_jnp = jax.jit(
+            lambda g, i, wt, s, ni, no: cg.unstage_ports_overlapping(
+                g, i, wt, s, ni, no, v_vox, t_K, xp=jnp
+            )
+        )
+        sig32_j, _ = part32_jnp(jnp.asarray(idx32), jnp.asarray(w32))
+        g32_j, q32_j, df32_j, mag32_j, sd32_j, ok32_j = run32_jnp(
+            jnp.asarray(grid32),
+            jnp.asarray(idx32),
+            jnp.asarray(w32),
+            sig32_j,
+            jnp.asarray(nin32),
+            jnp.asarray(nout32),
+        )
+        assert bool(ok32_j)
+        assert np.max(np.abs(np.asarray(g32_j) - g32_np)) < 1e-15
+        assert np.max(np.abs(np.asarray(q32_j) - q32_np)) < 1e-15
+        assert np.max(np.abs(np.asarray(sd32_j) - sd32_np)) < 1e-15
+
         for perm in (np.arange(31, -1, -1), rng.permutation(32)):
+            inv_perm = np.argsort(perm)
+            nin_p = np.ascontiguousarray(nin32[:, perm])
+            nout_p = np.ascontiguousarray(nout32[:, perm])
             sig_p, _ = cg.compute_overlap_partitions(idx32[perm], w32[perm], n_vox32, xp=np)
-            g_p, q_p, _, _, sd_p, ok_p = cg.unstage_ports_overlapping(
-                grid32, idx32[perm], w32[perm], sig_p, nin32[:, perm], nout32[:, perm], v_vox, t_K, xp=np
+            g_p, q_p, df_p, _, sd_p, ok_p = cg.unstage_ports_overlapping(
+                grid32, idx32[perm], w32[perm], sig_p, nin_p, nout_p, v_vox, t_K, xp=np
             )
             assert bool(ok_p)
-            inv_perm = np.argsort(perm)
-            assert np.max(np.abs(g_p - g32_np)) <= 1e-14
-            assert np.max(np.abs(q_p[inv_perm] - q32_np)) <= 1e-14
-            assert np.max(np.abs(sd_p[:, inv_perm, :] - sd32_np)) <= 1e-15
+            assert np.array_equal(sig_p[inv_perm], sig32)
+            assert np.array_equal(g_p, g32_np)
+            assert np.array_equal(q_p[inv_perm], q32_np)
+            assert np.array_equal(df_p[inv_perm], df32_np)
+            assert np.array_equal(sd_p[:, inv_perm, :], sd32_np)
+
+            sig_jp, _ = part32_jnp(jnp.asarray(idx32[perm]), jnp.asarray(w32[perm]))
+            g_jp, q_jp, df_jp, mag_jp, sd_jp, ok_jp = run32_jnp(
+                jnp.asarray(grid32),
+                jnp.asarray(idx32[perm]),
+                jnp.asarray(w32[perm]),
+                sig_jp,
+                jnp.asarray(nin_p),
+                jnp.asarray(nout_p),
+            )
+            assert bool(ok_jp)
+            assert np.array_equal(np.asarray(sig_jp)[inv_perm], np.asarray(sig32_j))
+            assert np.array_equal(np.asarray(g_jp), np.asarray(g32_j))
+            assert np.array_equal(np.asarray(q_jp)[inv_perm], np.asarray(q32_j))
+            assert np.array_equal(np.asarray(df_jp)[inv_perm], np.asarray(df32_j))
+            assert np.array_equal(np.asarray(mag_jp), np.asarray(mag32_j))
+            assert np.array_equal(np.asarray(sd_jp)[:, inv_perm, :], np.asarray(sd32_j))
 
         # Exact zero-uptake bitwise 0.0 invariance
         g_zero, q_zero, df_zero, _, sd_zero, ok_zero = cg.unstage_ports_overlapping(
@@ -1931,24 +1972,134 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
         assert bool(ok_zero) and np.array_equal(g_zero, grid32)
         assert np.all(q_zero == 0.0) and np.all(df_zero == 0.0) and np.all(sd_zero == 0.0)
 
-        # JAX JIT parity on 32 ports
-        run32_jnp = jax.jit(
+        # 3b. Order-invariance IEEE-754 boundary controls (NumPy & compiled CPU JAX):
+        #     (a) 3-port allocation across all 6 permutations: exact W[0] == 1 + 2^-52 on all 6/6;
+        #     (b) 2-port return (2^-55, 2^-54) on shared 1.0 fmol voxel: both orders refuse & roll back.
+        import itertools
+
+        w_ctrl = np.array(
+            [[1.0, 0.0], [2.0**-53, 1.0 - 2.0**-53], [2.0**-53, 1.0 - 2.0**-53]],
+            dtype=np.float64,
+        )
+        idx_ctrl = np.array([[0, 1], [0, 1], [0, 1]], dtype=np.int64)
+        part_ctrl_jnp = jax.jit(lambda i, wt: cg.compute_overlap_partitions(i, wt, 2, xp=jnp))
+        for xp_b, pfn in (
+            (np, lambda i, wt: cg.compute_overlap_partitions(i, wt, 2, xp=np)),
+            (jnp, part_ctrl_jnp),
+        ):
+            sig_ref = None
+            for perm3 in itertools.permutations(range(3)):
+                p_arr = list(perm3)
+                sig_c, wv_c = pfn(xp_b.asarray(idx_ctrl[p_arr]), xp_b.asarray(w_ctrl[p_arr]))
+                wv_np = np.asarray(wv_c, dtype=np.float64)
+                sig_np = np.asarray(sig_c, dtype=np.float64)
+                assert wv_np[0] == 1.0 + 2.0**-52
+                inv3 = np.argsort(p_arr)
+                if sig_ref is None:
+                    sig_ref = sig_np[inv3]
+                else:
+                    assert np.array_equal(sig_np[inv3], sig_ref)
+
+        unstage_2p_jnp = jax.jit(
             lambda g, i, wt, s, ni, no: cg.unstage_ports_overlapping(
                 g, i, wt, s, ni, no, v_vox, t_K, xp=jnp
             )
         )
-        g32_j, q32_j, df32_j, _, sd32_j, ok32_j = run32_jnp(
-            jnp.asarray(grid32),
-            jnp.asarray(idx32),
-            jnp.asarray(w32),
-            jnp.asarray(sig32),
-            jnp.asarray(nin32),
-            jnp.asarray(nout32),
-        )
-        assert bool(ok32_j)
-        assert np.max(np.abs(np.asarray(g32_j) - g32_np)) < 1e-15
-        assert np.max(np.abs(np.asarray(q32_j) - q32_np)) < 1e-15
-        assert np.max(np.abs(np.asarray(sd32_j) - sd32_np)) < 1e-15
+        for xp_b, ufn in (
+            (
+                np,
+                lambda g, i, wt, s, ni, no: cg.unstage_ports_overlapping(
+                    g, i, wt, s, ni, no, v_vox, t_K, xp=np
+                ),
+            ),
+            (jnp, unstage_2p_jnp),
+        ):
+            for order_ab in ((2.0**-55, 2.0**-54), (2.0**-54, 2.0**-55)):
+                g_c, q_c, _, _, sd_c, ok_c = ufn(
+                    xp_b.asarray([[[[1.0]]]], dtype=xp_b.float64),
+                    xp_b.asarray([[0], [0]], dtype=xp_b.int64),
+                    xp_b.asarray([[1.0], [1.0]], dtype=xp_b.float64),
+                    xp_b.asarray([0.5, 0.5], dtype=xp_b.float64),
+                    xp_b.asarray([[0.5, 0.5]], dtype=xp_b.float64),
+                    xp_b.asarray([list(order_ab)], dtype=xp_b.float64),
+                )
+                assert not bool(ok_c)
+                assert float(np.asarray(g_c).ravel()[0]) == 1.0
+                assert np.all(np.asarray(sd_c) == 0.0)
+                assert np.all(np.isfinite(np.asarray(q_c)))
+
+        # 3c. Extreme secretion (1e-300 -> 1e+10), extreme uptake (1e200 -> 1e-200), and sub-ULP
+        #     uptake (1 -> 2^-54) under RuntimeWarning=error in both NumPy and compiled CPU JAX
+        from decimal import Decimal, localcontext
+
+        with localcontext() as ctx:
+            ctx.prec = 70
+            rt_dec = Decimal("1e-3") * Decimal("8.31446261815324") * Decimal("310")
+
+            def _df_dec(n0_d: Decimal, n1_d: Decimal, vol_d: Decimal) -> Decimal:
+                return rt_dec * (
+                    n1_d * ((n1_d / vol_d).ln() - 1) - n0_d * ((n0_d / vol_d).ln() - 1)
+                )
+
+            q_nu_dec = float(
+                _df_dec(Decimal("1.5e-300"), Decimal("1e10"), Decimal(1))
+                - _df_dec(Decimal("1e-300"), Decimal("1e-300") + Decimal("0.5") * (Decimal("1e10") - Decimal("1.5e-300")), Decimal(1))
+                - _df_dec(Decimal("2e-300"), Decimal("2e-300") + Decimal("0.5") * (Decimal("1e10") - Decimal("1.5e-300")), Decimal(1))
+            )
+
+        extreme_cases = [
+            # (grid, idx, w, sigma, n_in, n_out, expect_ok, expected_q_sum)
+            ([[[[1e-300]]]], [[0]], [[1.0]], [1.0], [[1e-300]], [[1e10]], True, 0.0),
+            ([[[[1e-300, 1e-300]]]], [[0, 1]], [[1.0, 0.0]], [1.0], [[1e-300]], [[1e10]], True, 0.0),
+            ([[[[1e-300]]]], [[0], [0]], [[1.0], [1.0]], [0.5, 0.5], [[0.5e-300, 0.5e-300]], [[1e10, 1e10]], True, 0.0),
+            ([[[[1e-300, 2e-300]]]], [[0, 1]], [[0.5, 0.5]], [1.0], [[1.5e-300]], [[1e10]], True, q_nu_dec),
+            ([[[[1e200]]]], [[0]], [[1.0]], [1.0], [[1e200]], [[1e-200]], False, None),
+            ([[[[1e200, 1e200]]]], [[0, 1], [0, 1]], [[0.5, 0.5], [0.5, 0.5]], [0.5, 0.5], [[0.5e200, 0.5e200]], [[1e-200, 1e-200]], True, None),
+            ([[[[1.0]]]], [[0]], [[1.0]], [1.0], [[1.0]], [[2.0**-54]], False, None),
+            ([[[[1.0]]]], [[0], [0]], [[1.0], [1.0]], [0.5, 0.5], [[0.5, 0.5]], [[2.0**-54, 2.0**-54]], True, None),
+        ]
+        for g_e, i_e, w_e, s_e, ni_e, no_e, exp_ok, exp_q in extreme_cases:
+            for xp_b, ufn in (
+                (
+                    np,
+                    lambda g, i, wt, s, ni, no: cg.unstage_ports_overlapping(
+                        g, i, wt, s, ni, no, v_vox, t_K, xp=np
+                    ),
+                ),
+                (jnp, unstage_2p_jnp),
+            ):
+                ge_out, qe_out, dfe_out, mage_out, sde_out, oke_out = ufn(
+                    xp_b.asarray(g_e, dtype=xp_b.float64),
+                    xp_b.asarray(i_e, dtype=xp_b.int64),
+                    xp_b.asarray(w_e, dtype=xp_b.float64),
+                    xp_b.asarray(s_e, dtype=xp_b.float64),
+                    xp_b.asarray(ni_e, dtype=xp_b.float64),
+                    xp_b.asarray(no_e, dtype=xp_b.float64),
+                )
+                assert bool(oke_out) is exp_ok
+                assert np.all(np.isfinite(np.asarray(qe_out)))
+                assert np.all(np.isfinite(np.asarray(dfe_out)))
+                assert np.all(np.isfinite(np.asarray(mage_out)))
+                if not exp_ok:
+                    assert np.array_equal(np.asarray(ge_out), np.asarray(g_e, dtype=np.float64))
+                    assert np.all(np.asarray(sde_out) == 0.0)
+                else:
+                    df_ge = float(
+                        np.sum(
+                            cg.ideal_dF_endpoints_pJ(
+                                np.asarray(g_e, dtype=np.float64),
+                                np.asarray(ge_out, dtype=np.float64),
+                                v_vox,
+                                t_K,
+                                xp=np,
+                            )
+                        )
+                    )
+                    q_sum = float(np.sum(np.asarray(qe_out)))
+                    df_sum = float(np.sum(np.asarray(dfe_out)))
+                    assert abs(df_sum - df_ge - q_sum) <= 1e-13 * max(1.0, abs(df_sum), abs(df_ge))
+                    if exp_q is not None:
+                        assert abs(q_sum - exp_q) <= 1e-14 * max(1.0, abs(exp_q))
 
         # 4. Disjoint reduction (sigma == 1.0) matches Phase 1 unstage_ports
         idx_disj = np.array([[0, 1], [2, 3]], dtype=np.int64)
@@ -2379,6 +2530,152 @@ def test_continuum_field_exchange_phase2a_host_sigma_switching_multi_gauge_and_r
     ]
     with pytest.raises(ConfigError, match=cfe.STAGE_READ_SPECIES):
         parse_spec(cand_buf)
+
+    # 3. Public OverlappingContinuumFieldExchange.half_step order-invariance on (2^-55, 2^-54)
+    #    return across BOTH declaration orders in NumPy and compiled CPU JAX
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+
+    def _public_2p_control_spec(order_ab):
+        raw_c = _fr84_raw(
+            grid_shape=(2, 1, 1),
+            spacing_m=(1e-4, 1e-5, 1e-6),  # V_vox == 1.0 pL exact
+            bc_x="neumann",
+            bc_y="neumann",
+            bc_z="neumann",
+            diffusivity=0.0,
+            footprint="nearest",
+            k_exch=1,
+            dt=0.01,
+            end=0.02,
+            init_pos=(0.5e-4, 0.5e-5, 0.5e-6),
+            c_grid_init={"form": "explicit_array", "concentration_mM": [2.0**-55, 1.0]},
+            extra_ports=[
+                {
+                    "id": "p1",
+                    "outside_node": "port_1",
+                    "footprint": {"law": "nearest"},
+                    "exchange_interval_steps": 1,
+                    "initial_position_m": [0.5e-4, 0.5e-5, 0.5e-6],
+                }
+            ],
+        )
+        raw_c["model"]["cells"].append(
+            {
+                "id": "cell_1",
+                "volume_pL": 1.0,
+                "initial_amount_fmol": {"Na": 10.0, "K": 140.0, "Cl": 150.0, "S": 0.2},
+                "fixed_charge_equivalent_fmol": 0.0,
+                "initial_charge_C": 0.0,
+            }
+        )
+        # Anchor initial staging reference at 2^-55 so endpoints 2^-55 and 2^-54 are exact increments
+        raw_c["model"]["extracellular"][0]["initial_amount_fmol"]["S"] = 2.0**-55
+        raw_c["model"]["extracellular"][1]["initial_amount_fmol"]["S"] = 2.0**-55
+        raw_c["model"]["membranes"][1]["inside"] = "cell_1"
+        raw_c["model"]["closure"] = {
+            "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+            "gauge_reference": None,
+            "gauge_references": ["port_0", "port_1"],
+        }
+        raw_c["model"]["operators"][0]["overlap_mode"] = cfe.OVERLAP_PARTITIONED
+        raw_c["execution"]["capacity"] = 2
+        spec_c = parse_spec(raw_c)
+        mod_c = get_model(spec_c.model)
+        op_c = mod_c.operators[0]
+        st_c0, p_c0 = mod_c.initial_values(spec_c)
+        ctrls_c = control_values(spec_c, [0.0])
+        ctrl_v1 = type(ctrls_c)(*(v[0] for v in ctrls_c))._replace(
+            field_port_anchor_position_m=np.array(
+                [[1.5e-4, 0.5e-5, 0.5e-6], [1.5e-4, 0.5e-5, 0.5e-6]], dtype=np.float64
+            )
+        )
+        st_ev, ok_ev = op_c.event(st_c0, ctrl_v1, p_c0, xp=np)
+        assert bool(ok_ev) and np.array_equal(st_ev.field_stage_volume_scale, np.array([0.5, 0.5]))
+        st_h1, ok_h1 = op_c.half_step(st_ev, 0.005, ctrl_v1, p_c0, xp=np)
+        assert bool(ok_h1)
+        inc = st_h1.extracellular_amount_increment.copy()
+        sr_c = int(p_c0.field_species_rows[0])
+        ps_c = p_c0.field_port_outside_slots
+        ref_c = np.asarray(p_c0.extracellular_amount_reference)
+        inc[sr_c, ps_c[0]] = order_ab[0] - float(ref_c[sr_c, ps_c[0]])
+        inc[sr_c, ps_c[1]] = order_ab[1] - float(ref_c[sr_c, ps_c[1]])
+        return op_c, st_h1._replace(extracellular_amount_increment=inc), ctrl_v1, p_c0
+
+    jit_half = jax.jit(
+        lambda s, c, pp: cfe.OVERLAP_OPERATOR.half_step(s, 0.005, c, pp, xp=jnp)
+    )
+    for order_ab in ((2.0**-55, 2.0**-54), (2.0**-54, 2.0**-55)):
+        op_c, st_in, ctrl_v1, p_c0 = _public_2p_control_spec(order_ab)
+        assert op_c is cfe.OVERLAP_OPERATOR
+        out_np, ok_np = op_c.half_step(st_in, 0.005, ctrl_v1, p_c0, xp=np)
+        assert not bool(ok_np)
+        assert float(out_np.field_amount_fmol[0, 0, 0, 1]) == 1.0
+        st_j = type(st_in)(*(jnp.asarray(v) for v in st_in))
+        ctrl_j = type(ctrl_v1)(*(jnp.asarray(v) for v in ctrl_v1))
+        p_j = type(p_c0)(*(jnp.asarray(v) if isinstance(v, np.ndarray) else v for v in p_c0))
+        out_j, ok_j = jit_half(st_j, ctrl_j, p_j)
+        assert not bool(ok_j)
+        assert float(np.asarray(out_j.field_amount_fmol)[0, 0, 0, 1]) == 1.0
+
+    # 4. Multi-gauge cells.operator.cell_owned_compartments@1 refusal & representatives parity
+    from cells.operators import compartments
+
+    cand_comp = _two_cell_pure_finite()
+    # Prepend a non-gauge finite outside node o_aux on component 0 before port_0
+    cand_comp["model"]["extracellular"].insert(
+        0,
+        {
+            "id": "o_aux",
+            "volume_pL": 1e-3,
+            "initial_amount_fmol": {"Na": 145e-3, "K": 5e-3, "Cl": 150e-3, "S": 2e-3},
+            "fixed_charge_equivalent_fmol": 0.0,
+            "initial_charge_C": 0.0,
+            "reservoir": False,
+            "boundary_potential_V": 0.0,
+        },
+    )
+    cand_comp["model"]["membranes"].append(
+        {
+            "id": "mem_aux",
+            "inside": "cell_0",
+            "outside": "o_aux",
+            "area_m2": 1e-10,
+            "capacitance_F": 1e-12,
+            "permeability_m_per_s": {"Na": 0.0, "K": 0.0, "Cl": 0.0, "S": 0.0},
+            "law": "cells.route.constant_field@1",
+            "pump": None,
+            "calcium_pump": None,
+        }
+    )
+    cand_comp["experiment"]["membrane_controls"].append(
+        {"membrane_id": "mem_aux", "schedule": [{"time": 0.0, "availability": 1.0}]}
+    )
+    cand_comp["execution"]["extracellular_capacity"] = 3
+    cand_comp["execution"]["membrane_capacity"] = 3
+    spec_aux = parse_spec(cand_comp)
+    # representatives() must select the declared gauge_references, NOT earlier non-gauge o_aux
+    assert compartments.representatives(spec_aux.model) == frozenset({"port_0", "port_1"})
+    # Declaring a closed compartment on a closure.gauge_references node must fail closed
+    cand_comp["model"]["operators"].append(
+        {
+            "law": compartments.LAW_ID,
+            "compartments": [
+                {
+                    "id": "c_bad",
+                    "node": "port_0",
+                    "patch": "mem_0",
+                    "owner": "cell_0",
+                    "label": "bad",
+                    "reference": "test",
+                }
+            ],
+        }
+    )
+    with pytest.raises(ConfigError, match="is the gauge"):
+        parse_spec(cand_comp)
 
 
 

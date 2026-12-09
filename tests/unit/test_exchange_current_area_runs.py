@@ -969,12 +969,16 @@ def test_continuum_field_exchange_phase2a_two_cell_overlapping_moving_permutatio
     c_fin_rec = float(rows[-1].field_sampled_concentration_mM[0, 0])
     assert abs(c_fin_rec - c0_init) / c0_init > 0.05
 
-    # 4. Exact reversed-cell-enumeration permutation invariance (reuses the same XLA compile!)
+    # 4. Exact 0-ULP bitwise reversed-cell-enumeration permutation invariance (reuses the same XLA compile!)
     rev_win = windows(spec_rev, 3, "device")
     fin_rev = rev_win[-1].final.state
-    assert np.max(np.abs(np.asarray(fin_rev.field_amount_fmol) - np.asarray(fin.field_amount_fmol))) <= 1e-14
-    assert np.max(np.abs(np.asarray(fin_rev.field_debited_fmol)[:, ::-1] - np.asarray(fin.field_debited_fmol))) <= 1e-14
-    assert np.max(np.abs(np.asarray(fin_rev.amount_increment)[:, ::-1] - np.asarray(fin.amount_increment))) <= 1e-14
+    assert np.array_equal(np.asarray(fin_rev.field_amount_fmol), np.asarray(fin.field_amount_fmol))
+    assert np.array_equal(
+        np.asarray(fin_rev.field_debited_fmol)[:, ::-1], np.asarray(fin.field_debited_fmol)
+    )
+    assert np.array_equal(
+        np.asarray(fin_rev.amount_increment)[:, ::-1], np.asarray(fin.amount_increment)
+    )
 
     # 5. Bitwise checkpoint restart from mid-interval (t=0.03, step 3) & exchange boundary (t=0.06, step 6)
     f_dev = dev_win[-1].final.state
