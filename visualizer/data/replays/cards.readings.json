@@ -5,7 +5,7 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea"
+  "revision": "be5d76b46e428594008256caee1eef17ea4f4a76"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
@@ -39,7 +39,7 @@
   "abe4ef5c34ed9f7e3dc032df5679e68b5a039274",
   "acd4ead96a3e96af70adc7387ec1a02991dff543",
   "ba8694f87cc2b0831ce45f51eb726235f6d05cc4",
-  "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
+  "be5d76b46e428594008256caee1eef17ea4f4a76",
   "ca70d4a68456559e37e4c86218203d4c2fe62839",
   "cecfb13dc9b9c037cc1b8d88773674e69d811f86",
   "cfbe7122ede8af49b6362d8ebb122f0b5287844a",
@@ -142,7 +142,7 @@
    "part": "laws.inventory_coupling",
    "path": "docs/DECISIONS.md",
    "where": "D155 and D156",
-   "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
+   "revision": "be5d76b46e428594008256caee1eef17ea4f4a76",
    "missing": "place"
   },
   {
@@ -160,6 +160,70 @@
    "where": "The composite cells.model.resolved_pump_composite@1 over cells.model.resolved_pump_tissue@3, holding:",
    "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
    "missing": "place"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/DECISIONS.md",
+   "where": "D489: FR-83 scheduled buffered held-bath thermodynamics landed (`068dbebb5`, tag `fr83-scheduled-buffered-bath-landed-2026-12-08`)",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/SCHEDULED_BUFFERED_BATH_DESIGN.md",
+   "where": "4. Fail-Closed Admission Boundary & Measured Region",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "file"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/SCHEDULED_BUFFERED_BATH_DESIGN.md",
+   "where": "2.2 Live View Propagation",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "file"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/FEATURE_REQUESTS.md",
+   "where": "FR-83 — Scheduled buffered held-bath thermodynamics",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/DECISIONS.md",
+   "where": "D486: FR-81 qualified rotor composition with scheduled bath and liquid routing landed (`12d0da14b`, tag `fr81-rotor-exchange-composition-landed-2026-12-08`)",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/ROTOR_EXCHANGE_COMPOSITION_DESIGN.md",
+   "where": "2.1 Step-Boundary Views and `trapezoid_nonnegative@1`",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "file"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/DECISIONS.md",
+   "where": "D485: FR-80 buffered held-bath equilibrium thermodynamics landed (`c7e972850`, tag `fr80-buffered-held-bath-landed-2026-12-08`)",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "place"
+  },
+  {
+   "card": "fr10",
+   "part": "op.cells.operator.scheduled_bath_composition@1",
+   "path": "docs/BUFFERED_HELD_BATH_DESIGN.md",
+   "where": "5. Explicit Fail-Closed Boundaries",
+   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265",
+   "missing": "file"
   },
   {
    "card": "fr10",
@@ -190,7 +254,7 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
-   "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
+   "revision": "be5d76b46e428594008256caee1eef17ea4f4a76",
    "missing": "place"
   },
   {
@@ -198,7 +262,7 @@
    "part": "exp.conduction",
    "path": "docs/DECISIONS.md",
    "where": "D156, and D170: Track E's design note accepted narrowly, for M1 and M2 on @3",
-   "revision": "c7765550a0cbc0c60c930ea65ae5be353a00c2ea",
+   "revision": "be5d76b46e428594008256caee1eef17ea4f4a76",
    "missing": "place"
   },
   {

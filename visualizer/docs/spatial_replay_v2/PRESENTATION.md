@@ -461,9 +461,9 @@ under its question in the lead's words.
    > `presentation.json` hints and viewer addresses, to be finalized with the charts proposal.
 
    The lead finalized it later the same day, in eight items, on the lane's branch at `d4be55668`. The eight were
-   put from the charts' build (`VIEWER_AND_PACKAGER.md`, section 8, says which things of the form were the charts'
-   own and not this document's). Their wording as put is not in the repository, so each stands here under the
-   lead's own title for it.
+   put from the charts' build (`VIEWER_AND_PACKAGER.md`, section 8, names them, and has held the charts level with
+   the answers since 8 December 2026). Their wording as put is not in the repository, so each stands here under
+   the lead's own title for it.
 
    > Answer 22, the eight chart-hint items (the lead, 7 December 2026):
    >

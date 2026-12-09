@@ -172,8 +172,9 @@ Both validators, with one code for each breach, as for every part of the contrac
 
 **A taxon written with a fraction part,** as `83333.0`. The answer's test is by type, and refuses it. The
 contract judges every other whole number by its value (`1.0` is the whole number 1), and a reader written in
-JavaScript cannot tell `83333.0` from `83333` once the JSON is read. The rule above is the answer's. Whether the
-tools' validator alone refuses `83333.0`, or both take it as 83333, is put to the lead ("What the answers add").
+JavaScript cannot tell `83333.0` from `83333` once the JSON is read. The lead ruled on it on 8 December 2026
+("What the answers add"): the recorder refuses a taxon given to it as a number with a fraction part, and a
+validator that reads a package takes a taxon by its value, so `83333.0` in a document is the whole number 83333.
 
 A viewer, not a validator, holds what needs the viewer's own files: that it has a model of the kind and a file
 for the taxon, that the declared shape's size is one the file's organism can have, and that a part whose `foot`
@@ -346,6 +347,14 @@ above, in the place named.
 The contract judges every other whole number by its value, and a reader written in JavaScript cannot tell the two
 spellings apart once the JSON is read. Is it refused by the tools' validator alone, by both from the document's
 text, or taken as 83333 by both?
+
+> Answer (the lead, 8 December 2026; D487 in `docs/DECISIONS.md` on main): Refuse float taxon literals such as
+> `83333.0` in the Python recorder while accepting whole-number values in JSON/JS reader validation.
+
+So the type's test of answer 1 is the recorder's, on what a producer hands it, and a validator judges a taxon in a
+document as it judges every other whole number, by its value. **The lane's reading, open to the lead:** the
+tools' validator, which reads the same JSON as the reader, takes `83333.0` as 83333 too, so that the two
+validators give one verdict on one package.
 
 **One sentence corrected, by no answer.** "Further displays" said that the contract already asks for a quantity's
 sign convention. The specification asks a quantity to state one (section 10.1); the contract's text lists it among

@@ -14,7 +14,7 @@
   ],
   "modelled": {
     "state": "none",
-    "text": "Cells has no model of this motor: no law of the engine drives it, and E. coli is proposed, not modelled. What is drawn is an illustration, built from sizes and counts that papers give.",
+    "text": "Cells has no model of this motor, and E. coli is proposed, not modelled. The engine has general laws of a rotor that ions turn as they cross a membrane: cells.cycle.ion_rotary_step@1, which passed its registered comparison for a generic rotor on CPU, and cells.cycle.ion_rotary_serial@1, which landed on 7 December 2026. Neither claims a real motor's numbers. What is drawn is an illustration, built from sizes and counts that papers give.",
     "capability": "cap.machines"
   },
   "at": {

@@ -1037,6 +1037,9 @@ The four answers stand once, in full and in the lead's words, each under its que
   `BODY_MODELS.md` tests it by its type and refuses it. The contract judges every other whole number by its value,
   and a reader written in JavaScript cannot tell the two spellings apart once the JSON is read (`BODY_MODELS.md`,
   "What the answers add").
+
+  > Answer (the lead, 8 December 2026; D487 in `docs/DECISIONS.md` on main): Refuse float taxon literals such as
+  > `83333.0` in the Python recorder while accepting whole-number values in JSON/JS reader validation.
 - **Settled since the first set:** the form of a chart's series (answer 22, now final) and what a package writes
   as its version (the ruling). The address grammar that answer 7 named is written, and none of its marks is the
   colon; `POPULATIONS.md` still calls the mark of a member's id provisional.
@@ -1044,6 +1047,7 @@ The four answers stand once, in full and in the lead's words, each under its que
   kinds of body (answer 6 on `BODY_MODELS.md`) and, for revision 2.0, the `@3` formats and `3.0.0`;
   `VIEWER_AND_PACKAGER.md`, section 8, which still says that `worked`, `scale` and a pair's order are put to
   `PRESENTATION.md` and not written into it; and section 5.1 of the specification, which names the formats.
+  (Section 8 was brought level with answer 22 on 8 December 2026, with the charts themselves.)
 
 ## Revision 1.7 and recorder 0.3.0, drafted for the lead, 7 December 2026
 
@@ -1266,3 +1270,20 @@ builders are at work on the view from it, so that merge is a piece of work of it
 > validator read no row of such an entry, as the commit's own comment has it ("element-count mismatches on domain
 > tracks are reported by check_on_domains"). That is a change under `src/cells/records/`, so it is the lead's. The
 > reader is left as it is, and the contract's text names the difference ("Where the two validators differ").
+>
+> **The lead's answers, 8 December 2026.** The lead merged the lane's branch at `d1be41e8b` into main (merge
+> `65f08d4cf`; D487 in `docs/DECISIONS.md` on main) and recorded four rulings there. Three are on this document's
+> matters:
+>
+> > 2. Agreed to align Python validator's oversized-curve-array check in
+> >    `src/cells/records/spatial_replay_validate.py` (`FOR_THE_LEAD.md` 1.7 Q5) in the next `src/cells/records/`
+> >    pass.
+> > 3. Approved JS validator rule 15 omission of redundant `track.array` when segment times themselves cannot be
+> >    read (package remains refused by its time error, matching Python validator).
+> > 4. Refuse float taxon literals such as `83333.0` in the Python recorder while accepting whole-number values in
+> >    JSON/JS reader validation.
+>
+> So question 5 is answered: main's validator is to be brought level on that array at the lead's next pass over
+> `src/cells/records/`, and until then the difference stands as the contract's text names it. The reader's mend
+> on rule 15 stands as built. The fourth answers the question on a taxon that the second set put back
+> (`BODY_MODELS.md` holds it). The first ruling is on the viewer's Engine map and is not this document's.
