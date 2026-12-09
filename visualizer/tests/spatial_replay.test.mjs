@@ -3631,7 +3631,8 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 // (version 0.1.0); curves (it gives a domain: version 0.2.0); what revision 1.7 added (it gives a surface: version
 // 0.3.0); or a field given by a rule (it gives a Field: revision 2.0's step 3, on the lane's branch). What this tree's
 // recorder has is read from its source: curves where it has the class `Domain`, surfaces where the contract's module
-// lists `surface` among its kinds of domain, fields where it has the class `Field`. Which ran is held, by name, and on
+// lists `surface` among its kinds of domain, fields where it has the class `Field`; and a body model (it gives
+// body_models: revision 2.0's step 8) where the recorder reads a view's body_models. Which ran is held, by name, and on
 // this branch that is every one: none is left out. Three things the guide tells a producer to look at are read by hand:
 //   - the turning part's cut at 0.5 s, as set up (drag 0.25): the speed is 8 / 0.25 = 32 rad/s before it and
 //     -4 / 0.25 = -16 after, saved after the change (`after`), so there is no speed just before it; the angle,
@@ -3641,12 +3642,14 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 //     gradient's 2 just before and the step's 1 after it, the origin being before the plane x = 1; and the level each
 //     body met: body A 2 at 0.25 s (x = 0), none just before 0.5 s (its saved row is the step's: `after`) and 3 at it
 //     (x = 2, past the plane); body B none at 0.25 s, where it has left the box (x = 5).
+//   - the rod drawn by a model (step 8): its model's bindings as handed in, and what models its parts, with the drag
+//     as it ran, the run's own.
 // Its reason: a guide whose examples no longer run misleads every producer who copies one. Its seconds: 2 to 4 s
-// with all nine (the recorder nine times, the packager nine times, on packages of a few hundred bytes).
+// with all ten (the recorder ten times, the packager ten times, on packages of a few hundred bytes).
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 9, "the guide prints a shared part and nine examples");
+  assert.equal(examples.length, 10, "the guide prints a shared part and ten examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
   const kinds = /^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? "";
   const has = {
@@ -3657,8 +3660,9 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     grids: /^def field_track_written\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     exchanges: /^class Exchange\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     populations: /"population"/.test(kinds),
+    bodies: /^VIEW_READ = \("body_models",\)/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
   };
-  const needs = (example) => (/\brec\.Exchange\(/.test(example) ? "exchanges" : /\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/\bbody_models=/.test(example) ? "bodies" : /\brec\.Exchange\(/.test(example) ? "exchanges" : /\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -3685,7 +3689,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "exchange-example": "exchanges", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "exchange-example": "exchanges", "many-bodies-example": "populations", "sheet-tables-example": "populations", "rod-model-example": "bodies" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -3755,6 +3759,13 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   await tabled.prepare(0.5);
   const sheet = tabled.surface("sheet-surface", 0.5), wall = tabled.member("walls:2", 0.5);
   assert.deepEqual([sheet.facePopulation, Array.from(sheet.faceNumbers), wall.from, wall.to, tabled.sample("amounts", 0.5, "at", { entity: "cells:3" }).value, tabled.sample("mean-amount", 0.5).value, tabled.tracks.get("mean-amount").summary.of_track_id], [{ population: "cells", epoch: "c0" }, [0, 1, 2, 3], "cells:0", "cells:2", 3.5, 2, "amounts"]);
+  // The rod drawn by a model, by hand (revision 2.0, step 8): the model binds the rod and its two parts as handed in, each
+  // part standing on its mount with its state, and three places, the cytoplasm of the body and the filaments and motors of
+  // the parts; the parts' entry names a model and a law, and the drag as it ran, the run's own 0.25, with its unit.
+  const swimming = opened.get("rod-model-example").get("swimming");
+  const rodModel = swimming.bodyModel("rod"), parts = swimming.modelledEntry("parts-turning");
+  assert.deepEqual([swimming.view.required_capabilities.includes("body_model@1"), rodModel.kind, rodModel.taxon, rodModel.turning.map((p) => [p.entity, p.frame, p.foot, p.state]), rodModel.places.map((p) => [p.track, p.place, p.of, p.display])], [true, "rod_bacterium", null, [["part-0", "part-0-frame", "mount", "turning-way"], ["part-1", "part-1-frame", "mount", "turning-way"]], [["level", "cytoplasm", "body", "level"], ["turning-way", "filament", "turning", "tint"], ["part-speed", "motor", "turning", "beads"]]]);
+  assert.deepEqual([parts.label, parts.pieces.map((p) => p.role), parts.parameters.map((p) => [p.parameter_id, p.value, p.declaration.unit]), parts.reads, swimming.modelledBy("part-1").map((item) => [item.entry.id, item.entity])], ["The turning parts", ["model", "law"], [["drag", 0.25, "pN nm s/rad"]], { tracks: ["turning-way"], fields: [] }, [["invented", false], ["parts-turning", true]]]);
 });
 
 // ---------------------------------------------------------------- a field given on a grid (revision 2.0, step 6)

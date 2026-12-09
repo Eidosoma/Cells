@@ -34,8 +34,12 @@ answers of 9 December 2026): a track of kind `exchange` (`field_exchange@1`, `fi
 population's members, with the rule of what a row's slots hold ("An exchange between bodies and a field", below); a
 large sheet's seams in the frame of the surface whose faces are the members joined, with their origin
 (`seam_origin`); and `value.finite` wherever a number of JSON is checked for being finite. A vector field
-(`field_vector@1`) is not in it, and is refused by its name. The drawing of a
-population, of a large sheet, of a summary and of a field given on a grid, and body models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
+(`field_vector@1`) is not in it, and is refused by its name. And it holds step 8 as data, built on the branch
+`spatial-replay-20-body-models` on 9 December 2026: a view's body models (`body_model@1`, `body.model`, the registry of
+kinds of body in the name table; `docs/spatial_replay_v2/BODY_MODELS.md`), a taxon held by its value wherever one
+stands, and what models a part (`docs/spatial_replay_v2/MODELLED_PARTS.md`: a physical approximation's `pieces`, its
+numbers as it ran, `parameters`, its `label`, and what it `reads` and `sets`) ("Body models" and "Detail", below). The
+drawing of a body model from what a package declares is not in it yet: the view binds a model by its convention. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -146,7 +150,7 @@ one of the contract's, or where it gives no run.
 | `level` | `source` or `play` | required | Which level the package is. The reader's validator refuses `source`: a viewer plays a play package. | `manifest.level` |
 | `experiment` | object | required | The experiment, in its own words (below). | `manifest.field` |
 | `example` | object | optional | Present where the package's numbers are invented: `says` (words) says so. Nothing else of it is read; every fixture writes `says` as `Invented numbers · no run of Cells' engine` and `made_by` as the tool that wrote it. A package that carries `example` uses no name of the engine's own namespace (rule 12). | `manifest.example` |
-| `subjects` | list of objects | required | What the runs are of: each entry has `id` (id) and `label` (words). The list may be empty. Other fields of an entry are not read. | `manifest.field` |
+| `subjects` | list of objects | required | What the runs are of: each entry has `id` (id) and `label` (words), and may give `taxon`, held as an entity's is (revision 2.0, step 8). The list may be empty. Other fields of an entry are not read. | `manifest.field`, `value.finite` |
 | `parameters` | list of objects | required, may be empty | The parameters a run may give, each declared once ("Parameters and comparisons", below). | `manifest.field`, `run.parameters` |
 | `runs` | list of objects | required | The runs, at least one (below). | `manifest.field` |
 | `comparisons` | list of objects | required, may be empty | How the package's runs relate: each a comparison of cases, of a kind of the table ("Parameters and comparisons", below). | `manifest.field`, `comparison.field`, `comparison.case`, `comparison.change`, `comparison.sweep`, `comparison.pair` |
@@ -423,6 +427,7 @@ fixtures write `provider_ref` and `says`) are not read. Every track, frame, shap
 | `instance_kind` | `individual`, `aggregate` or `context` | required | | `entity.field` |
 | `lifetime` | object | required | `birth_s` and `death_s`, each present, each a time or `null` (the run's start, the run's end); where both are numbers, `birth_s` is before `death_s`. The entity is alive over `[birth_s, death_s)` (rule 5). | `entity.field`, `capability.undeclared` |
 | `frame_id` | id | optional | A declared frame or `world`. | `entity.field` |
+| `taxon` | whole number | optional | An identifier of the NCBI Taxonomy for the organism the entity is of: a whole number from 1 to the whole-number limit, judged by its value (`83333.0` is 83333), never `true` or `false`, words or a number with a fraction part (the lead's ruling of 9 December 2026, step 8). No validator looks it up. The recorder takes an exact `int` alone (D487). | `entity.field`, `value.finite` |
 
 Invented numbers (the fixture `many-turns`):
 
@@ -1268,17 +1273,120 @@ Exactly three lists, each required and each possibly empty: `physical_approximat
 | `applies_to` | `"run"`, or object | required | The run; or an object of one or more of `tracks`, `entities` and `representations` (no other), each a list of at least one string, each an id the view declares there. | `detail.field`, `detail.applies` |
 | `says` | words | required | The declaration in words. | `detail.field` |
 | `stage` | `source` or `packaging` | optional, `recording_reduction` only | Where the reduction was made; absent, the source. On another list's entry it is refused. The tools' validator refuses `packaging` in a source package. | `detail.field` |
+| `label`, `pieces`, `parameters`, `reads`, `sets` | below | optional, `physical_approximation` only | What models a part (revision 2.0, step 8): on another list's entry each is refused. | `detail.field` |
 
 The named fields of each list, held to their type where they are given (any other field is passed over):
 
 | List | Words | Lists of words | `true` or `false` |
 | --- | --- | --- | --- |
-| `physical_approximation` | `model`, `equations`, `validity`, `evidence` | `resolved`, `eliminated`, `assumptions` | |
+| `physical_approximation` | `label`, `model`, `equations`, `validity`, `evidence` | `resolved`, `eliminated`, `assumptions` | |
 | `recording_reduction` | `sampling`, `selection`, `precision`, `filtering`, `interpolation`, `checked_error` | | |
 | `rendering_representation` | `primitive`, `tessellation`, `aggregation`, `magnification` | | `context_only` |
 
 A view with a track whose origin is `simulated` or `reconstructed` declares at least one physical approximation
 (`detail.physical`).
+
+**What models a part** (revision 2.0, step 8; `docs/spatial_replay_v2/MODELLED_PARTS.md`, with the lead's answers 1 to
+10 of 9 December 2026). An entry of `physical_approximation` may name the pieces of code that compute what it applies
+to, the numbers they ran with, a short name, and what it reads and what it sets. None needs a capability: a reader that
+passes them over shows the entry's words and misreads nothing.
+
+| Field | Type | Required | What it means | Code |
+| --- | --- | --- | --- | --- |
+| `label` | words | optional | A short name for the list of what a run models; absent, a reader shows the entry's `id` (answer 8). | `detail.field` |
+| `pieces` | list of objects | optional; where given, not empty | Each `{id, role}` and nothing more. `id`: words joined by dots, each but the last `[a-z][a-z0-9_]*`, the last, the piece's own name, `[a-z][A-Za-z0-9_]*`, at least two words, then `@` and a whole number from 0 with no leading zero, ASCII alone (the name table's `piece_pattern`, answer 1); once in its entry. `role`: `model`, `kind`, `law` or `operator`, the four classes of the engine's manifest of declarations (answer 3). | `detail.field`, `name.reserved` |
+| `parameters` | list of objects | optional; where given, not empty | Each `{parameter_id, value, source}` and nothing more: a parameter the manifest declares (`run.parameters`), once in its entry; its value a number (finite: `value.finite`), words, or `true` or `false`, as a run's parameter's is (`run.parameters`); its `source` words, where the number comes from, held to no list (answer 4). Where the run gives the same parameter, the two values are equal, the kind judged before the value: `true` is not 1 and `false` is not 0, and `1` and `1.0` are one number (answer 4). | `detail.field`, `run.parameters`, `value.finite` |
+| `reads` | object | optional | What the component takes in: one or both of `tracks` and `fields`, each a list, not empty, of ids the view declares, each once (answer 9). | `detail.field` |
+| `sets` | object | optional | What the component determines: one or both of `tracks`, ids the view declares, and `event_kinds`, kinds of event written `<namespace>.<word>`, each list not empty and each entry once; rule 12 holds for a kind in `cells` (answer 9). | `detail.field`, `name.reserved` |
+
+- **No piece is looked up** (answer 2): both validators hold an id's form, and the recorder holds the same and no more;
+  it imports no registry of the engine. A package that carries `example` names no piece in the namespace `cells`
+  (rule 12's half for an example: `name.reserved`), and a piece of another package in `cells` is not held to a list.
+- **`reads` or `sets`, where present, has at least one key;** an empty object and a key it does not have are refused.
+  Nothing else is held: a component may read what it sets, and two entries may set one track (answer 9).
+- **Two runs of a comparison of the kind `models`:** their entries of one `id` correspond, as entities and tracks of
+  one id do, with no entry in the comparison's `pairs`; an entry one run alone has is that run's (answer 10).
+- **`provenance` is read by no validator** (answer 5): a reader reads `provenance.source` where it has one of the
+  recorder's three forms and passes over anything else.
+- **A press on a part the viewer draws by a body model** (answer 7) answers with the entity its port binds; what the
+  model draws that no port binds is the picture's own, and says so. It needs no field.
+
+Invented numbers (the fixture `driven-shaft`, its run `drag-1`: the rule and the run-wide entry, which is the drive):
+
+```json
+{"id": "speed-rule", "applies_to": {"tracks": ["shaft-speed", "shaft-work", "shaft-heat"]},
+ "says": "The rule the invented numbers follow: a shaft with no inertia, whose speed follows the torque at once.",
+ "pieces": [{"id": "example.model.driven_shaft@1", "role": "model"}, {"id": "example.law.linearDrag@2", "role": "law"}],
+ "parameters": [{"parameter_id": "drag_pN_nm_s_per_rad", "value": 1.0, "source": "Invented: the arm's own setting, as its run's parameters give it"},
+                {"parameter_id": "torque_pN_nm", "value": 64.0, "source": "Invented: the size of the torque the drive sets, as a measurement's reference would be given"}],
+ "reads": {"tracks": ["shaft-torque"]}, "sets": {"tracks": ["shaft-speed", "shaft-heat"]}}
+```
+
+### Body models (`body_models`)
+
+Revision 2.0, step 8 (`docs/spatial_replay_v2/BODY_MODELS.md`, with the lead's answers 1 to 6 of 7 December 2026 and
+the ruling on a taxon of 9 December 2026). A view may list `body_models`, optional: each entry says that one entity of
+the run may be drawn with a viewer's model of a kind of body the registry names, and binds the run's frames and tracks to
+that kind's ports. A view that lists any requires `body_model@1` (`capability.undeclared`). Every other breach is
+`body.model`, but an origin of no kind of the contract (`origin.kind`) and a number too large for 64 bits
+(`value.finite`).
+
+| Field | Type | Required | What it means |
+| --- | --- | --- | --- |
+| `body_model_id` | id | required | Once among the view's body models. |
+| `entity_id` | entity id | required | A declared entity; no entity has two models. |
+| `kind` | words | required | A kind the registry names (the name table's `body_kinds`; answer 6): the first is `rod_bacterium`. |
+| `taxon` | whole number | optional | The organism whose published sizes the picture takes: an identifier of the NCBI Taxonomy, a whole number from 1, held by its value (83333.0 is 83333); never `true` or `false`, words or a fraction. No validator looks it up (answer 1); the recorder takes an exact `int` alone. |
+| `origin` | origin | required | Of the kind `illustrative`, always: a model is never recorded geometry (answer 4). |
+| `ports` | object | required | The kind's ports bound, of `pose`, `shape`, `turning` and `places`, and no other (answer 5: no `centreline`); every port the kind requires (every kind requires `shape`, answer 2; `rod_bacterium` `pose` too). |
+
+**The ports.**
+
+- **`pose`:** `{frame_id}`, the entity's own frame, which a track of kind `rigid_pose` moves.
+- **`shape`:** `{representation_id, stands_for}`: a declared shape of the entity in that frame, of a form the kind
+  accepts (a capsule for `rod_bacterium`), the one the model stands in place of; and the surface of the body that shape
+  is, one the registry lists for the kind (`cell_membrane`, the inner membrane, or `outer_surface`, the outer envelope
+  with the wall; answer 3). The entity's declared shape stays required: a viewer without the model draws it.
+- **`turning`:** a list, not empty, of `{entity_id, frame_id, role, leaves, foot}` and, where recorded,
+  `state_track_id`. `frame_id` names a frame whose parent is the body's frame and which has a phase attachment, bound
+  once; `entity_id` is that frame's entity; `role` one the kind names (`flagellum`); `leaves` `+axis` or `-axis`, which
+  way along its turning axis the part leaves the body; `foot` `mount` (the part stands at its frame's declared mount)
+  or `placed` (the run does not record where it stands, and the viewer places its foot by the kind's rule), and
+  `mount` is refused on a frame whose origin is `illustrative` (answer 6); `state_track_id` a quantity with categories
+  that records the entity.
+- **`places`:** a list, not empty, of `{track_id, place, display}`: a quantity that records the body (a place of the
+  body) or a bound turning part (a place of the parts); a place the kind names, each of the body or of its parts; a
+  display the place takes; and a quantity of one number of a role the display takes: `tint` a level or a category
+  (`state`, `categorical`), `level` a level (`state`), `beads` a rate (`rate`) that is signed (its `sign` in words: the
+  lane's reading, open to the lead) or `directed`, and no category (answer 6).
+
+**The registry of kinds,** in the name table (`body_kinds`, with `body_displays`; answer 6):
+
+| Kind | Requires | Its shape | Its shape stands for | Its parts' roles | Its places (of, displays) |
+| --- | --- | --- | --- | --- | --- |
+| `rod_bacterium` | `pose`, `shape` | `capsule` | `cell_membrane`, `outer_surface` | `flagellum` | `envelope` (body: `tint`), `cytoplasm` (body: `level`), `filament` (parts: `tint`), `motor` (parts: `beads`) |
+
+The display each place takes is the lane's choice, open to the lead: it is the one the viewer's library gives each place
+(`src/bodies/rod_bacterium.js`).
+
+**What a viewer holds, and no validator** (`BODY_MODELS.md`): that it has a model of the kind and a file for the taxon,
+that the declared shape's size is one the organism can have, and that a part whose `foot` is `mount` stands on the
+shape's surface. Where it has no model or no file it says so and draws the declared shapes. Where it draws the model it
+says which sizes are the run's and which the file's, marks each part the run did not record as an illustration, keeps
+the run's declared shapes one press away (answer 4), and **answers a press on a drawn part with the entity its port
+binds; what the model draws that no port binds is the picture's own, and says so** (`MODELLED_PARTS.md`, answer 7).
+
+Invented numbers (the fixture `moving-rod`, its run `rates-1`; two of its five parts written out):
+
+```json
+{"body_model_id": "rod-0-model", "entity_id": "rod-0", "kind": "rod_bacterium",
+ "origin": {"kind": "illustrative", "says": "Invented numbers: the rod is drawn as a rod-shaped bacterium for context."},
+ "ports": {"pose": {"frame_id": "rod-frame"},
+  "shape": {"representation_id": "rod-shape", "stands_for": "cell_membrane"},
+  "turning": [{"entity_id": "part-0", "frame_id": "part-0-frame", "role": "flagellum", "leaves": "+axis", "foot": "mount", "state_track_id": "part-state"},
+              {"entity_id": "part-1", "frame_id": "part-1-frame", "role": "flagellum", "leaves": "+axis", "foot": "mount", "state_track_id": "part-state"}],
+  "places": [{"track_id": "rod-level", "place": "envelope", "display": "tint"}, {"track_id": "part-state", "place": "filament", "display": "tint"}]}}
+```
 
 ### The provenance's document
 
@@ -1543,7 +1651,9 @@ Each rule is held by both validators unless it says otherwise; each names its co
 12. **The engine's own names.** An entity type or an event kind in the namespace `cells` is one the engine registered:
     `cells.rotor` (an entity type) and `cells.control_set` (an event kind). In a package whose manifest carries
     `example`, none is used, registered or not (`name.reserved`). A name that is not of the namespaced form is said by
-    its own code only.
+    its own code only. A kind of event a physical approximation `sets` is held as an event's kind is. A piece a
+    physical approximation names is held to its form alone and never looked up, whatever its namespace; in a package
+    that carries `example`, none is in `cells` (revision 2.0, step 8; "What models a part").
 13. **A run id once**, across `runs` and `refused` together (`run.twice`).
 14. **One array, one place.** An array is named by one place only: a segment's `time`, one role of one entry
     (including `validity` and `material`), or one role of one epoch of a surface (`array.shared`). Each array a track
@@ -2058,7 +2168,7 @@ makes a package unreadable; a note does not.
 | `manifest.format` | problem | The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such. |
 | `manifest.version` | problem | A document's schema_version is not 3.x.y. |
 | `manifest.level` | problem | The manifest's level is neither source nor play. |
-| `manifest.field` | problem | A required field of the manifest is missing or of the wrong type. |
+| `manifest.field` | problem | A required field of the manifest is missing or of the wrong type, or a subject's taxon is not a whole number from 1. |
 | `manifest.judgement` | problem | experiment.judgement does not give `judged` as true or false, or gives an answer without a judgement, or a judgement without its answer, its summary (count, day and tag) and its source. |
 | `manifest.visibility` | problem | The manifest's visibility is neither public nor private. |
 | `manifest.licence` | problem | The manifest states no licence. |
@@ -2074,7 +2184,7 @@ makes a package unreadable; a note does not.
 | `refused.file` | problem | A refused pick's file is not a JSON object under the cap with the entry's run id, the status refused and its reason in words. |
 | `document.missing` | problem | A play manifest does not give the length and digest of one of a run's documents. |
 | `document.digest` | problem | A document's bytes are not the length or the SHA-256 the play manifest gives. |
-| `run.parameters` | problem | An entry of the manifest's parameters is not a parameter_id of its own with a label and a unit in words; or a run's or a refused pick's parameters are not an object whose every key is a declared parameter and every value a number, words, or true or false; or the runs and refused picks of one case do not give the same parameters; or a parameter that any of them gives words, or true or false, for has another unit than "1"; or a replicate is not a whole number from 0, is missing where its case has more than one run or pick, or stands twice in its case. |
+| `run.parameters` | problem | An entry of the manifest's parameters is not a parameter_id of its own with a label and a unit in words; or a run's or a refused pick's parameters are not an object whose every key is a declared parameter and every value a number, words, or true or false; or the runs and refused picks of one case do not give the same parameters; or a parameter that any of them gives words, or true or false, for has another unit than "1"; or a replicate is not a whole number from 0, is missing where its case has more than one run or pick, or stands twice in its case; or a physical approximation gives a parameter the manifest does not declare, or a value that is not a number, words, or true or false. |
 | `comparison.field` | problem | A comparison is not an object with an id of its own, a kind of the table with that kind's fields and no other kind's, a label and what it says in words; or same_world is not true or false; or aligned_at is not an event kind and a whole number n from 0, or a run of one of its cases has no more than n exact events of that kind (a case that is a refused pick alone has no run, and is not held to it). |
 | `comparison.case` | problem | A comparison does not name at least two cases, each once, each the case of a run or of a refused pick; or a control's control is not one of them. |
 | `comparison.change` | problem | A change of a control is not an object that names one of its cases other than the control and says in words what was changed, with lists of ids where it gives event_ids or track_ids; or a case other than the control has no change; or a change's parameter is not declared, or does not have different values in the case and in its control (a case with no run gives its value in its refused pick's parameters); or a change's events are not events of every run of its case and of no run of the control, or its tracks not tracks of every run of its case (a refused pick has none, and that is no breach). |
@@ -2092,15 +2202,15 @@ makes a package unreadable; a note does not.
 | `frame.track` | problem | A frame is driven by a track that is not declared or is of the wrong kind (a heading is never a full pose), or a pose track and the frames it drives do not name each other under one parent; or it is driven by a population's pose track, which drives no frame. |
 | `unit.norm` | problem | A unit vector or a unit quaternion, in a document or stored in an array, is further from norm 1 than the contract's bound (a masked direction is exempt). |
 | `entity.id` | problem | An entity's id is empty or used twice, or is of a member's form for a population the view declares (its id and a colon), which no declared entity has; or a member's id, where an entity's id is taken, does not write its number the one way (the decimal digits of a uint32, with no sign and no leading zero but 0's own), or writes a number that stands in no table of its population. |
-| `entity.field` | problem | An entity's type is not <namespace>.<word>, or its instance kind, lifetime or frame is not valid. |
-| `name.reserved` | problem | An entity type or an event kind is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it is in a package whose numbers are invented, which never speaks for the engine. |
+| `entity.field` | problem | An entity's type is not <namespace>.<word>, or its instance kind, lifetime or frame is not valid, or its taxon is not a whole number from 1. |
+| `name.reserved` | problem | An entity type, an event kind or a kind of event a physical approximation sets is in the namespace `cells`, the engine's own, and is not a name the engine has registered; or it, or a piece a physical approximation names, is in a package whose numbers are invented, which never speaks for the engine. |
 | `lifetime.sample` | problem | A track gives an entity an unmasked sample at a time outside its lifetime: there is no state outside a life. A member's lifetime is read from its population's table, on the population's tracks and on its own. |
 | `relationship.field` | problem | A relationship names an entity that is not declared, or its intervals are not valid. |
 | `junction.ends` | problem | An entity that has a relationship of the kind junction_from or junction_to (a junction) does not have exactly one of each, over the same intervals, to two different entities, neither of them itself. |
 | `representation.field` | problem | A shape's id is used twice, or it names an entity or a frame that is not declared, or its kind or its dimensions are not valid or do not hold together (a ring's or a helix's tube thinner than its radius, a helix's start across its axis, a segment's two ends one place), or it says see_through other than as true or false or where it has no inside, or a position where its kind has none (a segment), or a track it follows is not one of the right kind that records its entity in its frame. |
 | `origin.kind` | problem | An origin of a track, a frame, a shape or an event is missing, or is not one of simulated, reconstructed, prescribed, empirical, observed and illustrative. |
 | `body.model` | problem | A view's body models (revision 2.0, step 8) are not a list of entries of body_model_id, entity_id, kind, ports, origin and taxon, each once; or an entry names an entity the view does not declare, or one another entry names, a kind the registry does not name, a port the kind does not have, or leaves out a port the kind requires; or a port binds what the registry does not allow (the pose's frame is not the entity's frame moved by a rigid pose; the shape is not one of the entity's in that frame of a form the kind accepts, or stands for a surface the kind does not list; a turning part's frame does not hang from the pose's frame by a phase, is bound twice, is not its entity's, or stands on a mount the run declares an illustration with foot mount; a role, a way it leaves, a foot, a place or a display is not the kind's; a quantity is not of the body or of a bound part, or not of a role the display takes, or beads on one that is not signed or directed, or a category); or its origin is not illustrative; or its taxon is not a whole number from 1. |
-| `detail.field` | problem | A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging. |
+| `detail.field` | problem | A view's detail does not hold exactly its three lists, or an entry of them has no id of its own, no applies_to of the run or of named tracks, entities and shapes, or no words of what it says, or a named field of the wrong type; or a stage is given outside the recording reduction, or a source package states a reduction of the packaging; or a physical approximation's label, pieces, parameters, reads or sets is not of its form (revision 2.0, step 8), or one of them is given on another list, or a parameter's value is not its run's. |
 | `detail.applies` | problem | A declaration of detail applies to a track, an entity or a shape the view does not declare. |
 | `detail.physical` | problem | A view with a simulated or reconstructed track declares no physical approximation. |
 | `stream.id` | problem | A stream's id is empty or used twice, or a segment's id is used twice in its stream. |

@@ -245,6 +245,8 @@ The manifest also keeps what the first contract carries and the viewer shows:
 
 A `subjects` entry can describe an organism, a cell preparation, or a synthetic model. It MUST NOT force every experiment to name a complete organism.
 
+*Revision 2.0, step 8, drafted on the lane's branch `spatial-replay-20-body-models` and not promoted* (`BODY_MODELS.md`, answer 1, and the lead's ruling of 8 December 2026). A subject, an entity and a body model (section 8.1) may give `taxon`, the organism it is of as an identifier of the NCBI Taxonomy: a whole number from 1, judged by its value as every whole number of a document is (`83333.0` is 83333), never `true` or `false`. No validator looks it up. A producer's recorder takes an exact integer alone.
+
 Each run has `run_id`, `case_id`, `label`, `view`, and exactly one of `source_arrays` or `replay`, according to package level. Case parameters and replicate/seed identity must be discoverable. At play level a run entry also has `documents`, the lengths and digests of its JSON documents (section 5.7).
 
 *Revision 2.0, step 2, drafted on the lane's branch `spatial-replay-20` and not promoted* (`COMPARISONS.md`, with the lead's answers 13 to 18). The manifest also has `parameters`, the parameters a run may give, each `{parameter_id, label, unit}` once, and `comparisons`, how its runs relate: both required, and empty where there are none, with no capability (answer 17). A run's entry, and a refused pick's, gives `parameters`, flat and keyed by declared parameters (a number, which is finite, words, or `true` or `false`), the same for every run and pick of one case, and `replicate`, a whole number from 0, where its case has more than one: so case parameters and replicate identity are discoverable and held. A comparison names cases, of a kind from a table (`control`, `sweep`, `models`), and is the producer's statement; a case that is a refused pick alone keeps its place in it. The view opens on the first comparison (section 13.1). The contract's text has every field and rule (`visualizer/schema/SPATIAL_REPLAY.md`, "Parameters and comparisons").
@@ -342,6 +344,7 @@ Entity metadata includes:
 - Optional semantic scale, such as molecule, complex, organelle, cell, tissue, organ, organism, or environment.
 - `instance_kind`: `individual`, `aggregate`, or `context`.
 - `lifetime`.
+- Optional `taxon`, the organism the entity is of (revision 2.0, step 8; section 4).
 - Applicable frames, geometry, quantities, and evidence references.
 - For aggregates, population size/weight and aggregation or sampling method when known.
 
@@ -501,6 +504,8 @@ A shape of the kind `surface` draws a surface (section 8.3): it names the surfac
 Detailed existing meshes may be reused through a supported asset adapter. External mesh formats are optional capabilities; GLB support is not a prerequisite for the first physical replay.
 
 Every representation states the source of its dimensions and whether it is physical geometry, a reconstruction, or illustrative context. An artistic enlargement is a presentation transform with a visible scale indication; it must not alter coordinates, quantities, picking measurements, or scientific geometry.
+
+*Revision 2.0, step 8, drafted on the lane's branch `spatial-replay-20-body-models` and not promoted* (`BODY_MODELS.md`, with the lead's answers 1 to 6 of 7 December 2026; decision 15). A view may list `body_models` (`body_model@1`): each says that one entity of the run may be drawn with a viewer's model of a kind of body the contract's registry names (the first, `rod_bacterium`), and binds the run's own frames and tracks to that kind's ports: `pose`, the entity's frame that a rigid pose moves; `shape`, the declared shape the model stands in place of and the surface of the body that shape is; `turning`, each turning part's frame and entity, its role, which way it leaves the body, whether it stands at its declared mount or is placed by the kind's rule, and its recorded state; and `places`, which quantity is shown at which place of the body or of its parts, and how. A model is an illustration, always (`origin.kind` is `illustrative`), and is never recorded geometry: the entity's declared shape stays required, and a viewer without the model, or without a file for the taxon, says so and draws the declared shapes. Where a viewer draws the model it says which sizes are the run's and which are its own file's, marks each part the run did not record as an illustration, keeps the declared shapes one press away, and answers a press on a part it draws with the entity that part's port binds; what it draws that no port binds is the picture's own, and says so (`MODELLED_PARTS.md`, answer 7). The contract's text has every field and rule (`visualizer/schema/SPATIAL_REPLAY.md`, "Body models").
 
 ### 8.2 Curves and material identity
 
@@ -743,6 +748,8 @@ Origin is declared per track, geometry, or quantity, with inheritance only when 
 
 A measured parameter inside a physical law does not make the entire law empirical. Origin describes the displayed relationship/data, and parameter provenance is recorded separately.
 
+*Revision 2.0, step 8, drafted on the lane's branch `spatial-replay-20-body-models` and not promoted* (`MODELLED_PARTS.md`, with the lead's answers of 9 December 2026). Separately means on the physical approximation that states the law (section 10.3): each number a piece ran with, as `parameters`, its value and its `source` in words, the parameter declared by the manifest and, where the run gives it too, equal to the run's. The component a trajectory depends on is referenced there by the ids of its pieces, each with its role (`model`, `kind`, `law` or `operator`), never by a link or a copy of its text.
+
 Native execution or reconstruction does not erase the status of contributing components. A trajectory that depends on an empirical rule or prescribed motion MUST reference that component and expose its status. `simulated` identifies native output; it is not a claim that every contributing behavior was derived mechanistically. Preserve dependency references through packaging and reconstruction so an empirical behavior cannot acquire an unqualified physical-model label merely by passing through the engine.
 
 Reconstruction metadata names its input track IDs, implementation revision, equations/reference, parameters, assumptions, operating range, and agreement check. The same source state must yield the same exported reconstruction.
@@ -751,7 +758,7 @@ Reconstruction metadata names its input track IDs, implementation revision, equa
 
 | Declaration | Required content |
 | --- | --- |
-| Physical approximation | Model/component, parent equations where applicable, resolved/eliminated variables, assumptions, applicable outputs and validity limits, verification/biological evidence |
+| Physical approximation | Model/component, parent equations where applicable, resolved/eliminated variables, assumptions, applicable outputs and validity limits, verification/biological evidence; since revision 2.0, step 8, the pieces that compute it by id and role, the numbers they ran with and their source, a short name, and what it reads and what it sets |
 | Recording reduction | Sampling policy, selected entities, numeric precision, quantization/filtering, interpolation allowance, and checked error |
 | Rendering representation | Primitive/mesh/curve, tessellation, aggregation, visual magnification, and any context-only anatomy |
 
@@ -761,6 +768,7 @@ A view states the three in its `detail` section: an object with the lists `physi
 
 - An entry has an `id`, unique among the three lists of its view; `applies_to`, which is `"run"` or an object with one or more of `tracks`, `entities`, and `representations`, each a list of ids the view declares; and `says`, the declaration in words.
 - The rest of the table is given in named fields where a producer has it. A physical approximation: `model`, `equations`, `validity`, and `evidence` in words, and `resolved`, `eliminated`, and `assumptions` as lists of words. A recording reduction: `stage` (`source`, which is meant where none is given, or `packaging`), `sampling`, `selection`, `precision`, `filtering`, `interpolation`, and `checked_error`, in words. No other list's entry has a `stage`. A rendering representation: `primitive`, `tessellation`, `aggregation`, `magnification`, and `context_only`, true or false.
+- *Revision 2.0, step 8, drafted on the lane's branch `spatial-replay-20-body-models` and not promoted* (`MODELLED_PARTS.md`). A physical approximation may also give `label`, a short name for the list of what a run models; `pieces`, the pieces of code that compute what it applies to, each `{id, role}` (an id of the form `<namespace>.<word>...@<version>`, never looked up by a validator; in a package that carries `example`, none in `cells`); `parameters`, the numbers they ran with, each `{parameter_id, value, source}`; `reads`, the tracks and fields a component takes in; and `sets`, the tracks it determines and the kinds of event it says. No other list's entry gives any of the five. In two runs of a comparison of the kind `models`, entries of one `id` correspond, as entities and tracks of one id do. How a thing is modelled never changes with the zoom.
 - A view with a track of origin `simulated` or `reconstructed` has at least one physical approximation. A synthetic fixture says there that its numbers are invented and that no model was solved.
 - The producer writes the physical approximations, its own recording reductions (how often it sampled, in what precision), and what it knows of the rendering. The packager adds its reductions to `recording_reduction`, each with `stage: "packaging"`, and changes no entry of the source. A source package holds no entry of that stage. A reduction is stated here and nowhere else in a view.
 
@@ -1130,6 +1138,14 @@ Revision 1.7 adds five:
 | Capability | A package that requires it holds |
 | --- | --- |
 | `field_exchange@1` | An exchange between bodies and a field given on a grid: for each body and each row, the cells it met since the row saved before and the amount that moved with each, signed |
+
+*Revision 2.0, step 8, drafted on the lane's branch `spatial-replay-20-body-models` and not promoted*, adds one more (`BODY_MODELS.md`), required by any run whose view lists a body model:
+
+| Capability | A package that requires it holds |
+| --- | --- |
+| `body_model@1` | A view's body models: an entity that may be drawn with a viewer's model of a kind of body the registry names, its frames and tracks bound to the kind's ports, an illustration |
+
+The registry of kinds of body, with each kind's ports, the forms its shape may take, the surfaces it may stand for, its parts' roles, and its places with the displays each takes, is in the same registry (`body_kinds`). What models a part (section 10.3) needs no capability.
 
 Reserved, with no reader: the other families of section 4.2. No name is reserved at revision 1.7: revision 1.6 reserved `sheet_geometry@1`, which is now defined. A package that requires a capability the contract does not define is refused with its name.
 

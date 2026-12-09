@@ -23,6 +23,7 @@ capture from a run. This guide says how to hand it over.
 | A large sheet stated as tables (its cells a population the surface names for its faces, its junctions a population that joins them), and a summary recorded over a population | In the same draft, the second half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5's second half |
 | A field given on a grid: a level a model solved, a value for each cell or at each node, saved on a stream, with a mask of where the medium is (the packager makes its coarser levels and bricks) | In the same draft, the first half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's first half |
 | An exchange between bodies and a field given on a grid: for each body and row, the cells it met since the row before and what moved with each | In the same draft, the second half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's second half |
+| A body drawn by a viewer's model, its frames and tracks bound to the model's ports; what models a part: the pieces that compute it, its numbers as it ran, a short name, what it reads and what it sets; a taxon | In the same draft, its step 8, not promoted (`BODY_MODELS.md`, `MODELLED_PARTS.md`) | Version 0.3.0+lane.1 on that branch, since step 8 |
 
 Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
 writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
@@ -1210,6 +1211,148 @@ package(sys.argv[1], "sheet-tables-example", "A sheet stated as tables",
 - **The capabilities** `populations@1`, `sheet_geometry@1` and `junctions@1` (where a population joins another) are
   worked out.
 
+## A body drawn by a model, and what models its parts
+
+*Needs the eleventh row: revision 2.0's step 8, on the lane's branch, and its recorder.*
+
+A run may say that one of its bodies can be drawn with a viewer's model of a kind of body, and bind its own frames
+and tracks to that model's ports: which frame the body's pose moves, which declared shape the model stands in place
+of, which turning parts it has, and which quantity is shown where. It may also say what models a part: the pieces of
+code that compute it, the numbers they ran with, and what a component reads and what it sets. Here a rod with two
+turning parts, one at each end.
+
+```python
+# A rod that moves along x with a turning part at each end, drawn by a viewer's model of a
+# rod-shaped bacterium, and what models the parts.
+S = float(np.sqrt(0.5))
+STILL = {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
+place = np.stack([8.0 * TIMES, 0.0 * TIMES, 0.0 * TIMES], axis=-1)[:, None, :]
+turn = np.tile([0.0, 0.0, 0.0, 1.0], (5, 1, 1))
+parts = ["part-0", "part-1"]
+# Each part's mount on the rod: at its rear end and at its front, the turn taking +z onto the
+# way out of the rod. The model states where each part stands, so the mounts are not drawn.
+mounts = [([-7.0, 0.0, 0.0], [0.0, -S, 0.0, S]), ([7.0, 0.0, 0.0], [0.0, S, 0.0, S])]
+frames = [{"frame_id": "rod-frame", "parent_frame_id": "world", "pose_track_id": "rod-pose",
+           "origin": INVENTED}]
+for part, (at, way) in zip(parts, mounts):
+    hung = {"track_id": f"{part}-angle", "axis_in_mount": [0.0, 0.0, 1.0],
+            "mount": {"position": at, "orientation": way}, "rest": STILL}
+    frames.append({"frame_id": f"{part}-frame", "parent_frame_id": "rod-frame",
+                   "phase_attachment": hung, "origin": INVENTED})
+shapes = [{"representation_id": "rod-shape", "entity_id": "rod", "frame_id": "rod-frame",
+           "kind": "capsule", "axis": [1.0, 0.0, 0.0], "length": 10.0, "radius": 2.0,
+           "origin": DRAWN}]
+entities = [entity("rod", "The rod", "example.rod", frame_id="rod-frame")]
+entities += [entity(p, f"Turning part {k}", "example.turning_part", frame_id=f"{p}-frame")
+             for k, p in enumerate(parts)]
+
+# The model: a kind of the contract's registry, the rod's frame and shape, each turning part
+# with its role, the way it leaves the rod along its axis, where its foot stands (`mount`: on
+# its declared mount; `placed`: where the run does not record it) and its state; and which
+# quantity is shown at which place. A model is always an illustration. `taxon` may name the
+# organism whose sizes the picture takes, as an NCBI Taxonomy identifier (a whole number).
+model = {
+    "body_model_id": "rod-model", "entity_id": "rod", "kind": "rod_bacterium",
+    "origin": {"kind": "illustrative", "says": "The rod drawn as a rod-shaped bacterium."},
+    "ports": {
+        "pose": {"frame_id": "rod-frame"},
+        "shape": {"representation_id": "rod-shape", "stands_for": "cell_membrane"},
+        "turning": [{"entity_id": p, "frame_id": f"{p}-frame", "role": "flagellum",
+                     "leaves": "+axis", "foot": "mount", "state_track_id": "turning-way"}
+                    for p in parts],
+        "places": [{"track_id": "level", "place": "cytoplasm", "display": "level"},
+                   {"track_id": "turning-way", "place": "filament", "display": "tint"},
+                   {"track_id": "part-speed", "place": "motor", "display": "beads"}],
+    },
+}
+
+# What models the parts: the pieces of code that compute them, each by its id and its role
+# (never a link), the numbers they ran with and where each comes from, a short name, and what
+# the component reads and what it sets.
+DRAG = 0.25
+turning = rec.physical_approximation(
+    "parts-turning", {"entities": parts},
+    "Each part turns at a set speed against a linear drag, the way its state says.",
+    label="The turning parts",
+    pieces=[("example.model.turning_parts@1", "model"), ("example.law.linearDrag@2", "law")],
+    parameters=[("drag", DRAG, "Invented: the run's own setting, as its parameters give it")],
+    reads={"tracks": ["turning-way"]},
+    sets={"tracks": ["part-0-angle", "part-1-angle", "part-speed"]},
+    model="A stated rule, not a solved model",
+)
+detail = {
+    "physical_approximation": [
+        rec.physical_approximation("invented", "run", "Invented numbers: no model ran."), turning],
+    "recording_reduction": [],
+    "rendering_representation": [],
+}
+view = view_of(entities, frames=frames, shapes=shapes, detail=detail, body_models=[model])
+
+speed = np.array([[2.0, 4.0]]) * np.pi * np.ones((5, 1))  # rad/s, [time, entity]
+moving = {"stream_id": "motion", "origin": INVENTED}
+both = {"entity_ids": parts, **moving}
+ways = {"0": "counter-clockwise", "1": "clockwise"}  # a word for each number
+tracks = [
+    rec.Track(
+        {"track_id": "rod-pose", "kind": "rigid_pose", "label": "The rod's pose", **moving,
+         "entity_ids": ["rod"], "frame_ids": ["rod-frame"], "parent_frame_id": "world"},
+        {"position": place, "orientation": turn},
+        {"position": "linear", "orientation": "slerp", **LINEAR},
+    ),
+    rec.Track(
+        {"track_id": "level", "kind": "quantity", "label": "The level inside the rod",
+         "quantity": {"meaning": "A level inside the rod", "unit": "uM", "role": "state"},
+         "entity_ids": ["rod"], **moving},
+        {"value": (1.0 + TIMES)[:, None]},
+        {"value": "linear", **LINEAR},
+    ),
+    rec.Track(
+        {"track_id": "part-speed", "kind": "quantity", "label": "Each part's speed",
+         "quantity": {"meaning": "How fast a part turns", "unit": "rad/s", "role": "rate",
+                      "sign": "Positive counter-clockwise, seen from where its axis points"},
+         **both},
+        {"value": speed},
+        {"value": "hold", "basis": "Constant from one step to the next"},
+    ),
+    rec.Track(
+        {"track_id": "turning-way", "kind": "quantity", "label": "The way each part turns",
+         "quantity": {"meaning": "Which way a part turns", "unit": "1", "role": "categorical",
+                      "categories": ways},
+         **both},
+        {"value": np.zeros((5, 2), dtype=np.uint8)},
+        {"value": "hold", "basis": "Constant from one step to the next"},
+    ),
+]
+for k, part in enumerate(parts):
+    tracks.append(rec.Track(
+        {"track_id": f"{part}-angle", "kind": "phase", "label": f"Angle of part {k}",
+         "entity_ids": [part], "unit": "rad", "unwrapped": True,
+         "zero_definition": "The part's angle at the run's first saved time", **moving},
+        {"value": (speed[:, k] * TIMES)[:, None]},
+        {"value": "phase_linear", **LINEAR},
+    ))
+run = rec.Run("swimming", "swimming", "A rod and its two parts", view,
+              (rec.Stream("motion", "Every saved step", TIMES),), tuple(tracks),
+              evidence={"made_by": "The producer guide"}, parameters={"drag": DRAG})
+package(sys.argv[1], "rod-model-example", "A rod drawn by a model",
+        "Which parts of the picture are the run's?", [run],
+        parameters=[{"parameter_id": "drag", "label": "Drag on a part", "unit": "pN nm s/rad"}])
+```
+
+- **A body model** names a kind of the contract's registry (`rod_bacterium` is the first) and binds the run's own
+  frames and tracks to its ports. It is an illustration, always: the rod's declared capsule stays, and a viewer with
+  no model of the kind draws that. Where a viewer draws the model it says which sizes are the run's, marks each part
+  the run did not record as an illustration, and answers a press on a part it draws with the entity its port binds.
+- **`foot`** is `mount` where the run states where a part stands, as here, and `placed` where its mounts are drawn
+  for the picture: a mount whose frame is an illustration cannot be stood on.
+- **A place takes the quantities its display can show:** a level in the cytoplasm, a state or a level as a tint on
+  the filaments, a signed rate as beads at the motors. `BODY_MODELS.md` has the registry's table.
+- **What models a part** names its pieces by id and role (`model`, `kind`, `law` or `operator`), never by a link:
+  a viewer looks each up in its own library, and no validator does. Each number it ran with is a parameter the
+  package declares; where the run gives it too, the two are equal, and of one kind (`true` is not 1). `reads` and
+  `sets` name the run's own tracks, fields and kinds of event. An example names no piece under `cells.`.
+- **The capability** `body_model@1` is worked out. What models a part needs none.
+
 ## More shapes, and seeing inside
 
 Since revision 1.6 a shape is a `capsule`, a `sphere`, a `marker`, `axes`, a `heading_glyph`, a `polyline` or a
@@ -1281,3 +1424,4 @@ at row 0 for 'particle' a direction of norm 2.0, further from 1 than 1e-09.
 | Fixtures of every kind the contract has, with invented numbers | `visualizer/tools/make_replay_fixtures.py` |
 | Surfaces, members and junctions: how they came to be as they are | `SURFACES.md` |
 | More shapes: the same, and where camera presets went | `SHAPES.md` |
+| Body models, and what models a part: the same, with the registry of kinds | `BODY_MODELS.md`, `MODELLED_PARTS.md` |
