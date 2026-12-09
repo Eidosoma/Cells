@@ -98,6 +98,11 @@ CAPABILITIES = {
         "Arrays cut into bricks along the axes of a grid, each chunk one brick of a run of rows, a"
         " brick at the grid's high edge holding only the cells there are"
     ),
+    "field_grid@1": (
+        "A quantity in space, a field, given in an epoch on a regular grid of cells or of nodes,"
+        " its samples on a track of kind field, with a static mask of where the medium is and"
+        " coarser levels the packager makes"
+    ),
     "populations@1": (
         "Many like bodies as a population: a domain whose epochs each give a table of members in"
         " typed arrays, each member an entity whose id is the population's and its number, and"
@@ -123,9 +128,8 @@ RELATIONSHIP_CAPABILITY = {kind: JUNCTIONS_CAPABILITY for kind in JUNCTION_KINDS
 
 # A field is a quantity in space: what it means, the frame it is given in, the entity it belongs
 # to (its medium), and its epochs, each of which gives the field's values one way
-# (visualizer/docs/spatial_replay_v2/FIELDS.md): by a rule it states, or on a grid, which is a
-# later step's and is not read yet. A run requires field_rule@1 wherever an epoch of a field gives
-# the key `rule`, whatever it gives.
+# (visualizer/docs/spatial_replay_v2/FIELDS.md): by a rule it states, or on a grid (below). A run
+# requires field_rule@1 wherever an epoch of a field gives the key `rule`, whatever it gives.
 FIELD_RULE_CAPABILITY = "field_rule@1"
 # The keys of an epoch that give a field's values: exactly one of them.
 FIELD_WAYS = ("rule", "grid")
@@ -151,6 +155,41 @@ RULE_FORMS = {
 # a box from `low` to `high`, `low` below `high` in every part, its faces in it (the lane's
 # choice). Outside its region a field has no value.
 REGION_KINDS = {"everywhere": (), "box": ("low", "high")}
+
+# ------------------------------------------- fields given on a grid (revision 2.0, step 6)
+
+# An epoch may give a field's values on a regular grid (FIELDS.md, "An epoch given on a grid"):
+# a value for each cell or at each node, saved on a track of kind `field`. A run requires
+# field_grid@1 wherever an epoch gives the key `grid`, or a track is of the kind `field`.
+FIELD_GRID_CAPABILITY = "field_grid@1"
+# A vector field is proposed and not designed: a field whose quantity gives `components` is
+# refused by this name.
+FIELD_VECTOR_CAPABILITY = "field_vector@1"
+# What a grid gives: its values along x, y and z (`shape`), its low corner, its spacing, whether
+# a value is a cell's or a node's, and for nodes how the field goes between them.
+GRID_KEYS = ("shape", "low", "spacing", "values_at", "between", "basis", "arrays")
+GRID_VALUES_AT = ("cell", "node")
+GRID_BETWEEN = ("sample_only", "linear")
+# A grid's arrays run over these axes, after `sample` where they are saved in time, x last and
+# fastest: their shape is the grid's shape the other way round, [nz, ny, nx].
+GRID_AXES = ("z", "y", "x")
+# The roles a grid's own static arrays take in its `arrays`: the mask of where the medium is.
+GRID_STATICS = ("present",)
+# The arrays that may give bricks (array_bricks@1), by where a view names them: a field track's
+# values and mask, each level's values and mask, and a grid's `present` mask. Every other array
+# that gives bricks is refused (chunk.brick).
+BRICKED_ROLES = ("value", "validity", "level value", "level validity", "present")
+# A level's factor: the first is this, and each the one before it times this (2, 4, 8 and so on).
+LEVEL_FACTOR = 2
+# The limits, all provisional (FIELDS.md, "The limits proposed"): a grid has fewer values than
+# GRID_LIMIT (both validators, field.grid); one brick of one row is at most BRICK_LIMIT bytes
+# (both validators, chunk.brick); a run's fields over all levels, and the present masks, are at
+# most FIELDS_LIMIT bytes together (both validators, size.cap; the packager writes no more); the
+# reader holds at most FIELD_HOLD_LIMIT bytes of a run's resources while a field is shown.
+GRID_LIMIT = 1 << 32
+BRICK_LIMIT = 4 << 20
+FIELDS_LIMIT = 4 << 30
+FIELD_HOLD_LIMIT = 256 << 20
 
 # ------------------------------------------------- populations (revision 2.0, step 5)
 
@@ -291,9 +330,9 @@ RESOURCE_TARGET = 4 << 20  # bytes a play resource aims at, set from measurement
 # Each chunk's least and most (revision 2.0, step 4; FIELDS.md, "Storage"): the keys a chunk of an
 # array a scale is read from gives, both or neither, over the values of its rows that are read.
 RANGE_KEYS = ("value_min", "value_max")
-# An array cut into bricks along the axes of a grid (revision 2.0, step 4, built for step 6's grid):
-# `bricks` on its descriptor, `brick` on each chunk, required by presence. No array of step 4 gives
-# them: both validators refuse them by name as step 6's (chunk.brick).
+# An array cut into bricks along the axes of a grid (revision 2.0, step 4, wired at step 6):
+# `bricks` on its descriptor, `brick` on each chunk, required by presence. Only the arrays of
+# BRICKED_ROLES may give them, and only in a play package: the packager cuts them.
 BRICKS_CAPABILITY = "array_bricks@1"
 
 
@@ -311,7 +350,10 @@ def brick_extent(grid, bricks, brick):
 
 # ---------------------------------------------------------------- tracks and time (sections 7 and 9)
 
-TRACK_KINDS = ("phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames", "surface")
+TRACK_KINDS = (
+    "phase", "rigid_pose", "position", "direction", "quantity", "curve", "material_frames",
+    "surface", "field",
+)
 # The policies a track's array may follow between samples. A constant is a static array or a field, not a policy.
 INTERPOLATIONS = ("sample_only", "hold", "linear", "slerp", "phase_linear")
 # The capability a track of each kind needs of its reader.
@@ -324,6 +366,7 @@ TRACK_CAPABILITY = {
     "curve": "curve_geometry@1",
     "material_frames": "material_frames@1",
     "surface": "sheet_geometry@1",
+    "field": FIELD_GRID_CAPABILITY,
 }
 # What a quantity is (section 10.1): a rate is never shown as a total, nor a category as a number.
 QUANTITY_ROLES = ("state", "rate", "cumulative", "categorical", "diagnostic")
@@ -577,6 +620,84 @@ def field_value(field, place, time, side="at"):
     return {**out, "origin": rule.get("origin")}
 
 
+NOT_PRESENT = "The place is where the medium is not (the grid's present mask is 0 there)."
+MASKED_CELL = "The value there is missing from the run at this time (its mask is 0)."
+OUTSIDE_GRID = "The place is outside the grid: the field has no value there."
+BETWEEN_NODES = "The field is given at the grid's nodes only, and the place is not one."
+
+
+def lerp(a, b, u):
+    """a + u * (b - a): the one blend of two 64-bit numbers, in time and in space, as the reader
+    blends them (src/spatial/fields.js), one operation at a time."""
+    return a + u * (b - a)
+
+
+def grid_spots(grid, place):
+    """Where a place of the field's frame lies on a grid, as the reader finds it
+    (src/spatial/fields.js, gridSpots): along each axis (x, y, z) the place's fraction of the
+    spacing from the low corner, t = (p - low) / spacing, one subtraction and one division in 64
+    bits; then, for cells, the one cell that holds the place (min(floor(t), n - 1), a grid closed at
+    its high face); for nodes, the one or two nodes about it and the blend between them, where
+    `between` is linear (floor(t) and its fraction; one node where t is whole, so that a node's own
+    value is its saved one), or the node it is, where `between` is sample_only. Returns
+    (per_axis, why): for x, y and z in turn, the one or two places along that axis, each (index,
+    fraction), the fraction past the lower of two (None where there is one); or (None, why), why
+    "outside_grid" or "between_nodes"."""
+    shape, low, spacing = grid["shape"], grid["low"], grid["spacing"]
+    node, linear = grid["values_at"] == "node", grid.get("between") == "linear"
+    per_axis = []
+    for a in range(3):
+        n, t = int(shape[a]), (float(place[a]) - float(low[a])) / float(spacing[a])
+        top = n - 1 if node else n
+        if not (0.0 <= t <= top):
+            return None, "outside_grid"
+        if not node:
+            per_axis.append([(min(math.floor(t), n - 1), None)])
+            continue
+        whole = math.floor(t)
+        if t == whole:
+            per_axis.append([(int(whole), None)])
+        elif not linear:
+            return None, "between_nodes"
+        else:
+            per_axis.append([(int(whole), t - whole), (int(whole) + 1, None)])
+    return per_axis, None
+
+
+def grid_value(grid, values, valid, present, place):
+    """The value a grid gives at a place from one saved time's values: flat lists over [z, y, x]
+    (`values`; `valid` its mask, None where it has none; `present` the grid's mask, None where the
+    medium is everywhere). A cell's value is its own. Between nodes the blend is linear along x,
+    then y, then z, each lerp(a, b, f) with f the place's fraction past the lower node, and only
+    over the axes where the place is between two nodes. Returns (value, None), or (None, why): why
+    "outside_grid", "between_nodes", "not_present" (a cell or node it needs is where the medium is
+    not) or "masked" (one it needs is missing at this time)."""
+    per_axis, why = grid_spots(grid, place)
+    if per_axis is None:
+        return None, why
+    nx, ny = int(grid["shape"][0]), int(grid["shape"][1])
+    flat = [(z, y, x) for z, _ in per_axis[2] for y, _ in per_axis[1] for x, _ in per_axis[0]]
+    indices = [(z * ny + y) * nx + x for z, y, x in flat]
+    if present is not None and any(not present[k] for k in indices):
+        return None, "not_present"
+    if valid is not None and any(not valid[k] for k in indices):
+        return None, "masked"
+
+    def at(z, y, x):
+        return float(values[(z * ny + y) * nx + x])
+
+    def value_at(z_spot):
+        def across_y(y_spot):
+            xs = [at(z_spot, y_spot, spot[0]) for spot in per_axis[0]]
+            return xs[0] if len(xs) == 1 else lerp(xs[0], xs[1], per_axis[0][0][1])
+
+        ys = [across_y(spot[0]) for spot in per_axis[1]]
+        return ys[0] if len(ys) == 1 else lerp(ys[0], ys[1], per_axis[1][0][1])
+
+    zs = [value_at(spot[0]) for spot in per_axis[2]]
+    return (zs[0] if len(zs) == 1 else lerp(zs[0], zs[1], per_axis[2][0][1])), None
+
+
 def sha256(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -657,6 +778,21 @@ def names():
             for form, spec in RULE_FORMS.items()
         },
         "region_kinds": {kind: list(fields) for kind, fields in REGION_KINDS.items()},
+        "field_grid_capability": FIELD_GRID_CAPABILITY,
+        "field_vector_capability": FIELD_VECTOR_CAPABILITY,
+        "grid_keys": list(GRID_KEYS),
+        "grid_values_at": list(GRID_VALUES_AT),
+        "grid_between": list(GRID_BETWEEN),
+        "grid_axes": list(GRID_AXES),
+        "grid_statics": list(GRID_STATICS),
+        "bricked_roles": list(BRICKED_ROLES),
+        "level_factor": LEVEL_FACTOR,
+        "grid_limits": {
+            "values": GRID_LIMIT,
+            "brick": BRICK_LIMIT,
+            "fields": FIELDS_LIMIT,
+            "held": FIELD_HOLD_LIMIT,
+        },
         "populations_capability": POPULATIONS_CAPABILITY,
         "member_mark": MEMBER_MARK,
         "member_number_pattern": MEMBER_NUMBER_PATTERN,
