@@ -1105,9 +1105,11 @@ class CellsViewer extends HTMLElement {
 
   renderChrome() {
     // While a press is held on the species switch, its pill or a row of its list, the chrome waits to be drawn again until the
-    // press is let go (start(), above): a button or a row replaced between a press and its release never receives the click,
-    // so a press made as a late file or font arrived was lost (9 December 2026: the list did not open, or a row pressed was
-    // not chosen, on a loaded machine). The legend holds its own drawing for a press in the same way (src/ui/legend.js).
+    // press is let go (start(), above): a button or a row replaced between a press and its release never receives the click.
+    // A slow machine draws the chrome again at moments no press foresees: when the look steps down after slow frames
+    // (src/core/look.js, through the Cell view), when a view's file arrives late (the Cell view's flux run), or when the page's
+    // own font arrives; a press made then was lost (9 December 2026: the list did not open, or a row pressed was not chosen,
+    // on a loaded machine). The legend holds its own drawing for a press in the same way (src/ui/legend.js).
     if (this.chromeHeld) {
       this.chromeWaiting = true;
       return;

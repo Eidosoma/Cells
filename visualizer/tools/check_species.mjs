@@ -672,10 +672,11 @@ try {
   check("the focus stays on the pill when the page's chrome is drawn again", (await focused()) === "pill", JSON.stringify(await focused()));
   await evaluate(`${V}.select(null)`);
   await sleep(200);
-  // A press on the switch is taken whatever the page does while it is held (9 December 2026: on a loaded machine the page's
-  // own font arrived between a press and its release; the chrome drawn again for it replaced the pill or the row pressed, and
-  // the rows laid out again in it moved under the still pointer, and the press was lost). Here the chrome is drawn again
-  // while the press is held, and on a row the rows move down by a row's height as well, so that the release falls elsewhere.
+  // A press on the switch is taken whatever the page does while it is held (9 December 2026: on a loaded machine the chrome
+  // was drawn again between a press and its release, as the look stepped down after slow frames, or as a late file or the
+  // page's own font arrived, and it replaced the pill or the row pressed; a late font also lays the rows out again under a
+  // still pointer; the press was lost). Here the chrome is drawn again while the press is held, and on a row the rows move
+  // down by a row's height as well, so that the release falls elsewhere.
   const heldPress = async (x, y, during) => {
     await mouse("mouseMoved", x, y, { button: "none", buttons: 0 });
     await mouse("mousePressed", x, y);
