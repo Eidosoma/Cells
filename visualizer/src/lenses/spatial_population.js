@@ -139,6 +139,74 @@ export function histogramOf(values, valid, count, width = 1, member = 0, bins = 
   return { count: given, low, high, bins: counts };
 }
 
+const COUNTS = new Int32Array(2); // the members a kernel wrote as forms and as flat marks: made once
+
+/**
+ * Write every member given into the two buffers: the forms' where it lies within `near2` (a squared distance from `eye`,
+ * in the picture; -1: none, every member a flat mark), else the flat marks'. `place` and `head` are the reader's typed
+ * answers of the time (RunView.entitiesAt; `head` null where the shape follows no heading), `values` each member's value
+ * as written (null: 0), `followed` the numbers drawn by shapes of their own (left out), `q` and `p` the shape's frame,
+ * `origin` and `s` the picture's, `axis` the form's axis in the picture (a member's heading where it follows none). A
+ * place is composed in 64 bits and narrowed as it is written. Returns COUNTS: [forms, marks]. Nothing is made.
+ */
+function writeMembers(place, head, values, followed, q, p, origin, s, axis, eye, near2, forms, marks) {
+  const xyz = place.values, valid = place.valid, numbers = place.numbers, count = place.count;
+  const hv = head ? head.values : null, hvalid = head ? head.valid : null;
+  const fa = forms.array, fn = forms.numbers, ma = marks.array, mn = marks.numbers;
+  const q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3], ox = p[0] - origin[0], oy = p[1] - origin[1], oz = p[2] - origin[2];
+  const ex = eye.x, ey = eye.y, ez = eye.z, ax = axis[0], ay = axis[1], az = axis[2], followedCount = followed.length;
+  let nf = 0, nm = 0, next = 0; // the next followed member's place in its list: both lists are in order
+  for (let k = 0; k < count; k += 1) {
+    if (valid[k] === 0 || (hvalid !== null && hvalid[k] === 0)) continue;
+    const number = numbers[k];
+    if (next < followedCount) {
+      while (next < followedCount && followed[next] < number) next += 1;
+      if (next < followedCount && followed[next] === number) continue; // drawn by its own shape
+    }
+    const at = 3 * k, x = xyz[at], y = xyz[at + 1], z = xyz[at + 2];
+    // Its place in the world, in 64 bits: turned by its frame and moved to the frame's place; then about the origin, at the picture's scale.
+    const ux = 2 * (q1 * z - q2 * y), uy = 2 * (q2 * x - q0 * z), uz = 2 * (q0 * y - q1 * x);
+    const px = (x + q3 * ux + (q1 * uz - q2 * uy) + ox) * s, py = (y + q3 * uy + (q2 * ux - q0 * uz) + oy) * s, pz = (z + q3 * uz + (q0 * uy - q1 * ux) + oz) * s;
+    let hx = ax, hy = ay, hz = az;
+    if (hv !== null) {
+      // Its heading in the picture: turned by the frame.
+      const gx = hv[at], gy = hv[at + 1], gz = hv[at + 2];
+      const vx = 2 * (q1 * gz - q2 * gy), vy = 2 * (q2 * gx - q0 * gz), vz = 2 * (q0 * gy - q1 * gx);
+      hx = gx + q3 * vx + (q1 * vz - q2 * vy);
+      hy = gy + q3 * vy + (q2 * vx - q0 * vz);
+      hz = gz + q3 * vz + (q0 * vy - q1 * vx);
+    }
+    const value = values === null ? 0 : values[k];
+    const dx = px - ex, dy = py - ey, dz = pz - ez;
+    if (dx * dx + dy * dy + dz * dz < near2) {
+      const o = nf * STRIDE;
+      fa[o] = px;
+      fa[o + 1] = py;
+      fa[o + 2] = pz;
+      fa[o + 3] = hx;
+      fa[o + 4] = hy;
+      fa[o + 5] = hz;
+      fa[o + 6] = value;
+      fn[nf] = number;
+      nf += 1;
+    } else {
+      const o = nm * STRIDE;
+      ma[o] = px;
+      ma[o + 1] = py;
+      ma[o + 2] = pz;
+      ma[o + 3] = hx;
+      ma[o + 4] = hy;
+      ma[o + 5] = hz;
+      ma[o + 6] = value;
+      mn[nm] = number;
+      nm += 1;
+    }
+  }
+  COUNTS[0] = nf;
+  COUNTS[1] = nm;
+  return COUNTS;
+}
+
 // ---------------------------------------------------------------- the graphics card's own lines
 
 /** What every member's form and its shadow share: its place, its heading and its value, and how it is turned. */
@@ -462,62 +530,42 @@ export class CrowdDrawing {
       // one unit away (spatial_scene.js, pixelsPerUnit, at a distance of one).
       const view = scene.view, eye = this.eyeOf(scene), focal = view ? view.height / (2 * Math.tan((view.camera.fov * Math.PI) / 360)) : 0, reach = this.recipe.reach * s;
       const whole = this.recipe.mark ? null : view ? (reach * focal) / FLAT_PIXELS : Infinity; // within this distance a member is a form
-      const values = place.values, valid = place.valid, numbers = place.numbers, count = place.count;
-      const followed = this.followed;
-      let next = 0; // the next followed member's place in its list: both lists are in order
-      for (let k = 0; k < count; k += 1) {
-        if (!valid[k]) continue;
-        if (head && !head.valid[k]) continue;
-        const number = numbers[k];
-        while (next < followed.length && followed[next] < number) next += 1;
-        if (next < followed.length && followed[next] === number) continue; // drawn by its own shape
-        const at = 3 * k, x = values[at], y = values[at + 1], z = values[at + 2];
-        // Its place in the world, in 64 bits: turned by its frame and moved to the frame's place; then about the origin, at the picture's scale.
-        const ux = 2 * (q[1] * z - q[2] * y), uy = 2 * (q[2] * x - q[0] * z), uz = 2 * (q[0] * y - q[1] * x);
-        const px = (x + q[3] * ux + (q[1] * uz - q[2] * uy) + p[0] - origin[0]) * s;
-        const py = (y + q[3] * uy + (q[2] * ux - q[0] * uz) + p[1] - origin[1]) * s;
-        const pz = (z + q[3] * uz + (q[0] * uy - q[1] * ux) + p[2] - origin[2]) * s;
-        const dx = px - eye.x, dy = py - eye.y, dz = pz - eye.z;
-        const set = whole !== null && dx * dx + dy * dy + dz * dz < whole * whole ? forms : marks;
-        const out = set.array, o = set.count * STRIDE;
-        out[o] = px;
-        out[o + 1] = py;
-        out[o + 2] = pz;
-        if (head) {
-          // Its heading in the picture: turned by the frame.
-          const hv = head.values, hx = hv[at], hy = hv[at + 1], hz = hv[at + 2];
-          const vx = 2 * (q[1] * hz - q[2] * hy), vy = 2 * (q[2] * hx - q[0] * hz), vz = 2 * (q[0] * hy - q[1] * hx);
-          out[o + 3] = hx + q[3] * vx + (q[1] * vz - q[2] * vy);
-          out[o + 4] = hy + q[3] * vy + (q[2] * vx - q[0] * vz);
-          out[o + 5] = hz + q[3] * vz + (q[0] * vy - q[1] * vx);
-        } else {
-          out[o + 3] = axis[0];
-          out[o + 4] = axis[1];
-          out[o + 5] = axis[2];
-        }
-        out[o + 6] = mapping ? this.valueOf(mapping, colour, k) : 0;
-        set.numbers[set.count] = number;
-        set.count += 1;
-      }
+      // Each member's value as it is written (its place on the scale's table, its category's place, or -1 for none),
+      // first, into scratch of its own; then every member's place, heading and value, by one kernel (writeMembers).
+      const values = mapping ? this.valuesOf(mapping, colour, place.count) : null;
+      const counts = writeMembers(place, head, values, this.followed, q, p, origin, s, axis, eye, whole === null ? -1 : whole * whole, forms, marks);
+      forms.count = counts[0];
+      marks.count = counts[1];
     }
     this.drawn = forms.count + marks.count;
     this.upload();
     this.lineage?.place(scene, this.time, this.side, origin);
   }
 
-  /** What a member's value is written as: its place on the scale's table (0 to 1), its category's place, or -1 for none. */
-  valueOf(mapping, colour, k) {
-    if (!colour || !colour.valid[k]) return -1;
-    const value = colour.values[k * colour.width + this.found.memberAt];
-    if (mapping.mode === 1) {
-      const t = mapping.a * value + mapping.b;
-      return t >= 0 ? (t > 1 ? 1 : t) : 0; // as the scale takes a value that is no number
+  /**
+   * What each member's value is written as, in the table's order, into scratch made once for the population's largest
+   * epoch (`this.scratch`): its place on the scale's table (0 to 1, by the scale's own map, in 64 bits), its category's
+   * place, or -1 where it has none.
+   */
+  valuesOf(mapping, colour, count) {
+    const out = (this.scratch ??= new Float64Array(this.most)), memberAt = this.found.memberAt;
+    if (!colour || mapping.mode === 3) return out.fill(-1, 0, count);
+    const values = colour.values, valid = colour.valid, width = colour.width, a = mapping.a, b = mapping.b;
+    for (let k = 0; k < count; k += 1) {
+      if (!valid[k]) {
+        out[k] = -1;
+        continue;
+      }
+      const value = values[k * width + memberAt];
+      if (mapping.mode === 1) {
+        const t = a * value + b;
+        out[k] = t >= 0 ? (t > 1 ? 1 : t) : 0; // as the scale takes a value that is no number
+      } else {
+        const at = mapping.place.get(value);
+        out[k] = at === undefined || at >= 5 ? -1 : at;
+      }
     }
-    if (mapping.mode === 2) {
-      const at = mapping.place.get(value);
-      return at === undefined || at >= 5 ? -1 : at;
-    }
-    return -1;
+    return out;
   }
 
   /** The camera in the arm's own coordinates (its group's: moved by the arm's place and sized by its zoom). */
@@ -830,12 +878,14 @@ export class LineageDrawing {
     this.attribute = new T.BufferAttribute(this.points, 3).setUsage(T.DynamicDrawUsage);
     this.geometry.setAttribute("position", this.attribute);
     this.geometry.setDrawRange(0, 0);
-    this.material = new T.LineBasicMaterial({ color: tone, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
+    // Over the bodies, as the marks seen through a part are (spatial_scene.js, ghost): a daughter's line begins where its
+    // parent was last, often inside its own shape, and an overlay of the picture's own must read.
+    this.material = new T.LineBasicMaterial({ color: tone, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, toneMapped: false });
     this.material.userData.noContact = true;
     this.line = new T.LineSegments(this.geometry, this.material);
     this.line.frustumCulled = false;
     this.line.userData.unpickable = true;
-    this.line.renderOrder = 5;
+    this.line.renderOrder = 11;
     this.drawn = 0;
     this.unread = 0; // members drawn with a parent whose last place is not read: no line
     this.past = 0; // and those whose parent died at a time past the LINEAGE_TIMES read

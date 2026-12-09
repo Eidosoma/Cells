@@ -47,6 +47,10 @@ import { MANIFEST_FILE } from "../src/spatial/contract.js";
 import { filesOfFolder, filesResolver, httpResolver } from "../src/spatial/resolver.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 import { writeTestPackages } from "../tools/lib/spatial_test_packages.mjs";
+import { POPULATION_VARIANTS as CROWD_VARIANTS, writePopulationPackages } from "../tools/lib/spatial_population_packages.mjs";
+import { aliveCount, histogramOf } from "../src/lenses/spatial_population.js";
+import { undrawnCrowd } from "../src/lenses/spatial_kinds.js";
+import { NAMES } from "../src/spatial/contract.js";
 import { createServer, listPackages } from "../tools/serve.mjs";
 import { barLength } from "../src/ui/dom.js";
 
@@ -57,7 +61,7 @@ test.after(() => rmSync(scratch, { recursive: true, force: true }));
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 assert.equal(python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures).status, 0);
-const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "populations", "sheet", "surface", "two-clocks"];
 for (const name of PACKED) assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status, 0, name);
 // The same run cut into resources of at most 4096 bytes, kept outside the folder the server lists.
 const small = path.join(scratch, "small");
@@ -2882,4 +2886,233 @@ test("a field given by a rule: its slice and its level surface cut from the read
   unsampled.setField("level");
   assert.deepEqual([unsampled.colourChoices().find((choice) => choice.id === "level-met").offered, sampledName(unsampled.arms[0].run, unsampled.arms[0].run.tracks.get("level-met"))], [false, "The level each body met"]);
   unsampled.dispose();
+});
+
+// ---------------------------------------------------------------- a population drawn (revision 2.0, step 5)
+//
+// docs/spatial_replay_v2/POPULATIONS.md, "How the view would draw it" and "What the view must never draw"; the view's side
+// in src/lenses/spatial_population.js (VIEWER_AND_PACKAGER.md, section 13). By hand from the fixture's rule
+// (make_replay_fixtures.py, populations): body n at (2n - 16 + 16t, 2 (n mod 5), 0) nm heading +x, each daughter of body 6
+// from (4, 2, 0) at 0.5 s along +y (13) or -y (15) at 8 nm a second; a size of 1 + (n mod 4) + t nm; p0 lists 0, 2, 4, 6, 8,
+// 10 until 0.5 s and p1 0, 2, 4, 8, 10, 13, 15, 17 after; 10 is born at 0.25 s, 6 retired at 0.5 s, 13 and 15 born then, 2
+// retired at 0.75 s and 17 born then; bodies 4 and 13 are followed by shapes of their own. Each test reads packages of a
+// few kilobytes and runs no world: well under a second each, without a browser.
+const bodyAt = (n, t) => (n === 13 || n === 15 ? [4, 2 + (n === 13 ? 8 : -8) * (t - 0.5), 0] : [2 * n - 16 + 16 * t, 2 * (n % 5), 0]);
+const crowdBuffers = (scene, k = 0) => {
+  const drawing = scene.crowds[k], out = [];
+  drawing.sets.forEach((set, which) => {
+    for (let m = 0; m < set.count; m += 1) out.push({ n: set.numbers[m], at: Array.from(set.array.subarray(7 * m, 7 * m + 3)), head: Array.from(set.array.subarray(7 * m + 3, 7 * m + 6)), value: set.array[7 * m + 6], mark: which === 1 });
+  });
+  return out.sort((a, b) => a.n - b.n);
+};
+const populationVariants = path.join(scratch, "population-variants");
+writePopulationPackages(path.join(packages, "populations"), populationVariants, CROWD_VARIANTS);
+writeTestPackages(ROOT, ["bodies-in-medium"], fixtures, own);
+
+test("a population drawn: one draw for each shape, each body given where its rule puts it, none outside its life, a daughter from its first sample, the followed few once, nothing made at a frame", async () => {
+  const run = await open("populations", "bodies-a"), scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  assert.equal(scene.crowds.length, 1, "one shape of the population, one drawing");
+  const drawing = scene.crowds[0], buffers = drawing.sets.map((set) => [set.array, set.numbers]), meshes = drawing.group.children.filter((child) => child.isMesh);
+  assert.deepEqual([meshes.length, drawing.sets[0].array.length / drawing.most, drawing.most], [2, 7, 8], "two draws (the form and the flat marks) however many bodies, seven numbers a body, for the largest epoch's eight");
+  // Who is drawn at each time, on each side, by hand: never 4 or 13 (followed by their own shapes); 10 from 0.25 s on;
+  // 6 up to the division's left limit; 15 from its first sample at 0.5 s; 2 until 0.75 s; 17 from 0.75 s.
+  const WHO = [[0.125, "at", [0, 2, 6, 8]], [0.25, "before", [0, 2, 6, 8]], [0.25, "at", [0, 2, 6, 8, 10]], [0.5, "before", [0, 2, 6, 8, 10]], [0.5, "at", [0, 2, 8, 10, 15]], [0.75, "at", [0, 8, 10, 15, 17]], [0.875, "at", [0, 8, 10, 15, 17]]];
+  for (const [time, side, numbers] of WHO) {
+    await run.prepare(time, { side });
+    scene.place(time, side);
+    const drawn = crowdBuffers(scene);
+    assert.deepEqual(drawn.map((item) => item.n), numbers, `at ${time}, ${side}`);
+    for (const item of drawn) near(item.at, bodyAt(item.n, time), 1e-5);
+    for (const item of drawn) near(item.head, item.n === 15 ? [0, -1, 0] : [1, 0, 0], 1e-7);
+  }
+  // A daughter from its first sample, where its parent was last: the parent at (4, 2, 0) just before, the daughter there at it.
+  await run.prepare(0.5, { side: "before" });
+  scene.place(0.5, "before");
+  near(crowdBuffers(scene).find((item) => item.n === 6).at, [4, 2, 0]);
+  await run.prepare(0.5);
+  scene.place(0.5);
+  near(crowdBuffers(scene).find((item) => item.n === 15).at, [4, 2, 0]);
+  // The followed few are drawn by their own shapes, from their own tracks.
+  assert.ok(scene.placeOf("body-4-capsule") && scene.placeOf("body-13-capsule"));
+  // Placing made nothing: the same buffers and the same meshes.
+  assert.ok(drawing.sets.every((set, k) => set.array === buffers[k][0] && set.numbers === buffers[k][1]) && drawing.group.children.filter((child) => child.isMesh).every((mesh, k) => mesh === meshes[k]));
+  // A fault planted: the reader's answers of who is given replaced by every member of the table. The check of lives finds
+  // body 2 at 0.75 s, where it is retired and its stored place is 0.
+  await run.prepare(0.75);
+  const kept = run.entitiesAt;
+  run.entitiesAt = function (...args) {
+    const found = kept.apply(this, args);
+    if (found.valid) found.valid.fill(1);
+    return found;
+  };
+  scene.place(0.75);
+  assert.ok(crowdBuffers(scene).some((item) => item.n === 2), "the planted fault is caught: a body drawn outside its life");
+  run.entitiesAt = kept;
+  scene.place(0.75);
+  assert.deepEqual(crowdBuffers(scene).map((item) => item.n), [0, 8, 10, 15, 17]);
+  scene.dispose();
+  // Between two saved samples further apart than the places allow, or kept at their samples only, no body has a place.
+  for (const variant of ["gap", "samples"]) {
+    const other = await (await openPackage(folderResolver(path.join(populationVariants, variant)))).openRun("bodies-a"), drawn = new ArmScene(other, { scale: 1, colours: COLOURS });
+    for (const [time, count] of [[0.3125, 0], [0.375, 5]]) {
+      await other.prepare(time);
+      drawn.place(time);
+      assert.equal(crowdBuffers(drawn).length, count, `${variant} at ${time}`);
+    }
+    drawn.dispose();
+  }
+});
+
+test("every form a population's shape may have is drawn, each in at most two draws; a shape not drawn yet is named with why", async () => {
+  const run = await (await openPackage(folderResolver(path.join(populationVariants, "every-form")))).openRun("bodies-a"), scene = new ArmScene(run, { scale: 1, colours: COLOURS });
+  await run.prepare(0.75);
+  scene.place(0.75);
+  // The contract's own table of what a population's shape may be (src/spatial/contract.js), every one drawn.
+  assert.deepEqual(scene.crowds.map((drawing) => drawing.shape.kind).sort(), [...NAMES.population_shapes].sort());
+  for (const drawing of scene.crowds) {
+    assert.equal(drawing.drawn, 5, drawing.shape.kind);
+    // A marker is a point, a flat mark at the screen's size alone; every other kind its form's triangles once.
+    assert.equal(drawing.group.children.filter((child) => child.isMesh).length, drawing.recipe.mark ? 1 : 2, drawing.shape.kind);
+    if (!drawing.recipe.mark) assert.ok(drawing.formGeometry(0).attributes.position.count >= 36, drawing.shape.kind);
+  }
+  // A form that turns to a heading: the capsule's axis is +x as declared, and each body's heading its own (body 15 -y).
+  const capsules = crowdBuffers(scene, scene.crowds.findIndex((drawing) => drawing.shape.kind === "capsule"));
+  near(capsules.find((item) => item.n === 15).head, [0, -1, 0], 1e-7);
+  scene.dispose();
+  assert.deepEqual([undrawnCrowd({ representation_id: "a", population_id: "bodies", kind: "sphere", pose_track_id: "poses" }), undrawnCrowd({ representation_id: "b", population_id: "bodies", kind: "sphere", see_through: true }), undrawnCrowd({ representation_id: "c", entity_id: "x", kind: "sphere" })], ["this viewer does not draw a population's shape placed by a pose track yet (a): the reader gives no population's poses as one typed array, and the view reads no member one by one", "this viewer does not draw a population's shape see-through yet (b): its glass would want an order among every member", null]);
+  const glass = await viewOf(path.join(populationVariants, "glass"));
+  assert.equal(glass.failed?.words, "Bodies born, retired and divided: this viewer does not draw a population's shape see-through yet (body-arrows): its glass would want an order among every member.");
+  glass.dispose();
+});
+
+test("colour by a body's quantity: each body's value on the scale's own map, the look of no value where it has none, a category by its place", async () => {
+  const run = await open("populations", "bodies-a"), track = run.tracks.get("sizes"), scale = scaleOf(track, [await rangeOf(run, "sizes")]);
+  assert.deepEqual([scale.kind, scale.low, scale.high], ["sequential", 1, 5]); // the saved sizes, from 1 + 0 + 0 to 1 + 3 + 1
+  const scene = new ArmScene(run, { scale: 1, colours: COLOURS, colouring: { trackId: "sizes", scale } });
+  assert.ok(colourChoices([run]).find((choice) => choice.id === "sizes").offered);
+  await run.prepare(0.75);
+  scene.place(0.75);
+  for (const item of crowdBuffers(scene)) near([item.value], [(1 + (item.n % 4) + 0.75 - 1) / 4], 1e-7);
+  assert.equal(scene.crowds[0].uniforms.uSpMode.value, 1);
+  // A followed body's own capsule takes its value on its population's quantity, read alone by its id.
+  const four = scene.shapes.findIndex((shape) => shape.representation_id === "body-4-capsule");
+  assert.deepEqual([scene.covered[four], scene.blankAt[four]], [1, 0]);
+  // A body with no value then is written -1: the look of no value. And a category is written as its place among its words.
+  const drawing = scene.crowds[0], mapping = drawing.mapping;
+  assert.deepEqual(Array.from(drawing.valuesOf(mapping, { values: Float64Array.from([1, 2, 3]), valid: Uint8Array.from([1, 0, 1]), width: 1 }, 3).subarray(0, 3)), [0, -1, 0.5]);
+  const categories = { kind: "category", linear: (value, out) => ((out[0] = out[1] = out[2] = value / 10), true) };
+  const placed = drawing.mappingOf(categories, { categories: { 3: "low", 7: "high" } });
+  assert.deepEqual([placed.mode, Array.from(drawing.valuesOf(placed, { values: Float64Array.from([7, 3, 5]), valid: Uint8Array.from([1, 1, 1]), width: 1 }, 3).subarray(0, 3))], [2, [1, 0, -1]]);
+  scene.dispose();
+});
+
+test("a press picks a body, its panel names its life, its parent and its daughters each a press away; the list's one line and a body found by its number; a chosen body's path; lineage the picture's own", async () => {
+  const lens = await viewOf(path.join(packages, "populations"));
+  lens.seek(0.75);
+  await rested(lens);
+  lens.show(true);
+  const facts = (id) => Object.fromEntries(lens.describe(id).facts);
+  const fifteen = facts("spatial:bodies-a:bodies:15");
+  assert.deepEqual([fifteen["Its id"], fifteen["Its life in the run"], fifteen["Its parent"], fifteen["Its daughters"], fifteen["The bodies' sizes"]], ["bodies:15", "From 0.5 s to the end · alive at the time shown · its population's table: the epoch p1, in force", "Body 6", "None in the tables read", "4.75 nm · simulated · a saved sample, saved at 0.75 s"]);
+  const six = lens.describe("spatial:bodies-a:bodies:6");
+  assert.deepEqual([Object.fromEntries(six.facts)["Its daughters"], six.opens.find((open) => open.title === "Its daughters").items.map((item) => item.id)], ["Body 13, Body 15", ["spatial:bodies-a:bodies:13", "spatial:bodies-a:bodies:15"]]);
+  // A followed body says it is drawn by its own shape, and gives its own track beside its population's.
+  assert.match(facts("spatial:bodies-a:bodies:13")["Drawn as"], /^capsule \(an illustration\): its own, from its own tracks/);
+  // The list of parts: one line for the population with the viewer's count; a body found by its number, as typed.
+  assert.deepEqual(lens.sections("").map((section) => section.entities.map((item) => item.label)), [["The bodies: 7 alive at 0.75 s (the viewer's count)"]]);
+  for (const words of ["17", "body 17", "bodies:17", "Body 17"]) assert.ok(lens.sections(words)[0].entities.some((item) => item.id === "spatial:bodies-a:bodies:17"), words);
+  assert.ok(!lens.sections("99")[0].entities.some((item) => item.label === "Body 99"));
+  assert.equal(lens.findMember(10), "spatial:bodies-a:bodies:10");
+  assert.ok(lens.has("spatial:bodies-a:bodies:99"), "a member's id is taken by its form, before any table says whether it stands there");
+  // A press: the ray through body 10's place meets it, and picks it by its id.
+  const scene = lens.arms[0].scene, camera = new T.PerspectiveCamera(40, 1.6, 0.01, 1000);
+  scene.group.updateMatrixWorld(true);
+  const ten = crowdBuffers(scene).find((item) => item.n === 10), at = new T.Vector3(...ten.at).applyMatrix4(scene.group.matrixWorld);
+  camera.position.copy(at).add(new T.Vector3(0, 0, 4));
+  camera.lookAt(at);
+  camera.updateMatrixWorld();
+  scene.setView({ camera, height: 900 });
+  lens.show(true);
+  scene.group.updateMatrixWorld(true);
+  const caster = new T.Raycaster();
+  caster.setFromCamera(new T.Vector2(0, 0), camera);
+  const hit = caster.intersectObject(scene.group, true).find((item) => item.object.userData.pick && item.object.parent?.userData.crowd);
+  assert.equal(hit?.object.userData.pick(hit), "spatial:bodies-a:bodies:10");
+  // A chosen body's path: its saved places on its population's places, each where it was saved, joined straight.
+  lens.selected = "spatial:bodies-a:bodies:15";
+  assert.deepEqual(lens.chosenMember()?.member, "bodies:15");
+  lens.setPath("whole@bodies:15");
+  for (let k = 0; k < 100 && (lens.paths.busy || !lens.paths.trails.size); k += 1) await pause(10);
+  const places = [...lens.paths.trails.values()][0].trail.places, rows = [];
+  for (let row = 0; row < places.n; row += 1) if (places.ok[row]) rows.push([places.t[row], ...places.xyz.subarray(3 * row, 3 * row + 3)]);
+  assert.deepEqual(rows.map((row) => row[0]), [0.5, 0.625, 0.75, 0.875, 1]);
+  for (const row of rows) near(row.slice(1), bodyAt(15, row[0]), 1e-12);
+  assert.equal(lens.address().path, "whole@bodies:15");
+  // Kept in the middle: the picture's origin is its recorded place.
+  lens.setFollow("bodies:15");
+  near(lens.originOf(lens.arms[0], 0.75, "at"), bodyAt(15, 0.75), 1e-12);
+  // Lineage, off as it opens; asked for, from the parent's last place (4, 2, 0) to each daughter now.
+  assert.equal(lens.arms[0].scene.crowds[0].lineage, undefined);
+  lens.setLineage(true);
+  lens.show(true);
+  const lineage = lens.arms[0].scene.crowds[0].lineage, origin = lens.originOf(lens.arms[0], 0.75, "at"), s = lens.arms[0].scene.scale;
+  const ends = Array.from({ length: 2 * lineage.drawn }, (_, k) => Array.from(lineage.points.subarray(3 * k, 3 * k + 3), (value, n) => value / s + origin[n]));
+  assert.equal(lineage.drawn, 2);
+  for (const [k, n] of [[0, 13], [1, 15]]) (near(ends[2 * k], [4, 2, 0], 1e-4), near(ends[2 * k + 1], bodyAt(n, 0.75), 1e-4));
+  assert.equal(lens.address().population, "lineage");
+  const legend = lens.chrome().legend;
+  // (With a path drawn the legend's note is one text that stays and the rest that scrolls: spatial_legend.js, withBody.)
+  assert.ok(legend.items.some((item) => item.label === "Lineage: the picture's own, not recorded") && [legend.note.text, legend.note.more ?? ""].flat().join(" ").includes("Lineage lines are the picture's own"), JSON.stringify(legend.items));
+  lens.dispose();
+});
+
+test("the viewer's own working out from the saved rows only: the count alive from the recorded lives, the least, the most and a histogram at the saved time shown", async () => {
+  const run = await open("populations", "bodies-a");
+  for (const [time, side, count] of [[0.125, "at", 5], [0.25, "at", 6], [0.5, "before", 6], [0.5, "at", 7], [0.75, "at", 7], [1, "at", 7]]) {
+    await run.prepare(time, { side });
+    assert.equal(aliveCount(run.population("bodies", time, side), time, side), count, `${time} ${side}`);
+  }
+  const found = histogramOf(Float64Array.from([1, 2, 2, 9, 5]), Uint8Array.from([1, 1, 1, 0, 1]), 5, 1, 0, 4);
+  assert.deepEqual([found.count, found.low, found.high, [...found.bins]], [4, 1, 5, [1, 2, 0, 1]]);
+  // In the view: between two saved samples, the histogram is of the saved row before, and says its time.
+  const lens = await viewOf(path.join(packages, "populations"));
+  lens.seek(0.8125);
+  await rested(lens);
+  const histogram = lens.crowd.histogram(lens.arms[0], "sizes");
+  assert.deepEqual([histogram.time, histogram.count, histogram.low, histogram.high], [0.75, 7, 1.75, 4.75]);
+  assert.deepEqual(lens.crowd.count(lens.arms[0], lens.arms[0].run.populations.get("bodies")), { count: 7, listed: 8, epoch: "p1", time: 0.8125 });
+  lens.dispose();
+  // A run that says it saved only some: its words, for the card to repeat.
+  const thinned = await viewOf(path.join(populationVariants, "thinned"));
+  assert.deepEqual(thinned.crowd.thinned(thinned.arms[0].run, thinned.arms[0].run.populations.get("bodies")), ["Only every other body of the run is saved"]);
+  thinned.dispose();
+});
+
+test("two arms each with a population, side by side and in one space, and a field under them on one scale with the level each body met", async () => {
+  const lens = await viewOf(path.join(own, "bodies-in-medium"));
+  lens.seek(0.5);
+  await rested(lens);
+  lens.show(true);
+  assert.deepEqual(lens.arms.map((arm) => [arm.run.id, arm.scene.crowds[0].drawn]), [["level", 24], ["rising", 24]]);
+  assert.notEqual(lens.arms[0].scene.group.position.x, lens.arms[1].scene.group.position.x);
+  lens.setSpace("one");
+  await rested(lens);
+  lens.show(true);
+  assert.deepEqual(lens.arms.map((arm) => arm.scene.group.position.x), [0, 0]);
+  assert.notEqual(lens.arms[0].scene.crowds[0].uniforms.uSpTone.value.getHex(), lens.arms[1].scene.crowds[0].uniforms.uSpTone.value.getHex());
+  lens.setSpace("side");
+  await rested(lens);
+  lens.setField("level");
+  await lens.setColour("level-met");
+  lens.show(true);
+  assert.equal(lens.colouring.scale, lens.fields.scale, "the level each body met is drawn on the field's own scale");
+  // Body 3k at 0.5 s is at x = -40 + 16 (k mod 6) + 12, where the rising level is 2 + x / 32; the level one is 2 everywhere.
+  const { a, b } = lens.colouring.scale.map;
+  for (const arm of lens.arms) {
+    for (const item of crowdBuffers(arm.scene)) {
+      const k = item.n / 3, met = arm.run.id === "rising" ? 2 + (-40 + 16 * (k % 6) + 12) / 32 : 2;
+      near([item.value], [Math.min(1, Math.max(0, a * met + b))], 1e-6);
+    }
+  }
+  lens.dispose();
 });

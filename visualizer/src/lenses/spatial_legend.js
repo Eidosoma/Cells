@@ -62,7 +62,7 @@ const NOTES = [
   { when: (p) => p.crowds.some((drawing) => !drawing.recipe.mark), says: (p) => `A ${p.member} that covers a few pixels is drawn as a flat disc of its size on the screen: the picture's detail, not the recording's.`, plain: true, coloured: true },
   { when: (p) => p.crowds.some((drawing) => drawing.followed.length), says: (p) => `A ${p.member} followed at a finer step is drawn from its own tracks, not again as one of its population.`, plain: true },
   { when: (p) => p.crowds.some((drawing) => drawing.recipe.turns && ["helix"].includes(drawing.shape.kind)), says: "A helix turned to a recorded heading takes the shortest turn from its declared axis: how it turns about the heading is the picture's own.", plain: true },
-  { when: (p) => p.lineage, says: "Lineage lines are the picture's own: from where a parent was last recorded to where each of its daughters is now. Descent is no thing in space.", plain: true, coloured: true },
+  { when: (p) => p.lineage, says: "Lineage lines are the picture's own, drawn over the bodies: from where a parent was last recorded to where each of its daughters is now. Descent is no thing in space.", plain: true, coloured: true },
   { when: (p) => !p.view.traced, says: "Light and shadow are the picture's own.", plain: true },
   { when: (p) => p.look, says: (p) => p.look, plain: true, coloured: true },
 ];
