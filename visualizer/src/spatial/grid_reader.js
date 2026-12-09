@@ -512,10 +512,10 @@ export function gridRangesWrong(d, values, keep, cells, per) {
  * then y, then x), one member at a time, divided by their count, and rounded once to the dtype; a coarse cell at the
  * grid's high edge holds only the fine cells that remain. Of nodes, the fine node at `factor` times its place.
  */
-function levelPlanes(values, keep, cells, per, factor, at, out, valid, z0, z1) {
+function levelPlanes(values, keep, cells, per, factor, at, out, valid, z0, z1, y0 = 0, y1 = null) {
   const [nz, ny, nx] = cells, [, cy, cx] = levelShape(cells, factor);
   for (let z = z0; z < z1; z += 1) {
-    for (let y = 0; y < cy; y += 1) {
+    for (let y = y0; y < (y1 ?? cy); y += 1) {
       for (let x = 0; x < cx; x += 1) {
         const n = (z * cy + y) * cx + x;
         if (at === "node") {
@@ -822,9 +822,13 @@ export async function verifyGrids(run, touch, timesOf, { pacer = new Pacer(), le
         const shape = one.level.shape, size = product(shape);
         const made = (one.made ??= new TYPED[dtype](size * item.per)), valid = (one.valid ??= new Uint8Array(size));
         valid.fill(0);
+        // A band of coarse rows of a plane a step: about 2^17 fine cells added in each.
+        const factor = one.level.factor, band = Math.max(1, Math.floor(131072 / (shape[2] * factor ** 3)));
         for (let z = 0; z < shape[0]; z += 1) {
-          levelPlanes(values, keep, item.cells, item.per, one.level.factor, item.grid.values_at, made, valid, z, z + 1);
-          await pacer.step(plane * one.level.factor, "a plane of a level made");
+          for (let y = 0; y < shape[1]; y += band) {
+            levelPlanes(values, keep, item.cells, item.per, factor, item.grid.values_at, made, valid, z, z + 1, y, Math.min(shape[1], y + band));
+            await pacer.step(Math.min(band, shape[1] - y) * shape[2] * factor ** 3, "a band of a level made");
+          }
         }
         const levelPlane = shape[1] * shape[2];
         for (let n0 = 0; n0 < size && one.flag < 0; n0 += levelPlane) {
