@@ -1,5 +1,28 @@
 # Cells proof comparisons
 
+<a id="fr78-serial-rotor"></a>
+
+## 9 December 2026 · Load, speed and stall of the two-step ion-driven rotor
+
+For an active two-step motor at fixed ionic drive and concentrations, the exact forward/reverse rate ratio is exp(−(x + w)). Stall occurs when the opposing work per step equals the available ionic energy. The derivative of net rate with respect to opposing work is strictly negative. On a single shaft with nonnegative viscous drag, any steady rate is unique, and increasing drag lowers a positive steady rate. Twelve Lean theorems cover these statements, the zero-capacity case and the energy lower bound on ions per turn. They specialize the existing ATP-cycle flux identity and Mathlib's exponential derivative and mean value theorem. The registered law sets the drive split to ½. [Proof](CellsProofs/Transport/SerialRotor.lean) · [Engine law](../src/cells/laws/cycles/ion_rotary_serial.py)
+
+At engine revision `ffcb791ae`, the compiled CPU float64 scalar solver admitted all 60 combinations of intermediate energy, opposing work and drag, including stall, reversal and a load 2⁻²⁸ kBT below stall. Against a 70-digit two-step calculation, the largest absolute rate error was 5.72 × 10⁻¹⁶ cycles/s per rotor and the largest relative load-slope error was 5.48 × 10⁻¹⁶. The existing coupled-shaft and buffered-membrane tests also passed, including the energy ledgers and checkpoint restart. The strict drag-order theorem applies to one shaft. [Replay](checks/serial_rotor.py) · [Coupled-world controls](../tests/unit/test_cycle_kind.py#L4249) · [Restart control](../tests/unit/test_rotary_load_free_rotors.py#L220)
+
+Lo et al. measured single-stator speed at nominal sodium-motive force −188 mV, pH 7.0 and 85 mM external sodium. The black markers in Fig. 3A give the following rounded readings. Estimated torque uses bead drag and the same speed measurement. The Table S1 drive comes from earlier cell measurements. [Marker readings, uncertainty and provenance](checks/data/lo2013_rotor_loads.json) · [Fig. 3A and Table S1](https://groups.physics.ox.ac.uk/molecularmotors/pdfs%20of%20papers/PNAS%20Lo%20Torque-speed-smf%20with%20SI%202013.pdf#page=3)
+
+| Load, highest drag first | Speed (Hz) | Torque (pN·nm) |
+| --- | ---: | ---: |
+| 1.00 µm polystyrene | 9 | 182 |
+| 0.75 µm polystyrene | 17 | 182 |
+| 0.50 µm polystyrene | 41 | 186 |
+| 0.35 µm polystyrene | 73 | 158 |
+| 0.20 µm polystyrene | 111 | 125 |
+| 0.10 µm gold, hook-mounted | 209 | 8 |
+
+Speed rises at every reduction in prescribed load. This ordering uses no fitted Cells parameters. Of the 15 pairwise torque comparisons, 12 central readings have the predicted ordering, two run the other way and one ties. All three exceptions involve the high-load plateau, where the plotted torque bars overlap. The points summarize different motors. The five polystyrene conditions used 30–50 cells each. The gold probe used a different attachment. There is no per-point covariance for a statistical test of the plateau slope. [Measurement methods](https://doi.org/10.1073/pnas.1301664110)
+
+At the largest central torque, 186 pN·nm, one turn costs 2π × 186 pN·nm. A monovalent ion at the nominal drive supplies 30.12 pN·nm, giving a conditional lower limit of 38.8 ions per turn during forward rotation. At those central values the compiled law runs backward with 38 steps per turn and forward with 39. This uses one ion per step. The measured spread in torque and uncertainty in drive preclude assigning an integer coupling from this point. All six points are at finite speed. Wang et al. directly stopped proton-driven motors with a magnetic load and inferred 249.7 ± 37.4 pN·nm per stator from 20 motors. A quantitative sodium-motor stall comparison still needs stall torque, ionic drive and independent coupling in the same preparation. [Lo et al., Fig. 4](https://doi.org/10.1073/pnas.1301664110) · [Wang et al., Figs. 2–3](https://doi.org/10.1128/mbio.00782-22)
+
 <a id="fr84-finite-exchange"></a>
 
 ## 9 December 2026 · Finite material and heat exchange with a continuum field
