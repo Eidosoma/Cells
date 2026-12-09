@@ -205,7 +205,7 @@ merged into it. An exchange between bodies and a field (`field_exchange@1`) is t
   with `src/spatial/grid_reader.js`), one verdict and the same codes on every package: an epoch given on a `grid`
   (`field.grid`, a new code), `field_grid@1` by presence, a track of kind `field` held to its grid epoch, the `present`
   mask, each chunk's least and most over a field's values read where its mask and `present` are both 1, and each level
-  held against level 0 (`field.level`, a new code). 52 rows of the table of breaches both read, and one at the source
+  held against level 0 (`field.level`, a new code). 54 rows of the table of breaches both read, and one at the source
   level, one at least for each code a grid, a field's track, a brick or a level can give and for each addition the
   answers made, and the sweeps outside the suite of every value of the fixture's documents made wrong, of its whole
   numbers, of its keys, shapes, bricks and binary values (`schema/SPATIAL_REPLAY.md`, "Where the two validators
@@ -309,9 +309,10 @@ are the view's builder's.
 - The medium's lifetime holds a field's rows where any value of them is read.
 
 **Not as the document said:** "Neither validator would hold" names "that a level's values are the means of the level
-below it"; the brief of this step asked that both validators hold a level against level 0, and they do. Built and not
-exercised by any row: `size.cap` for 4 GiB of a run's fields and the packager's refusal of it, which need a grid too
-large for the suite.
+below it"; the brief of this step asked that both validators hold a level against level 0, and they do. Given by no row:
+`size.cap` for 4 GiB of a run's fields and the packager's refusal of it, which need a grid too large for the suite;
+both were exercised once outside it with the limit lowered (`schema/SPATIAL_REPLAY.md`, "Where the two validators
+differ").
 
 ## What is missing, and why it is general
 

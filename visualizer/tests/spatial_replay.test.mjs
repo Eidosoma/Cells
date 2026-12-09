@@ -1107,6 +1107,10 @@ const BREACHES = [
   // whole numbers, where the tools' validator ran out of memory listing them).
   { ...GRID, name: "an array cut into bricks whose grid is 10**12 cells along z", code: "chunk.brick", make: (b) => b.index((i) => (i.arrays["solved-level-s0-l2"].shape[1] = 1e12)) },
   { ...GRID, name: "a brick whose bytes are not its cells'", code: "chunk.length", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].chunks[0].byte_length -= 4)) },
+  // A present mask's chunk its index does not locate: the reader's whole check reads none of that grid's values, as the
+  // tools' reads none (found by the sweep of every value, where the reader read it and said more, and threw at 10**12).
+  { ...GRID, name: "a present mask's chunk at an offset past its resource", code: "chunk.bounds", make: (b) => b.index((i) => (i.arrays["solved-level-present"].chunks[0].byte_offset = 1e12)) },
+  { ...GRID, name: "a present mask's chunk at an offset that is not a number", code: "chunk.source", make: (b) => b.index((i) => (i.arrays["solved-level-present"].chunks[0].byte_offset = "x")) },
   // Levels (answer 4), the packager's: their list, their factors, their arrays' form, their values against level 0.
   { ...GRID, name: "levels that are not a list", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels = {})) },
   { ...GRID, name: "a level of the factor 3", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels[0].factor = 3)) },

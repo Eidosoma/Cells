@@ -1738,23 +1738,27 @@ things are held by rows and sound variants alone, which no sweep makes: a summar
 whose domains are listed the other way round. A junction's ends across two epochs, and a face's id across two epochs
 read through members, are built in both validators alike and exercised by nothing (`POPULATIONS.md`, "Built").
 
-**Held together since 9 December 2026** on a field given on a grid, the first half of revision 2.0's step 6, outside
-the suite, the two run from one frozen tree of the branch: every value of the fixture `field-grid`'s play documents
-(packed with bricks of 4 cells) made wrong in turn, 31,385 packages (27,976 unreadable); every third value of
-`field-rule`'s, 2,934 packages (2,190 unreadable); every whole number of `field-grid`'s documents written `n.0` and
-made 10<sup>12</sup>, 3,002 packages; keys of its indexes added and taken away, 927 packages; its arrays of other
-shapes, masks of other places and tracks of other entities, 207 packages; every brick of every bricked array moved,
-dropped, doubled and padded, 648 packages; and the first value of every chunk of a field's values, mask, levels and
-present mask made wrong in its data file, its digests written anew, 364 packages, which no sweep of documents reaches.
-No verdict and no set of codes differed, and neither stopped. On an earlier tree, every third value of the nineteen
-fixtures before `field-grid`, 71,397 packages, gave no difference. Three faults these sweeps found on the way were
-fixed and are held by rows of the table: the tools' validator ran out of memory listing the bricks of a grid made
-10<sup>12</sup> cells long (both now say a brick left out without listing them); it stopped on a field's `epochs`
-that were `true` where it asks which arrays may give bricks; and the reader's validator read the values of an array
-of a grid whose chunks its index had not located, where the tools' reads none (with an offset of 10<sup>12</sup> it
-stopped). The table of breaches gains 52 rows that both read, one at least for each code a grid, a field's track, a
-brick or a level can give and for each addition the answers made, and one at the source level. `size.cap` for a run's
-fields over 4 GiB, and the packager's refusal of it, are built in both validators alike and exercised by nothing.
+**Held together since 9 December 2026** on a field given on a grid, the first half of revision 2.0's step 6, outside the
+suite, the two run from one frozen tree of the branch: every value of the fixture `field-grid`'s play documents (packed
+with bricks of 4 cells) made wrong in turn, 31,385 packages (27,976 unreadable); every third value of `field-rule`'s,
+2,934 packages (2,190 unreadable); every whole number of `field-grid`'s documents written `n.0` and made
+10<sup>12</sup>, 3,002 packages; keys of its indexes added and taken away, 927 packages; its arrays of other shapes,
+masks of other places and tracks of other entities, 207 packages; every brick of every bricked array moved, dropped,
+doubled and padded, 648 packages; and the first value of every chunk of a field's values, mask, levels and present mask
+made wrong in its data file, its digests written anew, 364 packages, which no sweep of documents reaches. No verdict and
+no set of codes differed, and neither stopped. On an earlier tree, whose later commits change only what reads a grid or
+a brick, every third value of the nineteen fixtures other than the two of fields, 71,397 packages (52,064 unreadable),
+gave no difference. Three faults these sweeps found on the way were fixed and are held by rows of the table: the tools'
+validator ran out of memory listing the bricks of a grid made 10<sup>12</sup> cells long (both now say a brick left out
+without listing them); it stopped on a field's `epochs` that were `true` where it asks which arrays may give bricks; and
+the reader's validator read the values of an array of a grid whose chunks its index had not located, where the tools'
+reads none (with an offset of 10<sup>12</sup> it stopped). The table of breaches gains 54 rows that both read, one at
+least for each code a grid, a field's track, a brick or a level can give and for each addition the answers made, and one
+at the source level. The one code no row gives is `size.cap` for a run's fields over 4 GiB, which no package small
+enough for the suite reaches; it was exercised once outside the suite, with the limit lowered in a copy of the tree: at
+2,048 and at 15,000 bytes both validators said `size.cap` alone of the fixture's play package (16,720 bytes), in the
+same words, and the packager refused to pack it and wrote nothing, at 2,048 bytes since its source is over the limit and
+at 15,000 since its levels would take it over.
 
 ## What a validator does not hold
 
