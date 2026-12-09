@@ -1046,6 +1046,19 @@ const BREACHES = [
   // No state outside a life (rule 5), read from the table: on the population's tracks and on a followed member's own.
   { ...BODIES, name: "a population's sample of a member before its birth", code: "lifetime.sample", make: (b) => b.array("places-valid-s0", (m) => (m[5] = 1)) },
   { ...BODIES, name: "a followed member's own sample before its birth", code: "lifetime.sample", make: (b) => b.array("followed-valid", (m) => (m[1] = 1)) },
+  // No row of an entry is read until its counts are held against its epoch (D490): a mask one member wider than its
+  // epoch's 6, a sound array whose member more holds a 2 at every row and whose chunk's first time is wrong. Neither is
+  // said, as neither is read (the tools' validator read both before the entry was held, found by this row).
+  { ...BODIES, name: "a population's mask wider than its epoch, a 2 and a wrong time in it", code: "population.track", make: (b) => b.index((i) => {
+    const d = i.arrays["sizes-valid-s0"], [chunk] = d.chunks, [rows, places] = d.shape;
+    const file = path.join(path.dirname(b.viewFile()), chunk.resource), raw = readFileSync(file), old = raw.subarray(chunk.byte_offset, chunk.byte_offset + chunk.byte_length);
+    const grown = Buffer.concat(Array.from({ length: rows }, (_, r) => Buffer.concat([old.subarray(r * places, (r + 1) * places), Buffer.from([2])])));
+    const more = Buffer.concat([raw, grown]);
+    writeFileSync(file, more);
+    i.resources[chunk.resource] = { byte_length: more.length, sha256: digest(more) };
+    d.shape = [rows, places + 1];
+    Object.assign(chunk, { byte_offset: raw.length, byte_length: grown.length, time_min_s: chunk.time_min_s + 0.001 });
+  }) },
   // populations@1 by presence; lifetimes@1 where a member is born or retired within the run.
   { ...BODIES, name: "a population in a run that does not require populations@1", code: "capability.undeclared", make: dropped("populations@1") },
   { ...BODIES, name: "a population with births in a run that does not require lifetimes@1", code: "capability.undeclared", make: dropped("lifetimes@1") },
@@ -1111,6 +1124,14 @@ const BREACHES = [
   // tools' reads none (found by the sweep of every value, where the reader read it and said more, and threw at 10**12).
   { ...GRID, name: "a present mask's chunk at an offset past its resource", code: "chunk.bounds", make: (b) => b.index((i) => (i.arrays["solved-level-present"].chunks[0].byte_offset = 1e12)) },
   { ...GRID, name: "a present mask's chunk at an offset that is not a number", code: "chunk.source", make: (b) => b.index((i) => (i.arrays["solved-level-present"].chunks[0].byte_offset = "x")) },
+  // No row of an entry is read until its counts are held against its epoch (D490): the grid made one cell shorter along x
+  // than the track's arrays and the present mask, a 2 in the track's mask and a wrong first time in its values' first
+  // chunk. Neither is said, as neither is read (both validators read them before the entry was held, found by this row).
+  { ...GRID, name: "a grid shorter than its track's arrays, a 2 and a wrong time in them", code: "track.array", also: ["field.grid"], make: (b) => {
+    b.view((v) => (gridOf(v).shape[0] -= 1));
+    firstChunk(b, "solved-level-valid-s0", (p) => (p[0] = 2));
+    b.index((i) => (i.arrays["solved-level-s0"].chunks[0].time_min_s += 0.001));
+  } },
   // Levels (answer 4), the packager's: their list, their factors, their arrays' form, their values against level 0.
   { ...GRID, name: "levels that are not a list", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels = {})) },
   { ...GRID, name: "a level of the factor 3", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels[0].factor = 3)) },
