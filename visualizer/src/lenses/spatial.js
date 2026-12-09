@@ -142,7 +142,7 @@ const SECOND_ARM = "#c5771f";
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1"]);
 
 export class SpatialLens {
   /**
@@ -681,7 +681,7 @@ export class SpatialLens {
   get pending() {
     // A run or a range on its way; a body model's level of detail still to be built; a path's places or its colours
     // being read; or the charts' workbench busy.
-    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy;
+    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy;
   }
 
   // ------------------------------------------------------------ the lens's life
@@ -954,12 +954,14 @@ export class SpatialLens {
       for (const id of arm.run.tracks.keys()) arm.run.touch(id, at, side, needs, keep);
       // And the static arrays of each domain's epoch then (a surface's: what joins what, its vertices where they stand still).
       for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
-      return { arm, at, waits: needs.size > 0, keep };
+      // And a field on a grid's bricks (spatial_field.js, FieldGuest.waits): asked for there, its resources kept.
+      const field = this.fields.of(arm)?.waits(at, side, keep) ?? false;
+      return { arm, at, waits: needs.size > 0 || field, needs: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
     if (this.waiting) {
-      for (const { arm, at, waits } of ready) {
-        if (!waits) continue;
+      for (const { arm, at, needs } of ready) {
+        if (!needs) continue; // a field's read is asked for by its guest, which shows the playhead again once it is done
         arm.run.prepare(at, { side }).then((found) => {
           if (found.current && this.active && this.player.time === time && this.player.side === side) this.show(true);
         });
@@ -1292,6 +1294,27 @@ export class SpatialLens {
   /** The scale's ends, set by the visitor ([least, most]), or the rule's own (null). */
   setFieldEnds(ends) {
     this.fields.ends = ends && Number.isFinite(ends[0]) && Number.isFinite(ends[1]) && ends[1] > ends[0] ? [ends[0], ends[1]] : null;
+    this.fieldChanged();
+  }
+
+  /** A volume's opacity for each of the run's length units (the picture's own, never an amount). */
+  setFieldOpacity(value, settled = true) {
+    if (!(Number.isFinite(value) && value > 0)) return;
+    this.fields.opacity = value;
+    for (const guest of this.fields.guests.values()) (guest.opacity = value), guest.drawings.get("volume")?.lay();
+    this.stage?.invalidate?.();
+    if (settled) this.onAddress?.(), this.onChrome?.();
+  }
+
+  /** The level of a grid read, by its factor (the visitor's), or chosen by the picture's size and the reader's budget (null). */
+  setFieldFactor(factor) {
+    this.fields.factor = factor;
+    this.fieldChanged();
+  }
+
+  /** The member drawn of a field that lists members (its id). */
+  setFieldMember(memberId) {
+    this.fields.member = memberId || null;
     this.fieldChanged();
   }
 

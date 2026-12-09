@@ -549,7 +549,9 @@ class PickedField extends Picked {
 
   describe() {
     const { run, field, at } = this, { time, side } = this.view.readAt(this.arm), length = run.view.coordinates.length_unit, unit = field.quantity?.unit ?? "1";
-    const found = run.field(field.field_id, at, time, side), epoch = found.epoch_id ? field.epochs.find((item) => item.epoch_id === found.epoch_id) : null;
+    const guest = this.view.fields?.of?.(this.arm), member = guest?.source.member ?? 0;
+    const found = run.field(field.field_id, at, time, side, { level: 0, member }), epoch = found.epoch_id ? field.epochs.find((item) => item.epoch_id === found.epoch_id) : epochOfField(run, field, time, side);
+    if (epoch?.grid) return this.gridPanel(found, epoch, member);
     const facts = [...this.head(time, side), ["The field", `${field.label} (${field.field_id})`]];
     if (found.status === "stated") facts.push(["Its value", `${number(found.value)}${unit !== "1" ? ` ${unit}` : ""} (as read, in full: ${String(found.value)})`]);
     else facts.push(["Its value", `No value: ${stopped(found.reason)} The reader's reason: ${found.why}.`]);
@@ -560,6 +562,53 @@ class PickedField extends Picked {
     facts.push(["How it was got", "The reader's own call, in 64 bits, at the place pressed and the time shown: the rule's value there, as the run states it. The picture's colours are worked out by the graphics card in 32 bits."]);
     return this.panel(field.label, facts, "A place of a field the run gives by a rule: its value is the rule's own there, at the time shown.");
   }
+
+  /**
+   * A probe of an epoch on a grid: what `run.field` answers at level 0 (the value with its unit, the cell or the node, the
+   * saved time or the blend between two, the level read, the origin); while level 0's brick is on its way, the coarsest
+   * level's value the reader holds, said to be that, and "being read"; or no value and the reader's reason.
+   */
+  gridPanel(found, epoch, member) {
+    const { run, field, at } = this, { time, side } = this.view.readAt(this.arm), length = run.view.coordinates.length_unit, unit = field.quantity?.unit ?? "1", grid = epoch.grid;
+    const facts = [...this.head(time, side), ["The field", `${field.label} (${field.field_id})${field.quantity?.members ? `, its member ${field.quantity.members[member]?.label ?? member}` : ""}`]];
+    const units = unit !== "1" ? ` ${unit}` : "";
+    let shown = found, note = null;
+    if (found.status === "loading" && !this.asked) {
+      // Level 0's bricks about the place asked for once (two cells or nodes each way): the panel is said again once read.
+      const cell = [0, 1, 2].map((a) => Math.floor((at[a] - grid.low[a]) / grid.spacing[a]));
+      this.asked = run.prepareField(field.field_id, time, { side, level: 0, box: { low: cell.map((c) => c - 1), high: cell.map((c) => c + 2) } }).then(() => this.view.onChrome?.(), () => {});
+    }
+    if (found.status === "loading") {
+      // Level 0 is being read: the coarsest level that holds the place now, said as the packager's mean, never the recording.
+      const levels = 1 + (run.grids?.get(field.field_id)?.entries.values().next().value?.levels?.length ?? 0);
+      for (let level = levels - 1; level > 0; level -= 1) {
+        const coarse = run.field(field.field_id, at, time, side, { level, member });
+        if (coarse.value !== undefined) {
+          shown = coarse;
+          note = `Level 0 is being read: this is the packager's level of factor ${coarse.level}, a mean over its saved cells, never the recording`;
+          break;
+        }
+      }
+    }
+    const how = { saved: `as saved at ${number(shown.sampleTime)} s`, held: `held from its saved time ${number(shown.sampleTime)} s by the track's policy`, interpolated: `blended between its saved times ${number(shown.sampleTime)} s and ${number(shown.nextTime)} s by the track's policy` }[shown.status];
+    if (shown.value !== undefined) facts.push(["Its value", `${number(shown.value)}${units} (as read, in full: ${String(shown.value)})${note ? ` · ${note}` : ""}`]);
+    else if (found.status === "loading") facts.push(["Its value", "Being read: the brick that holds it is on its way, and no coarser level holds it yet."]);
+    else facts.push(["Its value", `No value: ${stopped(found.reason)} The reader's reason: ${found.why}.`]);
+    facts.push(["The place", `${placeWords(at)} ${length}, in the field's frame (${field.frame_id === "world" ? "the world's" : `“${field.frame_id}”`})`]);
+    facts.push(["Its epoch", `${epoch.epoch_id}, given on a grid of ${grid.shape.join(" by ")} ${grid.values_at === "cell" ? "cells" : "nodes"}${grid.values_at === "node" ? `, ${grid.between === "linear" ? "linear between them" : "known at its nodes only"}` : ""}`]);
+    if (shown.cells?.length) facts.push([grid.values_at === "cell" ? "Its cell" : shown.cells.length > 1 ? "Its nodes" : "Its node", shown.cells.map((cell) => `(${[...cell].reverse().join(", ")})`).join(", ") + " along x, y and z"]);
+    if (how) facts.push(["When", how]);
+    if (shown.level !== undefined) facts.push(["The level read", shown.level === 1 ? "Level 0, the values as saved" : `The packager's level of factor ${shown.level}: a mean over its saved cells (of every ${shown.level}th node), never the recording`]);
+    if (shown.origin) facts.push(["Its origin", ruleOrigin(shown.origin)]);
+    facts.push(["How it was got", "The reader's own call, in 64 bits, at the place pressed and the time shown, at level 0, whichever level the picture draws. The picture's colours are worked out by the graphics card in 32 bits."]);
+    return this.panel(field.label, facts, "A place of a field the run gives on a grid: its value is the grid's own there, at the time shown, by the grid's and the track's rules.");
+  }
+}
+
+/** The epoch of a field that holds a time of its run, on a side (spatial_field.js, epochOf), read here where the reader names none. */
+function epochOfField(run, field, time, side) {
+  const inside = side === "before" ? run.start < time && time <= run.end : run.start <= time && time <= run.end;
+  return inside ? (field.epochs.find((epoch) => epoch.start_s <= time && (epoch.end_s === null || time < epoch.end_s)) ?? null) : null;
 }
 
 /** Three numbers of a place, in words. */

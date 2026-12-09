@@ -268,11 +268,12 @@ export class SpatialCard {
         "select",
         { class: "run-select", "aria-label": "Field", onchange: (event) => view.setField(event.target.value || null) },
         h("option", { value: "", selected: !fields.id }, "None"),
-        ...offered.map((item) => h("option", { value: item.id, selected: fields.id === item.id, title: `Given by a rule in ${item.arms.filter(Boolean).length === view.arms.length ? (view.arms.length > 1 ? "both runs" : "the run") : view.arms.filter((arm, k) => item.arms[k]).map((arm) => arm.label).join(", ")}` }, `${item.label} (${unitWords(item.unit)})`))
+        ...offered.map((item) => h("option", { value: item.id, selected: fields.id === item.id, title: `Given ${item.arms.some((field) => field?.epochs.some((epoch) => epoch.grid)) ? (item.arms.some((field) => field?.epochs.some((epoch) => epoch.rule)) ? "by a rule and on a grid" : "on a grid") : "by a rule"} in ${item.arms.filter(Boolean).length === view.arms.length ? (view.arms.length > 1 ? "both runs" : "the run") : view.arms.filter((arm, k) => item.arms[k]).map((arm) => arm.label).join(", ")}` }, `${item.label} (${unitWords(item.unit)})`))
       )
     );
     if (!fields.id) return [choose, refused];
     const item = offered.find((one) => one.id === fields.id), unit = view.arms[0]?.run.view.coordinates.length_unit ?? "";
+    const gridded = fields.gridded(), first = view.arms.map((arm) => fields.fieldOf(arm)).find(Boolean);
     // What each arm's field is at the playhead: filled by readout, as the time moves through its epochs.
     this.fieldLines = view.arms.map((arm) => ({ arm, line: h("p", { class: "sp-field-now", role: "status" }), level: h("p", { class: "sp-field-now sp-field-level-why", role: "status", hidden: true }) }));
     const pressed = (name, label) => h("button", { class: `pill-button sp-field-${name}`, type: "button", "aria-pressed": String(fields.drawn.has(name)), onclick: () => view.setFieldDrawn(name, !fields.drawn.has(name)) }, label);
@@ -303,7 +304,7 @@ export class SpatialCard {
     const endsBox = h(
       "div",
       { class: "sp-field-ends" },
-      h("label", {}, h("span", {}, "Scale "), h("select", { class: "run-select", "aria-label": "Scale of the field", onchange: (event) => view.setFieldEnds(event.target.value === "set" && ends ? [ends[0], ends[1] > ends[0] ? ends[1] : ends[0] + 1] : null) }, h("option", { value: "", selected: !fields.ends }, "From the rule's own numbers"), h("option", { value: "set", selected: Boolean(fields.ends) }, "Set by hand"))),
+      h("label", {}, h("span", {}, "Scale "), h("select", { class: "run-select", "aria-label": "Scale of the field", onchange: (event) => view.setFieldEnds(event.target.value === "set" && ends ? [ends[0], ends[1] > ends[0] ? ends[1] : ends[0] + 1] : null) }, h("option", { value: "", selected: !fields.ends }, gridded ? "From the saved values at level 0" : "From the rule's own numbers"), h("option", { value: "set", selected: Boolean(fields.ends) }, "Set by hand"))),
       ...(fields.ends
         ? [
             h("label", {}, h("span", {}, "Least "), h("input", { class: "sp-field-least", type: "number", step: "any", value: String(fields.ends[0]), "aria-label": "Least of the field's scale", onchange: (event) => setEnds(event.target.closest(".sp-field-ends")) })),
@@ -311,15 +312,25 @@ export class SpatialCard {
           ]
         : [])
     );
+    // A field on a grid: a volume's opacity (the picture's own, the visitor's), the level read (by size and budget, or the
+    // visitor's), and the member drawn of a field that lists members.
+    const opacity = gridded && fields.drawn.has("volume") ? [slider("Opacity", "sp-field-opacity", { min: 0.001, max: 0.5, step: 0.001, value: fields.opacity ?? fields.opacityFor(first), words: (value) => `${number(value)} each ${unit}: the picture's own`, set: (value, settled) => view.setFieldOpacity(value, settled) })] : [];
+    const factors = gridded ? [...new Set(view.arms.flatMap((arm) => fields.of(arm)?.source.factors ?? []))] : [];
+    const levelRead = factors.length > 1 ? h("label", { class: "sp-choice sp-field-factor" }, h("span", {}, "Level read"), h("select", { class: "run-select", "aria-label": "Level read", onchange: (event) => view.setFieldFactor(event.target.value ? Number(event.target.value) : null) }, h("option", { value: "", selected: fields.factor === null }, "By the picture's size and the reader's budget"), ...factors.map((factor, k) => h("option", { value: String(factor), selected: fields.factor === factor }, k ? `Level ${k}: the packager's, factor ${factor}` : "Level 0: as saved")))) : null;
+    const members = first?.quantity?.members ?? [];
+    const member = members.length ? h("label", { class: "sp-choice sp-field-member" }, h("span", {}, "Member"), h("select", { class: "run-select", "aria-label": "Member of the field", onchange: (event) => view.setFieldMember(event.target.value) }, ...members.map((one, k) => h("option", { value: one.member_id, selected: (fields.member ?? members[0].member_id) === one.member_id }, one.label ?? one.member_id)))) : null;
     // In one space one run's field is drawn at a time: whose.
     const stating = view.arms.filter((arm) => arm.run.fields?.has(fields.id));
     const whose = view.comparing?.overlaid && stating.length > 1 ? h("label", { class: "sp-choice sp-field-of" }, h("span", {}, "Field of"), h("select", { class: "run-select", "aria-label": "Field of", onchange: (event) => view.setFieldOf(event.target.value) }, ...stating.map((arm) => h("option", { value: arm.run.id, selected: fields.ofRun() === arm.run.id }, arm.label)))) : null;
     return [
       choose,
       ...this.fieldLines.flatMap(({ arm, line }) => (view.arms.length > 1 ? [h("p", { class: `sp-field-now sp-arm-${arm.k}` }, arm.label), line] : [line])),
-      h("div", { class: "sp-field-drawn", role: "group", "aria-label": "How the field is drawn" }, pressed("slice", "Slice"), pressed("level", "Level surface")),
+      h("div", { class: "sp-field-drawn", role: "group", "aria-label": "How the field is drawn" }, pressed("slice", "Slice"), pressed("level", "Level surface"), gridded && fields.volumeOffered() ? pressed("volume", "Volume") : null),
+      member,
       ...slice,
       ...level,
+      ...opacity,
+      levelRead,
       endsBox,
       whose,
       refused,
