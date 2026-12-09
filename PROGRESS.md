@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-09 UTC (post-D492).
+Last updated: 2026-12-09 UTC (post-D493).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D492; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D493; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-09 (D492)
+## Active tracks as of 2026-12-09 (D493)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -29,12 +29,19 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   - **A4:** Landed (`6b82af179`).
 - **Spatial replay v2 M0, Recorder `0.3.0` (rev `1.7`) & `visualizer` — ALL LANDED ON `main` (`7f0d364004bc`, `acad935e4`, `49bd9e5a8`, `abcf7dfc7`, `5344b1f55`, `676ca3c78`, `5e9e90dee`, `14ad28e87`, `22d9621ef`, `1314336f7`, `622bfd90e`, `076fda0bb`, `65f08d4cf`, `215458355`, `ce2e02d62`; D458, D461, D465, D467, D468, D470, D471, D474, D477, D480, D483, D484, D487, D490, D491):**
   Revision `1.7` engine/contract/validator/recorder `0.3.0` (`076fda0bb`, tag `spatial-replay-recorder-0.3.0-landed-2026-12-08`, D484; Q2/Q4 cross-validator alignment `215458355`, D490) and the paired `visualizer` revision `1.7` viewer, B1–B3 breach rows, charts workbench, body models, path trails, and Engine map refresh through D489 (`65f08d4cf` D487, `ce2e02d62` D491) are all on `main`. Pre-reset `docs/CURRENT_PLAN.md` (`e5dcba91c`) is archived at `docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md`.
-- **Lean formal proofs (`603978118`, `ccc92307f`; D471, D480):**
-  `lean-ncx-20261207` (`1503eb6a6` → `ccc92307f`, D480) merged: **`145`** verified claims (`+5`: steady site uptake, rotor trapezoid work, both-daughter inventory, reversible electroneutral symport, `3:1` cardiac NCX reversal), refreshed `lean/registry.json`, `lean/COVERAGE.md`, and `lean/README.md`, with paired wet-lab evidence covering `52/145` claims across `77` comparisons.
+- **Lean formal proofs (`603978118`, `ccc92307f`, `ffcb791ae`, `de9bfe8a6`; D471, D480, D493):**
+  Merged `1dbffcc34` (`ffcb791ae`, 16 `lean/` files: ATP cargo stall, FR-68 reference-interval check, FR-84 continuum field exchange proofs) and `5e7dfb1e9` (`de9bfe8a6`, 11 `lean/` files: FR-78 serial ion-rotor proofs & load evidence): **`148`** verified claims (`54/148` with paired wet-lab evidence across `79` comparisons; `67/74` pre-FR-86 laws & `37/37` operators).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 9 December 2026
+
+- **FR-86 multi-ATP synthase (`ed8c46b46`, tag `fr86-multi-atp-synthase-landed-2026-12-09`), FR-68 exact rational joint-feasibility certification (`2fb72899c`), FR-84 Phase 1 hardening (`d8d1a717b`), and Lean proofs (`ffcb791ae`, `de9bfe8a6`) landed (D493):**
+  - **FR-86 (`fr86-multi-atp-synthase` `086de8d85` → `ed8c46b46`, 17 files, `0` new test files, `+3` IDs in `test_cycle_kind.py` `113.56 s` cold 1-core):** adds `Linear(terms, offset)` multi-parameter integer mode counts, parameterized `MonomialRate.share` (`1..8`), and `cells.cycle.proton_coupled_multi_atp_synthase@1` (`n_H` `1..24`, `n_ATP` `1..6`, `affinity_share` `1..8`, explicit `Water@P`, exact `1 M ↔ 1 mM` invariance, zero traced JAX kernel edits, `library_pages --check` `0 findings over 21 pages`; independent review [REVIEW.md](/mnt/workspaces/Cells/fr86-review-20261209/REVIEW.md) **`APPROVE`**: `371/371` contract, `274/274` 60-digit `Decimal`/FD, `155/155` compiled `@3` + `17/17` plants, `26/26` `0`-diff D148 jaxprs).
+  - **FR-68 (`fr68-joint-feasibility` `739111037` → `2fb72899c`, 3 files, `0` new test files, `+1` ID in `test_species_registry_forms.py` `0.43 s`):** adds pure-stdlib `fractions.Fraction` bounded dual Farkas simplex joint-feasibility solver (Bland's rule, zero JAX/SciPy imports, ID-order invariant with self-verified primal witness or primitive integer violating cycle) and explicit `"certification": "joint_feasibility" | "basis_cycles_only"` labeling (independent review [REVIEW.md](/mnt/workspaces/Cells/fr68-joint-feasibility-review-20261209/REVIEW.md) **`APPROVE`**: `628` adversarial cases, `192/192` SciPy HiGHS agreement, `384/384` permutation invariance).
+  - **FR-84 hardening (`fr84-lean-findings-fix` `4a76826c9` → `d8d1a717b`, 4 files, `0` new test files, `+2` IDs in `test_species_exchange.py` `11.65 s` cold 1-core):** corrects Theorem 3 uniform-field return-heat & FP64 single-voxel debit boundary wording (incl. ties-to-even at exact half-ULP) and §3.3 `FIELDS.md` refs, adds overflow/underflow-free both-tail `_safe_log_ratio`/`ideal_dF_endpoints_pJ` helpers and `df_ok`/`restage_ok`/`staged_pos_ok`/`n0_ok` guards (`0` edits to `pump_composite_adapter.py`/`@3`; 2-round independent review [REVIEW.md](/mnt/workspaces/Cells/fr84-lean-findings-review-20261209/REVIEW.md) **`APPROVE`**: `55/55` extreme endpoint pairs `<= 2.06e-16` rel, `0` `RuntimeWarning`s, `17/17` planted faults incl. `grid=+inf`, `0`-diff D148 jaxprs).
+  - [Warm Lane A 3-head full `src/` stack gate](/mnt/workspaces/Cells/stack-fr86-fr68-fr84-20261209/out/gate/gate.log) **PASS (`done = 0`, `38.4 min`, all three trees `36484804a8ff`/`22d160cca832`/`ef33d409a369` exact match):** `ruff` 0 (`16` `.py` files), IDs `12,074 → 12,080` (`+6`), pre-lock `12/12`, `crossrev` `11/11` identical, Tiers 1+2 `527/527` `0 changed`, G1 `113/113` equal, cold `0`, privacy `0/0/0/0`.
+  - **Lean merges (`ffcb791ae` `1dbffcc34`, `de9bfe8a6` `5e7dfb1e9`):** `148` verified claims (`67/74` pre-FR-86 laws, `37/37` operators; both `lean-ready.sh GO` and privacy `0/0/0/0`).
 
 - **Coupled-rotor viscous heat reporting notes and automated cross-language spatial-replay parity gate guard landed (`2f38e015d`, D492):**
   Merged `polish-rotor-heat-parity-guard` (`2734678b6` → `2f38e015d`, 11 files, `0` `src/` edits, `0` new test files, `+2` IDs across `test_gates_fr_landing_set.py` & `test_gates_gate.py`): documents the coupled-rotor group-total viscous heat reporting boundary in `COUPLED_ROTARY_LOAD_DESIGN.md` & `SCHEDULED_ROTOR_CONTROLS_DESIGN.md` (and updates FR-85's landed status + `CURRENT_PLAN.md`), retains the compact `+41`-file spatial-replay parity subset in `freeze_snapshot.py --scope full`, wires `CELLS_ENGINE_PYTHON="$PY" node --test visualizer/tests/spatial_replay.test.mjs` into `gate.sh` pre-lock & `stack.sh` bisection (executing in a writable scratch copy over read-only `0o555` snapshots), and adds a `0.001 s` `registry.json` parity check in `test_spatial_replay_recorder.py`. [Warm Lane A non-`src/` gate](/mnt/workspaces/Cells/gate-polish-20261209/out/gate.log) **PASS (`done = 0`, `20.7 min`, tree `c784f583f609` exact match)**: `ruff` 0, IDs `12,072 → 12,074` (`+2`), pre-lock `10/10`, full Tiers 1+2 `527/527` `0 changed`, cold `0`, privacy `0/0/0/0`.

@@ -1,0 +1,79 @@
+{
+  "dataset_id": "lo2013_single_stator_sodium_load@1",
+  "doi": "10.1073/pnas.1301664110",
+  "locator": "Fig. 3A, six black squares. The five filled squares follow the polystyrene loads in Fig. S1. The open square is the gold hook probe. Table S1 supplies the drive.",
+  "source": "https://groups.physics.ox.ac.uk/molecularmotors/pdfs%20of%20papers/PNAS%20Lo%20Torque-speed-smf%20with%20SI%202013.pdf",
+  "figure_page": 3,
+  "drive_table_page": 13,
+  "pH": 7,
+  "temperature_C": 23,
+  "sodium_out_mM": 85,
+  "sodium_in_mM": 13.4,
+  "voltage_inside_minus_outside_mV": -140,
+  "chemical_term_mV": -48,
+  "sodium_motive_force_mV": -188,
+  "drive_provenance": "Table S1 uses prior measurements averaged over 50 cells. Typical SD was 13 mV on voltage and 5 mV on the chemical term. The individual load-series motors had no simultaneous ion-drive measurement.",
+  "observations": "Each filled marker uses the speed of the single-stator peak from a condition-specific speed histogram. Torque is the estimated viscous drag coefficient times angular speed. The smooth line is a kinetic fit. Values below are rounded reads of the markers only.",
+  "uncertainty": "The Methods describe speed and torque uncertainties as SDs. The figure does not specify the bars separately. Each polystyrene bead and drive condition used 30–50 cells. Exact per-point counts, covariance and a gold-specific count are unavailable. Approximate reading precision is 1 Hz and 2 pN·nm, poorer for the two largest beads. null denotes an unresolved bar.",
+  "load_order": "Highest to lowest prescribed drag. Polystyrene beads attached to filaments. The gold particle attached to the hook. Bar readings are approximate upper extents. The gold torque bar extends below the plotting window.",
+  "independent_stall_context": {
+    "dataset_id": "wang2022_proton_rotor_magnetic_stall@1",
+    "doi": "10.1128/mbio.00782-22",
+    "locator": "Figs. 2–3, magnetic stall and fitted increment per stator. Fig. 4 is a separate finite-load assay.",
+    "ion": "H+",
+    "motors": 20,
+    "stall_torque_per_stator_pN_nm": 249.7,
+    "reported_plus_minus_pN_nm": 37.4,
+    "scope": "Independent direct mechanical stall in a proton-driven motor. The torque per stator comes from a linear fit to stall torque against stator count. The sodium series has a different motor and drive."
+  },
+  "points": [
+    {
+      "diameter_um": 1,
+      "material": "polystyrene",
+      "speed_Hz": 9,
+      "torque_pN_nm": 182,
+      "speed_bar_Hz": null,
+      "upper_torque_bar_pN_nm": 16
+    },
+    {
+      "diameter_um": 0.75,
+      "material": "polystyrene",
+      "speed_Hz": 17,
+      "torque_pN_nm": 182,
+      "speed_bar_Hz": null,
+      "upper_torque_bar_pN_nm": 18
+    },
+    {
+      "diameter_um": 0.5,
+      "material": "polystyrene",
+      "speed_Hz": 41,
+      "torque_pN_nm": 186,
+      "speed_bar_Hz": 8,
+      "upper_torque_bar_pN_nm": 33
+    },
+    {
+      "diameter_um": 0.35,
+      "material": "polystyrene",
+      "speed_Hz": 73,
+      "torque_pN_nm": 158,
+      "speed_bar_Hz": 10,
+      "upper_torque_bar_pN_nm": 20
+    },
+    {
+      "diameter_um": 0.2,
+      "material": "polystyrene",
+      "speed_Hz": 111,
+      "torque_pN_nm": 125,
+      "speed_bar_Hz": 17,
+      "upper_torque_bar_pN_nm": 18
+    },
+    {
+      "diameter_um": 0.1,
+      "material": "gold",
+      "speed_Hz": 209,
+      "torque_pN_nm": 8,
+      "speed_bar_Hz": 33,
+      "upper_torque_bar_pN_nm": 16
+    }
+  ]
+}

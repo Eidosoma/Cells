@@ -1,0 +1,19 @@
+{
+  "citation": "Briskin, Basu and Assmann (1995), Plant Physiology 108, 393–398.",
+  "doi": "10.1104/pp.108.1.393",
+  "locator": "Figure 6 and equations 2–3, p. 397. Voltage is cis minus trans, with the trans chamber grounded.",
+  "cis_pH": 7.5,
+  "trans_pH": 5,
+  "nominal_fuel_mM": {
+    "ATP": 0.5,
+    "ADP": 20,
+    "Pi": 40
+  },
+  "estimated_hydrolysis_kcal_per_mol": -7.36,
+  "printed_mV_per_pH": 59,
+  "suppression_mV_text": -147,
+  "reversal_mV_abstract": -149,
+  "h_per_atp": 1,
+  "coupling_source": "Briskin and Reynolds-Niesman (1991), DOI 10.1104/pp.95.1.242. A separate red-beet plasma membrane vesicle study compared three estimates of proton influx with ATP hydrolysis under matched conditions. The 1995 Methods used its approximate 1 H+/ATP before interpreting Figure 6. The studies share an investigator.",
+  "scope": "The supplied fuel free energy is the authors’ estimate. Free nucleotide activities, assay temperature, endpoint uncertainty, and a negative-current branch are unavailable. The quoted 59 mV per pH sets the thermal voltage for replay. The 1.09 H+/ATP calculated using this endpoint is excluded as an input."
+}

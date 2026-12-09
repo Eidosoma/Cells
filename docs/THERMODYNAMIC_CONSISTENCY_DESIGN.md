@@ -1,6 +1,7 @@
 # Thermodynamic consistency and standard-potential provenance (FR-68): design note
 
-**Status:** Implemented on branch `fr68-thermodynamic-consistency` (general thermodynamics, host-side audit).
+**Status:** Implemented (general thermodynamics, host-side audit, including exact rational
+joint-feasibility certification via Farkas's lemma / Bland's simplex).
 Follows the logged request in `docs/FEATURE_REQUESTS.md` (FR-68, D393) and D142/D148 governance.
 
 ## 1. Motivation and scope
@@ -57,7 +58,7 @@ A model may optionally declare a `thermodynamic_references` block parsed into `T
 
 ## 3. Thermodynamic consistency algorithm (`thermodynamic_consistency.py`)
 
-All energy conversions, registry sums, and loop residuals are evaluated in 50-digit `decimal.Decimal` (`FREE_ENERGY_DIGITS = 50`) using the exact SI 2019 molar gas constant `R = 6.02214076e23 * 1.380649e-23` (bit-identical to `cells.laws.electrochemistry.R`, defined directly so host-side audits import zero JAX modules).
+All energy conversions and direct registry comparisons are evaluated in 50-digit `decimal.Decimal` (`FREE_ENERGY_DIGITS = 50`) using the exact SI 2019 molar gas constant `R = 6.02214076e23 * 1.380649e-23` (bit-identical to `cells.laws.electrochemistry.R`, defined directly so host-side audits import zero JAX modules). Network loop-closure and joint-feasibility certification convert edge energies and bands exactly to `fractions.Fraction` so basis-cycle checks and Farkas feasibility share identical infinite-precision inequalities.
 
 ### 3.1 Common standard-state conversion
 
@@ -98,21 +99,41 @@ The auditor assembles every equilibrium-bearing edge into one stoichiometric mat
 
 Exact Reduced Row Echelon Form (RREF) over `fractions.Fraction` computes a canonical basis $\{\mathbf{c}^{(1)}, \dots, \mathbf{c}^{(d)}\}$ of $\ker(\mathbf{S})$ with primitive integer entries (first nonzero entry positive), verifying $\mathbf{S}\mathbf{c}^{(j)} = \mathbf{0}$ identically in exact rational arithmetic (and refusing ragged matrices or non-finite values with `ValueError`). Duplicate edge IDs are refused with `ConfigError`, and zero-stoichiometry edges always contribute unit nullspace loops (`c = {edge.id: 1}`) checked for $|\Delta_r G^\circ / RT| \le B$. Columns are ordered tightest-band first so tight loops stay isolated in pivot columns.
 
-For each basis cycle $\mathbf{c}$:
-- Loop Gibbs residual (50-digit `Decimal`):
+For each basis cycle $\mathbf{c}$ (`source: "rref_basis"`):
+- Loop Gibbs residual (exact `Fraction`, reported as `float`):
   $$r(\mathbf{c}) = \sum_k c_k \frac{\Delta_r G_k^\circ(c_0^{\text{common}})}{RT}, \qquad \sum_k c_k \ln K_k = -r(\mathbf{c})$$
 - Because $\mathbf{S}\mathbf{c} = \mathbf{0}$, $\sum_k c_k \sum_s \nu_{sk} = 0$, so $c_0^{\text{common}}$ cancels identically around every closed loop.
-- Admissible band: caller's `loop_tolerance_RT` if supplied, else
-  $$B(\mathbf{c}) = \sum_k |c_k|\, b_k + \text{POTENTIAL\_ULPS} \cdot \varepsilon \cdot \sum_k \left|c_k \frac{\Delta_r G_k^\circ}{RT}\right|$$
+- Admissible band: caller's `loop_tolerance_RT` if supplied (exact `Fraction(loop_tolerance_RT)`), else
+  $$B(\mathbf{c}) = \sum_k |c_k|\, b_k^{\text{eff}}, \qquad b_k^{\text{eff}} = b_k + \text{POTENTIAL\_ULPS} \cdot \varepsilon \cdot \left|\frac{\Delta_r G_k^\circ}{RT}\right|$$
 - Any basis cycle with $|r(\mathbf{c})| > B(\mathbf{c})$ emits `loop_closure_violation` naming the exact cycle edges, integer stoichiometric multipliers, $r(\mathbf{c})$, $\sum c_k \ln K_k$, and $B(\mathbf{c})$.
+
+### 3.4 Exact joint-feasibility certification (Farkas's lemma over $\mathbb{Q}$)
+
+Checking only a single basis of $\ker(\mathbf{S})$ is **not** sufficient to certify consistency under per-edge tolerance bands $b_e^{\text{eff}} > 0$. For example, three independent estimates of the same reaction $A \to B$ with $\Delta_r G^\circ/RT \in \{0, +1.5, -1.5\}$ and tolerance $1.0\ RT$ each admit no species potential difference $\mu_B - \mu_A \in [-1, 1] \cap [0.5, 2.5] \cap [-2.5, -0.5] = \emptyset$, yet an RREF basis that picks the $0\ RT$ edge as its pivot pairs $(0, +1.5)$ and $(0, -1.5)$ (residuals $\pm 1.5 \le 2.0\ RT$) and misses the violated cycle pairing $(+1.5, -1.5)$ (residual $3.0 > 2.0\ RT$). Analogous cancellations occur in multi-step networks when two passing basis cycles share a bridge edge that cancels in their linear combination.
+
+In default per-edge-band mode (`loop_tolerance_RT is None`, with exact rational $g_e = \text{Fraction}(\Delta_r G_e^\circ / RT)$ and $b_e^{\text{eff}} = \text{Fraction}(b_e) + \text{POTENTIAL\_ULPS} \cdot \text{Fraction}(\varepsilon) \cdot |g_e|$) and in exact zero-tolerance mode (`loop_tolerance_RT == 0.0`, with $b_e^{\text{eff}} = 0$), the auditor certifies **joint feasibility** (`certification: "joint_feasibility"`). By **Farkas's lemma over $\mathbb{Q}$**, the following are mathematically equivalent:
+
+- **(Primal — species potential existence):** $\exists\,\boldsymbol{\mu} \in \mathbb{Q}^k$ such that $|\mathbf{s}_e^\top \boldsymbol{\mu} - g_e| \le b_e^{\text{eff}}$ for every edge $e = 0, \dots, m - 1$.
+- **(Dual — universal Hess-law / Wegscheider closure):** $\forall\,\mathbf{c} \in \ker(\mathbf{S})$, $|\mathbf{c}^\top \mathbf{g}| \le \sum_e |c_e|\, b_e^{\text{eff}}$.
+
+Because this equivalence is a property of the unordered edge set and stoichiometry matrix alone, the joint-feasibility verdict is **strictly invariant to edge ID ordering and column permutations**.
+
+The auditor decides this system in pure Python stdlib (`fractions.Fraction` only; zero external solver or JAX imports) via an exact simplex solver with **Bland's anti-cycling rule** on the bounded dual Farkas LP:
+$$\max_{\mathbf{u}, \mathbf{v}, s \ge 0} \sum_e u_e (-g_e - b_e^{\text{eff}}) + \sum_e v_e (g_e - b_e^{\text{eff}}) \quad \text{s.t.} \quad \mathbf{A}_{\text{rref}}(\mathbf{u} - \mathbf{v}) = \mathbf{0}, \quad \sum_e (u_e + v_e) + s = 1$$
+where $\mathbf{A}_{\text{rref}} = \mathbf{M}^{-1}\mathbf{S}_{\text{indep}}$ is the RREF of $r = \operatorname{rank}(\mathbf{S})$ linearly independent rows of $\mathbf{S}$. This formulation requires no Phase I (initial BFS $u_p = 0$ on pivot columns, $s = 1$, objective $0$), keeps high-precision energy rationals confined to the objective row (constraint pivots use only small stoichiometric rationals), handles trivial/degenerate cases ($m = 0$, $r = 0$, and cycle-free $r = m$) directly, and **self-verifies every certificate in exact rational arithmetic**:
+
+- **Feasible ($z^* = 0$):** Extracts the optimal simplex multipliers $\boldsymbol{\pi}$ from the final reduced costs, solves $\mathbf{M}^\top \boldsymbol{\mu}_{\text{indep}} = -\boldsymbol{\pi}$ over $\mathbb{Q}$ (setting dependent species rows to $0$), asserts $|\mathbf{s}_e^\top \boldsymbol{\mu} - g_e| \le b_e^{\text{eff}}$ for every edge $e$, and returns `joint_feasible: true` and `witness_potentials_RT`.
+- **Infeasible ($z^* > 0$):** Scales $\mathbf{v}^* - \mathbf{u}^*$ to a primitive integer cycle $\mathbf{c} \in \mathbb{Z}^m$ oriented with $\mathbf{c}^\top \mathbf{g} > 0$, asserts $\mathbf{S}\mathbf{c} = \mathbf{0}$ for every species row and $|\mathbf{c}^\top \mathbf{g}| > \sum_e |c_e|\, b_e^{\text{eff}}$ strictly, and returns `joint_feasible: false` and `infeasibility_certificate`. Whenever no failing RREF basis cycle already matches $\pm\mathbf{c}$, the auditor appends $\mathbf{c}$ to `loops` (`source: "joint_feasibility_certificate"`) and emits a `loop_closure_violation` finding (`scope: "loop:joint_feasibility"`).
+
+**Explicit positive scalar override (`loop_tolerance_RT > 0.0`):** A single scalar cap $\tau > 0$ applied uniformly across cycles is not scale-invariant under arbitrary integer linear combinations of cycles and does not correspond to a per-edge potential interval. In this mode, the auditor checks RREF basis cycles against $\tau$ only and explicitly marks `certification: "basis_cycles_only"`, `joint_feasible: null`, `witness_potentials_RT: null`, and `infeasibility_certificate: null`.
 
 ## 4. Public API and CLI
 
 - `cells.registry.thermodynamic_consistency.audit_spec(spec, *, strict_sources=None, cited_reactions=(), transforms=(), temperature_tolerance_K=None, loop_tolerance_RT=None) -> dict`
-  Returns a JSON-serializable report (`format = "cells.thermodynamic_audit@1"`) with keys `ok`, `model_temperature_K`, `standard_concentration_mM`, `strict_sources`, `summary`, `potentials`, `bindings`, `reactions`, `cycles`, `cited_reactions`, `loops`, and `findings`. Any `None` control parameter inherits from `model.thermodynamic_references` before falling back to global defaults (`strict_sources=False`, `temperature_tolerance_K=1e-9`, `loop_tolerance_RT=None`), and tolerances are validated finite and non-negative (`ConfigError`).
+  Returns a JSON-serializable report (`format = "cells.thermodynamic_audit@1"`) with keys `ok`, `model_temperature_K`, `standard_concentration_mM`, `strict_sources`, `certification`, `joint_feasible`, `witness_potentials_RT`, `infeasibility_certificate`, `summary` (including `certification`, `joint_feasible`, and `independent_loops = dim(ker(S))`), `potentials`, `bindings`, `reactions`, `cycles`, `cited_reactions`, `loops`, and `findings`. Any `None` control parameter inherits from `model.thermodynamic_references` before falling back to global defaults (`strict_sources=False`, `temperature_tolerance_K=1e-9`, `loop_tolerance_RT=None`), and tolerances are validated finite and non-negative (`ConfigError`).
 - `cells.registry.thermodynamic_consistency.check_thermodynamic_consistency(...) -> dict`: alias of `audit_spec`.
 - `cells.registry.thermodynamic_consistency.require_thermodynamic_consistency(...) -> dict`: runs `audit_spec` and raises `ConfigError` summarizing all findings when `not report["ok"]`.
-- `cells.registry.thermodynamic_consistency.audit_reaction_network(edges, *, loop_tolerance_RT=None) -> dict`: standalone exact rational cycle-closure audit for explicit edge lists.
+- `cells.registry.thermodynamic_consistency.audit_reaction_network(edges, *, loop_tolerance_RT=None) -> dict`: standalone exact rational cycle-closure and joint-feasibility audit for explicit edge lists, returning `ok`, `certification`, `joint_feasible`, `witness_potentials_RT`, `infeasibility_certificate`, `loops`, and `findings`.
 - CLI: `python -m cells audit-thermodynamics CONFIG [--strict-sources | --no-strict-sources] [--temperature-tolerance-K FLOAT] [--loop-tolerance-RT FLOAT]`: prints the JSON audit report and exits `0` when consistent or `2` when findings or invalid arguments exist.
 
 ## 5. D148 static absence and acceptance checks
@@ -124,3 +145,7 @@ For each basis cycle $\mathbf{c}$:
   - Planted sign slip, factor-of-10 $K_{\text{eq}}$ slip ($\ln 10 \approx 2.302585\ RT$), and zeroed potential slip each caught against cited values.
   - Planted $T_{\text{ref}}$ mismatch (`298.15 K` vs `310.15 K`), unbridged `pH` mismatch (`7.0` vs `7.4`), unbridged `frame` mismatch, and `standard_concentration_mM` mismatch each caught, and each admitted when bridged by a declared `ConditionTransform`.
   - Missing provenance refused under `strict_sources=True`; complete provenance and named `PotentialSet` worlds admitted; opt-in `enforce=True` enforced at `parse_spec`; CLI exit codes verified.
+  - **Joint-feasibility certification & ID-order invariance:**
+    - Three independent estimates of $A \to B$ (`0, +1.5, -1.5 RT`, each `±1.0 RT`) rejected across all $3! = 6$ ID permutations via `audit_reaction_network`, `audit_spec`, and CLI `audit-thermodynamics` (exit `2`) with exact violating cycle pairing `+1.5` and `-1.5` (`|residual| = 3.0 RT > 2.0 RT`), while feasible `(0, +1.0, -1.0 RT)` passes across all 6 permutations with verified `witness_potentials_RT`.
+    - Multi-step 4-species diamond/bridge network (`A->B`, `B->C`, `C->D`, `A->C`, `B->D`) where both RREF basis loops pass individually yet the bridge-eliminated 4-edge cycle fails (`5.0 > 4.0 RT`), caught invariantly across random ID permutations.
+    - Exact `loop_tolerance_RT = 0.0` certifies `joint_feasibility`; positive scalar override `loop_tolerance_RT > 0.0` explicitly labels `basis_cycles_only` / `joint_feasible: None`; empty, tree (`d = 0`), and zero-stoichiometry edge cases plus a 30-edge / 15-species coupled network stress test verified under `< 0.5 s`.
