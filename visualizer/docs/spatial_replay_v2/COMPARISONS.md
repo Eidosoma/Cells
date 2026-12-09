@@ -16,6 +16,44 @@ cleaner, and says where. `NEXT_REVISION.md` places it among the others.
 proposal's six questions are 13 to 18 there, and "answer 13" to "answer 18" in this text are the lead's on them. An
 answer on another document is named with its document.
 
+**Built, 8 December 2026, on the lane's branch of revision 2.0 and not promoted.** Step 2 of `NEXT_REVISION.md` is
+built as this document holds it, with the answers' additions, on the lane's local integration branch
+`spatial-replay-20` (it lands on main with the rest of revision 2.0). This document stays the proposal's record: its
+text below is as it was agreed, and "Where it stands" above speaks of the day it was written. What is built:
+
+- **The contract's data and both validators** (`src/cells/records/spatial_replay_validate.py`, `src/spatial/check.js`
+  with `src/spatial/package.js`): the manifest's `parameters` and `comparisons`, a run's and a refused pick's
+  `parameters` and `replicate`, the three kinds as a table in the name table (`comparison_kinds`), `changes`,
+  `same_world`, `aligned_at`, `pairs` and `same`, and the six codes, with the same verdict and codes on every package
+  (a table of breaches both read, and the sweeps of every fixture's values made wrong one at a time). What needs only
+  the manifest is held as a reader opens a package; what needs a run's view or events, by the whole check.
+- **The recorder** (version 0.3.0+lane.1) takes them as "What a producer would write" shows, writes them as given, and
+  refuses what a validator would refuse before anything is written. A producer that states no comparison writes both
+  lists empty, with each run's parameters.
+- **The packager and the reader** carry and keep them; the reader states the opening exactly as "The opening,
+  exactly" has it (`src/spatial/comparisons.js`), and the view opens on it in place of the first two runs, the card
+  saying what it opened on and an arm that is a refused pick alone said to be one.
+- **The fixtures:** `comparisons`, the worked example below with a third comparison of two models and their speeds
+  paired, in invented numbers; every other fixture declares the parameters its runs give. Milestone 0's driver
+  states its own package's arms as a sweep over the drag: neither arm is called a control in the driver or in
+  `MILESTONE_0.md`, so the kind the words support is a sweep, and it is flagged for the lead.
+- **The choices open to the lead** are built as this document makes them, each still marked so: `"1"` as the unit of
+  a parameter given words or `true` or `false`; the opening, arm by arm and repeat by repeat; the codes of the checks
+  no answer names. **One more is the lane's, open to the lead:** a comparison may give the fields of its own kind
+  only, and another kind's field is `comparison.field`; and a pair names at least two cases.
+- **Still undecided, by this document's own words** ("What an answer asks of a text this document does not hold"):
+  which code holds a number in JSON that is not finite or too large. It is built as answer 14 names it, `value.finite`
+  for a parameter's number, and every other such number keeps its field's own code. The question is the lead's.
+- **Not built, and left for the builder of the comparison's view:** all of "How the view would draw it" but the
+  opening: the card's list of comparisons by their labels and the choice of one; what was changed on the card with the
+  parameter's two values and their unit; a change's events marked on its arm's timeline and its tracks charted first;
+  repeats a press away and a case's repeats as lines in its colour; differences charted; a sweep's chart of a quantity
+  against its parameter; an overlay in one space where `same_world` says so, with lengths brought to one known unit;
+  two models with `same` and `pairs`; and the limit of 32 runs on a chart. Nothing the view shows now contradicts
+  "What the view must never draw": a refused arm is said and never drawn, runs stand side by side, and nothing is
+  worked out of repeats. Where neither arm of the first comparison is a run, the view opens no run and says so; that
+  builder may let the visitor choose runs there.
+
 ## What is missing, and why it is general
 
 A package of revision 1.6 lists its runs, each with a `run_id`, a `case_id` and a label. It says nothing of how

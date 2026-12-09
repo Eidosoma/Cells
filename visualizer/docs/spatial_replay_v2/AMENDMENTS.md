@@ -346,3 +346,20 @@ document of an earlier revision is named as such) and mean what they meant, and 
 name table gains its list of the earlier formats (`earlier_formats`). No backward compatibility is owed (the owner,
 7 December 2026): every fixture was written again by its maker, the same but for those two fields, and the engine's
 Milestone 0 package was recorded again (`visualizer/tests/engine-packages/README.md`).
+
+**Step 2, comparisons** (`COMPARISONS.md`, with the lead's answers 13 to 18), drafted on the same branch:
+
+| Settled | Where |
+| --- | --- |
+| The manifest's `parameters` (each `{parameter_id, label, unit}` once) and `comparisons`, both required and possibly empty, with no capability | §5.3 |
+| A run's and a refused pick's `parameters` are read: flat, keyed by declared parameters, a number (finite: `value.finite`), words, or `true` or `false`; the same for every run and pick of one case; a parameter given words, or `true` or `false`, has the unit `"1"` | §5.3 |
+| `replicate`: a whole number from 0, never `true` or `false`, where a case has more than one run or pick, once in its case | §5.3 |
+| A comparison names cases, of a kind from the table: `control` (with `control` and `changes`), `sweep` (one or two `parameter_ids`, a number for each, no two cases at one point) and `models` (`same`); `same_world`, `aligned_at` and `pairs` where it gives them | §5.3 |
+| A case that is a refused pick alone gives its values in its pick's `parameters`, and is held to no events, tracks, alignment or pairs | §5.3 |
+| The view opens on the first comparison, read from the manifest alone | §13.1 |
+
+Six codes are new: `run.parameters`, `comparison.field`, `comparison.case`, `comparison.change`, `comparison.sweep`
+and `comparison.pair`. `value.finite` says more than it said: a parameter's number of JSON that is not finite. Two
+lines left "What a validator does not hold". The fixtures declare the parameters their runs give, and one more
+fixture, `comparisons`, is the worked example. Milestone 0's package was recorded again, with its parameters and its
+two arms as a sweep over the drag.

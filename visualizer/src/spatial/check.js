@@ -320,6 +320,10 @@ export function checkManifest(add, data) {
   if (!(typeof data.created_utc === "string" && CREATED.test(data.created_utc))) add("manifest.field", `${file}: created_utc is not a time written as 2026-11-30T00:00:00Z.`, file, "created_utc");
   checkCapabilities(add, data, file);
   if (own(data, "refused") && !Array.isArray(data.refused)) add("manifest.field", `${file}: refused is not a list of refused picks.`, file, "refused");
+  // Revision 2.0, step 2: the parameters a run may give, and the comparisons, each required and possibly empty.
+  for (const [key, what] of [["parameters", "the parameters its runs may give"], ["comparisons", "its comparisons"]]) {
+    if (!Array.isArray(ownValue(data, key))) add("manifest.field", `${file}: ${key} is not a list of ${what}, empty where there are none.`, file, key);
+  }
   if (!(Array.isArray(data.runs) && data.runs.length && data.runs.every(isObject))) return add("manifest.field", `${file}: runs is not a list of at least one run.`, file, "runs"), null;
   return data.level;
 }
@@ -362,6 +366,248 @@ export function checkRefusedFile(add, data, entry) {
   if (isObject(data) && data.run_id === entry.run_id && data.status === "refused" && isText(data.reason)) return true;
   add("refused.file", `${entry.file} is not an object with the refused pick's run id (${JSON.stringify(entry.run_id)}), the status refused and its reason in words.`, entry.file);
   return false;
+}
+
+// ---------------------------------------------------------------- parameters and comparisons (revision 2.0, step 2)
+
+/**
+ * What a parameter's value is: "flag" (true or false), "words", "number" (a finite 64-bit number), "infinite" (a number
+ * of JSON that is not finite: too large for 64 bits), or null (anything else, blank words among it).
+ */
+export function valueKind(value) {
+  if (typeof value === "boolean") return "flag";
+  if (typeof value === "string") return isText(value) ? "words" : null;
+  if (typeof value === "number") return Number.isFinite(value) ? "number" : "infinite";
+  return null;
+}
+
+/**
+ * Two parameters' values are one: of one kind and equal, numbers as 64-bit numbers (+0 and -0 are one), and two numbers
+ * that are not finite where they have one sign. A value of no kind is the same as nothing.
+ */
+export function sameValue(a, b) {
+  const kind = valueKind(a);
+  if (kind === null || kind !== valueKind(b)) return false;
+  if (kind === "infinite") return a > 0 === b > 0;
+  return a === b;
+}
+
+/** A number, finite or not (whether it is finite is value.finite's): never true or false. */
+const numeric = (value) => ["number", "infinite"].includes(valueKind(value));
+
+/**
+ * The manifest's parameters and comparisons, from the manifest alone (docs/spatial_replay_v2/COMPARISONS.md), as the
+ * tools' validator holds them. `runs` and `refused` are the entries that can be read on, in the manifest's order. Returns
+ * what the checks across runs read: the cases (case id -> its members, runs first, each { entry, run, parameters, at })
+ * and each comparison that is an object, with the cases it names that are cases, its control, its changes and its pairs.
+ */
+export function checkComparisons(add, manifest, runs, refused) {
+  const file = MANIFEST_FILE;
+  const declared = new Map();
+  for (const [k, item] of listOf(manifest, "parameters").entries()) {
+    const at = `parameters[${k}]`;
+    if (!(isObject(item) && isId(item.parameter_id) && isText(item.label) && isText(item.unit))) add("run.parameters", `${file}: the parameter at ${at} needs a parameter_id, a label and a unit, each in words.`, file, at);
+    else if (declared.has(item.parameter_id)) add("run.parameters", `${file}: the parameter ${JSON.stringify(item.parameter_id)} is declared twice.`, file, at);
+    else declared.set(item.parameter_id, item);
+  }
+  const cases = new Map(), members = [];
+  for (const [kind, entries, list] of [["run", runs, "runs"], ["refused pick", refused, "refused"]]) {
+    for (const entry of entries) {
+      const at = `${list}[${manifest[list].indexOf(entry)}]`, values = ownValue(entry, "parameters");
+      const member = { entry, run: kind === "run", parameters: isObject(values) ? values : null, at };
+      if (member.parameters === null) add("run.parameters", `${file}: the ${kind} ${JSON.stringify(entry.run_id)} gives no parameters: an object, empty where it gives none.`, file, `${at}.parameters`);
+      for (const [key, value] of Object.entries(member.parameters ?? {})) {
+        if (!declared.has(key)) add("run.parameters", `${file}: the ${kind} ${JSON.stringify(entry.run_id)} gives the parameter ${JSON.stringify(key)}, which the manifest does not declare.`, file, `${at}.parameters.${key}`);
+        if (valueKind(value) === "infinite") add("value.finite", `${file}: the ${kind} ${JSON.stringify(entry.run_id)} gives the parameter ${JSON.stringify(key)} a number that is not finite (too large for a 64-bit number).`, file, `${at}.parameters.${key}`);
+        else if (valueKind(value) === null) add("run.parameters", `${file}: the ${kind} ${JSON.stringify(entry.run_id)} gives the parameter ${JSON.stringify(key)} a value that is not a number, words, or true or false.`, file, `${at}.parameters.${key}`);
+      }
+      if (own(entry, "replicate") && !isCount(entry.replicate)) add("run.parameters", `${file}: the ${kind} ${JSON.stringify(entry.run_id)} gives the replicate ${JSON.stringify(entry.replicate)}: a whole number from 0, never true or false.`, file, `${at}.replicate`);
+      if (!cases.has(entry.case_id)) cases.set(entry.case_id, []);
+      cases.get(entry.case_id).push(member);
+      members.push(member);
+    }
+  }
+  for (const [caseId, held] of cases) {
+    const replicates = new Set();
+    for (const member of held) {
+      const entry = member.entry;
+      if (held.length > 1 && !own(entry, "replicate")) add("run.parameters", `${file}: the case ${JSON.stringify(caseId)} has ${held.length} runs and refused picks, and ${JSON.stringify(entry.run_id)} gives no replicate.`, file, member.at);
+      else if (own(entry, "replicate") && isCount(entry.replicate)) {
+        if (replicates.has(entry.replicate)) add("run.parameters", `${file}: the replicate ${entry.replicate} stands twice in the case ${JSON.stringify(caseId)}.`, file, `${member.at}.replicate`);
+        replicates.add(entry.replicate);
+      }
+      const first = held[0].parameters, given = member.parameters;
+      if (member !== held[0] && first !== null && given !== null) {
+        const keys = Object.keys(first), others = Object.keys(given);
+        const same = keys.length === others.length && others.every((key) => own(first, key)) && keys.every((key) => sameValue(first[key], given[key]));
+        if (!same) add("run.parameters", `${file}: ${JSON.stringify(entry.run_id)} does not give the parameters ${JSON.stringify(held[0].entry.run_id)} gives, and both are of the case ${JSON.stringify(caseId)}.`, file, `${member.at}.parameters`);
+      }
+    }
+  }
+  for (const [parameterId, item] of declared) {
+    if (item.unit !== NAMES.no_unit && members.some((member) => member.parameters !== null && own(member.parameters, parameterId) && ["words", "flag"].includes(valueKind(member.parameters[parameterId])))) add("run.parameters", `${file}: the parameter ${JSON.stringify(parameterId)} is given words, or true or false, and its unit is ${JSON.stringify(item.unit)}, not ${JSON.stringify(NAMES.no_unit)}.`, file, "parameters");
+  }
+  // The value a case gives a parameter: its first run's, or its refused pick's where it has no run.
+  const valueOf = (caseId, parameterId) => {
+    const given = (cases.get(caseId) ?? []).find((member) => member.parameters !== null)?.parameters ?? null;
+    return given !== null && own(given, parameterId) ? { has: true, value: given[parameterId] } : { has: false, value: undefined };
+  };
+
+  const found = [], named = new Set();
+  for (const [k, item] of listOf(manifest, "comparisons").entries()) {
+    const at = `comparisons[${k}]`;
+    if (!isObject(item)) {
+      add("comparison.field", `${file}: the comparison at ${at} is not an object.`, file, at);
+      continue;
+    }
+    if (!isId(item.comparison_id) || named.has(item.comparison_id)) add("comparison.field", `${file}: the comparison at ${at} has no id of its own.`, file, `${at}.comparison_id`);
+    else named.add(item.comparison_id);
+    const kind = typeof item.kind === "string" && own(NAMES.comparison_kinds, item.kind) ? item.kind : null;
+    if (kind === null) add("comparison.field", `${file}: the comparison at ${at} is of the kind ${JSON.stringify(item.kind)}, which is not one of ${Object.keys(NAMES.comparison_kinds).join(", ")}.`, file, `${at}.kind`);
+    else {
+      for (const [other, spec] of Object.entries(NAMES.comparison_kinds)) {
+        for (const name of other !== kind ? spec.fields : []) if (own(item, name)) add("comparison.field", `${file}: the comparison at ${at} is a ${kind} and gives ${name}, a field of a ${other}.`, file, `${at}.${name}`);
+      }
+    }
+    if (!(isText(item.label) && isText(item.says))) add("comparison.field", `${file}: the comparison at ${at} does not give its label and what it says, in words.`, file, at);
+    if (own(item, "same_world") && typeof item.same_world !== "boolean") add("comparison.field", `${file}: the comparison at ${at} gives same_world as ${JSON.stringify(item.same_world)}: true or false.`, file, `${at}.same_world`);
+    let aligned = ownValue(item, "aligned_at") ?? null;
+    if (own(item, "aligned_at") && !(isObject(aligned) && isNamespaced(aligned.event_kind) && isCount(aligned.n))) {
+      add("comparison.field", `${file}: the comparison at ${at} gives aligned_at as no kind of event (<namespace>.<word>) and whole number n from 0.`, file, `${at}.aligned_at`);
+      aligned = null;
+    }
+    const listed = ownValue(item, "cases"), held = [];
+    if (!Array.isArray(listed) || listed.length < 2) add("comparison.case", `${file}: the comparison at ${at} names no list of at least two cases.`, file, `${at}.cases`);
+    for (const caseId of Array.isArray(listed) ? listed : []) {
+      if (!isId(caseId) || held.includes(caseId)) add("comparison.case", `${file}: the comparison at ${at} names a case that is not an id, or names one twice.`, file, `${at}.cases`);
+      else if (!cases.has(caseId)) add("comparison.case", `${file}: the comparison at ${at} names the case ${JSON.stringify(caseId)}, which is the case of no run and of no refused pick.`, file, `${at}.cases`);
+      else held.push(caseId);
+    }
+    let control = null;
+    const changes = [], pairs = [];
+    if (kind === "control") {
+      if (!isId(item.control)) add("comparison.field", `${file}: the control at ${at} names no case as its control.`, file, `${at}.control`);
+      else if (!held.includes(item.control)) add("comparison.case", `${file}: the control at ${at} is ${JSON.stringify(item.control)}, which is not one of its cases.`, file, `${at}.control`);
+      else control = item.control;
+      if (!Array.isArray(ownValue(item, "changes"))) add("comparison.field", `${file}: the control at ${at} gives no list of changes.`, file, `${at}.changes`);
+      const changed = new Set();
+      for (const [j, change] of listOf(item, "changes").entries()) {
+        const here = `${at}.changes[${j}]`;
+        if (!(isObject(change) && isId(change.case_id) && held.includes(change.case_id) && change.case_id !== item.control && isText(change.says))) {
+          add("comparison.change", `${file}: the change at ${here} does not name one of the control's cases other than its control, or does not say in words what was changed.`, file, here);
+          continue;
+        }
+        changed.add(change.case_id);
+        for (const key of ["event_ids", "track_ids"]) if (own(change, key) && !(Array.isArray(change[key]) && change[key].every(isId))) add("comparison.change", `${file}: the change at ${here} gives ${key} as no list of ids.`, file, `${here}.${key}`);
+        if (own(change, "parameter_id")) {
+          const parameterId = change.parameter_id;
+          if (!isId(parameterId) || !declared.has(parameterId)) add("comparison.change", `${file}: the change at ${here} names the parameter ${JSON.stringify(parameterId)}, which the manifest does not declare.`, file, `${here}.parameter_id`);
+          else if (control !== null) {
+            const a = valueOf(change.case_id, parameterId), b = valueOf(control, parameterId);
+            if (!(a.has && b.has) || sameValue(a.value, b.value)) add("comparison.change", `${file}: the change at ${here} names the parameter ${JSON.stringify(parameterId)}, and the case ${JSON.stringify(change.case_id)} and its control ${JSON.stringify(control)} do not give it two different values.`, file, `${here}.parameter_id`);
+          }
+        }
+        changes.push({ here, change });
+      }
+      if (control !== null) for (const caseId of held) if (caseId !== control && !changed.has(caseId)) add("comparison.change", `${file}: the control at ${at}: its case ${JSON.stringify(caseId)} has no change.`, file, `${at}.changes`);
+    }
+    if (kind === "sweep") {
+      const ids = ownValue(item, "parameter_ids");
+      if (!(Array.isArray(ids) && NAMES.sweep_parameters.includes(ids.length) && ids.every(isId) && new Set(ids).size === ids.length)) add("comparison.field", `${file}: the sweep at ${at} gives no list of one or two parameters, each once.`, file, `${at}.parameter_ids`);
+      else {
+        for (const parameterId of ids) if (!declared.has(parameterId)) add("comparison.sweep", `${file}: the sweep at ${at} is over ${JSON.stringify(parameterId)}, which the manifest does not declare.`, file, `${at}.parameter_ids`);
+        const points = [];
+        for (const caseId of held) {
+          for (const member of cases.get(caseId)) for (const parameterId of ids) if (!numeric(ownValue(member.parameters, parameterId))) add("comparison.sweep", `${file}: the sweep at ${at}: ${JSON.stringify(member.entry.run_id)} gives no number for ${JSON.stringify(parameterId)} (true and false are none).`, file, `${member.at}.parameters`);
+          const given = cases.get(caseId)[0].parameters;
+          const point = ids.map((parameterId) => ownValue(given, parameterId));
+          if (point.every(numeric)) {
+            if (points.some((other) => other.every((value, n) => sameValue(value, point[n])))) add("comparison.sweep", `${file}: the sweep at ${at}: the case ${JSON.stringify(caseId)} gives the same point as another of its cases.`, file, `${at}.cases`);
+            points.push(point);
+          }
+        }
+      }
+    }
+    if (kind === "models" && !isText(item.same)) add("comparison.field", `${file}: the models at ${at} do not say in words what they were given alike (same).`, file, `${at}.same`);
+    if (own(item, "pairs")) {
+      const given = item.pairs;
+      if (!(isObject(given) && Object.keys(given).every((key) => NAMES.pair_kinds.includes(key)))) add("comparison.pair", `${file}: the comparison at ${at} gives pairs as no object of ${NAMES.pair_kinds.join(" and ")}.`, file, `${at}.pairs`);
+      else {
+        for (const key of NAMES.pair_kinds) {
+          if (!own(given, key)) continue;
+          if (!Array.isArray(given[key])) {
+            add("comparison.pair", `${file}: the comparison at ${at} gives pairs.${key} as no list.`, file, `${at}.pairs.${key}`);
+            continue;
+          }
+          for (const [j, pair] of given[key].entries()) {
+            const here = `${at}.pairs.${key}[${j}]`;
+            if (!(isObject(pair) && Object.keys(pair).length >= 2 && Object.entries(pair).every(([caseId, value]) => held.includes(caseId) && isId(value)))) {
+              add("comparison.pair", `${file}: the pair at ${here} does not give an id for each of at least two of the comparison's cases.`, file, here);
+              continue;
+            }
+            pairs.push({ here, key, pair });
+          }
+        }
+      }
+    }
+    found.push({ at, cases: held, aligned, control, changes, pairs });
+  }
+  return { cases, comparisons: found };
+}
+
+/**
+ * What the comparisons say across their runs' views, as the tools' validator holds it: aligned_at, a change's events and
+ * tracks, and pairs. `checked` is checkComparisons' answer; `seen` maps each run whose view was read on, by its id, to
+ * { view, events }. A refused pick has no view and no events, and is held to none of these; nor is a run whose view could
+ * not be read on (its problems are said with it).
+ */
+export function checkComparisonRuns(add, checked, seen) {
+  const file = MANIFEST_FILE;
+  const runsOf = (caseId) => (checked.cases.get(caseId) ?? []).filter((member) => member.run && seen.has(member.entry.run_id)).map((member) => [member.entry.run_id, seen.get(member.entry.run_id)]);
+  const tracksOf = (view) => {
+    const out = new Map();
+    for (const track of listOf(view, "tracks")) if (isObject(track) && typeof track.track_id === "string" && !out.has(track.track_id)) out.set(track.track_id, track);
+    return out;
+  };
+  const eventIds = (events) => new Set(events.filter((event) => isObject(event) && typeof event.event_id === "string").map((event) => event.event_id));
+  const wordsOf = (track, key) => (isObject(track.quantity) ? ownValue(track.quantity, key) : undefined);
+  const alike = (x, y) => typeof x === "string" && typeof y === "string" && x === y;
+  // Two paired tracks are of one kind; two quantities of one unit, word for word, and one role.
+  const one = (a, b) => alike(a.kind, b.kind) && (a.kind !== "quantity" || (alike(wordsOf(a, "unit"), wordsOf(b, "unit")) && alike(wordsOf(a, "role"), wordsOf(b, "role"))));
+  const ids = (value) => (Array.isArray(value) && value.every(isId) ? value : []);
+  for (const comparison of checked.comparisons) {
+    const { at, aligned } = comparison;
+    if (aligned !== null) {
+      for (const caseId of comparison.cases) {
+        for (const [runId, run] of runsOf(caseId)) {
+          const exact = run.events.filter((event) => isObject(event) && event.kind === aligned.event_kind && isObject(event.timing) && event.timing.kind === "exact").length;
+          if (exact < aligned.n + 1) add("comparison.field", `${file}: the comparison at ${at} is aligned at exact event ${aligned.n} of the kind ${JSON.stringify(aligned.event_kind)}, and the run ${JSON.stringify(runId)} has ${exact} of them.`, file, `${at}.aligned_at`);
+        }
+      }
+    }
+    for (const { here, change } of comparison.changes) {
+      for (const eventId of ids(ownValue(change, "event_ids"))) {
+        for (const [runId, run] of runsOf(change.case_id)) if (!eventIds(run.events).has(eventId)) add("comparison.change", `${file}: the change at ${here} names the event ${JSON.stringify(eventId)}, and the run ${JSON.stringify(runId)} of its case has none.`, file, `${here}.event_ids`);
+        for (const [runId, run] of comparison.control !== null ? runsOf(comparison.control) : []) if (eventIds(run.events).has(eventId)) add("comparison.change", `${file}: the change at ${here} names the event ${JSON.stringify(eventId)}, and the run ${JSON.stringify(runId)} of the control has it too.`, file, `${here}.event_ids`);
+      }
+      for (const trackId of ids(ownValue(change, "track_ids"))) {
+        for (const [runId, run] of runsOf(change.case_id)) if (!tracksOf(run.view).has(trackId)) add("comparison.change", `${file}: the change at ${here} names the track ${JSON.stringify(trackId)}, and the run ${JSON.stringify(runId)} of its case has none.`, file, `${here}.track_ids`);
+      }
+    }
+    for (const { here, key, pair } of comparison.pairs) {
+      const paired = [];
+      for (const [caseId, given] of Object.entries(pair)) {
+        for (const [runId, run] of runsOf(caseId)) {
+          if (key === "tracks") {
+            const track = tracksOf(run.view).get(given);
+            if (track === undefined) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the track ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
+            else paired.push(track);
+          } else if (!listOf(run.view, "entities").some((entity) => isObject(entity) && entity.id === given)) add("comparison.pair", `${file}: the pair at ${here} gives the case ${JSON.stringify(caseId)} the entity ${JSON.stringify(given)}, which its run ${JSON.stringify(runId)} does not declare.`, file, here);
+        }
+      }
+      if (paired.slice(1).some((track) => !one(paired[0], track))) add("comparison.pair", `${file}: the pair at ${here} pairs tracks that are not of one kind, or quantities not of one unit and one role.`, file, here);
+    }
+  }
 }
 
 /**

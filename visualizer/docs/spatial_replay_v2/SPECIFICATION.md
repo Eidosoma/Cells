@@ -247,6 +247,8 @@ A `subjects` entry can describe an organism, a cell preparation, or a synthetic 
 
 Each run has `run_id`, `case_id`, `label`, `view`, and exactly one of `source_arrays` or `replay`, according to package level. Case parameters and replicate/seed identity must be discoverable. At play level a run entry also has `documents`, the lengths and digests of its JSON documents (section 5.7).
 
+*Revision 2.0, step 2, drafted on the lane's branch `spatial-replay-20` and not promoted* (`COMPARISONS.md`, with the lead's answers 13 to 18). The manifest also has `parameters`, the parameters a run may give, each `{parameter_id, label, unit}` once, and `comparisons`, how its runs relate: both required, and empty where there are none, with no capability (answer 17). A run's entry, and a refused pick's, gives `parameters`, flat and keyed by declared parameters (a number, which is finite, words, or `true` or `false`), the same for every run and pick of one case, and `replicate`, a whole number from 0, where its case has more than one: so case parameters and replicate identity are discoverable and held. A comparison names cases, of a kind from a table (`control`, `sweep`, `models`), and is the producer's statement; a case that is a refused pick alone keeps its place in it. The view opens on the first comparison (section 13.1). The contract's text has every field and rule (`visualizer/schema/SPATIAL_REPLAY.md`, "Parameters and comparisons").
+
 The play package copies `created_utc` from its source package and adds no time of its own. What made the play package is the packager's revision, in `provenance`. Packaging one source package with one packager revision MUST give the same bytes.
 
 The experiment's words belong in this package. Adding a conforming experiment must not require edits to a viewer overlay file.
@@ -1147,6 +1149,8 @@ Load the manifest and capability requirements first. Show the experiment questio
 If required capabilities are missing, identify them by name and explain which view is unavailable. Optional omissions remain inspectable. Do not replace unsupported spatial motion with an invented sheet layout.
 
 The package supplies the experiment description, case names, units, quantity labels, and citations. The viewer supplies interaction and generic rendering, and its opening view is its own: a package declares no camera preset at this revision. Presets are how a package is first shown and not what a run recorded, so they come in a later revision, in a document of hints that a reader may ignore (`SHAPES.md`, "Camera presets: where they went"). It shows a package's text as text and offers only the links section 5.7 allows.
+
+*Revision 2.0, step 2, drafted on the lane's branch and not promoted:* the runs a package opens on are read from its manifest alone. A package that states comparisons opens on its first: a control's control and the first other case, or the first two cases of a sweep or of two models; a case's run is its first repeat, and a case that is a refused pick alone opens as refused and shows no run. A package that states none opens on its first two runs. The opening and the default opening run are stated exactly in the contract's text (`visualizer/schema/SPATIAL_REPLAY.md`, "Parameters and comparisons"; the lane's choice, open to the lead).
 
 ### 13.2 Shared controls
 

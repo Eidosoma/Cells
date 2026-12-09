@@ -12,7 +12,7 @@
   "model": "cells.model.resolved_pump_tissue@3",
   "kind": "cells.kind.transporter@1",
   "definition_sha256": "4e93cc67b7f92f9fdaa29efbbe6bd46edc4c8912ef78c163f9663de0bf3dd063",
-  "run_manifest_sha256": "8623c688b9a719d45fb8be913266b42cf4cd6cc485c7c4b83fe2579b315ddd1b",
+  "run_manifest_sha256": "1c198c15de558d45aa40fb6e45b3385411d696efd69f7a53e5e0aeccf9142e63",
   "solver": "cells.solver.imex_ars222_face_electromigration@1",
   "precision": "float64",
   "backend": "cpu",

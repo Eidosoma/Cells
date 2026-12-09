@@ -16,8 +16,10 @@ capture from a run. This guide says how to hand it over.
 | A turning part (a phase), a quantity of an entity, a body's pose, a position, a heading, events | Since revision 1.6 | Since version 0.1.0 |
 | A curve, its material frames, a quantity at a curve's points | Since revision 1.6 | Since version 0.2.0 |
 | A surface (a sheet of cells, one body's skin), a quantity on its faces or vertices, a quantity's members, junctions, six more forms, a see-through shape | Since revision 1.7, which promoted them on 7 December 2026 (`SURFACES.md`, `SHAPES.md`) | Since version 0.3.0. Version 0.2.0 refuses each of them by name |
+| The formats `@3` and `schema_version` `3.0.0`; the parameters a run gives, declared in the package, a run's repeat number, and how the runs relate (comparisons) | In the draft of revision 2.0 on the lane's branch `spatial-replay-20`, not promoted (`COMPARISONS.md`; `NEXT_REVISION.md`) | Version 0.3.0+lane.1 on that branch. On main, version 0.3.0 writes `@2` and `2.0.0`, and writes a run's parameters unread |
 
-Each section below says which row it needs. The recorder states its version in every package it writes
+Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
+writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
 (`provenance.recorder`), and `rec.RECORDER` gives it.
 
 **Camera presets are not in the contract.** They left the run's view on 7 December 2026 and come back in a later
@@ -114,7 +116,7 @@ def view_of(entities, *, frames=(), shapes=(), unavailable=(), **more):
     }
 
 
-def package(directory, name, title, question, runs):
+def package(directory, name, title, question, runs, parameters=(), comparisons=()):
     """Write the package at `directory`, which must not be there yet, and say how it went."""
     report = rec.write(
         directory,
@@ -137,6 +139,10 @@ def package(directory, name, title, question, runs):
         # Only for invented numbers. A real run leaves `example` out.
         example={"says": "Invented numbers · no run of Cells' engine",
                  "made_by": "The producer guide"},
+        # The parameters a run may give, each declared once, and how the runs relate: both
+        # written as given, and empty where there are none.
+        parameters=parameters,
+        comparisons=comparisons,
     )
     print(report["folder"], "passes:", report["problems"] == [], "· level", report["level"])
 ```
@@ -268,7 +274,7 @@ def run_of(run_id, label, drag):
         rec.Stream("control", "The setting, at each change", TIMES[[0, 2, 4]]),
     )
     evidence = {"made_by": "The producer guide", "model": "example.model@1"}
-    parameters = {"drag": drag}
+    parameters = {"drag": drag}  # a value for each parameter the package declares, below
     return rec.Run(run_id, run_id, label, view, streams, tracks, (changed,), evidence, parameters)
 
 
@@ -278,6 +284,14 @@ package(
     "A turning part",
     "Does twice the drag halve the speed?",
     [run_of("as-set", "As set up", 0.25), run_of("drag-doubled", "Twice the drag", 0.5)],
+    parameters=[{"parameter_id": "drag", "label": "Drag on the part", "unit": "pN nm s"}],
+    # How the two runs relate: a sweep over the drag, each case one point. The recorder writes it
+    # as given, and works nothing out.
+    comparisons=[
+        {"comparison_id": "across-drag", "kind": "sweep", "label": "Across the drag",
+         "says": "The same schedule at two values of the drag.",
+         "cases": ["as-set", "drag-doubled"], "parameter_ids": ["drag"]},
+    ],
 )
 ```
 
@@ -291,6 +305,14 @@ What this shows:
   and held between. A control on a schedule is `prescribed`.
 - **The event** at the change is exact: it names the time as the same 64-bit number the stream holds, and says
   which tracks are continuous there and which are not.
+- **Parameters and a comparison** (on the lane's branch of revision 2.0, a draft not promoted). The package
+  declares each parameter its runs give, once, with a label and a unit (`"1"` where a value is words, or `true` or
+  `false`), and each run gives a value for it. A run's `case_id` names its case: the runs of one case are its
+  repeats, and each then gives its number (`rec.Run(..., replicate=0)`). A comparison names cases, not runs, and is
+  of one of three kinds: a `control` (one case is the control, and each other case has its `changes`), a `sweep`
+  (each case a point of one or two parameters), or `models` (the cases are models of one thing, and `same` says
+  what they were given alike). The view opens on the package's first comparison. A package that states none gives
+  both lists empty (`COMPARISONS.md` holds every field and rule).
 
 ### Record it, check it, pack it, play it
 

@@ -266,5 +266,35 @@
  "relationship_capability": {
   "junction_from": "junctions@1",
   "junction_to": "junctions@1"
- }
+ },
+ "comparison_kinds": {
+  "control": {
+   "fields": [
+    "control",
+    "changes"
+   ],
+   "says": "One case is the control of the others, and each other case has at least one change: what was done to it and not to its control"
+  },
+  "sweep": {
+   "fields": [
+    "parameter_ids"
+   ],
+   "says": "Each case is a point: its runs and refused picks give a number for each of one or two parameters, and no two cases give the same point"
+  },
+  "models": {
+   "fields": [
+    "same"
+   ],
+   "says": "The cases are models of one thing, and `same` says what they were given alike"
+  }
+ },
+ "no_unit": "1",
+ "pair_kinds": [
+  "tracks",
+  "entities"
+ ],
+ "sweep_parameters": [
+  1,
+  2
+ ]
 }

@@ -30,7 +30,8 @@
 // earlier revision (@2) as one that it no longer reads.
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { DOMAINS, TRACKS, axisLength, categoriesOf, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, isEarlierRevision, liesOn, membersOf, membersWrong } from "./check.js";
+import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, facesWrong, isEarlierRevision, liesOn, membersOf, membersWrong } from "./check.js";
+import { openingOf } from "./comparisons.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, own, ownValue, safePath, sameTime } from "./contract.js";
 import { IDENTITY, arc, compose, norm, phaseAttachment, slerp } from "./math.js";
 
@@ -112,7 +113,12 @@ export class ReplayPackage {
       // A run id stands once across runs and refused, and a refused pick's file lies in no run's folder.
       const folders = manifest.runs.filter((run) => safePath(run.view)).map((run) => folderOf(run.view)), files = new Set();
       for (const [k, entry] of (Array.isArray(manifest.refused) ? manifest.refused : []).entries()) if (checkRefusedEntry(add, entry, k, ids, folders, files)) this.refused.push(entry);
+      // The parameters and the comparisons, from the manifest alone; what they say across the runs' views is held by the
+      // whole check (checkPackage). The opening is read from the manifest alone too (comparisons.js).
+      this.checked = checkComparisons(add, manifest, this.runs, this.refused);
     }
+    /** The runs the view opens on, and the default opening run: { comparison, arms, run_id } (comparisons.js), or null. */
+    this.opening = level ? openingOf(manifest, this.runs, this.refused) : null;
     this.opened = new Map();
   }
 
@@ -1469,13 +1475,16 @@ export async function checkPackage(resolver) {
   const pkg = await openPackage(resolver);
   const problems = [...pkg.problems], notes = [...pkg.notes];
   const add = (code, says, file = null, field = null) => problems.push({ code, file, field, says });
+  const seen = new Map(); // each run whose view was read on: { view, events }, for the comparisons across runs
   for (const entry of pkg.runs) {
     const run = await pkg.openRun(entry.run_id);
     await run.verify();
     problems.push(...run.problems);
     notes.push(...run.notes);
+    if (run.read) seen.set(entry.run_id, { view: run.view, events: run.declaredEvents.all });
   }
   for (const entry of pkg.refused) await pkg.readRefusal(entry, add);
+  if (pkg.level) checkComparisonRuns(add, pkg.checked, seen);
   if (pkg.level) {
     // What the packager says it did, where it is there: a JSON document of the package too. A player never reads it.
     const raw = await readDocument(resolver, NAMES.report_file, LIMITS.json, (code, ...rest) => code !== "path.missing" && add(code, ...rest));

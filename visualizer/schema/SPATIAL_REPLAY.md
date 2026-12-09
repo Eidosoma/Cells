@@ -4,10 +4,13 @@ Status: frozen — revision 1.7 (2026-12-07, D484; revision 1.6 of 2026-12-01, D
 
 **On this branch, 8 December 2026: a draft of revision 2.0, not promoted.** The status line above is the lead's and
 holds for main. This branch, the lane's `spatial-replay-20`, carries a draft of revision 2.0 ahead of the contract,
-and this text describes what the branch reads. It holds so far the breaking cut alone: the four formats are `@3` and
+and this text describes what the branch reads. It holds so far the breaking cut: the four formats are `@3` and
 `schema_version` is `3.0.0` (the lead's ruling on versions, 7 December 2026), and a package of revision 1.6 or 1.7
-(`@2`) is refused by its format and named as one of an earlier revision. Steps 2 to 7 of `NEXT_REVISION.md`, and body
-models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft changed.
+(`@2`) is refused by its format and named as one of an earlier revision. And it holds step 2, comparisons
+(`docs/spatial_replay_v2/COMPARISONS.md`, with the lead's answers 13 to 18): the manifest's `parameters` and
+`comparisons`, a run's `parameters` and `replicate` ("Parameters and comparisons", below). Steps 3 to 7 of
+`NEXT_REVISION.md`, and body models, are not in it yet. `docs/spatial_replay_v2/AMENDMENTS.md` lists what the draft
+changed.
 
 The contract a producer can write a package from: a run with a physical clock, its frames, entities, shapes, tracks
 and events, saved so that the viewer can play it in 3D. It states what the two validators hold, field by field, and
@@ -116,7 +119,9 @@ one of the contract's, or where it gives no run.
 | `experiment` | object | required | The experiment, in its own words (below). | `manifest.field` |
 | `example` | object | optional | Present where the package's numbers are invented: `says` (words) says so. Nothing else of it is read; every fixture writes `says` as `Invented numbers · no run of Cells' engine` and `made_by` as the tool that wrote it. A package that carries `example` uses no name of the engine's own namespace (rule 12). | `manifest.example` |
 | `subjects` | list of objects | required | What the runs are of: each entry has `id` (id) and `label` (words). The list may be empty. Other fields of an entry are not read. | `manifest.field` |
+| `parameters` | list of objects | required, may be empty | The parameters a run may give, each declared once ("Parameters and comparisons", below). | `manifest.field`, `run.parameters` |
 | `runs` | list of objects | required | The runs, at least one (below). | `manifest.field` |
+| `comparisons` | list of objects | required, may be empty | How the package's runs relate: each a comparison of cases, of a kind of the table ("Parameters and comparisons", below). | `manifest.field`, `comparison.field`, `comparison.case`, `comparison.change`, `comparison.sweep`, `comparison.pair` |
 | `refused` | list of objects | optional | The picks an engine check refused (below). | `manifest.field` |
 | `provenance` | object | required | Who and what made the package. Its fields are not read. The packager adds `packager` (`tool`, `version`) and `source_package` (`manifest_sha256`) at the play level. | `manifest.field` |
 | `visibility` | `public` or `private` | required | Who may see the package. | `manifest.visibility` |
@@ -134,19 +139,23 @@ one of the contract's, or where it gives no run.
 | `group` | id | optional | The id that gathers the packages of one experiment's sweeps. | `manifest.field` |
 | `judgement` | object | required | `judged`: `true` or `false`. Where it is `true`, it also gives `answer` (words), `summary`, an object of `count` (a whole number from 0), `day` (words) and `tag` (words), and `source` (words), the reference to the evidence. Where it is `false`, `answer` is absent or `null`, and nothing else of it is read. | `manifest.judgement` |
 
-**A run's entry** (`runs[]`). Where one of its first six fields is not as given, the run is read no further.
+**A run's entry** (`runs[]`). Where its `run_id`, `case_id`, `label`, `view` or its index (`source_arrays` or `replay`)
+is not as given, the run is read no further.
 
 | Field | Type | Required | What it means | Code |
 | --- | --- | --- | --- | --- |
 | `run_id` | id | required | The run's id: once across `runs` and `refused` together (rule 13). | `run.entry`, `run.twice` |
-| `case_id` | id | required | The case the run is of. | `run.entry` |
+| `case_id` | id | required | The case the run is of. The runs and refused picks of one case are its repeats, and give the same parameters. | `run.entry` |
+| `replicate` | a whole number from 0, never `true` or `false` | where its case has more than one run or refused pick; allowed on a case's one run | Which repeat it is: once within its case. | `run.parameters` |
 | `label` | words | required | The run's name. | `run.entry` |
 | `view` | path | required | The run's view (`cells.run_view@3`), from the package's top. | `run.entry` |
 | `source_arrays` | path | at the source level | The run's array index, `cells.source_arrays@3`. At the play level it is absent. | `run.entry` |
 | `replay` | path | at the play level | The run's array index, `cells.visualizer.replay@3`. At the source level it is absent. | `run.entry` |
+| `parameters` | object | required, may be empty | A value for each parameter its case sets, keyed by a parameter the manifest declares: a number (finite), words, or `true` or `false`. Flat: no value is a list or an object. | `run.parameters`, `value.finite` |
 | `documents` | object | at the play level | Each JSON document of the run by its path from the package's top: its view, its index, its events file where the view names one, and the document its provenance names. Each is `{byte_length, sha256}` of the file's exact bytes (rule 8). An entry for another path is not read. | `document.missing`, `document.digest` |
 
-Other fields of a run's entry (the fixtures write `parameters`) are not read.
+Other fields of a run's entry are not read. What is wrong with its `parameters` or its `replicate` is said, and the run
+is read on.
 
 **A refused pick's entry** (`refused[]`): a pick an engine check refused. It is no run and has no view.
 
@@ -155,6 +164,8 @@ Other fields of a run's entry (the fixtures write `parameters`) are not read.
 | `run_id` | id | required | The pick's id: once across `runs` and `refused` together. | `refused.field`, `run.twice` |
 | `case_id` | id | required | The case it was a pick of. | `refused.field` |
 | `file` | path | required | Its file (below), from the package's top: outside the folder of every run's view, at any depth, and named by no other entry. A view at the package's top has the top as its folder. | `refused.field` |
+| `parameters` | object | required, may be empty | As a run's: the parameters of its case. A case that is a refused pick alone gives them here. | `run.parameters`, `value.finite` |
+| `replicate` | a whole number from 0 | where its case has more than one run or refused pick | As a run's. | `run.parameters` |
 | `documents` | object | at the play level | `{<file>: {byte_length, sha256}}` of the file's exact bytes. | `document.missing`, `document.digest` |
 
 A play manifest, invented numbers (from the fixture `gaps`, one run's entry):
@@ -168,8 +179,8 @@ A play manifest, invented numbers (from the fixture `gaps`, one run's entry):
  "parameters": {"planned_end_s": 1.0, "sample_interval_s": 0.125},
  "replay": "runs/masked/replay.json",
  "documents": {
-  "runs/masked/view.json": {"byte_length": 2723, "sha256": "136e95e9b2f35c11fa5cfd4875e9644bcd434069e39a56596b0449d93463ada2"},
-  "runs/masked/replay.json": {"byte_length": 2597, "sha256": "785355e72bc21660589dc27d5e53ed0b36f5d52ce72d96bce9a55cfaba67d52c"},
+  "runs/masked/view.json": {"byte_length": 2723, "sha256": "1d199641d4ad7e9d0e8b7e10daf22ea0a3efb5619c3b3da187228adc0bba9e3a"},
+  "runs/masked/replay.json": {"byte_length": 2597, "sha256": "d4c00c4ff6dda2f6c48744704657cb2477739bd7a88f1a5b5901b3c6d0aaa461"},
   "runs/masked/evidence.json": {"byte_length": 465, "sha256": "7c45f83cfe5f032c19f14eba2aef52ad313dfbe10d04b5e3252f694cf335b20e"}
  }
 }
@@ -191,6 +202,113 @@ Invented numbers (the fixture `gaps`):
 ```json
 {"run_id": "refused", "status": "refused", "reason": "An invented check refused this pick: its invented time step is longer than the check allows."}
 ```
+
+## Parameters and comparisons
+
+*Revision 2.0, step 2, drafted on the lane's branch and not promoted* (`docs/spatial_replay_v2/COMPARISONS.md`, with
+the lead's answers 13 to 18). A package says how its runs relate, in its manifest, which a reader has before it opens
+any run. No capability is needed (answer 17): `parameters` and `comparisons` are fields of every manifest, each
+possibly empty. A comparison is the producer's statement, and a reader shows it as that.
+
+**A parameter** (`parameters[]`): what a run may give a value for.
+
+| Field | Type | Required | What it means | Code |
+| --- | --- | --- | --- | --- |
+| `parameter_id` | id | required | Once among the manifest's parameters. | `run.parameters` |
+| `label` | words | required | Its name. | `run.parameters` |
+| `unit` | words | required | The unit of its values, as a quantity's is. A parameter that any run or refused pick gives words, or `true` or `false`, for has the unit `"1"`, as a quantity with no dimension does (*the lane's choice, open to the lead*: answer 14 named `""` and `"1"`). | `run.parameters` |
+
+A run's and a refused pick's `parameters` are keyed by declared parameters, each value a number, words, or `true` or
+`false`. A number is finite: a number of JSON too large for a 64-bit number is `value.finite`, as answer 14 names it
+(`COMPARISONS.md` asks which code holds such a number; see "The codes"). The runs and refused picks of one case give
+the same parameters, value for value (numbers as 64-bit numbers), and where a case has more than one, each gives its
+`replicate`, a whole number from 0 (never `true` or `false`), once within its case.
+
+**A comparison** (`comparisons[]`). It names cases, not runs: the runs of a case are its repeats, and a refused pick
+has a case too, so a control or a point of a sweep that a check refused keeps its place.
+
+| Field | Type | Required | What it means | Code |
+| --- | --- | --- | --- | --- |
+| `comparison_id` | id | required | Once among the manifest's comparisons. | `comparison.field` |
+| `kind` | `control`, `sweep` or `models` | required | From the table of kinds (`comparison_kinds` in the registry). It gives its kind's fields and no other kind's. | `comparison.field` |
+| `label`, `says` | words | required | Its name, and what it compares, in the producer's words. | `comparison.field` |
+| `cases` | list of ids | required | At least two cases, each once, each the case of a run or of a refused pick. | `comparison.case` |
+| `same_world` | `true` or `false` | optional; absent, `false` | The cases' `world` frames are one frame: only then may the runs be drawn in one space (answer 16). | `comparison.field` |
+| `aligned_at` | `{event_kind, n}` | optional | The times that correspond are those of the *n*-th exact event of that kind (`<namespace>.<word>`) in each run, from 0; every run of every case has at least *n* + 1 of them. Absent: equal time from each run's own origin. | `comparison.field` |
+| `pairs` | object | optional | Where what corresponds has different ids in different cases: `tracks` and `entities`, each a list of objects that give an id for each of at least two of its cases. Each run of such a case declares the track (or the entity) it is given; paired tracks are of one kind, and paired quantities of one unit, word for word, and one role. Absent: equal ids correspond. | `comparison.pair` |
+
+| Kind | Its fields | What it says | Code |
+| --- | --- | --- | --- |
+| `control` | `control` (one of `cases`); `changes`, a list | One case is the control of the others, and each other case has at least one change. | `comparison.field`, `comparison.case`, `comparison.change` |
+| `sweep` | `parameter_ids`, one or two parameters, each once | Each case is a point: each of its runs and refused picks gives a number for each parameter (`true` and `false` are none), each parameter is declared, and no two cases give the same point. | `comparison.field`, `comparison.sweep` |
+| `models` | `same` (words) | The cases are models of one thing, and `same` says what they were given alike. | `comparison.field` |
+
+**A change** (`changes[]` of a control): what was done to one case and not to its control.
+
+| Field | Type | Required | What it means | Code |
+| --- | --- | --- | --- | --- |
+| `case_id` | id | required | One of `cases`, not the control. | `comparison.change` |
+| `says` | words | required | The change, in words. | `comparison.change` |
+| `parameter_id` | id | optional | A declared parameter that has different values in the case and in its control. | `comparison.change` |
+| `event_ids` | list of ids | optional | Events of every run of the case, and of no run of the control. | `comparison.change` |
+| `track_ids` | list of ids | optional | Tracks of every run of the case. | `comparison.change` |
+
+**A case that is a refused pick alone** (answer 15) has no run: it gives its value of a change's parameter, and its
+point on a sweep, in its pick's `parameters`. `event_ids`, `track_ids`, `aligned_at` and `pairs` are held across the
+runs of a case that are not refused, and across those only: a refused arm of a control, or a refused point of a
+sweep, has no events and no tracks, and their absence is no breach. Nor is a run whose view cannot be read held to
+them: its own problems are said. What is held from the manifest alone, a reader holds as it opens a package; what
+needs a run's view, its events or its tracks, the whole check holds (`checkPackage`), as the tools' validator does.
+
+**The opening, exactly** (*the lane's choice, open to the lead*; `src/spatial/comparisons.js`), read from the
+manifest alone. A package opens on its first comparison: of a control, the control and then the first of `cases`
+that is not the control; of a sweep or of two models, the first two of `cases`. Of a package with no comparison, its
+first two runs, as before. The run of a case is the first of its repeats in `runs`; a case with no run, a refused
+pick alone, opens as refused and shows no run. The default opening run is the first arm's run, or the second arm's
+where the first shows none; where neither shows a run there is none, and no run is open. Where the first comparison
+cannot be read as one (its kind is not of the table, or it gives no two cases of the package), the package has a
+problem, and the reader opens it on its first two runs.
+
+Invented numbers (the fixture `comparisons`, the worked example of `COMPARISONS.md`: as-set has two repeats, and the
+sweep's third point, drag-quadrupled, is a refused pick alone; its runs' files and documents left out):
+
+```json
+{
+ "parameters": [
+  {"parameter_id": "drag", "label": "Drag on the part", "unit": "pN nm s"},
+  {"parameter_id": "model", "label": "The model of the part", "unit": "1"},
+  {"parameter_id": "setting_held", "label": "The drive's setting held all through", "unit": "1"}
+ ],
+ "runs": [
+  {"run_id": "as-set-0", "case_id": "as-set", "replicate": 0, "label": "As set up, first repeat", "parameters": {"drag": 0.25, "model": "no inertia", "setting_held": false}},
+  {"run_id": "as-set-1", "case_id": "as-set", "replicate": 1, "label": "As set up, second repeat", "parameters": {"drag": 0.25, "model": "no inertia", "setting_held": false}},
+  {"run_id": "drag-doubled", "case_id": "drag-doubled", "label": "Twice the drag", "parameters": {"drag": 0.5, "model": "no inertia", "setting_held": false}},
+  {"run_id": "setting-held", "case_id": "setting-held", "label": "The setting never changed", "parameters": {"drag": 0.25, "model": "no inertia", "setting_held": true}},
+  {"run_id": "with-inertia", "case_id": "with-inertia", "label": "Another model: with inertia", "parameters": {"drag": 0.25, "model": "with inertia", "setting_held": false}}
+ ],
+ "comparisons": [
+  {"comparison_id": "held-against-changed", "kind": "control", "label": "The setting held, and the setting changed",
+   "says": "The same shaft and the same drag. In one case the drive's setting is changed half way through.",
+   "cases": ["setting-held", "as-set"], "control": "setting-held", "same_world": true,
+   "changes": [{"case_id": "as-set", "says": "At 0.5 s the drive's setting goes from 8 to -4 pN nm.",
+     "parameter_id": "setting_held", "event_ids": ["setting-changed"], "track_ids": ["setting"]}]},
+  {"comparison_id": "across-drag", "kind": "sweep", "label": "Across the drag", "says": "The same schedule at three values of the drag.",
+   "cases": ["as-set", "drag-doubled", "drag-quadrupled"], "parameter_ids": ["drag"],
+   "aligned_at": {"event_kind": "example.setting_changed", "n": 0}},
+  {"comparison_id": "two-models", "kind": "models", "label": "With no inertia, and with inertia", "says": "Two models of one shaft.",
+   "cases": ["as-set", "with-inertia"], "same": "The same drag and the same schedule of the drive's setting.",
+   "pairs": {"tracks": [{"as-set": "speed", "with-inertia": "spin"}]}}
+ ],
+ "refused": [
+  {"run_id": "drag-quadrupled", "case_id": "drag-quadrupled", "file": "refused/drag-quadrupled.json", "parameters": {"drag": 1.0, "model": "no inertia", "setting_held": false}}
+ ]
+}
+```
+
+It opens on `held-against-changed`: setting-held, beside as-set's first repeat.
+
+**One package.** A comparison across two packages of one `experiment.group` stays words only (answer 18), so that a
+validator still reads one package.
 
 ## A run's view (`cells.run_view@3`)
 
@@ -1014,6 +1132,11 @@ Each rule is held by both validators unless it says otherwise; each names its co
   No validator compares `example.says` with it.
 - **`engine_namespace`**: `cells`; **`cells_entity_types`**: `cells.rotor`; **`cells_event_kinds`**:
   `cells.control_set` (rule 12).
+- **`comparison_kinds`** (revision 2.0, step 2): `control` (its fields `control`, `changes`), `sweep`
+  (`parameter_ids`) and `models` (`same`), each with what it says: the table of kinds under "Parameters and
+  comparisons". A later kind is one more entry. **`no_unit`**: `1`, the unit of a parameter given words, or `true` or
+  `false`. **`pair_kinds`**: `tracks`, `entities`. **`sweep_parameters`**: `1`, `2`, how many parameters a sweep is
+  over.
 
 ### Capabilities
 
@@ -1113,7 +1236,11 @@ A package that breaks it passes both.
 - `licence` as an SPDX identifier (it is held as words); `example.made_by`, and `example.says` as the registry's
   words; the subjects' other fields; `judgement.summary.day` as a day (it is held as words); `provenance` beyond being
   an object.
-- A run's case parameters and its replicate or seed identity (`parameters` is not read).
+- That repeats of one case differ in their seed alone, and what a parameter means beyond its label and its unit (a
+  run's parameters and its replicate are held since revision 2.0's step 2: "Parameters and comparisons").
+- Of a comparison, which is the producer's statement: that a change named is the only difference between two cases;
+  that two `world` frames are one where it says `same_world`; that two models were given the same inputs; that a
+  control is a fair one. A comparison across two packages (words only).
 - `created_utc` beyond its form; that a play package copies it from its source; that packaging one source with one
   packager revision gives the same bytes; the packager's revision in `provenance`. Each validator reads one package.
 - A representation's `requires_capabilities` (not read), and the scope of an optional capability.
@@ -1248,6 +1375,12 @@ makes a package unreadable; a note does not.
 | `refused.file` | problem | A refused pick's file is not a JSON object under the cap with the entry's run id, the status refused and its reason in words. |
 | `document.missing` | problem | A play manifest does not give the length and digest of one of a run's documents. |
 | `document.digest` | problem | A document's bytes are not the length or the SHA-256 the play manifest gives. |
+| `run.parameters` | problem | An entry of the manifest's parameters is not a parameter_id of its own with a label and a unit in words; or a run's or a refused pick's parameters are not an object whose every key is a declared parameter and every value a number, words, or true or false; or the runs and refused picks of one case do not give the same parameters; or a parameter that any of them gives words, or true or false, for has another unit than "1"; or a replicate is not a whole number from 0, is missing where its case has more than one run or pick, or stands twice in its case. |
+| `comparison.field` | problem | A comparison is not an object with an id of its own, a kind of the table with that kind's fields and no other kind's, a label and what it says in words; or same_world is not true or false; or aligned_at is not an event kind and a whole number n from 0, or a run of one of its cases has no more than n exact events of that kind (a case that is a refused pick alone has no run, and is not held to it). |
+| `comparison.case` | problem | A comparison does not name at least two cases, each once, each the case of a run or of a refused pick; or a control's control is not one of them. |
+| `comparison.change` | problem | A change of a control is not an object that names one of its cases other than the control and says in words what was changed, with lists of ids where it gives event_ids or track_ids; or a case other than the control has no change; or a change's parameter is not declared, or does not have different values in the case and in its control (a case with no run gives its value in its refused pick's parameters); or a change's events are not events of every run of its case and of no run of the control, or its tracks not tracks of every run of its case (a refused pick has none, and that is no breach). |
+| `comparison.sweep` | problem | A sweep's parameter is not declared; or a run or a refused pick of one of its cases gives no number for it (true and false are none); or two of its cases give the same point. |
+| `comparison.pair` | problem | A comparison's pairs are not tracks and entities, each a list of objects that give an id for each of at least two of its cases; or a run of one of those cases does not declare the track or the entity it is given; or paired tracks are not of one kind, or paired quantities not of one unit, word for word, and one role. |
 | `view.format` | problem | A run's view is not cells.run_view@3; a view of the first replay path, or of an earlier revision of this contract (@2), is named as such. |
 | `view.run` | problem | A document's run_id is not the id of the run that names it. |
 | `view.field` | problem | A required section or field of a view is missing or of the wrong type. |
@@ -1300,7 +1433,7 @@ makes a package unreadable; a note does not.
 | `event.boundary` | problem | A track an exact event breaks has no segment boundary, and no held sample, at the event's time as the same 64-bit number. |
 | `event.interval` | problem | An event known only within an interval is given a track to break: it cannot drive a switch. |
 | `events.file` | problem | A run's events file is not an object with the run's id and a list of events. |
-| `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN. |
+| `value.finite` | problem | An array of numbers holds a value that is not finite: a missing value is masked, never NaN; or a parameter's value is a number of JSON that is not finite (too large for a 64-bit number). |
 | `index.format` | problem | A run's array index is not cells.source_arrays@3 at the source level or cells.visualizer.replay@3 at the play level; an index of an earlier revision of this contract (@2) is named as such. |
 | `index.field` | problem | A required field of an array index is missing or of the wrong type, or a play index's view is not its run's view. |
 | `array.descriptor` | problem | An array's descriptor does not give its own id, a known dtype, little-endian C order, a shape and as many named axes. |
@@ -1314,6 +1447,13 @@ makes a package unreadable; a note does not.
 | `resource.digest` | problem | A data file's bytes do not have the SHA-256 its index gives. |
 | `npz.member` | problem | A member of an .npz file is missing, or its dtype or shape is not the descriptor's. |
 <!-- end of codes -->
+
+Six codes are revision 2.0's step 2, drafted on this branch: `run.parameters`, `comparison.field`, `comparison.case`,
+`comparison.change`, `comparison.sweep` and `comparison.pair`. Answer 14 names `value.finite` for a parameter's number,
+and so it is built: a parameter's value that is a number of JSON too large for a 64-bit number (which reads as no
+finite number) is `value.finite`. **Open with the lead:** whether `value.finite`, whose sentence spoke of arrays, holds
+every number in JSON that is not finite or too large, or only a parameter's: elsewhere such a number is refused today
+by its field's own code (a time, a dimension, a count), and this draft leaves those as they were.
 
 ## Where each name is written
 

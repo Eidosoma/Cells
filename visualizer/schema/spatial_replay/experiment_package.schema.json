@@ -10,7 +10,9 @@
   "level",
   "experiment",
   "subjects",
+  "parameters",
   "runs",
+  "comparisons",
   "provenance",
   "visibility",
   "licence",
@@ -155,6 +157,29 @@
     }
    }
   },
+  "parameters": {
+   "description": "The parameters a run may give, each once: required, and empty where there are none.",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "parameter_id",
+     "label",
+     "unit"
+    ],
+    "properties": {
+     "parameter_id": {
+      "$ref": "#/$defs/id"
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "unit": {
+      "$ref": "#/$defs/words"
+     }
+    }
+   }
+  },
   "runs": {
    "type": "array",
    "items": {
@@ -163,7 +188,8 @@
      "run_id",
      "case_id",
      "label",
-     "view"
+     "view",
+     "parameters"
     ],
     "properties": {
      "run_id": {
@@ -186,10 +212,224 @@
      },
      "documents": {
       "description": "At the play level, an object: each JSON document of the run by its path in the package (its view, its index, and each document the view names), with its length and digest. The validators look up the paths they want and read no other entry, and read none at the source level."
+     },
+     "parameters": {
+      "description": "A value for each parameter its case sets, keyed by a parameter the manifest declares: the runs and refused picks of one case give the same.",
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "replicate": {
+      "description": "Which repeat of its case it is: required where its case has more than one run or refused pick, once in its case.",
+      "$ref": "#/$defs/count"
      }
     }
    },
    "minItems": 1
+  },
+  "comparisons": {
+   "description": "How the package's runs relate, each a comparison of a kind of the table: required, and empty where there are none.",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "comparison_id",
+     "kind",
+     "label",
+     "says",
+     "cases"
+    ],
+    "properties": {
+     "comparison_id": {
+      "$ref": "#/$defs/id"
+     },
+     "kind": {
+      "enum": [
+       "control",
+       "sweep",
+       "models"
+      ]
+     },
+     "label": {
+      "$ref": "#/$defs/words"
+     },
+     "says": {
+      "$ref": "#/$defs/words"
+     },
+     "cases": {
+      "description": "At least two cases, each the case of a run or of a refused pick, each once.",
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/id"
+      },
+      "minItems": 2,
+      "uniqueItems": true
+     },
+     "same_world": {
+      "type": "boolean"
+     },
+     "aligned_at": {
+      "type": "object",
+      "required": [
+       "event_kind",
+       "n"
+      ],
+      "properties": {
+       "event_kind": {
+        "$ref": "#/$defs/namespaced"
+       },
+       "n": {
+        "$ref": "#/$defs/count"
+       }
+      }
+     },
+     "pairs": {
+      "type": "object",
+      "properties": {
+       "tracks": {
+        "type": "array",
+        "items": {
+         "description": "What corresponds across cases: an id for each of at least two of the comparison's cases, keyed by the case.",
+         "type": "object",
+         "minProperties": 2,
+         "additionalProperties": {
+          "$ref": "#/$defs/id"
+         }
+        }
+       },
+       "entities": {
+        "type": "array",
+        "items": {
+         "description": "What corresponds across cases: an id for each of at least two of the comparison's cases, keyed by the case.",
+         "type": "object",
+         "minProperties": 2,
+         "additionalProperties": {
+          "$ref": "#/$defs/id"
+         }
+        }
+       }
+      },
+      "additionalProperties": false
+     },
+     "control": {
+      "$ref": "#/$defs/id"
+     },
+     "changes": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "case_id",
+        "says"
+       ],
+       "properties": {
+        "case_id": {
+         "$ref": "#/$defs/id"
+        },
+        "says": {
+         "$ref": "#/$defs/words"
+        },
+        "parameter_id": {
+         "$ref": "#/$defs/id"
+        },
+        "event_ids": {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/id"
+         }
+        },
+        "track_ids": {
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/id"
+         }
+        }
+       }
+      }
+     },
+     "parameter_ids": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/id"
+      },
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true
+     },
+     "same": {
+      "$ref": "#/$defs/words"
+     }
+    },
+    "allOf": [
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "control"
+        }
+       }
+      },
+      "then": {
+       "required": [
+        "control",
+        "changes"
+       ],
+       "properties": {
+        "parameter_ids": false,
+        "same": false
+       }
+      }
+     },
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "sweep"
+        }
+       }
+      },
+      "then": {
+       "required": [
+        "parameter_ids"
+       ],
+       "properties": {
+        "control": false,
+        "changes": false,
+        "same": false
+       }
+      }
+     },
+     {
+      "if": {
+       "required": [
+        "kind"
+       ],
+       "properties": {
+        "kind": {
+         "const": "models"
+        }
+       }
+      },
+      "then": {
+       "required": [
+        "same"
+       ],
+       "properties": {
+        "control": false,
+        "changes": false,
+        "parameter_ids": false
+       }
+      }
+     }
+    ]
+   }
   },
   "refused": {
    "type": "array",
@@ -198,7 +438,8 @@
     "required": [
      "run_id",
      "case_id",
-     "file"
+     "file",
+     "parameters"
     ],
     "properties": {
      "run_id": {
@@ -212,6 +453,17 @@
      },
      "documents": {
       "description": "At the play level, an object: the refused pick's file by its path, with its length and digest. The validators look up that path and read no other entry, and read none at the source level."
+     },
+     "parameters": {
+      "description": "A value for each parameter its case sets, keyed by a parameter the manifest declares: the runs and refused picks of one case give the same.",
+      "type": "object",
+      "additionalProperties": {
+       "$ref": "#/$defs/value"
+      }
+     },
+     "replicate": {
+      "description": "Which repeat of its case it is: required where its case has more than one run or refused pick, once in its case.",
+      "$ref": "#/$defs/count"
      }
     }
    }
@@ -326,6 +578,11 @@
    "type": "string",
    "pattern": "^(?!\\.\\.?(/|$))(?!.*/\\.\\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
   },
+  "namespaced": {
+   "description": "<namespace>.<word>: two parts of lower-case letters, digits and underscores, each from a letter, with one dot between them.",
+   "type": "string",
+   "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+  },
   "count": {
    "description": "A whole number from 0, judged by its value (1.0 is one; true is none), no larger than 2**53 - 1.",
    "type": "integer",
@@ -368,6 +625,20 @@
     "type": "string",
     "pattern": "^[a-z][a-z0-9_]*@[1-9][0-9]*$"
    }
+  },
+  "value": {
+   "description": "A parameter's value: a number, words, or true or false. A number is finite (value.finite); a parameter given words, or true or false, has the unit \"1\".",
+   "anyOf": [
+    {
+     "type": "number"
+    },
+    {
+     "$ref": "#/$defs/words"
+    },
+    {
+     "type": "boolean"
+    }
+   ]
   }
  }
 }

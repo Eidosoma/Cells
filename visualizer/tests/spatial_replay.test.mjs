@@ -9,7 +9,7 @@
 //     turn about +z takes +x to +y; a speed is a torque over a drag), never to a round trip through this code.
 //
 // Every number is invented and every package says so, but one: the engine's real run of Milestone 0, committed as the
-// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-1), held to numbers derived by hand from its own
+// source package its recorder wrote (tests/engine-packages/m0-free-rotor-lane-2), held to numbers derived by hand from its own
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
@@ -45,7 +45,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -174,6 +174,7 @@ const edit = (file, change) => {
 /** The tools to break one run of a package's copy: its manifest, its view, its index, its events, an array's values. */
 const breaker = (folder, run) => ({
   manifest: (change) => edit(path.join(folder, NAMES.manifest_file), change),
+  manifestFile: () => path.join(folder, NAMES.manifest_file),
   view: (change) => edit(path.join(folder, "runs", run, "view.json"), change),
   index: (change) => edit(path.join(folder, "runs", run, "replay.json"), change),
   events: (change) => edit(path.join(folder, "runs", run, "events.json"), change),
@@ -294,6 +295,7 @@ const dropped = (name) => (b) => [b.manifest, b.view].forEach((change) => change
 // face-amount lists two members on its faces.
 const JOINED = { of: "junctions", run: "junctions-a" }, FLAT_BODY = { of: "junctions", run: "members-b" };
 const FLAT_EPOCHS = { of: "flat-epochs", run: "flat-a" };
+const COMPARED = { of: "comparisons", run: "as-set-0" }, COMPARED_INERTIA = { of: "comparisons", run: "with-inertia" };
 const membersOf = (view, id) => trackOf(view, id).quantity.members;
 /** Another declared entity, for a track that is given two. */
 const ANOTHER = { label: "Another", type: "example.body", instance_kind: "individual", lifetime: { birth_s: null, death_s: null } };
@@ -700,9 +702,51 @@ const BREACHES = [
   // Members on a surface's vertices and on a curve's points, two each: one less listed is another length.
   { ...FLAT_EPOCHS, name: "a quantity on a surface's vertices whose member axis is of another length than its members", code: "track.array", make: (b) => b.view((v) => membersOf(v, "vertex-amount").pop()) },
   { ...FLAT_EPOCHS, name: "a quantity on a curve's points whose member axis is of another length than its members", code: "track.array", make: (b) => b.view((v) => membersOf(v, "filament-amount").pop()) },
+  // Parameters and comparisons (revision 2.0, step 2: docs/spatial_replay_v2/COMPARISONS.md). The comparisons fixture: runs
+  // as-set-0 and as-set-1 (the case as-set, its two repeats), drag-doubled, setting-held and with-inertia; the refused pick
+  // drag-quadrupled; the parameters drag, model (words) and setting_held (true or false); the comparisons
+  // held-against-changed (a control), across-drag (a sweep over the drag, aligned at the setting's change) and two-models.
+  // Both lists are required in the manifest, and with no list of parameters a run's are all undeclared.
+  { ...TURNS, name: "a manifest with no comparisons", code: "manifest.field", make: (b) => b.manifest((m) => delete m.comparisons) },
+  { ...TURNS, name: "a manifest whose parameters are not a list", code: "manifest.field", also: ["run.parameters"], make: (b) => b.manifest((m) => (m.parameters = {})) },
+  { ...COMPARED, name: "a run's parameter that the manifest does not declare", code: "run.parameters", make: (b) => b.manifest((m) => (m.runs[2].parameters.mass = 2)) },
+  { ...COMPARED, name: "a run with no parameters", code: "run.parameters", make: (b) => b.manifest((m) => delete m.runs[4].parameters) },
+  { ...REFUSED, name: "a refused pick with no parameters", code: "run.parameters", make: (b) => b.manifest((m) => delete m.refused[0].parameters) },
+  { ...COMPARED, name: "a parameter's value that is a list", code: "run.parameters", make: (b) => b.manifest((m) => (m.runs[4].parameters.model = ["no inertia"])) },
+  { ...COMPARED, name: "a replicate that is true", code: "run.parameters", make: (b) => b.manifest((m) => (m.runs[0].replicate = true)) },
+  { ...COMPARED, name: "a repeat that gives no replicate", code: "run.parameters", make: (b) => b.manifest((m) => delete m.runs[1].replicate) },
+  { ...COMPARED, name: "one replicate twice in a case", code: "run.parameters", make: (b) => b.manifest((m) => (m.runs[1].replicate = 0)) },
+  { ...COMPARED, name: "two repeats of a case that give other parameters", code: "run.parameters", make: (b) => b.manifest((m) => (m.runs[1].parameters.drag = 0.3)) },
+  { ...COMPARED, name: "a parameter of words whose unit is not 1", code: "run.parameters", make: (b) => b.manifest((m) => (m.parameters[1].unit = "s")) },
+  // A number of JSON too large for a 64-bit number, written as text (the manifest is in no run's documents): value.finite,
+  // as answer 14 names it.
+  { ...COMPARED, name: "a parameter's number that is not finite", code: "value.finite", stamp: false, make: (b) => (b.manifest((m) => (m.runs[3].parameters.drag = "BIG")), writeFileSync(b.manifestFile(), readFileSync(b.manifestFile(), "utf8").replace('"BIG"', "1e400"))) },
+  { ...COMPARED, name: "a comparison of a kind that is not in the table", code: "comparison.field", make: (b) => b.manifest((m) => (m.comparisons[2].kind = "pairing")) },
+  { ...COMPARED, name: "two comparisons with one id", code: "comparison.field", make: (b) => b.manifest((m) => (m.comparisons[2].comparison_id = "across-drag")) },
+  { ...COMPARED, name: "a sweep that gives a control's field", code: "comparison.field", make: (b) => b.manifest((m) => (m.comparisons[1].control = "as-set")) },
+  { ...COMPARED, name: "same_world in words", code: "comparison.field", make: (b) => b.manifest((m) => (m.comparisons[0].same_world = "yes")) },
+  { ...COMPARED, name: "models that do not say what they were given alike", code: "comparison.field", make: (b) => b.manifest((m) => delete m.comparisons[2].same) },
+  // Aligned at the second change of the setting: each run of as-set and drag-doubled has one; the refused pick, none, and is not held to it.
+  { ...COMPARED, name: "an alignment at an event a run does not have", code: "comparison.field", make: (b) => b.manifest((m) => (m.comparisons[1].aligned_at.n = 1)) },
+  { ...COMPARED, name: "a comparison of a case that no run and no pick has", code: "comparison.case", make: (b) => b.manifest((m) => m.comparisons[1].cases.push("nowhere")) },
+  { ...COMPARED, name: "a comparison of one case", code: "comparison.case", make: (b) => b.manifest((m) => (m.comparisons[2].cases = ["as-set"], delete m.comparisons[2].pairs)) },
+  { ...COMPARED, name: "a control that is not one of its cases", code: "comparison.case", make: (b) => b.manifest((m) => (m.comparisons[0].control = "drag-doubled")) },
+  { ...COMPARED, name: "a case of a control with no change", code: "comparison.change", make: (b) => b.manifest((m) => (m.comparisons[0].changes = [])) },
+  { ...COMPARED, name: "a change that names an event its case's runs do not have", code: "comparison.change", make: (b) => b.manifest((m) => (m.comparisons[0].changes[0].event_ids = ["another"])) },
+  { ...COMPARED, name: "a change that names a track its case's runs do not have", code: "comparison.change", make: (b) => b.manifest((m) => (m.comparisons[0].changes[0].track_ids = ["another"])) },
+  // Answer 15: a case that is a refused pick alone gives its value of a change's parameter in its pick's parameters; here
+  // the same as its control's.
+  { ...COMPARED, name: "a change of a case of a refused pick alone whose parameter its control gives alike", code: "comparison.change", make: (b) => b.manifest((m) => m.comparisons.push({ comparison_id: "quadrupled", kind: "control", label: "Four times the drag", says: "The same schedule at four times the drag.", cases: ["as-set", "drag-quadrupled"], control: "as-set", changes: [{ case_id: "drag-quadrupled", says: "Four times the drag.", parameter_id: "model" }] })) },
+  { ...COMPARED, name: "two cases of a sweep at one point", code: "comparison.sweep", make: (b) => b.manifest((m) => (m.runs[2].parameters.drag = 0.25)) },
+  { ...COMPARED, name: "true or false as a sweep's number", code: "comparison.sweep", make: (b) => b.manifest((m) => (m.comparisons[1].parameter_ids = ["setting_held"])) },
+  { ...COMPARED, name: "a sweep over a parameter that is not declared", code: "comparison.sweep", make: (b) => b.manifest((m) => (m.comparisons[1].parameter_ids = ["mass"])) },
+  { ...COMPARED, name: "a pair of a track that a run of its case does not declare", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons[2].pairs.tracks[0]["with-inertia"] = "speed")) },
+  { ...COMPARED_INERTIA, name: "paired quantities of two units", code: "comparison.pair", make: (b) => b.view((v) => (trackOf(v, "spin").quantity.unit = "rad/min")) },
+  { ...COMPARED, name: "pairs of a kind that is neither tracks nor entities", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons[2].pairs = { shapes: [] })) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
+  { of: "comparisons", name: "a comparison of a case that no run and no pick has, in a source package", code: "comparison.case", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => m.comparisons[1].cases.push("nowhere")) },
   { of: "driven-shaft", name: "an .npz member that is not there", code: "npz.member", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0].source.member = "another")) },
   { of: "driven-shaft", name: "a source chunk located as a play chunk is", code: "chunk.source", make: (folder) => edit(path.join(folder, "runs", "drag-1", "source_arrays.json"), (i) => (i.arrays["phase-s0"].chunks[0] = { resource: "data/native-0000.bin", byte_offset: 0, byte_length: 1032, row_start: 0, row_count: 129, time_min_s: 0, time_max_s: 2 })) },
   { of: "gaps", name: "a run with both a source index and a play index", code: "run.entry", make: (folder) => edit(path.join(folder, NAMES.manifest_file), (m) => (m.runs[0].replay = "runs/masked/replay.json")) },
@@ -1832,6 +1876,16 @@ const SCHEMA_BREACHES = {
   "a surface that says whether it is flat in another word": "view",
   "a quantity signed on a vector of junctions": "view",
   "a quantity signed on a category of junctions": "view",
+  // Parameters and comparisons (revision 2.0, step 2).
+  "a manifest with no comparisons": "manifest",
+  "a run with no parameters": "manifest",
+  "a parameter's value that is a list": "manifest",
+  "a replicate that is true": "manifest",
+  "a comparison of a kind that is not in the table": "manifest",
+  "a sweep that gives a control's field": "manifest",
+  "same_world in words": "manifest",
+  "a comparison of one case": "manifest",
+  "pairs of a kind that is neither tracks nor entities": "manifest",
 };
 const SOURCE_SCHEMA_BREACHES = {
   "a source chunk located as a play chunk is": ["source_arrays", "runs/drag-1/source_arrays.json"],
@@ -2280,7 +2334,8 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // under an outside torque, in two arms, recorded by the engine's recorder and committed byte for byte as its source
 // package (on this branch, the lane's development recording of revision 2.0, from a checkout: tests/engine-packages/
 // README.md). Its numbers are the engine's. What it must read is derived here by hand from its
-// manifest's parameters, never read back from this reader:
+// manifest's parameters and the schedule its driver sets (validation/spatial_replay/m0_rotor.py), never read back from
+// this reader:
 //   - a step of 1/64 s to 3.5 s; an outside torque of 8 pN nm from 0 s, -8 from 2 s and 0 from 3 s; a drag of 0.25
 //     (drag-1x) and 0.5 (drag-2x) pN nm s/rad;
 //   - with no inertia a free rotor turns at speed = torque / drag: drag-1x at 32 rad/s to 2 s, -32 to 3 s, then 0. Its
@@ -2305,7 +2360,7 @@ test("a package the engine's recorder writes packs, passes the reader's validato
 // (tests/engine-packages/README.md).
 // Its seconds: under one (0.7 to 1 s here: two packs and three validations of 74 KB; no world, no browser). Its reason: the
 // first package of a real run, where every other package of this file holds invented numbers.
-const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-1"); // the latest recording (its README)
+const M0 = path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-2"); // the latest recording (its README)
 
 test("the engine's real run of Milestone 0: both validators pass it, it packs to the same bytes twice and to its own bytes, and it reads by hand", async () => {
   // The engine's validator (through the tools' command: standard library only) passes the source as it is committed.
@@ -2348,6 +2403,9 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
   // The reader opens both runs: the engine's own numbers, with no word that they are invented, for development, not judged.
   const pkg = await openPackage(folderResolver(packed));
   assert.deepEqual([pkg.blocked, pkg.example, pkg.experiment.judgement.judged, pkg.experiment.status], [null, null, false, "Development run of spatial replay v2, Milestone 0: for development only, not judged"]);
+  // What the package says of its arms (revision 2.0, step 2): its parameters, and a sweep over the drag, on which it opens.
+  assert.deepEqual([pkg.manifest.parameters.map((item) => item.parameter_id), pkg.manifest.runs.map((run) => run.parameters.drag_pN_nm_s_per_rad)], [["drag_pN_nm_s_per_rad", "step_s", "end_s"], [0.25, 0.5]]);
+  assert.deepEqual([pkg.opening.comparison.kind, pkg.opening.comparison.parameter_ids, pkg.opening.arms.map((arm) => arm.run_id), pkg.opening.run_id], ["sweep", ["drag_pN_nm_s_per_rad"], ["drag-1x", "drag-2x"], "drag-1x"]);
   const TORQUE = 8, PJ = 1e-9; // pN nm; the pJ in a pN nm
   const within = (found, wanted) => Math.abs(found - wanted) <= 1e-13 * Math.abs(wanted);
   for (const [id, drag] of [["drag-1x", 0.25], ["drag-2x", 0.5]]) {

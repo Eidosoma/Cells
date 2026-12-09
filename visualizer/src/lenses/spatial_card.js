@@ -57,6 +57,7 @@ export class SpatialCard {
       h("p", { class: "sp-standing" }, `${experiment.status} · ${judged}`),
       ...this.completionRows(),
       ...this.refusedWords().map((words) => h("p", { class: "sp-refused", role: "status" }, words)),
+      ...view.openingWords().map((words) => h("p", { class: "sp-standing sp-opening", role: "status" }, words)),
       this.armChoice(),
       this.lineupChoice(),
       this.drawnAs(),

@@ -29,6 +29,7 @@ import { CATEGORY, colourChoices, divergingStops, scaleOf, sequenceStops } from 
 import { rangeOf } from "../src/spatial/range.js";
 import { KINDS, THRESHOLDS as TH, distance, leastDeficient } from "../tools/lib/colour_vision.mjs";
 import { openPackage } from "../src/spatial/package.js";
+import { openingOf } from "../src/spatial/comparisons.js";
 import { SpatialPlayer, neighbourSample, timelineRun } from "../src/spatial/playhead.js";
 import { Lineup, lineupsOf } from "../src/spatial/lineup.js";
 import { MANIFEST_FILE } from "../src/spatial/contract.js";
@@ -2177,6 +2178,33 @@ test("a package marked private is played on its own server's page and refused on
   assert.deepEqual([older.arms.length, older.failed.problems.map((problem) => problem.code)], [0, ["manifest.format"]]);
   assert.match(older.chrome().status, /earlier revision of the spatial replay/);
   older.dispose();
+  // The opening (revision 2.0, step 2: src/spatial/comparisons.js, from the manifest alone). The comparisons fixture opens
+  // on its first comparison, a control: the control, setting-held, beside the first repeat of the other case, as-set;
+  // and the card says so, in the package's words.
+  const compared = path.join(scratch, "compared");
+  assert.equal(python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, "comparisons"), compared).status, 0);
+  const control = await opened(compared, false);
+  assert.deepEqual([control.failed, control.arms.map((arm) => arm.run.id)], [null, ["setting-held", "as-set-0"]]);
+  assert.deepEqual(control.openingWords(), ["Opened on the package's first comparison, “The setting held, and the setting changed” (a control): “The setting never changed”, and “As set up, first repeat”."]);
+  control.dispose();
+  // An arm that is a refused pick alone shows no run, and is said to be one, never drawn as an empty run: a sweep whose
+  // first case is the refused pick opens on the other arm alone.
+  const pickFirst = path.join(scratch, "compared-pick-first");
+  cpSync(compared, pickFirst, { recursive: true });
+  const listed = JSON.parse(readFileSync(path.join(pickFirst, MANIFEST_FILE), "utf8"));
+  listed.comparisons.unshift({ ...listed.comparisons[1], comparison_id: "from-the-pick", cases: ["drag-quadrupled", "as-set", "drag-doubled"] });
+  writeFileSync(path.join(pickFirst, MANIFEST_FILE), JSON.stringify(listed));
+  const oneArm = await opened(pickFirst, false);
+  assert.deepEqual([oneArm.failed, oneArm.arms.map((arm) => arm.run.id), oneArm.pkg.opening.arms.map((arm) => [arm.case_id, arm.run_id, arm.refused])], [null, ["as-set-0"], [["drag-quadrupled", null, true], ["as-set", "as-set-0", false]]]);
+  assert.match(oneArm.openingWords()[0], /: drag-quadrupled, a pick a check refused before it ran, which is no run and is not shown, and “As set up, first repeat”\.$/);
+  oneArm.dispose();
+  // Where neither arm is a run there is no default opening run (the function, on a manifest written here); a package with
+  // no comparison opens on its first two runs, as before; one whose first comparison cannot be read, the same.
+  const entries = [{ run_id: "r0", case_id: "a" }, { run_id: "r1", case_id: "b" }], picks = [{ run_id: "p0", case_id: "c" }, { run_id: "p1", case_id: "d" }];
+  assert.deepEqual(openingOf({ comparisons: [{ kind: "models", cases: ["c", "d"] }] }, entries, picks), { comparison: { kind: "models", cases: ["c", "d"] }, arms: [{ case_id: "c", run_id: null, refused: true }, { case_id: "d", run_id: null, refused: true }], run_id: null });
+  assert.deepEqual(openingOf({ comparisons: [] }, entries, picks).arms.map((arm) => arm.run_id), ["r0", "r1"]);
+  assert.deepEqual(openingOf({ comparisons: [{ kind: "pairing", cases: ["c", "d"] }] }, entries, picks).arms.map((arm) => arm.run_id), ["r0", "r1"]);
+  assert.deepEqual(openingOf({ comparisons: [{ kind: "control", control: "b", cases: ["a", "b"] }] }, entries, picks).arms.map((arm) => arm.run_id), ["r1", "r0"]);
   const local = await opened(kept, true);
   assert.deepEqual([local.failed, local.built, local.arms.length], [null, true, 1]);
   const open_ = await opened(path.join(packages, "many-turns"), false); // a public package plays on any page

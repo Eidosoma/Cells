@@ -6,7 +6,7 @@ fixture with invented numbers (`tools/make_replay_fixtures.py`). These hold the 
 
 | Folder | The run | Recorded | Size |
 | --- | --- | --- | --- |
-| `m0-free-rotor-lane-1` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag. For development only, not judged | **The lane's development recording of revision 2.0**, on its branch `spatial-replay-20`, 8 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of the branch at `757c01ea4` (the engine's files as committed there), run out of process as a detached unit. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 73,271 bytes |
+| `m0-free-rotor-lane-2` | Milestone 0's (`docs/spatial_replay_v2/MILESTONE_0.md`): one free overdamped rotor under an outside torque that is set, reversed and taken away, in two arms that differ in their drag, which the package states as a sweep over the drag. For development only, not judged | **The lane's development recording of revision 2.0**, on its branch `spatial-replay-20`, 8 December 2026: by `validation/spatial_replay/m0_rotor.py` with recorder 0.3.0+lane.1, from a checkout of the branch at `c35f20abc` (the engine's files as committed there: the cut and step 2, comparisons), run out of process as a detached unit. Its manifest says that no frozen snapshot was used and that the run is for development only. The lead's own recording, made from a frozen snapshot at the landing of revision 2.0, takes its place | 11 files, 73,704 bytes |
 
 ## What reads them
 
@@ -29,15 +29,25 @@ No play package is committed.
   name: its manifest says so in words, and this page names the revision it was made at (the row above).
 - **Public and licensed.** Only a package whose manifest says `visibility: public` and states a licence is committed.
 - **Small.** A package here is read by every run of the tests: tens of kilobytes, not megabytes.
-- **Checked as it stands:** `python3 -I tools/check_replay_package.py tests/engine-packages/m0-free-rotor-lane-1`.
+- **Checked as it stands:** `python3 -I tools/check_replay_package.py tests/engine-packages/m0-free-rotor-lane-2`.
 
 The repository's top `.gitignore` leaves out every folder named `runs/`, which is a package's own layout. This
 folder's packages are excepted in `visualizer/.gitignore`.
 
-## How `m0-free-rotor-lane-1` was confirmed
+## How `m0-free-rotor-lane-2` was confirmed
 
-It takes the place of `m0-free-rotor`, the package the lead recorded with recorder 0.1.0 from the frozen snapshot of
-revision `abd21c06f` at the landing of Milestone 0 (D458 in `docs/DECISIONS.md`; tag
+It takes the place of `m0-free-rotor-lane-1`, the lane's first development recording of revision 2.0 (8 December
+2026, from `757c01ea4`: the cut alone), which is removed and stays in the history. Compared with it, file by file:
+each run's data file, its events, its view and its array index are the same bytes; each run's evidence differs in the
+digest of the engine's own run manifest alone (`run_manifest_sha256`), whose run was made again; and the manifest
+differs in what step 2 adds and in `created_utc`. It declares the run's parameters (the drag, the step and the end,
+each with its label and its unit) and states the two arms as a sweep over the drag, `across-the-drag`: neither arm
+is called a control in the driver or in `MILESTONE_0.md`, so they are stated as two points of the one parameter they
+differ in. The torque's schedule, a list, is no parameter's value any more (a parameter's value is a number, words,
+or true or false): the package holds it as the torque's track and its events, as it did before.
+
+`m0-free-rotor-lane-1` took the place of `m0-free-rotor`, the package the lead recorded with recorder 0.1.0 from the
+frozen snapshot of revision `abd21c06f` at the landing of Milestone 0 (D458 in `docs/DECISIONS.md`; tag
 `spatial-replay-m0-landed-2026-12-02`), which was committed here on 2 December 2026 and is removed: revision 2.0 reads
 no package of the formats `@2`, so no reader of that package is left on this branch. It stays in the history, and on
 main until revision 2.0 lands. Compared with it, file by file:

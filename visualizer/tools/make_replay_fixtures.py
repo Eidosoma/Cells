@@ -104,9 +104,43 @@ def write_json(path, data):
     path.write_bytes(C.json_bytes(data))
 
 
-def manifest(experiment, subjects, runs, capabilities, refused=None):
-    """A source manifest of a fixture: its words, its runs (and the picks a check refused, where there are any), and that
-    its numbers are invented."""
+# The parameters the packages of this tool's functions give a run, each with its label and its unit (revision 2.0,
+# step 2: docs/spatial_replay_v2/COMPARISONS.md). A manifest declares those its runs and refused picks give, in the order
+# they first stand there. Invented, as every number here is; a parameter whose values are words, or true or false, has
+# the unit "1".
+PARAMETERS = {
+    "quarter_turns_forward": ("Quarter turns forward", "1"),
+    "quarter_turns_back": ("Quarter turns back", "1"),
+    "sample_interval_s": ("Time between two samples", "s"),
+    "drag_pN_nm_s_per_rad": ("Drag on the shaft", "pN nm s/rad"),
+    "torque_pN_nm": ("The size of the torque set", "pN nm"),
+    "planned_end_s": ("The time the run was to end at", "s"),
+    "fast_interval_s": ("Time between two fast samples", "s"),
+    "slow_interval_s": ("Time between two slow samples", "s"),
+    "rate": ("The parts' rates, as a share of the full rates", "1"),
+    "move_per_step_nm": ("How far the rod moves in a step", "nm"),
+    "division_s": ("The time a cell divides at", "s"),
+    "drag": ("Drag on the part", "pN nm s"),
+    "model": ("The model of the part", "1"),
+    "setting_held": ("The drive's setting held all through", "1"),
+    "turns_per_s": ("The wheel's turns a second at the start", "1/s"),
+    "samples": ("Samples of the fast stream", "1"),
+    "gate_opens_s": ("The time the gate opens at", "s"),
+    "switch_s": ("The time of the switch", "s"),
+    "bodies": ("Bodies in the picture", "1"),
+}
+
+
+def declared(*entries):
+    """The manifest's `parameters`: each parameter the entries give, in the order it first stands, from PARAMETERS."""
+    names = list(dict.fromkeys(name for entry in entries for name in entry.get("parameters", {})))
+    return [{"parameter_id": name, "label": PARAMETERS[name][0], "unit": PARAMETERS[name][1]} for name in names]
+
+
+def manifest(experiment, subjects, runs, capabilities, refused=None, comparisons=()):
+    """A source manifest of a fixture: its words, its parameters (those its runs and refused picks give), its runs (and the
+    picks a check refused, where there are any), the comparisons it states (none unless given), and that its numbers are
+    invented."""
     data = {
         "format": C.PACKAGE_FORMAT,
         "schema_version": C.SCHEMA_VERSION,
@@ -114,7 +148,9 @@ def manifest(experiment, subjects, runs, capabilities, refused=None):
         "experiment": {**experiment, "status": "Conformance fixture with invented numbers: not a run of any experiment", "judgement": {"judged": False}},
         "example": {"says": C.EXAMPLE_SAYS, "made_by": MADE_BY},
         "subjects": subjects,
+        "parameters": declared(*runs, *(refused or [])),
         "runs": runs,
+        "comparisons": list(comparisons),
         "provenance": {"made_by": MADE_BY, "engine": None, "says": "Written by the viewer's fixture tool. No engine ran."},
         "visibility": "public",
         "licence": LICENCE,
@@ -127,8 +163,12 @@ def manifest(experiment, subjects, runs, capabilities, refused=None):
     return data
 
 
-def run_entry(run_id, case_id, label, parameters):
-    return {"run_id": run_id, "case_id": case_id, "label": label, "view": f"runs/{run_id}/view.json", "source_arrays": f"runs/{run_id}/source_arrays.json", "parameters": parameters}
+def run_entry(run_id, case_id, label, parameters, replicate=None):
+    """A run's entry: its ids, its words, its files and its parameters, and which repeat of its case it is, where given."""
+    entry = {"run_id": run_id, "case_id": case_id}
+    if replicate is not None:
+        entry["replicate"] = replicate
+    return entry | {"label": label, "view": f"runs/{run_id}/view.json", "source_arrays": f"runs/{run_id}/source_arrays.json", "parameters": parameters}
 
 
 def evidence(run_id):
@@ -482,7 +522,7 @@ def gaps(out):
     write_run(folder, run_id, view_of(run_id, 0.0, planned, capabilities=[], detail=detail, completion=completion, streams=[], tracks=[]), Arrays(run_id))
     runs.append(run_entry(run_id, "failed-at-start", "Failed before any state", {"planned_end_s": planned}))
     # A pick an engine check refused: no run and no view, only the check's reason, in a folder of its own.
-    refused = {"run_id": "refused", "case_id": "refused-by-check", "file": "runs/refused/REFUSED.json"}
+    refused = {"run_id": "refused", "case_id": "refused-by-check", "file": "runs/refused/REFUSED.json", "parameters": {"planned_end_s": planned, "sample_interval_s": 0.5}}
     write_json(folder / refused["file"], {"run_id": "refused", "status": "refused", "reason": "An invented check refused this pick: its invented time step is longer than the check allows."})
     write_json(
         folder / C.MANIFEST_FILE,
@@ -1723,7 +1763,117 @@ def flat_epochs(out):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts}
+def comparisons(out):
+    """The worked example of docs/spatial_replay_v2/COMPARISONS.md: a driven shaft in five runs and a refused pick.
+
+    A drive's setting turns a shaft with no inertia: 8 pN nm until 0.5 s and -4 from then on, the change an exact event,
+    so the speed is the setting over the drag, kept every quarter of a second to 1 s. The case as-set (drag 0.25) has two
+    repeats, the same numbers twice; drag-doubled has twice the drag; setting-held keeps the setting at 8; drag-quadrupled
+    was refused by an invented check and has no run; with-inertia is another model of the same shaft, given the same drag
+    and the same schedule, whose speed eases to the new setting over one sample and is called `spin`. By hand, at the
+    samples 0, 0.25, 0.5, 0.75 and 1 s: as-set's speed 32, 32, then -16 (masked just before 0.5 s), its angle 0, 8, 16,
+    12, 8; drag-doubled half of each; setting-held 32 throughout, its angle 0, 8, 16, 24, 32; with-inertia's spin 32, 32,
+    8, -16, -16, unbroken, its angle 0, 8, 13, 12, 8 (the spin's mean over each step).
+
+    Three comparisons: held-against-changed, a control (setting-held is the control of as-set, which differs in the
+    parameter setting_held, the change's event and the setting's track); across-drag, a sweep over the drag at three
+    points, the third the refused pick alone, aligned at the change; and two-models, as-set and with-inertia, their speeds
+    paired. The package opens on the control's two arms: setting-held, and as-set's first repeat.
+    """
+    dt, change = 0.25, 0.5
+    folder, runs = out / "comparisons", []
+    held = {"value": "hold", "basis": "Invented: the speed is the setting over the drag, the same from one change of the setting to the next"}
+    eased = {"value": "linear", "max_gap_s": dt, "basis": "Invented: the speed eases at a constant rate between two samples"}
+    turning = {"value": "phase_linear", "max_gap_s": dt, "basis": "Invented: the angle changes at a constant rate between two samples"}
+    # (run id, case, its repeat, label, drag, the setting changes, the model eases, its parameters' model)
+    cases = (
+        ("as-set-0", "as-set", 0, "As set up, first repeat", 0.25, True, False),
+        ("as-set-1", "as-set", 1, "As set up, second repeat", 0.25, True, False),
+        ("drag-doubled", "drag-doubled", None, "Twice the drag", 0.5, True, False),
+        ("setting-held", "setting-held", None, "The setting never changed", 0.25, False, False),
+        ("with-inertia", "with-inertia", None, "Another model: with inertia", 0.25, True, True),
+    )
+    for run_id, case_id, replicate, label, drag, changes, inertia in cases:
+        arrays = Arrays(run_id)
+        settings = [8.0 if n * dt < change or not changes else -4.0 for n in range(5)]
+        if inertia:
+            speeds = [32.0, 32.0, 8.0, -16.0, -16.0]
+        else:
+            speeds = [setting / drag for setting in settings]
+        angles = [0.0]
+        for n in range(4):
+            angles.append(angles[-1] + (speeds[n] + speeds[n + 1]) / 2 * dt if inertia else angles[-1] + speeds[n] * dt)
+        speed_id = "spin" if inertia else "speed"
+        steps = [[0, 1, 2], [2, 3, 4]] if changes else [[0, 1, 2, 3, 4]]
+        segments, times_of = cut_stream(arrays, "mechanics", steps, dt)
+        entries = {"angle": [], speed_id: []}
+        maps = {"entity": ["shaft-0"]}
+        for g, numbers in enumerate(steps):
+            times, final = times_of[g], g == len(steps) - 1
+            entries["angle"].append({"segment_id": f"s{g}", "arrays": {"value": arrays.add(f"angle-s{g}", "float64", ["sample", "entity"], [len(numbers), 1], [angles[n] for n in numbers], index_maps=maps, times=times)}, "interpolation": turning})
+            # The speed jumps at the change, and its left-limit sample there is masked (stored as 0); a spin that eases
+            # does not jump, and holds its value in both rows.
+            jumps = changes and not inertia and not final
+            values = [speeds[n] for n in numbers[:-1]] + [0.0 if jumps else speeds[numbers[-1]]]
+            named = {"value": arrays.add(f"{speed_id}-s{g}", "float64", ["sample", "entity"], [len(numbers), 1], values, index_maps=maps, times=times)}
+            if jumps:
+                named["validity"] = arrays.add(f"{speed_id}-valid-s{g}", "uint8", ["sample", "entity"], [len(numbers), 1], [1] * (len(numbers) - 1) + [0], index_maps=maps, times=times)
+            entries[speed_id].append({"segment_id": f"s{g}", "arrays": named, "interpolation": eased if inertia else held})
+        control_times = [0.0, change, 1.0]
+        arrays.add("control-time", "float64", ["sample"], [3], control_times, times=control_times)
+        arrays.add("setting-values", "float64", ["sample", "entity"], [3, 1], [settings[0], settings[2], settings[4]], index_maps=maps, times=control_times)
+        frames, entities, shapes = shaft_on_body("angle")
+        events = []
+        if changes:
+            broken = [{"track_id": "angle", "continuous": True}, {"track_id": speed_id, "continuous": inertia}, {"track_id": "setting", "continuous": False}]
+            events = [{"event_id": "setting-changed", "kind": "example.setting_changed", "label": "The setting changes", "timing": {"kind": "exact", "time_s": change, "sequence": 0}, "entity_ids": ["shaft-0"], "origin": SET, "state_change": {"control": "setting", "from": 8.0, "to": -4.0}, "continuity": broken}]
+        view = view_of(
+            run_id,
+            0.0,
+            1.0,
+            capabilities=["raw_binary@1", "phase_attachment@1", "entity_quantity@1", *(["events@1"] if events else [])],
+            detail=invented("The speed is the setting over the drag, or eases to it over one sample in the model with inertia; the angle follows from it."),
+            frames=frames,
+            entities=entities,
+            shapes=shapes,
+            relationships=[{"kind": "part_of", "from": "shaft-0", "to": "body-0", "intervals": [{"start_s": 0.0, "end_s": None}]}],
+            streams=[
+                {"stream_id": "mechanics", "label": "Mechanics, every quarter of a second", "segments": segments},
+                {"stream_id": "control", "label": "The drive's setting", "segments": [{"segment_id": "s0", "support": {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}, "time": "control-time"}]},
+            ],
+            tracks=[
+                phase_track("angle", "mechanics", entries["angle"]),
+                quantity_track(speed_id, "mechanics", "Angular speed", "The shaft's angular speed about its axis", "rad/s", "rate", entries[speed_id]),
+                quantity_track("setting", "control", "The drive's setting", "The setting of the drive that turns the shaft", "pN nm", "state", [{"segment_id": "s0", "arrays": {"value": "setting-values"}, "interpolation": {"value": "hold"}}], origin=SET),
+            ],
+            events=events,
+        )
+        write_run(folder, run_id, view, arrays)
+        model = "with inertia" if inertia else "no inertia"
+        runs.append(run_entry(run_id, case_id, label, {"drag": drag, "model": model, "setting_held": not changes}, replicate=replicate))
+    # A pick an invented check refused: the sweep's third point, which has no run.
+    refused = {"run_id": "drag-quadrupled", "case_id": "drag-quadrupled", "file": "refused/drag-quadrupled.json", "parameters": {"drag": 1.0, "model": "no inertia", "setting_held": False}}
+    write_json(folder / refused["file"], {"run_id": "drag-quadrupled", "status": "refused", "reason": "An invented check refused this pick: four times the drag is past the range it allows."})
+    stated = [
+        {"comparison_id": "held-against-changed", "kind": "control", "label": "The setting held, and the setting changed", "says": "The same shaft and the same drag. In one case the drive's setting is changed half way through.", "cases": ["setting-held", "as-set"], "control": "setting-held", "same_world": True, "changes": [{"case_id": "as-set", "says": "At 0.5 s the drive's setting goes from 8 to -4 pN nm.", "parameter_id": "setting_held", "event_ids": ["setting-changed"], "track_ids": ["setting"]}]},
+        {"comparison_id": "across-drag", "kind": "sweep", "label": "Across the drag", "says": "The same schedule at three values of the drag.", "cases": ["as-set", "drag-doubled", "drag-quadrupled"], "parameter_ids": ["drag"], "aligned_at": {"event_kind": "example.setting_changed", "n": 0}},
+        {"comparison_id": "two-models", "kind": "models", "label": "With no inertia, and with inertia", "says": "Two models of one shaft.", "cases": ["as-set", "with-inertia"], "same": "The same drag and the same schedule of the drive's setting.", "pairs": {"tracks": [{"as-set": "speed", "with-inertia": "spin"}]}},
+    ]
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-comparisons", "title": "Comparisons (conformance fixture)", "question": "Does a package say how its runs relate: a control, a sweep with a refused point, repeats of one case, and two models?", "description": "An invented shaft driven by a setting, in five runs and one refused pick, with three comparisons stated. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented shaft on an invented body"}],
+            runs,
+            ["raw_binary@1", "phase_attachment@1", "entity_quantity@1"],
+            refused=[refused],
+            comparisons=stated,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons}
 
 
 def main(argv=None):

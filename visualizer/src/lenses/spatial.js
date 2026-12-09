@@ -201,13 +201,31 @@ export class SpatialLens {
       if (undrawn) return this.fail(`${undrawn.run.label}: this viewer does not draw a shape of the kind ${JSON.stringify(undrawn.shape.kind)} yet (${undrawn.shape.representation_id}).`);
       // The picks a check refused are no runs: each is read for its reason alone, and one that cannot be read says so.
       this.refusals = await Promise.all(this.pkg.refused.map((entry) => this.pkg.refusal(entry.run_id).catch((error) => ({ run_id: entry.run_id, case_id: entry.case_id, reason: null, unread: String(error?.says || error?.message || error) }))));
-      this.setArms(this.runs.slice(0, 2).map((run) => run.id));
+      // The opening, from the manifest alone (src/spatial/comparisons.js): the two arms of the package's first comparison,
+      // or its first two runs where it states none. An arm that is a refused pick alone shows no run, and the card says so.
+      this.opening = this.pkg.opening;
+      const shown = this.opening.arms.map((arm) => arm.run_id).filter((id) => id !== null);
+      if (!shown.length) return this.fail(`${this.openingWords().join(" ")} Neither of its two arms is a run, so no run is open.`);
+      this.setArms(shown);
       this.status = null;
     } catch (error) {
       this.fail(String(error?.says || error?.message || error), error?.code ? [{ code: error.code, says: error.says }] : []);
     }
     this.onChrome?.();
     return this;
+  }
+
+  /**
+   * What the view opened on, in words, where the package states a comparison: its first, and its two arms, an arm that
+   * is a refused pick alone said to be one (COMPARISONS.md, "What the view must never draw": never as an empty run).
+   * The comparison's label is the package's own words. Nothing more of a comparison is drawn yet.
+   */
+  openingWords() {
+    const comparison = this.opening?.comparison;
+    if (!comparison) return [];
+    const label = typeof comparison.label === "string" ? comparison.label : comparison.comparison_id;
+    const arm = (item) => (item.run_id !== null ? `“${this.runs.find((run) => run.id === item.run_id)?.label ?? item.run_id}”` : `${item.case_id}, a pick a check refused before it ran, which is no run and is not shown`);
+    return [`Opened on the package's first comparison, “${label}” (a ${comparison.kind}): ${this.opening.arms.map(arm).join(", and ")}.`];
   }
 
   fail(words, problems = []) {

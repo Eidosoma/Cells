@@ -153,8 +153,14 @@ def manifest_schema():
             "judgement": judgement,
         },
     )
+    # Revision 2.0, step 2 (docs/spatial_replay_v2/COMPARISONS.md): a run's and a refused pick's parameters and replicate.
+    defs["value"] = {"description": "A parameter's value: a number, words, or true or false. A number is finite (value.finite); a parameter given words, or true or false, has the unit \"1\".", "anyOf": [{"type": "number"}, ref("words"), {"type": "boolean"}]}
+    given = {
+        "parameters": {"description": "A value for each parameter its case sets, keyed by a parameter the manifest declares: the runs and refused picks of one case give the same.", **obj(additionalProperties=ref("value"))},
+        "replicate": {"description": "Which repeat of its case it is: required where its case has more than one run or refused pick, once in its case.", **ref("count")},
+    }
     run = obj(
-        ["run_id", "case_id", "label", "view"],
+        ["run_id", "case_id", "label", "view", "parameters"],
         {
             "run_id": ref("id"),
             "case_id": ref("id"),
@@ -163,20 +169,46 @@ def manifest_schema():
             "source_arrays": ref("path"),
             "replay": ref("path"),
             "documents": {"description": "At the play level, an object: each JSON document of the run by its path in the package (its view, its index, and each document the view names), with its length and digest. The validators look up the paths they want and read no other entry, and read none at the source level."},
+            **given,
         },
     )
     refused = obj(
-        ["run_id", "case_id", "file"],
+        ["run_id", "case_id", "file", "parameters"],
         {
             "run_id": ref("id"),
             "case_id": ref("id"),
             "file": ref("path"),
             "documents": {"description": "At the play level, an object: the refused pick's file by its path, with its length and digest. The validators look up that path and read no other entry, and read none at the source level."},
+            **given,
         },
+    )
+    parameter = obj(["parameter_id", "label", "unit"], {"parameter_id": ref("id"), "label": ref("words"), "unit": ref("words")})
+    pair = {"description": "What corresponds across cases: an id for each of at least two of the comparison's cases, keyed by the case.", **obj(minProperties=2, additionalProperties=ref("id"))}
+    change = obj(["case_id", "says"], {"case_id": ref("id"), "says": ref("words"), "parameter_id": ref("id"), "event_ids": array_of(ref("id")), "track_ids": array_of(ref("id"))})
+    kinds = C.COMPARISON_KINDS
+    # A comparison gives its own kind's fields and no other kind's.
+    own_fields = [when(has("kind", {"const": kind}), {"required": list(spec["fields"]), "properties": {field: False for other, also in kinds.items() if other != kind for field in also["fields"]}}) for kind, spec in kinds.items()]
+    comparison = obj(
+        ["comparison_id", "kind", "label", "says", "cases"],
+        {
+            "comparison_id": ref("id"),
+            "kind": {"enum": list(kinds)},
+            "label": ref("words"),
+            "says": ref("words"),
+            "cases": {"description": "At least two cases, each the case of a run or of a refused pick, each once.", **array_of(ref("id"), minItems=2, uniqueItems=True)},
+            "same_world": {"type": "boolean"},
+            "aligned_at": obj(["event_kind", "n"], {"event_kind": ref("namespaced"), "n": ref("count")}),
+            "pairs": obj(properties={kind: array_of(pair) for kind in C.PAIR_KINDS}, additionalProperties=False),
+            "control": ref("id"),
+            "changes": array_of(change),
+            "parameter_ids": array_of(ref("id"), minItems=min(C.SWEEP_PARAMETERS), maxItems=max(C.SWEEP_PARAMETERS), uniqueItems=True),
+            "same": ref("words"),
+        },
+        allOf=own_fields,
     )
     source, play = C.LEVELS
     body = obj(
-        ["format", "schema_version", "level", "experiment", "subjects", "runs", "provenance", "visibility", "licence", "required_capabilities", "optional_capabilities", "created_utc"],
+        ["format", "schema_version", "level", "experiment", "subjects", "parameters", "runs", "comparisons", "provenance", "visibility", "licence", "required_capabilities", "optional_capabilities", "created_utc"],
         {
             "format": {"const": C.PACKAGE_FORMAT},
             "schema_version": ref("version"),
@@ -184,7 +216,9 @@ def manifest_schema():
             "experiment": experiment,
             "example": {"description": "The package's numbers are invented: `says` gives that in words.", **obj(["says"], {"says": ref("words")})},
             "subjects": array_of(obj(["id", "label"], {"id": ref("id"), "label": ref("words")})),
+            "parameters": {"description": "The parameters a run may give, each once: required, and empty where there are none.", **array_of(parameter)},
             "runs": array_of(run, minItems=1),
+            "comparisons": {"description": "How the package's runs relate, each a comparison of a kind of the table: required, and empty where there are none.", **array_of(comparison)},
             "refused": array_of(refused),
             "provenance": {"type": "object"},
             "visibility": {"enum": list(C.VISIBILITIES)},
