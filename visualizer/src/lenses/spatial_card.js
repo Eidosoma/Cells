@@ -100,12 +100,13 @@ export class SpatialCard {
       this.colourControl(),
       this.fieldControl(),
       this.populationControl(),
-      this.modelledControl(),
       this.table(),
       this.sideNote,
       this.measureSection(),
       this.charting(),
       this.events(),
+      // What the runs model and what made the package: below the values, which stay in sight above the legend.
+      this.modelledControl(),
       this.followChoice()
     );
   }

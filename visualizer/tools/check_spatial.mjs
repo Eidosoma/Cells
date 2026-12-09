@@ -655,8 +655,10 @@ try {
   await openAt("driven-shaft", 1.25);
   await evaluate(`${VIEWER}.select("spatial:drag-1:shaft-0")`);
   await atRest();
-  const declared = await evaluate(`(() => { const terms = [...${VIEWER}.shadowRoot.querySelectorAll(".facts dt")]; return { terms: terms.map((term) => term.textContent).filter((term) => term.startsWith("How it ")), recorded: terms.find((term) => term.textContent === "How it was recorded")?.nextElementSibling?.textContent || "" }; })()`);
-  check("the inspector says how a part is modelled, recorded and drawn, in the run's own words", same(declared.terms, ["How it is modelled", "How it was recorded", "How it is drawn"]) && declared.recorded.startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers"), JSON.stringify(declared));
+  // How it is modelled leads the card (tools/lib/spatial_modelled_rows.mjs holds each of its fields); how it was recorded
+  // and how it is drawn stand among its facts.
+  const declared = await evaluate(`(() => { const root = ${VIEWER}.shadowRoot, terms = [...root.querySelectorAll("cells-panel .facts > dt")]; return { lead: root.querySelector("cells-panel .sp-modelled h3")?.textContent ?? null, entries: [...root.querySelectorAll("cells-panel .sp-modelled-entry")].map((entry) => entry.dataset.entry), terms: terms.map((term) => term.textContent).filter((term) => term.startsWith("How it ")), recorded: terms.find((term) => term.textContent === "How it was recorded")?.nextElementSibling?.textContent || "" }; })()`);
+  check("the inspector says how a part is modelled, recorded and drawn, in the run's own words", declared.lead === "How it is modelled" && same(declared.entries, ["invented", "speed-rule"]) && same(declared.terms, ["How it was recorded", "How it is drawn"]) && declared.recorded.startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers"), JSON.stringify(declared));
   await picture("spatial-detail");
 
   // ---- colour by value, chosen on the card. Its colours are written down by hand from the tones they are made of: the

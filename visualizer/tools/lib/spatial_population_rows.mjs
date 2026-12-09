@@ -297,7 +297,8 @@ export async function populationRows(t) {
   const found = await evaluate(`[...${VIEWER}.index.querySelectorAll(".index-row .index-name")].map((item) => item.textContent)`);
   await evaluate(`[...${VIEWER}.index.querySelectorAll(".index-row")].find((row) => row.textContent === "Body 17")?.click()`);
   await atRest();
-  check("populations: 6. the list of parts has one line for the population with its count at the playhead, the viewer's, and finds a body by its number", same(listed, ["The bodies: 7 alive at 0.75 s (the viewer's count)"]) && found.includes("Body 17") && (await evaluate(`${VIEWER}.state.selected`)) === "spatial:bodies-a:bodies:17", JSON.stringify({ listed, found }));
+  // The parts, then what the run models (spatial_modelled.js), each its own line.
+  check("populations: 6. the list of parts has one line for the population with its count at the playhead, the viewer's, and finds a body by its number", same(listed, ["The bodies: 7 alive at 0.75 s (the viewer's count)", "invented: The whole run"]) && found.includes("Body 17") && (await evaluate(`${VIEWER}.state.selected`)) === "spatial:bodies-a:bodies:17", JSON.stringify({ listed, found }));
   await evaluate(`(() => { const box = ${VIEWER}.index.querySelector("input"); box.value = ""; box.dispatchEvent(new Event("input", { bubbles: true })); ${VIEWER}.toggleIndex(false); })()`);
   // And on the card, by its number.
   await evaluate(`(() => { const box = ${ROOT_}.querySelector(".sp-crowd-number"); box.value = "10"; })()`);
