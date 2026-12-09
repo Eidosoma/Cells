@@ -187,7 +187,7 @@ export function sourceOf(manifest) {
 function fieldsElement(fields) {
   return h(
     "dl",
-    { class: "facts sp-modelled-fields" },
+    { class: "sp-modelled-fields" },
     fields.map(([name, value]) => [h("dt", {}, name), h("dd", {}, Array.isArray(value) ? h("ul", { class: "sp-modelled-list" }, value.map((line) => h("li", {}, line))) : value)])
   );
 }
@@ -253,10 +253,14 @@ export const MODELLED_STYLES = `
 .sp-modelled h4{margin:6px 0 2px;font-size:12px}
 .sp-modelled-illustration{margin:0;padding:6px 8px;border-left:3px solid var(--line);font-size:12.5px}
 .sp-modelled-why,.sp-modelled-none,.sp-modelled-marked{margin:0;font-size:12px;color:var(--muted)}
-.sp-modelled-fields{margin:0}
+.sp-modelled-fields{display:grid;grid-template-columns:minmax(84px,max-content) minmax(0,1fr);gap:3px 10px;margin:0;font-size:12.5px;line-height:1.4}
+.sp-modelled-fields dt{color:var(--muted)}
+.sp-modelled-fields dd{margin:0;overflow-wrap:anywhere}
 .sp-modelled-list{margin:0;padding-left:16px}
 .sp-modelled-columns{display:grid;gap:10px}
 .sp-modelled-columns.is-two{grid-template-columns:1fr 1fr}
+.sp-modelled-columns.is-two .sp-modelled-fields{grid-template-columns:minmax(0,1fr);gap:0}
+.sp-modelled-columns.is-two .sp-modelled-fields dd{margin:0 0 5px}
 @media (max-width:520px){.sp-modelled-columns.is-two{grid-template-columns:1fr}}
 .sp-modelled-side{min-width:0;overflow-wrap:anywhere}
 .sp-modelled-tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}

@@ -155,6 +155,15 @@
 //     probe's march where the card draws it; the probe at level 0; a grid's epoch after a rule's; a quantity sampled
 //     from the field on its scale; the field along a body's path; the address; and the card on a phone's window in the
 //     dark theme. With a planted fault after each "never draw" row;
+//   - how a part is modelled (MODELLED_PARTS.md, the view's side), on the fixture driven-shaft and five packages made from
+//     it (tools/lib/spatial_modelled_packages.mjs), a run of 32 rods (rods-many) and the engine's own run, its rows in
+//     tools/lib/spatial_modelled_rows.mjs: what the pointer is over outlined by its own shapes, and what is chosen, moving
+//     with them; a part's card that says how it is modelled first, every field of each entry under its own name as the
+//     run wrote it, an illustration said before anything, nothing for a part no entry applies to, no link; the source of
+//     the run in the recorder's three forms; the list of what the runs model, an entry's card with what it applies to
+//     marked, and the ways to it from the legend and a chart; two runs' entries side by side under their own names; the
+//     address; a body's charts and its neighbours among 32; the engine's run's card; and the card on a phone's window in
+//     the dark theme. With a planted fault after each "never draw" row;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -180,6 +189,8 @@ import { POPULATION_MANY, POPULATION_MEDIUM, POPULATION_PACKAGE, populationRows 
 import { SHEET_RECORDED, SHEET_RENUMBERED, sheetRows } from "./lib/spatial_sheet_rows.mjs";
 import { GRID_PACKAGE, GRID_VARIANTS, gridPackage, writeGridPackages } from "./lib/spatial_grid_packages.mjs";
 import { gridRows } from "./lib/spatial_grid_rows.mjs";
+import { MODELLED_PACKAGE, MODELLED_VARIANTS, modelledPackage, writeModelledPackages } from "./lib/spatial_modelled_packages.mjs";
+import { modelledRows } from "./lib/spatial_modelled_rows.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -227,7 +238,7 @@ for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py")
 // coordinates (no fixture has a population in two runs, or in a field). And "junctions-recorded", the fixture junctions'
 // sheet alone with its seam stated as recorded, as the compact form's is, and "sheet-renumbered", the fixture
 // junctions-compact with its cells numbered apart from their faces' places (no fixture states one sheet both ways alike).
-const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds", POPULATION_MEDIUM, SHEET_RECORDED, SHEET_RENUMBERED];
+const OWN = ["lined-up", "flat-sheet", "members-one", "rod-among-kinds", POPULATION_MEDIUM, SHEET_RECORDED, SHEET_RENUMBERED, "rods-many"];
 writeTestPackages(ROOT, OWN, fixtures, packages);
 // The engine's real run of Milestone 0, packed here from the source package committed beside the tests: no invented
 // numbers, and nothing of it read from out/ but what this check packs there.
@@ -268,7 +279,12 @@ for (const name of POPULATION_VARIANTS) cpSync(path.join(scratch, "populations",
 // saved samples only, its largest gap less than its saved times are apart, and its nodes known at their node only.
 writeGridPackages(path.join(packages, GRID_PACKAGE), path.join(scratch, "grids"), GRID_VARIANTS);
 for (const name of GRID_VARIANTS) cpSync(path.join(scratch, "grids", name), path.join(packages, gridPackage(name)), { recursive: true });
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), EARLIER].sort(); // what the server lists
+// And five packages made from the fixture driven-shaft (tools/lib/spatial_modelled_packages.mjs): its body modelled by no
+// entry, its two runs modelling the shaft at different detail, and its source said in each of the recorder's three
+// forms and in one of none.
+writeModelledPackages(path.join(packages, MODELLED_PACKAGE), path.join(scratch, "modelled"), MODELLED_VARIANTS);
+for (const name of MODELLED_VARIANTS) cpSync(path.join(scratch, "modelled", name), path.join(packages, modelledPackage(name)), { recursive: true });
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), POPULATION_MANY, ...POPULATION_VARIANTS.map(populationPackage), ...GRID_VARIANTS.map(gridPackage), ...MODELLED_VARIANTS.map(modelledPackage), EARLIER].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -2579,6 +2595,9 @@ try {
 
   // ---- a field given on a grid (revision 2.0, step 6): its rows, in their own module, on this page.
   await gridRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
+
+  // ---- how a part is modelled (MODELLED_PARTS.md, the view's side): its rows, in their own module, on this page.
+  await modelledRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, ROTOR });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

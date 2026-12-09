@@ -371,6 +371,8 @@ export class SpatialLens {
     this.colouring = null;
     this.makeScenes();
     this.built = true;
+    // A part chosen before the runs were read (the page's address): its card is said again with what is drawn now (its charts).
+    if (this.selected) queueMicrotask(() => (this.onPanel?.(), this.outlined()));
     if (wanted && colourChoices(runs).some((choice) => choice.id === wanted && choice.offered)) this.setColour(wanted);
     else this.colourChoice = null;
     if (this.wanted) {
@@ -1105,14 +1107,14 @@ export class SpatialLens {
       if (!bench.open) bench.toggle(true);
     };
     const tools = [];
-    for (const item of items) tools.push(h("button", { type: "button", class: "pill-button sp-part-chart", dataset: { track: item.track_id }, onclick: () => chart({ kind: item.category ? "strip" : "line", series: [item.series] }) }, `Chart its ${item.label.toLowerCase()}`));
+    for (const item of items) tools.push(h("button", { type: "button", class: "pill-button sp-part-chart", dataset: { track: item.track_id }, onclick: () => chart({ kind: item.category ? "strip" : "line", series: [item.series] }) }, `Chart its ${(run.tracks.get(item.track_id).label ?? item.label).toLowerCase()}`));
     if (items.length > 1) tools.push(h("button", { type: "button", class: "pill-button sp-part-everything", onclick: () => chart({ kind: "rows", series: items.map((item) => item.series) }) }, "Chart everything saved of it"));
     // A chart that charts the same quantity of other bodies (a line chart of that track alone): this body added to it.
     bench.charts.forEach((one, k) => {
       if (one.kind !== "line" || !one.series.length) return;
       const track = one.series[0].track_id, mine = items.find((item) => item.track_id === track && !item.category);
       if (!mine || one.series.some((series) => series.track_id !== track || series.worked || series.member_id) || one.series.some((series) => series.entity_id === id)) return;
-      tools.push(h("button", { type: "button", class: "pill-button sp-part-add", dataset: { chart: String(k) }, onclick: () => (bench.change(k, { series: [...one.series, mine.series] }), bench.open || bench.toggle(true)) }, `Add ${entity.label} to the chart of ${mine.label.toLowerCase()}`));
+      tools.push(h("button", { type: "button", class: "pill-button sp-part-add", dataset: { chart: String(k) }, onclick: () => (bench.change(k, { series: [...one.series, mine.series] }), bench.open || bench.toggle(true)) }, `Add ${entity.label} to the chart of ${(run.tracks.get(track).label ?? mine.label).toLowerCase()}`));
     });
     const like = [...run.entities.values()].filter((one) => one.type === entity.type);
     if (like.length > 1) {

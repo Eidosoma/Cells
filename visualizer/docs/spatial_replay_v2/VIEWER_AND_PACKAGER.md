@@ -2074,3 +2074,135 @@ MB: the rows are typed arrays made and let go at each new pair of saved times, n
   `read` in the page; a reader's hook for a delay (`store.delay`) would say it in one place.
 
 Every workaround above is kept until the call is there.
+
+## 15. How a part is modelled, shown from what a package carries
+
+Built on 9 December 2026 on the branch `spatial-replay-20-part-card`, made from the lane's integration branch
+`spatial-replay-20` at `ab7c99d46`, and not promoted: the view's side of `MODELLED_PARTS.md` that needs no change to the
+contract ("How the view would draw it", "What the view must never draw", "A component with nothing to press"). It reads
+what a package carries today: each view's `detail.physical_approximation` and the manifest's `provenance.source`, as
+the reader keeps them (`run.view`, `pkg.manifest`). It reads none of the fields the proposal adds (`pieces`,
+`parameters`, `label`, `reads`, `sets`), and changes nothing in the contract, the reader or the validators.
+
+**Where each thing lives.**
+
+| What | Where |
+| --- | --- |
+| A run's physical approximations, those that apply to a part and why, every field of an entry under its own name, what an entry marks, two arms' entries of one id, the list of what the runs model, the source of the run, the card's elements and the places kept for what comes | `src/lenses/spatial_modelled.js` |
+| The outline of what can be pressed: a hull of its own shape for each mesh outlined, kept with the mesh | `src/lenses/spatial_outline.js` (`Outline`) |
+| Each part's card led by how it is modelled (`modelledPart`), then how it was recorded and drawn, its state, and what is drawn for context; an entry's own card (`PickedEntry`); the list of parts with what each run models | `src/lenses/spatial_inspector.js` |
+| The lens's side: what is under the pointer and what is chosen outlined (`setHover`, `outlined`), a body's charts and its neighbours (`partTools`), the next and the one before (`step`, the page's ] and [), the address's `select`, `time` and `side` | `src/lenses/spatial.js` |
+| The list of what the runs model and the source of the run, on the run's card | `src/lenses/spatial_card.js` (`modelledControl`) |
+| How the quantity that colours is modelled, a key of the legend; and of a chart's series, on the workbench | `src/lenses/spatial_legend.js`, `src/lenses/spatial_workbench.js` |
+| A lead the panel draws before its facts; a key of the legend that chooses | `src/ui/panel.js`, `src/ui/legend.js` |
+| The packages its checks read (five made from `driven-shaft`; 32 rods, `rods-many`), its rows of the browser check, the outline's measures (`--outline`) | `tools/lib/spatial_modelled_packages.mjs`, `tools/lib/spatial_test_packages.py`, `tools/lib/spatial_modelled_rows.mjs`, `tools/measure_spatial.mjs` |
+
+**A part's card.** A press on a part (an entity, a member of a population, a face, a point of a curve) opens its card.
+It leads with how the part is modelled, as the run says it:
+
+- **An illustration first.** Where the part is drawn as one (a shape the run declares an illustration, a frame drawn
+  for context, a model of the viewer's own), the card says so before anything else.
+- **"How it is modelled":** each entry of the run's physical approximations that applies to the part (to the whole run,
+  to the entity, to one of its tracks or to one of its shapes), by its id, with why it applies ("It speaks of the whole
+  run", "It speaks of its tracks …"), and every field the entry gives, under its own name and as the run wrote it: What
+  it says (`says`), The model (`model`), Its equations (`equations`), What is resolved, What is eliminated, Its
+  assumptions (each a list, one line an item), What it holds for (`validity`) and Its evidence (`evidence`). Where no
+  entry applies: "The package states nothing of how <part> is modelled." Where today's inspector put three of them in
+  one sentence, every field now stands under its name.
+- Then the facts as before, in this order: the run and its time; what the part is; how it was recorded and how it is
+  drawn (the run's other two declarations, as today); how the view draws it; its state at the time shown, each value
+  saved or interpolated, as today; its life; and what of it is drawn for context, last.
+- **A body's charts and its neighbours.** An entity's card offers what a member's offers: "Chart its <quantity>" for
+  each of its quantities, on the workbench; "Chart everything saved of it" where it has more than one; and, where a
+  line chart on the workbench charts that quantity of other bodies, "Add <body> to the chart of <quantity>", each
+  series named by its body. "The one before" and "The next" go to the bodies of the same type in its run, in the run's
+  order and round its ends, and so do ] and [ (or Page Down and Page Up) on the picture; where the one chosen is kept in
+  the middle, the next is. A run of 32 like bodies, each with its parts, is how these are held (`rods-many`).
+
+**An entry's card.** A press on an entry's id opens its own card: `spatial-entry:<run>:<entry>`, and `@<entity>` where it
+was opened from a part, which the card names and is a press away. It says what the entry applies to in words and
+counts, marks it in the scene (the outline of each part it names, records or draws), or says that it speaks of the whole
+run and marks nothing; each part it applies to is a press away. **In two runs,** the card sets each run's own entry of
+that id side by side, each under its run's name: what each says, resolves, eliminates, and every other field it gives.
+An entry one run alone states is that run's: the other's column says that it states none of that id, and nothing of
+the first stands in its place. Nothing says which is the better.
+
+**Three ways to a component with no shape.** From the body it belongs to: its card lists every entry that applies to it.
+From what it gives: where the quantity that colours is one an entry applies to, the legend keys "How it is modelled:
+<entry>", a press on which opens the entry; a chart's series on the workbench says "How it is modelled" beside its
+name; and the list of parts has a section of what each run models, each entry a press away. From the list of what the
+run models, on the run's card: each entry by its id (a `label` will come), with what it applies to in words and counts
+in each run shown. **Not built:** a press on an event's mark on the timeline. The timeline's own press on a stop goes
+to its time, and a view that takes that press over turns every replay's timeline into a strip of stages (its dots in
+place of ticks, `src/ui/timeline.js`); the event's card would be the way, and a stop's press stays as it is.
+
+**The source of the run,** on the run's card, where the manifest's `provenance.source` has one of the recorder's three
+forms, and nothing for anything else: "Made from a frozen snapshot of revision <the first twelve of its forty>,
+“<its name>”, with no change of its own" (or "with changes of its own, named by their digest"); "Made from a checkout,
+with no frozen snapshot: the engine's source is not named. The package says: …"; "Made by <name> at revision
+<revision>, which ran no Cells engine, with (no) changes of its own. It says: …". Each form is held to the keys and the
+forms the recorder writes (`src/cells/records/spatial_replay.py`, `source_statement`).
+
+**The outline.** What the pointer is over, what is chosen, and what a chosen entry applies to are outlined: a hull of
+each mesh that draws it, made the first time that mesh is outlined and kept, its own geometry drawn by its back faces in
+the page's ink, pushed out along its normals by 2.5 pixels on the screen. An entity's shapes are instances of the
+scene's forms: the hull holds those instances' matrices, copied from the form's own after each placing. A member of a
+population is drawn by its population's rows: its hull is its form placed by its own row, found by its number after
+each placing (as a flat mark it is outlined at its place all the same). A body model's parts are meshes of their own.
+Only a mesh the page's press would choose the part by is looked at, by its own press's answer, so that what cannot be
+pressed never lights; a see-through volume, a field's slice and anything a press passes through are never outlined.
+With touch, a press chooses, and what is chosen is outlined. Not outlined: a face of a sheet and a point of a curve,
+whose press needs the face or the place pressed (they are chosen and their cards open as before; a sheet's or a curve's
+own entity is outlined whole); and a population drawn only as flat marks, which has no form to outline.
+
+**The places kept for what comes.** The card has, where the proposal puts them, a place for an entry's pieces, for the
+part's numbers as it ran, and for the picture of what a component reads and sets (`piecesPlace`, `numbersPlace`,
+`readsSetsPlace`); each gives nothing, and no field the contract does not yet hold is read. What the next round adds:
+
+- **The pieces resolved in the viewer's own library.** A piece's id (`pieces[].id`) looked up, as it is written, in the
+  Laws library's index of laws, kinds, models and operators: one it holds shown by its label there, with what it
+  declares, a press away from its card in the Laws library and its place on the Engine map; one it does not hold shown as
+  its id, and said not to be held. Nothing is looked up from words (`model`, `says`).
+- **Whose words are whose, and at which revision.** Beside anything taken from the library, that it is the library's, and
+  the revision the library was built at (the page's own build); beside the run's, what the run names as its source (the
+  words above).
+- **The way back to the same paused moment.** The address already holds the run, the time, its side and the part or the
+  entry chosen (`package`, `time`, `side`, `select`); a visit to the library from a piece keeps that address, so that the
+  browser's back returns to the same card at the same time.
+
+**The address's words.** `select=<the part or the entry chosen>` (a part's id, or an entry's
+`spatial-entry:<run>:<entry>[@<entity>]`) and `time=<seconds>`, with `side=before` where it was chosen just before an
+event: the time is the one the part was chosen at. The page takes `side` up as it opens, as it takes `time`.
+
+**What the view never draws, held by checks** (`tests/spatial_view.test.mjs`, "how a part is modelled", and the browser
+check's rows that begin "modelled:"), each with a fault planted that the check must catch:
+
+| Never drawn | Held by | The fault planted |
+| --- | --- | --- |
+| A link or a name made from words | The card has no anchor, and no press but each entry's own card; every field is the run's words as written | A model's words made a link on the card |
+| A model said for a part no entry applies to | A part no entry applies to says the package states nothing of how it is modelled, and shows no entry | The run's first entry made to speak of the whole run |
+| An illustration's shape opening a card that reads as a model of the run | A body drawn as an illustration says so before anything of how the run models it | The card's illustration words taken away |
+| One arm's entry shown under the other arm's name | Each column of an entry's card is the run's own entry under the run's name, and the two differ where the runs do | The two runs' entries swapped under their names |
+| What cannot be pressed lit | Each hull outlined is of a mesh whose own press chooses the part | Every mesh outlined |
+| An outline left where its part was | Each hull's matrices are its instances' own after each placing | The outline not moved with the playhead |
+
+**What it costs.** Not measured here: the timings are the lead's to take in a window when no builder is working (the
+lane's scratch holds `part-card/measure-parts.sh`, which makes the packages and runs `tools/measure_spatial.mjs
+--outline` on 8 bodies, 2,000 and 2<sup>19</sup> members, a sheet of 65,536 cells and the 32 rods, and prints this
+section's table). What it counts: a hull is made once for each mesh outlined (a form of the scene, a population's form,
+a part of a body model) and kept while the view stands; a frame copies the matrices of the instances outlined (16
+numbers each) or a member's row (7 numbers), and draws each hull once more, its fragments only where the hull stands out
+past the shape. Finding what to outline asks each instance of each pickable form for its press's answer once, where the
+pointer moves onto another part: at 2<sup>19</sup> members, a member is found by its population's rows, not by a press's
+answer for each.
+
+**What the view needs of the reader** (with the view's workarounds kept until then):
+
+- **The source of the run:** `pkg.source()` giving `{ form: "snapshot", git_revision, clean, patch_sha256,
+  snapshot_manifest_sha256, snapshot_name }`, `{ form: "checkout", says }` or `{ form: "producer", name, revision, clean,
+  patch_sha256, says }`, or null for anything else. Now the view reads `pkg.manifest.provenance.source` and holds it to
+  the recorder's forms itself.
+- **What applies to a part:** `run.modelledBy(entityId)` giving the entries of `detail.physical_approximation` that apply
+  to it, to one of its tracks or to one of its shapes, each with which (`{ entry, run, entity, tracks, shapes }`), and
+  `run.entry(id)`. Now the view reads `run.view.detail` and finds them itself.
+- **The parts of a type:** `run.entitiesOfType(type)` giving their ids in the run's order. Now the view walks `run.entities`.
