@@ -1318,6 +1318,13 @@ export class SpatialLens {
     this.fieldChanged();
   }
 
+  /** The body whose path the field's value is charted along, worked out by the viewer (its id), or none (null). */
+  setFieldAlong(bodyId) {
+    this.fields.along = bodyId || null;
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
   /** In one space, whose field is drawn (a run's id). */
   setFieldOf(runId) {
     this.fields.whose = runId;

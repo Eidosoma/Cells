@@ -18,6 +18,11 @@ import { SpatialChart } from "./spatial_chart.js";
 import { hasEnds } from "../spatial/range.js";
 import { partLabel, sourceOf } from "./spatial_path.js";
 import { MEMBER_LIMIT, memberBytes, memberFits } from "../charts/members.js";
+import { recordedAlong, workedAlong } from "./spatial_field_path.js";
+import { parseId } from "./spatial_ids.js";
+
+/** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
+const BUDGET_MIB = 256;
 
 /** What a population calls its members, in the plural and in small letters: "Body" gives "bodies". */
 export const pluralOf = (label) => (/[^aeiou]y$/i.test(label) ? `${label.slice(0, -1)}ies` : /(s|x|ch|sh)$/i.test(label) ? `${label}es` : `${label}s`).toLowerCase();
@@ -319,6 +324,7 @@ export class SpatialCard {
     const levelRead = factors.length > 1 ? h("label", { class: "sp-choice sp-field-factor" }, h("span", {}, "Level read"), h("select", { class: "run-select", "aria-label": "Level read", onchange: (event) => view.setFieldFactor(event.target.value ? Number(event.target.value) : null) }, h("option", { value: "", selected: fields.factor === null }, "By the picture's size and the reader's budget"), ...factors.map((factor, k) => h("option", { value: String(factor), selected: fields.factor === factor }, k ? `Level ${k}: the packager's, factor ${factor}` : "Level 0: as saved")))) : null;
     const members = first?.quantity?.members ?? [];
     const member = members.length ? h("label", { class: "sp-choice sp-field-member" }, h("span", {}, "Member"), h("select", { class: "run-select", "aria-label": "Member of the field", onchange: (event) => view.setFieldMember(event.target.value) }, ...members.map((one, k) => h("option", { value: one.member_id, selected: (fields.member ?? members[0].member_id) === one.member_id }, one.label ?? one.member_id)))) : null;
+    const along = gridded ? this.fieldAlong(first) : null;
     // In one space one run's field is drawn at a time: whose.
     const stating = view.arms.filter((arm) => arm.run.fields?.has(fields.id));
     const whose = view.comparing?.overlaid && stating.length > 1 ? h("label", { class: "sp-choice sp-field-of" }, h("span", {}, "Field of"), h("select", { class: "run-select", "aria-label": "Field of", onchange: (event) => view.setFieldOf(event.target.value) }, ...stating.map((arm) => h("option", { value: arm.run.id, selected: fields.ofRun() === arm.run.id }, arm.label)))) : null;
@@ -331,10 +337,53 @@ export class SpatialCard {
       ...level,
       ...opacity,
       levelRead,
+      along,
       endsBox,
       whose,
       refused,
     ];
+  }
+
+  /**
+   * A field on a grid along a chosen body's path (spatial_field_path.js): where the run recorded what the body met (a
+   * quantity sampled from the field that lists it), a press charts that on the workbench, as recorded; where it did not,
+   * a press works it out here, at the field's saved times, from the field at level 0 and the body's recorded places, as a
+   * chart of the card's own under the field, said to be the viewer's working out, never among the recorded series.
+   */
+  fieldAlong(field) {
+    const view = this.view, fields = view.fields, named = view.selected ? parseId(view.selected) : null;
+    const arm = named ? view.arms.find((one) => one.run.id === named.runId) : null, entity = arm && named.entityId ? arm.run.entities.get(named.entityId) : null;
+    const chosen = fields.along ? view.arms.map((one) => ({ arm: one, entity: one.run.entities.get(fields.along) })).find((item) => item.entity) : null;
+    const box = h("div", { class: "sp-field-along" });
+    if (entity && fields.of(arm) && !view.inspector.find(view.selected)?.place?.(view.readAt(arm).time, "at")?.none) {
+      const recorded = recordedAlong(arm.run, field.field_id, entity.id);
+      box.append(
+        recorded
+          ? h("button", { type: "button", class: "pill-button sp-field-along-recorded", onclick: () => (view.workbench.add({ kind: "line", series: [{ track_id: recorded.id, entity_id: entity.id, member_id: null, worked: null }] }), view.workbench.open || view.workbench.toggle(true)) }, `Chart ${recorded.label.toLowerCase()} for ${entity.label}, as recorded`)
+          : h("button", { type: "button", class: "pill-button sp-field-along-worked", "aria-pressed": String(fields.along === entity.id), onclick: () => view.setFieldAlong(fields.along === entity.id ? null : entity.id) }, `The field along ${entity.label}'s path: worked out by the viewer`)
+      );
+    }
+    const kept = chosen ? recordedAlong(chosen.arm.run, field.field_id, chosen.entity.id) : null;
+    if (kept) box.append(h("p", { class: "sp-field-now sp-field-along-says", role: "status" }, `The run records what ${chosen.entity.label} met (${kept.label}): it is charted as recorded, and nothing is worked out for it.`));
+    else if (chosen) {
+      const { arm: home, entity: body } = chosen, unit = field.quantity?.unit ?? "1";
+      const worked = (fields.alongRead ??= new Map()), key = `${home.run.id}|${field.field_id}|${body.id}|${fields.member}`;
+      if (!worked.has(key)) worked.set(key, workedAlong(view, home, field, body.id));
+      const members = field.quantity?.members ?? [], one = members.length ? (members.find((item) => item.member_id === fields.member) ?? members[0]) : null, named = one ? `${field.label} (${one.label ?? one.member_id})` : field.label;
+      const notes = [`Worked out by the viewer, not recorded: ${named} at level 0 at ${body.label}'s recorded place, at each of the field's saved times, with no value between them.`];
+      const track = { id: `field-along:${field.field_id}`, label: `${named} along ${body.label}'s path`, unit, categories: null, members: null, declared: { quantity: { meaning: notes[0] } } };
+      const series = { read: () => worked.get(key).then((found) => found.series ?? { runId: home.run.id, trackId: track.id, entity: body.id, place: -1, n: 0, t: new Float64Array(0), v: new Float64Array(0), ok: null, segs: new Int32Array([0]), limits: new Uint8Array(0), policies: [], held: false, sampleOnly: true, note: found.why }) };
+      const chart = new SpatialChart({ track, runs: [home.run], series, player: view.player, seek: (time) => view.seek(time), notes, dark: Boolean(view.stage?.palette?.dark) });
+      const said = h("p", { class: "sp-field-now sp-field-along-says", role: "status", hidden: true });
+      worked.get(key).then((found) => {
+        if (found.stopped === null || found.stopped === undefined) return;
+        said.textContent = `Not worked out from ${number(found.stopped)} s on: the bricks its places need there would pass the reader's budget of ${BUDGET_MIB} MiB.`;
+        said.hidden = false;
+      });
+      this.charts.push(chart);
+      box.append(h("figure", { class: "sp-field-along-chart", "aria-label": `${track.label}: worked out by the viewer, not recorded` }, chart.element, said));
+    }
+    return box.childNodes.length ? box : null;
   }
 
   /**

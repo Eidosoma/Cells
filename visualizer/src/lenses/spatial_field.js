@@ -810,6 +810,7 @@ export function parseField(text) {
     else if (key === "opacity" && Number.isFinite(numberOf(words)) && numberOf(words) > 0) found.opacity = numberOf(words);
     else if (key === "factor" && /^(1|2|4|8|16|32|64)$/.test(words)) found.factor = Number(words);
     else if (key === "member" && /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/.test(words)) found.member = words;
+    else if (key === "along" && /^[A-Za-z0-9]+([._:-][A-Za-z0-9]+)*$/.test(words)) found.along = words;
     else found.unknown.push(item);
   }
   return found;
@@ -834,6 +835,8 @@ export class FieldChoice {
     this.opacity = null; // a volume's opacity for each of the run's length units, the visitor's; null: the view's own
     this.factor = null; // the level of a grid read, by its factor, the visitor's; null: chosen by size and budget
     this.member = null; // the member drawn of a field that lists members (its id); null: its first
+    this.along = null; // the body whose path the field's value is charted along, worked out by the viewer (its id), or null
+    this.alongRead = null; // those workings out, by run, field, body and member: Map of promises, made once each
     this.guests = new Map(); // a run -> its FieldGuest
     this.scale = null; // the scale the field is drawn on, once a field is shown
     this.found = null; // { low, high, count, sampled } the rule's own ends and what joined them
@@ -898,25 +901,26 @@ export class FieldChoice {
         if (parsed.opacity != null) this.opacity = parsed.opacity;
         if (parsed.factor != null) this.factor = parsed.factor;
         if (parsed.member != null) this.member = parsed.member;
+        if (parsed.along != null) this.along = parsed.along;
         if (this.drawn.has("volume") && !this.volumeOffered()) this.drawn.delete("volume"), this.drawn.size || this.drawn.add("slice");
         if (parsed.unknown.length) this.refusal = `The address's ${parsed.unknown.map((item) => JSON.stringify(item)).join(", ")} ${parsed.unknown.length > 1 ? "are" : "is"} not read: the field is drawn as the view would draw it.`;
       }
     }
-    if (!this.id) this.release();
+    if (!this.id) (this.release(), (this.along = null), (this.alongRead = null));
     return this.key() !== before || this.refusal !== said;
   }
 
   /** The runs shown are read (or others are shown): a field asked for meanwhile is taken up, and guests of runs no longer shown are let go. */
   settle() {
     for (const run of [...this.guests.keys()]) if (!this.view.arms.some((arm) => arm.run === run)) this.drop(run);
-    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, unknown: [] } : null);
+    const wanted = this.wanted ?? (this.id ? { id: this.id, drawn: null, axis: null, at: null, turn: null, value: null, ends: null, of: null, opacity: null, factor: null, member: null, along: null, unknown: [] } : null);
     this.wanted = null;
     this.id = null;
     if (wanted) this.choose(wanted, true);
   }
 
   key() {
-    return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}|${this.opacity}|${this.factor}|${this.member}` : "";
+    return this.id ? `${this.id}|${[...this.drawn].join("+")}|${this.axis}|${this.at}|${this.turn}|${this.value}|${this.ends}|${this.whose}|${this.opacity}|${this.factor}|${this.member}|${this.along}` : "";
   }
 
   /** The scene in sight in an arm, in its field's frame (the lens's `sightOf`, brought into a frame of the field's own as that frame stands at the run's start). */
@@ -1110,6 +1114,7 @@ export class FieldChoice {
     if (this.opacity !== null && this.drawn.has("volume")) words.push(`opacity=${this.opacity}`);
     if (this.factor !== null) words.push(`factor=${this.factor}`);
     if (this.member !== null) words.push(`member=${this.member}`);
+    if (this.along !== null) words.push(`along=${this.along}`);
     return words.join(";");
   }
 
@@ -1267,4 +1272,8 @@ export const FIELD_STYLES = `
 .sp-field-slider output{font-variant-numeric:tabular-nums;min-width:5.5em;text-align:right}
 .sp-field-ends{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
 .sp-field-ends input,.sp-field-value input{width:6.5em}
+.sp-field-along{display:grid;gap:4px;margin:4px 0}
+.sp-field-along .pill-button{font-size:12px;padding:3px 10px;justify-self:start;text-align:left}
+.sp-field-along-chart{margin:0;padding:4px 6px;border:1px dashed var(--line);border-radius:6px}
+.sp-field-opacity output{min-width:9em}
 `;
