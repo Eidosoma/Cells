@@ -1412,3 +1412,15 @@ comparison of the kind `models` (questions 8 to 10). **The lead approved all thr
 names `tracks` and `event_kinds`, "the right three", each with at least one key where present, an empty object and
 an unknown key refused (`detail.field`), and rule 12 kept for a kind of event in `cells`; and matching by equal
 `id` needs no entry in `pairs`.
+
+### Several bodies on one field: the lead, 9 December 2026
+
+The lane told the lead that a replay of many bodies sharing one field is the next the owner wants to see, and asked
+whether an exchange track holds what such a run would save. The lead: "Nothing new is needed in
+`spatial-replay-20`." Each entity still has its own cells and its own signed amount for each slot; "where two
+cells overlap on the same voxel, each entity records its own signed share on that voxel and the total voxel
+exchange is their sum". The contract's text says so with the building of the exchange, and no validator sums
+across entities.
+
+The lead asks for the name and the commit of the lane's test package of 32 bodies in one field, in invented
+numbers, when step 8 lands, as the package a recorder of such a run would aim at.
