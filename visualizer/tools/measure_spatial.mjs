@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Measures the spatial replay's view on Milestone 0's package, the engine's real run (tests/engine-packages/m0-free-rotor-lane-3),
+// Measures the spatial replay's view on Milestone 0's package, the engine's real run (tests/engine-packages/m0-free-rotor-lane-4),
 // on this machine, as docs/spatial_replay_v2/VIEWER_AND_PACKAGER.md (section 6) asks: the time to the first picture,
 // the time of a seek that needs a fetch and of one that does not, the frame time while playing, and the memory held
 // after many seeks, each repeated to give a median and a spread. It is not a check: it holds no bound, passes and fails
@@ -61,7 +61,7 @@ const COMPARE = option("--compare"), SPACE = option("--space") === "one" ? "one"
 const FIELD = option("--field");
 const NAME = FIXTURE ?? "m0-free-rotor";
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
-const ROTOR_SOURCE = "m0-free-rotor-lane-3";
+const ROTOR_SOURCE = "m0-free-rotor-lane-4";
 /** What it is doing, on the standard error: the standard output is the one JSON object. */
 const say = (words) => process.stderr.write(`${new Date().toISOString().slice(11, 19)}  ${words}\n`);
 const loadAtStart = os.loadavg();

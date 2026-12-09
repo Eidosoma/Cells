@@ -125,7 +125,7 @@ the reader; `tests/spatial_view.test.mjs`: the scene, the playhead, the local se
 rows of the staging test, one browser check (`tools/check_spatial.mjs`), and one test file in the engine
 (`tests/unit/test_spatial_replay_m0.py`, on main). Each row of the specification's §16.1 is held in one of them. The
 last column says what holds today. Where it names the real run, the row is held on the engine's own numbers
-(`tests/engine-packages/m0-free-rotor`; on the lane's branch of revision 2.0, its development recording `m0-free-rotor-lane-3`); everywhere else, on invented ones.
+(`tests/engine-packages/m0-free-rotor`; on the lane's branch of revision 2.0, its development recording `m0-free-rotor-lane-4`); everywhere else, on invented ones.
 
 | §16.1 | Held by | Today |
 | --- | --- | --- |
