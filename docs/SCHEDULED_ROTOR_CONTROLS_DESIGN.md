@@ -1,7 +1,7 @@
 # Piecewise-Constant Scheduled Rotor Direction, Scalar Drag, and Coupled SPD Viscous Resistance (FR-85): Design Note
 
 Date: 2026-12-08 (UTC)
-Status: **Design note (D142) — ready for build and independent verification**
+Status: **Landed on `main` (`c2ebd3258`, D490; 2026-12-08)**
 Models covered: `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1` with `cells.kind.transporter@1` (CPU execution).
 
 ---
@@ -128,6 +128,7 @@ Let $R_{\text{phys}} = L_{\text{phys}} L_{\text{phys}}^T$ be the lower-triangula
   Because $\|L_{\text{phys}}^T \boldsymbol{\omega}^{\text{phys}}\|_2^2 = (\boldsymbol{\omega}^{\text{phys}})^T R_{\text{phys}} \boldsymbol{\omega}^{\text{phys}} = (\boldsymbol{\omega}^{\text{motor}})^T R_{\text{motor}} \boldsymbol{\omega}^{\text{motor}}$, summing over every coupled group $g$ closes
   $$\sum_{i \in g} (P_{\text{pop}, i} + P_{\text{ext}, i} - q_{\text{drag}, i}) = 0$$
   to machine precision (+ `SOLVE_SHARE`) at every stage, under both default IMEX tableaux and `cells.heat.trapezoid_nonnegative@1` (FR-72), across every gear switch and resistance switch.
+  - **Reporting and interpretation boundary (group-total viscous heat):** Because $R_{\text{phys}} = L_{\text{phys}} L_{\text{phys}}^T$ is an ordering-dependent algebraic factorization of the coupled quadratic form $(\boldsymbol{\omega}^{\text{phys}})^T R_{\text{phys}} \boldsymbol{\omega}^{\text{phys}}$, individual entries $q_{\text{drag}, i}$ within a coupled group are nonnegative Cholesky-mode allocations and must **not** be presented as uniquely localized viscous heat production at each individual shaft. Report group-total viscous dissipation $\sum_{i \in g} Q_{\text{drag}, i}$ for coupled groups; per-shaft mechanical work ($W_{\text{pop}, i}$, $W_{\text{ext}, i}$) and physical speed ($\omega^{\text{phys}}_i$) remain individually defined per shaft.
 - **Readouts:**
   - `rotor_speed_rad_s`: physical shaft velocity $\omega^{\text{phys}}_i = \gamma_i \omega^{\text{motor}}_i$ (signed with $\gamma_i$).
   - `rotor_population_torque_pN_nm`: physical motor shaft torque $\tau^{\text{phys}}_{\text{motor}, i} = (R_{\text{phys}}\boldsymbol{\omega}^{\text{phys}})_i - \tau^{\text{phys}}_{\text{ext}, i} = \gamma_i \tau^{\text{motor}}_{\text{motor}, i}$ ($0$ for free or locked rotors), satisfying $\tau^{\text{phys}}_{\text{motor}, i} \omega^{\text{phys}}_i = \dot{W}_{\text{pop}, i} / (10^{-9} N_{r,i})$.
