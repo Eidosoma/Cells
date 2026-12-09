@@ -576,7 +576,7 @@ def epoch_at(epochs, time, side="at"):
 
 OUTSIDE_EPOCHS = "No epoch of the field holds this time."
 OUTSIDE_REGION = "The place is outside the region of the epoch's rule: the field has none there."
-ON_A_GRID = "The field is given on a grid in this epoch, which this reader does not read yet."
+ON_A_GRID = "The field is given on a grid in this epoch: its value is read from its samples."
 
 
 def field_value(field, place, time, side="at"):

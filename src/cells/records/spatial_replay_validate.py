@@ -3402,9 +3402,11 @@ def check_fields(report, view, entities, frames, file, start, end, required):
     """The fields of a view (FIELDS.md), each in this order: the capability it needs, decided by its
     declaration alone (capability.undeclared); its id, label, entity and frame (field.field); its
     quantity, held by the code that holds a quantity track's (quantity_sound: quantity.field), and
-    what a field given by a rule does not give (field.field); its epochs, held as a domain's are
-    (epochs_in_order), each giving exactly one of rule and grid, a grid not read yet (field.epoch);
-    and the rule of each epoch that gives a rule alone (rule_problems; its origin, origin.kind).
+    what a field does not give (field.field: a sign, sampled_from, a summary, a category's role,
+    members beside a rule, and components by the name field_vector@1); its epochs, held as a
+    domain's are (epochs_in_order), each giving exactly one of rule and grid (field.epoch); the
+    rule of each epoch that gives a rule (rule_problems; its origin, origin.kind), and the grid of
+    each that gives a grid (grid_problems: field.grid).
     Returns (declared, sound): each field with an id of its own, by id (a quantity's sampled_from
     names one of them); and the ids of those with nothing wrong, which a reader evaluates."""
     declared, sound = {}, set()
@@ -3780,20 +3782,26 @@ def may_give_bricks(view):
     what names them is sound: each field track's values and mask, each of its levels' values and
     mask, and each grid's present mask."""
     out = set()
+    # The name table's roles: a grid's static mask, a field track's arrays, a level's arrays.
+    statics = [role for role in C.GRID_STATICS if role in C.BRICKED_ROLES]
+    own = [role for role in ("value", "validity") if role in C.BRICKED_ROLES]
+    leveled = [role[6:] for role in C.BRICKED_ROLES if role.startswith("level ")]
     for field in section(view, "fields"):
         for epoch in field.get("epochs", []) if isinstance(field, dict) else []:
             grid = epoch.get("grid") if isinstance(epoch, dict) else None
             arrays = grid.get("arrays") if isinstance(grid, dict) else None
-            if isinstance(arrays, dict) and isinstance(arrays.get("present"), str):
-                out.add(arrays["present"])
+            for role in statics if isinstance(arrays, dict) else ():
+                if isinstance(arrays.get(role), str):
+                    out.add(arrays[role])
     for track in section(view, "tracks"):
         if not isinstance(track, dict) or track.get("kind") != "field":
             continue
         for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
             named = entry.get("arrays") if isinstance(entry, dict) else None
             levels = entry.get("levels") if isinstance(entry, dict) else None
-            for item in [named, *(levels if isinstance(levels, list) else [])]:
-                for role in ("value", "validity"):
+            listed = levels if isinstance(levels, list) else []
+            for item, roles in [(named, own), *((level, leveled) for level in listed)]:
+                for role in roles:
                     if isinstance(item, dict) and isinstance(item.get(role), str):
                         out.add(item[role])
     return out
