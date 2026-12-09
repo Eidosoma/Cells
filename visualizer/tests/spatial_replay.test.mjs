@@ -50,13 +50,14 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid", "field-exchange"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid", "field-exchange", "bodies-in-medium"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
 // The field on a grid is packed with bricks of 4 cells along each axis, so that every axis of it ends in a partial brick
-// and it has levels (revision 2.0, step 6: make_replay_fixtures.py, field_grid).
-const PACKED_WITH = { "field-grid": ["--brick", "4"] };
+// and it has levels (revision 2.0, step 6: make_replay_fixtures.py, field_grid); so is the medium of bodies-in-medium, so
+// that its bodies' paths cross from one brick into the next (step 8).
+const PACKED_WITH = { "field-grid": ["--brick", "4"], "bodies-in-medium": ["--brick", "4"] };
 for (const name of FIXTURES) {
   const packed = tool("pack_replay.py", path.join(fixtures, name), path.join(play, name), ...(PACKED_WITH[name] ?? []));
   assert.equal(packed.status, 0, packed.stdout + packed.stderr);
