@@ -117,6 +117,61 @@ legend says so ("What the view must never draw"). The colour scale of a rule is 
 "The colour scale" are a grid's chunks', and a rule has none; its own numbers (a uniform's value, a step's two, a
 gradient's over its box) are what a scale could be read from.
 
+**Built, 9 December 2026, on the branch `spatial-replay-20-field-view` made from the lane's integration branch, and not
+promoted: the drawing of a field given by a rule.** "How the view would draw it" and "What the view must never draw"
+are built for a field whose every epoch is a rule (`VIEWER_AND_PACKAGER.md`, section 12, has what is built, the
+address's words and the costs measured). The field is offered on the card beside "Colour by" with its unit, and each
+run's epoch at the playhead with its form, its numbers and its origin; it is drawn as a slice the visitor moves and
+turns, coloured by the rule on the graphics card, and as a level surface (a gradient's plane, a step's plane as a jump,
+none for a uniform field); a press probes the reader's own value; the timeline marks the epochs; a quantity sampled
+from the field is charted as recorded, named with its field; and in a comparison both arms share one scale, and in one
+space one arm's field is drawn at a time. The view's capability list now holds `field_rule@1`: until this, the view
+refused a package that requires it, by name (the brief of this step said that the view opened such a package and drew
+no field; the page did not open it). A field given on a grid is not drawn: an epoch on a grid has the look of no value.
+
+**The scale's ends for a rule, the lane's choice, open to the lead.** "The colour scale" takes a grid's ends from its
+chunks' least and most; a rule has no chunks. A rule's ends are the least and the most it gives over the region in
+sight, in every epoch of every run shown that states the field (in one space too, where one run's field is drawn), read
+exactly by the reader's own call at the eight corners of each box: a box region's own box, drawn whole, and for a rule
+that holds everywhere the scene in sight. They are not sampled: each operation of a form (a difference, a product by a
+fixed number, a sum, each rounded on its own) is monotone in each coordinate, so the value of a gradient and the sum a
+step compares are monotone along each axis of a box, and their least and most stand at two of its corners; a step's
+two values are both met where its plane crosses the box, and the corners say so. Where a quantity sampled from the
+field colours the bodies, its recorded range joins them, and the two share the one scale, so that a body's colour and
+the slice beside it agree where the run recorded what the rule gives. The visitor may set the ends by hand, as a chart's
+scale is set; a value past an end takes that end's colour, as on every scale of the view.
+
+**The other choices the drawing made, each the lane's, open to the lead:**
+
+- **The scene in sight,** over which a rule that holds everywhere is drawn and its ends are read: the box of what the
+  run's shapes pass through at the times the opening view looks at, with a quarter of the fitted extent about it on
+  every side, and never past the room the opening view gives the run. A box region is drawn whole, however far it
+  reaches past that scene; it is not cut to it.
+- **Outside every epoch,** and outside the run, the slice is drawn over the scene in sight in the look of no value
+  (never left out, so that the visitor sees that the field has no value then), and the card says so. Epochs have no gap
+  between them, so that is before the first epoch or after the last.
+- **The slice** is square across z at the middle of the field's boxes (or of the scene in sight) until the visitor moves
+  it, across x, y or z, and turns it up to 80 degrees toward the next axis (x toward y, y toward z, z toward x). It is
+  opaque, unlit, and outside filmic light and contact shade, so that its colours are the legend's; its edge is drawn in
+  the page's ink. While a field is shown the stage has no filmic light or contact shade, as while colour carries a
+  quantity.
+- **A level surface's value** is the middle of the scale until the visitor chooses one. A step's plane is drawn at any
+  value, as a jump: each face in its own value's colour (the face toward the normal's side the value `above`), hatched
+  in the page's ink. A gradient of zero has no level surface, as a uniform field has none; the card says why for each.
+- **One scale:** while a field is shown, "Colour by" offers only a quantity sampled from that field; choosing a field
+  lets go of another quantity's colour, and the card says so.
+- **A field in a frame of its own** is carried by the frame at each time; the scene in sight is brought into that frame
+  at the run's start.
+- **A field in a run that records no shape is not offered:** that view traces values on the card and draws nothing.
+- **The probe's id** carries the place pressed, in the field's frame, each number as JavaScript writes it (which reads
+  back as the same 64 bits); its panel gives the reader's value at the playhead.
+- **The epochs on the timeline** are marks of the view's own beside the run's events, never counted or stepped to as
+  events (a change to the page's shared timeline).
+- **A quantity sampled from a field** is named "<its label>, sampled from <the field's label>" on a chart and in its
+  title on the card.
+- **What is not built:** the view's own working out of the level along a body's path where a run recorded none (point 8
+  of the step's brief, a "may"), and any volume: no fog is drawn, so none can pass for an amount.
+
 ## What is missing, and why it is general
 
 Revision 1.6 records values on things: on an entity, on a curve's points and, in the lane's proposals, on a
