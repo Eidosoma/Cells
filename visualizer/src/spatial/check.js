@@ -2174,9 +2174,29 @@ function levelForms({ add, index, used, file, ranged }, item, cells, per) {
  * holds of their values: { presents, entries }, each entry held, with its field, its epoch, its grid's cells, its
  * members' number, its arrays and its levels. A field that is not sound is said of the field, and its track is not held.
  */
+/** The arrays a view names in a role that may give bricks, whether or not what names them is sound: each field track's
+ *  values and mask, each of its levels' values and mask, and each grid's present mask (the tools' may_give_bricks). */
+function mayGiveBricks(view) {
+  const out = new Set();
+  for (const field of Array.isArray(view.fields) ? view.fields : []) {
+    for (const epoch of isObject(field) && Array.isArray(field.epochs) ? field.epochs : []) {
+      const arrays = isObject(epoch) && isObject(epoch.grid) ? epoch.grid.arrays : null;
+      if (isObject(arrays) && typeof arrays.present === "string") out.add(arrays.present);
+    }
+  }
+  for (const track of Array.isArray(view.tracks) ? view.tracks : []) {
+    if (!(isObject(track) && track.kind === "field")) continue;
+    for (const entry of Array.isArray(track.segments) ? track.segments : []) {
+      const items = isObject(entry) ? [entry.arrays, ...(Array.isArray(entry.levels) ? entry.levels : [])] : [];
+      for (const item of items) for (const role of ["value", "validity"]) if (isObject(item) && typeof item[role] === "string") out.add(item[role]);
+    }
+  }
+  return out;
+}
+
 function checkOnFields(ctx, view, tracks, grids, declared, sound, entities, supports) {
   const { add, index, used, file } = ctx;
-  const presents = new Map(), okBricks = new Set(), entries = [];
+  const presents = new Map(), okBricks = mayGiveBricks(view), entries = [];
   let total = 0;
   for (const name of [...sound.keys()].sort()) {
     const field = declared.get(name);
