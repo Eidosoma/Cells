@@ -962,7 +962,7 @@ function checkDetail(add, view, file) {
  * where it cannot be read on, said as `code` (a descriptor that cannot be read is said with the index, and an array named
  * twice as array.shared). Its values are held when they are read (package.js).
  */
-function staticArray({ add, index, used, file }, key, where, { dtype, axes, rows = null, mapped = [], code = "track.array", what }) {
+function staticArray({ add, index, used, file }, key, where, { dtype, axes, rows = null, mapped = [], code = "track.array", what, tail = null }) {
   if (index.broken.has(key)) return null;
   const d = typeof key === "string" ? index.arrays[key] : null;
   if (!d) return add(code, `${file}: ${what} names the array ${JSON.stringify(key)}, which is not declared.`, file, where), null;
@@ -970,10 +970,12 @@ function staticArray({ add, index, used, file }, key, where, { dtype, axes, rows
   used.set(key, where);
   const components = NAMES.component_axes;
   let fits = d.dtype === dtype && JSON.stringify(d.axes) === JSON.stringify(axes) && (rows === null || d.shape[0] === rows) && d.chunks.length === 1;
+  // Where `tail` is given, that shape after its rows (a seam's two places of three numbers).
+  fits = fits && (tail === null || JSON.stringify(d.shape.slice(1)) === JSON.stringify(tail));
   fits = fits && axes.every((axis) => (mapped.includes(axis) ? Array.isArray(ownValue(d.index_maps, axis)) : own(components, axis) ? JSON.stringify(ownValue(d.index_maps, axis)) === JSON.stringify(components[axis]) : !own(d.index_maps, axis)));
   if (!fits) {
     const named = axes.map((axis) => (mapped.includes(axis) ? `, its ${axis} axis mapped to the ids of its places` : own(components, axis) ? `, its ${axis} axis mapped to ${JSON.stringify(components[axis])}` : `, its ${axis} axis not mapped`)).join("");
-    return add(code, `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)} in ${d.chunks.length} chunks; ${what} is a static ${dtype} array over ${JSON.stringify(axes)}${rows === null ? "" : ` of ${rows} rows`}${named}, in one chunk.`, file, where), null;
+    return add(code, `${file}: the array ${JSON.stringify(key)} is ${d.dtype} ${JSON.stringify(d.axes)} ${JSON.stringify(d.shape)} in ${d.chunks.length} chunks; ${what} is a static ${dtype} array over ${JSON.stringify(axes)}${rows === null ? "" : ` of ${rows} rows`}${tail === null ? "" : ` (${JSON.stringify(tail)} after its rows)`}${named}, in one chunk.`, file, where), null;
   }
   const bounded = d.chunks.findIndex((chunk) => own(chunk, "time_min_s") || own(chunk, "time_max_s"));
   if (bounded >= 0) return add("chunk.time", `${index.file}: chunk ${bounded} of the static array ${JSON.stringify(key)} gives time bounds; no time indexes it.`, index.file, `arrays.${key}.chunks[${bounded}]`), null;
@@ -1079,7 +1081,7 @@ export class Domain {
     const named = isObject(epoch.arrays) ? epoch.arrays : {}, out = {};
     for (const [role, spec] of Object.entries(this.constructor.STATICS)) {
       if (!own(named, role)) continue;
-      const id = staticArray(this.scope, named[role], `${this.at}.epochs[${k}].arrays.${role}`, { dtype: spec.dtype, axes: spec.axes, rows: spec.rows ? spec.rows(epoch) : null, code: spec.code, what: `the ${spec.words} of the epoch ${JSON.stringify(epoch.epoch_id)} of the domain ${JSON.stringify(this.id)}` });
+      const id = staticArray(this.scope, named[role], `${this.at}.epochs[${k}].arrays.${role}`, { dtype: spec.dtype, axes: spec.axes, rows: spec.rows ? spec.rows(epoch) : null, code: spec.code, what: `the ${spec.words} of the epoch ${JSON.stringify(epoch.epoch_id)} of the domain ${JSON.stringify(this.id)}`, tail: spec.tail ?? null });
       out[role] = id !== null && this.scope.index.sound.has(id) ? id : null;
     }
     return out;
@@ -1236,12 +1238,67 @@ export class SurfaceDomain extends Domain {
     return `${super.wants()}, with its arrays (face_offsets and face_vertices) and, where it lists them, the ids of its vertices and of its faces, one for each, each once; and flat, where the domain says it, true or false`;
   }
 
+  constructor(data, at, scope) {
+    super(data, at, scope);
+    /** Each epoch's face_population of a sound form, by the epoch's place (a large sheet's, revision 2.0, step 5). */
+    this.facePopulations = new Map();
+    /** Each epoch whose face_population is held against its population's declaration (checkFaces), by its place: { name,
+     *  epochId }. Its members are held alive throughout it, and its face ids, when the population's tables are read. */
+    this.faceEpochs = new Map();
+  }
+
   /** The entity of each face. What joins what is held when its arrays are read. */
   checkEpoch(epoch, k, arrays, entities, lives, end) {
     if (own(epoch, "face_entity_ids")) this.checkEntities(epoch, `${this.at}.epochs[${k}]`, entities, lives, end);
-    // A large sheet names a population for its faces: a later round's of revision 2.0 (revision 2.0, step 5).
-    const later = NAMES.later_surface.filter((key) => own(epoch, key)), { add, file } = this.scope;
-    if (later.length) add("surface.entities", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} gives ${later.join(", ")}, a large sheet's, which is a later round's of revision 2.0 and is not read yet.`, file, `${this.at}.epochs[${k}]`);
+    if (own(epoch, "face_population")) this.checkFacePopulation(epoch, k, `${this.at}.epochs[${k}]`);
+  }
+
+  /** A large sheet's epoch (revision 2.0, step 5) names the population its faces are the members of, face f its row f
+   *  (face_population): here its form, and that the epoch gives its faces' entities one way at most; against the
+   *  population, once every domain is read (checkFaces). Each is surface.entities. The tools' validator holds the same. */
+  checkFacePopulation(epoch, k, at) {
+    const { add, file } = this.scope, named = epoch.face_population, what = `the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)}`;
+    if (own(epoch, "face_entity_ids")) return add("surface.entities", `${file}: ${what} gives both face_entity_ids and face_population: its faces' entities one way.`, file, `${at}.face_population`);
+    const keys = NAMES.face_population_keys;
+    if (!(isObject(named) && Object.keys(named).length === keys.length && keys.every((key) => own(named, key) && isId(named[key])))) return add("surface.entities", `${file}: ${what} gives face_population, which is an object of the id of a population (domain_id) and of one of its epochs (epoch_id), and nothing more.`, file, `${at}.face_population`);
+    this.facePopulations.set(k, named);
+  }
+
+  /**
+   * A large sheet's faces against the population each epoch names (face_population), once every domain of the view is read,
+   * in whatever order the view lists them: a population of the view (one that is declared and not sound is said of
+   * itself), one of its epochs, of as many members as the epoch has faces, whose time holds the epoch's (the lead's answer
+   * 10). Each is surface.entities. What needs the population's tables (each member alive throughout the epoch, and the face
+   * ids across the epochs) is held when they are read (package.js, SurfaceReader.verify). The tools' validator holds the
+   * same (check_faces).
+   */
+  checkFaces(domains, declared, end) {
+    const { add, file } = this.scope;
+    for (const [k, named] of [...this.facePopulations].sort(([a], [b]) => a - b)) {
+      const epoch = this.data.epochs[k], at = `${this.at}.epochs[${k}].face_population`, what = `the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)}`;
+      const population = domains.get(named.domain_id), name = named.domain_id;
+      if (!(population instanceof PopulationDomain)) {
+        if (!declared.has(name)) add("surface.entities", `${file}: ${what} names for its faces the population ${JSON.stringify(name)}, which the view does not declare.`, file, at);
+        continue;
+      }
+      const theirs = population.epochs.get(named.epoch_id);
+      if (!theirs) {
+        add("surface.entities", `${file}: ${what} names the epoch ${JSON.stringify(named.epoch_id)} of the population ${JSON.stringify(name)}, which it does not have (${JSON.stringify([...population.epochs.keys()].sort())}).`, file, at);
+        continue;
+      }
+      if (theirs.member_count !== epoch.face_count) {
+        add("surface.entities", `${file}: ${what} has ${epoch.face_count} faces, and the epoch ${JSON.stringify(theirs.epoch_id)} of the population ${JSON.stringify(name)} ${theirs.member_count} members: a face for each.`, file, at);
+        continue;
+      }
+      const start = epoch.start_s, stop = epoch.end_s;
+      if (!(theirs.start_s <= start && (theirs.end_s === null || (stop !== null && stop <= theirs.end_s)))) {
+        add("surface.entities", `${file}: ${what} runs from ${start} to ${stop}, outside the epoch ${JSON.stringify(theirs.epoch_id)} of the population ${JSON.stringify(name)}, [${theirs.start_s}, ${theirs.end_s}): its time lies inside it.`, file, at);
+        continue;
+      }
+      this.faceEpochs.set(k, { name, epochId: theirs.epoch_id });
+    }
+    // With no epoch that names a population, the face ids are held here; else when the tables are read.
+    if (!this.facePopulations.size) this.checkFaceIds(new Map());
   }
 
   /** Each epoch gives its vertices one way: its static array, or the entries of one track of kind surface that name it.
@@ -1260,7 +1317,7 @@ export class SurfaceDomain extends Domain {
   /** The entity of each face (a sheet whose faces are entities): one declared entity for each face, each once, each alive
    *  throughout the epoch, [start_s, end_s) (the last's: to the run's end), compared exactly as numbers. */
   checkEntities(epoch, at, entities, lives, end) {
-    // A member of a population is no declared entity here: a large sheet names its population, a later round's.
+    // A member of a population is no declared entity here: a large sheet names its population (face_population).
     const { add, file } = this.scope, named = epoch.face_entity_ids, known = (id) => (entities instanceof Known ? entities.declared(id) : entities.has(id));
     if (!(Array.isArray(named) && named.length === epoch.face_count && named.every((id) => typeof id === "string" && known(id)) && new Set(named).size === named.length)) return add("surface.entities", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} names in face_entity_ids one declared entity for each of its ${epoch.face_count} faces, each once.`, file, `${at}.face_entity_ids`);
     const start = epoch.start_s, limit = epoch.end_s ?? end;
@@ -1271,19 +1328,16 @@ export class SurfaceDomain extends Domain {
     }
   }
 
-  /** Each epoch as every kind's is held, then the ids of its faces across the epochs (checkFaceIds). */
-  checkEpochs(entities, lives, end) {
-    super.checkEpochs(entities, lives, end);
-    this.checkFaceIds();
-  }
-
   /** A face's id keeps its meaning from one epoch to the next: where two epochs both list face ids and face entities, an id
-   *  that stands in both names the same entity in both (said once for each later epoch, as surface.entities). Nothing is
-   *  held where an epoch lists either not, nor of vertex ids. */
-  checkFaceIds() {
-    const { add, file } = this.scope, seen = new Map(); // a face id -> { entity, epoch }: the entity it names, the epoch that first gave it
+   *  that stands in both names the same entity in both (said once for each later epoch, as surface.entities). A face's
+   *  entity is its face_entity_ids', or its member's, where its epoch names a population that is held and the face is its
+   *  member's (`members`: a function of a face's place to its member's id, by the epoch's place). Nothing is held where an
+   *  epoch lists either not, nor of vertex ids. The tools' validator holds the same (check_face_ids). */
+  checkFaceIds(members, add = this.scope.add) {
+    const file = this.scope.file, seen = new Map(); // a face id -> { entity, epoch }: the entity it names, the epoch that first gave it
     for (const [k, epoch] of this.data.epochs.entries()) {
-      const ids = ownValue(epoch, "face_ids"), named = ownValue(epoch, "face_entity_ids");
+      const ids = ownValue(epoch, "face_ids");
+      const named = members.has(k) && Array.isArray(ids) ? ids.map((_, place) => members.get(k)(place)) : ownValue(epoch, "face_entity_ids");
       if (!(Array.isArray(ids) && Array.isArray(named) && named.length === ids.length && named.every((item) => typeof item === "string"))) continue;
       const wrong = ids.findIndex((face, n) => seen.has(face) && seen.get(face).entity !== named[n]);
       if (wrong >= 0) add("surface.entities", `${file}: the face id ${JSON.stringify(ids[wrong])} names ${JSON.stringify(named[wrong])} in the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)}, and ${JSON.stringify(seen.get(ids[wrong]).entity)} in its earlier epoch ${JSON.stringify(seen.get(ids[wrong]).epoch)}: a face's id keeps its meaning, and what is new has an id of its own.`, file, `${this.at}.epochs[${k}].face_ids`);
@@ -1374,7 +1428,7 @@ export function standsIn(numbers, number) {
 export function tableWrong(columns, epoch, end) {
   const numbers = columns.numbers, n = numbers.length;
   for (let k = 1; k < n; k += 1) if (!(numbers[k] > numbers[k - 1])) return `its numbers do not increase strictly: ${numbers[k - 1]} at row ${k - 1} and ${numbers[k]} at row ${k}`;
-  for (const [, flag] of NAMES.population_pairs) {
+  for (const [, flag] of [...NAMES.population_pairs, NAMES.seam_pair]) {
     const values = columns[flag];
     if (!values) continue;
     for (let k = 0; k < values.length; k += 1) if (values[k] > 1) return `its ${flag} at row ${k} is ${values[k]}: a flag is 0 or 1`;
@@ -1382,8 +1436,19 @@ export function tableWrong(columns, epoch, end) {
   const { born, birth_s: birth, retired, death_s: death, has_parent: has, parent } = columns;
   if (born && retired) for (let k = 0; k < n; k += 1) if (born[k] && retired[k] && !(birth[k] < death[k])) return `the member ${numbers[k]} is born at ${birth[k]} and retired at ${death[k]}: a birth is strictly before its death`;
   if (has) for (let k = 0; k < n; k += 1) if (has[k] && parent[k] === numbers[k]) return `the member ${numbers[k]} is its own parent`;
+  // A junction's two ends in one population are two members (answer 10); a seam's two places are not one place, compared
+  // as numbers (+0 and -0 are one), as a segment's two ends are.
+  const { from: first, to: second, has_seam: seamed, seam } = columns, size = 3 * NAMES.seam_ends;
+  if (first && second) for (let k = 0; k < n; k += 1) if (first[k] === second[k]) return `the junction ${numbers[k]} has both its ends at the member ${first[k]}: a junction joins two different members`;
+  if (seamed) for (let k = 0; k < n; k += 1) if (seamed[k] && [0, 1, 2].every((c) => seam[size * k + c] === seam[size * k + 3 + c])) return `the seam of the junction ${numbers[k]} has its two places at one place`;
   for (let k = 0; k < n; k += 1) if (!aliveIn(epoch, end, columns, k)) return `the member ${numbers[k]} is alive at no time of the epoch`;
   return null;
+}
+
+/** A junction's two ends, as row k of a table gives them by its columns: each null where its column is not given (a
+ *  constant end, or no junction). The tools' validator holds the same (ends_of). */
+export function endsOf(columns, k) {
+  return Object.keys(NAMES.junction_ends).map((end) => (columns[end] ? columns[end][k] : null));
 }
 
 /** Whether the member of row k of a table (`columns`) is alive at some time in an epoch, [start_s, end_s) (a null end_s: to
@@ -1416,8 +1481,8 @@ export function tablesWrong(tables, end) {
       for (const [earlier, other] of tables.slice(0, e)) {
         const found = standsIn(other.numbers, numbers[k]);
         if (found < 0) continue;
-        const a = lifeOf(other, found), b = lifeOf(columns, k);
-        if (a.some((value, m) => value !== b[m])) return `the member ${numbers[k]} stands in the epochs ${JSON.stringify(earlier.epoch_id)} and ${JSON.stringify(epoch.epoch_id)} with another birth, death or parent in one`;
+        const a = [...lifeOf(other, found), ...endsOf(other, found)], b = [...lifeOf(columns, k), ...endsOf(columns, k)];
+        if (a.some((value, m) => value !== b[m])) return `the member ${numbers[k]} stands in the epochs ${JSON.stringify(earlier.epoch_id)} and ${JSON.stringify(epoch.epoch_id)} with another birth, death, parent or end in one`;
         break;
       }
     }
@@ -1448,7 +1513,8 @@ export class PopulationDomain extends Domain {
   static KIND = "population";
   static CAPABILITY = NAMES.domain_capability.population;
   static ELEMENTS = {}; // its members lie on its tracks' entity axis, which is no domain's element axis
-  static STATICS = Object.fromEntries(Object.entries(NAMES.population_columns).map(([role, dtype]) => [role, { dtype, axes: ["entity"], rows: (epoch) => epoch.member_count, required: role === "numbers", code: "population.table", words: `column ${role}` }]));
+  // Each column over [entity], but a seam's, over [entity, end, xyz]: two places of three numbers after its rows.
+  static STATICS = Object.fromEntries(Object.entries(NAMES.population_columns).map(([role, dtype]) => [role, { dtype, axes: NAMES.population_column_axes[role] ?? ["entity"], rows: (epoch) => epoch.member_count, required: role === "numbers", code: "population.table", words: `column ${role}`, ...(own(NAMES.population_column_axes, role) ? { tail: [NAMES.seam_ends, 3] } : {}) }]));
   static PLACED = "a declared entity of the instance kind context";
 
   constructor(data, at, scope) {
@@ -1469,20 +1535,49 @@ export class PopulationDomain extends Domain {
   }
 
   checkEpochs() {
-    const { add, file } = this.scope;
+    const { add, file } = this.scope, joining = own(this.data, "joins");
     for (const [k, epoch] of this.data.epochs.entries()) {
       const at = `${this.at}.epochs[${k}].arrays`, named = epoch.arrays, roles = Object.keys(named), what = `the epoch ${JSON.stringify(epoch.epoch_id)} of the population ${JSON.stringify(this.id)}`;
-      const later = roles.filter((role) => NAMES.later_columns.includes(role)), stray = roles.filter((role) => !own(NAMES.population_columns, role) && !later.includes(role));
-      const unpaired = NAMES.population_pairs.filter(([a, b]) => own(named, a) !== own(named, b)), wrong = [];
-      if (later.length) wrong.push(`gives ${later.join(", ")}, a large sheet's columns, which are a later round's of revision 2.0 and are not read yet`);
+      const stray = roles.filter((role) => !own(NAMES.population_columns, role));
+      const unpaired = [...NAMES.population_pairs, NAMES.seam_pair].filter(([a, b]) => own(named, a) !== own(named, b)), wrong = [];
       if (stray.length) wrong.push(`gives ${stray.map((role) => JSON.stringify(role)).join(", ")}, which is no column of a table (${Object.keys(NAMES.population_columns).join(", ")})`);
       if (!own(named, "numbers")) wrong.push("gives no numbers");
       if (unpaired.length) wrong.push(`gives ${unpaired.map(([a, b]) => `one of ${a} and ${b} without the other`).join(" and ")}`);
+      // A large sheet's junctions (answer 10): their columns in a population that joins, and each of its ends given
+      // exactly one way, its column or its constant on the domain.
+      const junction = NAMES.junction_columns.filter((role) => own(named, role));
+      if (junction.length && !joining) wrong.push(`gives ${junction.join(", ")}, which only a population of junctions gives (one that says joins)`);
+      for (const [end, constant] of joining ? Object.entries(NAMES.junction_ends) : []) {
+        if (own(named, end) === own(this.data, constant)) wrong.push(`gives the end ${end} of its junctions ${own(named, end) ? "both by its column and by" : "neither by its column nor by"} ${constant}: one way`);
+      }
       for (const words of wrong) add("population.table", `${file}: ${what} ${words}.`, file, at);
       const arrays = this.checkStatics(epoch, k);
       this.statics.set(epoch.epoch_id, arrays);
       if (!wrong.length) this.shaped.add(epoch.epoch_id);
     }
+  }
+
+  /**
+   * A population of junctions (a large sheet's, answer 10), once every domain of the view is read, in whatever order the
+   * view lists them: `joins` names a population the view declares, not itself (one that is declared and not sound is said
+   * of itself); a constant end (from_entity_id, to_entity_id) is given only where it joins, and names a declared entity,
+   * not a member. Each is population.table. Where both populations are held, every number of its `from` and `to` columns
+   * is held to be a number of the population it joins when their tables are read (package.js, PopulationReader.verifyJoins:
+   * `this.joined` names it here, where it is a sound population). The tools' validator holds the same (check_joins).
+   */
+  checkJoins(domains, declared, entities) {
+    const { add, file } = this.scope, data = this.data, what = `the population ${JSON.stringify(this.id)}`;
+    const constants = Object.values(NAMES.junction_ends).filter((key) => own(data, key));
+    this.joined = null;
+    if (!own(data, "joins")) {
+      if (constants.length) add("population.table", `${file}: ${what} gives ${constants.join(", ")}, which only a population of junctions gives (one that says joins).`, file, this.at);
+      return;
+    }
+    const name = data.joins, joined = typeof name === "string" ? domains.get(name) : undefined;
+    if (!(isId(name) && name !== this.id && (joined instanceof PopulationDomain || declared.has(name)))) add("population.table", `${file}: ${what} joins ${JSON.stringify(name)}: a population of junctions joins another population the view declares.`, file, `${this.at}.joins`);
+    else if (joined instanceof PopulationDomain) this.joined = name;
+    const known = (id) => (entities instanceof Known ? entities.declared(id) : entities.has(id));
+    for (const key of constants) if (!(typeof data[key] === "string" && known(data[key]))) add("population.table", `${file}: ${what} gives ${key} ${JSON.stringify(data[key])}, which is no declared entity: a constant end of its junctions is one declared entity.`, file, `${this.at}.${key}`);
   }
 
   /** A population's track's entry against the epoch it names: one of the population's, holding the entry's segment
@@ -2139,9 +2234,8 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     seenDomains.add(data.domain_id);
     const Kind = typeof data.kind === "string" ? ownValue(DOMAINS, data.kind) ?? null : null;
     if (Kind && Kind.CAPABILITY !== null && !required.has(Kind.CAPABILITY)) add("capability.undeclared", `${file}: the domain ${JSON.stringify(data.domain_id)} is a ${Kind.KIND}, which needs ${Kind.CAPABILITY}, and the run does not require it.`, file, `${at}.kind`);
-    // What of a population is a large sheet's is a later round's of revision 2.0 (revision 2.0, step 5).
-    const later = Kind === PopulationDomain ? NAMES.later_population.filter((key) => own(data, key)) : [];
-    if (later.length) add("population.table", `${file}: the population ${JSON.stringify(data.domain_id)} gives ${later.join(", ")}, a large sheet's, which is a later round's of revision 2.0 and is not read yet.`, file, at);
+    // A population of junctions needs what a junction's relationships need (revision 2.0, step 5; the lane's choice).
+    if (Kind === PopulationDomain && own(data, "joins") && !required.has(NAMES.relationship_capability[NAMES.junction_kinds[0]])) add("capability.undeclared", `${file}: the population ${JSON.stringify(data.domain_id)} joins another, a population of junctions, which needs ${NAMES.relationship_capability[NAMES.junction_kinds[0]]}, and the run does not require it.`, file, `${at}.joins`);
     if (!Kind || !Kind.sound(data, entities, frames, timed ? time : null)) {
       add("domain.field", `${file}: the domain ${JSON.stringify(data.domain_id)} needs a kind of ${Object.keys(DOMAINS).join(", ")}, ${Kind?.PLACED ?? Domain.PLACED}, and its topology epochs in time order inside the run with no gap and no overlap, each with an id of its own, start_s, end_s (null: the run's end, the last only) and ${Kind ? Kind.wants() : "what its kind asks"}.`, file, at);
       continue;
@@ -2150,6 +2244,13 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     domains.set(domain.id, domain);
     if (Kind === PopulationDomain) reserved(add, data.of.type, NAMES.cells_entity_types, example, "type of a population's members", file, `${at}.of.type`);
     domain.checkEpochs(entities, lives, timed ? time.end_s : null);
+  }
+  // A large sheet (revision 2.0, step 5): a surface's faces against the population they are the members of, and junctions
+  // against the population they join, once every domain is read (the tools' validator: check_domains).
+  const declaredOnes = declaredPopulations(view);
+  for (const domain of domains.values()) {
+    if (domain instanceof SurfaceDomain) domain.checkFaces(domains, declaredOnes, timed ? time.end_s : null);
+    else if (domain instanceof PopulationDomain) domain.checkJoins(domains, declaredOnes, entities);
   }
 
   // ---- the entries of the tracks that lie on a domain's elements (sections 8.2 to 8.5). A track that names its domain is
@@ -2338,9 +2439,20 @@ export function checkView(add, view, index, file, runId, { example = false, aske
   const junctions = checkJunctions(add, relations, sound, file), named = new Set(relations.filter((relation) => isObject(relation) && NAMES.junction_kinds.includes(relation.kind) && typeof relation.from === "string").map((relation) => relation.from));
   // A quantity that says how it is signed (directed) is of junctions: each declared entity of its track is one by its
   // declaration (`named`). A word other than the contract's is said with the quantity, an undeclared entity with the track.
+  // A large sheet's junctions (revision 2.0, step 5) are the members of a population that joins another, by its
+  // declaration, sound or not: a track of such a population may say it, and so may a track of such members by their ids;
+  // a track of a population that joins none may not. The tools' validator holds the same (check_directed).
+  const joining = new Set(listOf(view, "domains").filter((item) => isObject(item) && item.kind === "population" && isId(item.domain_id) && own(item, "joins")).map((item) => item.domain_id));
+  const ofPopulations = declaredPopulations(view);
   for (const [t, track] of (Array.isArray(view.tracks) ? view.tracks : []).entries()) {
-    if (!(isObject(track) && tracks.get(track.track_id)?.track === track && own(quantityOf(track), "directed") && Array.isArray(track.entity_ids))) continue;
-    const stray = track.entity_ids.find((id) => typeof id === "string" && entities.has(id) && !named.has(id));
+    if (!(isObject(track) && tracks.get(track.track_id)?.track === track && own(quantityOf(track), "directed"))) continue;
+    const population = own(track, "entity_ids") ? null : track.population_id;
+    if (typeof population === "string" && ofPopulations.has(population) && !joining.has(population)) {
+      add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(track.track_id)} says how it is signed (directed), and its population ${JSON.stringify(population)} is of no junctions (a population that says joins).`, file, `tracks[${t}].quantity.directed`);
+      continue;
+    }
+    if (!Array.isArray(track.entity_ids)) continue;
+    const stray = track.entity_ids.find((id) => typeof id === "string" && entities.has(id) && !named.has(id) && populationOf(id, joining) === null);
     if (stray !== undefined) add("quantity.field", `${file}: the quantity of the track ${JSON.stringify(track.track_id)} says how it is signed (directed), and its entity ${JSON.stringify(stray)} is no junction (an entity with a relationship of the kind ${NAMES.junction_kinds[0]} and one of the kind ${NAMES.junction_kinds[1]}).`, file, `tracks[${t}].quantity.directed`);
   }
   // ---- a member's id where an entity's is taken (revision 2.0, step 5): written the one way, said here; standing in its

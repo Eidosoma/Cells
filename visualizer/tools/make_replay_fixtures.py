@@ -2140,7 +2140,129 @@ def populations(out, most=POPULATION_MEMBERS):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations}
+def junctions_compact(out):
+    """The sheet of the fixture junctions stated through populations: a large sheet's compact form, with the same numbers.
+
+    The run junctions-a of the fixture junctions (its docstring has the numbers), its cells and junctions declared as rows
+    of tables in place of entities one by one (POPULATIONS.md, "A large sheet"), so that a test holds the reader's answers
+    for the two forms the same. The four cells are the population `cells` (of the type example.cell, "Cell"), cell-k its
+    member cells:k, its own entity sheet-0, its table giving each cell's life, there for the whole run (flags 0); the
+    surface's one epoch names it for its faces (face_population), face f its row f. The seven junctions are three populations, each joining `cells`, of the entity junctions-0 (the sheet's junctions as
+    a whole, context): `joins`, the five between two cells, from and to columns of the cells' numbers in the order of the
+    fixture junctions (j-0-1, j-0-2, j-1-3, j-2-3, j-0-3), the last with its seam from (1, 1, 0.5) to (3, 3, 0.5) where the
+    two share no edge (in the fixture junctions a shape of kind segment); `bath-joins`, the one from bath-0, its first end
+    the constant from_entity_id bath-0 and its second its to column (cell 0); `node-joins`, the one to node-0, its first end
+    its from column (cell 3) and its second the constant to_entity_id node-0. The tracks of the cells and the junctions name
+    their populations; those of the bath, the node and the sheet are as in the fixture junctions. Of the junctions' tracks
+    the flow is given for all three populations, and the difference across, the flow of each member, the vector and the
+    category for `joins`. No relationship is declared: a member's ends are its table's.
+    """
+    folder, run_id, dt, height = out / "junctions-compact", "junctions-a", 0.25, 0.5
+    times = [n * dt for n in range(5)]
+    whole = {"start_s": 0.0, "end_s": 1.0, "end_inclusive": True}
+    linear = {"max_gap_s": dt, "basis": "Invented: a constant rate between samples"}
+    held = {"basis": "Invented: set at each sample and held to the next"}
+    arrays = Arrays(run_id)
+    lower_left = [(0, 0), (2, 0), (0, 2), (2, 2)]
+    vertices, joins = add_faces(arrays, "e0", [tuple((x0 + x, y0 + y) for x, y in SQUARE) for x0, y0 in lower_left])
+    joins["vertices"] = arrays.add("e0-vertices", "float64", ["vertex", "xyz"], [len(vertices), 3], [float(v) for x, y in vertices for v in (x, y, height)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])})
+    surface_epochs = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "vertex_count": len(vertices), "face_count": 4, "face_ids": [f"f{k}" for k in range(4)], "face_population": {"domain_id": "cells", "epoch_id": "c0"}, "arrays": joins}]
+    arrays.add("sheet-time", "float64", ["sample"], [len(times)], times, times=times)
+
+    def m0(k, t):
+        """The amount of m0 in cell k at t, as the fixture junctions gives it."""
+        return (4.0 - t / 4.0, 2.0, 2.0, 1.0 - 0.75 * t if t <= 0.5 else 0.625 + 3.25 * (t - 0.5))[k]
+
+    def at_end(end, t):
+        """m0 at a junction's end at t: a cell's (its number), the bath's level, the node's content."""
+        return m0(end, t) if isinstance(end, int) else 4.0 if end == "bath-0" else 1.0 + 2.0 * t if t <= 0.5 else 2.0 - 2.0 * (t - 0.5)
+
+    # The three populations of junctions: (its id, its rows: each (first end, second end, the flow of m0 at t, its seam)).
+    between = [(0, 1, 0.5, None), (0, 2, 0.5, None), (1, 3, 0.5, None), (2, 3, 0.5, None), (0, 3, 0.25, ((1.0, 1.0, height), (3.0, 3.0, height)))]
+    groups = {
+        "joins": [(a, b, (lambda flow: lambda t: flow)(flow), seam) for a, b, flow, seam in between],
+        "bath-joins": [("bath-0", 0, lambda t: 1.0, None)],
+        "node-joins": [(3, "node-0", lambda t: 2.0 if t < 0.5 else -2.0, None)],
+    }
+    # The cells' table gives their lives too, every one there for the whole run (its flags 0), as the fixture's cells are.
+    lives = {"numbers": ("uint32", [0, 1, 2, 3]), "birth_s": ("float64", [0.0] * 4), "born": ("uint8", [0] * 4), "death_s": ("float64", [0.0] * 4), "retired": ("uint8", [0] * 4)}
+    domains = [{"domain_id": "cells", "kind": "population", "entity_id": "sheet-0", "of": {"type": "example.cell", "label": "Cell"}, "epochs": [{"epoch_id": "c0", "start_s": 0.0, "end_s": None, "member_count": 4, "arrays": {role: arrays.add(f"cells-c0-{role}", dtype, ["entity"], [4], values) for role, (dtype, values) in lives.items()}}]}]
+    for name, rows in groups.items():
+        count, columns = len(rows), {"numbers": ("uint32", ["entity"], [len(rows)], list(range(len(rows))))}
+        domain = {"domain_id": name, "kind": "population", "entity_id": "junctions-0", "of": {"type": "example.junction", "label": "Junction"}, "joins": "cells"}
+        for k, (end, constant) in enumerate(C.JUNCTION_ENDS.items()):
+            if all(isinstance(row[k], int) for row in rows):
+                columns[end] = ("uint32", ["entity"], [count], [row[k] for row in rows])
+            else:
+                domain[constant] = rows[0][k]
+        if any(row[3] for row in rows):
+            columns["seam"] = ("float64", list(C.POPULATION_COLUMN_AXES["seam"]), [count, C.SEAM_ENDS, 3], [v for row in rows for place in (row[3] or ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))) for v in place])
+            columns["has_seam"] = ("uint8", ["entity"], [count], [1 if row[3] else 0 for row in rows])
+        maps = {"seam": {"xyz": list(C.COMPONENT_AXES["xyz"])}}
+        named = {role: arrays.add(f"{name}-j0-{role}", dtype, axes, shape, values, index_maps=maps.get(role)) for role, (dtype, axes, shape, values) in columns.items()}
+        domains.append({**domain, "epochs": [{"epoch_id": "j0", "start_s": 0.0, "end_s": None, "member_count": count, "arrays": named}]})
+
+    def track(track_id, label, population, values, shape, quantity, policy, axes=("sample", "entity"), maps=None):
+        """A quantity of a population over the sheet's stream, its one entry in the population's one epoch."""
+        key = arrays.add(f"{track_id}-values", "float64", list(axes), [len(times), *shape], values, index_maps=maps, times=times)
+        epoch = "c0" if population == "cells" else "j0"
+        return {"track_id": track_id, "kind": "quantity", "label": label, "population_id": population, "stream_id": "sheet", "quantity": quantity, "segments": [{"segment_id": "s0", "topology_epoch": epoch, "arrays": {"value": key}, "interpolation": policy}], "origin": INVENTED}
+
+    def entity_track(track_id, label, entity_ids, values, quantity, policy, origin=INVENTED):
+        """A quantity of declared entities over the sheet's stream, as the fixture junctions gives it."""
+        key = arrays.add(f"{track_id}-values", "float64", ["sample", "entity"], [len(times), len(entity_ids)], values, times=times)
+        return {"track_id": track_id, "kind": "quantity", "label": label, "entity_ids": entity_ids, "stream_id": "sheet", "quantity": quantity, "segments": [{"segment_id": "s0", "arrays": {"value": key}, "interpolation": policy}], "origin": origin}
+
+    amounts = [value for t in times for k in range(4) for value in (m0(k, t), k + t, 10.0 + k)]
+    tracks = [track("cell-amount", "Amounts in each cell", "cells", amounts, [4, len(MEMBERS)], {"meaning": "An invented amount of each of three members in each cell", "unit": "amol", "role": "state", "members": MEMBERS}, {"value": "linear", **linear}, ("sample", "entity", "member"))]
+    flow = {"meaning": "The flow of m0 through each junction, from its first end to its second", "unit": "amol/s", "role": "rate", "directed": "from_to"}
+    for name, rows in groups.items():
+        tracks.append(track(f"{name}-flow", "The flow through each junction", name, [row[2](t) for t in times for row in rows], [len(rows)], flow, {"value": "hold", **held}))
+    rows = groups["joins"]
+    tracks += [
+        track("joins-difference", "The difference across each junction", "joins", [at_end(b, t) - at_end(a, t) for t in times for a, b, _, _ in rows], [len(rows)], {"meaning": "m0 at each junction's second end less m0 at its first", "unit": "amol", "role": "state", "directed": "to_minus_from"}, {"value": "linear", **linear}),
+        track("joins-member-flow", "The flow of each member through each junction", "joins", [value for t in times for _, _, flow_of, _ in rows for value in (flow_of(t), 0.0, 0.0)], [len(rows), len(MEMBERS)], {"meaning": "The flow of each member through each junction, from its first end to its second", "unit": "amol/s", "role": "rate", "members": MEMBERS, "directed": "from_to"}, {"value": "hold", **held}, ("sample", "entity", "member")),
+        track("joins-heading", "A vector of each junction", "joins", [value for _ in times for n in range(len(rows)) for value in (float(n), 0.0, 1.0)], [len(rows), 3], {"meaning": "An invented vector of each junction, (n, 0, 1) for the n-th, in the world", "unit": "1", "role": "state", "components": list(C.COMPONENT_AXES["xyz"]), "basis_frame_id": "world"}, {"value": "hold", **held}, ("sample", "entity", "xyz"), {"xyz": list(C.COMPONENT_AXES["xyz"])}),
+    ]
+    state = arrays.add("joins-state-values", "uint8", ["sample", "entity"], [len(times), len(rows)], [1] * (len(times) * len(rows)), times=times)
+    tracks.append({"track_id": "joins-state", "kind": "quantity", "label": "Whether each junction is open", "population_id": "joins", "stream_id": "sheet", "quantity": {"meaning": "Whether each junction is open or shut, set from outside", "unit": "1", "role": "categorical", "categories": {"0": "shut", "1": "open"}}, "segments": [{"segment_id": "s0", "topology_epoch": "j0", "arrays": {"value": state}, "interpolation": {"value": "hold"}}], "origin": INVENTED})
+    node = [1.0 + 2.0 * t if t <= 0.5 else 2.0 - 2.0 * (t - 0.5) for t in times]
+    tracks += [
+        entity_track("bath-level", "The bath's level", ["bath-0"], [4.0] * len(times), {"meaning": "The level of m0 the bath is held at", "unit": "amol", "role": "state"}, {"value": "hold", **held}, origin=SET),
+        entity_track("node-content", "The node's content", ["node-0"], node, {"meaning": "The amount of m0 in the node, which fills and empties", "unit": "amol", "role": "state"}, {"value": "linear", **linear}),
+        entity_track("sheet-total", "The total of m0", ["sheet-0"], [10.0] * len(times), {"meaning": "The cells' and the node's amount of m0, less what the bath has given since 0 s: conserved", "unit": "amol", "role": "state"}, {"value": "linear", **linear}),
+    ]
+    entity = lambda name, label, kind, instance="individual": {"id": name, "label": label, "type": f"example.{kind}", "instance_kind": instance, "lifetime": ALWAYS}  # noqa: E731
+    entities = [entity("sheet-0", "A sheet of cells", "sheet", "context"), entity("junctions-0", "The sheet's junctions", "junctions", "context"), entity("bath-0", "A bath", "bath"), entity("node-0", "A node", "node")]
+    shapes = [{"representation_id": "sheet-0-faces", "entity_id": "sheet-0", "frame_id": "world", "kind": "surface", "domain_id": "sheet-0-surface", "origin": SURFACE_SHAPE}]
+    capabilities = ["raw_binary@1", "entity_quantity@1", "sheet_geometry@1", "quantity_members@1", "junctions@1", C.POPULATIONS_CAPABILITY]
+    drawn = [{"id": "sheet-drawn", "applies_to": {"representations": ["sheet-0-faces"]}, "says": "Each cell is drawn as a flat square of its own, both of its sides.", "primitive": "Flat polygons", "tessellation": "Each face is cut into triangles for drawing only"}]
+    view = view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=invented("Four square cells lie flat and still; an invented amount of m0 flows between them, from a bath held at its value and into a node that fills and empties, and its total stays 10. The cells and the junctions are stated as tables.", rendering=drawn),
+        entities=entities,
+        domains=[{"domain_id": "sheet-0-surface", "kind": "surface", "entity_id": "sheet-0", "frame_id": "world", "flat": True, "epochs": surface_epochs}, *domains],
+        shapes=shapes,
+        streams=[{"stream_id": "sheet", "label": "The sheet, every 1/4 s", "segments": [{"segment_id": "s0", "support": whole, "time": "sheet-time"}]}],
+        tracks=tracks,
+    )
+    write_run(folder, run_id, view, arrays)
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-junctions-compact", "title": "Junctions stated as tables (conformance fixture)", "question": "Does a sheet whose cells and junctions are stated as tables of members give the same sheet as one whose cells and junctions are declared one by one?", "description": "The four invented square cells of the fixture junctions, with their bath and node, stated through populations. Nothing here is a result."},
+            [{"id": "subject-0", "label": "An invented sheet of cells"}],
+            [run_entry(run_id, "sheet", "Four cells joined, stated as tables", {"sample_interval_s": dt})],
+            capabilities,
+        ),
+    )
+    return folder
+
+
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations, "junctions-compact": junctions_compact}
 
 
 def main(argv=None):

@@ -48,7 +48,7 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
@@ -235,6 +235,12 @@ cpSync(path.join(play, "sheet"), wholeCounts, { recursive: true });
   writeFileSync(file, text.replace('"vertex_count": 24,', '"vertex_count": 24.0,').replace('"face_count": 7,', '"face_count": 7.0,'));
 }
 restamp(wholeCounts);
+// The sheet stated as tables once more, its domains listed the other way round: the junctions before the cells they join,
+// and the surface after the cells its faces are. A sound package: neither validator reads a domain in the view's order.
+const reordered = path.join(play, "junctions-compact-reordered");
+cpSync(path.join(play, "junctions-compact"), reordered, { recursive: true });
+edit(path.join(reordered, "runs", "junctions-a", "view.json"), (v) => v.domains.reverse());
+restamp(reordered);
 // The forms once more, with what else a package may say: the body seen through says false, the helix is left-handed,
 // and the view carries `camera_presets`, a section the contract does not name (camera presets left the run's view on
 // 7 December 2026: docs/spatial_replay_v2/SHAPES.md). It is passed over as any field the contract does not name is,
@@ -342,6 +348,17 @@ const RISING = { of: "field-rule", run: "rising" }, LEVEL_RUN = { of: "field-rul
 const BODIES = { of: "populations", run: "bodies-a" };
 const domainOf = (view, id) => view.domains.find((domain) => domain.domain_id === id);
 const tableOf = (view, epoch) => domainOf(view, "bodies").epochs.find((item) => item.epoch_id === epoch).arrays;
+// The sheet stated as tables (revision 2.0, step 5): its cells the population `cells`, its junctions `joins` (between two
+// cells, the fifth with a seam), `bath-joins` (from the constant bath-0) and `node-joins` (to the constant node-0).
+const COMPACT = { of: "junctions-compact", run: "junctions-a" };
+const joinsOf = (view, id) => domainOf(view, id).epochs[0].arrays, facesOf = (view) => domainOf(view, "sheet-0-surface").epochs[0];
+const withoutJunctions = (b) => {
+  b.manifest((m) => (m.required_capabilities = m.required_capabilities.filter((name) => name !== "junctions@1")));
+  b.view((v) => {
+    v.required_capabilities = v.required_capabilities.filter((name) => name !== "junctions@1");
+    for (const track of v.tracks) delete track.quantity?.directed;
+  });
+};
 const POSE_OF_BODIES = { track_id: "bodies-poses", kind: "rigid_pose", population_id: "bodies", parent_frame_id: "world", stream_id: "steps", origin: { kind: "simulated", says: "Invented." }, segments: [] };
 const membersOf = (view, id) => trackOf(view, id).quantity.members;
 /** Another declared entity, for a track that is given two. */
@@ -888,11 +905,42 @@ const BREACHES = [
   { ...BODIES, name: "a table with no numbers", code: "population.table", make: (b) => b.view((v) => delete tableOf(v, "p0").numbers) },
   { ...BODIES, name: "a column of a table of no name", code: "population.table", make: (b) => b.view((v) => (tableOf(v, "p0").weight = "bodies-p0-born")) },
   { ...BODIES, name: "two epochs' numbers of the other's rows", code: "population.table", make: (b) => b.view((v) => ([tableOf(v, "p0").numbers, tableOf(v, "p1").numbers] = [tableOf(v, "p1").numbers, tableOf(v, "p0").numbers])) },
-  // A large sheet's, a later round's of revision 2.0, refused by name wherever it stands.
-  { ...BODIES, name: "a large sheet's column of a table, a later round's", code: "population.table", make: (b) => b.view((v) => (tableOf(v, "p0").from = "bodies-p0-parent")) },
-  { ...BODIES, name: "a population that joins another, a later round's", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bodies").joins = "bodies")) },
-  { ...BODIES, name: "a population's constant end, a later round's", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bodies").from_entity_id = "all-bodies")) },
-  { ...SHEET, name: "a surface's epoch whose faces are a population, a later round's", code: "surface.entities", make: (b) => b.view((v) => (epochOf(v).face_population = { domain_id: "bodies", epoch_id: "p0" })) },
+  // A large sheet (revision 2.0, step 5; POPULATIONS.md, "A large sheet", with answer 10). Its junctions (population.table):
+  // their columns in a population that joins another, which the view declares and which is not itself; each end given
+  // exactly one way, its column or a constant that names a declared entity; the two ends in one population two members (the
+  // lead's check); an end a number of the population joined; a seam's two places not one, its flag 0 or 1, with it.
+  { ...COMPACT, name: "a junction's column in a population that joins none", code: "population.table", make: (b) => b.view((v) => ((joinsOf(v, "cells").from = joinsOf(v, "joins").from), delete joinsOf(v, "joins").from)) },
+  { ...BODIES, name: "a constant end in a population that joins none", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bodies").from_entity_id = "all-bodies")) },
+  { ...COMPACT, name: "a population that joins itself", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "joins").joins = "joins")) },
+  { ...COMPACT, name: "a population that joins one the view does not declare", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").joins = "elsewhere")) },
+  { ...COMPACT, name: "a junction's end given both by its column and by its constant", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").to_entity_id = "node-0")) },
+  { ...COMPACT, name: "a junction's end given neither by its column nor by its constant", code: "population.table", make: (b) => b.view((v) => delete domainOf(v, "bath-joins").from_entity_id) },
+  { ...COMPACT, name: "a constant end that is no declared entity", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").from_entity_id = "bath-9")) },
+  { ...COMPACT, name: "a constant end that is a member", code: "population.table", make: (b) => b.view((v) => (domainOf(v, "bath-joins").from_entity_id = "cells:1")) },
+  { ...COMPACT, name: "a junction with both its ends at one member", code: "population.table", make: (b) => b.array("joins-j0-to", (t) => (t[0] = 0)) },
+  { ...COMPACT, name: "a junction with both its ends at one member, the junctions listed before the cells", code: "population.table", make: (b) => (b.view((v) => v.domains.reverse()), b.array("joins-j0-to", (t) => (t[0] = 0))) },
+  { ...COMPACT, name: "a junction's end that is no number of the population it joins", code: "population.table", make: (b) => b.array("node-joins-j0-from", (f) => (f[0] = 9)) },
+  { ...COMPACT, name: "a junction's end that is no number of the population it joins, the junctions listed before the cells", code: "population.table", make: (b) => (b.view((v) => v.domains.reverse()), b.array("node-joins-j0-from", (f) => (f[0] = 9))) },
+  { ...COMPACT, name: "a seam whose two places are one", code: "population.table", make: (b) => b.array("joins-j0-seam", (s) => s.copyWithin(27, 24, 27)) },
+  { ...COMPACT, name: "a seam's flag of 2", code: "population.table", make: (b) => b.array("joins-j0-has_seam", (f) => (f[4] = 2)) },
+  { ...COMPACT, name: "a seam without its flag", code: "population.table", make: (b) => b.view((v) => delete joinsOf(v, "joins").has_seam) },
+  { ...COMPACT, name: "a seam over another axis", code: "population.table", make: (b) => b.index((i) => (i.arrays["joins-j0-seam"].axes = ["entity", "ends", "xyz"])) },
+  // Its faces (surface.entities): one way at most; face_population of its form, naming a population and one of its epochs
+  // that the view declares; of as many members as faces, and its time inside the epoch's (the lead's check); each member
+  // alive throughout the surface's epoch, as a face's declared entity is (the lane's choice).
+  { ...COMPACT, name: "a surface's epoch that names its faces both ways", code: "surface.entities", make: (b) => b.view((v) => (facesOf(v).face_entity_ids = ["bath-0", "node-0", "sheet-0", "junctions-0"])) },
+  { ...COMPACT, name: "a face_population of another form", code: "surface.entities", make: (b) => b.view((v) => delete facesOf(v).face_population.epoch_id) },
+  { ...COMPACT, name: "a face_population that names no population the view declares", code: "surface.entities", make: (b) => b.view((v) => (facesOf(v).face_population.domain_id = "others")) },
+  { ...COMPACT, name: "a face_population that names no epoch of its population", code: "surface.entities", make: (b) => b.view((v) => (facesOf(v).face_population.epoch_id = "c9")) },
+  { ...COMPACT, name: "a surface's epoch whose population's epoch has another number of members", code: "surface.entities", make: (b) => b.view((v) => (facesOf(v).face_population = { domain_id: "joins", epoch_id: "j0" })) },
+  { ...COMPACT, name: "a surface's epoch whose population's epoch has another number of members, the surface listed last", code: "surface.entities", make: (b) => b.view((v) => ((facesOf(v).face_population = { domain_id: "joins", epoch_id: "j0" }), v.domains.reverse())) },
+  { ...COMPACT, name: "a surface's epoch outside the epoch of its population", code: "surface.entities", also: ["population.track"], make: (b) => b.view((v) => (domainOf(v, "cells").epochs[0].end_s = 0.5)) },
+  { ...COMPACT, name: "a face's member that is not alive throughout its epoch", code: "surface.entities", also: ["lifetime.sample", "capability.undeclared"], make: (b) => (b.array("cells-c0-retired", (f) => (f[2] = 1)), b.array("cells-c0-death_s", (t) => (t[2] = 0.5))) },
+  // What a large sheet needs: junctions@1 where a population joins another; and how a quantity is signed only where it is
+  // of junctions (quantity.field).
+  { ...COMPACT, name: "a population that joins another, in a run that does not require junctions@1", code: "capability.undeclared", make: withoutJunctions },
+  { ...BODIES, name: "a quantity of a population of no junctions that says how it is signed", code: "quantity.field", make: (b) => (b.manifest((m) => m.required_capabilities.push("junctions@1")), b.view((v) => (v.required_capabilities.push("junctions@1"), (trackOf(v, "sizes").quantity.directed = "from_to")))) },
+  { ...COMPACT, name: "a member of no junctions on a track that says how it is signed", code: "quantity.field", make: (b) => b.view((v) => Object.assign(trackOf(v, "node-content"), { entity_ids: ["cells:0"], quantity: { ...trackOf(v, "node-content").quantity, directed: "from_to" } })) },
   { ...BODIES, name: "a summary over a population, a later round's", code: "quantity.field", make: (b) => b.view((v) => (trackOf(v, "sizes").quantity.summary = { population_id: "bodies", statistic: "count" })) },
   // Each column is an array of the table (rule 14), with no least and most, never NaN.
   { ...BODIES, name: "a table's column named by another column too", code: "array.shared", make: (b) => b.view((v) => (tableOf(v, "p0").born = "bodies-p0-retired")) },
@@ -967,12 +1015,12 @@ const SOURCE_BREACHES = [
   { of: "driven-shaft", name: "an .npz member's chunk whose least is above the least of its values read", code: "chunk.range", make: (folder) => edit(path.join(folder, "runs", "drag-2", "source_arrays.json"), (i) => (i.arrays["work-s0"].chunks[0].value_min = 1)) },
   { of: "many-turns", name: "a source array that still maps its entity axis", code: "array.descriptor", make: (folder) => edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["shaft-phase-values"].index_maps.entity = ["shaft-0"])) },
   // A population (revision 2.0, step 5) at the source level, held as at the play level.
-  { of: "populations", name: "a large sheet's column of a population's table, in a source package", code: "population.table", make: (folder) => edit(path.join(folder, "runs", "bodies-a", "view.json"), (v) => (tableOf(v, "p1").to = "bodies-p1-parent")) },
+  { of: "junctions-compact", name: "a junction's end given both by its column and by its constant, in a source package", code: "population.table", make: (folder) => edit(path.join(folder, "runs", "junctions-a", "view.json"), (v) => (domainOf(v, "node-joins").from_entity_id = "bath-0")) },
   { of: "many-turns", name: "a source array that gives bricks, which only a packager would cut", code: "chunk.brick", make: (folder) => (["experiment_package.json", "runs/turns-a/view.json"].forEach((name) => edit(path.join(folder, name), (d) => d.required_capabilities.push("array_bricks@1"))), edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
 ];
 
 test("the two validators pass the sound packages and give the same code for each breach", async () => {
-  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32"].map((name) => path.join(play, name));
+  const sound = [...FIXTURES, "many-turns-small", "body-with-part-flipped", "curve-indexed", "body-with-part-held", "sheet-whole-counts", "forms-other", "driven-shaft-negative-zero", "driven-shaft-float32", "junctions-compact-reordered"].map((name) => path.join(play, name));
   const sources = FIXTURES.map((name) => path.join(fixtures, name));
   const copy = (from, k, kind) => {
     const folder = path.join(scratch, kind, String(k).padStart(2, "0"));
@@ -1797,6 +1845,36 @@ test("a flat sheet of cells joined by junctions: each cell's members, each junct
   // The sheet says it is flat, and every vertex lies at z = 0.5.
   const sheet = run.surface("sheet-0-surface", 0.375);
   assert.deepEqual([sheet.status, sheet.flat, sheet.vertexCount, Array.from(sheet.vertices).filter((_, k) => k % 3 === 2)], ["static", true, 9, Array(9).fill(0.5)]);
+  // The same sheet stated as tables (make_replay_fixtures.py, junctions-compact; revision 2.0, step 5): its cells the
+  // population `cells`, cell-k its member cells:k, its faces named by the population; its seven junctions three populations
+  // that join it, the bath's and the node's ends their constants. The reader gives the same geometry, the same two ends and
+  // seam of each junction, and the same values, at each saved sample and between two, the two forms read side by side.
+  const compact = await open("junctions-compact", "junctions-a");
+  assert.equal(compact.blocked, null);
+  const cellOf = (id) => (id.startsWith("cell-") ? `cells:${id.slice(5)}` : id);
+  const JOINS = [["j-0-1", "joins:0"], ["j-0-2", "joins:1"], ["j-1-3", "joins:2"], ["j-2-3", "joins:3"], ["j-0-3", "joins:4"], ["j-bath", "bath-joins:0"], ["j-node", "node-joins:0"]];
+  const read = (found) => [found.status, found.value ?? null, found.values ? Array.from(found.values) : null];
+  for (const time of [0, 0.25, 0.375, 0.5, 0.875, 1]) {
+    await run.prepare(time);
+    await compact.prepare(time);
+    const [stated, tabled] = [run.surface("sheet-0-surface", time), compact.surface("sheet-0-surface", time)];
+    assert.deepEqual(["vertices", "faceOffsets", "faceVertices"].map((key) => Array.from(tabled[key])), ["vertices", "faceOffsets", "faceVertices"].map((key) => Array.from(stated[key])));
+    assert.deepEqual([tabled.facePopulation, Array.from(tabled.faceNumbers, (n) => `cells:${n}`), tabled.faceEntityIds, tabled.flat], [{ population: "cells", epoch: "c0" }, stated.faceEntityIds.map(cellOf), null, stated.flat]);
+    for (const [id, member] of JOINS) {
+      const [one, other] = [run.junction(id), compact.member(member, time)];
+      const seam = run.shapes.get(`${id}-seam`)?.ends ?? null;
+      assert.deepEqual([other.status, other.from, other.to, other.seam], ["read", cellOf(one.from), cellOf(one.to), seam], `${id} and ${member} at ${time}`);
+      assert.deepEqual(read(compact.sample(`${member.split(":")[0]}-flow`, time, "at", { entity: member })), read(run.sample("junction-flow", time, "at", { entity: id })), `the flow of ${id} at ${time}`);
+    }
+    for (const [id, member] of JOINS.slice(0, 5)) {
+      for (const [ours, theirs] of [["joins-difference", "junction-difference"], ["joins-member-flow", "junction-member-flow"], ["joins-heading", "junction-heading"], ["joins-state", "junction-state"]]) assert.deepEqual(read(compact.sample(ours, time, "at", { entity: member })), read(run.sample(theirs, time, "at", { entity: id })), `${theirs} of ${id} at ${time}`);
+    }
+    for (let k = 0; k < 4; k += 1) assert.deepEqual(read(compact.sample("cell-amount", time, "at", { entity: `cells:${k}` })), read(run.sample("cell-amount", time, "at", { entity: `cell-${k}` })), `cell ${k} at ${time}`);
+    for (const id of ["bath-level", "node-content", "sheet-total"]) assert.deepEqual(read(compact.sample(id, time)), read(run.sample(id, time)), `${id} at ${time}`);
+  }
+  assert.deepEqual(["joins-flow", "bath-joins-flow", "joins-difference", "joins-heading"].map((id) => compact.tracks.get(id).directed), ["from_to", "from_to", "to_minus_from", null]);
+  const ends = compact.population("bath-joins", 0.5);
+  assert.deepEqual([ends.joins, ends.fromEntity, ends.toEntity, ends.from, Array.from(ends.to)], ["cells", "bath-0", null, null, [0]]);
   // The flat body: on face f, m0 is f + 4t and m1 10 + f - 4t, linear; face 2 is masked at 1/2 s, both members at once.
   const body = await open("junctions", "members-b");
   assert.equal(body.blocked, null);
@@ -2443,10 +2521,9 @@ const SCHEMA_BREACHES = {
   "a chunk that gives a brick, of an array that gives no bricks": "index",
   // Populations (revision 2.0, step 5): what a schema can see of them, in the view alone.
   "a table with no numbers": "view",
-  "a large sheet's column of a table, a later round's": "view",
-  "a population that joins another, a later round's": "view",
-  "a population's constant end, a later round's": "view",
-  "a surface's epoch whose faces are a population, a later round's": "view",
+  "a constant end in a population that joins none": "view",
+  "a surface's epoch that names its faces both ways": "view",
+  "a face_population of another form": "view",
   "a summary over a population, a later round's": "view",
   "an epoch of more members than the limit": "view",
   "an epoch of no member": "view",

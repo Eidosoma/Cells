@@ -482,8 +482,9 @@ def detail_schema():
 EPOCH_EXTRAS = {
     "surface": {
         "face_entity_ids": {"description": "One declared entity for each face, each once, each alive throughout the epoch (the validators hold the entities and their lives).", "type": "array", "items": {"type": "string"}, "uniqueItems": True},
-        # A large sheet names a population for its faces: a later round's of revision 2.0 (step 5), refused by name.
-        **{key: False for key in C.LATER_SURFACE},
+        # A large sheet (revision 2.0, step 5) names the population its faces are the members of, in place of
+        # face_entity_ids: its id and one of its epochs, nothing more (the validators hold them to the view's).
+        "face_population": obj(list(C.FACE_POPULATION_KEYS), {key: ref("id") for key in C.FACE_POPULATION_KEYS}, additionalProperties=False, description="The population whose members the faces are, face f its row f, and the epoch of it: in place of face_entity_ids (needs populations@1)."),
     },
     # A population's epoch counts its members, from 1 to the limit, provisional (revision 2.0, step 5).
     "population": {"member_count": {"description": f"The members of the epoch's table, at most {C.POPULATION_LIMIT} (provisional).", "allOf": [ref("count"), {"minimum": 1, "maximum": C.POPULATION_LIMIT}]}},
@@ -509,13 +510,18 @@ def domain_schema():
         # What a declaration of the kind may say, true or false (a surface: whether it is flat, its vertices' heights held by
         # the validators).
         flags = {key: {"description": f"Optional: true or false ({key}).", "type": "boolean"} for key in kind.FLAGS}
-        then = {"properties": {**flags, "epochs": {"items": {"required": required, "properties": properties}}}}
+        items = {"required": required, "properties": properties}
+        if name == "surface":
+            items["not"] = {"required": ["face_entity_ids", "face_population"]}  # its faces' entities one way at most
+        then = {"properties": {**flags, "epochs": {"items": items}}}
         if name == "population":
-            # A population has no frame of its own; it says what each member is; a large sheet's fields and columns are a
-            # later round's of revision 2.0 (step 5), refused by name.
+            # A population has no frame of its own; it says what each member is; a population of junctions (a large sheet's,
+            # revision 2.0, step 5) names the one it joins, and a constant end only beside it (which end is given how, the
+            # validators hold).
             then["required"] = ["of"]
-            then["properties"].update({"of": obj(["type", "label"], {"type": {"allOf": [ref("namespaced"), engine_name(C.CELLS_ENTITY_TYPES)]}, "label": ref("words")}), **{key: False for key in C.LATER_POPULATION}})
-            properties["arrays"]["properties"].update({key: False for key in C.LATER_COLUMNS})
+            ends = {key: {"description": f"Only with joins: one declared entity, the end {end} of every junction, in place of the column {end}.", **ref("words")} for end, key in C.JUNCTION_ENDS.items()}
+            then["properties"].update({"of": obj(["type", "label"], {"type": {"allOf": [ref("namespaced"), engine_name(C.CELLS_ENTITY_TYPES)]}, "label": ref("words")}), "joins": {"description": "A population of junctions: the population whose members its junctions join.", **ref("id")}, **ends})
+            then["allOf"] = [when({"required": [key]}, {"required": ["joins"]}) for key in C.JUNCTION_ENDS.values()]
         else:
             then["required"] = ["frame_id"]
         kinds.append(when(has("kind", {"const": name}), then))

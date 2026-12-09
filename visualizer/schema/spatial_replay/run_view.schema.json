@@ -550,7 +550,29 @@
             },
             "uniqueItems": true
            },
-           "face_population": false
+           "face_population": {
+            "type": "object",
+            "required": [
+             "domain_id",
+             "epoch_id"
+            ],
+            "properties": {
+             "domain_id": {
+              "$ref": "#/$defs/id"
+             },
+             "epoch_id": {
+              "$ref": "#/$defs/id"
+             }
+            },
+            "additionalProperties": false,
+            "description": "The population whose members the faces are, face f its row f, and the epoch of it: in place of face_entity_ids (needs populations@1)."
+           }
+          },
+          "not": {
+           "required": [
+            "face_entity_ids",
+            "face_population"
+           ]
           }
          }
         }
@@ -614,10 +636,22 @@
               "description": "The id of the epoch's column has_parent: a static uint8 array over ['entity'].",
               "type": "string"
              },
-             "from": false,
-             "to": false,
-             "seam": false,
-             "has_seam": false
+             "from": {
+              "description": "The id of the epoch's column from: a static uint32 array over ['entity'].",
+              "type": "string"
+             },
+             "to": {
+              "description": "The id of the epoch's column to: a static uint32 array over ['entity'].",
+              "type": "string"
+             },
+             "seam": {
+              "description": "The id of the epoch's column seam: a static float64 array over ['entity', 'end', 'xyz'].",
+              "type": "string"
+             },
+             "has_seam": {
+              "description": "The id of the epoch's column has_seam: a static uint8 array over ['entity'].",
+              "type": "string"
+             }
             }
            },
            "member_count": {
@@ -665,12 +699,47 @@
           }
          }
         },
-        "joins": false,
-        "from_entity_id": false,
-        "to_entity_id": false
+        "joins": {
+         "description": "A population of junctions: the population whose members its junctions join.",
+         "$ref": "#/$defs/id"
+        },
+        "from_entity_id": {
+         "description": "Only with joins: one declared entity, the end from of every junction, in place of the column from.",
+         "$ref": "#/$defs/words"
+        },
+        "to_entity_id": {
+         "description": "Only with joins: one declared entity, the end to of every junction, in place of the column to.",
+         "$ref": "#/$defs/words"
+        }
        },
        "required": [
         "of"
+       ],
+       "allOf": [
+        {
+         "if": {
+          "required": [
+           "from_entity_id"
+          ]
+         },
+         "then": {
+          "required": [
+           "joins"
+          ]
+         }
+        },
+        {
+         "if": {
+          "required": [
+           "to_entity_id"
+          ]
+         },
+         "then": {
+          "required": [
+           "joins"
+          ]
+         }
+        }
        ]
       }
      }

@@ -348,16 +348,24 @@ export const NAMES = Object.freeze({
     "death_s": "float64",
     "retired": "uint8",
     "parent": "uint32",
-    "has_parent": "uint8"
+    "has_parent": "uint8",
+    "from": "uint32",
+    "to": "uint32",
+    "seam": "float64",
+    "has_seam": "uint8"
   },
   "population_pairs": [
     ["birth_s", "born"],
     ["death_s", "retired"],
     ["parent", "has_parent"]
   ],
-  "later_population": ["joins", "from_entity_id", "to_entity_id"],
-  "later_columns": ["from", "to", "seam", "has_seam"],
-  "later_surface": ["face_population"],
+  "junction_fields": ["joins", "from_entity_id", "to_entity_id"],
+  "junction_ends": { "from": "from_entity_id", "to": "to_entity_id" },
+  "junction_columns": ["from", "to", "seam", "has_seam"],
+  "seam_pair": ["seam", "has_seam"],
+  "seam_ends": 2,
+  "population_column_axes": { "seam": ["entity", "end", "xyz"] },
+  "face_population_keys": ["domain_id", "epoch_id"],
   "later_quantity": ["summary"],
   "population_tracks": ["position", "direction", "rigid_pose", "phase", "quantity"],
   "population_shapes": ["marker", "sphere", "capsule", "heading_glyph", "ellipsoid", "cylinder", "ring", "cone", "box", "helix"]

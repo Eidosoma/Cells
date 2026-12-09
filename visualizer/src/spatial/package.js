@@ -565,6 +565,22 @@ class SurfaceReader extends DomainReader {
   }
 
   /**
+   * A large sheet's epoch (revision 2.0, step 5): { facePopulation, faceNumbers } where the epoch names the population its
+   * faces are the members of and the validators hold it so (check.js, checkFaces), `facePopulation` { population, epoch }
+   * and `faceNumbers` that epoch's table's own column of numbers (face f is the member <population>:<faceNumbers[f]>), or
+   * null where its table cannot be read; both null where the epoch names none. undefined while the table is not read (put
+   * in `needs`). Nothing is made for a face.
+   */
+  facesFrom(epoch, needs = null, keep = null) {
+    const k = this.epochs.indexOf(epoch), named = this.checked.faceEpochs.get(k);
+    if (!named) return { facePopulation: null, faceNumbers: null };
+    const population = this.run.populations.get(named.name), theirs = population?.epochOf(named.epochId);
+    const table = theirs ? population.tableOf(theirs, needs, keep) : null;
+    if (table === undefined) return undefined;
+    return { facePopulation: Object.freeze({ population: named.name, epoch: named.epochId }), faceNumbers: table ? table.numbers : null };
+  }
+
+  /**
    * What joins what in an epoch: { faceOffsets, faceVertices }, read whole through the store and held to the contract
    * once, in one pass (facesWrong); undefined while a resource is not read (put in `needs`). Throws the ReplayProblem
    * where they break the contract, at every call.
@@ -588,7 +604,8 @@ class SurfaceReader extends DomainReader {
 
   /**
    * The surface at a time, on a side: the epoch in force and its { status, epoch, vertexCount, faceCount, vertices,
-   * valid, faceOffsets, faceVertices, vertexIds, faceIds, faceEntityIds, flat }, `flat` whether the surface says it is
+   * valid, faceOffsets, faceVertices, vertexIds, faceIds, faceEntityIds, facePopulation, faceNumbers, flat } (a large
+   * sheet's faces: facesFrom), `flat` whether the surface says it is
    * flat (every vertex at one height in its frame, held by the whole check). `vertices` holds three numbers for each vertex
    * in the domain's frame, and `faceOffsets` and `faceVertices` what joins what: face f's vertices, by their places, are
    * faceVertices[faceOffsets[f]] up to faceVertices[faceOffsets[f + 1]]. All are typed arrays read through the store;
@@ -603,10 +620,10 @@ class SurfaceReader extends DomainReader {
     if (!epoch) return UNAVAILABLE("The surface has no epoch at this time.");
     const ids = this.arraysOf(epoch), fixed = own(epoch.arrays, "vertices"), track = fixed ? null : this.movingOf(epoch);
     if (!ids.face_offsets || !ids.face_vertices || (fixed ? !ids.vertices : !track)) return UNAVAILABLE("The arrays of the surface's epoch at this time cannot be read.");
-    const faces = this.facesOf(epoch, needs, keep);
+    const faces = this.facesOf(epoch, needs, keep), members = this.facesFrom(epoch, needs, keep);
     if (!fixed) {
       const found = this.elementsAt(track, time, side, needs, keep);
-      if (faces === undefined || found.status === "loading") return LOADING;
+      if (faces === undefined || members === undefined || found.status === "loading") return LOADING;
       if (found.count === undefined || !found.values || found.epoch !== epoch.epoch_id) return found.count === undefined ? found : UNAVAILABLE(found.reason ?? "The surface's track has no vertices in this epoch at this time.");
       found.vertexCount = epoch.vertex_count;
       found.faceCount = epoch.face_count;
@@ -616,14 +633,16 @@ class SurfaceReader extends DomainReader {
       found.vertexIds = epoch.vertex_ids ?? null;
       found.faceIds = epoch.face_ids ?? null;
       found.faceEntityIds = epoch.face_entity_ids ?? null;
+      found.facePopulation = members.facePopulation;
+      found.faceNumbers = members.faceNumbers;
       found.track = track.id;
       found.flat = this.flat;
       return found;
     }
     const vertices = this.whole(ids.vertices, needs, keep);
-    if (faces === undefined || vertices === undefined) return LOADING;
+    if (faces === undefined || vertices === undefined || members === undefined) return LOADING;
     let surface = this.fixed.get(epoch.epoch_id);
-    if (!surface) this.fixed.set(epoch.epoch_id, (surface = Object.freeze({ status: "static", epoch: epoch.epoch_id, vertexCount: epoch.vertex_count, faceCount: epoch.face_count, vertices, valid: null, ...faces, vertexIds: epoch.vertex_ids ?? null, faceIds: epoch.face_ids ?? null, faceEntityIds: epoch.face_entity_ids ?? null, flat: this.flat })));
+    if (!surface) this.fixed.set(epoch.epoch_id, (surface = Object.freeze({ status: "static", epoch: epoch.epoch_id, vertexCount: epoch.vertex_count, faceCount: epoch.face_count, vertices, valid: null, ...faces, vertexIds: epoch.vertex_ids ?? null, faceIds: epoch.face_ids ?? null, faceEntityIds: epoch.face_entity_ids ?? null, ...members, flat: this.flat })));
     return surface;
   }
 
@@ -642,6 +661,37 @@ class SurfaceReader extends DomainReader {
         }
       }
     }
+    this.verifyFaces();
+  }
+
+  /**
+   * A large sheet's faces (revision 2.0, step 5), once its populations' tables are read (after RunView.verify holds them):
+   * each epoch that names a held population, held against its declaration (check.js, checkFaces), has every member of the
+   * table it names alive throughout it, as a face's declared entity is (surface.entities); then the face ids across the
+   * epochs, a face's entity read from its population's table (checkFaceIds). Where no epoch names a population, the face
+   * ids were held with the declarations. The tools' validator holds the same (check_faces).
+   */
+  verifyFaces() {
+    const checked = this.checked;
+    if (!checked.facePopulations.size) return;
+    const members = new Map(), end = this.run.read?.end ?? null, file = this.run.entry.view;
+    for (const [k, { name, epochId }] of [...checked.faceEpochs].sort(([a], [b]) => a - b)) {
+      const population = this.run.populations.get(name), table = population?.held ? population.tables.get(epochId) : null;
+      if (!table) continue; // the population's own problems are said of it
+      const epoch = this.epochs[k], start = epoch.start_s, limit = epoch.end_s ?? end;
+      let row = 0;
+      for (; row < table.count; row += 1) {
+        const { birth_s: birth, death_s: death } = PopulationReader.lifeAt(table, row);
+        if (!((birth === null || birth <= start) && (death === null || limit === null || death >= limit))) break;
+      }
+      if (row < table.count) {
+        const { birth_s: birth, death_s: death } = PopulationReader.lifeAt(table, row);
+        this.run.note(new ReplayProblem("surface.entities", `${file}: the epoch ${JSON.stringify(epoch.epoch_id)} of the surface ${JSON.stringify(this.id)} has the member ${JSON.stringify(memberId(name, table.numbers[row]))} for its face ${row}, which is not alive throughout the epoch, [${start}, ${limit}): its lifetime is [${birth}, ${death}).`, file, `${checked.at}.epochs[${k}].face_population`));
+        continue;
+      }
+      members.set(k, (place) => memberId(name, table.numbers[place]));
+    }
+    checked.checkFaceIds(members, (code, says, where, field) => this.run.note(new ReplayProblem(code, says, where, field)));
   }
 
   /** The rows of an entry of the surface's own track of kind surface, read whole: where it says it is flat, the heights
@@ -682,6 +732,12 @@ class PopulationReader extends DomainReader {
     super(run, checked);
     /** What each member is: { type, label } (a member is shown as the label and its number: "Body 4172"). */
     this.of = Object.freeze({ type: checked.data.of.type, label: checked.data.of.label });
+    /** A population of junctions (a large sheet's, revision 2.0, step 5): the population whose members its junctions join,
+     *  where the validators hold it so (check.js, checkJoins), else null; and each end given by one declared entity in
+     *  place of its column (from_entity_id, to_entity_id), else null. */
+    this.joins = checked.joined ?? null;
+    this.fromEntity = typeof checked.data.from_entity_id === "string" ? checked.data.from_entity_id : null;
+    this.toEntity = typeof checked.data.to_entity_id === "string" ? checked.data.to_entity_id : null;
     /** Each epoch's table once read, by its id: a frozen { epoch, count, numbers, birth_s, born, death_s, retired, parent,
      *  has_parent } of typed views over the store's own bytes (a column the epoch does not give is null), or null where it
      *  cannot be read or breaks the contract (said once). */
@@ -796,6 +852,24 @@ class PopulationReader extends DomainReader {
     const required = Array.isArray(this.run.view.required_capabilities) ? this.run.view.required_capabilities : [];
     if (changes && !required.includes(NAMES.lifetime_capability)) this.run.note(new ReplayProblem("capability.undeclared", `${this.run.entry.view}: the population ${JSON.stringify(this.id)} has members born or retired within the run, which needs ${NAMES.lifetime_capability}, and the run does not require it.`, this.run.entry.view, this.checked.at));
     return true;
+  }
+
+  /** A population of junctions, once every population is verified: where it and the population it joins are both held,
+   *  every number of its `from` and `to` columns is a number of that population (population.table, said once). The tools'
+   *  validator holds the same (PopulationDomain.check_joins, its last part). */
+  verifyJoins() {
+    const joined = this.joins ? this.run.populations.get(this.joins) : null;
+    if (!(this.held && joined?.held)) return;
+    for (const epoch of this.epochs) {
+      const table = this.tables.get(epoch.epoch_id);
+      for (const end of Object.keys(NAMES.junction_ends)) {
+        const column = table[end];
+        for (let row = 0; column && row < column.length; row += 1) {
+          if (joined.find(column[row])) continue;
+          return this.run.note(new ReplayProblem("population.table", `${this.run.entry.view}: the population ${JSON.stringify(this.id)} has the junction ${table.numbers[row]} in its epoch ${JSON.stringify(epoch.epoch_id)} with its end ${end} at ${column[row]}, which is no number of the population ${JSON.stringify(this.joins)} it joins.`, this.run.entry.view, `${this.checked.at}.epochs`));
+        }
+      }
+    }
   }
 }
 
@@ -1445,7 +1519,7 @@ export class RunView {
     const table = population.tableOf(epoch, needs, keep);
     if (table === undefined) return LOADING;
     if (!table) return UNAVAILABLE("The population's table of this epoch cannot be read.");
-    return { status: "read", population: population.id, of: population.of, ...table };
+    return { status: "read", population: population.id, of: population.of, joins: population.joins, fromEntity: population.fromEntity, toEntity: population.toEntity, ...table };
   }
 
   /**
@@ -1465,7 +1539,15 @@ export class RunView {
     const row = standsIn(found.numbers, number);
     if (row < 0) return UNAVAILABLE(`The member ${JSON.stringify(id)} is not in its population's table at this time: it is alive at no time of the epoch ${JSON.stringify(found.epoch)}.`);
     const life = PopulationReader.lifeAt(found, row), parent = found.has_parent && found.has_parent[row] ? memberId(population.id, found.parent[row]) : null;
-    return { status: "read", id: memberId(population.id, number), population: population.id, number, label: `${population.of.label} ${number}`, type: population.of.type, epoch: found.epoch, row, alive: population.aliveAt(number, time, side) === true, ...life, parent };
+    const read = { status: "read", id: memberId(population.id, number), population: population.id, number, label: `${population.of.label} ${number}`, type: population.of.type, epoch: found.epoch, row, alive: population.aliveAt(number, time, side) === true, ...life, parent };
+    // A junction of a large sheet (revision 2.0, step 5): its two ends, each a member's id of the population it joins or
+    // the one declared entity named on the domain, and its seam's two places, or null where it has none.
+    if (population.joins) {
+      read.from = found.from ? memberId(population.joins, found.from[row]) : population.fromEntity;
+      read.to = found.to ? memberId(population.joins, found.to[row]) : population.toEntity;
+      read.seam = found.has_seam && found.has_seam[row] ? [Array.from(found.seam.subarray(6 * row, 6 * row + 3)), Array.from(found.seam.subarray(6 * row + 3, 6 * row + 6))] : null;
+    }
+    return read;
   }
 
   /** One row of an array, for `length` numbers from its start: a typed view over the store's chunk (no copy), or undefined
@@ -1720,6 +1802,7 @@ export class RunView {
     // Each population's tables first (revision 2.0, step 5): where it is held, its members' lives are the run's for the rows
     // below, and a member's id where an entity's is taken names a number of its tables (entity.id).
     for (const population of this.populations.values()) population.verify();
+    for (const population of this.populations.values()) population.verifyJoins();
     if (this.read) {
       const held = new Map([...this.populations].filter(([, population]) => population.held));
       for (const [field, words] of memberIdsWrong(entityPlaces(this.view), this.read.populations, held)) this.note(new ReplayProblem("entity.id", `${this.entry.view}: ${field} ${words}.`, this.entry.view, field));
