@@ -583,3 +583,609 @@ def test_scheduled_uncoupled_drag_direction_n2_and_fr81_exchange_composition():
     ck2 = next(w.final for w in whole2 if abs(float(w.final.time) - 0.004) < 1e-12)
     _, _, res2_ck = rlr.device_run(spec2, ck2)
     assert same_state(f2, res2_ck.final.state)
+
+
+def test_live_motor_session_fr85_parity_split_checkpoint_and_planted_faults(tmp_path):
+    """FR-87 compiled end-to-end verification (Tier 3):
+    1) 5-shaft coupled SPD `cells.cycle.ion_rotary_serial@1` on a buffered membrane (FR-71) +
+       passive proton leak + passive closed reaction + `cells.heat.trapezoid_nonnegative@1` (FR-72),
+       zero external torque, driven online through `LiveMotorSession` (`WindowPolicy(window_steps=32,
+       row_checks='device')`) across mixed off-grid and on-grid marks (0.00437, 0.008, 0.01163, 0.016)
+       with CCW -> 1-CW + R_rev -> CCW + R_nom:
+       - 0-ULP bitwise parity against offline FR-85 `windows.run_windowed(export_replay_spec())`
+         and `< 1e-14` parity against `runner.run(export_replay_spec())`;
+       - live `observe()` after each switch matches offline observations to `< 1e-14`;
+       - inward proton transport across all intervals, zero external work, continuous unwrapped
+         angles with zero edge impulse, nonnegative Cholesky drag heat, group-total viscous heat
+         == total motor work (`<= 1e-12` rel), and closed `end_pairs`;
+       - `compile_count == 1` and `row_checks_compile_count == 1`;
+    2) Split-checkpoint save/load (`save_snapshot` / `LiveMotorSession.load_snapshot`) both BEFORE
+       and AFTER `set_rotor_controls` at off-grid mark `t = 0.00437 s`, resuming to `0.016 s` with
+       0-ULP bitwise identity and identical `export_fr85_controls()`;
+    3) Planted faults: 1-step-late stale control decisively caught by FR-85 parity witness, and
+       mid-session invalid updates fail closed with zero state corruption."""
+    import numpy as np
+    import pytest
+
+    from cells.definitions.specs import ConfigError
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy, run_windowed
+
+    r_diag, r_off = 0.151965111605, -0.005838638395
+    r_nom = [[r_diag if i == j else r_off for j in range(5)] for i in range(5)]
+    r_rev = [
+        [
+            (1.12 * r_diag if i == 0 else 1.04 * r_diag)
+            if i == j
+            else (0.85 * r_off if (i == 0 or j == 0) else 1.05 * r_off)
+            for j in range(5)
+        ]
+        for i in range(5)
+    ]
+
+    raw = _fr85_coupled_buffered_world(dt=1e-3, end=0.016)
+    raw["experiment"]["observation_times"] = [0.0, 0.008, 0.016]
+    spec = parse_spec(raw)
+    policy = WindowPolicy(window_steps=32, row_checks="device")
+
+    # 1. Online session across mixed off-grid & on-grid marks with pre- & post-switch snapshots.
+    with LiveMotorSession(spec, policy=policy) as session:
+        obs_t0 = session.observe()
+        seg1 = session.advance_to(0.00437, observe="end")
+        assert seg1.end_time == 0.00437 and seg1.executed_steps == 5
+        st_t1 = seg1.checkpoint.state
+
+        # Save PRE-switch off-grid snapshot.
+        pre_dir = session.save_snapshot(tmp_path / "ckpt_pre_offgrid")
+
+        # Mid-session planted invalid controls: fail closed with zero state/control corruption.
+        bad_non_spd = [[-0.1 if i == j else 0.0 for j in range(5)] for i in range(5)]
+        ctrl_before = session.current_controls
+        for bad_call in (
+            lambda: session.set_rotor_controls(directions={"r0": 0}),
+            lambda: session.set_rotor_controls(coupling_resistance=bad_non_spd),
+            lambda: session.set_rotor_controls(drag={"r0": 0.2}),
+            lambda: session.advance_to(0.002),
+        ):
+            with pytest.raises(ConfigError):
+                bad_call()
+        assert session.current_controls == ctrl_before
+        assert same_state(session.checkpoint.state, st_t1)
+
+        # Apply live reversal + modified SPD resistance at off-grid t1 = 0.00437.
+        session.set_rotor_controls(directions={"r0": -1}, coupling_resistance=r_rev)
+        obs_t1 = session.observe()
+
+        # Save POST-switch off-grid snapshot.
+        post_dir = session.save_snapshot(tmp_path / "ckpt_post_offgrid")
+
+        # On-grid inspection mark without control change.
+        seg2 = session.advance_to(0.008, observe="end")
+        assert seg2.end_time == 0.008 and seg2.executed_steps == 4
+        st_t2 = seg2.checkpoint.state
+
+        # Off-grid mark t3 = 0.01163 -> restore (+1, R_nom).
+        seg3 = session.advance_to(0.01163, observe="end")
+        assert seg3.end_time == 0.01163 and seg3.executed_steps == 4
+        st_t3 = seg3.checkpoint.state
+        session.set_rotor_controls(directions={"r0": 1}, coupling_resistance=r_nom)
+        obs_t3 = session.observe()
+
+        # Advance to on-grid end t4 = 0.016 via advance_by.
+        seg4 = session.advance_by(0.016 - 0.01163, observe="end")
+        assert seg4.end_time == 0.016 and seg4.executed_steps == 5
+        st_end = seg4.checkpoint.state
+
+        assert session.compile_count == 1
+        assert session.row_checks_compile_count == 1
+        assert session.row_checks_report is not None
+        assert session.row_checks_report["host_decided"]["failed"] == 0
+
+        pairs = end_pairs(session)
+        assert {
+            "local",
+            "outside",
+            "total",
+            "charge",
+            "electrode",
+            "reservoir_work",
+            "energy",
+            "rotor_energy",
+            "rotor_turns",
+        } <= set(pairs)
+        assert all(abs(res) <= tol for res, tol in pairs.values())
+
+        exported_ctrl = session.export_fr85_controls()
+        replay_spec = session.export_replay_spec(
+            exact_grid=True, observation_times=[0.0, 0.00437, 0.008, 0.01163, 0.016]
+        )
+        live_step_index = session.step_index
+        live_time = session.time
+
+    # Offline FR-85 replay: 0-ULP bitwise parity against run_windowed AND < 1e-14 vs runner.run.
+    off_win = run_windowed(replay_spec, policy=policy)
+    assert off_win.final.step_index == live_step_index and off_win.final.time == live_time
+    assert same_state(st_end, off_win.final.state)
+
+    off_run = run(replay_spec)
+    assert off_run.final.step_index == live_step_index and off_run.final.time == live_time
+    for field_name in st_end._fields:
+        np.testing.assert_allclose(
+            np.asarray(getattr(st_end, field_name)),
+            np.asarray(getattr(off_run.final.state, field_name)),
+            rtol=1e-14,
+            atol=1e-15,
+            err_msg=field_name,
+        )
+
+    # Live observe() right after each switch matches offline runner observations to < 1e-14.
+    obs_idx = {round(float(t), 6): k for k, t in enumerate(np.asarray(off_run.observations.times))}
+    for obs_live, t_key in ((obs_t0, 0.0), (obs_t1, 0.00437), (obs_t3, 0.01163)):
+        k = obs_idx[t_key]
+        for col in ("rotor_speed_rad_s", "rotor_population_torque_pN_nm", "cycle_rate_fmol_s"):
+            np.testing.assert_allclose(
+                np.asarray(getattr(obs_live, col)[0]),
+                np.asarray(getattr(off_run.observations, col)[k]),
+                rtol=1e-14,
+                atol=1e-15,
+                err_msg=(t_key, col),
+            )
+    # Physical sign reversal on shaft 0 (+ -> - -> +) while neighbors stay positive.
+    assert float(obs_t0.rotor_speed_rad_s[0, 0]) > 0.0
+    assert float(obs_t1.rotor_speed_rad_s[0, 0]) < 0.0
+    assert float(obs_t3.rotor_speed_rad_s[0, 0]) > 0.0
+    assert np.all(np.asarray(obs_t1.rotor_speed_rad_s[0, 1:]) > 0.0)
+
+    # Conservation & continuity across segments.
+    seg_states = (st_t1, st_t2, st_t3, st_end)
+    prev_cyc = np.zeros(5)
+    prev_q = np.zeros(5)
+    for s_cur in seg_states:
+        cyc = np.asarray(s_cur.cycle_count[0])
+        q_d = np.asarray(s_cur.rotor_dissipated_energy_pJ)
+        assert np.all(cyc > prev_cyc)
+        assert np.all(q_d >= prev_q)
+        np.testing.assert_array_equal(np.asarray(s_cur.rotor_external_work_pJ), np.zeros(5))
+        prev_cyc, prev_q = cyc, q_d
+    assert float(st_t1.rotor_angle_rad[0]) > 0.0
+    assert float(st_t3.rotor_angle_rad[0]) < float(st_t1.rotor_angle_rad[0])
+    assert float(st_end.rotor_angle_rad[0]) > float(st_t3.rotor_angle_rad[0])
+    w_motor = float(np.sum(st_end.rotor_population_energy_pJ))
+    q_drag = float(np.sum(st_end.rotor_dissipated_energy_pJ))
+    assert abs(w_motor - q_drag) / q_drag <= 1e-12
+
+    # 2a. Split-checkpoint reload POST-switch at off-grid t1 = 0.00437 -> 0-ULP bitwise identity.
+    with LiveMotorSession.load_snapshot(post_dir, policy=policy) as res_post:
+        assert res_post.time == 0.00437 and res_post.current_controls.directions["r0"] == -1
+        res_post.advance_to(0.008, observe=None)
+        res_post.advance_to(0.01163, observe=None)
+        res_post.set_rotor_controls(directions={"r0": 1}, coupling_resistance=r_nom)
+        res_post.advance_to(0.016, observe=None)
+        assert res_post.step_index == live_step_index and res_post.time == live_time
+        assert same_state(st_end, res_post.checkpoint.state)
+        assert res_post.export_fr85_controls() == exported_ctrl
+
+    # 2b. Split-checkpoint reload PRE-switch at off-grid t1 = 0.00437 -> switch after reload -> 0-ULP!
+    with LiveMotorSession.load_snapshot(pre_dir, policy=policy) as res_pre:
+        assert res_pre.time == 0.00437 and res_pre.current_controls.directions["r0"] == 1
+        res_pre.set_rotor_controls(directions={"r0": -1}, coupling_resistance=r_rev)
+        res_pre.advance_to(0.008, observe=None)
+        res_pre.advance_to(0.01163, observe=None)
+        res_pre.set_rotor_controls(directions={"r0": 1}, coupling_resistance=r_nom)
+        res_pre.advance_to(0.016, observe=None)
+        assert res_pre.step_index == live_step_index and res_pre.time == live_time
+        assert same_state(st_end, res_pre.checkpoint.state)
+        assert res_pre.export_fr85_controls() == exported_ctrl
+
+    # 3. Planted fault: applying the reversal 1 step late (0.00537 instead of 0.00437) diverges
+    #    decisively against the FR-85 parity witness.
+    with LiveMotorSession(spec, policy=policy) as planted:
+        planted.advance_to(0.00537, observe=None)
+        planted.set_rotor_controls(directions={"r0": -1}, coupling_resistance=r_rev)
+        planted.advance_to(0.01163, observe=None)
+        planted.set_rotor_controls(directions={"r0": 1}, coupling_resistance=r_nom)
+        planted.advance_to(0.016, observe=None)
+        angle_gap = float(
+            np.max(
+                np.abs(
+                    np.asarray(planted.checkpoint.state.rotor_angle_rad)
+                    - np.asarray(off_win.final.state.rotor_angle_rad)
+                )
+            )
+        )
+        assert angle_gap > 1e-4
+
+
+def test_live_motor_session_fifty_five_switches_compile_once(monkeypatch):
+    """FR-87 zero-recompilation proof (Tier 3): 55 consecutive live direction + SPD resistance
+    switches (mixed on-grid/off-grid + multi-chunk segment > window_steps=16) with independent
+    lowering call counters on both `runner._compiled_window_rollout` and
+    `row_checks._compiled_window_checks` asserting compile_count == 1 and row_checks_compile_count == 1."""
+    from cells.execution import row_checks, runner
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy
+
+    r_diag, r_off = 0.151965111605, -0.005838638395
+    r_nom = [[r_diag if i == j else r_off for j in range(5)] for i in range(5)]
+    r_rev = [
+        [
+            (1.12 * r_diag if i == 0 else 1.04 * r_diag)
+            if i == j
+            else (0.85 * r_off if (i == 0 or j == 0) else 1.05 * r_off)
+            for j in range(5)
+        ]
+        for i in range(5)
+    ]
+    r_2x = [[2.0 * v for v in row] for row in r_nom]
+    mats = (r_nom, r_rev, r_2x)
+
+    raw = _fr85_coupled_buffered_world(dt=1e-3, end=0.080)
+    raw["execution"]["max_steps"] = 200
+    raw["experiment"]["observation_times"] = [0.0, 0.080]
+    spec = parse_spec(raw)
+
+    counts = {"rollout_lower": 0, "checks_lower": 0}
+    orig_rollout = runner._compiled_window_rollout
+    orig_checks = row_checks._compiled_window_checks
+
+    class _CountingJit:
+        def __init__(self, target, key):
+            self._target = target
+            self._key = key
+
+        def lower(self, *args, **kwargs):
+            counts[self._key] += 1
+            return self._target.lower(*args, **kwargs)
+
+    monkeypatch.setattr(runner, "_compiled_window_rollout", _CountingJit(orig_rollout, "rollout_lower"))
+    monkeypatch.setattr(
+        row_checks, "_compiled_window_checks", _CountingJit(orig_checks, "checks_lower")
+    )
+
+    policy = WindowPolicy(window_steps=16, row_checks="device")
+    with LiveMotorSession(spec, policy=policy) as session:
+        t_cur = 0.0
+        for k in range(55):
+            # Alternate off-grid (~0.73 ms) and on-grid (1.0 ms) intervals across 55 switches.
+            t_next = round(t_cur + (0.00073 if k % 2 == 0 else 0.001), 6)
+            session.advance_to(t_next, observe=None)
+            dirs = {f"r{j}": (-1 if (k + j) % 3 == 0 else 1) for j in range(5)}
+            session.set_rotor_controls(directions=dirs, coupling_resistance=mats[k % len(mats)])
+            t_cur = session.time
+        # Final multi-chunk segment (> window_steps=16) to end_time = 0.080.
+        seg_tail = session.advance_to(0.080, observe="end")
+        assert seg_tail.executed_steps > 16
+
+        assert counts["rollout_lower"] == 1
+        assert session.compile_count == 1
+        assert counts["checks_lower"] == 1
+        assert session.row_checks_compile_count == 1
+        assert session.row_checks_report is not None
+        assert session.row_checks_report["host_decided"]["failed"] == 0
+        pairs = end_pairs(session)
+        assert all(abs(res) <= tol for res, tol in pairs.values())
+        replay = session.export_replay_spec(exact_grid=True)
+        assert parse_spec(replay.to_dict()).fingerprint == replay.fingerprint
+
+
+def test_live_motor_session_composite_interleaving_and_fixed_dt_guard():
+    """FR-87 compiled composite operator interleaving & fixed-dt guard (Tier 3):
+    1) `cells.operator.scheduled_bath_composition@1` + `cells.operator.local_species_reactions@1`
+       interleaved with an off-grid live motor switch matching offline FR-85 replay bit-for-bit;
+    2) `cells.operator.continuum_field_exchange@1` admits on-grid live motor switches with 0-ULP
+       FR-85 replay parity while refusing off-grid marks fail-closed (`live_session_off_grid_fixed_dt_operator`);
+    3) `cells.operator.liquid_routing@1` admits on-grid live motor switches with 0-ULP FR-85
+       replay parity while refusing off-grid marks fail-closed."""
+    import math
+
+    import pytest
+
+    from cells.definitions import pump_composite_spec as cs
+    from cells.definitions.specs import ConfigError
+    from cells.execution.live_session import LiveMotorSession
+    from cells.execution.windows import WindowPolicy, run_windowed
+    from cells.kinds import passive_routes, proton_buffer, transporter
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+    from cells.operators import continuum_field_exchange as cfe
+    from cells.operators import species_reactions as sr
+    from tests.unit import test_rotary_load_runs as rlr
+    from validation.tissue import secreted_species_fixtures as fx
+    from validation.tissue import species_reactions_fixtures as rfx
+
+    policy = WindowPolicy(window_steps=16, row_checks="device")
+
+    # 1. cells.operator.scheduled_bath_composition@1 + passive closed reaction + off-grid live motor switch.
+    raw_bath = rlr._world1a_neutral_bath_buffer_rxn_rotor(dt=1e-3, end=0.012)
+    raw_bath["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
+    with LiveMotorSession(parse_spec(raw_bath), policy=policy) as sess_b:
+        assert sess_b.fixed_dt_operators == ()
+        sess_b.advance_to(0.00237, observe="end")
+        sess_b.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.12})
+        # Spans scheduled bath composition switches inside [0.00237, 0.012].
+        sess_b.advance_to(0.012, observe="end")
+        assert sess_b.compile_count == 1
+        replay_b = sess_b.export_replay_spec(exact_grid=True)
+        end_b = sess_b.checkpoint.state
+    off_b = run_windowed(replay_b, policy=policy)
+    assert same_state(end_b, off_b.final.state)
+
+    # 2. cells.operator.continuum_field_exchange@1: off-grid refused fail-closed, on-grid matches 0-ULP.
+    ln10 = math.log(10.0)
+    c0_mM = 1000.0
+    v_cell, v_bath, v_vox = 1.0, 1e6, 1.0
+    area, cap = 5e-10, 5e-12
+    v_m0 = -0.060
+    pk_b, pk_ha = 7.2, 7.0
+    h_cell0 = c0_mM * 10.0 ** (-7.4)
+    h_bath0 = c0_mM * 10.0 ** (-6.4)
+    b_cell0 = 25.0
+    kb = c0_mM * 10.0 ** (-pk_b)
+    h_eq0 = h_cell0 + b_cell0 * h_cell0 / (h_cell0 + kb)
+    cell_conc = dict(Na=10.0, K=140.0, Cl=20.0, H=h_eq0, B=b_cell0, S=0.5, P_prod=0.8, HA=2.0, A=2.0)
+    bath_conc = dict(Na=145.0, K=5.0, Cl=150.0, H=h_bath0, B=1e-9, S=5.0, P_prod=0.5, HA=0.1, A=0.1)
+    port_conc = dict(Na=145.0, K=5.0, Cl=150.0, H=h_bath0, B=1e-9, S=2.0, P_prod=0.5, HA=0.1, A=0.1)
+    valences = dict(Na=1, K=1, Cl=-1, H=1, B=-1, S=0, P_prod=0, HA=0, A=-1)
+    q_cell_fmol = cap * v_m0 / CHARGE_PER_FMOL
+    fixed_cell = q_cell_fmol - sum(valences[s] * cell_conc[s] * v_cell for s in valences)
+    fixed_bath = -sum(valences[s] * bath_conc[s] * v_bath for s in valences)
+    fixed_port = -sum(valences[s] * port_conc[s] * v_vox for s in valences)
+    perm_bath = {s: 0.0 for s in valences}
+    perm_bath["K"] = 5e-10
+    perm_port = {s: 0.0 for s in valences}
+
+    raw_cfe = {
+        "schema_version": 1,
+        "model": {
+            "id": "cells.model.resolved_pump_tissue@3",
+            "temperature_K": 310.0,
+            "standard_concentration_mM": c0_mM,
+            "species": [
+                dict(id="Na", valence=1, standard_mu_RT=0.0),
+                dict(id="K", valence=1, standard_mu_RT=0.0),
+                dict(id="Cl", valence=-1, standard_mu_RT=0.0),
+                dict(id="H", valence=1, standard_mu_RT=0.0),
+                dict(id="B", valence=-1, standard_mu_RT=0.0, protonated_standard_mu_RT=-pk_b * ln10),
+                dict(id="S", valence=0, standard_mu_RT=0.0),
+                dict(id="P_prod", valence=0, standard_mu_RT=-0.5),
+                dict(id="HA", valence=0, standard_mu_RT=-pk_ha * ln10),
+                dict(id="A", valence=-1, standard_mu_RT=0.0),
+            ],
+            "cells": [
+                {
+                    "id": "cell_0",
+                    "volume_pL": v_cell,
+                    "initial_amount_fmol": {s: cell_conc[s] * v_cell for s in valences},
+                    "fixed_charge_equivalent_fmol": fixed_cell,
+                    "initial_charge_C": cap * v_m0,
+                }
+            ],
+            "extracellular": [
+                {
+                    "id": "bath",
+                    "volume_pL": v_bath,
+                    "initial_amount_fmol": {s: bath_conc[s] * v_bath for s in valences},
+                    "fixed_charge_equivalent_fmol": fixed_bath,
+                    "initial_charge_C": 0.0,
+                    "reservoir": True,
+                    "boundary_potential_V": 0.0,
+                },
+                {
+                    "id": "port_0",
+                    "volume_pL": v_vox,
+                    "initial_amount_fmol": {s: port_conc[s] * v_vox for s in valences},
+                    "fixed_charge_equivalent_fmol": fixed_port,
+                    "initial_charge_C": 0.0,
+                    "reservoir": False,
+                    "boundary_potential_V": 0.0,
+                },
+            ],
+            "closure": {
+                "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+                "gauge_reference": None,
+            },
+            "membranes": [
+                {
+                    "id": "membrane_0",
+                    "inside": "cell_0",
+                    "outside": "bath",
+                    "area_m2": area,
+                    "capacitance_F": cap,
+                    "permeability_m_per_s": perm_bath,
+                    "law": "cells.route.constant_field@1",
+                    "pump": None,
+                    "calcium_pump": None,
+                },
+                {
+                    "id": "membrane_port",
+                    "inside": "cell_0",
+                    "outside": "port_0",
+                    "area_m2": area,
+                    "capacitance_F": cap,
+                    "permeability_m_per_s": perm_port,
+                    "law": "cells.route.constant_field@1",
+                    "pump": None,
+                    "calcium_pump": None,
+                },
+            ],
+            "channels": [],
+            "junctions": [],
+            "faces": [],
+            "heat_bookings": {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING},
+            passive_routes.MODEL_KEY: [
+                {
+                    "id": "s_field_perm",
+                    "patch": "membrane_port",
+                    "law": "cells.route.passive_neutral_permeation@1",
+                    "species": "S",
+                    "permeability_m_per_s": 5e-7,
+                }
+            ],
+            proton_buffer.MODEL_KEY: [
+                {
+                    "read_id": "cells.kind.rapid_proton_buffer@1",
+                    "proton_row": "H",
+                    "buffers": {"cell_0": ["B"]},
+                    "k_on_per_mM_s": {"B": 1e7},
+                }
+            ],
+            transporter.MODEL_KEY: {
+                "populations": [
+                    {
+                        "id": "m0",
+                        "host": "membrane_0",
+                        "law": ion_rotary_serial.DECLARED_ID,
+                        "orientation": {"N": "a"},
+                        "capacity_fmol_s": 1e-5,
+                        "roles": {"ion": "H"},
+                        "parameters": {
+                            "steps_per_turn": 10,
+                            "intermediate_energy_kT": 1.5,
+                            "inhibition_k_mM": 1e-3,
+                        },
+                        "held_rows": [],
+                        "one_way": True,
+                    }
+                ],
+                "rotors": [
+                    {
+                        "id": "r0",
+                        "host": "membrane_0",
+                        "count": 100,
+                        "drag": {"value": 0.05, "per": "rad_per_s"},
+                        "turned_by": "m0",
+                        "external_source": "load_0",
+                    }
+                ],
+            },
+        },
+        "experiment": {
+            "end_time": 0.008,
+            "observation_times": [0.0, 0.004, 0.008],
+            "membrane_controls": [
+                {"membrane_id": "membrane_0", "schedule": [{"time": 0.0, "availability": 1.0}]},
+                {"membrane_id": "membrane_port", "schedule": [{"time": 0.0, "availability": 1.0}]},
+            ],
+            "channel_controls": [],
+            "pump_controls": [],
+            "calcium_pump_controls": [],
+            "junction_controls": [],
+            "transporter_controls": [
+                {"transporter_id": "m0", "schedule": [{"time": 0.0, "availability": 1.0}]}
+            ],
+            transporter.ROTOR_SCHEDULE_KEY: [
+                {"rotor_id": "r0", "torque": [{"time": 0.0, "torque_pN_nm": -0.3}]}
+            ],
+        },
+        "execution": {
+            "backend": "cpu",
+            "solver": fx.IMEX,
+            "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+            "precision": "float64",
+            "dt": 1e-3,
+            "max_steps": 16,
+            "capacity": 1,
+            "extracellular_capacity": 2,
+            "membrane_capacity": 2,
+            "edge_capacity": 0,
+            "face_capacity": 0,
+            "channel_capacity": 0,
+            "max_trace_bytes": 1 << 28,
+            "jit": True,
+            "material_balance_atol_fmol": dict.fromkeys(valences, 1e-10),
+        },
+    }
+    raw_cfe = cs.frozen_definition(raw_cfe)
+    listed = [
+        dict(id="S", moieties={"S": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+        dict(id="P_prod", moieties={"S": 1}, standard_mu_RT=-0.5, catalogue=None, evidence=None),
+        dict(id="H", moieties={"H": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+        dict(id="HA", moieties={"H": 1, "A": 1}, standard_mu_RT=-pk_ha * ln10, catalogue=None, evidence=None),
+        dict(id="A", moieties={"A": 1}, standard_mu_RT=0.0, catalogue=None, evidence=None),
+    ]
+    rxs = [
+        dict(
+            id="sub_iso", sites={"cells": ["cell_0"]}, reactants={"S": 1}, products={"P_prod": 1},
+            law=sr.PASSIVE_LAW, forward_rate_per_s=5.0, factors=[],
+        ),
+        dict(
+            id="acid_eq", sites={"cells": ["cell_0"]}, reactants={"HA": 1}, products={"H": 1, "A": 1},
+            law=sr.PASSIVE_LAW, forward_rate_per_s=2.0, factors=[],
+        ),
+    ]
+    raw_cfe = rfx.with_reactions(
+        raw_cfe, listed, rxs, [("sub_iso", None, [(0.0, 1.0)]), ("acid_eq", None, [(0.0, 1.0)])], c0=c0_mM
+    )
+    raw_cfe["model"]["operators"].append(
+        {
+            "law": cfe.LAW_ID,
+            "grid": {
+                "shape": [6, 4, 1],
+                "low_m": [0.0, 0.0, 0.0],
+                "spacing_m": [10e-6, 10e-6, 10e-6],
+                "boundaries": {
+                    "x_low": {"kind": "periodic"},
+                    "x_high": {"kind": "periodic"},
+                    "y_low": {"kind": "periodic"},
+                    "y_high": {"kind": "periodic"},
+                    "z_low": {"kind": "neumann"},
+                    "z_high": {"kind": "neumann"},
+                },
+            },
+            "species": [
+                {
+                    "id": "S",
+                    "diffusivity_m2_per_s": 1e-10,
+                    "initial": {"form": "uniform", "concentration_mM": 2.0},
+                    "catalogue": None,
+                    "evidence": None,
+                }
+            ],
+            "ports": [
+                {
+                    "id": "p0",
+                    "outside_node": "port_0",
+                    "footprint": {"law": "trilinear"},
+                    "exchange_interval_steps": 2,
+                    "initial_position_m": [10e-6, 15e-6, 5e-6],
+                }
+            ],
+        }
+    )
+    raw_cfe["experiment"][cfe.TRAJECTORIES_KEY] = {
+        "p0": [
+            {"time": 0.0, "position_m": [10e-6, 15e-6, 5e-6]},
+            {"time": 0.008, "position_m": [30e-6, 20e-6, 5e-6]},
+        ]
+    }
+    with LiveMotorSession(parse_spec(raw_cfe), policy=policy) as sess_c:
+        assert sess_c.fixed_dt_operators == (cfe.LAW_ID,)
+        with pytest.raises(ConfigError, match="live_session_off_grid_fixed_dt_operator"):
+            sess_c.advance_to(0.00237)
+        assert sess_c.time == 0.0 and sess_c.step_index == 0 and sess_c.compile_count == 0
+        sess_c.advance_to(0.004, observe="end")
+        sess_c.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.10})
+        sess_c.advance_to(0.008, observe="end")
+        assert sess_c.compile_count == 1
+        replay_c = sess_c.export_replay_spec(exact_grid=True)
+        end_c = sess_c.checkpoint.state
+    off_c = run_windowed(replay_c, policy=policy)
+    assert same_state(end_c, off_c.final.state)
+
+    # 3. cells.operator.liquid_routing@1: off-grid refused fail-closed, on-grid matches 0-ULP.
+    raw_lr = rlr._world2_liquid_routing_and_rotor(dt=1e-3, end=0.012)
+    raw_lr["experiment"].pop(transporter.ROTOR_SCHEDULE_KEY, None)
+    with LiveMotorSession(parse_spec(raw_lr), policy=policy) as sess_l:
+        assert sess_l.fixed_dt_operators == ("cells.operator.liquid_routing@1",)
+        with pytest.raises(ConfigError, match="live_session_off_grid_fixed_dt_operator"):
+            sess_l.advance_to(0.00237)
+        assert sess_l.time == 0.0 and sess_l.step_index == 0 and sess_l.compile_count == 0
+        sess_l.advance_to(0.004, observe="end")
+        sess_l.set_rotor_controls(directions={"r0": -1}, drag={"r0": 0.10})
+        sess_l.advance_to(0.012, observe="end")
+        assert sess_l.compile_count == 1
+        replay_l = sess_l.export_replay_spec(exact_grid=True)
+        end_l = sess_l.checkpoint.state
+    off_l = run_windowed(replay_l, policy=policy)
+    assert same_state(end_l, off_l.final.state)
+

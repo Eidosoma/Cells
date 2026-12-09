@@ -1009,6 +1009,77 @@ def schedule_to_dict(schedule, declaration):
     return out
 
 
+def _assemble_coupled_resistance(declaration, T, drag_cols, resistance_blocks):
+    """Assemble global [T, W, W] physical resistance R_phys and Cholesky transpose
+    C_phys = L_phys^T in rad_per_s (FR-85 / FR-87 single source of truth).
+
+    drag_cols: {rotor_id: np.ndarray[T]} in rad_per_s for rotors with overridden drag; omitted
+        rotors default to r.gamma.
+    resistance_blocks: {coupling_id: np.ndarray[T, g, g]} symmetric SPD in rad_per_s (in each
+        coupling's declared rotor order) for overridden couplings; omitted couplings default to
+        c.resistance_rad.
+    """
+    rotors = declaration.rotors
+    W = len(rotors)
+    rotor_idx = {r.id: w for w, r in enumerate(rotors)}
+    r_mats = np.zeros((T, W, W), dtype=np.float64)
+    l_mats = np.zeros((T, W, W), dtype=np.float64)
+    for w, r in enumerate(rotors):
+        if r.id in drag_cols:
+            gamma_t = np.asarray(drag_cols[r.id], dtype=np.float64)
+        else:
+            gamma_t = np.full(T, r.gamma, dtype=np.float64)
+        r_mats[:, w, w] = gamma_t
+        l_mats[:, w, w] = np.where(gamma_t > 0.0, np.sqrt(np.maximum(gamma_t, 0.0)), 0.0)
+    for c in declaration.couplings:
+        idx = [rotor_idx[rid] for rid in c.rotors]
+        # Permute into ascending global rotor index order before Cholesky so the
+        # assembled L^T (chol_t) is strictly upper-triangular on the global [W, W] grid.
+        order = np.argsort(idx)
+        idx_sorted = np.asarray(idx, dtype=int)[order]
+        if c.id in resistance_blocks:
+            if T:
+                blocks = np.asarray(resistance_blocks[c.id], dtype=np.float64)
+                blocks_sorted = blocks[:, order[:, None], order[None, :]]
+                chol_blocks = np.linalg.cholesky(blocks_sorted)
+                r_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = blocks_sorted
+                l_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = chol_blocks
+        elif T:
+            block = np.asarray(c.resistance_rad, dtype=np.float64)
+            block_sorted = block[np.ix_(order, order)]
+            chol_block = np.linalg.cholesky(block_sorted)
+            r_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = block_sorted
+            l_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = chol_block
+    return r_mats, np.swapaxes(l_mats, -2, -1).copy()
+
+
+def assemble_coupled_resistance_step(declaration, *, drag_by_id=None, resistance_by_id=None):
+    """Assemble one step's global [W, W] (R_phys, C_phys = L_phys^T) in rad_per_s (FR-87).
+
+    drag_by_id: optional {rotor_id: float} in each rotor's declared drag.per units.
+    resistance_by_id: optional {coupling_id: 2D symmetric matrix} in each coupling's declared
+        resistance.per units (already validated via validate_live_spd_matrix).
+    Calls _assemble_coupled_resistance directly for 0-ULP parity with control_values.
+    """
+    drag_cols = {}
+    if drag_by_id:
+        by_rotor = {r.id: r for r in declaration.rotors}
+        for rid, val in drag_by_id.items():
+            r = by_rotor[rid]
+            arr = np.asarray([float(val)], dtype=np.float64)
+            drag_cols[rid] = arr / (2.0 * math.pi) if r.drag_per == "Hz" else arr
+    res_blocks = {}
+    if resistance_by_id:
+        by_coupling = {c.id: c for c in declaration.couplings}
+        for cid, mat_decl in resistance_by_id.items():
+            c = by_coupling[cid]
+            arr = np.asarray(mat_decl, dtype=np.float64)
+            block = arr / (2.0 * math.pi) if c.resistance_per == "Hz" else arr
+            res_blocks[cid] = block[None, :, :]
+    r_mats, chol_t = _assemble_coupled_resistance(declaration, 1, drag_cols, res_blocks)
+    return r_mats[0], chol_t[0]
+
+
 def control_values(spec, declaration, times):
     """Each population's availability at `times` (the change times) from its schedule, or 1
     where the definition declares none; version 1's availability is 1 on every declared
@@ -1038,52 +1109,28 @@ def control_values(spec, declaration, times):
             if declaration.couplings and (
                 declaration.scheduled_resistance or declaration.scheduled_drag
             ):
-                W = len(rotors)
-                rotor_idx = {r.id: w for w, r in enumerate(rotors)}
-                r_mats = np.zeros((T, W, W), dtype=np.float64)
-                l_mats = np.zeros((T, W, W), dtype=np.float64)
-                for w, r in enumerate(rotors):
+                drag_cols = {}
+                for r in rotors:
                     if drag_series(r.id) in names:
                         vals = column(drag_series(r.id), r.drag_value)
-                        gamma_t = vals / (2.0 * math.pi) if r.drag_per == "Hz" else vals
-                    else:
-                        gamma_t = np.full(T, r.gamma, dtype=np.float64)
-                    r_mats[:, w, w] = gamma_t
-                    l_mats[:, w, w] = np.where(gamma_t > 0.0, np.sqrt(np.maximum(gamma_t, 0.0)), 0.0)
+                        drag_cols[r.id] = vals / (2.0 * math.pi) if r.drag_per == "Hz" else vals
+                res_blocks = {}
                 for c in declaration.couplings:
-                    idx = [rotor_idx[rid] for rid in c.rotors]
-                    g = len(idx)
-                    # Permute into ascending global rotor index order before Cholesky so the
-                    # assembled L^T (chol_t) is strictly upper-triangular on the global [V, W] grid.
-                    order = np.argsort(idx)
-                    idx_sorted = np.asarray(idx, dtype=int)[order]
                     if resistance_series(c.id, 0, 0) in names:
-                        cols_ij = {
-                            (i, j): (
-                                column(resistance_series(c.id, i, j), 0.0) / (2.0 * math.pi)
-                                if c.resistance_per == "Hz"
-                                else column(resistance_series(c.id, i, j), 0.0)
-                            )
-                            for i in range(g)
-                            for j in range(i, g)
-                        }
-                        if T:
-                            blocks = np.zeros((T, g, g), dtype=np.float64)
-                            for (i, j), col in cols_ij.items():
-                                blocks[:, i, j] = col
-                                blocks[:, j, i] = col
-                            blocks_sorted = blocks[:, order[:, None], order[None, :]]
-                            chol_blocks = np.linalg.cholesky(blocks_sorted)
-                            r_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = blocks_sorted
-                            l_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = chol_blocks
-                    elif T:
-                        block = np.asarray(c.resistance_rad, dtype=np.float64)
-                        block_sorted = block[np.ix_(order, order)]
-                        chol_block = np.linalg.cholesky(block_sorted)
-                        r_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = block_sorted
-                        l_mats[:, idx_sorted[:, None], idx_sorted[None, :]] = chol_block
+                        g = len(c.rotors)
+                        blocks = np.zeros((T, g, g), dtype=np.float64)
+                        for i in range(g):
+                            for j in range(i, g):
+                                col = column(resistance_series(c.id, i, j), 0.0)
+                                if c.resistance_per == "Hz":
+                                    col = col / (2.0 * math.pi)
+                                if T:
+                                    blocks[:, i, j] = col
+                                    blocks[:, j, i] = col
+                        res_blocks[c.id] = blocks
+                r_mats, chol_t = _assemble_coupled_resistance(declaration, T, drag_cols, res_blocks)
                 out["rotor_resistance_matrix_ctrl"] = r_mats
-                out["rotor_resistance_chol_ctrl"] = np.swapaxes(l_mats, -2, -1).copy()
+                out["rotor_resistance_chol_ctrl"] = chol_t
             elif declaration.scheduled_drag:
                 drag_cols = []
                 for r in rotors:
@@ -2195,6 +2242,65 @@ def _validate_spd_matrix(mat_raw, g, per, where):
         tuple(0.5 * (raw_rows[i][j] + raw_rows[j][i]) for j in range(g)) for i in range(g)
     )
     return raw_rows, sym_declared, mat_sym
+
+
+def validate_live_spd_matrix(mat, g, per, where):
+    """Validate a live g x g SPD resistance matrix (ndarray or nested list/tuple) by normalizing
+    strictly to Python numeric lists and delegating to _validate_spd_matrix (FR-87 single source
+    of truth). Returns (raw_rows, sym_declared_rows, mat_sym_rad)."""
+    if per not in rotor.DRAG_CONVENTIONS:
+        raise ConfigError(
+            f"{where}: resistance.per is {' or '.join(map(repr, rotor.DRAG_CONVENTIONS))}"
+        )
+    if isinstance(mat, np.ndarray):
+        if mat.ndim != 2 or mat.shape != (g, g):
+            raise ConfigError(
+                f"{where}: resistance matrix must have shape ({g}, {g}), got {mat.shape}"
+            )
+        if mat.dtype.kind not in ("f", "i", "u"):
+            raise ConfigError(
+                f"{where}: resistance matrix requires real numeric dtype, got {mat.dtype}"
+            )
+        rows_list = mat.tolist()
+    elif isinstance(mat, (list, tuple)):
+        if len(mat) != g:
+            raise ConfigError(
+                f"{where}: resistance matrix must be a {g}x{g} 2D numeric array or list"
+            )
+        rows_list = []
+        for i, row in enumerate(mat):
+            if isinstance(row, np.ndarray):
+                if row.ndim != 1 or row.shape != (g,):
+                    raise ConfigError(
+                        f"{where}: resistance matrix row {i} must have length {g}"
+                    )
+                if row.dtype.kind not in ("f", "i", "u"):
+                    raise ConfigError(
+                        f"{where}: resistance matrix row {i} requires real numeric dtype, "
+                        f"got {row.dtype}"
+                    )
+                rows_list.append(row.tolist())
+            elif isinstance(row, (list, tuple)) and len(row) == g:
+                parsed_row = []
+                for j, val in enumerate(row):
+                    if isinstance(val, (bool, np.bool_)):
+                        raise ConfigError(
+                            f"{where}: resistance.matrix[{i}][{j}] must be a finite number"
+                        )
+                    if isinstance(val, (np.floating, np.integer)):
+                        parsed_row.append(val.item())
+                    else:
+                        parsed_row.append(val)
+                rows_list.append(parsed_row)
+            else:
+                raise ConfigError(
+                    f"{where}: resistance matrix must be a {g}x{g} 2D numeric array or list"
+                )
+    else:
+        raise ConfigError(
+            f"{where}: resistance matrix must be a {g}x{g} 2D numeric array or list"
+        )
+    return _validate_spd_matrix(rows_list, g, per, where)
 
 
 def _parse_rotor_couplings(entries, rotors, taken):

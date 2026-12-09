@@ -3000,7 +3000,7 @@ class Composition:
 
     # ------------------------------------------------------------ observations
 
-    def observe_history(self, times, history, layout, requested, spec):
+    def observe_history(self, times, history, layout, requested, spec, *, controls=None):
         """The inner observations of each row at its view, then each operator's columns.
 
         Each operator observes with the controls its step runs at (D264, a tester's findings):
@@ -3017,7 +3017,14 @@ class Composition:
         requested = np.asarray(requested, dtype=float)
         if any(t not in times for t in requested):
             raise ConfigError("Composite observations require accepted times")
-        controls = composite_spec.control_values(spec, requested)
+        explicit_controls = controls is not None
+        if not explicit_controls:
+            controls = composite_spec.control_values(spec, requested)
+        elif len(requested) > 0 and (
+            len(controls) != len(self.CONTROL_TYPE._fields)
+            or any(np.asarray(v).shape[0] != len(requested) for v in controls)
+        ):
+            raise ConfigError("Composite observation controls must match requested times")
         events = occupant_event_times(spec)
         departing = [j for j, t in enumerate(requested) if float(t) in events]
         held = (
@@ -3038,14 +3045,27 @@ class Composition:
             else:
                 operator_control = control
             view = self.view(p, state, xp=np)
-            inner_spec = base
-            if self.factored:
-                effective = self.control_view(control, state, p, xp=np)
-                inner_spec = held_schedules(base, effective, self.factored)
             one = self.inner.STATE_TYPE(*(getattr(state, k)[None] for k in self.inner.STATE_FIELDS))
-            observed = self.inner.observe_history(
-                np.array([t]), one, view, np.array([t]), inner_spec
-            )
+            if explicit_controls:
+                effective = (
+                    self.control_view(control, state, p, xp=np)
+                    if self.factored
+                    else self.inner.inner_control(control)
+                )
+                inner_ctrl_1 = self.inner.CONTROL_TYPE(
+                    *(np.asarray(v)[None] for v in effective)
+                )
+                observed = self.inner.observe_history(
+                    np.array([t]), one, view, np.array([t]), base, controls=inner_ctrl_1
+                )
+            else:
+                inner_spec = base
+                if self.factored:
+                    effective = self.control_view(control, state, p, xp=np)
+                    inner_spec = held_schedules(base, effective, self.factored)
+                observed = self.inner.observe_history(
+                    np.array([t]), one, view, np.array([t]), inner_spec
+                )
             row = {k: v[0] for k, v in vars(observed).items()}
             for op in self.operators:
                 keywords = self._quantity_keywords(op, p, xp=np)  # R3 (static: {} for most).
