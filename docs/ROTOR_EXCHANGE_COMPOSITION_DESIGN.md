@@ -1,6 +1,6 @@
 # FR-81: Qualified Rotor Composition with Scheduled Bath and Liquid Routing
 
-**Status:** Design note (D142) for FR-81.
+**Status:** Landed 8 December 2026 (`12d0da14b`, D486); subsequently extended by FR-83 (`068dbebb5`, D489) for scheduled buffered held baths and FR-84 Phase 1 (`2730fb2f3`, D491) & Phase 2a (`d3339c177`, D494) to admit `cells.operator.continuum_field_exchange@1` beside rotors.
 **Scope:** Composing declared rotors (`cells.kind.transporter@1` rotor axis: free and ion-driven, `cells.cycle.ion_rotary_step@1` and `cells.cycle.ion_rotary_serial@1`, uncoupled and FR-78 SPD coupled, with or without FR-71 proton buffers and passive closed reactions, FR-72 `cells.heat.trapezoid_nonnegative@1`, and FR-50 one-way records) with `cells.operator.scheduled_bath_composition@1` and `cells.operator.liquid_routing@1` inside `cells.model.pump_composite@1`.
 
 ---
@@ -19,7 +19,7 @@ ROTOR_ADMITTED = (
 )
 ```
 
-Every operator outside `ROTOR_ADMITTED` and FR-71's passive closed reactions (`ideal_osmosis_linear_compliance_water@1`, `scheduled_cell_replacement@1/@2`, `scheduled_membrane_insertion@1/@2`, `isopotential_partition@1`, `site_occupancy@1`, `neutral_arrival_labels@1`, `scheduled_species_exchange@1`, `scheduled_species_turnover@1`, `species_regulated_availability@1/@2`, `restricted_cleft_lumen@1/@2`, `templated_polymerisation@1`, `electrode_current_injection@1`, `membrane_entity_state@1`, `scheduled_membrane_trafficking@1`, `population_unit_turnover@1`, etc.) remains refused by name beside any declared rotor.
+Every operator outside `ROTOR_ADMITTED`, FR-71's passive closed reactions, and FR-84's subsequently admitted `cells.operator.continuum_field_exchange@1` (D491, D494) — namely `ideal_osmosis_linear_compliance_water@1`, `scheduled_cell_replacement@1/@2`, `scheduled_membrane_insertion@1/@2`, `isopotential_partition@1`, `site_occupancy@1`, `neutral_arrival_labels@1`, `scheduled_species_exchange@1`, `scheduled_species_turnover@1`, `species_regulated_availability@1/@2`, `restricted_cleft_lumen@1/@2`, `templated_polymerisation@1`, `electrode_current_injection@1`, `membrane_entity_state@1`, `scheduled_membrane_trafficking@1`, `population_unit_turnover@1`, etc. — remains refused by name beside any declared rotor.
 
 All admission changes are purely host-side definition checks (`pump_composite.ROTOR_ADMITTED`, `pump_composite.rotor_errors`, and the stage-read guard in `species_registry.check_stage_read_rows`). No inner-step kernel, layout field, or JAX program of any existing qualified world is altered (D148 static-absence).
 
