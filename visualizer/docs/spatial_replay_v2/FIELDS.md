@@ -203,18 +203,18 @@ merged into it. An exchange between bodies and a field (`field_exchange@1`) is t
 
 - **The contract's data, in both validators** (`src/cells/records/spatial_replay_validate.py`, `src/spatial/check.js`
   with `src/spatial/grid_reader.js`), one verdict and the same codes on every package: an epoch given on a `grid`
-  (`field.grid`, a new code), `field_grid@1` by presence, a track of kind `field` held to its grid epoch, the
-  `present` mask, each chunk's least and most over a field's values read where its mask and `present` are both 1, and
-  each level held against level 0 (`field.level`, a new code). 52 rows of the table of breaches both read, and one at
-  the source level, one at least for each code a grid, a field's track, a brick or a level can give and for each
-  addition the answers made, and the sweeps outside the suite of every value of the fixture's documents made wrong, of
-  its whole numbers, of its keys, shapes, bricks and binary values (`schema/SPATIAL_REPLAY.md`, "Where the two
-  validators differ"): no verdict differed, and three faults they found on the way are fixed and held by rows. Three
-  rows of the suite moved: the test of the same bytes packs `field-grid` as the suite
-  does; the row of an epoch with both a rule and a grid requires `field_grid@1`, so that its one code stays
-  `field.epoch`; and the row of an epoch given on a grid, refused by name until now, holds its capability. Two rows
-  left the schemas' list, since the schemas now let a grid and a field's members pass. The tools' validator holds a field's values in its pass over the
-  view (`check_on_fields`); the reader's in its whole check (`verifyGrids`), behind the same gates.
+  (`field.grid`, a new code), `field_grid@1` by presence, a track of kind `field` held to its grid epoch, the `present`
+  mask, each chunk's least and most over a field's values read where its mask and `present` are both 1, and each level
+  held against level 0 (`field.level`, a new code). 52 rows of the table of breaches both read, and one at the source
+  level, one at least for each code a grid, a field's track, a brick or a level can give and for each addition the
+  answers made, and the sweeps outside the suite of every value of the fixture's documents made wrong, of its whole
+  numbers, of its keys, shapes, bricks and binary values (`schema/SPATIAL_REPLAY.md`, "Where the two validators
+  differ"): no verdict differed, and three faults they found on the way are fixed and held by rows. Three rows of the
+  suite moved: the test of the same bytes packs `field-grid` as the suite does; the row of an epoch with both a rule and
+  a grid requires `field_grid@1`, so that its one code stays `field.epoch`; and the row of an epoch given on a grid,
+  refused by name until now, holds its capability. Two rows left the schemas' list, since the schemas now let a grid and
+  a field's members pass. The tools' validator holds a field's values in its pass over the view (`check_on_fields`); the
+  reader's in its whole check (`verifyGrids`), behind the same gates.
 - **Bricks, wired.** A field track's values and mask, each level's and a grid's `present` may give `bricks` at the play
   level, the name table's `bricked_roles`; the layout's check of step 4 is called by both validators in place of the
   refusal by name, its `rows` fault said as `chunk.rows` and its `bytes` fault as `chunk.length`, every other as
@@ -275,14 +275,14 @@ digest of what it needs, "read" its values as one typed array.
 | The reader's whole check (its memory) | 0.02 s (66 MB) | 0.57 s (132 MB) | 1.0 s (197 MB) | 5.6 s (526 MB) |
 | The packager | 0.30 s | 8.5 s | 16.6 s | 106 s |
 
-The middling case is as "The sizes" counted it: 4 bricks and 1 at a saved time, one coarser level of 64 × 64 × 32, and
-a slice across z at level 0 from 4 bricks (4 MiB), with 1 MiB of the present mask's bricks beside them. A slice's fetch
-is the bricks it crosses, a whole layer of them: at 256 an axis, 16 bricks of 1 MiB and their present bricks. The tools'
-validator is the slowest part: it reads every value in Python's standard library and makes each level again, about 25
-s a saved time at 256 an axis. The large case (512 × 512 × 256, 256 MiB a saved time) is not measured: the maker writes
-a grid through lists of Python numbers, and the tools' validator would need some minutes a saved time; its numbers in
-"The sizes" stay counted, not measured. Measured by a script of the lane's scratch, not committed, since the measuring
-tools are the view's builder's.
+The middling case is as "The sizes" counted it: 4 bricks and 1 at a saved time, one coarser level of 64 × 64 × 32, and a
+slice across z at level 0 from 4 bricks (4 MiB), with 1 MiB of the present mask's bricks beside them. A slice's fetch is
+the bricks it crosses, a whole layer of them: at 256 an axis, 16 bricks of 1 MiB and their present bricks. The tools'
+validator is the slowest part: it reads every value in Python's standard library and makes each level again, about 25 s
+a saved time at 256 an axis. The large case (512 × 512 × 256, 256 MiB a saved time) is not measured: the maker writes a
+grid through lists of Python numbers, and the tools' validator would need some minutes a saved time; its numbers in "The
+sizes" stay counted, not measured. Measured by a script of the lane's scratch, not committed, since the measuring tools
+are the view's builder's.
 
 **The choices the building made, each the lane's, open to the lead** (the document's own marks are kept):
 
@@ -310,8 +310,8 @@ tools are the view's builder's.
 
 **Not as the document said:** "Neither validator would hold" names "that a level's values are the means of the level
 below it"; the brief of this step asked that both validators hold a level against level 0, and they do. Built and not
-exercised by any row: `size.cap` for 4 GiB of a run's fields and the packager's refusal of it, which need a grid too large
-for the suite.
+exercised by any row: `size.cap` for 4 GiB of a run's fields and the packager's refusal of it, which need a grid too
+large for the suite.
 
 ## What is missing, and why it is general
 
