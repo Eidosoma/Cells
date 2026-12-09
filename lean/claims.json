@@ -41,6 +41,33 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "finite-continuum-port-exchange": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1",
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "engine_revision": "8cd57e352b263754abc5ebe2b27cf44c184d3263",
+      "record_revision": "ce1cd856717c298fec3e65a44cc417f8520996e1",
+      "sources": {
+        "Positive amounts, finite-debit kernel and pivot updates": "src/cells/numerics/continuum_grid.py#L850",
+        "Stable relative-entropy kernels": "src/cells/numerics/continuum_grid.py#L107",
+        "Port boundary admission and rollback": "src/cells/operators/continuum_field_exchange.py#L1438",
+        "Parsed port fixture for the prescribed-endpoint controls": "tests/unit/test_species_exchange.py#L300",
+        "Existing finite-amplitude and zero-transfer test": "tests/unit/test_species_exchange.py#L757",
+        "Compiled composite moving-port and ledger controls": "tests/unit/test_exchange_current_area_runs.py#L306",
+        "Theorem 3 and its uniform-field clause": "docs/MOVING_FIELD_EXCHANGE_DESIGN.md#L190"
+      },
+      "driver": "lean/checks/continuum_field_exchange.py",
+      "record": "lean/PROGRESS.md#fr84-finite-exchange",
+      "record_inputs": {
+        "Finite-port proof": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+      }
+    },
     "atp-cargo-stall": {
       "kind": "engine",
       "models": [
@@ -5185,6 +5212,100 @@
     }
   },
   "claims": [
+    {
+      "id": "continuum-field-exchange",
+      "category": "tissue-and-conservation",
+      "title": "Finite field exchange conserves stock and releases the ideal mixing heat",
+      "statement": "At one neutral port the summed voxel change equals the stage change. The stage free-energy change minus the field free-energy change equals nonnegative mixing heat for finite uptake and secretion. A uniform field releases positive return-mixing heat when the stage changes and a voxel has fractional weight.",
+      "assumptions": [
+        "One finite staging volume equals one voxel volume. The species has positive stock throughout, a common ideal-solution standard state and positive absolute temperature. Energies in the proof are divided by the positive RT conversion in pJ/fmol.",
+        "Weights on distinct footprint voxels lie in [0, 1] and sum to one. The stage begins at the weighted mean a. Uptake scales each drawn stock by b/a for 0 < b ≤ a. Secretion adds b − a ≥ 0 to each drawn stock. A pivot receives the remainder of the single transfer.",
+        "The identity concerns one exchange boundary with fixed weights. The separate diffusion step, boundary reservoirs and changes in footprint geometry between boundaries have their own accounting."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.continuum_field_exchange@1"
+        ],
+        "theorems": {
+          "CellsProofs.Tissue.ContinuumFieldExchange.material_balance": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.pivot_remainder": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.uptake_debit": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.secretion_credit": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.blend_pos": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.energy_balance": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.uptake_stage": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.uptake_heat_nonneg": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.secretion_stage": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.secretion_relative_le": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.secretion_heat_nonneg": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.zero_exchange": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.single_voxel_heat": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+          "CellsProofs.Tissue.ContinuumFieldExchange.uniform_split_heat_pos": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean"
+        },
+        "sources": {
+          "Mathlib klFun and its convexity, imported for the secretion contraction": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L49",
+          "Mathlib klFun_nonneg, imported to bound return-mixing heat": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/InformationTheory/KullbackLeibler/KLFun.lean#L145",
+          "Mathlib strictConvexOn_mul_log, specialized to positive heat at a fractional weight": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/NegMulLog.lean#L122"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "finite-continuum-port-exchange"
+        ],
+        "result": "Seven compiled cases matched a 70-digit endpoint reference. The composite-world conservation and depletion test passed. At a prescribed nearest-voxel endpoint of 2⁻⁵⁴ fmol from 1 fmol the candidate rounded to zero, stage energy became nonfinite and the public half-step refused. Its adjacent 2⁻⁵³ fmol control passed. Reachability of the refused endpoint in an unforced trajectory remains open."
+      },
+      "biology": {
+        "status": "not_assessable",
+        "observable": "Solute lost by a finite donor and gained over the entire surrounding concentration field in the same exchange, with an independent mixing-heat readout.",
+        "unit": "fmol per event, concentration and pJ",
+        "finding": "Two laboratories imaged localized outward release. The measurements leave total donor-to-field recovery and event heat unresolved.",
+        "evidence": [
+          {
+            "dataset_id": "chabanon2017_osmotic_episode@1",
+            "manifest": "lean/checks/data/vesicle_pore_cargo.json",
+            "citation": "Chabanon et al. (2017), Fig. 4C–D and Movie S7",
+            "doi": "10.1016/j.bpj.2017.03.018",
+            "locator": "The line scan and images follow a single pore and its outward dye plume. Fig. 4B uses a different movie.",
+            "context": "A giant vesicle contained a fluorescent glucose analogue under hypotonic stress.",
+            "role": "descriptive",
+            "uncertainty": "Frames are about 83 ms apart. Absolute lumen loss and a calibrated three-dimensional bath integral are unavailable.",
+            "assessment": "The movie resolves release near one opening. It supplies timing and direction for a finite donor.",
+            "report": "lean/PROGRESS.md#fr84-finite-exchange"
+          },
+          {
+            "dataset_id": "kursula2026_bubble_oxygen_field@1",
+            "manifest": "lean/checks/data/continuum_field_release.json",
+            "citation": "Kursula et al. (2026), Figs. 3–8",
+            "doi": "10.1007/s12650-026-01115-7",
+            "locator": "Figs. 5 and 7 show the local field and radial profiles. Fig. 8 integrates the detected dissolved mass.",
+            "context": "A shrinking oxygen bubble was imaged together with the liquid oxygen field around it.",
+            "role": "descriptive",
+            "uncertainty": "The initial bubble diameter was 223 ± 4 µm (SD, n = 3). Liquid concentration uncertainty was about 2 mg/L and the detection limit about 3.5 mg/L.",
+            "assessment": "Gas inventory is inferred from geometry. The estimated liquid mass uses spatial symmetry and a concentration cutoff. Heat was unmeasured.",
+            "report": "lean/PROGRESS.md#fr84-finite-exchange"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "finite-donor-field-recovery",
+            "assumption": "The loss from one neutral donor equals the gain integrated over the surrounding finite field during an exchange.",
+            "datasets": [
+              "chabanon2017_osmotic_episode@1",
+              "kursula2026_bubble_oxygen_field@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Separate groups imaged a vesicle dye plume and a gas bubble dissolving in water. Their instruments, preparations and records differ.",
+            "comparison": "Both resolve local release. The vesicle has an uncalibrated plume, and the bubble study integrates detectable dissolved oxygen with a symmetry assumption. Neither supplies independent, complete inventories on both sides.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The synthetic port replay tests exact inventory accounting. A same-event experimental comparison needs independently measured donor loss and complete field gain."
+            }
+          }
+        ]
+      }
+    },
     {
       "id": "atp-cargo-stall",
       "category": "pumps-and-cotransport",

@@ -6,7 +6,7 @@ Browse Cells engine laws by scientific topic. Each claim links its Lean proofs, 
 
 <!-- generated: claims-index -->
 
-Direct Lean claims cover [66 of 74 laws](COVERAGE.md#registered-laws) and [36 of 37 operators](COVERAGE.md#registered-operators).
+Direct Lean claims cover [66 of 74 laws](COVERAGE.md#registered-laws) and [37 of 37 operators](COVERAGE.md#registered-operators).
 
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
@@ -15,14 +15,16 @@ Direct Lean claims cover [66 of 74 laws](COVERAGE.md#registered-laws) and [36 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 19 of 23 | 15 of 15 | 14 checked · 1 open | 15 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 4 of 6 | 19 of 19 | 17 checked · 1 failed · 1 open | 15 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 18 of 19 | 50 of 50 | 48 checked · 1 failed · 1 open | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 30 of 30 | 30 checked | 23 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 31 of 31 | 30 checked · 1 failed | 24 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 4 of 4 | 3 checked · 1 open | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 52 of 146 claims. Across 77 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 53 of 147 claims. Across 78 comparisons, two independent studies support the stated assumption in 42 and challenge it in 10. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
 Each category opens its detailed claim table on GitHub. The counts describe the registry at this revision. A covered law or operator has at least one directly proved property, with its assumptions listed on the claim page. The last column includes partial biological evidence. Each numerical result applies to the cases in its linked record. [All registered laws](COVERAGE.md#registered-laws) · [Check the index against the live registry](#maintaining-the-claims) · [Design notes](ENGINE_LAW_VERIFICATION.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
+
+The finite-field exchange proof shows why a uniform field can release heat when a changed staging volume mixes back into several voxels. The compiled operator matches this prediction. A separate one-voxel control finds a float64 refusal at 2⁻⁵⁴ of the starting stock. Two experiments resolve local release, with complete donor-to-field recovery still open. [Proof and numerical finding](claims/continuum-field-exchange.md) · [Paired measurements](WET_LAB_EVIDENCE.md#pair-finite-donor-field-recovery)
 
 For two electroneutral symport laws, the product of free ion concentrations on each side determines transport direction. In duck red cells, net sodium entry changed sign between 50 and 100 mM external chloride. The 1:1:2 law predicts 64.47 mM from the initial concentrations. This single study tests direction. The exact reversal and absolute rate remain open. [Symport proofs and measurements](claims/reversible-electroneutral-symport.md) · [Compiled checks and independent-source review](PROGRESS.md#reversible-symport)
 
@@ -267,6 +269,12 @@ cells_python=${CELLS_PYTHON:-python}
 
 <details>
 <summary>Commands for individual comparisons</summary>
+
+Replay the seven finite-field exchange cases and the two nearest-voxel depletion controls. The driver exits 1 while the positive 2⁻⁵⁴ fmol endpoint is refused. [Endpoint details](PROGRESS.md#fr84-finite-exchange)
+
+```bash
+"$cells_python" -B checks/continuum_field_exchange.py
+```
 
 Replay the electroneutral symports against the duck-cell measurements, the sodium–calcium exchanger against two ventricular preparations and ATP-driven cargo transport against the red-beet pump measurement.
 
