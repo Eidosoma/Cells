@@ -623,7 +623,92 @@ def junctions_recorded(out):
     return folder
 
 
-PACKAGES = {"sheet-renumbered": sheet_renumbered, "junctions-recorded": junctions_recorded, "lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many, "bodies-in-medium": bodies_in_medium, "rods-many": rods_many}
+def exchange_many(out, count=32):
+    """`count` bodies side by side in one medium, each taking from the cells it passes, with its place, a shape and the
+    level it met (docs/spatial_replay_v2/FIELDS.md, "An exchange between bodies and a field"; the fixture field-exchange's
+    bodies have no place, so its exchange is drawn with no body in the picture). Made with the fixture tool's own makers
+    (tools/make_replay_fixtures.py: its stream, its grid's samples, a cell's number and an exchange's rows). Invented
+    numbers, lengths in nm, times in s, amounts in amol. One run, `side-by-side`, 0 to 1 s:
+      * `level`, a grid of 24 by 32 by 2 cells of 10 nm from (-120, -160, -10) (as many cells along y as bodies where there
+        are more than 32, about the origin), 32-bit values 1 + 0.01 i + 0.001 j + 0.25 t saved every 1/4 s, blended between
+        them;
+      * the stream `steps` cut in two at 0.5 s: 0, 1/8, 1/4, 3/8 and 1/2 s (a left-limit sample), then 1/2, 3/4, 7/8 and 1 s,
+        so that 1/2 to 3/4 s is past the poses' largest gap of 1/8 s;
+      * body b (Body b + 1) at (-110 + 200 t, -155 + 10 b, -5) (y from the grid's first cell's middle): a pose of each, one track of all (`body-pose`); body-5's pose
+        masked at 3/8 s; body-7 born at 3/8 s, no pose before;
+      * `uptake`, positive from_field, 6 slots: in each row, every cell along x the body passed since the row before, from
+        the cell it was in to the cell it is in, each 0.01 (b + 1) amol, slots not used naming cell 0 with 0; a segment's
+        first row masked, and a row where the body has no pose;
+      * `level-met`, the level each body met, sampled from the field: its cell's value at its saved time.
+    One sphere of radius 3 nm a body, drawn for the picture. With `count` other than 32 (measuring only, never committed) it
+    is written to exchange-many-<count>."""
+    folder, dt = out / ("exchange-many" if count == 32 else f"exchange-many-{count}"), 0.125
+    arrays, run_id = F.Arrays("side-by-side"), "side-by-side"
+    shape = [24, max(32, count), 2]
+    low = [-120.0, -5.0 * shape[1], -10.0]
+    nx, ny, nz = shape
+    grid = {"shape": shape, "low": low, "spacing": [10.0, 10.0, 10.0], "values_at": "cell"}
+    quantity = {"meaning": "The level of the first substance in the medium, the mean over each cell", "unit": "uM", "role": "state"}
+    rule = lambda i, j, k, t: 1 + 0.01 * i + 0.001 * j + 0.25 * t  # noqa: E731
+    level = {"field_id": "level", "label": "The level of the medium", "entity_id": "medium", "frame_id": "world", "quantity": quantity, "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": None, "grid": grid}]}
+    m_segments, _ = F.cut_stream(arrays, "medium-steps", [list(range(5))], 0.25)
+    m_times = [0.25 * n for n in range(5)]
+    values = F.grid_samples(shape, m_times, rule, "f")
+    field_track = {"track_id": "level-samples", "kind": "field", "label": "The level, saved", "field_id": "level", "entity_ids": ["medium"], "stream_id": "medium-steps", "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": {"value": arrays.add("level-s0", "float32", ["sample", *F.C.GRID_AXES], [5, nz, ny, nx], values, times=m_times)}, "interpolation": {"value": "linear", "max_gap_s": 0.25, "basis": "Invented: each cell's level changes at a constant rate between saved times"}}], "origin": F.INVENTED}
+    segments, times_of = F.cut_stream(arrays, "steps", [[0, 1, 2, 3, 4], [4, 6, 7, 8]], dt)
+    names = [f"body-{b}" for b in range(count)]
+    x_at = lambda t: -110.0 + 200.0 * t  # noqa: E731
+    place = lambda b, t: [x_at(t), low[1] + 5.0 + 10.0 * b, -5.0]  # noqa: E731
+    born = {"body-7": 0.375}
+    posed = lambda name, t: not (name == "body-5" and t == 0.375) and (name not in born or born[name] <= t)  # noqa: E731
+
+    def met(name, t0, t1):
+        b = names.index(name)
+        first, last = F.cell_at(place(b, t0), grid), F.cell_at(place(b, t1), grid)
+        return [(cell, 0.01 * (b + 1)) for cell in range(first, last + 1)]
+
+    pose_entries, uptake_entries, met_entries = [], [], []
+    for g, times in enumerate(times_of):
+        rows = len(times)
+        positions = [v for t in times for b, name in enumerate(names) for v in (place(b, t) if posed(name, t) else [0.0, 0.0, 0.0])]
+        valid = [1 if posed(name, t) else 0 for t in times for name in names]
+        pose_entries.append({"segment_id": f"s{g}", "arrays": {
+            "position": arrays.add(f"body-position-s{g}", "float64", ["sample", "entity", "xyz"], [rows, count, 3], positions, index_maps={"xyz": list(F.C.COMPONENT_AXES["xyz"])}, times=times),
+            "orientation": arrays.add(f"body-orientation-s{g}", "float64", ["sample", "entity", "xyzw"], [rows, count, 4], [0.0, 0.0, 0.0, 1.0] * (rows * count), index_maps={"xyzw": list(F.C.COMPONENT_AXES["xyzw"])}, times=times),
+            "validity": arrays.add(f"body-pose-valid-s{g}", "uint8", ["sample", "entity"], [rows, count], valid, times=times),
+        }, "interpolation": {"position": "linear", "orientation": "slerp", "max_gap_s": dt, "basis": "Invented: each body moves along x at a constant velocity, not turning"}})
+        cells, amounts, mask = F.exchange_rows(times, names, 6, met, lambda name, t: posed(name, t), lambda name: 0)
+        uptake_entries.append({"segment_id": f"s{g}", "topology_epoch": "g0", "arrays": {
+            "cell": arrays.add(f"uptake-cell-s{g}", "uint32", ["sample", "entity", "slot"], [rows, count, 6], cells, times=times),
+            "amount": arrays.add(f"uptake-amount-s{g}", "float64", ["sample", "entity", "slot"], [rows, count, 6], amounts, times=times),
+            "validity": arrays.add(f"uptake-valid-s{g}", "uint8", ["sample", "entity"], [rows, count], mask, times=times),
+        }, "interpolation": {"cell": "sample_only", "amount": "sample_only"}})
+        levels = []
+        for t in times:
+            for b in range(count):
+                c = F.cell_at(place(b, t), grid)
+                levels.append(rule(c % nx, (c // nx) % ny, c // (nx * ny), t))
+        met_entries.append({"segment_id": f"s{g}", "arrays": {"value": arrays.add(f"level-met-s{g}", "float64", ["sample", "entity"], [rows, count], levels, times=times), "validity": arrays.add(f"level-met-valid-s{g}", "uint8", ["sample", "entity"], [rows, count], valid, times=times)}, "interpolation": {"value": "linear", "max_gap_s": dt, "basis": "Invented: the level a body meets changes at a constant rate between saved times"}})
+    entities = [{"id": "medium", "label": "The medium", "type": "example.medium", "instance_kind": "context", "lifetime": F.ALWAYS}]
+    entities += [{"id": name, "label": f"Body {b + 1}", "type": "example.body", "instance_kind": "individual", "lifetime": {"birth_s": born[name], "death_s": None} if name in born else F.ALWAYS, "frame_id": f"{name}-frame"} for b, name in enumerate(names)]
+    frames = [{"frame_id": f"{name}-frame", "parent_frame_id": "world", "pose_track_id": "body-pose", "origin": F.INVENTED} for name in names]
+    shapes = [{"representation_id": f"{name}-ball", "entity_id": name, "frame_id": f"{name}-frame", "kind": "sphere", "radius": 3.0, "origin": F.DRAWN} for name in names]
+    tracks = [
+        field_track,
+        {"track_id": "body-pose", "kind": "rigid_pose", "label": "Where each body is", "entity_ids": names, "frame_ids": [f"{name}-frame" for name in names], "parent_frame_id": "world", "stream_id": "steps", "segments": pose_entries, "origin": F.INVENTED},
+        {"track_id": "uptake", "kind": "exchange", "label": "What each body took from the level", "field_id": "level", "entity_ids": names, "stream_id": "steps", "amount": {"meaning": "The amount of the first substance moved between a body and a cell", "unit": "amol", "positive": "from_field"}, "segments": uptake_entries, "origin": F.INVENTED},
+        {"track_id": "level-met", "kind": "quantity", "label": "The level each body met", "entity_ids": names, "stream_id": "steps", "quantity": {"meaning": "The level of the medium in the cell the body is in, at its saved time", "unit": "uM", "role": "state", "sampled_from": {"field_id": "level"}}, "segments": met_entries, "origin": F.INVENTED},
+    ]
+    capabilities = ["raw_binary@1", "rigid_pose@1", "entity_quantity@1", F.C.LIFETIME_CAPABILITY, F.C.FIELD_GRID_CAPABILITY, F.C.FIELD_EXCHANGE_CAPABILITY]
+    streams = [{"stream_id": "medium-steps", "label": "The medium, every 1/4 s", "segments": m_segments}, {"stream_id": "steps", "label": "The bodies, every 1/8 s, cut at 1/2 s, with no row at 5/8 s", "segments": segments}]
+    view = F.view_of(run_id, 0.0, 1.0, capabilities=capabilities, detail=F.invented("Each cell's level follows the rule given in words; each body moves along x and takes from every cell it passes, as the docstring of the maker says."), entities=entities, frames=frames, shapes=shapes, fields=[level], streams=streams, tracks=tracks)
+    F.write_run(folder, run_id, view, arrays)
+    run = F.run_entry(run_id, run_id, f"{count} bodies that take from a level on a grid, side by side", {})
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-exchange-many", "title": f"{count} bodies side by side, each taking from a medium (a check's own package)", "question": "How is what many bodies took from a field drawn, with where each has been?", "description": "Invented bodies move side by side through an invented medium whose level is saved on a grid, and take from each cell they pass. Nothing here is a result."}, [{"id": "subject-0", "label": "Invented bodies in an invented medium"}], [run], capabilities))
+    return folder
+
+
+PACKAGES = {"exchange-many": exchange_many, "exchange-many-256": lambda out: exchange_many(out, 256), "exchange-many-2000": lambda out: exchange_many(out, 2000), "sheet-renumbered": sheet_renumbered, "junctions-recorded": junctions_recorded, "lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many, "bodies-in-medium": bodies_in_medium, "rods-many": rods_many}
 
 
 def main(argv):

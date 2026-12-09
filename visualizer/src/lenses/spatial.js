@@ -118,6 +118,9 @@ import { PopulationChoice, isMemberOf, rowOf } from "./spatial_population.js";
 import { sourceOf } from "./spatial_path.js";
 import { entityId, parseId } from "./spatial_ids.js";
 import { Outline } from "./spatial_outline.js";
+import { EXCHANGE_STYLES, ExchangeChoice } from "./spatial_exchange.js";
+import { TrailsChoice, parseTrails } from "./spatial_trails.js";
+import { SpatialChart } from "./spatial_chart.js";
 import { MODELLED_STYLES, entryOf, markedBy, parseEntryId } from "./spatial_modelled.js";
 import { h, emit } from "../ui/dom.js";
 
@@ -136,6 +139,8 @@ const EASE_MS = 700; // how long the picture takes from the whole path to the bo
 const LOOK = { rich: true, filmic: true, exposure: 1.05, contact: true, reach: 0.4, shade: 0.5 };
 const SURVEY_LIMIT = 16 << 20; // bytes of a run's arrays under which the picture is fitted to the whole run, not to its start alone
 const TURN = 2 * Math.PI;
+/** The most saved samples of a phase read in one drawn frame's stretch for its sharpness (sweptTurns). */
+const MOST_SAVED = 16;
 /** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
 const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
@@ -145,7 +150,7 @@ const SECOND_ARM = "#c5771f";
  * What this view draws so far. The reader may read more (src/spatial/package.js, SUPPORTED): a package that requires a
  * capability the picture cannot show is named and not played, never played with that part left out in silence.
  */
-export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1"]);
+export const DRAWS = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "lifetimes@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1", "field_exchange@1"]);
 
 export class SpatialLens {
   /**
@@ -213,9 +218,11 @@ export class SpatialLens {
     this.idle = null; // where no run is open (neither arm of a comparison is a run): { words }, and the visitor chooses runs
     // A field the runs give by a rule, where one is shown: drawn as a slice or a level surface (spatial_field.js).
     this.fields = new FieldChoice(this);
+    this.exchanges = new ExchangeChoice(this); // what the bodies took from a field and gave to it (spatial_exchange.js)
+    this.trails = new TrailsChoice(this); // every body's trail at once (spatial_trails.js)
     // What the visitor chose of the populations shown: lineage drawn, and the quantity of the viewer's own histogram (spatial_population.js).
     this.crowd = new PopulationChoice(this);
-    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES }, { root, document });
+    mountStyles("spatial", { shadow: CARD_STYLES + LEGEND_STYLES + COMPARE_STYLES + FIELD_STYLES + MODELLED_STYLES + EXCHANGE_STYLES }, { root, document });
     this.ready = this.open(resolver);
   }
 
@@ -366,6 +373,8 @@ export class SpatialLens {
     this.bodies.settle(); // a body model asked for while the runs were read, or drawn before these runs were shown
     this.paths.settle(); // and a path asked for meanwhile
     this.fields.settle(); // and a field
+    this.exchanges.settle(); // and an exchange
+    this.trails.settle(); // and every body's trail
     this.scale = this.scaleNow();
     // The quantity that coloured the arms before is read again for these: its scale is theirs, both together.
     const wanted = this.colourChoice;
@@ -454,6 +463,10 @@ export class SpatialLens {
       const guest = this.fields.of(arm);
       guest?.setRoom(this.arms.length > 1 && !one ? [arm.offset - GAP / 2, arm.offset + GAP / 2] : null);
       arm.scene.setField(guest);
+      // And the marks of an exchange, in the same room.
+      const marks = this.exchanges.of(arm);
+      marks?.setRoom(this.arms.length > 1 && !one ? [arm.offset - GAP / 2, arm.offset + GAP / 2] : null);
+      arm.scene.setGuest("exchange", marks);
     }
   }
 
@@ -491,8 +504,13 @@ export class SpatialLens {
       const trail = this.paths.of(arm);
       trail?.setRoom(this.arms.length > 1 && !one ? [arm.offset - GAP / 2, arm.offset + GAP / 2] : null);
       arm.scene.setPath(trail);
+      // And every body's trail of the chosen body's kind, in the same room.
+      const trails = this.trails.of(arm);
+      trails?.setRoom(this.arms.length > 1 && !one ? [arm.offset - GAP / 2, arm.offset + GAP / 2] : null);
+      arm.scene.setGuest("trails", trails);
     }
     this.paths.recolour();
+    this.trails.recolour();
   }
 
   /** A path's places are read: it is drawn, the picture is fitted to hold all of it, and the picture's words follow. */
@@ -687,7 +705,7 @@ export class SpatialLens {
   get pending() {
     // A run or a range on its way; a body model's level of detail still to be built; a path's places or its colours
     // being read; or the charts' workbench busy.
-    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy;
+    return Boolean(this.waiting) || Boolean(this.reading) || this.bodies.owing || this.paths.busy || this.workbench.busy || this.fields.busy || this.exchanges.busy || this.trails.busy;
   }
 
   // ------------------------------------------------------------ the lens's life
@@ -746,6 +764,8 @@ export class SpatialLens {
     this.bodies.dispose();
     this.paths.dispose();
     this.fields.dispose();
+    this.exchanges.dispose();
+    this.trails.dispose();
     this.outline?.dispose();
     this.studio?.dispose?.();
     this.environment?.dispose?.();
@@ -757,6 +777,8 @@ export class SpatialLens {
     if (this.colouring) this.colouring.scale = this.scaleFor(this.colouring.track, this.colouring.ranges, this.colouring.member);
     this.shareScale(); // a field's scale and its drawings in the theme's colours, which a quantity sampled from it shares
     this.bodies.setPalette(this.stage?.palette);
+    this.exchanges.setTheme(dark);
+    this.trails.setTheme(dark);
     this.paths.setTheme(dark); // then painted again on the scale as it now is, with the scenes
     this.paths.recolour();
     for (const arm of this.arms) {
@@ -963,7 +985,9 @@ export class SpatialLens {
       for (const domain of arm.run.domains.values()) domain.touch(at, side, needs, keep);
       // And a field on a grid's bricks (spatial_field.js, FieldGuest.waits): asked for there, its resources kept.
       const field = this.fields.of(arm)?.waits(at, side, keep) ?? false;
-      return { arm, at, waits: needs.size > 0 || field, needs: needs.size > 0, keep };
+      // And an exchange's stretch's rows (spatial_exchange.js, ExchangeGuest.waits), asked for there and kept.
+      const marks = this.exchanges.of(arm)?.waits(at, side, keep) ?? false;
+      return { arm, at, waits: needs.size > 0 || field || marks, needs: needs.size > 0, keep };
     });
     this.waiting = ready.some((item) => item.waits);
     if (this.waiting) {
@@ -987,6 +1011,7 @@ export class SpatialLens {
     this.shown = { time, side };
     if (this.ease) this.zoomArms(time, side); // the centres moved with the time: the ease is drawn from where they now are
     this.outline?.follow(); // what is outlined moves with what it outlines
+    if (this.exchanges.id) this.exchanges.sayTotals(); // a body's card says its total again where the stretch's rows changed
     this.readout();
     this.stage?.invalidate?.();
   }
@@ -998,22 +1023,44 @@ export class SpatialLens {
    * arm's own run the frame covers ({ from, to }), or null.
    */
   sharpen(arm, moved) {
+    // Each turning frame's last reading, kept from the frame before: where play goes on, this frame's stretch starts where
+    // that one ended, and its first reading is that one's last (32 bodies of five turning parts are 160 readings a frame).
+    const kept = (arm.phases ??= new Map());
+    if (arm.scene) arm.scene.phases = kept; // the scene places each turning frame by the same reading
     for (const [id, found] of arm.run.frames) {
       const attachment = found.frame.phase_attachment;
       if (!attachment) continue;
       let turns = 0;
-      if (moved && moved.to > moved.from) {
-        const STEPS = 8;
-        let before = arm.run.sample(attachment.track_id, moved.from);
-        for (let k = 1; k <= STEPS && before; k += 1) {
-          const now = arm.run.sample(attachment.track_id, moved.from + ((moved.to - moved.from) * k) / STEPS);
-          // Within one segment only: across a boundary the two values are not one motion.
-          if (before.value !== undefined && now.value !== undefined && before.segment === now.segment) turns += Math.abs(now.value - before.value) / TURN;
-          before = now;
-        }
-      }
+      if (moved && moved.to > moved.from) turns = this.sweptTurns(arm.run, attachment.track_id, moved.from, moved.to, kept.get(id) ?? kept.set(id, { time: NaN, value: NaN, segment: null }).get(id));
       arm.scene.setSharpness(id, sharpness(turns, 1));
     }
+  }
+
+  /**
+   * The turns a phase sweeps over a stretch (from, to], summed without sign: read at the stretch's ends and at each saved
+   * sample between them (the reader's `nextTime`), so that a reversal at a saved sample is never lost and nothing is read
+   * twice; within one segment only (across a boundary two values are not one motion). Past MOST_SAVED saved samples in
+   * the stretch (a fast play of a finely saved run), the rest of it in one step. `last` holds the last reading ({ time,
+   * value, segment, next }), written in place.
+   */
+  sweptTurns(run, trackId, from, to, last) {
+    let time = from, value = last.value, segment = last.segment, next = NaN, turns = 0;
+    if (last.time !== from) {
+      const first = run.sample(trackId, from);
+      (value = first.value ?? NaN), (segment = first.segment ?? null), (next = first.nextTime ?? NaN);
+    } else next = last.next ?? NaN;
+    for (let k = 0; k < MOST_SAVED && time < to; k += 1) {
+      // The next saved sample inside the stretch, or its end; past MOST_SAVED of them, even steps.
+      const at = Number.isFinite(next) && next > time && next < to ? (k === MOST_SAVED - 1 ? to : next) : to;
+      const now = run.sample(trackId, at);
+      if (Number.isFinite(value) && now.value !== undefined && now.segment === segment) turns += Math.abs(now.value - value) / TURN;
+      (time = at), (value = now.value ?? NaN), (segment = now.segment ?? null), (next = now.nextTime ?? NaN);
+    }
+    last.time = to;
+    last.value = value;
+    last.segment = segment;
+    last.next = next;
+    return turns;
   }
 
   /** Ask for what the run needs a little ahead of the playhead, so that playing does not wait at a resource's edge. */
@@ -1073,6 +1120,8 @@ export class SpatialLens {
     const before = this.selected;
     this.selected = this.has(id) ? id : null;
     if (before !== this.selected && this.built) (this.onChrome?.(), this.onAddress?.());
+    // Every body's trail drawn: the one chosen now stands out among them.
+    if (before !== this.selected && this.built && this.trails.mode) for (const arm of this.arms) this.trails.of(arm);
     this.outlined();
   }
 
@@ -1108,6 +1157,12 @@ export class SpatialLens {
     };
     const tools = [];
     for (const item of items) tools.push(h("button", { type: "button", class: "pill-button sp-part-chart", dataset: { track: item.track_id }, onclick: () => chart({ kind: item.category ? "strip" : "line", series: [item.series] }) }, `Chart its ${(run.tracks.get(item.track_id).label ?? item.label).toLowerCase()}`));
+    // A quantity of it that lists members: the member chosen, as the workbench starts a series of one (its `memberFor`).
+    for (const item of bench.offeredMembers().filter((one) => one.entity_id === id && run.tracks.get(one.track_id))) {
+      const member = bench.memberFor(item);
+      if (!member) continue;
+      tools.push(h("button", { type: "button", class: "pill-button sp-part-chart sp-part-member", dataset: { track: item.track_id, member: member.member_id }, onclick: () => chart({ kind: "line", series: [{ ...item.series, member_id: member.member_id }] }) }, `Chart its ${(run.tracks.get(item.track_id).label ?? item.label).toLowerCase()}: ${member.label ?? member.member_id}`));
+    }
     if (items.length > 1) tools.push(h("button", { type: "button", class: "pill-button sp-part-everything", onclick: () => chart({ kind: "rows", series: items.map((item) => item.series) }) }, "Chart everything saved of it"));
     // A chart that charts the same quantity of other bodies (a line chart of that track alone): this body added to it.
     bench.charts.forEach((one, k) => {
@@ -1125,7 +1180,10 @@ export class SpatialLens {
         h("p", { class: "sp-modelled-why" }, `${like.indexOf(entity) + 1} of ${like.length} of its type (${entity.type})`)
       );
     }
-    return tools.length ? [h("div", { class: "sp-modelled-tools", role: "group", "aria-label": `Charts and neighbours of ${entity.label}` }, ...tools)] : [];
+    // What it took from the field drawn and gave to it over the stretch, and row by row (spatial_exchange.js).
+    const total = this.exchanges.cardFor(arm, id), rows = total ? this.exchanges.chartFor(arm, id, SpatialChart) : null;
+    const took = total ? [h("div", { class: "sp-exchange-card", role: "group", "aria-label": `What ${entity.label} took and gave` }, h("h4", {}, "What it took and gave"), total, rows)] : [];
+    return [...(tools.length ? [h("div", { class: "sp-modelled-tools", role: "group", "aria-label": `Charts and neighbours of ${entity.label}` }, ...tools)] : []), ...took];
   }
 
   /** Measure from a part (its id) to whichever part is chosen next, at the playhead; null stops measuring. */
@@ -1285,7 +1343,7 @@ export class SpatialLens {
     // A package that states comparisons also carries the one shown (`compare`) and the space its arms are drawn in (`space`).
     // The part or the entry chosen (`select`), and the playhead's time (`time`, and `side=before` just before an event).
     const chosen = this.selected ? { select: this.selected, time: String(this.player.time), side: this.player.side === "before" ? "before" : null } : { select: null };
-    return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
+    return { body: this.bodies.id, path: this.paths.address(), field: this.fields.address(), exchange: this.exchanges.address(), trails: this.trails.address(), charts: this.workbench.address(), population: this.crowd.address(), ...(this.pkg && this.comparing.list().length ? this.comparing.address() : {}), ...chosen };
   }
 
   // ------------------------------------------------------------ a population (spatial_population.js)
@@ -1315,6 +1373,39 @@ export class SpatialLens {
   findMember(number, populationId = null) {
     for (const arm of this.arms) for (const found of this.inspector.membersAsked(arm.run, String(number))) if (!populationId || found.id === entityId(arm.run.id, `${populationId}:${number}`)) return found.id;
     return null;
+  }
+
+  // ------------------------------------------------------------ an exchange between bodies and a field (spatial_exchange.js)
+
+  /** Draw an exchange (its id, or the address's words: spatial_exchange.js, parseExchange), or none (null). */
+  setExchange(asked) {
+    const changed = this.exchanges.choose(asked || null);
+    if (!this.built || !changed) return;
+    this.exchangeChanged();
+  }
+
+  /** The exchange's stretch, length, whose or member (spatial_exchange.js, ExchangeChoice.set). */
+  setExchangeWay(change) {
+    this.exchanges.set(change);
+    this.exchangeChanged();
+  }
+
+  exchangeChanged() {
+    if (!this.built) return;
+    this.lendFields();
+    this.onPanel?.();
+    this.onAddress?.();
+    this.onChrome?.();
+    if (this.active) this.show(true);
+    this.stage?.invalidate?.();
+  }
+
+  /** An exchange's times, rows or scale are read: the playhead's own stretch is placed again (never the read's). */
+  exchangeRead() {
+    if (!this.built) return;
+    if (this.active) this.show(true);
+    this.stage?.invalidate?.();
+    this.onChrome?.();
   }
 
   // ------------------------------------------------------------ a field given by a rule (spatial_field.js)
@@ -1585,6 +1676,36 @@ export class SpatialLens {
     if (this.active) this.show(true);
     this.stage?.invalidate?.();
     this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /**
+   * Draw every body's trail of the kind of the part chosen (spatial_trails.js): `mode` "last" (the last stretch before the
+   * playhead, as long as the exchange's stretch), "sofar" or "whole"; or none (null). Also takes what an address says,
+   * "last@<entity>". Asked before the runs are read, it is taken up once they are.
+   */
+  setTrails(mode, entity = null) {
+    const asked = typeof mode === "string" && mode.includes("@") ? parseTrails(mode) : mode ? { mode, entity } : null;
+    if (!this.trails.choose(asked?.mode ?? null, asked?.entity ?? null)) return;
+    if (!this.built) return;
+    this.trail();
+    if (this.active) this.show(true);
+    this.stage?.invalidate?.();
+    this.onAddress?.();
+    this.onChrome?.();
+  }
+
+  /** The part chosen, by its id in its run (an entity's or a member's), or null. */
+  chosenPart() {
+    return this.selected ? (parseId(this.selected)?.entityId ?? null) : null;
+  }
+
+  /** Every body's trail's places are read: drawn and coloured, and the card says what they hold. */
+  trailsRead() {
+    if (!this.built) return;
+    this.trail();
+    if (this.active) this.show(true);
+    this.stage?.invalidate?.();
     this.onChrome?.();
   }
 

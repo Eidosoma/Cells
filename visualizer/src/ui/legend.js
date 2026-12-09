@@ -92,7 +92,7 @@ class CellsLegend extends HTMLElement {
     this.letGo = null;
     this.pressed = false;
   }
-  draw({ title, items = [], isolate, open, filter, findings, note, scale, keys, layers, folded = false, layersFirst = false, colour = null, lead = null, example = null }) {
+  draw({ title, items = [], isolate, open, filter, findings, note, scale, scales = [], keys, layers, folded = false, layersFirst = false, colour = null, lead = null, example = null }) {
     // Drawn again while its Colour select has the keyboard, the new select takes it back, so that a second key reaches it.
     const hadColour = this.getRootNode()?.activeElement?.id === "cells-own-colour";
     this.replaceChildren();
@@ -126,7 +126,7 @@ class CellsLegend extends HTMLElement {
         item.count === undefined ? null : h("span", { class: "legend-count" }, String(item.count))
       )
     );
-    const body = h("div", { class: "legend-body" }, lead ? h("p", { class: "legend-lead" }, lead) : null, chooser, chooser ? h("p", { class: "legend-title legend-colour-title" }, title) : null, scale ? this.scale(scale) : null, rows);
+    const body = h("div", { class: "legend-body" }, lead ? h("p", { class: "legend-lead" }, lead) : null, chooser, chooser ? h("p", { class: "legend-title legend-colour-title" }, title) : null, scale ? this.scale(scale) : null, ...scales.map((more) => h("div", { class: "legend-scale-more-block" }, this.scale(more))), rows);
     if (layers?.rows?.length || layers?.cannot?.length) {
       const block = this.layers(layers);
       if (layersFirst) body.prepend(block);

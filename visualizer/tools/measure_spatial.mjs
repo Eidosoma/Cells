@@ -49,6 +49,15 @@
 // time to find what to outline; the time a press takes to open the part's card (the page's select, which makes the
 // panel: its words and its lead), 20 times; and then the seeks and the plays with the outline on.
 //
+// --exchange WORDS and --trails WORDS: what an exchange's marks and every body's trails cost (revision 2.0;
+// src/lenses/spatial_exchange.js, spatial_trails.js; section 16), shown as the address's `exchange=` and `trails=` say:
+// at the opening's time each arm's marks (their state, how many cells, the instances the card holds and their bytes,
+// the reader's answer's bytes on the processor) and trails (bodies, places, pairs and their bytes on the card); 60 still
+// frames, the camera turned a little at each; and, with --exchange, the time a change of the stretch takes to be drawn
+// (the whole run so far and the last stretch, in turn, 10 times), the reads it needs among it. The package is one the
+// maker's --bodies writes (tools/make_replay_fixtures.py) or the check's own exchange-many
+// (tools/lib/spatial_test_packages.py), packed once beside it and given with --packed.
+//
 // --grid: with --field, what a field given on a grid costs (revision 2.0, step 6; src/lenses/spatial_field_grid.js;
 // section 14): at the opening's time, each arm's grid drawn (its level, its box, the rows on the card), the bytes its two
 // textures hold on the card and their copies on the processor, what the reader's stores hold, and what the level drawn
@@ -102,6 +111,8 @@ const SHEET = args.includes("--sheet");
 const GRID = args.includes("--grid");
 // --outline: the outline's own costs, and opening a part's card.
 const OUTLINE = args.includes("--outline");
+// --exchange, --trails: an exchange's marks and every body's trails, as the address's words say.
+const EXCHANGE = option("--exchange"), TRAILS = option("--trails");
 const NAME = PACKED ? path.basename(PACKED) : (FIXTURE ?? "m0-free-rotor");
 // The committed recording of Milestone 0 (tests/engine-packages/README.md says which is the latest), served as NAME.
 const ROTOR_SOURCE = "m0-free-rotor-lane-4";
@@ -264,7 +275,7 @@ const LOOK = `(() => { const look = ${VIEWER}.stage.look; return { step: look.st
 
 // ---------------------------------------------------------------- the server, the browser
 // The address the package is opened by: with the body model its runs' bodies are drawn with, where one is asked for.
-const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}&still=1`;
+const ADDRESS = `?lens=experiments&package=${NAME}${BODY ? `&body=${BODY}` : ""}${COMPARE ? `&compare=${COMPARE}` : ""}${SPACE ? `&space=${SPACE}` : ""}${FIELD ? `&field=${encodeURIComponent(FIELD)}` : ""}${EXCHANGE ? `&exchange=${encodeURIComponent(EXCHANGE)}` : ""}${TRAILS ? `&trails=${encodeURIComponent(TRAILS)}` : ""}&still=1`;
 const pageLog = [];
 const server = createServer({ offline: true, packages, runs: path.join(scratch, "no-runs"), log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -529,6 +540,51 @@ try {
       })()`)
     : null;
   if (OUTLINE && !outlineShown?.id) throw new Error("nothing in this package can be pressed, so nothing is outlined");
+  // An exchange's marks and every body's trails (--exchange, --trails): what each arm draws and holds, still frames, and
+  // a change of the stretch.
+  const exchangeShown = EXCHANGE || TRAILS
+    ? await evaluate(`(async () => {
+        const v = ${VIEWER}, lens = v.current, stage = v.stage, gl = stage.renderer.getContext();
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        const rest = async () => { for (let k = 0; k < 6000 && (lens.pending || lens.arms.some((arm) => lens.exchanges.guests.get(arm.run)?.state.status === "loading")); k += 1) await new Promise((resolve) => setTimeout(resolve, 5)); };
+        await rest();
+        const drawn = () => lens.arms.map((arm) => {
+          const guest = lens.exchanges.guests.get(arm.run), held = lens.trails.held.get(arm.run)?.trails;
+          return {
+            marks: guest ? { state: guest.state, cells: guest.cells?.cells.length ?? 0, instances: guest.capacity, card_bytes: guest.capacity * (64 + 12), processor_bytes: guest.cells ? guest.cells.cells.length * 12 : 0 } : null,
+            trails: held ? { bodies: held.bodies.length, places: held.places, pairs: held.pairs, card_bytes: held.bytes } : null,
+          };
+        });
+        const opened = drawn(), info = stage.renderer.info.render, pixel = new Uint8Array(4);
+        const rig = stage.rig, from = { target: rig.target.clone(), distance: rig.distance, azimuth: rig.azimuth, polar: rig.polar }, still = [];
+        for (let k = 0; k < 60; k += 1) {
+          rig.setView({ ...from, target: from.target.clone(), azimuth: from.azimuth + (k + 1) * 0.0035 });
+          const began = performance.now();
+          lens.watch();
+          stage.draw();
+          stage.renderer.setRenderTarget(null);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          still.push(performance.now() - began);
+          await frame();
+        }
+        rig.setView({ ...from, target: from.target.clone() });
+        lens.watch();
+        const calls = info.calls, triangles = info.triangles, change = [];
+        if (${JSON.stringify(Boolean(EXCHANGE))}) {
+          const before = { stretch: lens.exchanges.stretch, length: lens.exchanges.length };
+          for (let k = 0; k < 10; k += 1) {
+            const began = performance.now();
+            lens.setExchangeWay({ stretch: k % 2 ? "sofar" : "last", length: lens.exchanges.lengthOf() });
+            await rest();
+            await frame();
+            change.push(performance.now() - began);
+          }
+          lens.setExchangeWay(before);
+          await rest();
+        }
+        return { opened, calls, triangles, still_frame_ms: still, stretch_change_ms: change };
+      })()`)
+    : null;
   // A body model drawn: which, at which level of detail, and how much the stage then draws. With --near the camera is
   // first brought to where the first arm's model shows its finest level, that arm's body in the middle of the picture.
   const MODELS = `(() => { const v = ${VIEWER}, lens = v.current, info = v.stage.renderer.info.render; return { body: lens.bodies.id, refusal: lens.bodies.refusal, kept_in_the_middle: lens.follow, picture_units_per_run_unit: lens.scale, camera_distance: v.stage.rig.distance, levels: lens.arms.map((arm) => arm.scene.body?.model.levelId ?? null), turning_parts: lens.arms.map((arm) => arm.scene.body?.model.count ?? null), drawn: { calls: info.calls, triangles: info.triangles } }; })()`;
@@ -647,6 +703,14 @@ try {
           picks_on_a_cell: sheetShown.picks.filter((item) => /:cells:\d+$/.test(item.id ?? "")).length,
           picks_on_a_junction: sheetShown.picks.filter((item) => /:across-[xy]:\d+$|:joins:\d+$/.test(item.id ?? "")).length,
           picks: undefined,
+        }
+      : null,
+    exchange: exchangeShown
+      ? {
+          how: "An exchange's marks and every body's trails (--exchange, --trails; src/lenses/spatial_exchange.js, spatial_trails.js), at the opening's time: each arm's marks (state, cells, the instances the card holds and their bytes, 64 of a matrix and 12 of a colour each; the reader's answer's bytes, 4 of a cell and 8 of its sum) and trails (bodies, places, pairs, bytes on the card); a still frame's cost, the camera turned a little at each of 60 frames; and stretch_change_ms, a change of the stretch (the last stretch and the whole run so far in turn) until it is drawn, reads among it.",
+          ...exchangeShown,
+          still_frame_ms: spread(exchangeShown.still_frame_ms),
+          stretch_change_ms: exchangeShown.stretch_change_ms.length ? spread(exchangeShown.stretch_change_ms) : null,
         }
       : null,
     outline: outlineShown

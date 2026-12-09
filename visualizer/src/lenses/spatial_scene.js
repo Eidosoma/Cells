@@ -54,7 +54,7 @@
 // reaches through the shape to what lies behind it.
 
 import * as T from "../three.js";
-import { apply } from "../spatial/math.js";
+import { apply, compose, phaseAttachment } from "../spatial/math.js";
 import { levelFor, toPicture, unitForm } from "./spatial_forms.js";
 import { BLANK, SEE_ORDER, finishMaterial, ghostMaterial, ringSpacing, setTheme } from "./spatial_finish.js";
 import { entityId, pointId } from "./spatial_ids.js";
@@ -163,6 +163,7 @@ export class ArmScene {
     this.body = body;
     this.path = null;
     this.field = null; // and a field given by a rule (`setField`; src/lenses/spatial_field.js), lent the same way
+    this.guests = new Map(); // and the lens's other guests by name (`setGuest`): an exchange's marks, every body's trails
     this.lent = body ? [body] : [];
     this.zoom = 1; // how much larger than its scale the lens draws the arm's group just now (an eased change of scale): a size on the screen counts it
     // Each shape's kind (spatial_kinds.js), found once: everything the scene asks of a shape, it asks of its kind. A
@@ -709,7 +710,7 @@ export class ArmScene {
     if (this.path === (path ?? null)) return;
     if (this.path) this.group.remove(this.path.group);
     this.path = path ?? null;
-    this.lent = [this.body, this.path, this.field].filter(Boolean);
+    this.lent = [this.body, this.path, this.field, ...this.guests.values()].filter(Boolean);
     if (!this.path) return;
     this.group.add(this.path.group);
     if (this.view) this.path.fit(this);
@@ -723,8 +724,24 @@ export class ArmScene {
     if (this.field === (field ?? null)) return;
     if (this.field) this.group.remove(this.field.group);
     this.field = field ?? null;
-    this.lent = [this.body, this.path, this.field].filter(Boolean);
+    this.lent = [this.body, this.path, this.field, ...this.guests.values()].filter(Boolean);
     if (this.field) this.group.add(this.field.group);
+  }
+
+  /**
+   * Lend the scene a guest of the lens's under a name (an exchange's marks, every body's trails), or none (null): placed
+   * with the shapes at each time as a path is, and let go of, not disposed, with the scene.
+   */
+  setGuest(name, guest) {
+    const now = this.guests.get(name) ?? null;
+    if (now === (guest ?? null)) return;
+    if (now) this.group.remove(now.group);
+    if (guest) this.guests.set(name, guest);
+    else this.guests.delete(name);
+    this.lent = [this.body, this.path, this.field, ...this.guests.values()].filter(Boolean);
+    if (!guest) return;
+    this.group.add(guest.group);
+    if (this.view) guest.fit(this);
   }
 
   /** How many pixels of the screen one of the picture's units covers at a place of the arm (a Vector3 in its group; its middle where none). */
@@ -766,10 +783,31 @@ export class ArmScene {
     let slot = this.frameSlots.get(id);
     if (!slot) this.frameSlots.set(id, (slot = { stamp: -1, frame: null }));
     if (slot.stamp !== this.stamp) {
-      slot.frame = this.run.frame(id, time, side);
+      slot.frame = this.composed(id, time, side);
       slot.stamp = this.stamp;
     }
     return slot.frame;
+  }
+
+  /**
+   * A frame at the time: the reader's (RunView.frame), but for a frame a recorded angle turns within a parent that is not
+   * the world, which is its phase about its mount (the reader's `sample` and the contract's own rule, phaseAttachment)
+   * composed with its parent as this placing already found it: the parent is read once, not again for each part it
+   * carries (five turning parts of each of 32 bodies read their body's pose 192 times a frame, not 32).
+   */
+  composed(id, time, side) {
+    const found = this.run.frames?.get(id), frame = found?.frame;
+    if (!found?.sound || !frame?.phase_attachment || frame.pose_track_id || frame.static || !frame.parent_frame_id || frame.parent_frame_id === "world") return this.run.frame(id, time, side);
+    const parent = this.frameOf(frame.parent_frame_id, time, side);
+    if (!parent.available) return parent;
+    // The phase the lens read at this very time for the frame's sharpness (spatial.js, sweptTurns), where it read one: not
+    // read again.
+    const known = side === "at" ? this.phases?.get(id) : null;
+    if (known && known.time === time && Number.isFinite(known.value)) return { available: true, ...compose(parent, phaseAttachment(frame.phase_attachment, known.value)) };
+    const driven = this.run.sample(frame.phase_attachment.track_id, time, side);
+    if (driven.status === "loading") return { available: false, loading: true, reason: "Being read." };
+    if (driven.status === "unavailable") return { available: false, reason: driven.reason };
+    return { available: true, ...compose(parent, phaseAttachment(frame.phase_attachment, driven.value)) };
   }
 
   /**
@@ -891,6 +929,7 @@ export class ArmScene {
     if (this.body) this.group.remove(this.body.group);
     if (this.path) this.group.remove(this.path.group); // the lens's, as the body model is
     if (this.field) this.group.remove(this.field.group); // and a field's
+    for (const guest of this.guests.values()) this.group.remove(guest.group); // and the other guests'
     for (const form of this.forms.values()) {
       for (const geometry of form.geometries) geometry?.dispose();
       form.mesh.dispose();

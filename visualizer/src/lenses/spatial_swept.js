@@ -20,6 +20,10 @@ import { axialOutline, hullOutline, revolvedForm, sweptOutline } from "./spatial
 const SHARP = 0.999; // above this, a frame's parts are drawn as they are, and no swept form is shown
 const SOLID = 0.001; // below this, a shape is not drawn, and its swept form stands in its place, solid
 const ROUND = 64; // segments of a body of revolution about its axis
+/** The bodies of revolution made, by their outlines: each made once, its places and triangles shared by every body of those outlines. */
+const SHARED = new Map();
+/** The tori of the marks' rings, by their size: each made once, shared by every ring of that size. */
+const TORI = new Map();
 
 /** The swept form of a part on a frame turned by a phase: its axis and its mount, and where it stands at a time. */
 class SweptForm {
@@ -62,7 +66,13 @@ export class SweptMark extends SweptForm {
     const along = rest[0] * axis[0] + rest[1] * axis[1] + rest[2] * axis[2];
     const radius = Math.hypot(rest[0] - along * axis[0], rest[1] - along * axis[1], rest[2] - along * axis[2]);
     if (!(radius > 0)) return null;
-    const ring = new T.Mesh(new T.TorusGeometry(radius * scale, thickness, 10, 96), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    // One torus for every ring of its size (the marks of many like bodies), made once.
+    const key = `${radius * scale}|${thickness}`;
+    if (!TORI.has(key)) {
+      TORI.set(key, new T.TorusGeometry(radius * scale, thickness, 10, 96));
+      if (TORI.size > 64) TORI.delete(TORI.keys().next().value);
+    }
+    const ring = new T.Mesh(TORI.get(key), new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
     ring.visible = false;
     ring.material.userData.noContact = true;
     return new SweptMark(shape, index, attachment, ring, new T.Vector3(0, 0, 1), along); // a torus lies about its own +z
@@ -130,11 +140,28 @@ export class SweptBody extends SweptForm {
     this.blank = -1;
   }
 
-  /** Its geometry, made where it is not yet: the body of revolution of its outlines, in its colour. */
+  /**
+   * Its geometry, made where it is not yet: the body of revolution of its outlines, in its colour. Bodies of the same
+   * outlines (a part of each of many like bodies) share its places, normals and triangles, made once (SHARED); each has
+   * its own colour and look, which it writes.
+   */
   ensure() {
     if (!this.made) {
+      const key = `${ROUND}|${this.spacing}|${JSON.stringify(this.loops)}|${this.loops.map((loop) => (loop.open ? 1 : 0)).join("")}`;
+      let made = SHARED.get(key);
+      if (!made) {
+        made = revolvedForm(this.loops, ROUND, this.spacing);
+        SHARED.set(key, made);
+        if (SHARED.size > 64) SHARED.delete(SHARED.keys().next().value); // the oldest let go: its bodies keep what they share
+      }
+      const geometry = new T.BufferGeometry();
+      for (const name of ["position", "normal"]) geometry.setAttribute(name, made.attributes[name]);
+      geometry.setAttribute("color", new T.BufferAttribute(new Float32Array(made.attributes.color.array.length).fill(1), 3).setUsage(T.DynamicDrawUsage));
+      geometry.setAttribute("aSpLook", new T.BufferAttribute(made.attributes.aSpLook.array.slice(), 4).setUsage(T.DynamicDrawUsage));
+      geometry.setIndex(made.index);
+      geometry.boundingSphere = made.boundingSphere;
       this.mesh.geometry.dispose();
-      this.mesh.geometry = revolvedForm(this.loops, ROUND, this.spacing);
+      this.mesh.geometry = geometry;
       this.made = true;
       this.write();
     }
