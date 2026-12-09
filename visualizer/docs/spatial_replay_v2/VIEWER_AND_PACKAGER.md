@@ -1609,3 +1609,77 @@ and the browser check's rows that begin "populations:"), each with a fault plant
 array (`run.entitiesAt` refuses a track of two arrays), so that a shape placed by a pose track is drawn; and, for the
 places and the charts, the reader's own word for a member's row and life in a segment, where the view now asks the
 population's reader (`tableOf`, `aliveAt`) itself.
+
+### What it costs: measured, 9 December 2026
+
+With `tools/measure_spatial.mjs` (section 6), which now takes `--packed FOLDER` (a play package packed already, served as
+it is), `--population` (what a population's drawing costs) and `--forms` (every member held drawn whole by the tool, as the
+page never holds it), and which now also counts, in each play, the frames that showed a new state. On the fixture
+`populations` (8 members) and on the same written by its maker's own `--members` at 2,000, 20,000, 65,536, 200,000 and
+2<sup>19</sup> (524,288), each packed with the packager's default target (4 MiB) and not committed. The run is 1 s long
+with nine saved times in two segments, played at its own speed, so a play is one second of the run and a few dozen
+frames. Each in a window of 1440 by 900 with one browser on processors 12 to 15 and 28 to 31, on the graphics card (the
+page reported the L4 through Vulkan in every run, the card's log said so for each browser, and no other process was on the
+card as each run began); 3 openings, 3 rounds of 20 seeks (10 with `--forms`), 3 plays and 3 more with each frame's cost.
+The machine was shared with other work, at a load average of 2.2 to 10.2 over 32 processors (8 to 10 during the two
+largest). Revision `101ce3dbe`, no change uncommitted. Measured once; no budget is set from them. An earlier session of
+the same day, on the code before its last changes, gave numbers of the same size.
+
+| Members (an epoch's most) | 8 | 2,000 | 20,000 | 65,536 | 200,000 | 524,288 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drawn at the opening view: forms, flat marks | 4, 0 | 0, 1,996 | 0, 19,996 | 0, 65,532 | 0, 199,996 | 0, 524,284 |
+| First picture, from the navigation's start: median (least to most) | 1.85 s (1.81 to 1.85) | 1.86 s (1.75 to 1.97) | 1.93 s (1.78 to 2.22) | 1.95 s (1.81 to 2.20) | 3.03 s (2.99 to 4.46) | 2.99 s (2.29 to 3.15) |
+| Fetched while opening | 8 files, 35.7 kB | 8 files, 1.32 MB | 9 files, 10.6 MB | 7 files, 7.45 MB | 7 files, 22.6 MB | 7 files, 59.3 MB |
+| Between frames while playing: median (95 in 100 under) | 16.6 ms (22.0) | 16.4 ms (20.4) | 18.7 ms (22.6) | 55.8 ms (81.0) | 39.0 ms (102) | 40.5 ms (81.9) |
+| Frames a play drew, and of them those that showed a new state (medians) | 58, 58 | 60, 60 | 52, 52 | 18, 18 | 22, 4 | 18, 1 |
+| Between two new states: median; the longest a play went without one | 16.6 ms; 33 ms | 16.4 ms; 27 ms | 18.7 ms; 32 ms | 55.8 ms; 81 ms | 132 ms; 552 ms | 690 ms; the play's one new state |
+| The page's own work in a playing frame, and its draw (finished), medians | 3.5 and 0.9 ms | 3.7 and 0.8 ms | 9.5 and 1.8 ms | 39.9 and 3.1 ms | 7.3 and 0.9 ms | 9.3 and 0.9 ms |
+| A still frame: each member's detail judged again, and the frame drawn and waited for (a pixel read back): medians (95 in 100 under, both) | 0.0 and 4.5 ms (7.5) | 0.1 and 3.9 ms (7.1) | 0.3 and 4.2 ms (8.2) | 0.9 and 5.3 ms (9.1) | 3.7 and 10.2 ms (18.6) | 7.1 and 14.2 ms (31.7) |
+| A press's ray through the picture: median (most); of 40 rays, those on a member | 0.0 ms (0.8); 1 | 0.1 ms (5.9); 4 | 0.4 ms (7.5); 4 | 1.3 ms (7.7); 4 | 3.6 ms (22.5); 4 | 5.7 ms (14.8); 4 |
+| A seek that needs no fetch, drawn: median (seeks) | 17.8 ms (59) | 17.7 ms (59) | 18.1 ms (58) | 44.5 ms (52) | 37.6 ms (2) | 87.7 ms (1) |
+| A seek that needs a fetch, drawn: median (95 in 100 under) (seeks) | none | none | 77 ms (1) | 182 ms (336) (7) | 293 ms (423) (57) | 579 ms (875) (58) |
+| Held on the processor: the drawing's buffers; the reader's stores at rest; the page's heap | 0.5 kB; 8.6 kB; 16.5 MB | 0.13 MB; 1.29 MB; 16.5 MB | 1.28 MB; 10.5 MB; 16.6 MB | 4.19 MB; 7.41 MB; 16.6 MB | 12.8 MB; 22.6 MB; 16.0 MB | 33.6 MB; 59.3 MB; 16.0 MB |
+| Given to the graphics card | 0.13 MB | 0.18 MB | 1.19 MB | 3.74 MB | 11.3 MB | 29.4 MB |
+| Draw calls and triangles in a frame (the whole stage) | 11; 9,859 | 10; 5,147 | 10; 41,147 | 10; 132,219 | 10; 401,147 | 10; 1,049,723 |
+
+With every member held drawn whole (`--forms`: a heading of 144 triangles at its coarsest level, casting shadows), the same
+session, at a load of 3.7 to 7.5:
+
+| Members, every one a form | 20,000 | 200,000 | 524,288 |
+| --- | --- | --- | --- |
+| Triangles in a frame | 5.76 million | 57.6 million | 151 million |
+| A still frame drawn and waited for: median (95 in 100 under) | 11.0 ms (25.7) | 31.3 ms (42.3) | 79.2 ms (90.9) |
+| Between frames while playing: median (95 in 100 under); frames, and new states | 25.3 ms (30.0); 39, 39 | 70.5 ms (115); 13, 5 | 119 ms (256); 8, 2 |
+
+Every play reached its run's end, the look gave up one step in two of the runs (65,536, and 200,000 with forms), and no
+run had a script error. The heap after the seeks is 16.0 to 16.6 MB at every size, and grew by at most 0.4 MB over 60
+seeks.
+
+- **No object for a member.** The page's heap is the same at 8 members and at 2<sup>19</sup>: what grows is typed, the
+  drawing's two buffers (64 bytes a member of the population's largest epoch: two buffers of seven 32-bit numbers, and a
+  number beside each), what the card is given (the two buffers whole, 56 bytes a member), and the reader's stores.
+- **The draw is not what limits playing.** Drawn as flat marks, as the opening view draws them, 2<sup>19</sup> members are
+  a frame of 14 ms waited for on the card, and the scene's own work at a still frame 7 ms (each member's detail judged
+  again). Held as forms, they are 79 ms, which is why a member of a few pixels is a flat mark: 20,000 forms fit a frame,
+  200,000 do not.
+- **Playing stops being smooth between 20,000 and 65,536 members.** Up to 20,000 every frame of a play shows a new state at
+  the screen's rate (16 to 19 ms). At 65,536 every frame still shows one, but 56 ms apart (30 ms in the earlier session,
+  at a lower load), and the page's own work in a playing frame is 40 ms: each new saved time is a resource of one row
+  (from 35,546 members a row of the three tracks passes half the 4 MiB target), fetched and held to its digest while the
+  run plays, and the reader blends two rows of places and headings between samples, beside the view's writing of its
+  buffers. At 200,000 one frame in five shows a new state, and a play goes half a second without one; at 2<sup>19</sup> a
+  play shows its first state and one more, while each 30.9 MB row arrives (a seek that fetches one takes 0.58 s).
+- **Stepping and seeking work at every size:** a seek that needs no fetch is drawn in 18 to 88 ms, one that needs a fetch
+  in 0.08 to 0.58 s, and each saved time is then shown as saved.
+- **A press's ray** costs a pass over the members drawn: 5.7 ms at 2<sup>19</sup>, never more than 30 ms.
+- **Not measured:** a laptop's card; a fetch over a network; a long run (here nine saved times); the 60 triangles a member
+  that `POPULATIONS.md` names (the coarsest heading is 144); a member's chart at the bound of what it reads.
+
+**For the lead: the limit of members an epoch.** On this machine a population plays smoothly while a resource of the
+packager's 4 MiB holds more than one row of its tracks, about 2<sup>15</sup> = 32,768 members with a place and a heading at
+64 bits and one quantity, and is drawn smoothly at any size up to 2<sup>19</sup> as flat marks. The finding is that 2<sup>19</sup>
+can stay as the most that opens, steps and seeks (each saved time shown as saved, about half a second a step at the
+limit), and that 2<sup>15</sup> is where playing at the run's own speed holds; between them a play skips states, which the
+timeline shows and the picture does not hide. What would move it: rows cut along the entity axis (`POPULATIONS.md`,
+"Past it"), places and headings at 32 bits with a stated error, the next rows fetched further ahead of the playhead, and
+the blend between two rows done on the graphics card. It is measured once, on one card, on a busy machine.
