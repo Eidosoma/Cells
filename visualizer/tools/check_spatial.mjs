@@ -109,6 +109,17 @@
 //     neither arm is one, or where the first comparison cannot be read; the page of a package of an earlier revision;
 //     no cause and no verdict in the card's own words; and the card and the legend on a phone's window in the dark
 //     theme. With a planted fault after each;
+//   - a field given by a rule (revision 2.0, step 3), on the fixture field-rule and five packages made from it
+//     (tools/lib/spatial_field_packages.mjs), its rows in tools/lib/spatial_field_rows.mjs: the page with no field chosen
+//     as it was; the field offered on the card with its unit, its epoch, form and origin at the playhead, and the address;
+//     a slice in the rule's colours, the reader's value at each place read off the picture, only inside a box, over the
+//     scene in sight where a rule has no edge, and the look of no value where no epoch holds the time; a level surface of
+//     a gradient, a step's plane as a jump, none for a uniform field or a zero gradient, with the card's words why; one
+//     scale for both runs from the rule's own numbers, shared with the level the bodies met, and ends set by hand; a
+//     probe's panel with the reader's value, place, epoch, form and origin, or its reason for none; the change of epoch
+//     at its instant, marked on the timeline; the level met charted with its field's name; a comparison's change and each
+//     arm's rule saying the same, and one run's field at a time in one space; no fog; and the card on a phone's window in
+//     the dark theme. With a planted fault after each "never draw" row;
 //   - no script error, and nothing fetched from outside the page's own server.
 //
 // Every wait is on the page's own state. Chrome is what CHROME names, in a place taken through tools/lib/browser_lock.mjs.
@@ -127,6 +138,8 @@ import { createServer } from "./serve.mjs";
 import { DEFAULT_RUNS, readReplays } from "./lib/build_page.mjs";
 import { writeTestPackages } from "./lib/spatial_test_packages.mjs";
 import { writeComparisonPackages } from "./lib/spatial_compare_packages.mjs";
+import { FIELD_VARIANTS, writeFieldPackages } from "./lib/spatial_field_packages.mjs";
+import { FIELD_PACKAGE, fieldPackage, fieldRows } from "./lib/spatial_field_rows.mjs";
 import { MARKER_PIXELS, MARK_FLOOR, markPixels } from "../src/lenses/spatial_scene.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -157,7 +170,7 @@ mkdirSync(path.join(ROOT, "out"), { recursive: true });
 const scratch = mkdtempSync(path.join(ROOT, "out", "check-spatial-")); // on disk, never under the machine's memory
 const fixtures = path.join(scratch, "fixtures"), packages = path.join(scratch, "packages");
 const python = (...args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8" });
-const PACKED = ["body-with-part", "curve", "driven-shaft", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "moving-rod", "schematic-mounts", "sheet", "surface", "two-clocks"];
+const PACKED = ["body-with-part", "curve", "driven-shaft", "field-rule", "forms", "gaps", "heading", "interval", "junctions", "lives", "many-turns", "moving-rod", "schematic-mounts", "sheet", "surface", "two-clocks"];
 if (python(path.join(ROOT, "tools", "make_replay_fixtures.py"), fixtures, "--only", ...PACKED).status !== 0) throw new Error("the fixtures could not be written");
 for (const name of PACKED) if (python(path.join(ROOT, "tools", "pack_replay.py"), path.join(fixtures, name), path.join(packages, name)).status !== 0) throw new Error(`${name} could not be packed`);
 // The packages of this check's own, as tests/spatial_view.test.mjs writes them (tools/lib/spatial_test_packages.py):
@@ -194,7 +207,12 @@ for (const name of COMPARED_VARIANTS) cpSync(path.join(scratch, "compared", name
 const EARLIER = "earlier-revision";
 cpSync(path.join(packages, "driven-shaft"), path.join(packages, EARLIER), { recursive: true });
 writeFileSync(path.join(packages, EARLIER, "experiment_package.json"), JSON.stringify({ ...JSON.parse(readFileSync(path.join(packages, "driven-shaft", "experiment_package.json"), "utf8")), format: "cells.experiment_package@2", schema_version: "2.0.0" }));
-const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), EARLIER].sort(); // what the server lists
+// And five packages made from the fixture field-rule (tools/lib/spatial_field_packages.mjs): its first epoch begun late
+// and its last ended early, a gradient with no edge, a gradient of zero, a field in a frame of its own, and no quantity
+// sampled from the field.
+writeFieldPackages(path.join(packages, FIELD_PACKAGE), path.join(scratch, "fields"), FIELD_VARIANTS);
+for (const name of FIELD_VARIANTS) cpSync(path.join(scratch, "fields", name), path.join(packages, fieldPackage(name)), { recursive: true });
+const LISTED = [...PACKED, ...OWN, ROTOR, BUSY, STOCK, COMPARED, ...COMPARED_VARIANTS.map((name) => `${COMPARED}-${name}`), ...FIELD_VARIANTS.map(fieldPackage), EARLIER].sort(); // what the server lists
 
 // ---------------------------------------------------------------- the server, the browser
 const pageLog = [], asked = [];
@@ -2492,6 +2510,10 @@ try {
   const narrowNeither = await evaluate(`(() => { const found = ${ROOT_}.querySelector(".sp-idle"); if (!found) return false; found.scrollIntoView({ block: "nearest" }); const box = found.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight; })()`);
   check("comparisons: on a phone's window, where neither arm is a run, the card's words of why stand in the window", narrowNeither);
   await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+
+  // ---- a field given by a rule (revision 2.0, step 3): its rows, in their own module, on this page.
+  await page("Emulation.setEmulatedMedia", { features: [] });
+  await fieldRows({ page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT });
 
   const errors = pageLog.filter((line) => /error|rejection|blocked/i.test(line));
   check("no script error and nothing blocked", errors.length === 0, errors.slice(0, 3).join(" | "));

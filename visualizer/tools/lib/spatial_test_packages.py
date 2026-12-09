@@ -380,7 +380,60 @@ def many_forms(out, name="many-forms", see=True):
     return folder
 
 
-PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False)}
+def field_many(out, count=2000):
+    """The fixture field-rule's run `rising` with 2,000 bodies in place of three, for what a field drawn among many bodies
+    costs (a bench, not a check): the same field, a gradient in its box until 0.5 s and a step across a plane after it,
+    and body n of a grid of 50 by 40 moving along x at 16 nm a second from (-60 + 120 (n mod 50) / 49, -60 + 120
+    floor(n / 50) / 39, 0) nm, sampled every 1/8 s from 0 to 1 s, with the level it met sampled from the field as the
+    name table's field_value gives it (none outside the box: masked). Invented numbers, and the package says so."""
+    folder, dt, change, run_id = out / "field-many", 0.125, 0.5, "rising"
+    bodies = [f"body-{n}" for n in range(count)]
+    start = [(-60.0 + 120.0 * (n % 50) / 49.0, -60.0 + 120.0 * (n // 50) / 39.0, 0.0) for n in range(count)]
+    place = lambda n, t: [start[n][0] + 16.0 * t, start[n][1], start[n][2]]  # noqa: E731
+    quantity = {"meaning": "The level of the medium", "unit": "1", "role": "state"}
+    gradient = {"form": "gradient", "value": 2.0, "at": [0.0, 0.0, 0.0], "gradient": [0.03125, 0.0, 0.0], "region": {"kind": "box", "low": [-64.0, -64.0, -16.0], "high": [64.0, 64.0, 16.0]}, "origin": F.STATED}
+    step = {"form": "step", "below": 1.0, "above": 3.0, "at": [0.0, 0.0, 0.0], "normal": [0.6, -0.8, 0.0], "region": {"kind": "everywhere"}, "origin": F.STATED}
+    field = {"field_id": "level", "label": "The level of the medium", "entity_id": "medium", "frame_id": "world", "quantity": quantity, "epochs": [{"epoch_id": "gradient", "start_s": 0.0, "end_s": change, "rule": gradient}, {"epoch_id": "step", "start_s": change, "end_s": None, "rule": step}]}
+    arrays, maps = F.Arrays(run_id), {"entity": bodies}
+    segments, times_of = F.cut_stream(arrays, "bodies", [[0, 1, 2, 3, 4], [4, 5, 6, 7, 8]], dt)
+    moving = {"value": "linear", "max_gap_s": dt, "basis": "Invented: each body moves at a constant velocity"}
+    places, met = [], []
+    for g, times in enumerate(times_of):
+        sides = ["before" if g == 0 and k == len(times) - 1 else "at" for k in range(len(times))]
+        found = [[F.C.field_value(field, place(n, t), t, side) for n in range(count)] for t, side in zip(times, sides)]
+        values = [item["value"] if item["status"] == "stated" else 0.0 for row in found for item in row]
+        valid = [1 if item["status"] == "stated" else 0 for row in found for item in row]
+        position = arrays.add(f"places-s{g}", "float64", ["sample", "entity", "xyz"], [len(times), count, 3], [v for t in times for n in range(count) for v in place(n, t)], index_maps={**maps, "xyz": list(F.C.COMPONENT_AXES["xyz"])}, times=times)
+        places.append({"segment_id": f"s{g}", "arrays": {"value": position}, "interpolation": moving})
+        named = {"value": arrays.add(f"level-met-s{g}", "float64", ["sample", "entity"], [len(times), count], values, index_maps=maps, times=times)}
+        if not all(valid):
+            named["validity"] = arrays.add(f"level-met-valid-s{g}", "uint8", ["sample", "entity"], [len(times), count], valid, index_maps=maps, times=times)
+        policy = {"value": "sample_only"} if g == 1 else {"value": "linear", "max_gap_s": dt, "basis": "Invented: along a straight path through a gradient the level met changes at a constant rate"}
+        met.append({"segment_id": f"s{g}", "arrays": named, "interpolation": policy})
+    events = [{"event_id": "medium-changed", "kind": "example.medium_changed", "label": "The medium's level changes from a gradient to a step", "timing": {"kind": "exact", "time_s": change, "sequence": 0}, "entity_ids": ["medium"], "origin": F.STATED, "continuity": [{"track_id": "level-met", "continuous": False}, {"track_id": "places", "continuous": True}]}]
+    capabilities = ["raw_binary@1", "position@1", "entity_quantity@1", F.C.FIELD_RULE_CAPABILITY, "events@1"]
+    view = F.view_of(
+        run_id,
+        0.0,
+        1.0,
+        capabilities=capabilities,
+        detail=F.invented("2,000 bodies move in straight lines through a medium whose level is a stated rule, and record the level they met."),
+        entities=[{"id": "medium", "label": "The medium", "type": "example.medium", "instance_kind": "context", "lifetime": F.ALWAYS}] + [{"id": body, "label": f"Body {n}", "type": "example.body", "instance_kind": "individual", "lifetime": F.ALWAYS} for n, body in enumerate(bodies)],
+        shapes=[{"representation_id": f"{body}-mark", "entity_id": body, "frame_id": "world", "kind": "marker", "position_track_id": "places", "origin": F.DRAWN} for body in bodies],
+        fields=[field],
+        streams=[{"stream_id": "bodies", "label": "The bodies, every 1/8 s", "segments": segments}],
+        tracks=[
+            {"track_id": "places", "kind": "position", "label": "Where the bodies are", "entity_ids": bodies, "frame_id": "world", "stream_id": "bodies", "segments": places, "origin": F.INVENTED},
+            {"track_id": "level-met", "kind": "quantity", "label": "The level each body met", "entity_ids": bodies, "stream_id": "bodies", "quantity": {"meaning": "The level of the medium at the body's place", "unit": "1", "role": "state", "sampled_from": {"field_id": "level"}}, "segments": met, "origin": F.INVENTED},
+        ],
+        events=events,
+    )
+    F.write_run(folder, run_id, view, arrays)
+    F.write_json(folder / F.C.MANIFEST_FILE, F.manifest({"id": "fixture-field-many", "title": "A field among many bodies (a bench's own package)", "question": "How fast is a field drawn among many bodies?", "description": "2,000 invented bodies move through an invented medium whose level a rule states. Nothing here is a result."}, [{"id": "subject-0", "label": "Invented bodies in an invented medium"}], [F.run_entry(run_id, "many", "2,000 bodies in a rising level", {"bodies": count})], capabilities))
+    return folder
+
+
+PACKAGES = {"lined-up": lined_up, "surface-drawn": surface_drawn, "flat-sheet": flat_sheet, "members-one": members_one, "two-cells": two_cells, "sheet-cases": sheet_cases, "rod-among-kinds": rod_among_kinds, "many-forms": many_forms, "many-forms-solid": lambda out: many_forms(out, "many-forms-solid", see=False), "field-many": field_many}
 
 
 def main(argv):
