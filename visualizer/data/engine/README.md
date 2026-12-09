@@ -138,6 +138,13 @@ none. Nor are its first phase's admissions and refusals, liquid routing's refusa
 the composite's admission of it beside rotors: they are checks made when a world is defined. Its
 rename map is the same as the second 8 December one.
 
+A second refresh on 9 December uses clean main revision
+`8cd57e352b263754abc5ebe2b27cf44c184d3263`, after D492, which changed no engine source: notes on
+reading a coupled group's drag heat in two design notes, the landing gate's check of the spatial
+replay's parity before its lock, and tests. Its export is the same as the first 9 December one but
+for the revision it states: 74 laws, six kinds, 37 operators and 14 active models, no declaration
+changed and no line moved. Its rename map is the same as the first 9 December one.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
