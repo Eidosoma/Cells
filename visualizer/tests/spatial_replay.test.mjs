@@ -1684,6 +1684,53 @@ test("two streams at one playhead: each track on its own samples, a vector, and 
   assert.deepEqual([run.tracks.get("slow-vector").frame, run.sample("slow-vector", 0.25).status], ["world", "unavailable"]);
 });
 
+// A field given by a rule (revision 2.0, step 3), on the fixture field-rule, by hand (its maker's docstring): the bodies
+// at (-32 + 64 t, 8, 0), (16, -40 + 80 t, 4) and (48 + 64 t, 0, -8) nm; in `rising` a gradient 2 + x/32 in the box
+// (-64, -64, -16) to (64, 64, 16) until 0.5 s, then a step through the origin with the normal (0.6, -0.8, 0), 3 on its
+// side and 1 on the other; in `level`, 2 everywhere. Each body's level met, sample by sample from 0 to 1 s every 1/8 s,
+// with the side `before` at 0.5 s (null: masked, where the rule gave the body's place no value).
+// Its seconds: under 0.1 (two runs of a package of 2 kB opened, no world, no browser). Its reason: the reader's one call
+// on a field, and a fixture's recorded values, held to numbers written down by hand and not to the maker's own evaluation.
+const MET_BY_HAND = {
+  rising: {
+    "body-0": [1, 1.25, 1.5, 1.75, 2, 1, 1, 3, 3, 3],
+    "body-1": [2.5, 2.5, 2.5, 2.5, 2.5, 3, 3, 1, 1, 1],
+    "body-2": [3.5, 3.75, 4, null, null, 3, 3, 3, 3, 3],
+  },
+  level: { "body-0": Array(10).fill(2), "body-1": Array(10).fill(2), "body-2": Array(10).fill(2) },
+};
+const BODY_AT = { "body-0": (t) => [-32 + 64 * t, 8, 0], "body-1": (t) => [16, -40 + 80 * t, 4], "body-2": (t) => [48 + 64 * t, 0, -8] };
+const MET_TIMES = [[0, "at"], [0.125, "at"], [0.25, "at"], [0.375, "at"], [0.5, "before"], [0.5, "at"], [0.625, "at"], [0.75, "at"], [0.875, "at"], [1, "at"]];
+
+test("a field given by a rule: the reader's call gives the rule's own value at a place, and each body's level met is that value, by hand", async () => {
+  const pkg = await openPackage(folderResolver(path.join(play, "field-rule")));
+  // The package opens on its control: the level medium, then the rising one.
+  assert.deepEqual([pkg.blocked, pkg.opening.comparison.comparison_id, pkg.opening.arms.map((arm) => arm.run_id), pkg.opening.run_id], [null, "rising-against-level", ["level", "rising"], "level"]);
+  for (const [runId, bodies] of Object.entries(MET_BY_HAND)) {
+    const run = await pkg.openRun(runId);
+    assert.deepEqual([run.blocked, [...run.fields.keys()], run.view.required_capabilities.includes("field_rule@1")], [null, ["level"], true], runId);
+    for (const [body, wanted] of Object.entries(bodies)) {
+      for (const [k, [time, side]] of MET_TIMES.entries()) {
+        await run.prepare(time, { side });
+        const met = run.sample("level-met", time, side, { entity: body }), field = run.field("level", BODY_AT[body](time), time, side);
+        const at = `${runId}: ${body} at ${time} (${side})`;
+        if (wanted[k] === null) {
+          // No value: the sample is masked, and the rule gives none at the body's place, outside its box.
+          assert.deepEqual([met.status, field.status, field.why, field.epoch_id], ["unavailable", "unavailable", "outside_region", "gradient"], at);
+          continue;
+        }
+        // The value recorded is the number written down by hand, and the rule's own at the body's place, as bits.
+        assert.deepEqual([met.status, met.value, field.status, field.unit], ["saved", wanted[k], "stated", "1"], at);
+        assert.equal(bitsOf(field.value), bitsOf(met.value), at);
+      }
+    }
+  }
+  // The epoch and the form, on both sides of the change, and what the call says where there is no value.
+  const rising = await pkg.openRun("rising"), origin = [0, 0, 0];
+  assert.deepEqual([rising.field("level", origin, 0.5, "before"), rising.field("level", origin, 0.5)].map((got) => [got.epoch_id, got.form, got.value, got.origin.kind]), [["gradient", "gradient", 2, "prescribed"], ["step", "step", 3, "prescribed"]]);
+  assert.deepEqual([rising.field("nowhere", origin, 0.5).why, rising.field("level", origin, 1.5).why, rising.field("level", origin, 0, "before").why, rising.field("level", [0, 0], 0.5).why, rising.field("level", origin, 0.5, "after").why], ["no_field", "outside_run", "outside_run", "malformed", "malformed"]);
+});
+
 test("an event known only within an interval stays an interval, and breaks nothing", async () => {
   // By hand (make_replay_fixtures.py, interval): a value read every 1/8 s, 0 at samples 0 to 2 and 1 from 0.375 s, only at
   // its samples; the switch is known only to lie between 0.25 s and 0.375 s.

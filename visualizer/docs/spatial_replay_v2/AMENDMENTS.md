@@ -363,3 +363,23 @@ and `comparison.pair`. `value.finite` says more than it said: a parameter's numb
 lines left "What a validator does not hold". The fixtures declare the parameters their runs give, and one more
 fixture, `comparisons`, is the worked example. Milestone 0's package was recorded again, with its parameters and its
 two arms as a sweep over the drag.
+
+**Step 3, a field given by a rule** (`FIELDS.md`, with the lead's answers 1 to 3), drafted on the branch
+`spatial-replay-20-field-rule`, 9 December 2026, to be merged into `spatial-replay-20`:
+
+| Settled | Where |
+| --- | --- |
+| A view's `fields`, required and possibly empty: each field's id, label, entity (its medium), frame and `quantity`, held by the code that holds a quantity track's, one number at a place (no components, members, sign, `sampled_from` or category) | §8.4 |
+| A field's epochs, held as a domain's are (§8.5), each giving exactly one of `rule` and `grid`; a `grid` is a later step's and is refused as not read yet | §8.4 |
+| A rule: `form` of the name table's three, `uniform`, `gradient` and `step`, with its fields and no other form's; `region`, `everywhere` or a closed `box` with `low` below `high`; `origin`; every number finite (`value.finite`), a step's `normal` a unit vector (`unit.norm`) | §8.4 |
+| Each form's arithmetic: scalar 64-bit numbers, strictly from the left as the brackets show, nothing fused; a step's sum compared with `>= 0.0`. The engine's `field_value` and the reader's `valueAt` give the same 64 bits | §8.4 |
+| `field_rule@1`, required where any epoch gives the key `rule` | §5.6, §12.6 |
+| A quantity of an entity's `sampled_from`: a declared field of the same unit, word for word, on a quantity of one number for each entity; no capability | §8.4 |
+| Section 8.3's reserved kind of domain "regular grids" is retired: a field on a grid will be a field's epoch (answer 1) | §8.3 |
+
+Three codes are new: `field.field`, `field.epoch` and `field.rule`. `value.finite` says more than it said: a number of
+a rule or of its box that is not finite. `capability.undeclared` names a field given by a rule. The name table gains
+`field_rule@1`, the forms of a rule (`rule_forms`), the kinds of a region (`region_kinds`) and the ways an epoch gives
+its values (`field_ways`). One more fixture, `field-rule`, is a medium whose level a rule gives, with bodies that met
+it. Every view of every fixture writes `fields`, empty but for that one, and Milestone 0's package was recorded again,
+its views with `fields` (`m0-free-rotor-lane-3`).

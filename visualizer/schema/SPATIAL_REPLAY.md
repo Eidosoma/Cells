@@ -1284,6 +1284,14 @@ for the first two, `track.field` for the third), and rows of the table of breach
 holds rule 15 in both: where a segment's times cannot be read, neither says anything of the rows of its tracks'
 arrays.
 
+**Held together since 9 December 2026** on the fields given by a rule of revision 2.0's step 3, outside the suite, the
+two run from one tree: every value of the fixture `field-rule`'s play documents made wrong in turn, 9,020 packages
+(6,806 of them unreadable); every third value of every one of the eighteen fixtures' play documents, 65,212 packages of
+195,620 (48,118 unreadable); each array of `field-rule` given another length along each axis, a mask added, and each
+track given other entities, 122 packages; and each whole number of its documents written `n.0` and made 10<sup>12</sup>,
+238 packages. No verdict and no set of codes differed, and neither stopped. The engine's evaluation of a rule and the
+reader's give the same 64 bits, which the suite holds as bits.
+
 ## What a validator does not hold
 
 Everything below is asked of a package by the specification's sections 5 to 11 and is checked by neither validator.

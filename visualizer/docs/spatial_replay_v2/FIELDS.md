@@ -13,6 +13,109 @@ Nothing of it is built, and it stays outside the frozen contract until it is pro
 this stage. So this proposal changes revision 1.6 where that is cleaner, and says where ("What it changes or
 removes in revision 1.6"). `NEXT_REVISION.md` places it among the others.
 
+**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: step 3, a field given by a rule.**
+Step 3 of `NEXT_REVISION.md` is built as this document holds it, with answers 1 to 3 and what they add, on the branch
+`spatial-replay-20-field-rule`, made from the lane's local integration branch `spatial-replay-20` and to be merged into
+it (it lands on main with the rest of revision 2.0). This document stays the proposal's record: its text below is as it
+was agreed, and "Where it stands" above speaks of the day it was written. What is built:
+
+- **The contract's data and both validators** (`src/cells/records/spatial_replay_validate.py`, `src/spatial/check.js`
+  with `src/spatial/package.js`): a view's `fields`, required and possibly empty; a field's id, label, entity, frame
+  and `quantity`, the quantity held by the code that holds a quantity track's (`quantity_sound`, `quantitySound`,
+  each factored out of the track's check); its epochs, held by the code that holds a domain's (`epochs_in_order`,
+  `epochsInOrder`, factored out of the domain's check), each giving exactly one of `rule` and `grid`; a rule of the
+  three forms, which the name table holds with their fields (`rule_forms`), its region (`region_kinds`) and its origin;
+  every number of a rule and of its box finite (`value.finite`) and a step's normal a unit vector (`unit.norm`);
+  `field_rule@1` by presence; and a quantity's `sampled_from`. The three codes "What the validators would hold" names
+  for these are built: `field.field`, `field.epoch` and `field.rule`. The two give one verdict and the same codes on
+  every package: 36 rows of the table of breaches that both read, one at least for each code a rule or `sampled_from`
+  can give and for each addition the answers made, and the sweeps of every value of the new fixture made wrong, and of
+  every third of every fixture's (`schema/SPATIAL_REPLAY.md`, "Where the two validators differ"). An epoch given on a
+  `grid` is refused by name, as a later step's. That the factoring changed nothing of a track or a domain is held by
+  what held them before, unchanged: every row of the table of breaches on a quantity's object and on a domain's epochs
+  gives its own code from both validators, and the whole suite passes. The sweeps compare two validators factored
+  alike, and could not see one change made in both.
+- **One evaluation of a rule, in two languages:** `field_value`, beside the name table
+  (`src/cells/records/spatial_replay_contract.py`), and `valueAt`, a new module of the reader
+  (`src/spatial/fields.js`). Given a field, a place in its frame, a time and a side, each gives the value and how it
+  was got (the epoch, the form, the origin), or that there is none and why (`outside_epochs`, `outside_region`). The
+  arithmetic is the one under the table of forms, exactly. A test holds the two to the same 64 bits, compared as
+  bits, on 422 plants: a step's sum of `-0.0` and the smallest numbers either side of zero, a gradient and a step whose
+  three terms cancel, a box's faces and one step outside them, an epoch's first instant and its end on both sides, and
+  400 rules made of awkward numbers. Four faults planted in the modules' own source are each caught by the plant named
+  for it: the gradient's sums in another order, the step's sums in another order, and `>` for `>=`, in the reader's;
+  `>` for `>=` in the engine's.
+- **The recorder** (version 0.3.0+lane.1) takes a field as "What a producer would write" shows (`Field`, with
+  `Run(..., fields=...)`), writes it as given and `fields` empty in every view that has none, works out `field_rule@1`,
+  refuses by name a field given on a grid and a time of 32 bits, and refuses what a validator would refuse of a field
+  before anything is written. `rec.field_value` is the engine's evaluation, asked with the `Field` a producer built
+  and a place as the run saved it, so that what a producer records as `sampled_from` can be the rule's own.
+- **The packager and the reader.** The packager carries a view's `fields` as it carries the view, unchanged (its
+  version stays 0.2.0: no byte it writes for a given source changes). The reader keeps the sound fields of a run it
+  has opened (`RunView.fields`), JSON alone, nothing fetched, and offers the call: `RunView.field(id, place, time,
+  side)`. It reads `field_rule@1`. A test holds the call, and each body's recorded level in the new fixture, to numbers
+  written down by hand, the two compared as bits at every sample.
+- **The fixture `field-rule`:** a medium whose level a rule gives, in invented numbers and neutral names, with three
+  bodies that move in it and record the level they met, `sampled_from` the field, as the rule's own values at their
+  places; two runs, a gradient in a box that steps across a plane at 0.5 s, and a level medium, stated as a `control`
+  with the gradient's rise as the parameter changed. Every other fixture's views give `fields`, empty, and Milestone 0
+  was recorded again with them (`visualizer/tests/engine-packages/m0-free-rotor-lane-3`).
+- **The documents:** the contract's text (`schema/SPATIAL_REPLAY.md`, "Fields given by a rule"), the schema files and
+  the registry, the specification (sections 5.6, 8.3, 8.4 and 12.6), `AMENDMENTS.md`, `NEXT_REVISION.md`'s row, and a
+  fifth example of the producer's guide, run as printed by its test.
+
+**The choices the building made, each the lane's, open to the lead.** Where the document marks a choice "open to the
+lead", it is built as the document makes it, and the mark is kept. These are new:
+
+- **A box is closed:** a place on its faces is in it.
+- **In time:** at a time where one epoch ends and the next begins the later epoch's rule holds, and on the side
+  `before` (the limit from the left) the earlier's, as a domain's epoch is read. A null end is the run's end; the
+  evaluation itself holds no time to the run, and the reader's call says that a time outside the run's has no value.
+- **An epoch given on a `grid`** is refused under `field.epoch`, the code of "exactly one of `rule` and `grid`", as a
+  later step's that is not read yet. `field_grid@1` is not reserved: a package that requires it is refused as an
+  unknown capability.
+- **What a field given by a rule's quantity does not give:** `components` (a vector field is `field_vector@1`'s, a
+  later step), `members`, `directed`, `sampled_from`, and the role `categorical`: a rule gives one number at a place.
+  Each is `field.field`; what is wrong with the object itself stays `quantity.field`.
+- **`sampled_from`** is an object whose `field_id` names a field of the view with an id of its own, on a quantity of
+  one number for each entity (on entities, not a category, a vector or a quantity of members), in the field's unit
+  word for word. One that is not so, or not an object, is `field.field`.
+- **A rule gives its own form's fields and no other form's, and a region its own kind's** (`field.rule`), as a
+  comparison gives its own kind's fields (step 2).
+- **A number of a rule that is not finite is `value.finite` alone:** no `unit.norm`, and no box held to its order, is
+  said of it, as step 2 holds a parameter's number.
+- **The order in which the validators hold a field**: its capability, its id, its label, entity and frame, its
+  quantity, its epochs, then each epoch's rule and origin; and only where the run's index can be read, as domains
+  are.
+- **A rule's number written in JSON as the integer `-0`** is `-0.0`, as JavaScript reads it. Python's `json` reads it
+  as the integer 0, so a Python reader that evaluates a package's rules reads its numbers as floats
+  (`parse_int=float`); the recorder and the fixtures write `-0.0` as `-0.0`. The test of the 64 bits holds both
+  readings.
+- **The recorder's version stays 0.3.0+lane.1,** though every view it writes gains `fields`, as step 2 kept it when
+  every manifest gained two lists.
+- **The new fixture is swept outside the suite** (every value of its play documents), as step 2's was, and is not
+  among the nine packages the suite itself sweeps.
+- **`m0-free-rotor-lane-2` is left in place** beside the new recording, since two tools of the view's builder still
+  name it (`visualizer/tests/engine-packages/README.md`).
+
+**Not built, and left for later steps:** an epoch given on a grid, the track of kind `field`, bricks and each chunk's
+least and most (steps 4 and 6), an exchange and a vector field (step 6), and all of "How the view would draw it". The
+view opens a package that holds a field, shows its bodies and a quantity `sampled_from` the field as any quantity,
+and draws no field.
+
+**For the builder who draws a field.** The reader's one call is `run.field(fieldId, [x, y, z], time, side = "at")`.
+It answers `{ status: "stated", value, unit, epoch_id, form, origin }`, or `{ status: "unavailable", why, reason }`,
+`why` being `no_field`, `outside_run`, `outside_epochs`, `outside_region` or `malformed` (a place that is not three
+finite numbers). It is synchronous and needs no `prepare`: no array is read and nothing is fetched. Its cost is a pass
+over the field's epochs and at most a dozen operations on 64-bit numbers. The place is in the field's frame:
+`run.frame(frame_id, time)` gives that frame in the world, through which a place in the world is brought into it. `run.fields` holds each sound field's declaration
+by its id: its label, its quantity (its unit for the legend), its epochs and their rules. "No value" is data, not a
+number: an `unavailable` answer, never 0. A quantity `sampled_from` a field is read with `run.sample` as any
+quantity, and is masked where the rule gave no value at the body's place. A rule `everywhere` has no edge, and the
+legend says so ("What the view must never draw"). The colour scale of a rule is not designed: the least and most of
+"The colour scale" are a grid's chunks', and a rule has none; its own numbers (a uniform's value, a step's two, a
+gradient's over its box) are what a scale could be read from.
+
 ## What is missing, and why it is general
 
 Revision 1.6 records values on things: on an entity, on a curve's points and, in the lane's proposals, on a
