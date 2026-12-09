@@ -104,6 +104,43 @@ def ideal_dF_magnitude_pJ(anchor, change, volume, temperature_K, *, xp):
     )
 
 
+def _ideal_dF_endpoints_terms(n_start, n_end, volume, temperature_K, *, xp):
+    pos = xp.isfinite(n_start) & xp.isfinite(n_end) & (n_start > 0.0) & (n_end > 0.0)
+    s0 = xp.where(pos, n_start, 1.0)
+    s1 = xp.where(pos, n_end, 1.0)
+    change = s1 - s0
+    ratio = s1 / s0
+    tiny = ratio < ideal_mixing.RATIO_BELOW
+    safe_rel = xp.where(tiny, 0.0, change / s0)
+    safe_ratio = xp.where(tiny & (ratio > 0.0), ratio, 1.0)
+    log_ratio = xp.where(
+        tiny,
+        xp.where(ratio > 0.0, xp.log(safe_ratio), xp.log(s1) - xp.log(s0)),
+        xp.log1p(safe_rel),
+    )
+    scale = 1e-3 * R * temperature_K
+    t1 = change * (xp.log(s0 / volume) - 1.0)
+    t2 = s1 * log_ratio
+    return pos, scale, t1, t2
+
+
+def ideal_dF_endpoints_pJ(n_start, n_end, volume, temperature_K, *, xp):
+    """Exact cancellation-free ideal chemical free-energy change F(n_end) - F(n_start) (pJ),
+    staying finite and accurate down to arbitrarily small positive n_end / n_start ratios.
+
+    Returns NaN (without evaluating log(0) or log1p(-1)) whenever either endpoint is
+    non-positive or non-finite.
+    """
+    pos, scale, t1, t2 = _ideal_dF_endpoints_terms(n_start, n_end, volume, temperature_K, xp=xp)
+    return xp.where(pos, scale * (t1 + t2), xp.nan)
+
+
+def ideal_dF_endpoints_magnitude_pJ(n_start, n_end, volume, temperature_K, *, xp):
+    """Absolute term scale of ideal_dF_endpoints_pJ for ledger rounding bounds."""
+    pos, scale, t1, t2 = _ideal_dF_endpoints_terms(n_start, n_end, volume, temperature_K, xp=xp)
+    return xp.where(pos, scale * (xp.abs(t1) + xp.abs(t2)), xp.nan)
+
+
 def phi_ratio(c_src, c_dst, *, xp):
     """Cancellation-free ideal-mixing phi(c_src / c_dst) >= 0 with guarded positive arguments."""
     valid = (c_src > 0.0) & (c_dst > 0.0)
@@ -879,25 +916,24 @@ def unstage_ports(
 
     in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
     out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
-    safe_in = xp.where(n_stage_in > 0.0, n_stage_in, 1.0)
-    safe_out = xp.where(n_stage_out > 0.0, n_stage_out, 1.0)
-    safe_n0 = xp.where(n0 > 0.0, n0, 1.0)
+    safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
+    safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
+    safe_n0 = xp.where(xp.isfinite(n0) & (n0 > 0.0), n0, 1.0)
 
     # Exact staging-node inner free-energy change F_o(n_out) - F_o(n_in)
-    safe_change = xp.where(nonzero & (n_stage_in > 0.0) & (n_stage_out > 0.0), -ds, 0.0)
     df_stage_sp = xp.where(
         nonzero,
-        ideal_dF_pJ(safe_in, safe_change, voxel_volume_pL, temperature_K, xp=xp),
+        ideal_dF_endpoints_pJ(safe_in, safe_out, voxel_volume_pL, temperature_K, xp=xp),
         0.0,
     )
     mag_stage_chem_sp = xp.where(
         nonzero,
-        ideal_dF_magnitude_pJ(safe_in, safe_change, voxel_volume_pL, temperature_K, xp=xp),
+        ideal_dF_endpoints_magnitude_pJ(safe_in, safe_out, voxel_volume_pL, temperature_K, xp=xp),
         0.0,
     )
 
     # -------------------- Uptake branch (dS > 0) --------------------
-    ds_up = xp.where(is_up, ds, 0.0)  # [S_g, P]
+    ds_up = xp.where(is_up & xp.isfinite(ds), ds, 0.0)  # [S_g, P]
     gamma = xp.where(is_up, safe_out / safe_in, 1.0)  # [S_g, P]
     alpha = xp.where(active_w, w * safe_n0 / safe_in[:, :, None], 0.0)  # [S_g, P, K]
     piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
@@ -932,7 +968,7 @@ def unstage_ports(
     )
 
     # -------------------- Secretion branch (dS < 0, M = -dS > 0) --------------------
-    m_sec = xp.where(is_sec, -ds, 0.0)  # [S_g, P]
+    m_sec = xp.where(is_sec & xp.isfinite(ds), -ds, 0.0)  # [S_g, P]
     eta = m_sec / safe_in  # [S_g, P]
     piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)  # [S_g, P]
     is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
@@ -995,5 +1031,7 @@ def unstage_ports(
 
     grid_ok = xp.all(xp.isfinite(grid_new) & (grid_new > 0.0))
     heat_ok = xp.all(xp.isfinite(q_stencil_sp) & (q_stencil_sp >= -HEAT_FLOOR_PJ))
-    ok = in_ok & out_ok & up_pos_ok & sec_pos_ok & grid_ok & heat_ok
-    return grid_new, q_stencil_p, df_stage_p, mag_stage_s, ok
+    df_ok = xp.all(xp.isfinite(df_stage_sp) & xp.isfinite(mag_stage_chem_sp))
+    ok = in_ok & out_ok & up_pos_ok & sec_pos_ok & grid_ok & heat_ok & df_ok
+    grid_out = xp.where(ok, grid_new, grid)
+    return grid_out, q_stencil_p, df_stage_p, mag_stage_s, ok

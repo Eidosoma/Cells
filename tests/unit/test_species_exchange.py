@@ -1334,3 +1334,309 @@ def test_continuum_field_exchange_runtime_refusals():
     with pytest.raises(ConfigError, match=cfe.UNSUPPORTED_COMP):
         cfe._check_port_membranes_and_multi_cell(fake_forms_spec, spec.model.operators[0])
 
+
+def test_continuum_grid_uniform_stencil_return_heat_and_degenerate_limits():
+    """FR-84 Theorem 3 degenerate limits: single-voxel (w=1) and zero-transfer (dS=0) give exact
+    0.0 heat, whereas a uniform multi-voxel stencil (C_m == C_in, 0 < w_m < 1) eliminates Q_pre
+    only and releases strictly positive return homogenization heat Q_ret == dF_stage - dF_grid."""
+    from cells.numerics import continuum_grid as cg
+
+    t_K = 310.0
+    v_vox = 1.0
+    rt_d = Decimal("1e-3") * R_SI * Decimal("310")
+
+    grid_two = np.array([[[[1.0, 1.0]]]], dtype=np.float64)
+    idx_two = np.array([[0, 1]], dtype=np.int64)
+    w_two = np.array([[0.5, 0.5]], dtype=np.float64)
+    n_in = cg.sample_ports(grid_two, idx_two, w_two, xp=np)
+    assert float(n_in[0, 0]) == 1.0
+
+    # Uptake dS = +0.5 fmol (n_out = 0.5, voxels 1.0 -> 0.75) and secretion dS = -0.5 fmol (1.5, -> 1.25)
+    cases = (
+        (
+            0.5,
+            0.75,
+            float(rt_d * (Decimal("0.5") * Decimal("0.5").ln() - Decimal("1.5") * Decimal("0.75").ln())),
+        ),
+        (
+            1.5,
+            1.25,
+            float(rt_d * (Decimal("1.5") * Decimal("1.5").ln() - Decimal("2.5") * Decimal("1.25").ln())),
+        ),
+    )
+    for n_out_val, vox_after, q_exact in cases:
+        n_out = np.array([[n_out_val]], dtype=np.float64)
+        g1, q, df_st, mag, ok = cg.unstage_ports(grid_two, idx_two, w_two, n_in, n_out, v_vox, t_K, xp=np)
+        assert bool(ok) and np.allclose(g1.ravel(), [vox_after, vox_after], atol=1e-15, rtol=0.0)
+        assert np.isfinite(q[0]) and np.isfinite(df_st[0]) and np.isfinite(mag[0])
+        assert float(q[0]) > 0.0 and abs(float(q[0]) - q_exact) < 1e-14
+        df_grid = float(np.sum(cg.ideal_dF_endpoints_pJ(grid_two, g1, v_vox, t_K, xp=np)))
+        assert abs(df_grid - float(df_st[0]) + float(q[0])) < 1e-14
+
+    # Single-voxel w = [1.0] (both signs) and dS = 0 (both stencils) give exact 0.0 heat
+    grid_one = np.array([[[[1.0]]]], dtype=np.float64)
+    idx_one = np.array([[0]], dtype=np.int64)
+    w_one = np.array([[1.0]], dtype=np.float64)
+    n_in_one = np.array([[1.0]], dtype=np.float64)
+    for n_out_val in (0.5, 1.5, 1.0):
+        _, q1, _, _, ok1 = cg.unstage_ports(
+            grid_one, idx_one, w_one, n_in_one, np.array([[n_out_val]]), v_vox, t_K, xp=np
+        )
+        assert bool(ok1) and float(q1[0]) == 0.0
+    _, q_zero, df_zero, _, ok_zero = cg.unstage_ports(grid_two, idx_two, w_two, n_in, n_in, v_vox, t_K, xp=np)
+    assert bool(ok_zero) and float(q_zero[0]) == 0.0 and float(df_zero[0]) == 0.0
+
+
+def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
+    """FR-84 FP64 extreme-depletion (1 -> 2^-53 vs 1 -> 2^-54 fmol) and nonfinite guards:
+    - nearest (w=1): accepts 2^-53, refuses 2^-54 fail-closed preserving voxel 1.0 with finite
+      df_stage/mag_stage and zero RuntimeWarning (both unstage_ports [np & jit jnp] and half_step);
+    - multi-voxel (w=[0.5, 0.5]): accepts 2^-54 with finite df_stage/mag_stage, zero NaN/RuntimeWarning,
+      and < 1e-14 pJ energy closure (both unstage_ports [np & jit jnp] and half_step);
+    - apply_event restaging and _grid_energy_residual/_grid_energy_magnitude at 1 -> 2^-54 stay
+      finite with zero NaN/RuntimeWarning;
+    - planted non-positive / NaN endpoints and monkeypatched nonfinite df_stage fail closed cleanly."""
+    import warnings
+
+    import jax
+    import jax.numpy as jnp
+
+    from cells.numerics import continuum_grid as cg
+    from cells.operators import continuum_field_exchange as cfe
+
+    t_K = 310.0
+    v_vox = 1.0
+    tiny_53 = 2.0**-53
+    tiny_54 = 2.0**-54
+
+    unstage_jnp = jax.jit(lambda g, i, w, ni, no: cg.unstage_ports(g, i, w, ni, no, v_vox, t_K, xp=jnp))
+    df_jnp = jax.jit(
+        lambda s0, s1: (
+            cg.ideal_dF_endpoints_pJ(s0, s1, v_vox, t_K, xp=jnp),
+            cg.ideal_dF_endpoints_magnitude_pJ(s0, s1, v_vox, t_K, xp=jnp),
+        )
+    )
+
+    # 1. Kernel unstage_ports & endpoint checks in both NumPy and jitted JAX (zero RuntimeWarning)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        for xp, unstage_fn, df_fn in (
+            (
+                np,
+                lambda g, i, w, ni, no: cg.unstage_ports(g, i, w, ni, no, v_vox, t_K, xp=np),
+                lambda s0, s1: (
+                    cg.ideal_dF_endpoints_pJ(s0, s1, v_vox, t_K, xp=np),
+                    cg.ideal_dF_endpoints_magnitude_pJ(s0, s1, v_vox, t_K, xp=np),
+                ),
+            ),
+            (jnp, unstage_jnp, df_jnp),
+        ):
+            g_one = xp.asarray([[[[1.0]]]], dtype=xp.float64)
+            idx_one = xp.asarray([[0]], dtype=xp.int64)
+            w_one = xp.asarray([[1.0]], dtype=xp.float64)
+            n_in = xp.asarray([[1.0]], dtype=xp.float64)
+
+            # Nearest 1.0 -> 2^-53: accepted
+            g53, q53, df53, mag53, ok53 = unstage_fn(
+                g_one, idx_one, w_one, n_in, xp.asarray([[tiny_53]], dtype=xp.float64)
+            )
+            assert bool(ok53) and float(np.asarray(g53).ravel()[0]) == tiny_53
+            assert float(np.asarray(q53)[0]) == 0.0
+            assert np.isfinite(float(np.asarray(df53)[0])) and np.isfinite(float(np.asarray(mag53)[0]))
+            df_g53 = float(np.sum(cg.ideal_dF_endpoints_pJ(np.asarray(g_one), np.asarray(g53), v_vox, t_K, xp=np)))
+            assert abs(df_g53 - float(np.asarray(df53)[0]) + float(np.asarray(q53)[0])) < 1e-14
+
+            # Nearest 1.0 -> 2^-54: refused fail-closed, original voxel 1.0 preserved, finite df_stage/mag_stage
+            g54, q54, df54, mag54, ok54 = unstage_fn(
+                g_one, idx_one, w_one, n_in, xp.asarray([[tiny_54]], dtype=xp.float64)
+            )
+            assert not bool(ok54) and float(np.asarray(g54).ravel()[0]) == 1.0
+            assert np.isfinite(float(np.asarray(q54)[0]))
+            assert np.isfinite(float(np.asarray(df54)[0])) and np.isfinite(float(np.asarray(mag54)[0]))
+
+            # Multi-voxel w = [0.5, 0.5] at 1.0 -> 2^-54: accepted, finite, exact energy closure
+            g_two = xp.asarray([[[[1.0, 1.0]]]], dtype=xp.float64)
+            idx_two = xp.asarray([[0, 1]], dtype=xp.int64)
+            w_two = xp.asarray([[0.5, 0.5]], dtype=xp.float64)
+            gm, qm, dfm, magm, okm = unstage_fn(
+                g_two, idx_two, w_two, n_in, xp.asarray([[tiny_54]], dtype=xp.float64)
+            )
+            assert bool(okm) and np.array_equal(np.asarray(gm).ravel(), np.array([0.5, 0.5]))
+            assert np.isfinite(float(np.asarray(qm)[0])) and float(np.asarray(qm)[0]) > 0.0
+            assert np.isfinite(float(np.asarray(dfm)[0])) and np.isfinite(float(np.asarray(magm)[0]))
+            df_gm = float(np.sum(cg.ideal_dF_endpoints_pJ(np.asarray(g_two), np.asarray(gm), v_vox, t_K, xp=np)))
+            assert abs(df_gm - float(np.asarray(dfm)[0]) + float(np.asarray(qm)[0])) < 1e-14
+
+            # Planted non-positive / NaN endpoint guards
+            for bad_end in (0.0, -1.0, np.nan):
+                val, mag_val = df_fn(xp.asarray(1.0, dtype=xp.float64), xp.asarray(bad_end, dtype=xp.float64))
+                assert np.isnan(float(np.asarray(val))) and np.isnan(float(np.asarray(mag_val)))
+            val0, _ = df_fn(xp.asarray(0.0, dtype=xp.float64), xp.asarray(1.0, dtype=xp.float64))
+            assert np.isnan(float(np.asarray(val0)))
+            for bad_out in (0.0, np.nan):
+                g_bad, _, _, _, ok_bad = unstage_fn(
+                    g_two, idx_two, w_two, n_in, xp.asarray([[bad_out]], dtype=xp.float64)
+                )
+                assert not bool(ok_bad) and np.array_equal(np.asarray(g_bad), np.asarray(g_two))
+
+    # 2. Public ContinuumFieldExchange half_step, apply_event & grid energy ledger at 2^-53 vs 2^-54
+    # Use spacing (1e-4, 1e-5, 1e-6) so V_vox == 1.0 pL exactly in IEEE-754 float64.
+    raw_near = _fr84_raw(
+        grid_shape=(2, 1, 1),
+        spacing_m=(1e-4, 1e-5, 1e-6),
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=0.0,
+        footprint="nearest",
+        k_exch=1,
+        dt=0.01,
+        end=0.02,
+        init_pos=(0.5e-4, 0.5e-5, 0.5e-6),
+        c_grid_init={"form": "explicit_array", "concentration_mM": [tiny_54, 1.0]},
+    )
+    spec_near = parse_spec(raw_near)
+    model_near = get_model(spec_near.model)
+    op_near = model_near.operators[0]
+    st_near0, p_near0 = model_near.initial_values(spec_near)
+    assert float(p_near0.field_voxel_volume_pL) == 1.0
+    s_row = int(p_near0.field_species_rows[0])
+    p_slot = int(p_near0.field_port_outside_slots[0])
+    ctrls_near = control_values(spec_near, [0.0])
+    ctrl_near0 = type(ctrls_near)(*(v[0] for v in ctrls_near))
+    ctrl_at_vox1 = ctrl_near0._replace(
+        field_port_anchor_position_m=np.array([[1.5e-4, 0.5e-5, 0.5e-6]], dtype=np.float64)
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        st_ev, ok_ev = op_near.event(st_near0, ctrl_at_vox1, p_near0, xp=np)
+        assert bool(ok_ev)
+        st_h1, ok_h1 = op_near.half_step(st_ev, 0.005, ctrl_at_vox1, p_near0, xp=np)
+        assert bool(ok_h1)
+
+        # Deplete staging node to 2^-53 (ref=2^-54, inc=2^-54 -> n_now=2^-53): accepted
+        inc_53 = st_h1.extracellular_amount_increment.copy()
+        inc_53[s_row, p_slot] = tiny_54
+        st_post53, ok_post53 = op_near.half_step(
+            st_h1._replace(extracellular_amount_increment=inc_53), 0.005, ctrl_at_vox1, p_near0, xp=np
+        )
+        assert bool(ok_post53) and float(st_post53.field_amount_fmol[0, 0, 0, 1]) == tiny_53
+        assert abs(float(op_near.own_ledgers(st_post53, p_near0, xp=np)["field_grid_energy"])) < 1e-14
+
+        # Deplete staging node to 2^-54 (ref=2^-54, inc=0.0 -> n_now=2^-54): refused, voxel 1.0 preserved
+        inc_54 = st_h1.extracellular_amount_increment.copy()
+        inc_54[s_row, p_slot] = 0.0
+        st_post54, ok_post54 = op_near.half_step(
+            st_h1._replace(extracellular_amount_increment=inc_54), 0.005, ctrl_at_vox1, p_near0, xp=np
+        )
+        assert not bool(ok_post54) and float(st_post54.field_amount_fmol[0, 0, 0, 1]) == 1.0
+
+        # apply_event restaging 1.0 -> 2^-54 back onto voxel 0 (ref=2^-54, inc=1.0 -> n_after=2^-54)
+        st_restage, ok_restage = op_near.event(st_ev, ctrl_near0, p_near0, xp=np)
+        assert bool(ok_restage)
+        want_restage = float(cg.ideal_dF_endpoints_pJ(np.array(1.0), np.array(tiny_54), v_vox, t_K, xp=np))
+        delta_rf = float(st_restage.field_restage_free_energy_pJ[0] - st_ev.field_restage_free_energy_pJ[0])
+        assert np.isfinite(delta_rf) and abs(delta_rf - want_restage) < 1e-14
+        assert np.isfinite(float(st_restage.field_energy_magnitude_pJ[0]))
+
+        # _grid_energy_residual & _grid_energy_magnitude at 1.0 -> 2^-54 (finite, exact) and 0.0 (NaN)
+        grid_dep = st_near0.field_amount_fmol.copy()
+        grid_dep[0, 0, 0, 1] = tiny_54
+        row_dep = st_near0._replace(
+            field_amount_fmol=grid_dep,
+            field_stage_inner_energy_pJ=np.array([want_restage], dtype=np.float64),
+        )
+        res_dep = float(cfe._grid_energy_residual(row_dep, p_near0, xp=np))
+        mag_dep = float(cfe._grid_energy_magnitude(row_dep, p_near0, xp=np))
+        assert np.isfinite(res_dep) and abs(res_dep) < 1e-14 and np.isfinite(mag_dep)
+        grid_zero = grid_dep.copy()
+        grid_zero[0, 0, 0, 1] = 0.0
+        assert np.isnan(float(cfe._grid_energy_residual(row_dep._replace(field_amount_fmol=grid_zero), p_near0, xp=np)))
+
+    # 3. Public half_step multi-voxel (w=[0.5, 0.5]) at 1.0 -> 2^-54 + anchor-grid restage refusal
+    raw_multi = _fr84_raw(
+        grid_shape=(3, 1, 1),
+        spacing_m=(1e-4, 1e-5, 1e-6),
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=0.0,
+        footprint="trilinear",
+        k_exch=1,
+        dt=0.01,
+        end=0.02,
+        init_pos=(0.5e-4, 0.5e-5, 0.5e-6),
+        c_grid_init={"form": "explicit_array", "concentration_mM": [tiny_54, 1.0, 1.0]},
+    )
+    spec_multi = parse_spec(raw_multi)
+    model_multi = get_model(spec_multi.model)
+    op_multi = model_multi.operators[0]
+    st_m0, p_m0 = model_multi.initial_values(spec_multi)
+    ctrls_m = control_values(spec_multi, [0.0])
+    ctrl_mid = type(ctrls_m)(*(v[0] for v in ctrls_m))._replace(
+        field_port_anchor_position_m=np.array([[2.0e-4, 0.5e-5, 0.5e-6]], dtype=np.float64)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        st_ev, ok_ev = op_multi.event(st_m0, ctrl_mid, p_m0, xp=np)
+        assert bool(ok_ev) and float(st_ev.field_stage_in_amount_fmol[0, 0]) == 1.0
+        st_h1, ok_h1 = op_multi.half_step(st_ev, 0.005, ctrl_mid, p_m0, xp=np)
+        assert bool(ok_h1)
+        inc_54 = st_h1.extracellular_amount_increment.copy()
+        inc_54[s_row, p_slot] = 0.0
+        st_post, ok_post = op_multi.half_step(
+            st_h1._replace(extracellular_amount_increment=inc_54), 0.005, ctrl_mid, p_m0, xp=np
+        )
+        assert bool(ok_post)
+        assert np.array_equal(st_post.field_amount_fmol[0, 0, 0, 1:], np.array([0.5, 0.5]))
+        assert np.isfinite(float(st_post.field_stage_inner_energy_pJ[0]))
+        assert np.isfinite(float(st_post.field_stencil_dissipated_energy_pJ[0]))
+        assert np.isfinite(float(st_post.field_energy_magnitude_pJ[0]))
+        assert abs(float(op_multi.own_ledgers(st_post, p_m0, xp=np)["field_grid_energy"])) < 1e-14
+
+    # Unrepresentable restage on 1.0 anchor (ref=1.0, inc=0.0 -> n_in=2^-54 makes ref+inc==0.0): refused
+    raw_ref1 = _fr84_raw(
+        grid_shape=(2, 1, 1),
+        spacing_m=(1e-4, 1e-5, 1e-6),
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=0.0,
+        footprint="nearest",
+        k_exch=1,
+        dt=0.01,
+        end=0.02,
+        init_pos=(0.5e-4, 0.5e-5, 0.5e-6),
+        c_grid_init={"form": "explicit_array", "concentration_mM": [1.0, tiny_54]},
+    )
+    spec_ref1 = parse_spec(raw_ref1)
+    model_ref1 = get_model(spec_ref1.model)
+    op_ref1 = model_ref1.operators[0]
+    st_r1, p_r1 = model_ref1.initial_values(spec_ref1)
+    ctrl_r1 = control_values(spec_ref1, [0.0])
+    ctrl_r1_v1 = type(ctrl_r1)(*(v[0] for v in ctrl_r1))._replace(
+        field_port_anchor_position_m=np.array([[1.5e-4, 0.5e-5, 0.5e-6]], dtype=np.float64)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        out_r1, ok_r1 = op_ref1.event(st_r1, ctrl_r1_v1, p_r1, xp=np)
+        assert not bool(ok_r1)
+        assert np.array_equal(out_r1.extracellular_amount_increment, st_r1.extracellular_amount_increment)
+
+    # 4. Planted nonfinite df_stage guard (df_ok) in unstage_ports
+    monkeypatch.setattr(cg, "ideal_dF_endpoints_pJ", lambda *a, **kw: np.full((1, 1), np.nan))
+    g_two = np.array([[[[1.0, 1.0]]]], dtype=np.float64)
+    g_out, _, df_out, _, ok_planted = cg.unstage_ports(
+        g_two,
+        np.array([[0, 1]], dtype=np.int64),
+        np.array([[0.5, 0.5]], dtype=np.float64),
+        np.array([[1.0]]),
+        np.array([[0.5]]),
+        v_vox,
+        t_K,
+        xp=np,
+    )
+    assert not bool(ok_planted) and np.isnan(float(df_out[0])) and np.array_equal(g_out, g_two)
+
+
