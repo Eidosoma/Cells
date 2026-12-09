@@ -1331,6 +1331,27 @@ def parse(data):
     schedules = first._schedules(
         controls, "channel", [c.id for c in parsed], base.experiment.end_time
     )
+    parsed_kinds = tuple(
+        sorted(
+            (
+                (kind_registry.qualified(kind.kind_id), kind.parse(entries, base))
+                for kind, entries in pending.values()
+            ),
+            key=lambda item: item[0],
+        )
+    )
+    kind_schedules = _kind_schedules(kinds, parsed_kinds, given, base)
+    if kind_schedules:
+        by_kind = dict(kind_schedules)
+        parsed_kinds = tuple(
+            (
+                kind_id,
+                declaration.with_schedule(by_kind[kind_id])
+                if kind_id in by_kind and hasattr(declaration, "with_schedule")
+                else declaration,
+            )
+            for kind_id, declaration in parsed_kinds
+        )
     model = SurfacePumpChannelModel(
         **{
             k: getattr(model, k)
@@ -1344,15 +1365,7 @@ def parse(data):
         one_way_records=one_way,
         initially_empty=empty_rows,
         species_registry=declared,
-        kinds=tuple(
-            sorted(
-                (
-                    (kind_registry.qualified(kind.kind_id), kind.parse(entries, base))
-                    for kind, entries in pending.values()
-                ),
-                key=lambda item: item[0],
-            )
-        ),
+        kinds=parsed_kinds,
     )
     experiment = Experiment(
         **{
@@ -1361,7 +1374,7 @@ def parse(data):
             if k != "channels"
         },
         channels=tuple(schedules[c.id] for c in parsed),
-        kinds=_kind_schedules(kinds, model.kinds, given, base),
+        kinds=kind_schedules,
     )
     execution = replace(
         base.execution,

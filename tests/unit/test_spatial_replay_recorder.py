@@ -1110,8 +1110,25 @@ def test_nothing_is_written_over(tmp_path):
     # Nor is a package written whose visibility is not said: it has no default.
     with pytest.raises(TypeError, match="visibility"):
         write(tmp_path / "unsaid", leave_out=("visibility",))
+    # Optional taxon identifiers admit positive ints (and NumPy int scalars) and refuse floats
+    # such as 83333.0, booleans, non-positives, and strings before anything is written (D487).
+    for bad_taxon in (83333.0, np.float64(83333.0), True, False, 0, -1, "83333"):
+        with pytest.raises(rec.RecordingRefused, match="taxon"):
+            write(tmp_path / "bad-taxon", subjects=[{"id": "t", "label": "T", "taxon": bad_taxon}])
+    bad_entity_run = amended(
+        toy(), entities=[{**toy().view["entities"][0], "taxon": 83333.0}, toy().view["entities"][1]]
+    )
+    with pytest.raises(rec.RecordingRefused, match="taxon"):
+        write(tmp_path / "bad-entity-taxon", bad_entity_run)
     assert (tmp_path / ".other.recording" / "theirs.txt").read_text() == "another recording's\n"
     assert sorted(p.name for p in tmp_path.iterdir()) == [".other.recording", "toy"]
+    for idx, good_taxon in enumerate((83333, np.int64(83333))):
+        ok_dir = tmp_path / f"ok-taxon-{idx}"
+        subj = [{"id": "t", "label": "T", "taxon": good_taxon}]
+        assert write(ok_dir, subjects=subj)["problems"] == []
+        saved_manifest = json.loads((ok_dir / C.MANIFEST_FILE).read_bytes())
+        assert saved_manifest["subjects"][0]["taxon"] == 83333
+        assert type(saved_manifest["subjects"][0]["taxon"]) is int
 
 
 # ------------------------------------------------------------------ 3. nothing left behind
@@ -1619,6 +1636,48 @@ def test_a_sheet_and_a_moving_surface_are_written_with_their_epochs_arrays(tmp_p
     fd["chunks"][0]["source"]["byte_length"] = 0
     sa_path.write_bytes(json.dumps(sa).encode())
     assert "curve.material" in {item["code"] for item in V.check(mut_zero)["problems"]}
+    # Domain-track entries whose element count differs from their epoch's (e.g. 4 points where e0
+    # has 3) must not have their rows or material coordinates read (no spurious unit.norm or extra
+    # curve.material alongside the count mismatch; FOR_THE_LEAD.md 1.7 Q5 / D487).
+    mut_over_frames = tmp_path / "frames-over-points"
+    assert write(mut_over_frames, filament())["problems"] == []
+    sa_path = mut_over_frames / "runs" / "filament" / "source_arrays.json"
+    bin_path = mut_over_frames / "runs" / "filament" / "data" / "arrays.bin"
+    sa = json.loads(sa_path.read_bytes())
+    raw_bin = bin_path.read_bytes()
+    extra_frames = np.tile([2.0, 2.0, 2.0, 2.0], (3, 4, 1)).astype("<f8").tobytes()
+    offset = len(raw_bin)
+    raw_bin += extra_frames
+    bin_path.write_bytes(raw_bin)
+    fd = sa["arrays"]["f0-frames-orientation-s0"]
+    res = sa["resources"][fd["chunks"][0]["source"]["resource"]]
+    res["byte_length"], res["sha256"] = len(raw_bin), hashlib.sha256(raw_bin).hexdigest()
+    fd["shape"] = [3, 4, 4]
+    fd["index_maps"]["point"] = ["a0", "a1", "a2", "a3"]
+    fd["chunks"][0]["source"]["byte_offset"] = offset
+    fd["chunks"][0]["source"]["byte_length"] = len(extra_frames)
+    sa_path.write_bytes(json.dumps(sa).encode())
+    assert {item["code"] for item in V.check(mut_over_frames)["problems"]} == {"curve.material"}
+    mut_over_mat = tmp_path / "material-over-points"
+    assert write(mut_over_mat, filament())["problems"] == []
+    sa_path = mut_over_mat / "runs" / "filament" / "source_arrays.json"
+    bin_path = mut_over_mat / "runs" / "filament" / "data" / "arrays.bin"
+    sa = json.loads(sa_path.read_bytes())
+    raw_bin = bin_path.read_bytes()
+    extra_mat = np.array([0.0, 1.0, 2.0, 0.5], dtype="<f8").tobytes()  # decreasing 4th element
+    offset = len(raw_bin)
+    raw_bin += extra_mat
+    bin_path.write_bytes(raw_bin)
+    md = sa["arrays"]["f0-line-material-s0"]
+    res = sa["resources"][md["chunks"][0]["source"]["resource"]]
+    res["byte_length"], res["sha256"] = len(raw_bin), hashlib.sha256(raw_bin).hexdigest()
+    md["shape"] = [4]
+    md["index_maps"]["point"] = ["a0", "a1", "a2", "a3"]
+    md["chunks"][0]["row_count"] = 4
+    md["chunks"][0]["source"]["byte_offset"] = offset
+    md["chunks"][0]["source"]["byte_length"] = len(extra_mat)
+    sa_path.write_bytes(json.dumps(sa).encode())
+    assert {item["code"] for item in V.check(mut_over_mat)["problems"]} == {"track.epoch"}
 
 
 # ------------------------------------------------------------------ 10. capabilities

@@ -45,6 +45,7 @@ from cells.numerics import surface_field, surface_imex
 from cells.operators import OPERATORS
 from cells.operators import bath_schedule as bath_operator
 from cells.operators import compartments as compartments_operator
+from cells.operators import continuum_field_exchange as continuum_operator
 from cells.operators import liquid_routing as routing_operator
 from cells.operators import membrane_trafficking as trafficking_operator
 from cells.operators import partition as partition_operator
@@ -101,6 +102,7 @@ PRODUCER = "cells.operator.population_unit_turnover@1"
 INTEGER = "cells.operator.integer_unit_population@1"  # FR-43 part 3 (D315).
 LABELS = labels_operator.LAW_ID
 ROUTER = routing_operator.LAW_ID  # FR-54 and FR-57's liquid routing.
+CONTINUUM = continuum_operator.LAW_ID  # FR-84: moving-cell <-> 3D continuum field exchange.
 
 OPS = "src/cells/operators/"
 TESTS = "tests/unit/"
@@ -634,6 +636,34 @@ def _tags():
             REAL,
             "Insertion@2 closes onset nodes and pads their anchors until their onset; a routed "
             "node may be one (not shown nominal)",
+            (),
+        )
+    # Continuum field exchange (continuum_field_exchange.py, FR-84 Phase 1) binds finite staging
+    # nodes o_p at fixed voxel volume V_vox and reads their declared volume, anchor, and active mask.
+    tags[("reads", CONTINUUM, WATER, "extracellular_volume")] = (
+        REAL,
+        "Continuum field staging binds finite outside ports at fixed voxel volume V_vox; water "
+        "changes finite nodes' volumes",
+        (),
+    )
+    for lumen in (LUMEN_1, LUMEN_2):
+        tags[("reads", CONTINUUM, lumen, "extracellular_volume")] = (
+            REAL,
+            "Continuum field staging reads its ports' declared volumes; a lumen changes its "
+            "node's volume (not shown nominal)",
+            (),
+        )
+    for name in ("extracellular_amount_reference", "outside_active"):
+        tags[("reads", CONTINUUM, INSERTION_1, name)] = (
+            REAL,
+            "Insertion@1 opens onset nodes and changes their anchors; a continuum staging port "
+            "may be one (not shown nominal)",
+            (),
+        )
+        tags[("reads-closed", CONTINUUM, INSERTION_2, name)] = (
+            REAL,
+            "Insertion@2 closes onset nodes and pads their anchors until their onset; a continuum "
+            "staging port may be one (not shown nominal)",
             (),
         )
     anchors = "Insertion@2's closure pads the anchors of its onset nodes until their onset"
@@ -2110,6 +2140,22 @@ RULES = (
         "binding (refuse_attached), since they attach after the definition's checks, and a batch "
         "by its batch signature, read for every world (execution/batch.py)",
         solver=(SolverRefusal((ROUTER,), SPARSE_PAIRS),),
+    ),
+    dict(
+        rule=f"in Phase 1, {CONTINUUM} refuses RK4, non-CPU backends, X2, projective mode, fine "
+        "windows, extracellular faces on continuum ports, volume-changing operators, slot "
+        "closers/retirers, and liquid routing",
+        laws=(CONTINUUM,),
+        level="data",
+        check=OPS + "continuum_field_exchange.py::refuse_attached",
+        test=TESTS
+        + "test_species_exchange.py::test_continuum_field_exchange_definition_and_attached_refusals",
+        tag=REAL,
+        why="FR-84 Phase 1 (docs/MOVING_FIELD_EXCHANGE_DESIGN.md §4): Coupled Finite-Extracellular-Node "
+        "Staging runs on CPU FP64 IMEX solvers only; RK4, GPU, X2, projective mode, fine windows, "
+        "extracellular faces touching staging ports, and unqualified partner operators are refused "
+        "fail-closed at definition or bind time",
+        solver=(SolverRefusal((CONTINUUM,), under(RK4)),),
     ),
 )
 
