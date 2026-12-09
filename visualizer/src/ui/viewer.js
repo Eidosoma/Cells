@@ -267,8 +267,12 @@ class CellsViewer extends HTMLElement {
     }
     if (this.stage) {
       this.labels = new LabelLayer(this.labelBox, this.stage, (id) => this.select(id, { fly: false }));
-      this.labels.blocked = () => this.blockedRects();
-      this.stage.afterRender.add(() => this.labels.layout());
+      // The panels the labels keep clear of, read at the frame's start, before the view writes its card and the labels
+      // their places: read after those writes, each frame's read laid the whole page out again (100 ms a frame at 32
+      // bodies of five parts, 9 December 2026). Where none was read this frame (a layout asked outside one), at once.
+      this.labels.blocked = () => this.blockedNow ?? this.blockedRects();
+      this.stage.onTick(() => ((this.blockedNow = this.blockedRects()), false));
+      this.stage.afterRender.add(() => (this.labels.layout(), (this.blockedNow = null)));
       this.stage.afterRender.add(() => this.updateScaleBar());
       this.stage.onTick((dt, time, real) => this.current?.update(dt, time, real) || false);
       this.stage.onPalette((palette) => {

@@ -94,7 +94,7 @@
 
 import * as T from "../three.js";
 import { mountStyles } from "../ui/entry_views.js";
-import { sharpness } from "../layers/machine_motion.js";
+import { BLUR, sharpness } from "../layers/machine_motion.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { openPackage } from "../spatial/package.js";
 import { stagingRefusal } from "../spatial/staging.js";
@@ -139,8 +139,12 @@ const EASE_MS = 700; // how long the picture takes from the whole path to the bo
 const LOOK = { rich: true, filmic: true, exposure: 1.05, contact: true, reach: 0.4, shade: 0.5 };
 const SURVEY_LIMIT = 16 << 20; // bytes of a run's arrays under which the picture is fitted to the whole run, not to its start alone
 const TURN = 2 * Math.PI;
-/** The most saved samples of a phase read in one drawn frame's stretch for its sharpness (sweptTurns). */
-const MOST_SAVED = 16;
+/**
+ * The most readings of a phase in one drawn frame's stretch for its sharpness (sweptTurns): a fixed few, so that a slow
+ * frame, whose stretch holds many saved samples, reads no more than a quick one (or a slow frame would make the next
+ * slower still).
+ */
+const MOST_SAVED = 4;
 /** A junction's band where nothing colours it, pale against the cells; and the arrow of its way, in the page's ink (--fg). */
 const JUNCTION = { light: "#eef3f6", dark: "#d4dde3" };
 const WAY = { light: "#12283a", dark: "#e6edf3" };
@@ -1039,9 +1043,10 @@ export class SpatialLens {
   /**
    * The turns a phase sweeps over a stretch (from, to], summed without sign: read at the stretch's ends and at each saved
    * sample between them (the reader's `nextTime`), so that a reversal at a saved sample is never lost and nothing is read
-   * twice; within one segment only (across a boundary two values are not one motion). Past MOST_SAVED saved samples in
-   * the stretch (a fast play of a finely saved run), the rest of it in one step. `last` holds the last reading ({ time,
-   * value, segment, next }), written in place.
+   * twice; within one segment only (across a boundary two values are not one motion). Past MOST_SAVED readings (a slow
+   * frame, or a fast play of a finely saved run) the rest of the stretch in one step, and in one step too once the sum
+   * reaches what draws the part as its swept form alone. `last` holds the last reading ({ time, value, segment, next }),
+   * written in place.
    */
   sweptTurns(run, trackId, from, to, last) {
     let time = from, value = last.value, segment = last.segment, next = NaN, turns = 0;
@@ -1050,8 +1055,9 @@ export class SpatialLens {
       (value = first.value ?? NaN), (segment = first.segment ?? null), (next = first.nextTime ?? NaN);
     } else next = last.next ?? NaN;
     for (let k = 0; k < MOST_SAVED && time < to; k += 1) {
-      // The next saved sample inside the stretch, or its end; past MOST_SAVED of them, even steps.
-      const at = Number.isFinite(next) && next > time && next < to ? (k === MOST_SAVED - 1 ? to : next) : to;
+      // The next saved sample inside the stretch, or its end: its end at once past MOST_SAVED readings, or once the sum
+      // reaches BLUR.single turns, past which the part is drawn as its swept form alone.
+      const at = Number.isFinite(next) && next > time && next < to && k < MOST_SAVED - 1 && turns < BLUR.single ? next : to;
       const now = run.sample(trackId, at);
       if (Number.isFinite(value) && now.value !== undefined && now.segment === segment) turns += Math.abs(now.value - value) / TURN;
       (time = at), (value = now.value ?? NaN), (segment = now.segment ?? null), (next = now.nextTime ?? NaN);
