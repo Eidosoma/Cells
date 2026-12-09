@@ -1007,7 +1007,6 @@
        {
         "properties": {
          "components": false,
-         "members": false,
          "directed": false,
          "sampled_from": false,
          "role": {
@@ -1026,8 +1025,7 @@
        "required": [
         "epoch_id",
         "start_s",
-        "end_s",
-        "rule"
+        "end_s"
        ],
        "properties": {
         "epoch_id": {
@@ -1219,8 +1217,122 @@
           }
          ]
         },
-        "grid": false
-       }
+        "grid": {
+         "type": "object",
+         "required": [
+          "shape",
+          "low",
+          "spacing",
+          "values_at"
+         ],
+         "properties": {
+          "shape": {
+           "type": "array",
+           "items": {
+            "allOf": [
+             {
+              "$ref": "#/$defs/count"
+             },
+             {
+              "minimum": 1
+             }
+            ]
+           },
+           "minItems": 3,
+           "maxItems": 3
+          },
+          "low": {
+           "$ref": "#/$defs/triple"
+          },
+          "spacing": {
+           "$ref": "#/$defs/triple"
+          },
+          "values_at": {
+           "enum": [
+            "cell",
+            "node"
+           ]
+          },
+          "between": {
+           "enum": [
+            "sample_only",
+            "linear"
+           ]
+          },
+          "basis": {
+           "$ref": "#/$defs/words"
+          },
+          "arrays": {
+           "type": "object",
+           "properties": {
+            "present": {
+             "$ref": "#/$defs/id"
+            }
+           },
+           "additionalProperties": false
+          }
+         },
+         "additionalProperties": false,
+         "allOf": [
+          {
+           "if": {
+            "required": [
+             "values_at"
+            ],
+            "properties": {
+             "values_at": {
+              "const": "node"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "between"
+            ]
+           },
+           "else": {
+            "properties": {
+             "between": false
+            }
+           }
+          },
+          {
+           "if": {
+            "required": [
+             "between"
+            ],
+            "properties": {
+             "between": {
+              "const": "linear"
+             }
+            }
+           },
+           "then": {
+            "required": [
+             "basis"
+            ]
+           },
+           "else": {
+            "properties": {
+             "basis": false
+            }
+           }
+          }
+         ]
+        }
+       },
+       "oneOf": [
+        {
+         "required": [
+          "rule"
+         ]
+        },
+        {
+         "required": [
+          "grid"
+         ]
+        }
+       ]
       },
       "minItems": 1
      }
@@ -1641,6 +1753,7 @@
      "junctions@1",
      "field_rule@1",
      "array_bricks@1",
+     "field_grid@1",
      "populations@1"
     ]
    }
@@ -1726,7 +1839,8 @@
       "quantity",
       "curve",
       "material_frames",
-      "surface"
+      "surface",
+      "field"
      ]
     },
     "entity_ids": {
@@ -3134,6 +3248,145 @@
             },
             "topology_epoch": {
              "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "kind"
+      ],
+      "properties": {
+       "kind": {
+        "const": "field"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "field_id",
+       "entity_ids"
+      ],
+      "properties": {
+       "field_id": {
+        "$ref": "#/$defs/id"
+       },
+       "entity_ids": {
+        "maxItems": 1
+       },
+       "population_id": false
+      },
+      "allOf": [
+       {
+        "properties": {
+         "segments": {
+          "items": {
+           "type": "object",
+           "required": [
+            "arrays",
+            "interpolation",
+            "topology_epoch"
+           ],
+           "properties": {
+            "arrays": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "type": "string"
+              },
+              "validity": {
+               "type": "string"
+              }
+             }
+            },
+            "interpolation": {
+             "type": "object",
+             "required": [
+              "value"
+             ],
+             "properties": {
+              "value": {
+               "enum": [
+                "linear",
+                "hold",
+                "sample_only"
+               ]
+              }
+             },
+             "if": {
+              "anyOf": [
+               {
+                "required": [
+                 "value"
+                ],
+                "properties": {
+                 "value": {
+                  "enum": [
+                   "linear"
+                  ]
+                 }
+                }
+               }
+              ]
+             },
+             "then": {
+              "required": [
+               "max_gap_s",
+               "basis"
+              ],
+              "properties": {
+               "max_gap_s": {
+                "type": "number",
+                "exclusiveMinimum": 0
+               },
+               "basis": {
+                "$ref": "#/$defs/words"
+               }
+              }
+             }
+            },
+            "topology_epoch": {
+             "type": "string"
+            },
+            "levels": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "required": [
+               "factor",
+               "value",
+               "validity"
+              ],
+              "properties": {
+               "factor": {
+                "allOf": [
+                 {
+                  "$ref": "#/$defs/count"
+                 },
+                 {
+                  "minimum": 2
+                 }
+                ]
+               },
+               "value": {
+                "$ref": "#/$defs/id"
+               },
+               "validity": {
+                "$ref": "#/$defs/id"
+               }
+              },
+              "additionalProperties": false
+             },
+             "minItems": 1
             }
            }
           }

@@ -195,6 +195,125 @@ scale is set; a value past an end takes that end's colour, as on every scale of 
 - **What is not built:** the view's own working out of the level along a body's path where a run recorded none (point 8
   of the step's brief, a "may"), and any volume: no fog is drawn, so none can pass for an amount.
 
+**Built, 9 December 2026, on the lane's branch of revision 2.0 and not promoted: the first half of step 6, a field
+given on a grid, as data.** Built as this document holds it, with answers 1, 4 and 6 and what they add, on the branch
+`spatial-replay-20-field-grid`, made from the lane's integration branch `spatial-replay-20` at `a9270950a` and to be
+merged into it. An exchange between bodies and a field (`field_exchange@1`) is the second half's; a vector field
+(`field_vector@1`) is refused by its name; nothing is drawn. What is built:
+
+- **The contract's data, in both validators** (`src/cells/records/spatial_replay_validate.py`, `src/spatial/check.js`
+  with `src/spatial/grid_reader.js`), one verdict and the same codes on every package: an epoch given on a `grid`
+  (`field.grid`, a new code), `field_grid@1` by presence, a track of kind `field` held to its grid epoch, the `present`
+  mask, each chunk's least and most over a field's values read where its mask and `present` are both 1, and each level
+  held against level 0 (`field.level`, a new code). 54 rows of the table of breaches both read, and one at the source
+  level, one at least for each code a grid, a field's track, a brick or a level can give and for each addition the
+  answers made, and the sweeps outside the suite of every value of the fixture's documents made wrong, of its whole
+  numbers, of its keys, shapes, bricks and binary values (`schema/SPATIAL_REPLAY.md`, "Where the two validators
+  differ"): no verdict differed, and three faults they found on the way are fixed and held by rows. Three rows of the
+  suite moved: the test of the same bytes packs `field-grid` as the suite does; the row of an epoch with both a rule and
+  a grid requires `field_grid@1`, so that its one code stays `field.epoch`; and the row of an epoch given on a grid,
+  refused by name until now, holds its capability. Two rows left the schemas' list, since the schemas now let a grid and
+  a field's members pass. The tools' validator holds a field's values in its pass over the view (`check_on_fields`); the
+  reader's in its whole check (`verifyGrids`), behind the same gates.
+- **Bricks, wired.** A field track's values and mask, each level's and a grid's `present` may give `bricks` at the play
+  level, the name table's `bricked_roles`; the layout's check of step 4 is called by both validators in place of the
+  refusal by name, its `rows` fault said as `chunk.rows` and its `bytes` fault as `chunk.length`, every other as
+  `chunk.brick`, and one brick of one row is at most 4 MiB. Once its layout is held an array cut into bricks is read as
+  any array, in C order (`unbricked` in both). The reader plays `array_bricks@1`.
+- **Levels are the packager's** (`tools/pack_fields.py`, beside `tools/pack_replay.py`): coarser copies of each entry
+  until the coarsest fits one brick, the factors 2, 4, 8 and so on, each made from level 0, each stated in the play
+  view's `detail.recording_reduction` with `stage: "packaging"`. A level of cells gives each coarse cell the mean of its
+  fine cells where all are read, the partial cell at the high edge the mean of those that remain (the mark of the
+  lane's choice is kept); a level of nodes keeps every factor-th node. Both validators make each level again and hold
+  it: one pass over level 0's values for each level.
+- **The recorder** (`Field` with `grid`, its samples' stream, values, mask, present mask, policy and origin) writes the
+  grid, its present mask and its samples as one track of kind `field`, each chunk with its least and most; it narrows
+  nothing, and refuses with words before anything is written what a validator would refuse. Its version stays
+  0.3.0+lane.1. Six new rows of its tests' refusals, the row that refused a grid by name re-aimed at an epoch that
+  gives both a rule and a grid, and one test of its own.
+- **The reader's one call** `run.field(id, place, time, side)` answers a grid as a rule: the same form for a rule as
+  before, and for a grid `{status: "saved" | "held" | "interpolated", value, unit, epoch_id, form: "grid", origin,
+  values_at, cells, level, member_id, sampleTime, nextTime}`, `{status: "loading"}`, or no value and why (`unsaved`,
+  `between_samples`, `gap`, `outside_grid`, `between_nodes`, `not_present`, `masked`, `no_level`, `unread`). Added for a
+  grid: `run.fieldNeeds` (what a time and a box at a level need: its resources and their bytes), `run.prepareField`
+  (read within a budget, 256 MiB unless said, as requests no seek cancels), `run.fieldBox` (a box or a slice at a time
+  and a level as one `Float64Array` and a `Uint8Array` of what is given, copied run by run along x, no object made for
+  a cell), `run.fieldRange` (the least and most at a level from the index alone) and `run.releaseField`. A field's track
+  is kept with its field and not among `run.tracks`: no seek of the run's own touches it, and nothing is fetched until
+  a field is asked for. The engine's `grid_value` and the reader's `gridValue` give the same 64 bits, held by a test
+  with five planted faults.
+- **The fixture `field-grid`**, in invented numbers: a level on a grid of 10 by 7 by 5 cells with a `present` mask that
+  leaves a region out, packed by the suite with bricks of 4 cells so that every axis ends in a partial brick, with two
+  levels, saved every 1/4 s on a stream slower than the bodies', changing in time, one value missing; two members at
+  the nodes of a grid of 5 by 4 by 3 with `between: linear`; a run whose field is a rule until 0.5 s and a grid from
+  then on; and bodies whose recorded level, `sampled_from` the field, is the grid's own at their places and times (the
+  reader's to the bit, held by a test). The maker's `--grid` writes a larger one for measuring, never committed.
+- **The documents:** the contract's text ("Fields given on a grid", and "Bricks" wired), the schema files and the
+  registry, the specification, `AMENDMENTS.md`, `NEXT_REVISION.md`'s row, and an eighth example of the producer's
+  guide, run as printed by its test.
+
+**Measured, 9 December 2026, not estimated** (the maker's `--grid`, never committed: one run, a level of 32-bit values
+with a `present` mask and no mask of samples, packed with bricks of 64 cells an axis; the reader in Node reading the
+package's files, no network; on the lane's machine, four cores of it, nothing else on them). The saved times are 2 to
+4, not the document's 100 to 500: what grows with them is given per saved time where it matters, and nothing is scaled
+up as if it were measured. A slice is across z at the middle, at the first saved time; "prepare" is the fetch and the
+digest of what it needs, "read" its values as one typed array.
+
+| | 32 × 32 × 16 (Small) | 128 × 128 × 64 (Middling) | 128 × 128 × 128 | 256 × 256 × 256 |
+| --- | --- | --- | --- | --- |
+| Saved times | 4 | 3 | 3 | 2 |
+| Level 0, a saved time | 64 KiB, no brick | 4 MiB, 4 bricks | 8 MiB, 8 bricks | 64 MiB, 64 bricks |
+| Coarser levels | none | factor 2, 64 × 64 × 32: 640 KiB a time | factor 2, 64<sup>3</sup>: 1.25 MiB a time | factors 2 and 4: 10 MiB and 1.25 MiB a time |
+| The present mask | 16 KiB | 1 MiB | 2 MiB | 16 MiB |
+| The index | 2,469 bytes, 6 chunks | 6,352 bytes, 23 chunks | 9,910 bytes, 39 chunks | 50,087 bytes, 229 chunks |
+| A slice at level 0: fetched | 2 resources, 80 KiB | 2, 5 MiB | 2, 6 MiB | 5, 32 MiB |
+| prepared, read | 1 ms, 2 ms | 22 ms, 11 ms | 23 ms, 10 ms | 94 ms, 25 ms |
+| A slice at the coarsest level: fetched | (level 0) | 1 resource, 640 KiB | 1, 1.25 MiB | 1, 1.25 MiB |
+| The whole grid at level 0: fetched, prepared, read | 80 KiB, 1 ms, 6 ms | 5 MiB, 21 ms, 64 ms | 10 MiB, 29 ms, 126 ms | 80 MiB, 173 ms, 625 ms |
+| The reader holds after it | 80 KiB | 5 MiB | 10 MiB | 80 MiB |
+| The tools' validator, the whole package | 0.21 s | 3.7 s | 7.1 s | 49 s |
+| The reader's whole check (its memory) | 0.02 s (66 MB) | 0.57 s (132 MB) | 1.0 s (197 MB) | 5.6 s (526 MB) |
+| The packager | 0.30 s | 8.5 s | 16.6 s | 106 s |
+
+The middling case is as "The sizes" counted it: 4 bricks and 1 at a saved time, one coarser level of 64 × 64 × 32, and a
+slice across z at level 0 from 4 bricks (4 MiB), with 1 MiB of the present mask's bricks beside them. A slice's fetch is
+the bricks it crosses, a whole layer of them: at 256 an axis, 16 bricks of 1 MiB and their present bricks. The tools'
+validator is the slowest part: it reads every value in Python's standard library and makes each level again, about 25 s
+a saved time at 256 an axis. The large case (512 × 512 × 256, 256 MiB a saved time) is not measured: the maker writes a
+grid through lists of Python numbers, and the tools' validator would need some minutes a saved time; its numbers in "The
+sizes" stay counted, not measured. Measured by a script of the lane's scratch, not committed, since the measuring tools
+are the view's builder's.
+
+**The choices the building made, each the lane's, open to the lead** (the document's own marks are kept):
+
+- `between` is required on a grid of nodes and refused on cells; `basis` stands with `linear` alone.
+- A field's quantity lists members only where every epoch is a grid; a vector field is refused by the name
+  `field_vector@1`.
+- A field's samples are on one track (`track.field` for a second).
+- `field.level` is a new code: levels in a source package, a list of levels that is not `{factor, value, validity}`
+  with the factors 2, 4, 8 and so on, and a level's values or mask not what level 0 makes. A level always gives its
+  mask. Each level is made from level 0, not from the level before it; a level of nodes has each axis's nodes divided
+  by the factor and rounded up, so a last node that the factor does not reach is left out.
+- Bricks are a play package's alone: a source that gives them is refused (`chunk.brick`); the documents said only that
+  the recorder cuts none. A `present` mask that is not cut into bricks is one chunk of its z rows; cut into bricks, it
+  has one row. The limit of a brick is one brick of one row.
+- The packager's bricks are 64 cells an axis at most (`--brick`), halved along the longest side until one is 4 MiB; its
+  resources hold each level by itself, each saved time by itself, its bricks in C order, each value brick followed by
+  its mask's. The 4 GiB counts every value, mask, level and present mask of a run's fields: `size.cap` in both
+  validators, and the packager refuses to write more. Its version stays 0.3.0: no byte it writes for a source without a
+  grid changes.
+- A place on a grid of cells's high face is in its last cell; where `t` is whole a node's value is its own; a value
+  needs every cell or node its blend reads, and says not present before masked; between saved times each time's value
+  at the place is found first, then blended in time. A coarser level's cell is the one that holds the place by the
+  level's own spacing.
+- The medium's lifetime holds a field's rows where any value of them is read.
+
+**Not as the document said:** "Neither validator would hold" names "that a level's values are the means of the level
+below it"; the brief of this step asked that both validators hold a level against level 0, and they do. Given by no row:
+`size.cap` for 4 GiB of a run's fields and the packager's refusal of it, which need a grid too large for the suite;
+both were exercised once outside it with the limit lowered (`schema/SPATIAL_REPLAY.md`, "Where the two validators
+differ").
+
 ## What is missing, and why it is general
 
 Revision 1.6 records values on things: on an entity, on a curve's points and, in the lane's proposals, on a

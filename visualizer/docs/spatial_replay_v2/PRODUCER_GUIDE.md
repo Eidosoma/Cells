@@ -21,6 +21,7 @@ capture from a run. This guide says how to hand it over.
 | Nothing new to hand in. Each chunk of a quantity of numbers states its least and its most, and no array lists a track's entities again (step 4, storage) | In the same draft, its step 4, not promoted (`FIELDS.md`, "Storage") | Version 0.3.0+lane.1 on that branch, since step 4: it works both out itself. It refuses a value that is not finite, masked or not |
 | Many like bodies as a population: a table of members for each epoch, a track and a shape of the population, a member named `<population>:<number>` wherever an entity is | In the same draft, the first half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5 |
 | A large sheet stated as tables (its cells a population the surface names for its faces, its junctions a population that joins them), and a summary recorded over a population | In the same draft, the second half of its step 5, not promoted (`POPULATIONS.md`) | Version 0.3.0+lane.1 on that branch, since step 5's second half |
+| A field given on a grid: a level a model solved, a value for each cell or at each node, saved on a stream, with a mask of where the medium is (the packager makes its coarser levels and bricks) | In the same draft, the first half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's first half |
 
 Each section below says which row it needs. On the lane's branch the examples are printed as that branch's recorder
 writes them: the shared part passes `parameters` and `comparisons` to `rec.write`, which main's 0.3.0 does not take. The recorder states its version in every package it writes
@@ -857,12 +858,74 @@ package(sys.argv[1], "medium-by-rule-example", "A level a rule states",
   unit `normal`; on the plane, `above`). Its `region` is `everywhere` or a `box` from `low` to `high`, its faces in
   it. Outside its region the field has no value. Every number is finite.
 - **It changes at stated times**, as a new epoch: the epochs follow each other with no gap, as a domain's do, and a
-  rule does not change within one. A field that a model solved on a grid comes in a later step.
+  rule does not change within one. A field that a model solved on a grid is the next example.
 - **`sampled_from`** says that a quantity of a body is the field's value at its place, as the run had it. The
   validators hold that it names a field of the run in the same unit; whether the values agree with the rule they
   leave to you. `rec.field_value` is the engine's own evaluation, the one the viewer's gives to the same 64 bits:
   ask it, as here, and what you record is the rule's own.
 - **The capability** `field_rule@1` is worked out where a run has a field given by a rule.
+
+## A level of a medium, solved on a grid
+
+*Needs revision 2.0's step 6, on the lane's branch, and its recorder: a `Field` that gives a grid.*
+
+Where a model solves a field, the run saves its values on a grid: a value for each cell (or at each node), at each
+saved time, on a stream of its own, usually slower than the bodies'. Here a level is solved on a small grid of cells,
+saved every half second, and the medium is not in one row of the cells: the grid's present mask says so.
+
+```python
+# A medium whose level a model solved on a grid of 4 by 3 by 2 cells of 1 nm, from the origin,
+# saved every half second. The medium is not in the cells along y = 2 (from 2 to 3 nm).
+shape = [4, 3, 2]  # the cells along x, y and z; the arrays hold them as [z, y, x]
+grid = {"shape": shape, "low": [0.0, 0.0, 0.0], "spacing": [1.0, 1.0, 1.0], "values_at": "cell"}
+present = np.ones((2, 3, 4), dtype=np.uint8)
+present[:, 2, :] = 0
+SLOW = TIMES[::2]  # 0, 0.5 and 1 s: the medium's own stream
+k, j, i = np.meshgrid(range(2), range(3), range(4), indexing="ij")
+# The values as the run saved them, [time, z, y, x], 64 bits (32 bits pass as 32 bits too).
+solved = np.array([1.0 + i + 0.5 * j + 0.25 * k + t for t in SLOW])
+level = rec.Field(
+    {"field_id": "level", "label": "The level that is solved", "entity_id": "medium",
+     "frame_id": "world",
+     "quantity": {"meaning": "The level of the medium, the mean over each cell", "unit": "1",
+                  "role": "state"}},
+    grid={"g0": grid},
+    epochs=[("g0", 0.0, None)],  # None: to the run's end
+    stream_id="medium-steps",
+    values={"g0": solved},
+    present={"g0": present},
+    policy={"value": "linear", "max_gap_s": 0.5,
+            "basis": "Invented: each cell's level changes at a constant rate between saved times"},
+    origin=INVENTED,
+)
+run = rec.Run(
+    "solved",
+    "solved",
+    "A level solved on a grid",
+    view_of([entity("medium", "The medium", "example.medium", "context")]),
+    (rec.Stream("medium-steps", "The medium, every half second", SLOW),),
+    (),  # the field's samples are written as its own track
+    evidence={"made_by": "The producer guide"},
+    fields=(level,),
+)
+package(sys.argv[1], "medium-on-grid-example", "A level solved on a grid",
+        "Does a package save a medium's level on a grid, with where the medium is?", [run])
+```
+
+- **A grid** gives its `shape` along x, y and z, its `low` corner, its `spacing`, and whether a value is a cell's or a
+  node's (`values_at`); a grid of nodes also says what holds between them (`between`: `linear`, with its `basis`, or
+  `sample_only`). It has fewer than 2<sup>32</sup> values.
+- **Its values** are handed in whole for each epoch given on a grid, `[time, z, y, x]` (x last and fastest), with the
+  field's members last where its quantity lists them, as the run saved them: 64 bits stay 64 bits and 32 bits stay 32
+  bits. Their rows are the stream's times in the epoch. A missing value is masked (`validity`, 0 and 1), never NaN.
+- **`present`** is a static mask `[z, y, x]` of 0 and 1: 1 where the medium is. Where it is 0 the field has no value,
+  at any time.
+- **The recorder writes** the grid in the view, the present mask as a static array, and the samples as one track of
+  kind `field` with each chunk's least and most over the values read, and works out `field_grid@1`. A field may be
+  given by a rule in one epoch and on a grid in the next: the stream is then cut where it changes.
+- **It writes no level and cuts no brick.** Coarser copies for a picture at a distance, and bricks a browser can fetch
+  one at a time, are the packager's (`pack_replay.py`), which states each level as a reduction of its own.
+- **A vector field** (`components`) is not designed yet: the recorder refuses it by its name, `field_vector@1`.
 
 ## Many like bodies, as a population
 

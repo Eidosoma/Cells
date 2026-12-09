@@ -443,3 +443,26 @@ gains `junction_fields`, `junction_ends`, `junction_columns`, `seam_pair`, `seam
 `face_population_keys`, `summary_keys`, `summary_statistics`, `summary_where` and `bin_keys`. One more fixture,
 `junctions-compact`, states the sheet of the fixture `junctions` through populations; the fixture `populations` gains
 three summaries, appended. No other fixture changes, and Milestone 0's package is not recorded again.
+
+**Step 6, its first half: a field given on a grid, as data** (`FIELDS.md`, with the lead's answers 1, 4 and 6), drafted
+on the branch `spatial-replay-20-field-grid`, 9 December 2026, to be merged into `spatial-replay-20`:
+
+| Settled | Where |
+| --- | --- |
+| An epoch of a field may give `grid` in place of `rule`, exactly one: its `shape` along x, y and z (fewer than 2<sup>32</sup> values), `low`, `spacing` above 0, `values_at` (`cell` or `node`), `between` on nodes (`sample_only`, or `linear` with its `basis`), and `arrays.present`, a static `uint8` mask over `[z, y, x]` of 0 and 1 that may be cut into bricks (answer 1). `field_grid@1` by presence of a grid or of a track of kind `field` | §5.6, §8.4 |
+| A track of kind `field`: its field, one track a field; its one entity the field's medium, never a population (answer 1); each entry names a grid epoch it lies in; its values `[sample, z, y, x]`, float64 or float32, members last where its field lists them; its mask over `[sample, z, y, x]`; a value read where the mask and `present` are both 1 | §7, §8.4 |
+| A field's quantity may list members where every epoch is a grid; `components` is refused by the name `field_vector@1`, which is not designed (answer 2) | §8.4 |
+| Bricks wired (answer 4): only a field track's values and mask, each level's and a grid's `present` give them, at the play level; `chunk.rows` holds that a bricked array's runs of rows follow on, every chunk of a run giving its rows, and `chunk.length` that a chunk's bytes are its rows times its brick's cells; one brick of one row at most 4 MiB (`chunk.brick`); the reader plays `array_bricks@1` | §11.2 |
+| Levels are the packager's (answer 4): `levels` of an entry at the play level, `{factor, value, validity}` with the factors 2, 4, 8 and so on, a level's cells each axis's divided by the factor and rounded up; of cells the mean of the fine cells, given where all are read, the partial cell at the high edge the mean of those that remain (the lane's choice, open to the lead); of nodes every factor-th node; each stated in `detail.recording_reduction` with `stage: "packaging"`. Both validators make each level again from level 0 and hold it (`field.level`, new) | §11.2, §10.3 |
+| Each chunk's least and most on a field's values and each level's, over the values read where the mask and `present` are both 1 (answer 4) | §11.2 |
+| The limits, provisional (answer 6): fewer than 2<sup>32</sup> values a grid, 4 MiB a brick, 4 GiB a run's fields over all levels with their masks (`size.cap`), 256 MiB held by the reader while a field is shown | §11.2 |
+| The value at a place and a time: the cell that holds the place, a grid of cells closed at its high face; a node's own value, or the blend `a + f * (b - a)` along x, then y, then z between nodes; the track's policy between saved times; none where `present` or the mask is 0. The engine's `grid_value` and the reader's `gridValue` give the same 64 bits | §13 |
+
+Two codes are new: `field.grid` and `field.level`. `field.field` (a vector field by its name; members beside a rule),
+`field.epoch` (a grid is read, no longer refused), `track.field`, `track.epoch`, `track.array`, `chunk.rows`,
+`chunk.length`, `chunk.brick`, `chunk.range` and `size.cap` say more than they said. The name table gains
+`field_grid@1` among the capabilities, the track kind `field`, `field_grid_capability`, `field_vector_capability`,
+`grid_keys`, `grid_values_at`, `grid_between`, `grid_axes`, `grid_statics`, `bricked_roles`, `level_factor` and
+`grid_limits`, and the engine's evaluation of a grid (`grid_spots`, `grid_value`, `lerp`). One more fixture,
+`field-grid`, packed by the suite with bricks of 4 cells; no other fixture changes, and Milestone 0's package is not
+recorded again: nothing it writes is new or required.

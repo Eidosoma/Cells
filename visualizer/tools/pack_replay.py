@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make a play package of a spatial replay source package, v2: the same meaning, in resources a browser can seek.
 
-    python3 -I tools/pack_replay.py SOURCE OUT [--target BYTES] [--json]
+    python3 -I tools/pack_replay.py SOURCE OUT [--target BYTES] [--brick CELLS] [--json]
 
 SOURCE is a source package (cells.experiment_package@3, level "source"). OUT is a folder that does not exist yet, or
 is empty: the play package is put there. The source is checked first (tools/check_replay_package.py) and a package
@@ -20,8 +20,12 @@ What it keeps to (specification, section 3.3):
     one resource for the tracks of a segment.
   * Each play chunk of an array a scale is read from (a quantity's values that are numbers, with or without members)
     gives value_min and value_max, the least and the most of the values it writes that are read (where its entry's mask
-    is 1), or neither where none is (revision 2.0, step 4); no other chunk gives either. It cuts no bricks yet: no
-    array of step 4 gives them, and cut_bricks is the layout step 6's grid will be cut with.
+    is 1), or neither where none is (revision 2.0, step 4); no other chunk gives either.
+  * A field given on a grid (revision 2.0, step 6) is cut by tools/pack_fields.py: its values, its mask and its grid's
+    present mask into bricks of at most --brick cells along each axis (64 unless said) where the grid is larger than one
+    brick, and its levels made from level 0 until the coarsest fits one brick, each declared in the view's
+    detail.recording_reduction with stage "packaging": the one place where the play view differs from the source's. A
+    source without a field given on a grid is packed as before, so the version stays.
   * A population's tables (revision 2.0, step 5) are static arrays, carried whole with the run's other static arrays;
     the arrays of its tracks, over [sample, member, ...], are cut at the same rows as any track's. Nothing it writes for
     a source without a population changes, so its version stays.
@@ -38,7 +42,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import itertools
 import json
 import math
 import os
@@ -52,6 +55,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import check_replay_package as checker  # noqa: E402
+import pack_fields  # noqa: E402
 from lib import replay_contract as C  # noqa: E402
 
 TOOL = "visualizer/tools/pack_replay.py"
@@ -68,31 +72,11 @@ def little(values):
     return values.tobytes()
 
 
-def cut_bricks(values, rows, grid, bricks, per, step):
-    """An array cut into bricks as the play level stores one (revision 2.0, step 4, built for step 6's grid;
-    docs/spatial_replay_v2/FIELDS.md, "Storage"): `values` flat in C order over [row, *grid, per]; runs of `step` rows,
-    each run every brick of the grid once in C order, the last axis fastest, a brick at the grid's high edge holding only
-    the cells there are (nothing padded). Returns [(row_start, row_count, brick, values)], each chunk's values flat in C
-    order over [its rows, its brick's cells, per], as the validators' bricks_wrong and bricksWrong hold them. No array
-    of step 4 gives bricks, so pack_run cuts none: step 6's packager cuts a field's arrays so, and the test reads back
-    what it cuts through the reader's brickPlace (src/spatial/arrays.js) and the validator's unbricked."""
-    counts, cells = C.brick_counts(grid, bricks), math.prod(grid)
-    strides = [math.prod(grid[a + 1 :]) for a in range(len(grid))]
-    out = []
-    for start in range(0, rows, step):
-        count = min(step, rows - start)
-        for brick in itertools.product(*(range(n) for n in counts)):
-            extent, low = C.brick_extent(grid, bricks, brick), [k * b for k, b in zip(brick, bricks)]
-            part = []
-            for row in range(start, start + count):
-                for local in itertools.product(*(range(e) for e in extent)):
-                    first = (row * cells + sum((low[a] + local[a]) * strides[a] for a in range(len(grid)))) * per
-                    part.extend(values[first : first + per])
-            out.append((start, count, list(brick), part))
-    return out
+# An array cut into bricks as the play level stores one: tools/pack_fields.py, which cuts a field's arrays with it.
+cut_bricks = pack_fields.cut_bricks
 
 
-def segment_groups(view, index):
+def segment_groups(view, index, skip=()):
     """The sampled arrays of each segment of each stream, in the view's order: [(label, time array, [the tracks' arrays])].
     A static array a track names (a curve's material coordinates) has no sample axis and is not cut by rows: it goes with
     the run's static arrays, as does every array no segment names (a domain's epoch's own: what joins what on a surface,
@@ -106,12 +90,12 @@ def segment_groups(view, index):
                     continue
                 for entry in track.get("segments", []):
                     if entry["segment_id"] == segment["segment_id"]:
-                        members += [key for key in entry.get("arrays", {}).values() if key not in members and index.arrays[key]["axes"][0] == "sample"]
+                        members += [key for key in entry.get("arrays", {}).values() if key not in members and key not in skip and index.arrays[key]["axes"][0] == "sample"]
             groups.append((f"{stream['stream_id']}/{segment['segment_id']}", segment["time"], members))
     return groups
 
 
-def pack_run(package, out, run, target, report):
+def pack_run(package, out, run, target, report, edge=pack_fields.BRICK_EDGE):
     """Write one run's play files under `out`. Returns the run's entry for the play manifest."""
     run_id, folder = run["run_id"], C.folder_of(run["view"])
     view = package.json_file(run["view"], C.JSON_LIMIT)
@@ -144,7 +128,11 @@ def pack_run(package, out, run, target, report):
         found = checker.least_most(values[key], values[mask] if mask else None, start, count, shape[1], math.prod(shape[2:]))
         return dict(zip(C.RANGE_KEYS, found)) if found else {}
 
-    for number, (label, time_key, members) in enumerate(segment_groups(view, index)):
+    # The arrays of the fields given on a grid are cut by pack_fields, below; the play view gains their levels.
+    play_view = copy.deepcopy(view)
+    entries, presents = pack_fields.field_entries(play_view)
+    by_field = {key for item in entries for key in (item["value"], item["validity"]) if key} | set(presents.values())
+    for number, (label, time_key, members) in enumerate(segment_groups(view, index, by_field)):
         values = {key: index.read(key) for key in members}
         times, rows = values[time_key], index.arrays[time_key]["shape"][0]
         row = {key: C.row_bytes(index.arrays[key]["dtype"], index.arrays[key]["shape"]) for key in members}
@@ -161,6 +149,26 @@ def pack_run(package, out, run, target, report):
                 chunk = {"resource": name, "row_start": start, "row_count": count, "byte_offset": offset, "byte_length": length, "time_min_s": times[start], "time_max_s": times[start + count - 1]}
                 arrays[key]["chunks"].append({**chunk, **(scale(key, values, start, count) if key in scaled else {})})
         listed.append({"segment": label, "arrays": members, "rows": rows, "resources": (rows + step - 1) // step})
+    times = {(stream["stream_id"], segment["segment_id"]): segment["time"] for stream in view.get("streams", []) for segment in stream["segments"]}
+
+    def times_of(track, entry):
+        return index.read(times[(track["stream_id"], entry["segment_id"])])
+
+    def grid_scale(values, keep, cells, per, rows, box):
+        found = checker.grid_least_most(values, keep, cells, per, rows, box)
+        return dict(zip(C.RANGE_KEYS, found)) if found else {}
+
+    if entries or presents:
+        made, written, details, said = pack_fields.pack_fields(play_view, index, times_of, write_resource, grid_scale, target, edge, len(listed))
+        arrays.update(made)
+        placed |= written
+        if details:
+            play_view.setdefault("detail", {}).setdefault("recording_reduction", []).extend(details)
+        # An array cut into bricks needs array_bricks@1 of the run's reader.
+        needs = play_view.setdefault("required_capabilities", [])
+        if any("bricks" in d for d in made.values()) and C.BRICKS_CAPABILITY not in needs:
+            needs.append(C.BRICKS_CAPABILITY)
+        listed.append({"fields": said})
     static = [key for key in index.arrays if key not in placed]
     if static:
         places = write_resource("data/static-0000.bin", [little(index.read(key)) for key in static])
@@ -168,9 +176,9 @@ def pack_run(package, out, run, target, report):
             arrays[key] = descriptor(key)
             arrays[key]["chunks"].append({"resource": "data/static-0000.bin", "row_start": 0, "row_count": index.arrays[key]["shape"][0], "byte_offset": offset, "byte_length": length})
 
-    # The view is carried over as it is, its declarations of detail with it: this packager reduces nothing, so it adds
-    # no entry of its own. What made the play package is in the play manifest's provenance.
-    play_view = copy.deepcopy(view)
+    # The view is carried over as it is, its declarations of detail with it; the packager adds an entry of its own only
+    # for a field's level (above), the one reduction it makes. What made the play package is in the play manifest's
+    # provenance.
     replay ={"format": C.REPLAY_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": run_id, "view": "view.json", "arrays": arrays, "resources": resources}
     documents = {}
 
@@ -189,7 +197,7 @@ def pack_run(package, out, run, target, report):
             report["omitted"].append({"run_id": run_id, "file": path, "why": "the view names it and it is not there"})
         else:
             document(path, raw)
-    report["runs"].append({"run_id": run_id, "segments": listed, "static_arrays": static, "bytes": sum(entry["byte_length"] for entry in resources.values()), "arrays": {key: {"dtype": d["dtype"], "shape": d["shape"], "from": [chunk["source"] for chunk in index.arrays[key]["chunks"]]} for key, d in arrays.items()}})
+    report["runs"].append({"run_id": run_id, "segments": listed, "static_arrays": static, "bytes": sum(entry["byte_length"] for entry in resources.values()), "arrays": {key: {"dtype": d["dtype"], "shape": d["shape"], "from": [chunk["source"] for chunk in index.arrays[key]["chunks"]] if key in index.arrays else "a level the packager made"} for key, d in arrays.items()}})
     entry = {key: value for key, value in run.items() if key != "source_arrays"}
     entry["replay"] = C.join(folder, "replay.json")
     entry["documents"] = documents
@@ -201,7 +209,7 @@ def sibling_of(out):
     return out.parent / f".{out.name}.packing"
 
 
-def pack(source, out, target=C.RESOURCE_TARGET):
+def pack(source, out, target=C.RESOURCE_TARGET, edge=pack_fields.BRICK_EDGE):
     """Pack `source` into `out`. Returns (status, result): 0 with the packaging report, or 1 with a check's report.
 
     The source is checked before anything is written. The play package is built in the folder beside `out`
@@ -227,7 +235,7 @@ def pack(source, out, target=C.RESOURCE_TARGET):
         remove_made(None, made_above)
         raise
     try:
-        report = build(source, building, target)
+        report = build(source, building, target, edge)
         made = checker.check(building)
         if not made["readable"]:
             made["folder"] = out.name  # the package's own name, not the folder it was built in
@@ -251,7 +259,7 @@ def remove_made(building, made_above):
             break  # not empty: something else is there now, and it is left alone
 
 
-def build(source, out, target):
+def build(source, out, target, edge=pack_fields.BRICK_EDGE):
     """Write the play package of the checked source package `source` into the folder `out`. Returns the packaging report."""
     package = checker.Package(source)
     manifest = package.json_file(C.MANIFEST_FILE, C.MANIFEST_LIMIT)
@@ -259,7 +267,7 @@ def build(source, out, target):
     report = {"packager": {"tool": TOOL, "version": VERSION}, "source": {"experiment": manifest["experiment"]["id"], "manifest_sha256": C.sha256(raw_manifest)}, "target_bytes": target, "runs": [], "omitted": [], "converted": []}
     play = {key: value for key, value in manifest.items() if key != "runs"}
     play["level"] = "play"
-    play["runs"] = [pack_run(package, out, run, target, report) for run in manifest["runs"]]
+    play["runs"] = [pack_run(package, out, run, target, report, edge) for run in manifest["runs"]]
     if "refused" in manifest:
         # A refused pick's file goes with it as its own bytes, and its entry gives their length and digest.
         play["refused"] = []
@@ -279,10 +287,11 @@ def main(argv=None):
     parser.add_argument("source")
     parser.add_argument("out")
     parser.add_argument("--target", type=int, default=C.RESOURCE_TARGET, help="bytes a resource aims at")
+    parser.add_argument("--brick", type=int, default=pack_fields.BRICK_EDGE, help="cells along each axis of a field's brick, at most")
     parser.add_argument("--json", action="store_true", help="the result as JSON")
     args = parser.parse_args(argv)
     source, out = Path(args.source), Path(os.path.abspath(args.out))
-    if not source.is_dir() or args.target < 1 or not out.name:
+    if not source.is_dir() or args.target < 1 or args.brick < 1 or not out.name:
         print("a source package folder, a folder to pack into and a target of at least one byte are needed", file=sys.stderr)
         return 2
     if os.path.lexists(out) and (out.is_symlink() or not out.is_dir() or any(out.iterdir())):
@@ -292,9 +301,12 @@ def main(argv=None):
         print(f"{sibling_of(out).name} is there already beside {out.name}: another pack may be making it, and it is left alone", file=sys.stderr)
         return 2
     try:
-        status, result = pack(source, out, args.target)
+        status, result = pack(source, out, args.target, args.brick)
     except OSError as error:
         print(f"{out.name}: the pack failed ({error.strerror or type(error).__name__}); nothing of it is left, and {out.name} is as it was", file=sys.stderr)
+        return 1
+    except ValueError as error:
+        print(f"{out.name}: the pack failed: {error}; nothing of it is left, and {out.name} is as it was", file=sys.stderr)
         return 1
     if args.json:
         print(json.dumps(result, indent=1))

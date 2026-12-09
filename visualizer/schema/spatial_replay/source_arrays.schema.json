@@ -163,6 +163,7 @@
          ]
         },
         "resource": false,
+        "brick": false,
         "row_start": {
          "$ref": "#/$defs/count"
         },
@@ -189,8 +190,7 @@
         "value_max": {
          "description": "With value_min: the most of the chunk's values read.",
          "$ref": "#/$defs/number"
-        },
-        "brick": false
+        }
        },
        "allOf": [
         {

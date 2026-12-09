@@ -70,11 +70,13 @@ class Arrays:
         self.items.append({"array_id": array_id, "dtype": dtype, "axes": list(axes), "shape": list(shape), "values": values, "index_maps": maps, "times": times})
         return array_id
 
-    def write(self, folder, kind="raw", scaled=None):
+    def write(self, folder, kind="raw", scaled=None, fields=None):
         """Write the data file under `folder` and return the index document. A run with no array has no data file.
         `scaled`: each array a scale is read from, with its entry's mask or None (the validator's range_arrays): its
         one chunk gives the least and the most of its values that are read, or neither where none is (revision 2.0,
-        step 4)."""
+        step 4). `fields`: each value array of a field's track, with its mask, its grid's present mask, its cells and
+        its members (the validator's field_range_arrays), its pair over the values read where both masks are 1 (step
+        6)."""
         if not self.items:
             return {"format": C.SOURCE_ARRAYS_FORMAT, "schema_version": C.SCHEMA_VERSION, "run_id": self.run_id, "arrays": {}, "resources": {}}
         resource = "data/native-0000.bin" if kind == "raw" else "data/native-0000.npz"
@@ -100,6 +102,12 @@ class Arrays:
             if item["array_id"] in scaled:
                 shape, mask = item["shape"], scaled[item["array_id"]]
                 found = V.least_most(stored[item["array_id"]], stored[mask] if mask else None, 0, shape[0], shape[1], math.prod(shape[2:]))
+                chunk.update(zip(C.RANGE_KEYS, found) if found else {})
+            if item["array_id"] in (fields or {}):
+                spec, rows = fields[item["array_id"]], item["shape"][0]
+                mask, present = (stored[spec[name]] if spec[name] else None for name in ("mask", "present"))
+                keep = V.read_keep(mask, present, rows, math.prod(spec["cells"]))
+                found = V.grid_least_most(stored[item["array_id"]], keep, spec["cells"], spec["per"], range(rows), [(0, n) for n in spec["cells"]])
                 chunk.update(zip(C.RANGE_KEYS, found) if found else {})
             arrays[item["array_id"]] = {"array_id": item["array_id"], "dtype": item["dtype"], "byte_order": C.BYTE_ORDER, "order": C.ARRAY_ORDER, "shape": item["shape"], "axes": item["axes"], "index_maps": item["index_maps"], "chunks": [chunk]}
         if kind != "raw":
@@ -241,7 +249,7 @@ def view_of(run_id, start, end, *, capabilities, streams, tracks, detail, frames
 def write_run(folder, run_id, view, arrays, *, kind="raw", events=None):
     """One run's files: its arrays and their index, its view, its evidence, and its events where they are a file. Each
     chunk of an array its view reads a scale from gives its least and most (revision 2.0, step 4)."""
-    write_json(folder / "runs" / run_id / "source_arrays.json", arrays.write(folder / "runs" / run_id, kind, V.range_arrays(view)))
+    write_json(folder / "runs" / run_id / "source_arrays.json", arrays.write(folder / "runs" / run_id, kind, V.range_arrays(view), V.field_range_arrays(view)))
     write_json(folder / "runs" / run_id / "view.json", view)
     write_json(folder / "runs" / run_id / "evidence.json", evidence(run_id))
     if events is not None:
@@ -1991,6 +1999,162 @@ def field_rule(out):
     return folder
 
 
+def grid_samples(shape, times, rule, typecode):
+    """The values of a field on a grid at each saved time, flat over [time, z, y, x(, member)], by `rule(i, j, k, t)` (a
+    number, or a list of a number for each member), stored as `typecode` stores them."""
+    nx, ny, nz = shape
+    return list(array(typecode, [v for t in times for k in range(nz) for j in range(ny) for i in range(nx) for v in (lambda got: got if isinstance(got, list) else [got])(rule(i, j, k, t))]))
+
+
+def grid_met(field, grid, values, valid, present, times, policy, place, t, side="at"):
+    """The value of a field at a body's place and time, as the reader gives it (src/spatial/grid_reader.js): the grid's own
+    value at a saved time (the name table's grid_value), or the blend of the two saved times about it by the track's
+    linear policy, lerp(s0, s1, u) with u = (t - t0) / (t1 - t0); before the first epoch given on a grid, the rule's
+    (field_value). Returns the value, or None where there is none. `values` and `valid` are flat over [time, cells]."""
+    epoch = C.epoch_at(field["epochs"], t, side)
+    if "rule" in epoch:
+        found = C.field_value(field, place, t, side)
+        return found["value"] if found["status"] == "stated" else None
+    count = math.prod(grid["shape"])
+
+    def at(row):
+        got, _ = C.grid_value(grid, values[row * count : (row + 1) * count], None if valid is None else valid[row * count : (row + 1) * count], present, place)
+        return got
+
+    if t in times:
+        return at(times.index(t))
+    later = next(n for n, time in enumerate(times) if time > t)
+    t0, t1 = times[later - 1], times[later]
+    if policy["value"] != "linear" or t1 - t0 > policy["max_gap_s"]:
+        return None
+    s0, s1 = at(later - 1), at(later)
+    return None if s0 is None or s1 is None else C.lerp(s0, s1, (t - t0) / (t1 - t0))
+
+
+def field_grid(out, size=None, saved=3):
+    """A medium whose levels are given on grids, and bodies that move in it (docs/spatial_replay_v2/FIELDS.md, "An epoch
+    given on a grid"). All numbers are invented; lengths in nm, times in s.
+
+    The run `solved`, from 0 to 1 s. Two fields of the medium, both saved every 1/4 s on the stream `medium-steps` (five
+    saved times), slower than the bodies, which are saved every 1/8 s:
+      * `solved-level`: a level on a grid of 10 by 7 by 5 cells (x, y, z), its low corner (-50, -35, -25), cells of 10
+        nm, 32-bit values. Cell (i, j, k) at the saved time t holds 1 + 0.1 i + 0.01 j + 0.001 k + 0.25 t, rounded to 32
+        bits. The medium is not where i >= 8 and j >= 5 (the grid's present mask is 0 there), and cell (5, 3, 2) is
+        missing at 0.5 s (its mask is 0). Its samples blend linearly in time within 1/4 s. Packed with bricks of 4 cells
+        along each axis (pack_replay.py --brick 4), every axis ends in a partial brick: x in 4, 4 and 2, y in 4 and 3,
+        z in 4 and 1; its levels are of factors 2 (5 by 4 by 3 cells) and 4 (3 by 2 by 2).
+      * `node-level`: two members, m0 and m1, at the nodes of a grid of 5 by 4 by 3 nodes from (-40, -30, -20), 20 nm
+        apart, linear between nodes, 64-bit values: node (i, j, k) at t holds m0 = i j + k + 4 t and m1 = 100 + i - j +
+        2 k t. Held from one saved time to the next.
+    Three bodies move in straight lines: body-0 at (-45 + 90 t, 2, 3), which meets the missing cell at 0.5 s; body-1 at
+    (20 + 25 t, 10 + 20 t, -10), which goes where the medium is not; body-2 at (50 - 40 t, -35 + 10 t, -25 + 5 t), which
+    starts on the grid's high face along x (a grid is closed there). Each records `level-met`, sampled_from
+    `solved-level`: the grid's own value at its place, at the field's saved times and blended between them at the times
+    between, masked where there is none.
+
+    The run `switching`, from 0 to 1 s: the field `level` is a rule until 0.5 s, 2 everywhere, and from 0.5 s a grid of
+    4 by 3 by 2 cells from (-20, -15, -10), cells of 10 nm, 64-bit values, cell (i, j, k) at t holding 2 + 0.5 i + 0.25
+    j - 0.125 k + (t - 0.5), saved at 0.5, 0.75 and 1 s. body-0 at (-15 + 20 t, -5, -5) records the rule's value until
+    0.5 s and the grid's from then on.
+
+    `size` (the maker's --grid option, never committed) writes the run `solved` alone, its level on a grid of size by
+    size by size cells, saved at `saved` times (3 unless said), for measuring.
+    """
+    size = [size] * 3 if isinstance(size, int) else size  # the cells along x, y and z
+    folder = out / ("field-grid" if size is None else f"field-grid-{'x'.join(map(str, size))}")
+    dt, slow = 0.125, 0.25
+    medium = {"id": "medium", "label": "The medium", "type": "example.medium", "instance_kind": "context", "lifetime": ALWAYS}
+    linear ={"value": "linear", "max_gap_s": slow, "basis": "Invented: each cell's level changes at a constant rate between saved times"}
+    level_q = {"meaning": "The level of the first substance in the medium, the mean over each cell", "unit": "uM", "role": "state"}
+    runs = []
+
+    def bodies_run(arrays, place, field, grid, values, valid, present, times, policy, steps):
+        """The bodies' places and the level each met, on the stream `bodies` (every 1/8 s)."""
+        segments, times_of = cut_stream(arrays, "bodies", [steps], dt)
+        b_times = times_of[0]
+        found = [grid_met(field, grid, values, valid, present, times, policy, place[body](t), t) for t in b_times for body in place]
+        names = list(place)
+        position = arrays.add("places-s0", "float64", ["sample", "entity", "xyz"], [len(b_times), len(names), 3], [v for t in b_times for body in names for v in place[body](t)], index_maps={"xyz": list(C.COMPONENT_AXES["xyz"])}, times=b_times)
+        named = {"value": arrays.add("level-met-s0", "float64", ["sample", "entity"], [len(b_times), len(names)], [0.0 if v is None else v for v in found], times=b_times)}
+        if any(v is None for v in found):
+            named["validity"] = arrays.add("level-met-valid-s0", "uint8", ["sample", "entity"], [len(b_times), len(names)], [0 if v is None else 1 for v in found], times=b_times)
+        moving = {"value": "linear", "max_gap_s": dt, "basis": "Invented: each body moves at a constant velocity"}
+        tracks = [
+            {"track_id": "places", "kind": "position", "label": "Where the bodies are", "entity_ids": names, "frame_id": "world", "stream_id": "bodies", "segments": [{"segment_id": "s0", "arrays": {"value": position}, "interpolation": moving}], "origin": INVENTED},
+            {"track_id": "level-met", "kind": "quantity", "label": "The level each body met", "entity_ids": names, "stream_id": "bodies", "quantity": {"meaning": "The level of the medium at the body's place", "unit": "uM", "role": "state", "sampled_from": {"field_id": field["field_id"]}}, "segments": [{"segment_id": "s0", "arrays": named, "interpolation": {"value": "sample_only"}}], "origin": INVENTED},
+        ]
+        shapes = [{"representation_id": f"{body}-mark", "entity_id": body, "frame_id": "world", "kind": "marker", "position_track_id": "places", "origin": DRAWN} for body in names]
+        entities = [{"id": body, "label": f"Body {k}", "type": "example.body", "instance_kind": "individual", "lifetime": ALWAYS} for k, body in enumerate(names)]
+        return segments, tracks, shapes, entities
+
+    # ---- solved: a level on a grid of cells with a present mask, and two members at nodes
+    run_id, arrays = "solved", Arrays("solved")
+    shape = list(size) if size else [10, 7, 5]
+    times = [n * (1.0 / (saved - 1) if size else slow) for n in range(saved if size else 5)]
+    nx, ny, nz = shape
+    count = nx * ny * nz
+    present = [0 if i >= nx * 8 // 10 and j >= ny * 5 // 7 else 1 for k in range(nz) for j in range(ny) for i in range(nx)]
+    values = grid_samples(shape, times, lambda i, j, k, t: 1 + 0.1 * i + 0.01 * j + 0.001 * k + 0.25 * t, "f")
+    valid = None
+    if size is None:
+        valid = [0 if (row, (2 * ny + 3) * nx + 5) == (2, k) else 1 for row in range(len(times)) for k in range(count)]
+    segments, times_of = cut_stream(arrays, "medium-steps", [list(range(len(times)))], times[1] if size else slow)
+    grid = {"shape": shape, "low": [-5.0 * nx, -5.0 * ny, -5.0 * nz], "spacing": [10.0, 10.0, 10.0], "values_at": "cell", "arrays": {"present": arrays.add("solved-level-present", "uint8", list(C.GRID_AXES), [nz, ny, nx], present)}}
+    solved = {"field_id": "solved-level", "label": "The level that is solved", "entity_id": "medium", "frame_id": "world", "quantity": level_q, "epochs": [{"epoch_id": "g0", "start_s": 0.0, "end_s": None, "grid": grid}]}
+    named = {"value": arrays.add("solved-level-s0", "float32", ["sample", *C.GRID_AXES], [len(times), nz, ny, nx], values, times=times)}
+    if valid is not None:
+        named["validity"] = arrays.add("solved-level-valid-s0", "uint8", ["sample", *C.GRID_AXES], [len(times), nz, ny, nx], valid, times=times)
+    field_tracks = [{"track_id": "solved-level-samples", "kind": "field", "label": "The solved level, saved", "field_id": "solved-level", "entity_ids": ["medium"], "stream_id": "medium-steps", "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": named, "interpolation": linear}], "origin": INVENTED}]
+    fields = [solved]
+    if size is None:
+        node_shape, members = [5, 4, 3], [{"member_id": "m0", "label": "First"}, {"member_id": "m1", "label": "Second"}]
+        node_grid = {"shape": node_shape, "low": [-40.0, -30.0, -20.0], "spacing": [20.0, 20.0, 20.0], "values_at": "node", "between": "linear", "basis": "Invented: the level changes at a constant rate between nodes"}
+        nodes = grid_samples(node_shape, times, lambda i, j, k, t: [float(i * j + k) + 4.0 * t, 100.0 + i - j + 2.0 * k * t], "d")
+        fields.append({"field_id": "node-level", "label": "Two levels at the nodes", "entity_id": "medium", "frame_id": "world", "quantity": {"meaning": "The levels of two substances in the medium, at each node", "unit": "uM", "role": "state", "members": members}, "epochs": [{"epoch_id": "n0", "start_s": 0.0, "end_s": None, "grid": node_grid}]})
+        node_values = arrays.add("node-level-s0", "float64", ["sample", *C.GRID_AXES, "member"], [len(times), node_shape[2], node_shape[1], node_shape[0], 2], nodes, times=times)
+        held = {"value": "hold", "basis": "Invented: each node's levels are held from one saved time to the next"}
+        field_tracks.append({"track_id": "node-level-samples", "kind": "field", "label": "Two levels at the nodes, saved", "field_id": "node-level", "entity_ids": ["medium"], "stream_id": "medium-steps", "segments": [{"segment_id": "s0", "topology_epoch": "n0", "arrays": {"value": node_values}, "interpolation": held}], "origin": INVENTED})
+    streams = [{"stream_id": "medium-steps", "label": "The medium, every 1/4 s", "segments": segments}]
+    tracks, shapes, entities = list(field_tracks), [], [medium]
+    if size is None:
+        place = {"body-0": lambda t: [-45.0 + 90.0 * t, 2.0, 3.0], "body-1": lambda t: [20.0 + 25.0 * t, 10.0 + 20.0 * t, -10.0], "body-2": lambda t: [50.0 - 40.0 * t, -35.0 + 10.0 * t, -25.0 + 5.0 * t]}
+        b_segments, b_tracks, shapes, b_entities = bodies_run(arrays, place, solved, grid, values, valid, present, times, linear, list(range(9)))
+        streams.append({"stream_id": "bodies", "label": "The bodies, every 1/8 s", "segments": b_segments})
+        tracks += b_tracks
+        entities += b_entities
+    capabilities = ["raw_binary@1", C.FIELD_GRID_CAPABILITY, *([] if size else ["position@1", "entity_quantity@1"])]
+    view = view_of(run_id, 0.0, 1.0, capabilities=capabilities, detail=invented("Each cell's level, and each node's, follows the rule given in words; the level each body met is the grid's own value at its place."), entities=entities, shapes=shapes, fields=fields, streams=streams, tracks=tracks)
+    write_run(folder, run_id, view, arrays)
+    runs.append(run_entry(run_id, run_id, "A level solved on a grid of cells, and two at nodes", {}))
+    shared = ["raw_binary@1", C.FIELD_GRID_CAPABILITY]
+    if size is None:
+        # ---- switching: a rule until 0.5 s, then a grid
+        run_id, arrays = "switching", Arrays("switching")
+        g_shape, g_times = [4, 3, 2], [0.5, 0.75, 1.0]
+        g_values = grid_samples(g_shape, g_times, lambda i, j, k, t: 2.0 + 0.5 * i + 0.25 * j - 0.125 * k + (t - 0.5), "d")
+        g_grid = {"shape": g_shape, "low": [-20.0, -15.0, -10.0], "spacing": [10.0, 10.0, 10.0], "values_at": "cell"}
+        level = {"field_id": "level", "label": "The level of the medium", "entity_id": "medium", "frame_id": "world", "quantity": level_q, "epochs": [{"epoch_id": "r0", "start_s": 0.0, "end_s": 0.5, "rule": {"form": "uniform", "value": 2.0, "region": {"kind": "everywhere"}, "origin": STATED}}, {"epoch_id": "g0", "start_s": 0.5, "end_s": None, "grid": g_grid}]}
+        g_segments, _ = cut_stream(arrays, "medium-steps", [[2, 3, 4]], slow)
+        g_named = {"value": arrays.add("level-s0", "float64", ["sample", *C.GRID_AXES], [3, 2, 3, 4], g_values, times=g_times)}
+        place = {"body-0": lambda t: [-15.0 + 20.0 * t, -5.0, -5.0]}
+        b_segments, b_tracks, shapes, b_entities = bodies_run(arrays, place, level, g_grid, g_values, None, None, g_times, linear, list(range(9)))
+        tracks = [{"track_id": "level-samples", "kind": "field", "label": "The level, saved once it is solved", "field_id": "level", "entity_ids": ["medium"], "stream_id": "medium-steps", "segments": [{"segment_id": "s0", "topology_epoch": "g0", "arrays": g_named, "interpolation": linear}], "origin": INVENTED}, *b_tracks]
+        view = view_of(run_id, 0.0, 1.0, capabilities=["raw_binary@1", "position@1", "entity_quantity@1", C.FIELD_RULE_CAPABILITY, C.FIELD_GRID_CAPABILITY], detail=invented("The medium's level is a stated rule until 0.5 s, then solved on a grid; the level the body met is the rule's, then the grid's own value at its place."), entities=[medium, *b_entities], shapes=shapes, fields=[level], streams=[{"stream_id": "medium-steps", "label": "The medium once it is solved, every 1/4 s", "segments": g_segments}, {"stream_id": "bodies", "label": "The body, every 1/8 s", "segments": b_segments}], tracks=tracks)
+        write_run(folder, run_id, view, arrays)
+        runs.append(run_entry(run_id, run_id, "A level given by a rule, then solved on a grid", {}))
+        shared += ["position@1", "entity_quantity@1"]
+    write_json(
+        folder / C.MANIFEST_FILE,
+        manifest(
+            {"id": "fixture-field-grid", "title": "A field given on a grid (conformance fixture)", "question": "Does a package save a medium's level on a grid of cells and of nodes, with where the medium is, and the level each body met at its place?", "description": "Invented bodies move through an invented medium whose levels are saved on grids."},
+            [{"id": "subject-0", "label": "Invented bodies in an invented medium"}],
+            runs,
+            shared,
+        ),
+    )
+    return folder
+
+
 POPULATION_MEMBERS = 8  # the most members an epoch of the fixture `populations` holds (--members writes it larger)
 
 
@@ -2331,7 +2495,7 @@ def large_sheet(out, cells):
     return folder
 
 
-FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations, "junctions-compact": junctions_compact}
+FIXTURES = {"many-turns": many_turns, "driven-shaft": driven_shaft, "gaps": gaps, "body-with-part": body_with_part, "heading": heading, "lives": lives, "two-clocks": two_clocks, "interval": interval, "curve": curve, "sheet": sheet, "surface": surface, "forms": forms, "junctions": junctions, "flat-epochs": flat_epochs, "moving-rod": moving_rod, "schematic-mounts": schematic_mounts, "comparisons": comparisons, "field-rule": field_rule, "populations": populations, "junctions-compact": junctions_compact, "field-grid": field_grid}
 
 
 def main(argv=None):
@@ -2340,6 +2504,8 @@ def main(argv=None):
     parser.add_argument("--only", nargs="+", choices=sorted(FIXTURES), help="write these fixtures only")
     parser.add_argument("--list", action="store_true", help="name the fixtures and write nothing")
     parser.add_argument("--members", type=int, help="write the fixture populations alone, its larger epoch holding this many members (at least 7; 2000, or 524288 for the limit), into OUT/populations-<members>, for measuring: it is never committed")
+    parser.add_argument("--grid", help="write the run solved of the fixture field-grid alone, its level on a grid of this many cells along each axis (128 or 256), or along x, y and z (128x128x64), into OUT/field-grid-<cells>, for measuring; never committed")
+    parser.add_argument("--saved", type=int, default=3, help="with --grid: the saved times (at least 2)")
     parser.add_argument("--cells", type=int, help="write a large sheet stated as tables alone, about this many cells (a square; 20000, or 524288 for the limit), into OUT/sheet-compact-<cells>, for measuring: it is never committed")
     args = parser.parse_args(argv)
     if args.list:
@@ -2352,6 +2518,14 @@ def main(argv=None):
         if args.only or not 7 <= args.members <= C.POPULATION_LIMIT:
             parser.error(f"--members writes the fixture populations alone, at 7 to {C.POPULATION_LIMIT} members")
         print(json.dumps({"out": out.name, "fixtures": {"populations": populations(out, args.members).name}}))
+        return 0
+    if args.grid is not None:
+        parts = args.grid.split("x")
+        cells = [int(part) for part in parts] if all(part.isdigit() for part in parts) else []
+        cells = cells * 3 if len(cells) == 1 else cells
+        if args.only or args.members is not None or args.cells is not None or len(cells) != 3 or min(cells) < 2 or args.saved < 2:
+            parser.error("--grid writes the run solved of field-grid alone, of at least 2 cells along each axis (N, or NXxNYxNZ) and 2 saved times")
+        print(json.dumps({"out": out.name, "fixtures": {"field-grid": field_grid(out, cells, args.saved).name}}))
         return 0
     if args.cells is not None:
         if args.only or args.members is not None or not 4 <= args.cells <= C.POPULATION_LIMIT:

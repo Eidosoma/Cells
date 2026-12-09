@@ -158,7 +158,12 @@ CODES = {
     "path.link": ("problem", "A file is a link: a package holds its files itself, and no link is followed."),
     "path.kind": ("problem", "What a path names is not a plain file."),
     "path.form": ("problem", "A path is not relative, or has a `..` part, an empty part or a character outside letters, digits, dot, dash and underscore."),
-    "size.cap": ("problem", "A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read."),
+    "size.cap": (
+        "problem",
+        "A file is larger than this reader's cap for its kind, or its index gives a data file a"
+        " length over the cap, and is not read; or a run's fields over all their levels, with"
+        " their masks, are over 4 GiB (revision 2.0, step 6).",
+    ),
     "json.invalid": ("problem", "A document is not UTF-8 JSON, or holds NaN or Infinity."),
     "machine.path": ("problem", "A package holds a path of a machine."),
     # the manifest
@@ -254,9 +259,21 @@ CODES = {
     "track.stream": ("problem", "A track's stream is not declared."),
     "track.segment": ("problem", "A track gives an entry for a segment its stream does not have, or two entries for one segment."),
     "track.entity": ("problem", "A track names an entity that is not declared, or one twice."),
-    "track.array": ("problem", "A track's array is not declared, or its dtype, shape, component axis or member axis (as long as its quantity's members, and not mapped) does not fit the track and its segment, or a static array it names (a curve's material coordinates) is not of its form in one chunk."),
+    "track.array": (
+        "problem",
+        "A track's array is not declared, or its dtype, shape, component axis or member axis (as"
+        " long as its quantity's members, and not mapped) does not fit the track and its segment,"
+        " or a static array it names (a curve's material coordinates) is not of its form in one"
+        " chunk; or a field's array or a level's is not of its grid's cells (each axis of a level"
+        " divided by its factor, rounded up) and its field's members.",
+    ),
     "track.interpolation": ("problem", "A track's interpolation is not allowed for its kind, or gives no largest gap and basis where it interpolates."),
-    "track.field": ("problem", "A required field of a track is missing or of the wrong type."),
+    "track.field": (
+        "problem",
+        "A required field of a track is missing or of the wrong type; or a field's track names no"
+        " declared field, a field whose samples another track holds, or entities other than its"
+        " field's one entity.",
+    ),
     "array.shared": ("problem", "An array is named by two entries: an array belongs to one segment through the one entry that names it."),
     "mask.values": ("problem", "A validity mask holds a value other than 0 and 1."),
     "quantity.field": (
@@ -286,7 +303,14 @@ CODES = {
         " context, or it does not say what each member is (of: a type written <namespace>.<word>"
         " and a label in words).",
     ),
-    "track.epoch": ("problem", "A segment of a track on a domain's elements (a curve's points; a surface's faces or vertices) names no epoch of its domain, lies outside its epoch's time, holds another number of elements than its epoch, or names another epoch than the track whose elements it shares does in that segment (or that track has none there)."),
+    "track.epoch": (
+        "problem",
+        "A segment of a track on a domain's elements (a curve's points; a surface's faces or"
+        " vertices) names no epoch of its domain, lies outside its epoch's time, holds another"
+        " number of elements than its epoch, or names another epoch than the track whose elements"
+        " it shares does in that segment (or that track has none there); or a segment of a field's"
+        " track names no epoch of its field given on a grid, or lies outside its epoch's time.",
+    ),
     "curve.material": ("problem", "A curve's material coordinates are missing where its coordinate needs them (or given where it is the point's index), do not increase strictly (a normalized one: from 0 to 1), or an array over its points does not list the same point ids in the same order."),
     "surface.faces": ("problem", "A surface's epoch does not say what joins what as the contract does: face_offsets and face_vertices static uint32 arrays of their form, each one chunk, the offsets from 0, up by at least three for each face, to the length of face_vertices; no more vertices than face_vertices has places; each face's vertices the epoch's own, none twice in one face; and every vertex on a face."),
     "surface.vertices": ("problem", "A surface's epoch does not give its vertices exactly one way: a static float64 array over [vertex, xyz] in one chunk, with a row for each of its vertices, or the entries of one track of kind surface that name the epoch; or a surface that says it is flat has a vertex, static or sampled and not masked, at another height (z in its frame, as a 64-bit number) than the others."),
@@ -358,8 +382,9 @@ CODES = {
     "field.field": (
         "problem",
         "A field has no id of its own among the view's fields, no label in words, or an entity or a"
-        " frame that is not declared; or its quantity gives what a field given by a rule has not"
-        " (components, members, a sign, sampled_from, or the role of a category); or a quantity's"
+        " frame that is not declared; or its quantity gives what a field has not (a sign,"
+        " sampled_from, or the role of a category), members beside an epoch given by a rule, or"
+        " components (a vector field, field_vector@1, which is not designed); or a quantity's"
         " sampled_from does not name a declared field of the same unit, word for word, or stands on"
         " a quantity that is not one number on each of its track's entities.",
     ),
@@ -368,8 +393,23 @@ CODES = {
         "A field's epochs are not a list of at least one, in time order inside the run with no gap"
         " and no overlap, each with an id of its own, its start_s and its end_s (null: the run's"
         " end, the last only), as a domain's are; or an epoch does not give exactly one of rule and"
-        " grid; or it gives a grid, which is a later step's and which this reader does not read"
-        " yet.",
+        " grid.",
+    ),
+    "field.grid": (
+        "problem",
+        "An epoch's grid (revision 2.0, step 6) gives a key a grid does not give, or no shape of"
+        " three whole numbers from 1 with fewer than 2**32 values, no low corner of three numbers,"
+        " no spacing of three numbers above 0, values at neither cells nor nodes, a between that is"
+        " not sample_only or linear on nodes (or one on cells), no basis in words beside linear (or"
+        " one elsewhere), or arrays other than present; or its present mask is not a static uint8"
+        " array over its z, y and x, in one chunk or cut into bricks, holding only 0 and 1.",
+    ),
+    "field.level": (
+        "problem",
+        "A field track's entry gives levels in a source package (they are the packager's); or its"
+        " levels are not a list of {factor, value, validity} with the factors 2, 4, 8 and so on;"
+        " or a level's values or mask are not what its level 0 makes: a cell's mean over its fine"
+        " cells, given where every one is read, a node's own value.",
     ),
     "field.rule": (
         "problem",
@@ -395,23 +435,33 @@ CODES = {
         " place, or maps an entity axis (index_maps.entity, which revision 2.0 removed: a place"
         " along an entity axis is the track's own entity_ids, in order).",
     ),
-    "chunk.rows": ("problem", "An array's chunks do not cover its rows once each, in order."),
+    "chunk.rows": (
+        "problem",
+        "An array's chunks do not cover its rows once each, in order; of an array cut into bricks,"
+        " its runs of rows do not follow on from row 0, or a chunk does not give its run's rows.",
+    ),
     "chunk.range": (
         "problem",
         "A chunk of an array a scale is read from (a quantity's values that are numbers, with or"
-        " without members) does not give value_min and value_max as the least and the most of its"
-        " values that are read (where the mask is 1), compared as numbers, both or neither, and"
+        " without members; a field's values, and each level's) does not give value_min and"
+        " value_max as the least and the most of its values that are read (where the mask, and for"
+        " a field the grid's present mask, is 1), compared as numbers, both or neither, and"
         " neither where no value of it is read; or a chunk of another array that a place names"
         " gives either.",
     ),
     "chunk.brick": (
         "problem",
-        "An array's descriptor gives bricks, or a chunk a brick: bricks are for the arrays of a"
-        " field on a grid (revision 2.0, step 6), which this reader does not read yet. Where step 6"
-        " reads them, its chunks hold each brick of each run of rows once, in order, each with the"
-        " bytes of the cells it has (bricks_wrong).",
+        "An array gives bricks (or a chunk a brick) in a source package, or over axes that are not"
+        " a grid's z, y and x, or where it is named as no field's values or mask, no level's and no"
+        " grid's present mask; or its bricks are not a whole number from 1 for each axis, its"
+        " chunks do not hold each brick of each run of rows once, in order, or one brick of one"
+        " row is over 4 MiB.",
     ),
-    "chunk.length": ("problem", "A chunk's bytes are not its rows times the bytes of one row."),
+    "chunk.length": (
+        "problem",
+        "A chunk's bytes are not its rows times the bytes of one row; of an array cut into bricks,"
+        " its rows times its brick's cells times the bytes of one cell.",
+    ),
     "chunk.bounds": ("problem", "A chunk reaches past the end of its resource."),
     "chunk.source": ("problem", "A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length."),
     "chunk.time": ("problem", "A chunk's time bounds are not the times of its first and last rows, as the same 64-bit numbers; or a static array's chunk, which no time indexes, gives time bounds."),
@@ -696,11 +746,30 @@ def read_manifest(package):
 
 # ---------------------------------------------------------------- arrays
 
-# What is said of an array that gives bricks, or of a map of its entity axis (revision 2.0, step 4).
-BRICKS_LATER = (
-    "gives bricks (or a chunk of it a brick): bricks are for the arrays of a field on a grid,"
-    " revision 2.0's step 6, which this reader does not read yet"
+# What is said of an array that gives bricks where none may (revision 2.0, step 6), or of a map of
+# its entity axis (revision 2.0, step 4).
+BRICKS_AT_SOURCE = (
+    "gives bricks (or a chunk of it a brick): a source package gives none, since the packager cuts"
+    " them at the play level"
 )
+BRICKS_NOT_GRID = (
+    "gives bricks (or a chunk of it a brick), and its axes are not the z, y and x of a grid, after"
+    " its samples where it has them and before its members where it has them: only a field's"
+    " values and masks, each level's and a grid's present mask give bricks"
+)
+
+
+def bricked_shape(axes, shape):
+    """The layout of an array that may give bricks, from its axes and its shape, or None where its
+    axes are not a grid's: [sample,] z, y, x [, member] (C.GRID_AXES). Returns {"rows", "grid",
+    "per"}: its rows along the axes before the grid's (its samples, or one row for a static array),
+    the cells along z, y and x, and the numbers of one cell (its members, or one)."""
+    lead = 1 if axes[:1] == ["sample"] else 0
+    tail = axes[lead + 3 :]
+    if axes[lead : lead + 3] != list(C.GRID_AXES) or tail not in ([], [MEMBER_AXIS]):
+        return None
+    rows = shape[0] if lead else 1
+    return {"rows": rows, "grid": shape[lead : lead + 3], "per": shape[-1] if tail else 1}
 NO_ENTITY_MAP = (
     "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an"
     " entity axis is the track's own entity_ids, in order"
@@ -714,8 +783,11 @@ def gives_range(track, role):
     """Whether the array a track names under `role` gives each chunk's least and most (FIELDS.md,
     "Which arrays give them"): a quantity's values that are numbers, with or without members,
     wherever they lie (on entities, a curve's points, a surface's faces or vertices), as the
-    kind's table (quantity_arrays) has them: float64 or float32. Never a category's, a vector's, a
-    mask, a time, a static array of a domain, or an array of geometry."""
+    kind's table (quantity_arrays) has them: float64 or float32; and a field's values on a grid
+    (revision 2.0, step 6), with each level's. Never a category's, a vector's, a mask, a time, a
+    static array of a domain, or an array of geometry."""
+    if track.get("kind") == "field":
+        return role == "value"
     if track.get("kind") != "quantity" or role != "value":
         return False
     roles, _ = quantity_arrays(track)
@@ -762,8 +834,35 @@ def range_arrays(view):
             continue
         for entry in track["segments"]:
             named = entry.get("arrays") if isinstance(entry, dict) else None
-            if isinstance(named, dict) and "value" in named and gives_range(track, "value"):
+            field = track.get("kind") == "field"  # a field's values: field_range_arrays
+            ranged = isinstance(named, dict) and "value" in named and gives_range(track, "value")
+            if ranged and not field:
                 out[named["value"]] = named.get("validity")
+    return out
+
+
+def field_range_arrays(view):
+    """{array id: {"mask", "present", "cells", "per"}} of each value array of a field's track a
+    run's view names (revision 2.0, step 6), for a writer of a source package (the fixtures' tool
+    and the recorder): its entry's mask and its grid's present mask (each an id, or None), its
+    grid's cells along z, y and x, and the numbers of one cell (its field's members, or one). Its
+    one chunk gives the least and the most of its values read where both masks are 1."""
+    fields = {f.get("field_id"): f for f in section(view, "fields") if isinstance(f, dict)}
+    out = {}
+    for track in section(view, "tracks"):
+        if not isinstance(track, dict) or track.get("kind") != "field":
+            continue
+        field = fields.get(track.get("field_id"), {})
+        epochs = {e.get("epoch_id"): e for e in field.get("epochs", []) if isinstance(e, dict)}
+        members = listed_members(field.get("quantity"))
+        for entry in track.get("segments", []):
+            grid = epochs.get(entry.get("topology_epoch"), {}).get("grid")
+            if not isinstance(grid, dict) or "value" not in entry.get("arrays", {}):
+                continue
+            present = grid.get("arrays", {}).get("present")
+            item = {"mask": entry["arrays"].get("validity"), "present": present}
+            item |= {"cells": grid_cells(grid), "per": len(members) if members else 1}
+            out[entry["arrays"]["value"]] = item
     return out
 
 
@@ -836,6 +935,11 @@ def bricks_wrong(rows, grid, bricks, cell_bytes, chunks):
     if not (good and all(C.whole(b) and b >= 1 for b in bricks)):
         return "bricks", f"its bricks are not a whole number from 1 for each of {len(grid)} axes"
     counts = C.brick_counts(grid, bricks)
+    if rows >= 1 and math.prod(counts) > len(chunks):
+        # A run of rows holds every brick once: more bricks than chunks leaves one out (and they
+        # are not listed, however many the grid's numbers make).
+        said = f"its {len(chunks)} chunks cannot hold the {math.prod(counts)} bricks of a run"
+        return "missing", said
     order = [list(place) for place in itertools.product(*(range(n) for n in counts))]
     row, k = 0, 0
     while row < rows:
@@ -881,18 +985,24 @@ def unbricked(rows, grid, bricks, per, chunks, parts):
     (`parts`: flat, C order over [its rows, its brick's cells, per]). Step 6's validator reads a
     field's arrays through it; the reader addresses a value in place (src/spatial/arrays.js,
     brickPlace)."""
-    out = [None] * (rows * math.prod(grid) * per)
+    size = rows * math.prod(grid) * per
+    # Parts that are arrays fill an array of their own type (no object for each number); else a
+    # list.
+    typed = parts and isinstance(parts[0], array)
+    out = array(parts[0].typecode, bytes(size * parts[0].itemsize)) if typed else [None] * size
     strides = [math.prod(grid[a + 1 :]) for a in range(len(grid))]
     for chunk, part in zip(chunks, parts, strict=True):
         extent = C.brick_extent(grid, bricks, chunk["brick"])
         low = [int(k) * int(b) for k, b in zip(chunk["brick"], bricks, strict=True)]
+        # Each run of cells along the last axis lies whole in the brick and in the grid: one slice.
+        run = extent[-1] * per
         n = 0
         for row in range(chunk["row_start"], chunk["row_start"] + chunk["row_count"]):
-            for local in itertools.product(*(range(e) for e in extent)):
-                cell = sum((low[a] + local[a]) * strides[a] for a in range(len(grid)))
+            for local in itertools.product(*(range(e) for e in extent[:-1])):
+                cell = sum((low[a] + local[a]) * strides[a] for a in range(len(grid) - 1)) + low[-1]
                 first = (row * math.prod(grid) + cell) * per
-                out[first : first + per] = part[n : n + per]
-                n += per
+                out[first : first + run] = part[n : n + run]
+                n += run
     return out
 
 
@@ -960,25 +1070,17 @@ class Index:
             report.add("array.descriptor", f"{file}: the array {key!r} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.", file, field)
             return None
         shape = [int(n) for n in shape]
-        # Bricks are a field's on a grid (revision 2.0, step 6): no array of this step gives them,
-        # and one that does is said once, here, and not read on (its chunks are not rows).
+        # Bricks are a field's on a grid (revision 2.0, step 6), cut by the packager: an array of a
+        # source package that gives them, or one whose axes are not a grid's, is said once, here,
+        # and not read on; one that may give them is held to their layout (bricked).
         if "bricks" in d or any("brick" in chunk for chunk in d["chunks"]):
-            report.add("chunk.brick", f"{file}: the array {key!r} {BRICKS_LATER}.", file, field)
-            return None
-        sound, chunks = True, []
-        for axis, ids in d.get("index_maps", {}).items():
-            if axis == "entity":
-                # Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a
-                # track names its entities once. The array is not read on, as one whose map is
-                # wrong is not.
-                said = f"{file}: the array {key!r} {NO_ENTITY_MAP}."
-                report.add("array.descriptor", said, file, f"{field}.index_maps.entity")
-                sound = False
-                continue
-            # One id for each place along the axis, each in words, no two the same.
-            if axis not in axes or not isinstance(ids, list) or len(ids) != shape[axes.index(axis)] or not all(is_text(item) for item in ids) or len(set(ids)) != len(ids):
-                report.add("array.descriptor", f"{file}: the array {key!r} maps its axis {axis!r} to a list that is not one id for each place.", file, f"{field}.index_maps.{axis}")
-                sound = False
+            layout = bricked_shape(axes, shape)
+            if self.level == "source" or layout is None:
+                said = BRICKS_AT_SOURCE if self.level == "source" else BRICKS_NOT_GRID
+                report.add("chunk.brick", f"{file}: the array {key!r} {said}.", file, field)
+                return None
+            return self.brick_layout(key, d, shape, layout)
+        sound, chunks = self.maps_sound(key, d, axes, shape), []
         rows, row = 0, C.row_bytes(d["dtype"], shape)
         for k, chunk in enumerate(d["chunks"]):
             at = f"{field}.chunks[{k}]"
@@ -1006,6 +1108,68 @@ class Index:
         if sound:
             self.sound.add(key)
         return {**d, "shape": shape, "chunks": chunks}
+
+    def maps_sound(self, key, d, axes, shape):
+        """Whether an array's maps are the contract's (said where not): no map of an entity axis,
+        and one id for each place along an axis it maps, each in words, no two the same."""
+        report, file, field, sound = self.package.report, self.file, f"arrays.{key}", True
+        for axis, ids in d.get("index_maps", {}).items():
+            if axis == "entity":
+                # Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a
+                # track names its entities once. The array is not read on, as one whose map is
+                # wrong is not.
+                said = f"{file}: the array {key!r} {NO_ENTITY_MAP}."
+                report.add("array.descriptor", said, file, f"{field}.index_maps.entity")
+                sound = False
+                continue
+            # One id for each place along the axis, each in words, no two the same.
+            listed = isinstance(ids, list) and axis in axes
+            listed = listed and len(ids) == shape[axes.index(axis)]
+            listed = listed and all(is_text(item) for item in ids) and len(set(ids)) == len(ids)
+            if not listed:
+                said = f"maps its axis {axis!r} to a list that is not one id for each place"
+                where = f"{field}.index_maps.{axis}"
+                report.add("array.descriptor", f"{file}: the array {key!r} {said}.", file, where)
+                sound = False
+        return sound
+
+    def brick_layout(self, key, d, shape, layout):
+        """An array cut into bricks (array_bricks@1, revision 2.0, step 6), held to its layout as
+        the reader's checkIndex holds it: its bricks and its chunks' rows, bricks and bytes
+        (bricks_wrong: chunk.rows where a chunk's rows do not follow on as its run's, chunk.length
+        where its bytes are not its rows times its brick's cells, chunk.brick for every other
+        fault), one brick of one row at most C.BRICK_LIMIT bytes (chunk.brick), its maps as any
+        array's, and each chunk's place in its data file. Returns the descriptor, with its layout
+        under "bricked", or None where it cannot be read on (said)."""
+        report, file, field = self.package.report, self.file, f"arrays.{key}"
+        sound = self.maps_sound(key, d, d["axes"], shape)
+        cell = C.DTYPES[d["dtype"]][1] * layout["per"]
+        wrong = bricks_wrong(layout["rows"], layout["grid"], d.get("bricks"), cell, d["chunks"])
+        if wrong is not None:
+            code = {"rows": "chunk.rows", "bytes": "chunk.length"}.get(wrong[0], "chunk.brick")
+            said = f"{file}: the array {key!r} is cut into bricks, and {wrong[1]}."
+            report.add(code, said, file, field)
+            return None
+        bricks = [int(n) for n in d["bricks"]]
+        if math.prod(bricks) * cell > C.BRICK_LIMIT:
+            said = f"is cut into bricks of {bricks} cells of {cell} bytes, over"
+            said += f" {C.BRICK_LIMIT:,} bytes a brick"
+            report.add("chunk.brick", f"{file}: the array {key!r} {said}.", file, f"{field}.bricks")
+            return None
+        chunks = []
+        for k, chunk in enumerate(d["chunks"]):
+            at = f"{field}.chunks[{k}]"
+            place = {"row_start": int(chunk["row_start"]), "row_count": int(chunk["row_count"])}
+            chunk = {**chunk, **place, "brick": [int(n) for n in chunk["brick"]]}
+            locator = self.locator(key, chunk, at)
+            if locator is None:
+                sound = False
+            else:
+                chunk.update(byte_offset=locator["byte_offset"], byte_length=locator["byte_length"])
+            chunks.append(chunk)
+        if sound:
+            self.sound.add(key)
+        return {**d, "shape": shape, "chunks": chunks, "bricks": bricks, "bricked": layout}
 
     def locator(self, key, chunk, at):
         """A chunk's place in a data file, as one form for both levels, its whole numbers as integers; None with the
@@ -1073,7 +1237,7 @@ class Index:
             return None
         d, report = self.arrays[key], self.package.report
         code, size = C.DTYPES[d["dtype"]]
-        out = array(code)
+        out, parts = array(code), []
         for k, chunk in enumerate(d["chunks"]):
             where = self.locator(key, chunk, f"arrays.{key}.chunks[{k}]")
             raw = self.resource(where["resource"])
@@ -1100,7 +1264,16 @@ class Index:
                     report.add("npz.member", f"{self.file}: the member {where['member']!r} of {where['resource']} is {member.descr} {list(member.shape)}, not {C.NPY_DESCR[d['dtype']]} {[chunk['row_count'], *d['shape'][1:]]}.", self.file, f"arrays.{key}")
                     return None
                 part = array(code, member.values)
-            out.extend(part)
+            parts.append(part)
+        if "bricked" in d:
+            # Its chunks are bricks: brought into C order over [rows, z, y, x, per], as every
+            # other array's values are read.
+            layout = d["bricked"]
+            rows, grid, per = layout["rows"], layout["grid"], layout["per"]
+            out = unbricked(rows, grid, d["bricks"], per, d["chunks"], parts)
+        else:
+            for part in parts:
+                out.extend(part)
         if d["dtype"].startswith("float") and not all(map(math.isfinite, out)):
             report.add("value.finite", f"{self.file}: the array {key!r} holds a value that is not finite.", self.file, f"arrays.{key}")
             return None
@@ -1485,6 +1658,36 @@ def check_phase(report, track, at, file):
         report.add("track.field", f"{file}: direction_words gives positive, negative and seen_from, each in words.", file, f"{at}.direction_words")
 
 
+def field_roles(track, members):
+    """The arrays of a field's track (FIELDS.md, "The samples: a track of kind field") and the
+    policies its values may use: its values over the grid's z, y and x, float32 or float64, with
+    a last axis of members where its field lists `members` (a list, or None); its mask over z, y
+    and x where it gives one."""
+    axes = (*C.GRID_AXES, MEMBER_AXIS) if members else C.GRID_AXES
+    roles = {"value": (axes, ("float64", "float32"))}
+    return roles, {"value": ("linear", "hold", "sample_only")}
+
+
+def field_declared(view, track):
+    """The field a field's track names, as the view declares it (the first with that id), or None.
+    Whether it is sound is held with the fields."""
+    named = track.get("field_id")
+    for field in section(view, "fields"):
+        if isinstance(field, dict) and isinstance(named, str) and field.get("field_id") == named:
+            return field
+    return None
+
+
+def check_field_track(report, track, at, file):
+    """A field's track names its field by an id (field_id). That the field is declared, that its
+    one entity is the field's medium, and that each entry fits a grid epoch of it, are held with
+    the fields (check_on_fields)."""
+    if not is_id(track.get("field_id")):
+        said = f"names no field by an id (field_id): it gives {track.get('field_id')!r}"
+        words = f"{file}: the field track {track.get('track_id')!r} {said}."
+        report.add("track.field", words, file, at)
+
+
 # What each kind of track holds: its arrays (name -> the axes after `sample`, the dtypes it may have) and the policies
 # each may use under the same name in the track's `interpolation`, as a function of the track; the check of its own
 # fields; and, where it has one, the array of unit rows held to the contract's bound on their norm, with whether a
@@ -1507,6 +1710,9 @@ TRACKS = {
     # A surface's vertices where it moves: three numbers for each of its epoch's vertices, in the frame of its domain, in
     # the epoch each entry names (what joins them is the epoch's own).
     "surface": {"arrays": lambda track: ({"vertices": (("vertex", "xyz"), ("float64",))}, {"vertices": ("linear", "hold", "sample_only")}), "check": check_lies, "place": {"axis": "vertex", "by": "domain_id"}},
+    # A field's samples on a grid (revision 2.0, step 6): values over the grid's z, y and x, and
+    # its members last where its field lists them, held to the grid once the fields are read.
+    "field": {"arrays": lambda track: field_roles(track, None), "check": check_field_track},
 }
 INTERPOLATED = ("linear", "slerp", "phase_linear")
 
@@ -1555,18 +1761,22 @@ def population_track_wrong(track, populations):
 
 
 def check_tracks(
-    report, view, index, streams, entities, file, used, required, left_limits, ranged, members=None
+    report, view, index, streams, entities, file, used, required, left_limits, ranged, members=None,
+    grids=None,
 ):
     """The tracks of a view. Returns (tracks, sampled, points): every track with an id of its own; each sound entry of a
     track whose rows can be read, for the check of lifetimes once the entities are read; and each entry of a track on a
     domain's elements, for the check of its epoch and its elements once the domains are read
     (check_on_domains). `members` gains each entry of a track of a population (revision 2.0, step
     5), for the check of its epoch and its rows once the populations are read
-    (check_on_populations)."""
+    (check_on_populations). `grids` gains each entry of a field's track (revision 2.0, step 6),
+    for the check of its grid epoch, its rows and its levels once the fields are read
+    (check_on_fields)."""
     # `ranged` gains each array a track names where a scale is read from it (gives_range); its
     # chunks' least and most are held where its rows are read (check_range).
     tracks, sampled, points = {}, [], []
     members = [] if members is None else members
+    grids = [] if grids is None else grids
     populations = declared_populations(view)
     for t, track in enumerate(section(view, "tracks")):
         at = f"tracks[{t}]"
@@ -1624,7 +1834,15 @@ def check_tracks(
             policy = entry.get("interpolation") if isinstance(entry.get("interpolation"), dict) else {}
             arrays = entry.get("arrays") if isinstance(entry.get("arrays"), dict) else {}
             roles, policies = TRACKS[kind]["arrays"](track)
-            if "validity" in arrays:
+            if kind == "field":
+                # Its members are its field's, where the field lists them; its mask is over the
+                # grid's axes (revision 2.0, step 6).
+                declared = field_declared(view, track)
+                quantity = declared.get("quantity") if isinstance(declared, dict) else None
+                roles, policies = field_roles(track, listed_members(quantity))
+                if "validity" in arrays:
+                    roles = {**roles, "validity": (C.GRID_AXES, ("uint8",))}
+            elif "validity" in arrays:
                 roles = {**roles, "validity": ((base,), ("uint8",))}  # a validity mask: one value for each sampled element, 0 or 1
             fitted = {}  # role -> the array, for each array that fits the track
             for role, (axes, dtypes) in roles.items():
@@ -1656,6 +1874,8 @@ def check_tracks(
                 fits = fits and all(d.get("index_maps", {}).get(axis) == list(C.COMPONENT_AXES[axis]) for axis in axes if axis in C.COMPONENT_AXES)
                 fits = fits and all(isinstance(d.get("index_maps", {}).get(axis), list) if ELEMENT_AXES[axis][1]["ids"] is None else axis not in d.get("index_maps", {}) for axis in axes if axis in ELEMENT_AXES)
                 fits = fits and all(axis not in d.get("index_maps", {}) for axis in axes if axis == MEMBER_AXIS)
+                gridded = [axis for axis in axes if axis in C.GRID_AXES]
+                fits = fits and all(axis not in d.get("index_maps", {}) for axis in gridded)
                 if not fits:
                     named = "".join(f", its {axis} axis mapped to {list(C.COMPONENT_AXES[axis])}" for axis in axes if axis in C.COMPONENT_AXES)
                     named += "".join(f", its {axis} axis mapped to the ids of {elements_words(axis)}" if ELEMENT_AXES[axis][1]["ids"] is None else f", its {axis} axis not mapped (its epoch lists their ids)" for axis in axes if axis in ELEMENT_AXES)
@@ -1677,6 +1897,21 @@ def check_tracks(
             elif any(policy.get(role) in INTERPOLATED for role in policies) and not (C.number(policy.get("max_gap_s")) and policy["max_gap_s"] > 0 and is_text(policy.get("basis"))):
                 report.add("track.interpolation", f"{file}: the track {name!r} interpolates in {segment!r} and gives no largest gap (max_gap_s) with its basis.", file, f"{here}.interpolation")
                 ruled = False
+            if kind == "field":
+                # An entry of a field's track: held against its grid epoch, its rows read and its
+                # levels held once the fields are read (check_on_fields). Levels are the
+                # packager's: a source package gives none.
+                if "levels" in entry and index.level == "source":
+                    said = f"gives levels in {segment!r}: they are the packager's, at the play"
+                    said += " level, and a source package gives none"
+                    words = f"{file}: the field track {name!r} {said}."
+                    report.add("field.level", words, file, f"{here}.levels")
+                left = (track.get("stream_id"), segment) in left_limits
+                item = {"track": name, "segment": segment, "entry": entry, "fitted": fitted}
+                item |= {"complete": len(fitted) == len(roles), "at": here, "times": times}
+                item |= {"ruled": ruled and listed, "left_limit": left, "sound": ids is not None}
+                grids.append(item)
+                continue
             if populated:
                 # An entry of a population's track: held against its epoch, and its rows read, once
                 # the populations are read (check_on_populations).
@@ -3028,10 +3263,12 @@ def check_domains(
 
 def field_needs(field):
     """The capabilities a field needs of its reader, decided by its declaration alone, sound or not:
-    field_rule@1 wherever one of its epochs gives the key `rule`, whatever it gives."""
+    field_rule@1 wherever one of its epochs gives the key `rule`, and field_grid@1 wherever one
+    gives the key `grid`, whatever they give."""
     epochs = field.get("epochs") if isinstance(field, dict) else None
-    ruled = isinstance(epochs, list) and any(isinstance(e, dict) and "rule" in e for e in epochs)
-    return {C.FIELD_RULE_CAPABILITY} if ruled else set()
+    listed = [e for e in epochs if isinstance(e, dict)] if isinstance(epochs, list) else []
+    needs = {C.FIELD_RULE_CAPABILITY} if any("rule" in e for e in listed) else set()
+    return needs | ({C.FIELD_GRID_CAPABILITY} if any("grid" in e for e in listed) else set())
 
 
 def number_kind(value):
@@ -3046,11 +3283,64 @@ def number_kind(value):
 # another form, or of another kind, is no field of this one.
 RULE_FIELDS = tuple(dict.fromkeys(key for spec in C.RULE_FORMS.values() for key in spec["fields"]))
 REGION_FIELDS = tuple(dict.fromkeys(name for names in C.REGION_KINDS.values() for name in names))
-# What the quantity of a field given by a rule does not give: a rule's value is one number at a
-# place, in the quantity's unit. A vector field is field_vector@1's, a later step's; members and a
-# sign are not a field's; sampled_from is said of a quantity of an entity; a summary of a
-# population's (revision 2.0, step 5). Nor is a field of a category.
-FIELD_NOT = ("components", "members", "directed", "sampled_from", "summary")
+# What the quantity of a field does not give: a sign is not a field's; sampled_from is said of a
+# quantity of an entity; a summary of a population's (revision 2.0, step 5). Nor is a field of a
+# category. A vector field (`components`) is field_vector@1's, proposed and not designed, and is
+# refused by that name. Members are a grid's alone: a rule gives one number at a place, so a field
+# with members gives every epoch on a grid.
+FIELD_NOT = ("directed", "sampled_from", "summary")
+
+
+def grid_problems(grid):
+    """What is wrong with an epoch's grid (FIELDS.md, "An epoch given on a grid"), each (code,
+    words), in this order: a key a grid does not give; its shape, three whole numbers from 1 with
+    fewer than C.GRID_LIMIT values in all; its low corner, three numbers; its spacing, three
+    numbers above 0; values_at, cell or node; between, on nodes only and then one of sample_only
+    and linear; basis in words, with linear only; arrays, an object whose one key may be present,
+    an array's id. A number of JSON that is not finite is value.finite, and nothing more of it is
+    held. The reader's validator holds the same, in the same order (src/spatial/check.js,
+    gridProblems). Whether present is a sound mask is held where the run's index is read."""
+    if not isinstance(grid, dict):
+        return [("field.grid", "is not an object")]
+    out = []
+    stray = [key for key in grid if key not in C.GRID_KEYS]
+    if stray:
+        said = f"gives {', '.join(map(str, stray))}, which a grid does not give"
+        out.append(("field.grid", said))
+    shape = grid.get("shape")
+    whole = isinstance(shape, list) and len(shape) == 3
+    whole = whole and all(C.whole(n) and n >= 1 for n in shape)
+    if not whole:
+        out.append(("field.grid", "has no shape of three whole numbers from 1 (x, y and z)"))
+    elif math.prod(int(n) for n in shape) >= C.GRID_LIMIT:
+        said = f"has {math.prod(int(n) for n in shape):,} values, and a grid has fewer than"
+        out.append(("field.grid", f"{said} {C.GRID_LIMIT:,}"))
+    for name, positive in (("low", False), ("spacing", True)):
+        wrong = numbers_wrong(grid.get(name), "triple", name)
+        if wrong:
+            out.append(("field.grid", wrong[1]) if wrong[0] == "field.rule" else wrong)
+        elif positive and not all(float(n) > 0 for n in grid[name]):
+            out.append(("field.grid", f"has a {name} that is not above 0 along every axis"))
+    at = grid.get("values_at")
+    if at not in C.GRID_VALUES_AT:
+        said = f"gives its values at {at!r}, not at a {' or a '.join(C.GRID_VALUES_AT)}"
+        out.append(("field.grid", said))
+    between, basis = grid.get("between"), grid.get("basis")
+    if at == "node" and between not in C.GRID_BETWEEN:
+        said = f"gives its values at nodes and the field between them as {between!r}"
+        out.append(("field.grid", f"{said}, not one of {', '.join(C.GRID_BETWEEN)}"))
+    elif at == "cell" and "between" in grid:
+        out.append(("field.grid", "gives its values for cells and says what lies between nodes"))
+    if between == "linear" and at == "node" and not is_text(basis):
+        out.append(("field.grid", "is linear between its nodes and gives no basis in words"))
+    elif "basis" in grid and not (between == "linear" and at == "node"):
+        out.append(("field.grid", "gives a basis, which only a grid linear between its nodes has"))
+    arrays = grid.get("arrays", {})
+    good = isinstance(arrays, dict) and all(key in C.GRID_STATICS for key in arrays)
+    if not (good and all(is_id(arrays[key]) for key in arrays)):
+        said = f"gives arrays that are not {' and '.join(C.GRID_STATICS)}, an array's id"
+        out.append(("field.grid", said))
+    return out
 
 
 def numbers_wrong(value, kind, what):
@@ -3117,16 +3407,19 @@ def check_fields(report, view, entities, frames, file, start, end, required):
     """The fields of a view (FIELDS.md), each in this order: the capability it needs, decided by its
     declaration alone (capability.undeclared); its id, label, entity and frame (field.field); its
     quantity, held by the code that holds a quantity track's (quantity_sound: quantity.field), and
-    what a field given by a rule does not give (field.field); its epochs, held as a domain's are
-    (epochs_in_order), each giving exactly one of rule and grid, a grid not read yet (field.epoch);
-    and the rule of each epoch that gives a rule alone (rule_problems; its origin, origin.kind).
+    what a field does not give (field.field: a sign, sampled_from, a summary, a category's role,
+    members beside a rule, and components by the name field_vector@1); its epochs, held as a
+    domain's are (epochs_in_order), each giving exactly one of rule and grid (field.epoch); the
+    rule of each epoch that gives a rule (rule_problems; its origin, origin.kind), and the grid of
+    each that gives a grid (grid_problems: field.grid).
     Returns (declared, sound): each field with an id of its own, by id (a quantity's sampled_from
     names one of them); and the ids of those with nothing wrong, which a reader evaluates."""
     declared, sound = {}, set()
     for f, field in enumerate(section(view, "fields")):
         at = f"fields[{f}]"
         for need in sorted(field_needs(field) - required):
-            says = f"{file}: the field at {at} has an epoch given by a rule, which needs {need}"
+            way = "by a rule" if need == C.FIELD_RULE_CAPABILITY else "on a grid"
+            says = f"{file}: the field at {at} has an epoch given {way}, which needs {need}"
             says += ", and the run does not require it."
             report.add("capability.undeclared", says, file, at)
         named = field.get("field_id") if isinstance(field, dict) else None
@@ -3151,12 +3444,22 @@ def check_fields(report, view, entities, frames, file, start, end, required):
         given = [key for key in FIELD_NOT if isinstance(quantity, dict) and key in quantity]
         if isinstance(quantity, dict) and quantity.get("role") == "categorical":
             given.append("the role categorical")
+        epochs = field.get("epochs")
+        listed = [e for e in epochs if isinstance(e, dict)] if isinstance(epochs, list) else []
+        ruled = any("rule" in e for e in listed)
+        if isinstance(quantity, dict) and "members" in quantity and ruled:
+            given.append("members, and an epoch given by a rule, which gives one number at a place")
         if given:
-            says = "a field given by a rule is one number at a place, in its quantity's unit"
+            says = "a field is a number at a place, or its members' numbers on a grid, in its unit"
             words = f"{file}: the quantity of the field {name!r} gives {', '.join(given)}: {says}."
             report.add("field.field", words, file, f"{at}.quantity")
             good = False
-        epochs = field.get("epochs")
+        if isinstance(quantity, dict) and "components" in quantity:
+            says = f"gives components: a vector field is {C.FIELD_VECTOR_CAPABILITY}'s, which is"
+            says += " proposed and not designed, and this reader does not read it"
+            words = f"{file}: the quantity of the field {name!r} {says}."
+            report.add("field.field", words, file, f"{at}.quantity")
+            good = False
         if not epochs_in_order(epochs, start, end):
             says = "are not a list of at least one in time order inside the run with no gap and no"
             says += " overlap, each with an id of its own, start_s and end_s (null: the run's end,"
@@ -3169,12 +3472,16 @@ def check_fields(report, view, entities, frames, file, start, end, required):
             if not isinstance(epoch, dict):
                 continue  # said of the epochs, above
             ways = [way for way in C.FIELD_WAYS if way in epoch]
-            if ways != ["rule"]:
+            if len(ways) != 1:
                 says = f"gives {'both' if ways else 'neither'} of rule and grid: exactly one"
-                if ways == ["grid"]:
-                    says = "gives its values on a grid, which is a later step's and is not read yet"
                 report.add("field.epoch", f"{file}: the epoch at {here} {says}.", file, here)
                 good = False
+                continue
+            if ways == ["grid"]:
+                for code, words in grid_problems(epoch["grid"]):
+                    says = f"{file}: the grid of the epoch at {here} {words}."
+                    report.add(code, says, file, f"{here}.grid")
+                    good = False
                 continue
             rule = epoch["rule"]
             for code, words in rule_problems(rule):
@@ -3218,6 +3525,455 @@ def check_sampled(report, view, tracks, fields, file):
         if is_text(quantity.get("unit")) and is_text(theirs) and quantity["unit"] != theirs:
             says = f"is in {quantity['unit']!r}, and the field {named!r} in {theirs!r}"
             report.add("field.field", f"{of} {says}.", file, at)
+
+
+# ---------------------------------------- a field's samples on a grid (revision 2.0, step 6)
+
+
+def grid_cells(grid):
+    """A grid's values along z, y and x, as its arrays hold them: its shape the other way round."""
+    return [int(n) for n in reversed(grid["shape"])]
+
+
+def level_shape(cells, factor):
+    """The values along z, y and x of a level of `factor`: each axis's divided by it, rounded up."""
+    return [-(-n // factor) for n in cells]
+
+
+def read_keep(mask, present, rows, count):
+    """Which values of an entry are read, flat over [rows, cells]: where its mask and the grid's
+    present mask are both 1 (FIELDS.md, "The samples"). None where both are absent: every value
+    is read."""
+    if mask is None and present is None:
+        return None
+    if mask is None:
+        return [int(bool(present[c])) for _ in range(rows) for c in range(count)]
+    if present is None:
+        return [int(bool(value)) for value in mask]
+    pairs = ((r, c) for r in range(rows) for c in range(count))
+    return [int(bool(mask[r * count + c] and present[c])) for r, c in pairs]
+
+
+def grid_least_most(values, keep, cells, per, rows, box):
+    """The least and the most of the values read in `rows` (a range) and in `box` (a range along
+    each of z, y and x) of an array over [row, z, y, x, per] (flat, C order), `keep` its read
+    values over [row, cells] (None: all), compared as numbers; None where none is read. With
+    members it is over every member of every cell read, as a quantity's is."""
+    nz, ny, nx = cells
+    low = high = None
+    (z0, z1), (y0, y1), (x0, x1) = box
+    for row in rows:
+        for z in range(z0, z1):
+            for y in range(y0, y1):
+                first = (row * nz + z) * ny * nx + y * nx
+                if keep is None:
+                    part = values[(first + x0) * per : (first + x1) * per]
+                    least, most = min(part), max(part)
+                    low = least if low is None or least < low else low
+                    high = most if high is None or most > high else high
+                    continue
+                for x in range(x0, x1):
+                    if not keep[first + x]:
+                        continue
+                    for value in values[(first + x) * per : (first + x + 1) * per]:
+                        low = value if low is None or value < low else low
+                        high = value if high is None or value > high else high
+    return None if low is None else (low, high)
+
+
+def check_grid_range(report, index, key, values, keep, cells, per):
+    """Each chunk of a field's values, or of a level's, against the least and most it states: both,
+    where any of its values is read (its rows, and its brick's cells where it is cut into bricks),
+    as those values' least and most compared as numbers; neither where none is. A chunk whose keys
+    are not both numbers is said where the array is named (check_ranges)."""
+    d = index.arrays[key]
+    for k, chunk in enumerate(d["chunks"]):
+        given, stated = [name for name in C.RANGE_KEYS if name in chunk], stated_range(chunk)
+        if given and stated is None:
+            continue
+        rows = range(chunk["row_start"], chunk["row_start"] + chunk["row_count"])
+        box = [(0, n) for n in cells]
+        if "bricked" in d:
+            extent = C.brick_extent(cells, d["bricks"], chunk["brick"])
+            sides = zip(chunk["brick"], d["bricks"], extent, strict=True)
+            box = [(b * s, b * s + e) for b, s, e in sides]
+        found = grid_least_most(values, keep, cells, per, rows, box)
+        if found == stated:
+            continue
+        if found is None:
+            said = "gives a least and a most, and no value of its cells is read: it gives neither"
+        else:
+            read = f"its values read run from {found[0]!r} to {found[1]!r}"
+            gave = f"gives {stated[0]!r} to {stated[1]!r}" if stated else "gives none"
+            said = f"{gave}, and {read}"
+        at = f"arrays.{key}.chunks[{k}]"
+        report.add("chunk.range", f"{index.file}: chunk {k} of {key!r} {said}.", index.file, at)
+
+
+def as_dtype(values, dtype):
+    """Numbers as an array of `dtype` stores them: a 64-bit number rounded once to 32 bits for
+    float32 (to nearest, ties to even, as the reader's Math.fround rounds it)."""
+    return list(array(C.DTYPES[dtype][0], values))
+
+
+def level_expected(values, keep, cells, per, rows, factor, at, dtype):
+    """A level of `factor` made from level 0 as the packager makes it (FIELDS.md, "The samples"):
+    (its values, its mask), each flat over [row, z, y, x(, per)] of the level's shape. Of cells, a
+    coarse cell's value is the mean of its fine cells, given only where every one of them is read:
+    their numbers added in a 64-bit sum in C order (z, then y, then x), one member at a time,
+    divided by their count, and rounded once to the dtype; at the grid's high edge a coarse cell
+    holds only the fine cells that remain (the lane's choice, open to the lead). Of nodes, a coarse
+    node is the fine node at `factor` times its place, its value and whether it is read."""
+    nz, ny, nx = cells
+    cz, cy, cx = level_shape(cells, factor)
+    out, valid = [], []
+    for row in range(rows):
+        base = row * nz * ny * nx
+        for z in range(cz):
+            for y in range(cy):
+                for x in range(cx):
+                    if at == "node":
+                        fine = base + ((z * factor) * ny + y * factor) * nx + x * factor
+                        read = keep is None or keep[fine]
+                        valid.append(1 if read else 0)
+                        out.extend(values[fine * per : (fine + 1) * per] if read else [0.0] * per)
+                        continue
+                    spots = [
+                        base + (fz * ny + fy) * nx + fx
+                        for fz in range(z * factor, min((z + 1) * factor, nz))
+                        for fy in range(y * factor, min((y + 1) * factor, ny))
+                        for fx in range(x * factor, min((x + 1) * factor, nx))
+                    ]
+                    read = keep is None or all(keep[s] for s in spots)
+                    valid.append(1 if read else 0)
+                    for m in range(per):
+                        total = 0.0
+                        for s in spots if read else ():
+                            total += float(values[s * per + m])
+                        out.append(total / len(spots) if read else 0.0)
+    return as_dtype(out, dtype), valid
+
+
+def check_present(report, index, key, cells, used, where, file, what):
+    """A grid's present mask (FIELDS.md, "An epoch given on a grid"): declared, named once, a
+    static uint8 array over [z, y, x] of the grid's cells, no map, no time bounds, in one chunk or
+    cut into bricks, holding only 0 and 1. Said as field.grid; one named twice as array.shared.
+    Returns its values, or None where it cannot be read on."""
+    if key in index.broken:
+        return None
+    d = index.arrays.get(key)
+    if d is None:
+        said = f"{file}: {what} names the array {key!r}, which is not declared."
+        report.add("field.grid", said, file, where)
+        return None
+    if key in used:
+        said = f"{file}: the array {key!r} is named by {used[key]} and by {where}."
+        report.add("array.shared", said, file, where)
+        return None
+    used[key] = where
+    fits = d["dtype"] == "uint8" and d["axes"] == list(C.GRID_AXES) and d["shape"] == cells
+    fits = fits and not d.get("index_maps") and ("bricked" in d or len(d["chunks"]) == 1)
+    timed = any("time_min_s" in chunk or "time_max_s" in chunk for chunk in d["chunks"])
+    if not fits or timed:
+        given = f"{d['dtype']} {d['axes']} {d['shape']} in {len(d['chunks'])} chunks"
+        said = f"is {given}; {what} is a static uint8 array over {list(C.GRID_AXES)} of {cells}"
+        said += ", with no map and no time bounds, in one chunk or cut into bricks"
+        report.add("field.grid", f"{file}: the array {key!r} {said}.", file, where)
+        return None
+    values = index.read(key)
+    if values is not None and any(value > 1 for value in values):
+        said = f"{what}, the array {key!r}, holds a value other than 0 and 1"
+        report.add("field.grid", f"{file}: {said}.", file, where)
+        return None
+    return values
+
+
+def level_fits(index, key, dtype, axes, shape):
+    """Whether a level's array is declared and of the form wanted: dtype, axes, shape, no map."""
+    d = index.arrays.get(key) if isinstance(key, str) else None
+    good = d is not None and d["dtype"] == dtype and d["axes"] == list(axes)
+    return good and d["shape"] == list(shape) and not d.get("index_maps")
+
+
+def level_forms(report, index, item, cells, per, used, ranged, file):
+    """The form of an entry's levels at the play level (FIELDS.md, "The samples"; answer 4): a
+    list, each {factor, value, validity}, the factors 2, 4, 8 and so on (field.level); each array
+    declared, of the level's shape and the dtype of level 0, its values with its field's members,
+    with no map, named once (track.array, array.shared). Held at the first level that is not so,
+    and no further. Returns each level whose form is sound, as (factor, its value array, its mask,
+    its shape); a level's values are a scale's (ranged) from then on."""
+    entry, at, name, segment = item["entry"], item["at"], item["track"], item["segment"]
+    levels, out = entry.get("levels"), []
+    if not isinstance(levels, list):
+        said = f"gives levels in {segment!r} that are not a list of levels"
+        report.add("field.level", f"{file}: the field track {name!r} {said}.", file, f"{at}.levels")
+        return out
+    d0 = index.arrays[item["fitted"]["value"]]
+    rows, dtype, many = d0["shape"][0], d0["dtype"], d0["axes"][-1] == MEMBER_AXIS
+    for j, level in enumerate(levels):
+        here, factor = f"{at}.levels[{j}]", C.LEVEL_FACTOR ** (j + 1)
+        good = isinstance(level, dict) and set(level) == {"factor", "value", "validity"}
+        if not (good and C.whole(level["factor"]) and int(level["factor"]) == factor):
+            said = f"gives a level at {j} that is not {{factor, value, validity}}"
+            said += f" with the factor {factor}"
+            report.add("field.level", f"{file}: the field track {name!r} {said}.", file, here)
+            return out
+        shape = level_shape(cells, factor)
+        wanted = {
+            "value": (dtype, ["sample", *C.GRID_AXES, *([MEMBER_AXIS] if many else [])],
+                      [rows, *shape, *([per] if many else [])]),
+            "validity": ("uint8", ["sample", *C.GRID_AXES], [rows, *shape]),
+        }
+        for role, (kind, axes, size) in wanted.items():
+            key, where = level[role], f"{here}.{role}"
+            if isinstance(key, str) and key in index.broken:
+                return out
+            if not level_fits(index, key, kind, axes, size):
+                said = f"names {key!r} as the {role} of its level of factor {factor} in"
+                said += f" {segment!r}, which is not a declared {kind} array over {axes} of"
+                said += f" {size} with no map"
+                report.add("track.array", f"{file}: the field track {name!r} {said}.", file, where)
+                return out
+            if key in used:
+                said = f"the array {key!r} is named by {used[key]} and by {where}"
+                report.add("array.shared", f"{file}: {said}.", file, where)
+                return out
+            used[key] = where
+        ranged.add(level["value"])
+        out.append((factor, level["value"], level["validity"], shape))
+    return out
+
+
+def level_values(report, index, item, levels, cells, per, keep, values, file):
+    """The values of an entry's levels whose form is sound (level_forms): each array's chunks'
+    time bounds (chunk.time), the mask holding 0 and 1 (mask.values), the values and the mask
+    what level_expected makes of level 0 (field.level), and each chunk's least and most
+    (check_grid_range). Each level is made again from level 0: one pass over level 0's values for
+    each level. A level whose values cannot be read, or are not so, is said, and the next held."""
+    name, segment, times = item["track"], item["segment"], item["times"]
+    d0 = index.arrays[item["fitted"]["value"]]
+    rows, dtype = d0["shape"][0], d0["dtype"]
+    for j, (factor, value_key, mask_key, shape) in enumerate(levels):
+        here = f"{item['at']}.levels[{j}]"
+        stored, mask = index.read(value_key), index.read(mask_key)
+        for key, got in ((value_key, stored), (mask_key, mask)):
+            if got is not None:
+                chunk_times(report, index, key, times, file)
+        if stored is None or mask is None:
+            continue
+        if any(value > 1 for value in mask):
+            said = f"the mask {mask_key!r} of the field track {name!r} holds a value other than"
+            said += " 0 and 1"
+            report.add("mask.values", f"{file}: {said}.", file, f"{here}.validity")
+            continue
+        at = item["values_at"]
+        made, valid = level_expected(values, keep, cells, per, rows, factor, at, dtype)
+        wrong = next((n for n, flag in enumerate(valid) if flag != mask[n]), None)
+        for n, flag in enumerate(valid) if wrong is None else ():
+            if flag and any(stored[n * per + m] != made[n * per + m] for m in range(per)):
+                wrong = n
+                break
+        if wrong is not None:
+            said = f"holds at value {wrong} of its level of factor {factor} in {segment!r} what"
+            said += " its level 0 does not make (a cell's mean over its fine cells, given where all"
+            said += " are read; a node's own value)"
+            report.add("field.level", f"{file}: the field track {name!r} {said}.", file, here)
+            continue
+        check_grid_range(report, index, value_key, stored, mask, shape, per)
+
+
+def may_give_bricks(view):
+    """The arrays a view names in a role that may give bricks (C.BRICKED_ROLES), whether or not
+    what names them is sound: each field track's values and mask, each of its levels' values and
+    mask, and each grid's present mask."""
+    out = set()
+    # The name table's roles: a grid's static mask, a field track's arrays, a level's arrays.
+    statics = [role for role in C.GRID_STATICS if role in C.BRICKED_ROLES]
+    own = [role for role in ("value", "validity") if role in C.BRICKED_ROLES]
+    leveled = [role[6:] for role in C.BRICKED_ROLES if role.startswith("level ")]
+    for field in section(view, "fields"):
+        epochs = field.get("epochs") if isinstance(field, dict) else None
+        for epoch in epochs if isinstance(epochs, list) else []:
+            grid = epoch.get("grid") if isinstance(epoch, dict) else None
+            arrays = grid.get("arrays") if isinstance(grid, dict) else None
+            for role in statics if isinstance(arrays, dict) else ():
+                if isinstance(arrays.get(role), str):
+                    out.add(arrays[role])
+    for track in section(view, "tracks"):
+        if not isinstance(track, dict) or track.get("kind") != "field":
+            continue
+        for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
+            named = entry.get("arrays") if isinstance(entry, dict) else None
+            levels = entry.get("levels") if isinstance(entry, dict) else None
+            listed = levels if isinstance(levels, list) else []
+            for item, roles in [(named, own), *((level, leveled) for level in listed)]:
+                for role in roles:
+                    if isinstance(item, dict) and isinstance(item.get(role), str):
+                        out.add(item[role])
+    return out
+
+
+def check_on_fields(
+    report, view, index, tracks, grids, fields, sound, entities, file, used, ranged, sampled
+):
+    """The fields given on a grid, once the view's fields are read (revision 2.0, step 6). Each
+    grid epoch's present mask (check_present). Each field's track: its field declared, and no
+    other track of it (track.field), its one entity the field's (track.field); and each of its
+    entries: an epoch of its field given on a grid that holds the entry's segment (track.epoch),
+    its arrays of the grid's cells and its field's members (track.array), and the form of its
+    levels at the play level (level_forms). Then, where its rows and its grid's present mask can be
+    read, its values: each chunk's least and most (check_grid_range), its samples for the lives of
+    its entity, and its levels' values (level_values). Then each array that gives bricks and is
+    named where none may be (chunk.brick), and the bytes of the run's fields over all levels
+    (size.cap). A field that is not sound is said of the field, and its track is not held."""
+    supports = segment_supports(view)
+    presents, total = {}, 0
+    ok_bricks = may_give_bricks(view)
+    for name in sorted(sound):
+        field = fields[name]
+        for k, epoch in enumerate(field["epochs"]):
+            grid = epoch.get("grid")
+            if not isinstance(grid, dict):
+                continue
+            key = grid.get("arrays", {}).get("present")
+            if key is None:
+                presents[(name, epoch["epoch_id"])] = (True, None)
+                continue
+            where = f"fields[{field_place(view, name)}].epochs[{k}].grid.arrays.present"
+            what = f"the present mask of the epoch {epoch['epoch_id']!r} of the field {name!r}"
+            values = check_present(report, index, key, grid_cells(grid), used, where, file, what)
+            presents[(name, epoch["epoch_id"])] = (values is not None, values)
+            ok_bricks.add(key)
+            if key in index.arrays and index.arrays[key]["axes"] == list(C.GRID_AXES):
+                total += math.prod(index.arrays[key]["shape"])
+    place = {track_id: f"tracks[{t}]" for t, track_id in track_places(view)}
+    held, samples = set(), {}  # the field tracks whose entries are held; each field's track
+    for name, track in tracks.items():
+        if track.get("kind") != "field" or not is_id(track.get("field_id")):
+            continue
+        named, at = track["field_id"], place.get(name, "tracks")
+        if named not in fields:
+            said = f"names the field {named!r}, which is not declared"
+            words = f"{file}: the field track {name!r} {said}."
+            report.add("track.field", words, file, f"{at}.field_id")
+            continue
+        if named in samples:
+            said = f"names the field {named!r}, whose samples are on the track {samples[named]!r}"
+            said += ": a field's samples are on one track"
+            words = f"{file}: the field track {name!r} {said}."
+            report.add("track.field", words, file, f"{at}.field_id")
+            continue
+        samples[named] = name
+        if named not in sound:
+            continue  # what is wrong with the field is said of it
+        medium, ids = fields[named].get("entity_id"), track.get("entity_ids")
+        if not (isinstance(ids, list) and all(isinstance(i, str) and i in entities for i in ids)):
+            continue  # entities that are not declared are said as track.entity
+        if ids != [medium]:
+            said = f"gives the entities {ids!r}: a field's track is of its field's one entity"
+            words = f"{file}: the field track {name!r} {said}, [{medium!r}]."
+            report.add("track.field", words, file, f"{at}.entity_ids")
+            continue
+        held.add(name)
+    for item in grids:
+        name, track = item["track"], tracks[item["track"]]
+        if name not in held or not item["complete"]:
+            continue
+        field = fields[track["field_id"]]
+        entry, at, segment = item["entry"], item["at"], item["segment"]
+        named = entry.get("topology_epoch")
+        epochs = {e["epoch_id"]: e for e in field["epochs"] if isinstance(e.get("grid"), dict)}
+        epoch = epochs.get(named) if isinstance(named, str) else None
+        if epoch is None:
+            said = f"names the epoch {named!r} for {segment!r}, which is not an epoch of its field"
+            said += f" given on a grid ({sorted(epochs)})"
+            words = f"{file}: the field track {name!r} {said}."
+            report.add("track.epoch", words, file, f"{at}.topology_epoch")
+            continue
+        support = supports.get((track.get("stream_id"), segment))
+        if support is not None and not inside_epoch(support, epoch):
+            said = f"runs in {segment!r} from {float(support['start_s'])!r} to"
+            said += f" {float(support['end_s'])!r}, outside its epoch {named!r}"
+            words = f"{file}: the field track {name!r} {said}."
+            report.add("track.epoch", words, file, f"{at}.topology_epoch")
+            continue
+        cells = grid_cells(epoch["grid"])
+        members = listed_members(field.get("quantity"))
+        per = len(members) if members else 1
+        value_key, mask_key = item["fitted"]["value"], item["fitted"].get("validity")
+        rows = index.arrays[value_key]["shape"][0]
+        wrong = None
+        for role, key in item["fitted"].items():
+            want = [rows, *cells, *([per] if members and role == "value" else [])]
+            if index.arrays[key]["shape"] != want:
+                wrong = (role, key, want)
+                break
+        if wrong:
+            said = f"holds {index.arrays[wrong[1]]['shape']} in the array {wrong[1]!r} ({wrong[0]})"
+            said += f" in {segment!r}, and its epoch {named!r} is a grid of {wrong[2][1:]}"
+            words = f"{file}: the field track {name!r} {said}."
+            report.add("track.array", words, file, f"{at}.arrays.{wrong[0]}")
+            continue
+        ok_bricks.update(item["fitted"].values())
+        for key in item["fitted"].values():
+            total += math.prod(index.arrays[key]["shape"]) * C.DTYPES[index.arrays[key]["dtype"]][1]
+        levels = []
+        if index.level == "play" and "levels" in entry:
+            levels = level_forms(report, index, item, cells, per, used, ranged, file)
+            for _, value_key_l, mask_key_l, _ in levels:
+                ok_bricks.update((value_key_l, mask_key_l))
+                for key in (value_key_l, mask_key_l):
+                    d = index.arrays[key]
+                    total += math.prod(d["shape"]) * C.DTYPES[d["dtype"]][1]
+        readable, present = presents.get((track["field_id"], named), (False, None))
+        if not (readable and item["ruled"] and item["sound"] and item["times"] is not None):
+            continue  # a present mask that cannot be read is said of it; a policy, of the track
+        values = index.read(value_key)
+        mask = index.read(mask_key) if mask_key else None
+        if values is None or (mask_key and (mask is None or any(value > 1 for value in mask))):
+            continue  # said where the array is read
+        count = math.prod(cells)
+        keep = read_keep(mask, present, rows, count)
+        check_grid_range(report, index, value_key, values, keep, cells, per)
+        # The medium is sampled in a row where any value of it is read (its lifetime, check_lives).
+        rowmask = None
+        if keep is not None:
+            rowmask = [int(any(keep[r * count : (r + 1) * count])) for r in range(rows)]
+        role = "validity" if mask_key else "value"
+        sampled.append({
+            "track": name, "at": at, "ids": track["entity_ids"], "times": item["times"],
+            "left_limit": item["left_limit"], "mask": rowmask, "role": role,
+        })
+        leveled = {**item, "values_at": epoch["grid"]["values_at"]}
+        level_values(report, index, leveled, levels, cells, per, keep, values, file)
+    for key in used:
+        d = index.arrays.get(key)
+        if d is not None and "bricked" in d and key not in ok_bricks:
+            said = f"gives bricks and is named by {used[key]}, where an array gives none: only a"
+            said += " field's values and mask, each level's and a grid's present mask give them"
+            report.add("chunk.brick", f"{file}: the array {key!r} {said}.", file, f"arrays.{key}")
+    if total > C.FIELDS_LIMIT:
+        said = f"the run's fields over all levels, with their masks, are {total:,} bytes"
+        words = f"{file}: {said}, over the limit of {C.FIELDS_LIMIT:,}."
+        report.add("size.cap", words, file, "fields")
+
+
+def field_place(view, name):
+    """The place of the first field with that id in the view's list."""
+    for f, field in enumerate(section(view, "fields")):
+        if isinstance(field, dict) and field.get("field_id") == name:
+            return f
+    return 0
+
+
+def track_places(view):
+    """(place, id) of each track with an id of the id form, the first of each id."""
+    seen = set()
+    for t, track in enumerate(section(view, "tracks")):
+        named = isinstance(track, dict) and is_id(track.get("track_id"))
+        if named and track["track_id"] not in seen:
+            seen.add(track["track_id"])
+            yield t, track["track_id"]
 
 
 def field_problems(view):
@@ -4130,8 +4886,10 @@ def check_run(package, manifest, k, run, ids):
     known = Known(declared, populations)
     ranged = set()  # the arrays named where a scale is read from them (gives_range)
     members = []  # each entry of a track of a population, held once the populations are read
+    grids = []  # each entry of a field's track, held once the fields are read (step 6)
     tracks, sampled, points = check_tracks(
-        report, view, index, streams, known, file, used, required, left_limits, ranged, members
+        report, view, index, streams, known, file, used, required, left_limits, ranged, members,
+        grids,
     )
     frames = check_frames(report, view, tracks, file)
     example = "example" in manifest  # an example, whose numbers are invented, never speaks for the engine
@@ -4145,11 +4903,15 @@ def check_run(package, manifest, k, run, ids):
     # and each member's id where an entity's is taken.
     check_on_populations(report, view, index, tracks, members, domains, file)
     check_member_ids(report, entity_places(view), populations, lives.populations, file)
+    # Revision 2.0, steps 3 and 6: the fields, given by a rule or on a grid, each field track's
+    # entries against its grid, and each quantity sampled from a field.
+    span = (start, end) if timed else (None, None)
+    fields, sound = check_fields(report, view, entities, frames, file, *span, required)
+    check_on_fields(
+        report, view, index, tracks, grids, fields, sound, entities, file, used, ranged, sampled
+    )
     # Revision 2.0, step 4: each chunk's least and most, on every array a place of the view names.
     check_ranges(report, index, used, ranged)
-    # Revision 2.0, step 3: the fields given by a rule, and each quantity sampled from one.
-    span = (start, end) if timed else (None, None)
-    fields, _ = check_fields(report, view, entities, frames, file, *span, required)
     check_sampled(report, view, tracks, fields, file)
     check_lives(report, sampled, lives, file)
     check_shapes(report, view, entities, frames, tracks, domains, file, required)

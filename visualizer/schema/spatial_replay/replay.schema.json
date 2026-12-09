@@ -110,6 +110,15 @@
          "$ref": "#/$defs/count"
         },
         "source": false,
+        "brick": {
+         "description": "Where its array gives bricks: the place of the chunk's brick along z, y and x.",
+         "type": "array",
+         "items": {
+          "$ref": "#/$defs/count"
+         },
+         "minItems": 3,
+         "maxItems": 3
+        },
         "row_start": {
          "$ref": "#/$defs/count"
         },
@@ -136,8 +145,7 @@
         "value_max": {
          "description": "With value_min: the most of the chunk's values read.",
          "$ref": "#/$defs/number"
-        },
-        "brick": false
+        }
        },
        "allOf": [
         {
@@ -167,7 +175,22 @@
        ]
       }
      },
-     "bricks": false
+     "bricks": {
+      "description": "The cells of one brick along z, y and x, each at least 1 (needs array_bricks@1): only a field's values and masks, its levels' and a grid's present mask give them.",
+      "type": "array",
+      "items": {
+       "allOf": [
+        {
+         "$ref": "#/$defs/count"
+        },
+        {
+         "minimum": 1
+        }
+       ]
+      },
+      "minItems": 3,
+      "maxItems": 3
+     }
     }
    }
   },

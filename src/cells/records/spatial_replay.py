@@ -126,10 +126,20 @@ spatial_replay_v2/FIELDS.md). A run gives its fields as Field carriers (``Run(..
 (Field(...),))``): each its declaration, its epochs and each epoch's rule, written in the view's
 ``fields`` as given (an empty list where a run has none), with field_rule@1 among the run's
 capabilities. A quantity of an entity may say ``sampled_from`` a field, which passes as declared.
-What a validator would refuse of them is refused before anything is written, and a field given on a
-grid, a later step's, by name. The engine's one evaluation of a rule is ``field_value`` (the name
-table's), which a producer may ask for its rule's value at a body's place; the recorder holds no
-recorded value to the rule.
+What a validator would refuse of them is refused before anything is written. The engine's one
+evaluation of a rule is ``field_value`` (the name table's), which a producer may ask for its rule's
+value at a body's place; the recorder holds no recorded value to the rule.
+
+**A field given on a grid** (revision 2.0, step 6, on the viewer lane's branch; FIELDS.md, "What a
+producer would write"). A Field gives an epoch's grid in place of its rule (``Field.grid``, by the
+epoch's id), with its samples: their stream, their values as the run saved them (float64 or
+float32, never narrowed), their mask and the grid's present mask where given, their policy in time
+and their origin. The recorder writes the grid in the view, its present mask as a static array,
+and the samples as one track of kind ``field`` with an entry for each segment of the stream inside
+a grid epoch, each chunk with its least and its most over the values read; field_grid@1 is worked
+out. It writes no level and cuts no brick: those are the packager's. What a validator would refuse
+of a grid or of its samples is refused with words before anything is written, and a vector field
+(field_vector@1, not designed) by name.
 
 **A population** (revision 2.0, step 5, on the viewer lane's branch; visualizer/docs/
 spatial_replay_v2/POPULATIONS.md). Many like bodies are one ``Domain`` of the kind ``population``:
@@ -323,17 +333,34 @@ class Domain:
 
 @dataclass(frozen=True)
 class Field:
-    """A field given by a rule (revision 2.0, step 3; FIELDS.md, "What a producer would write"):
-    the contract's fields of it without ``epochs`` (``fields``: field_id, label, entity_id,
-    frame_id and quantity), each epoch's rule by the epoch's id (``rule``: the contract's own
-    dictionary, its form, the form's fields, its region and its origin), and its epochs in time
-    order (``epochs``: (epoch_id, start_s, end_s), end_s None for the run's end, the last's only).
-    A field given on a grid (``grid``) is a later step's of revision 2.0: refused by name."""
+    """A field (revision 2.0, steps 3 and 6; FIELDS.md, "What a producer would write"): the
+    contract's fields of it without ``epochs`` (``fields``: field_id, label, entity_id, frame_id
+    and quantity), its epochs in time order (``epochs``: (epoch_id, start_s, end_s), end_s None
+    for the run's end, the last's only), and each epoch's values one way, by the epoch's id: a
+    rule (``rule``: the contract's own dictionary, its form, the form's fields, its region and its
+    origin), or a grid (``grid``: its shape, low, spacing, values_at, and between and basis on
+    nodes) with its samples. The samples of the epochs given on a grid are one track of kind
+    `field` on the stream ``stream_id``: by the epoch's id, ``values`` [rows, z, y, x] (and the
+    field's members last, where its quantity lists them), float64 or float32 as the run saved
+    them (never narrowed), its rows the stream's times in that epoch's segments, in order (a
+    segment that ends in a left-limit sample with that row); ``validity`` [rows, z, y, x] of 0 and
+    1 where some are missing; ``present`` [z, y, x] of 0 and 1 where the medium is not everywhere
+    on the grid; ``policy``, the track's interpolation (linear, hold or sample_only, with
+    max_gap_s and basis); ``origin``; and ``track``, the track's own id and label (by default
+    "<field_id>-samples" and the field's label). The recorder writes no level and cuts no brick:
+    those are the packager's."""
 
     fields: dict
     rule: dict = field(default_factory=dict)
     epochs: tuple = ()
     grid: dict | None = None
+    stream_id: str | None = None
+    values: dict = field(default_factory=dict)
+    validity: dict = field(default_factory=dict)
+    present: dict = field(default_factory=dict)
+    policy: dict | None = None
+    origin: dict | None = None
+    track: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -1147,21 +1174,28 @@ def field_value(field, place, time, side="at"):
     return C.field_value(declared, place, time, side)
 
 
-def field_written(given):
-    """One field as its view writes it (revision 2.0, step 3): its declaration with its epochs in
-    the order given, each with its rule as given. Refused by name, before anything is written: a
-    field given on a grid (a later step's), epochs given among its fields (the recorder writes
-    them), an epoch that is not (epoch_id, start_s, end_s), a time that is a 32-bit number, an
-    epoch with no rule and a rule of no epoch. What else a validator would refuse of a field is
-    refused with its view, before anything is written (V.field_problems)."""
+def field_written(given, arrays=None):
+    """One field as its view writes it (revision 2.0, steps 3 and 6): its declaration with its
+    epochs in the order given, each with its rule or its grid as given, a grid's present mask
+    added to `arrays` where it gives one (and only named where `arrays` is None, as a producer's
+    evaluation asks). Refused by name, before anything is written: epochs given among its fields
+    (the recorder writes them), an epoch that is not (epoch_id, start_s, end_s), a time that is a
+    32-bit number, an epoch with neither or both of a rule and a grid, a rule or a grid of no
+    epoch, a grid the validator would refuse (field.grid), a present mask that is not uint8 [z,
+    y, x] of the grid's cells holding 0 and 1, and a vector field (field_vector@1, not
+    designed). What else a validator would refuse of a field is refused with its view, before
+    anything is written (V.field_problems)."""
     if not (isinstance(given, Field) and isinstance(given.fields, dict)):
         raise RecordingRefused("a run's fields are Field carriers of the contract's fields")
     name = given.fields.get("field_id")
-    if given.grid is not None:
+    grids = given.grid or {}
+    if not isinstance(grids, dict):
+        raise RecordingRefused(f"the field {name!r} gives its grids (Field.grid) by epoch id")
+    quantity = given.fields.get("quantity")
+    if isinstance(quantity, dict) and "components" in quantity:
         raise RecordingRefused(
-            f"the field {name!r} is given on a grid, which is a later step of revision 2.0 of the "
-            "contract (field_grid@1) and which this recorder does not write: it writes a field "
-            "given by a rule"
+            f"the field {name!r} gives components: a vector field is "
+            f"{C.FIELD_VECTOR_CAPABILITY}'s, which the contract proposes and has not designed"
         )
     if "epochs" in given.fields:
         raise RecordingRefused(
@@ -1183,17 +1217,142 @@ def field_written(given):
                 f"the epoch {epoch_id!r} of the field {name!r} gives a time as a "
                 f"{wide[0].dtype} number: a time is 64 bits, and is never converted"
             )
-        if epoch_id not in given.rule:
+        if (epoch_id in given.rule) == (epoch_id in grids):
             raise RecordingRefused(
-                f"the epoch {epoch_id!r} of the field {name!r} has no rule (Field.rule): a field "
-                "given on a grid is a later step's"
+                f"the epoch {epoch_id!r} of the field {name!r} gives "
+                f"{'both' if epoch_id in grids else 'neither'} of a rule (Field.rule) and a grid "
+                "(Field.grid): exactly one"
             )
         written.append({"epoch_id": epoch_id, "start_s": start, "end_s": end})
-        written[-1]["rule"] = given.rule[epoch_id]
-    stray = sorted(set(given.rule) - {epoch["epoch_id"] for epoch in written}, key=str)
+        if epoch_id in given.rule:
+            written[-1]["rule"] = given.rule[epoch_id]
+            continue
+        grid = plain(grids[epoch_id], f"the grid of the epoch {epoch_id!r} of the field {name!r}")
+        problems = V.grid_problems({**grid, "arrays": {}} if isinstance(grid, dict) else grid)
+        if problems or "arrays" in grid:
+            said = "; ".join(words for _, words in problems)
+            said = said or "gives arrays: the recorder names them"
+            where = f"the grid of the epoch {epoch_id!r} of the field {name!r}"
+            raise RecordingRefused(f"{where} {said}")
+        if epoch_id in given.present:
+            mask = given.present[epoch_id]
+            cells = V.grid_cells(grid)
+            if not (isinstance(mask, np.ndarray) and mask.dtype == np.uint8):
+                raise RecordingRefused(
+                    f"the present mask of the epoch {epoch_id!r} of the field {name!r} is uint8"
+                )
+            if list(mask.shape) != cells or np.any(mask > 1):
+                raise RecordingRefused(
+                    f"the present mask of the epoch {epoch_id!r} of the field {name!r} is"
+                    f" {list(mask.shape)}: [z, y, x] of the grid's cells, {cells}, of 0 and 1"
+                )
+            key = f"{name}-present-{epoch_id}"
+            if arrays is not None:
+                arrays.add(key, mask, list(C.GRID_AXES))
+            grid = {**grid, "arrays": {"present": key}}
+        written[-1]["grid"] = grid
+    named = {epoch["epoch_id"] for epoch in written}
+    stray = sorted((set(given.rule) | set(grids) | set(given.present)) - named, key=str)
     if stray:
-        raise RecordingRefused(f"the field {name!r} gives rules of no epoch of it: {stray}")
+        said = f"gives rules or grids of no epoch of it: {stray}"
+        raise RecordingRefused(f"the field {name!r} {said}")
     return plain({**given.fields, "epochs": written}, f"the field {name!r}")
+
+
+def field_track_written(given, declared, stream, arrays):
+    """The track of kind `field` of a field's epochs given on a grid (revision 2.0, step 6), or
+    None where it has none: one entry for each segment of its stream that lies inside an epoch
+    given on a grid, its rows of the epoch's values (Field.values: [rows, z, y, x], members last),
+    its mask where given, each chunk's least and most over the values read where its mask and the
+    grid's present mask are both 1. Refused with words, before anything is written: no stream, or
+    a stream the run does not have; a segment that lies across a change of the field's epochs
+    (cut the stream there, Stream.boundaries); values that are not float64 or float32, or not of
+    the epoch's rows, the grid's cells and the field's members; a mask that is not uint8 of 0 and
+    1 of those rows and cells; and a value that is not finite (the arrays' own refusal)."""
+    name = given.fields.get("field_id")
+    grids = given.grid or {}
+    if not grids:
+        return None
+    if not isinstance(stream, dict):
+        raise RecordingRefused(
+            f"the field {name!r} is given on a grid and names no stream of the run (stream_id) "
+            "for its samples"
+        )
+    if not (isinstance(given.policy, dict) and isinstance(given.origin, dict)):
+        raise RecordingRefused(
+            f"the field {name!r} is given on a grid and gives no policy of its samples in time"
+            " (Field.policy) or no origin (Field.origin)"
+        )
+    epochs = [epoch for epoch in declared["epochs"] if "grid" in epoch]
+    members = V.listed_members(given.fields.get("quantity"))
+    per = len(members) if members else None
+    track_id = given.track.get("track_id", f"{name}-samples")
+    rows_of = {epoch["epoch_id"]: [] for epoch in epochs}
+    for g, (first, last) in enumerate(stream["spans"]):
+        support = stream["supports"][g]
+        inside = [epoch for epoch in epochs if V.inside_epoch(support, epoch)]
+        crosses = [
+            epoch
+            for epoch in declared["epochs"]
+            if not V.inside_epoch(support, epoch)
+            and epoch["start_s"] < support["end_s"]
+            and (epoch["end_s"] is None or support["start_s"] < epoch["end_s"])
+        ]
+        if not inside and crosses and any("grid" in epoch for epoch in crosses):
+            raise RecordingRefused(
+                f"the segment s{g} of the stream {stream['id']!r}, from {support['start_s']!r} to "
+                f"{support['end_s']!r}, lies across a change of the epochs of the field {name!r}: "
+                "cut the stream at the change (Stream.boundaries)"
+            )
+        if inside:
+            rows_of[inside[0]["epoch_id"]].append((g, first, last))
+    entries = []
+    for epoch in epochs:
+        eid, segments = epoch["epoch_id"], rows_of[epoch["epoch_id"]]
+        if not segments:
+            continue
+        cells = V.grid_cells(epoch["grid"])
+        rows = sum(last - first + 1 for _, first, last in segments)
+        values = given.values.get(eid)
+        want = [rows, *cells, *([per] if per else [])]
+        what = f"the values of the epoch {eid!r} of the field {name!r}"
+        why = f": its stream's {rows} times in its segments, the grid's cells [z, y, x]"
+        why += ", its members" if per else ""
+        values = fitted(values, ("float64", "float32"), want, what, why)
+        mask = given.validity.get(eid)
+        if mask is not None:
+            whose = f"the mask of the epoch {eid!r} of {name!r}"
+            mask = fitted(mask, ("uint8",), [rows, *cells], whose)
+            if np.any(mask > 1):
+                raise RecordingRefused(f"{whose} holds other than 0 and 1")
+        present = given.present.get(eid)
+        at = 0
+        for g, first, last in segments:
+            count = last - first + 1
+            part, own = values[at : at + count], None if mask is None else mask[at : at + count]
+            at += count
+            keep = None
+            if own is not None or present is not None:
+                keep = np.ones(part.shape[: 1 + len(cells)], dtype=bool)
+                keep &= own.astype(bool) if own is not None else True
+                keep &= present.astype(bool)[None] if present is not None else True
+            times = stream["times"][first : last + 1]
+            segment = f"s{g}"
+            axes = ["sample", *C.GRID_AXES, *(["member"] if per else [])]
+            named = {"value": arrays.add(
+                f"{track_id}-value-{segment}", part, axes, times=times, scale=range_of(part, keep)
+            )}
+            if own is not None:
+                named["validity"] = arrays.add(
+                    f"{track_id}-validity-{segment}", own, ["sample", *C.GRID_AXES], times=times
+                )
+            entry = {"segment_id": segment, "topology_epoch": eid, "arrays": named}
+            entries.append({**entry, "interpolation": dict(given.policy)})
+    label = given.track.get("label", given.fields.get("label"))
+    fields = {"track_id": track_id, "kind": "field", "label": label, "field_id": name}
+    fields |= {"entity_ids": [given.fields.get("entity_id")], "stream_id": given.stream_id}
+    origin = plain(given.origin, "a field's origin")
+    return {**plain(fields, "a field's track"), "origin": origin, "segments": entries}
 
 
 def lies_on(fields):
@@ -1503,7 +1662,7 @@ def run_files(run):
         domains.append(data)
         laid[epochs.domain_id] = epochs
     large_sheet(domains, laid, view)
-    fields = [field_written(item) for item in run.fields]
+    fields = [field_written(item, arrays) for item in run.fields]
     streams, of_stream = [], {}
     for stream in run.streams:
         if stream.stream_id in of_stream:
@@ -1554,6 +1713,18 @@ def run_files(run):
         epochs = domain_of(track.fields, fields_of, laid)
         entries = track_arrays(arrays, track, of_stream[stream_id], epochs, laid_populations)
         tracks.append({**plain(track.fields, "a track"), "segments": entries})
+    # Each field's samples on a grid (revision 2.0, step 6): one track of kind field.
+    for item, declared in zip(run.fields, fields, strict=True):
+        stream = of_stream.get(item.stream_id) if isinstance(item.stream_id, str) else None
+        if item.grid and stream is None:
+            named = item.fields.get("field_id")
+            raise RecordingRefused(
+                f"the field {named!r} is given on a grid and its samples are on the stream "
+                f"{item.stream_id!r}, which the run does not have"
+            )
+        written_track = field_track_written(item, declared, stream, arrays)
+        if written_track is not None:
+            tracks.append(written_track)
     events = plain(list(run.events), "the events")
     recorded = {
         "domains": domains,

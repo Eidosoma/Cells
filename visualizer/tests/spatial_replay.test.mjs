@@ -48,12 +48,15 @@ const codesOf = (report) => [...new Set(report.problems.map((item) => item.code)
 
 // ---------------------------------------------------------------- the packages: written once, here
 
-const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact"];
+const FIXTURES = ["many-turns", "driven-shaft", "gaps", "body-with-part", "heading", "lives", "two-clocks", "interval", "curve", "sheet", "surface", "forms", "junctions", "flat-epochs", "moving-rod", "schematic-mounts", "comparisons", "field-rule", "populations", "junctions-compact", "field-grid"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures);
 assert.equal(made.status, 0, made.stderr);
+// The field on a grid is packed with bricks of 4 cells along each axis, so that every axis of it ends in a partial brick
+// and it has levels (revision 2.0, step 6: make_replay_fixtures.py, field_grid).
+const PACKED_WITH = { "field-grid": ["--brick", "4"] };
 for (const name of FIXTURES) {
-  const packed = tool("pack_replay.py", path.join(fixtures, name), path.join(play, name));
+  const packed = tool("pack_replay.py", path.join(fixtures, name), path.join(play, name), ...(PACKED_WITH[name] ?? []));
   assert.equal(packed.status, 0, packed.stdout + packed.stderr);
 }
 // One run cut into resources of at most 4096 bytes, so that a seek can land between two of them.
@@ -77,7 +80,7 @@ test("a fixture and its play package are the same bytes each time they are writt
   const again = path.join(scratch, "again");
   assert.equal(tool("make_replay_fixtures.py", path.join(again, "fixtures")).status, 0);
   sameFolders(fixtures, path.join(again, "fixtures"));
-  for (const name of FIXTURES) assert.equal(tool("pack_replay.py", path.join(again, "fixtures", name), path.join(again, "play", name)).status, 0);
+  for (const name of FIXTURES) assert.equal(tool("pack_replay.py", path.join(again, "fixtures", name), path.join(again, "play", name), ...(PACKED_WITH[name] ?? [])).status, 0);
   for (const name of FIXTURES) sameFolders(path.join(play, name), path.join(again, "play", name));
   // The phase array's bytes in the play package are its bytes in the source package.
   const at = (root, file) => path.join(root, "many-turns", "runs", "turns-a", file);
@@ -353,6 +356,17 @@ const JOINED = { of: "junctions", run: "junctions-a" }, FLAT_BODY = { of: "junct
 const FLAT_EPOCHS = { of: "flat-epochs", run: "flat-a" };
 const COMPARED = { of: "comparisons", run: "as-set-0" }, COMPARED_INERTIA = { of: "comparisons", run: "with-inertia" };
 const RISING = { of: "field-rule", run: "rising" }, LEVEL_RUN = { of: "field-rule", run: "level" };
+// A field given on a grid (revision 2.0, step 6): the fixture field-grid's two runs, the grid of a field's first epoch, and
+// one change to the values of an array's first chunk alone (the breaker's array() changes every chunk).
+const GRID = { of: "field-grid", run: "solved" }, SWITCH = { of: "field-grid", run: "switching" };
+const gridOf = (view, k = 0) => view.fields[k].epochs[0].grid;
+const firstChunk = (b, id, change) => {
+  let done = false;
+  b.array(id, (values) => {
+    if (!done) change(values);
+    done = true;
+  });
+};
 // The population of the fixture `populations` (revision 2.0, step 5), by hand from its rule: p0's numbers 0, 2, 4, 6, 8, 10
 // (10 born at 0.25 s; 2 retired at 0.75 s and 6 at 0.5 s), p1's 0, 2, 4, 8, 10, 13, 15, 17 (13 and 15 born at 0.5 s of
 // the parent 6, 17 at 0.75 s).
@@ -844,9 +858,11 @@ const BREACHES = [
   { ...RISING, name: "a field's epochs that do not meet", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].start_s = 0.625)) },
   { ...RISING, name: "a field's epoch that ends after the run", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].end_s = 2)) },
   { ...RISING, name: "two epochs of a field with one id", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].epoch_id = "gradient")) },
-  { ...RISING, name: "an epoch with both rule and grid", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs[1].grid = { shape: [2, 2, 2] })) },
+  // Since revision 2.0's step 6 a grid is read and needs field_grid@1: the run requires it here, so that the one fault is the epoch's.
+  { ...RISING, name: "an epoch with both rule and grid", code: "field.epoch", make: (b) => b.view((v) => ((v.fields[0].epochs[1].grid = { shape: [2, 2, 2] }), v.required_capabilities.push("field_grid@1"))) },
   { ...RISING, name: "an epoch with neither rule nor grid", code: "field.epoch", make: (b) => b.view((v) => delete v.fields[0].epochs[1].rule) },
-  { ...RISING, name: "an epoch given on a grid", code: "field.epoch", make: (b) => b.view((v) => { const epoch = v.fields[0].epochs[1]; epoch.grid = { shape: [2, 2, 2] }; delete epoch.rule; }) },
+  // Refused by name until revision 2.0's step 6; now read: a sound grid whose run does not require field_grid@1.
+  { ...RISING, name: "an epoch given on a grid", code: "capability.undeclared", make: (b) => b.view((v) => { const epoch = v.fields[0].epochs[1]; epoch.grid = { shape: [2, 2, 2], low: [0, 0, 0], spacing: [1, 1, 1], values_at: "cell" }; delete epoch.rule; }) },
   // A rule: a form of the table with its fields and no other form's; a region of a known kind; every number finite
   // (value.finite), a normal of unit norm (unit.norm), and its origin (origin.kind).
   { ...RISING, name: "a rule that is not an object", code: "field.rule", make: (b) => b.view((v) => (v.fields[0].epochs[1].rule = "step")) },
@@ -1033,6 +1049,78 @@ const BREACHES = [
   // populations@1 by presence; lifetimes@1 where a member is born or retired within the run.
   { ...BODIES, name: "a population in a run that does not require populations@1", code: "capability.undeclared", make: dropped("populations@1") },
   { ...BODIES, name: "a population with births in a run that does not require lifetimes@1", code: "capability.undeclared", make: dropped("lifetimes@1") },
+  // ---- a field given on a grid (revision 2.0, step 6: FIELDS.md, "What the validators would hold"). The fixture
+  // field-grid, packed with bricks of 4 cells (PACKED_WITH): in the run `solved` the field solved-level on a grid of 10
+  // by 7 by 5 cells with a present mask, its track's values, mask and present cut into bricks, with levels of factors 2
+  // and 4; node-level at the nodes of a grid of 5 by 4 by 3, with two members and one level. In the run `switching` the
+  // field level is a rule until 0.5 s and a grid from then on.
+  // A grid: its keys, its shape, its corner, its spacing, where its values are, how it goes between nodes, its arrays.
+  // Epochs that are not a list, read by no pass that asks for arrays that may give bricks (found by the sweep of values).
+  { ...GRID, name: "a field's epochs that are true", code: "field.epoch", make: (b) => b.view((v) => (v.fields[0].epochs = true)) },
+  { ...GRID, name: "a grid that gives a key a grid does not give", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).origin = {})) },
+  { ...GRID, name: "a grid whose shape is not three whole numbers", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).shape = [10, 7])) },
+  { ...GRID, name: "a grid of 2**32 values", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).shape = [65536, 65536, 1])) },
+  { ...GRID, name: "a grid whose low corner is not three numbers", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).low = [0, 0])) },
+  { ...GRID, name: "a grid's corner of a number that is not finite", code: "value.finite", make: (b) => (b.view((v) => (gridOf(v).low[1] = "BIG")), writeFileSync(b.viewFile(), readFileSync(b.viewFile(), "utf8").replace('"BIG"', "1e400"))) },
+  { ...GRID, name: "a grid whose spacing is not above 0 along every axis", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).spacing = [10, 0, 10])) },
+  { ...GRID, name: "a grid whose values are neither a cell's nor a node's", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).values_at = "edge")) },
+  { ...GRID, name: "a grid of cells that says what lies between nodes", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).between = "sample_only")) },
+  { ...GRID, name: "a grid of nodes that does not say what lies between them", code: "field.grid", make: (b) => b.view((v) => delete gridOf(v, 1).between) },
+  { ...GRID, name: "a grid linear between its nodes with no basis", code: "field.grid", make: (b) => b.view((v) => delete gridOf(v, 1).basis) },
+  { ...GRID, name: "a grid of cells that gives a basis", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).basis = "Invented")) },
+  { ...GRID, name: "a grid that gives an array other than present", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).arrays.edges = "solved-level-present")) },
+  // Its present mask (answer 1: the one static array that may give bricks): declared, static uint8 over z, y and x, 0 and 1.
+  { ...GRID, name: "a present mask that is not declared", code: "field.grid", make: (b) => b.view((v) => (gridOf(v).arrays.present = "nowhere")) },
+  { ...GRID, name: "a present mask that holds a value other than 0 and 1", code: "field.grid", make: (b) => firstChunk(b, "solved-level-present", (p) => (p[0] = 2)) },
+  { ...GRID, name: "a present mask with time bounds", code: "field.grid", make: (b) => b.index((i) => Object.assign(i.arrays["solved-level-present"].chunks[0], { time_min_s: 0, time_max_s: 0 })) },
+  { ...GRID, name: "a present mask that maps an axis", code: "field.grid", make: (b) => b.index((i) => (i.arrays["solved-level-present"].index_maps = { x: Array.from({ length: 10 }, (_, k) => `x${k}`) })) },
+  { ...GRID, name: "a present mask's chunk that gives a least and a most", code: "chunk.range", make: (b) => b.index((i) => Object.assign(i.arrays["solved-level-present"].chunks[0], { value_min: 0, value_max: 1 })) },
+  // A field's quantity: a vector field is field_vector@1's, not designed; members are a grid's alone.
+  { ...GRID, name: "a field's quantity that is a vector", code: "field.field", make: (b) => b.view((v) => Object.assign(v.fields[0].quantity, { components: ["x", "y", "z"], basis_frame_id: "world" })) },
+  { ...SWITCH, name: "a field with members and an epoch given by a rule", code: "field.field", also: ["track.array"], make: (b) => b.view((v) => (v.fields[0].quantity.members = [{ member_id: "m0", label: "First" }])) },
+  { ...GRID, name: "a grid in a run that does not require field_grid@1", code: "capability.undeclared", make: dropped("field_grid@1") },
+  // A field's track: its field, its one entity, no population, one track for each field, its entries' epochs and arrays.
+  { ...GRID, name: "a field's track that names a field not declared", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").field_id = "nowhere")) },
+  { ...GRID, name: "a field's track that names no field by an id", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").field_id = "")) },
+  { ...GRID, name: "a field's track of another entity than its medium", code: "track.field", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").entity_ids = ["body-0"])) },
+  { ...GRID, name: "a second track of one field", code: "track.field", make: (b) => b.view((v) => v.tracks.push({ ...trackOf(v, "solved-level-samples"), track_id: "solved-level-again", segments: [] })) },
+  { ...GRID, name: "a field's track of a population", code: "population.track", also: ["capability.undeclared"], make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").population_id = "bodies")) },
+  { ...GRID, name: "a field's entry that names an epoch its field does not give on a grid", code: "track.epoch", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].topology_epoch = "g9")) },
+  { ...SWITCH, name: "a field's entry outside its grid epoch", code: "track.epoch", make: (b) => b.view((v) => ((v.fields[0].epochs[0].end_s = 0.75), (v.fields[0].epochs[1].start_s = 0.75))) },
+  { ...GRID, name: "a field's values that are not of its grid's shape", code: "track.array", make: (b) => b.view((v) => (gridOf(v, 1).shape = [5, 4, 2])) },
+  { ...GRID, name: "a field's value that is not a number", code: "value.finite", make: (b) => firstChunk(b, "solved-level-s0", (p) => (p[0] = Number.NaN)) },
+  { ...GRID, name: "a field's mask that holds a value other than 0 and 1", code: "mask.values", make: (b) => firstChunk(b, "solved-level-valid-s0", (p) => (p[0] = 2)) },
+  { ...GRID, name: "a field's samples blended by an arc", code: "track.interpolation", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].interpolation.value = "slerp")) },
+  { ...GRID, name: "a field's medium retired while its field is saved", code: "lifetime.sample", make: (b) => (b.view((v) => ((v.entities.find((entity) => entity.id === "medium").lifetime = { birth_s: null, death_s: 0.5 }), v.required_capabilities.push("lifetimes@1")))) },
+  // Each chunk's least and most (answer 4), over the values read where the mask and present are both 1.
+  { ...GRID, name: "a field's chunk whose most is not its values' most", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].chunks[0].value_max += 1)) },
+  { ...GRID, name: "a field's mask's chunk that gives a least and a most", code: "chunk.range", make: (b) => b.index((i) => Object.assign(i.arrays["solved-level-valid-s0"].chunks[0], { value_min: 0, value_max: 1 })) },
+  // Bricks (array_bricks@1): each brick of each run of rows once, in order, each with the bytes of its cells.
+  { ...GRID, name: "two bricks out of their order", code: "chunk.brick", make: (b) => b.index((i) => { const chunks = i.arrays["solved-level-s0"].chunks; [chunks[0].brick, chunks[1].brick] = [chunks[1].brick, chunks[0].brick]; }) },
+  { ...GRID, name: "a brick left out", code: "chunk.brick", make: (b) => b.index((i) => i.arrays["solved-level-s0"].chunks.splice(1, 1)) },
+  { ...GRID, name: "a brick given twice", code: "chunk.brick", make: (b) => b.index((i) => i.arrays["solved-level-s0"].chunks.splice(1, 0, { ...i.arrays["solved-level-s0"].chunks[0] })) },
+  { ...GRID, name: "bricks along two axes of three", code: "chunk.brick", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].bricks = [4, 4])) },
+  { ...GRID, name: "a brick that does not give its run's rows", code: "chunk.rows", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].chunks[1].row_count = 2)) },
+  // A layout that holds (one brick of the level's 2 by 2 by 3 cells for each row) with bricks of 1024 cells an axis: 4 GiB a brick.
+  { ...GRID, name: "a brick over 4 MiB", code: "chunk.brick", make: (b) => b.index((i) => { const d = i.arrays["solved-level-s0-l4"]; d.bricks = [1024, 1024, 1024]; for (const chunk of d.chunks) chunk.brick = [0, 0, 0]; }) },
+  // A grid of 10**12 cells along z: more bricks than chunks, said without listing the bricks (found by the sweep of
+  // whole numbers, where the tools' validator ran out of memory listing them).
+  { ...GRID, name: "an array cut into bricks whose grid is 10**12 cells along z", code: "chunk.brick", make: (b) => b.index((i) => (i.arrays["solved-level-s0-l2"].shape[1] = 1e12)) },
+  { ...GRID, name: "a brick whose bytes are not its cells'", code: "chunk.length", make: (b) => b.index((i) => (i.arrays["solved-level-s0"].chunks[0].byte_length -= 4)) },
+  // A present mask's chunk its index does not locate: the reader's whole check reads none of that grid's values, as the
+  // tools' reads none (found by the sweep of every value, where the reader read it and said more, and threw at 10**12).
+  { ...GRID, name: "a present mask's chunk at an offset past its resource", code: "chunk.bounds", make: (b) => b.index((i) => (i.arrays["solved-level-present"].chunks[0].byte_offset = 1e12)) },
+  { ...GRID, name: "a present mask's chunk at an offset that is not a number", code: "chunk.source", make: (b) => b.index((i) => (i.arrays["solved-level-present"].chunks[0].byte_offset = "x")) },
+  // Levels (answer 4), the packager's: their list, their factors, their arrays' form, their values against level 0.
+  { ...GRID, name: "levels that are not a list", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels = {})) },
+  { ...GRID, name: "a level of the factor 3", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels[0].factor = 3)) },
+  { ...GRID, name: "a level that gives another key", code: "field.level", make: (b) => b.view((v) => (trackOf(v, "solved-level-samples").segments[0].levels[0].level = 1)) },
+  { ...GRID, name: "a level's values of another level's shape", code: "track.array", make: (b) => b.view((v) => Object.assign(trackOf(v, "solved-level-samples").segments[0].levels[0], { value: "solved-level-s0-l4", validity: "solved-level-s0-l4-valid" })) },
+  { ...GRID, name: "a level's value that is not the mean of its fine cells", code: "field.level", make: (b) => firstChunk(b, "solved-level-s0-l2", (p) => (p[0] += 0.5)) },
+  { ...GRID, name: "a level's mask that says a value read is missing", code: "field.level", make: (b) => firstChunk(b, "solved-level-s0-l4-valid", (p) => (p[0] = 0)) },
+  { ...GRID, name: "a node level's value that is not its node's", code: "field.level", make: (b) => firstChunk(b, "node-level-s0-l2", (p) => (p[2] += 1)) },
+  { ...GRID, name: "a level's mask that holds a value other than 0 and 1", code: "mask.values", make: (b) => firstChunk(b, "solved-level-s0-l2-valid", (p) => (p[0] = 2)) },
+  { ...GRID, name: "a level's chunk whose least is not its values' least", code: "chunk.range", make: (b) => b.index((i) => (i.arrays["solved-level-s0-l2"].chunks[0].value_min -= 1)) },
 ];
 // Breaches of a source package, which only the tools' validator reads.
 const SOURCE_BREACHES = [
@@ -1057,6 +1145,7 @@ const SOURCE_BREACHES = [
   { of: "many-turns", name: "a source array that still maps its entity axis", code: "array.descriptor", make: (folder) => edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["shaft-phase-values"].index_maps.entity = ["shaft-0"])) },
   // A population (revision 2.0, step 5) at the source level, held as at the play level.
   { of: "junctions-compact", name: "a junction's end given both by its column and by its constant, in a source package", code: "population.table", make: (folder) => edit(path.join(folder, "runs", "junctions-a", "view.json"), (v) => (domainOf(v, "node-joins").from_entity_id = "bath-0")) },
+  { of: "field-grid", name: "a field's levels in a source package, which only a packager makes", code: "field.level", make: (folder) => edit(path.join(folder, "runs", "solved", "view.json"), (v) => (v.tracks.find((track) => track.track_id === "solved-level-samples").segments[0].levels = [{ factor: 2, value: "solved-level-s0", validity: "solved-level-valid-s0" }])) },
   { of: "many-turns", name: "a source array that gives bricks, which only a packager would cut", code: "chunk.brick", make: (folder) => (["experiment_package.json", "runs/turns-a/view.json"].forEach((name) => edit(path.join(folder, name), (d) => d.required_capabilities.push("array_bricks@1"))), edit(path.join(folder, "runs", "turns-a", "source_arrays.json"), (i) => (i.arrays["sparse-angle-values"].bricks = [1]))) },
 ];
 
@@ -2553,12 +2642,10 @@ const SCHEMA_BREACHES = {
   "a field's quantity with no unit": "view",
   "a field's quantity that is a vector": "view",
   "a field's quantity of a category": "view",
-  "a field's quantity with members": "view",
   "a field's quantity that is itself sampled_from a field": "view",
   "a field with no epochs": "view",
   "an epoch with both rule and grid": "view",
   "an epoch with neither rule nor grid": "view",
-  "an epoch given on a grid": "view",
   "a rule that is not an object": "view",
   "a rule of a form not in the table": "view",
   "a uniform rule that gives a field of another form": "view",
@@ -3354,7 +3441,7 @@ test("the engine's real run of Milestone 0: both validators pass it, it packs to
 test("the producer's guide's examples run as printed: each records, packs, passes the reader's validator and opens", { skip: engineSkip }, async () => {
   const guide = readFileSync(path.join(ROOT, "docs", "spatial_replay_v2", "PRODUCER_GUIDE.md"), "utf8");
   const [shared, ...examples] = [...guide.matchAll(/^```python\n([\s\S]*?)^```$/gm)].map((found) => found[1]);
-  assert.equal(examples.length, 7, "the guide prints a shared part and seven examples");
+  assert.equal(examples.length, 8, "the guide prints a shared part and eight examples");
   const records = path.join(ROOT, "..", "src", "cells", "records");
   const kinds = /^DOMAIN_KINDS = \(([^)]*)\)/m.exec(readFileSync(path.join(records, "spatial_replay_contract.py"), "utf8"))?.[1] ?? "";
   const has = {
@@ -3362,9 +3449,10 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     curves: /^class Domain\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     surfaces: /"surface"/.test(kinds),
     fields: /^class Field\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
+    grids: /^def field_track_written\b/m.test(readFileSync(path.join(records, "spatial_replay.py"), "utf8")),
     populations: /"population"/.test(kinds),
   };
-  const needs = (example) => (/\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
+  const needs = (example) => (/\bgrid=\{/.test(example) ? "grids" : /\brec\.Field\(/.test(example) ? "fields" : /"kind": "population"/.test(example) ? "populations" : /"kind": "surface"/.test(example) ? "surfaces" : /\brec\.Domain\(/.test(example) ? "curves" : "entities");
   const folder = path.join(scratch, "guide"), opened = new Map(), left = [], needed = {};
   mkdirSync(folder, { recursive: true });
   for (const [k, example] of examples.entries()) {
@@ -3391,7 +3479,7 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     }
     opened.set(name, runs);
   }
-  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
+  const NEEDS = { "turning-part-example": "entities", "moving-body-example": "entities", "growing-filament-example": "curves", "joined-cells-example": "surfaces", "medium-by-rule-example": "fields", "medium-on-grid-example": "grids", "many-bodies-example": "populations", "sheet-tables-example": "populations" };
   assert.deepEqual(needed, NEEDS, "what each of the guide's examples needs of the recorder");
   const names = Object.keys(NEEDS);
   assert.deepEqual([[...opened.keys()], left], [names, []], "every example of the guide records with this tree's recorder");
@@ -3413,6 +3501,15 @@ test("the producer's guide's examples run as printed: each records, packs, passe
     return [found.status, found.value ? Array.from(found.value) : null];
   };
   assert.deepEqual([await heading(0.75), await heading(1)], [["saved", [1, 0, 0]], ["unavailable", null]]);
+  // The level solved on a grid, by hand (1 + i + 0.5 j + 0.25 k + t in cell (i, j, k)): at the middle of cell (0, 0, 0)
+  // 1.5 at 0.5 s, saved; 1.25 at 0.25 s, half way between 1 and 1.5; and no value in the cells along y = 2.
+  const solved = opened.get("medium-on-grid-example").get("solved");
+  for (const name of Object.keys(solved.store.index.resources)) await solved.store.read(name);
+  const onGrid = (place, time) => {
+    const found = solved.field("level", place, time);
+    return [found.status, found.value ?? found.why];
+  };
+  assert.deepEqual([onGrid([0.5, 0.5, 0.5], 0.5), onGrid([0.5, 0.5, 0.5], 0.25), onGrid([0.5, 2.5, 0.5], 0.5)], [["saved", 1.5], ["interpolated", 1.25], ["unavailable", "not_present"]]);
   // The medium's level, by hand: the rule's own value at a place, read with no array, and the level each body met.
   const rising = opened.get("medium-by-rule-example").get("rising");
   const level = (place, time, side = "at") => {
@@ -3446,4 +3543,180 @@ test("the producer's guide's examples run as printed: each records, packs, passe
   await tabled.prepare(0.5);
   const sheet = tabled.surface("sheet-surface", 0.5), wall = tabled.member("walls:2", 0.5);
   assert.deepEqual([sheet.facePopulation, Array.from(sheet.faceNumbers), wall.from, wall.to, tabled.sample("amounts", 0.5, "at", { entity: "cells:3" }).value, tabled.sample("mean-amount", 0.5).value, tabled.tracks.get("mean-amount").summary.of_track_id], [{ population: "cells", epoch: "c0" }, [0, 1, 2, 3], "cells:0", "cells:2", 3.5, 2, "amounts"]);
+});
+
+// ---------------------------------------------------------------- a field given on a grid (revision 2.0, step 6)
+//
+// The engine's evaluation of a grid (grid_value in src/cells/records/spatial_replay_contract.py) and the reader's
+// (gridValue in src/spatial/fields.js) give the same 64 bits, or the same reason for none, at every place: compared as
+// bits on three grids made here (cells with a present mask and a mask; nodes linear between them; nodes known at the
+// nodes alone), at their faces, edges and nodes, a whole number of spacings out and one step past it, and 400 places of
+// awkward numbers. A fault planted in either module's own source is caught by the plant named for it.
+const GRID_VALUES = `
+import json, struct, sys, types
+path, old, new = sys.argv[1:4]
+source = open(path, encoding="utf-8").read()
+if old:
+    assert source.count(old) == 1, f"the planted text stands {source.count(old)} times"
+    source = source.replace(old, new)
+module = types.ModuleType("contract")
+exec(compile(source, path, "exec"), module.__dict__)
+bits = lambda value: struct.pack(">d", value).hex()
+read = lambda text: struct.unpack(">d", bytes.fromhex(text))[0]
+data = json.load(sys.stdin)
+out = []
+for grid, values, valid, present, places in data:
+    values = [read(value) for value in values]
+    for place in places:
+        value, why = module.grid_value(grid, values, valid, present, [read(n) for n in place])
+        out.append([why, None if value is None else bits(value)])
+print(json.dumps(out))
+`;
+
+/** Three grids made here, each with its values (awkward numbers), its masks, and the places it is asked at. */
+function gridCases() {
+  let seed = 7;
+  const next = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const awkward = () => (next() - 0.5) * 10 ** Math.floor(next() * 6 - 3);
+  const cases = [];
+  const make = (grid, masks) => {
+    const [nx, ny, nz] = grid.shape, count = nx * ny * nz, values = Array.from({ length: count }, awkward);
+    const present = masks ? Array.from({ length: count }, (_, k) => (k % 7 === 3 ? 0 : 1)) : null, valid = masks ? Array.from({ length: count }, (_, k) => (k % 5 === 1 ? 0 : 1)) : null;
+    const top = grid.values_at === "node" ? grid.shape.map((n) => n - 1) : grid.shape;
+    const places = [];
+    for (let k = 0; k < 400; k += 1) places.push([0, 1, 2].map((a) => grid.low[a] + (next() * (top[a] + 0.4) - 0.2) * grid.spacing[a]));
+    // The faces, the edges, the nodes, and one step past the high face along each axis.
+    for (const fx of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) for (const fz of [0, 0.5, 1]) places.push([fx, fy, fz].map((f, a) => grid.low[a] + f * top[a] * grid.spacing[a]));
+    for (let a = 0; a < 3; a += 1) {
+      const high = [0, 1, 2].map((b) => grid.low[b] + top[b] * grid.spacing[b] * 0.5);
+      high[a] = grid.low[a] + top[a] * grid.spacing[a];
+      places.push([...high], high.map((n, b) => (b === a ? n + Math.abs(n) * Number.EPSILON + Number.MIN_VALUE : n)));
+    }
+    cases.push([grid, values, valid, present, places]);
+  };
+  make({ shape: [5, 4, 3], low: [-12.5, 0.1, -3], spacing: [5, 0.3, 2.25], values_at: "cell" }, true);
+  make({ shape: [4, 3, 3], low: [1e-3, -7, 0], spacing: [0.7, 3.5, 1.1], values_at: "node", between: "linear", basis: "Invented" }, false);
+  make({ shape: [3, 1, 2], low: [0, 0, 0], spacing: [2, 2, 2], values_at: "node", between: "sample_only" }, false);
+  return cases;
+}
+
+test("a grid's value at a place is the same 64 bits from the engine's evaluation and the reader's, and a planted fault in either is caught", async (t) => {
+  const contract = path.join(ROOT, "..", "src", "cells", "records", "spatial_replay_contract.py"), module = path.join(ROOT, "src", "spatial", "fields.js");
+  const cases = gridCases(), input = JSON.stringify(cases.map(([grid, values, valid, present, places]) => [grid, values.map(bitsOf), valid, present, places.map((place) => place.map(bitsOf))]));
+  const engine = (old = "", replacement = "") => {
+    const said = python(["-c", GRID_VALUES, contract, old, replacement], { input });
+    assert.equal(said.status, 0, said.stderr);
+    return JSON.parse(said.stdout);
+  };
+  const reader = (gridValue) => cases.flatMap(([grid, values, valid, present, places]) => places.map((place) => {
+    const got = gridValue(grid, place, (z, y, x) => {
+      const k = (z * grid.shape[1] + y) * grid.shape[0] + x;
+      return { value: values[k], present: present ? present[k] : 1, valid: valid ? valid[k] : 1 };
+    });
+    return [got.why ?? null, "value" in got ? bitsOf(got.value) : null];
+  }));
+  let planted = 0;
+  const readerWith = async (old, replacement) => {
+    const source = readFileSync(module, "utf8");
+    assert.equal(source.split(old).length, 2, `the planted text stands once: ${old}`);
+    const copy = path.join(scratch, `fields-grid-planted-${(planted += 1)}.mjs`);
+    writeFileSync(copy, source.replace(old, replacement).replace('from "./contract.js"', `from ${JSON.stringify(pathToFileURL(path.join(ROOT, "src", "spatial", "contract.js")).href)}`));
+    return (await import(pathToFileURL(copy).href)).gridValue;
+  };
+  const { gridValue } = await import(pathToFileURL(module).href);
+  const theirs = engine(), ours = reader(gridValue), asked = theirs.length;
+  assert.equal(asked, cases.reduce((sum, item) => sum + item[4].length, 0));
+  assert.deepEqual(ours, theirs);
+  // Every way of having no value is met, and values both between nodes and in cells.
+  const whys = new Set(theirs.map(([why]) => why));
+  assert.deepEqual([...whys].sort(), [null, "between_nodes", "masked", "not_present", "outside_grid"].sort((a, b) => String(a).localeCompare(String(b))));
+  assert.ok(theirs.filter(([why]) => why === null).length > 300, `${theirs.filter(([why]) => why === null).length} values`);
+  // Each plant breaks the agreement it is named for.
+  const plants = [
+    ["the reader blends along z before x", "across(zs, () => across(ys, () => across(xs, () => got[n++].value)))", "across(xs, () => across(ys, () => across(zs, () => got[n++].value)))", "reader"],
+    ["the reader rounds to the nearest cell", "axes.push([[Math.min(Math.floor(t), n - 1), null]]);", "axes.push([[Math.min(Math.round(t), n - 1), null]]);", "reader"],
+    ["the reader's grid is open at its high face", "if (!(0 <= t && t <= top)) return { why: \"outside_grid\" };", "if (!(0 <= t && t < top)) return { why: \"outside_grid\" };", "reader"],
+    ["the engine blends as b - u * (b - a)", "    return a + u * (b - a)", "    return b - (1 - u) * (b - a)", "engine"],
+    ["the engine asks the mask before present", 'if present is not None and any(not present[k] for k in indices):\n        return None, "not_present"\n    if valid is not None and any(not valid[k] for k in indices):\n        return None, "masked"', 'if valid is not None and any(not valid[k] for k in indices):\n        return None, "masked"\n    if present is not None and any(not present[k] for k in indices):\n        return None, "not_present"', "engine"],
+  ];
+  for (const [name, old, replacement, side] of plants) {
+    await t.test(name, async () => {
+      const got = side === "reader" ? reader(await readerWith(old, replacement)) : engine(old, replacement);
+      assert.notDeepEqual(got, theirs, `${name}: not caught`);
+    });
+  }
+});
+
+// The reader's call on a field given on a grid, and the calls a drawing needs, on the fixture field-grid (packed with
+// bricks of 4 cells and levels of factors 2 and 4): numbers by hand from its rule (make_replay_fixtures.py, field_grid),
+// each body's level met as the reader's own value at its place, a slice as one typed array, what it needs, a budget, and a
+// coarser level. Its seconds: under one. Its reason: the reader's calls on a grid, which no other test reaches.
+test("a field given on a grid: the reader's call by hand, each body met its value, and a slice read as one typed array within a budget", async () => {
+  const pkg = await openPackage(folderResolver(path.join(play, "field-grid")));
+  const solved = await pkg.openRun("solved"), switching = await pkg.openRun("switching");
+  assert.deepEqual([solved.tracks.has("solved-level-samples"), [...solved.grids.keys()].sort()], [false, ["node-level", "solved-level"]]);
+  // Nothing of a field is fetched before it is asked for; a value asked for first is loading. Its scale's ends are read
+  // from the index alone: the least value read is cell (0, 0, 0) at 0 s, 1; the most cell (9, 4, 4) at 1 s (the cells
+  // with i >= 8 and j >= 5 are not present), 1 + 0.9 + 0.04 + 0.004 + 0.25.
+  const f32 = (i, j, k, t) => Math.fround(1 + 0.1 * i + 0.01 * j + 0.001 * k + 0.25 * t);
+  const ends = solved.fieldRange("solved-level");
+  assert.deepEqual([ends.low, ends.high, ends.chunks, solved.store.held().fetched], [f32(0, 0, 0, 0), f32(9, 4, 4, 1), 60, 0]);
+  assert.deepEqual([solved.store.held().fetched, solved.field("solved-level", [-25, 0, -10], 0.25).status], [0, "loading"]);
+  const center = (i, j, k) => [-50 + 10 * i + 5, -35 + 10 * j + 5, -25 + 10 * k + 5];
+  // What a slice across z at k = 2 needs at 0.25 s, level 0: its bricks along z from 0 (the values', the mask's and the
+  // present mask's), in resources; within a budget too small it is not read, and within the reader's it is.
+  const slice = { low: [0, 0, 2], high: [10, 7, 3] };
+  const need = solved.fieldNeeds("solved-level", 0.25, { box: slice });
+  assert.ok(need.status === "loading" || (need.status === "grid" && need.bytes > 0), JSON.stringify(need));
+  assert.deepEqual((await solved.prepareField("solved-level", 0.25, { box: slice, budget: 16 })).status, "over_budget");
+  const read = await solved.prepareField("solved-level", 0.25, { box: slice });
+  assert.equal(read.status, "read", JSON.stringify(read));
+  const box = solved.fieldBox("solved-level", 0.25, { box: slice });
+  assert.deepEqual([box.status, box.size, box.low, box.values.length, box.level], ["saved", [10, 7, 1], [0, 0, 2], 70, 1]);
+  for (let j = 0; j < 7; j += 1) {
+    for (let i = 0; i < 10; i += 1) {
+      const n = j * 10 + i, here = solved.field("solved-level", center(i, j, 2), 0.25);
+      const gone = i >= 8 && j >= 5;
+      assert.deepEqual([box.valid[n], gone ? null : box.values[n]], [gone ? 0 : 1, gone ? null : f32(i, j, 2, 0.25)], `cell ${i}, ${j}`);
+      assert.deepEqual(gone ? [here.status, here.why] : [here.status, here.value, here.form, here.cells], gone ? ["unavailable", "not_present"] : ["saved", f32(i, j, 2, 0.25), "grid", [[2, j, i]]]);
+    }
+  }
+  // Everything read, by hand: between two saved times the blend; the missing cell (5, 3, 2) at 0.5 s and beside it; the
+  // grid's high face, which holds the last cell; outside it; a node's own value; the blend between nodes; a held node.
+  for (const name of Object.keys(solved.store.index.resources)) await solved.store.read(name);
+  for (const name of Object.keys(switching.store.index.resources)) await switching.store.read(name);
+  const value = (run, id, place, time, options) => {
+    const got = run.field(id, place, time, "at", options);
+    return got.status === "unavailable" ? got.why : [got.status, got.value];
+  };
+  assert.deepEqual(value(solved, "solved-level", center(2, 3, 1), 0.375), ["interpolated", f32(2, 3, 1, 0.25) + 0.5 * (f32(2, 3, 1, 0.5) - f32(2, 3, 1, 0.25))]);
+  assert.deepEqual([0.5, 0.375, 0.625, 0.75].map((time) => value(solved, "solved-level", center(5, 3, 2), time)), ["masked", "masked", "masked", ["saved", f32(5, 3, 2, 0.75)]]);
+  assert.deepEqual([value(solved, "solved-level", [50, -35, -25], 0), value(solved, "solved-level", [50.000001, 0, 0], 0)], [["saved", f32(9, 0, 0, 0)], "outside_grid"]);
+  assert.deepEqual([value(solved, "node-level", [-20, -10, 0], 0, { member: 1 }), value(solved, "node-level", [-30, -10, -20], 0), value(solved, "node-level", [-20, -10, 0], 0.375)], [["saved", 100], ["saved", 0.5], ["held", 3]]);
+  // A rule until 0.5 s, then the grid: the reader's one call answers both ways.
+  assert.deepEqual([switching.field("level", [-5, -5, -5], 0.25).form, value(switching, "level", [-5, -5, -5], 0.5)], ["uniform", ["saved", 2 + 0.5 + 0.25 - 0 + 0]]);
+  // Each body's level met is the reader's own value at its place, to the bit, or missing where the reader has none.
+  for (const run of [solved, switching]) {
+    const field = run === solved ? "solved-level" : "level", bodies = run.tracks.get("level-met").entities;
+    for (const time of Array.from({ length: 9 }, (_, n) => n / 8)) {
+      for (const [k] of bodies.entries()) {
+        const met = run.sample("level-met", time, "at", { entity: k }), place = run.evaluate("places", time, "at", { entity: k }).values.value;
+        const found = run.field(field, place, time);
+        assert.deepEqual(met.status === "saved" ? bitsOf(met.value) : met.status, "value" in found ? bitsOf(found.value) : "unavailable", `${run.id}, body ${k} at ${time}`);
+      }
+    }
+  }
+  // The coarsest level of a time is one brick: a picture at a distance; level 1 is the packager's mean of 8 fine cells.
+  const coarse = solved.fieldBox("solved-level", 0, { level: 2 }), half = solved.fieldBox("solved-level", 0, { level: 1, box: { low: [0, 0, 0], high: [1, 1, 1] } });
+  let total = 0;
+  for (let k = 0; k < 2; k += 1) for (let j = 0; j < 2; j += 1) for (let i = 0; i < 2; i += 1) total += f32(i, j, k, 0);
+  assert.deepEqual([coarse.size, coarse.level, half.level, half.values[0]], [[3, 2, 2], 4, 2, Math.fround(total / 8)]);
+  assert.equal(solved.fieldNeeds("solved-level", 0, { level: 2 }).resources.length, 1);
+  solved.releaseField("solved-level");
+  assert.equal(solved.store.budget, 64 << 20);
+  // A field's reading and a seek of the run's own, asked together, the first not awaited: neither cancels the other.
+  const again = await (await openPackage(folderResolver(path.join(play, "field-grid")))).openRun("solved");
+  const [prepared, sought] = await Promise.all([again.prepareField("solved-level", 0.5), again.prepare(0.5), again.prepare(0.75)]);
+  const whole = again.fieldBox("solved-level", 0.5);
+  assert.deepEqual([prepared.status, sought.seek > 0, whole.status, whole.values.length, whole.valid.reduce((sum, flag) => sum + flag, 0)], ["read", true, "saved", 350, 350 - 2 * 2 * 5 - 1]); // not present: i 8 and 9, j 5 and 6; missing: (5, 3, 2)
 });

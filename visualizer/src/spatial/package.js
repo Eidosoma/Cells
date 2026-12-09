@@ -42,14 +42,16 @@ import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, own, ownValue, safePath, sameTime } from "./contract.js";
-import { valueAt } from "./fields.js";
+import { epochAt, valueAt } from "./fields.js";
+import { GridField, verifyGrids } from "./grid_reader.js";
 import { IDENTITY, arc, arcInto, compose, norm, phaseAttachment, slerp } from "./math.js";
 
 /** The capabilities this reader reads so far. A package that requires another is named and not played. A field given by
- *  a rule (field_rule@1) is read and evaluated (RunView.field), and a population (populations@1) is read, its members'
- *  tables and the state of its tracks (RunView.population, RunView.entitiesAt, RunView.member); what draws either is the
- *  view's. */
-export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1"]);
+ *  a rule (field_rule@1) is read and evaluated (RunView.field), a field given on a grid (field_grid@1) is read from its
+ *  arrays, bricked or not (array_bricks@1: RunView.field, fieldNeeds, prepareField, fieldBox, releaseField), and a
+ *  population (populations@1) is read, its members' tables and the state of its tracks (RunView.population,
+ *  RunView.entitiesAt, RunView.member); what draws any of them is the view's. */
+export const SUPPORTED = Object.freeze(["raw_binary@1", "phase_attachment@1", "entity_quantity@1", "events@1", "rigid_pose@1", "position@1", "direction@1", "curve_geometry@1", "material_frames@1", "curve_quantity@1", "sheet_geometry@1", "surface_quantity@1", "lifetimes@1", "shape_forms@1", "quantity_members@1", "junctions@1", "field_rule@1", "populations@1", "field_grid@1", "array_bricks@1"]);
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 const HELD = ["hold", "sample_only"]; // the policies under which a sample at a time breaks a track there
 
@@ -931,9 +933,13 @@ export class RunView {
      *  second, and when it holds ({ start_s, end_s }, a null end the run's end), frozen; only those whose two
      *  relationships are as the contract states them. */
     this.junctions = read?.junctions ?? new Map();
-    /** The run's fields given by a rule (field_rule@1), by id: each its declaration as the view gives it, with nothing
-     *  wrong in it (check.js), and nothing of it fetched, since a rule is JSON alone. RunView.field evaluates one. */
+    /** The run's fields (field_rule@1, field_grid@1), by id: each its declaration as the view gives it, with nothing wrong
+     *  in it (check.js). Nothing of it is fetched until it is asked for: a rule is JSON alone, and a grid's samples are
+     *  read by its own calls (RunView.field, fieldNeeds, prepareField, fieldBox). */
     this.fields = read?.fields ?? new Map();
+    /** The reader of each field given on a grid whose track is held, by the field's id (grid_reader.js). A field's track
+     *  is kept here, not among the run's tracks: no seek of the run's own touches it. */
+    this.grids = new Map();
     /** The sound domains of the run, by id, each opened by the reader of its kind (READERS): where the elements a track's
      *  values lie on are, and its topology epochs. */
     this.domains = new Map();
@@ -962,8 +968,15 @@ export class RunView {
       }
       this.streams.set(id, stream);
     }
+    // Each field given on a grid: its track's entries that both checks hold (check.js, checkOnFields), by segment.
+    for (const item of read.grids?.entries ?? []) {
+      const found = read.tracks.get(item.track), entry = found?.entries.get(item.segment);
+      if (!entry || !this.fields.has(item.field)) continue;
+      if (!this.grids.has(item.field)) this.grids.set(item.field, new GridField(this, this.fields.get(item.field), found.track, new Map()));
+      this.grids.get(item.field).entries.set(item.segment, { epoch: item.epoch, grid: item.grid, cells: item.cells, per: item.per, arrays: item.arrays, levels: item.levels, present: item.present, policy: entry.policy, at: item.at });
+    }
     for (const [id, found] of read.tracks) {
-      if (!found.sound) continue;
+      if (!found.sound || found.track.kind === "field") continue; // a field's track is read with its field (above)
       const declared = found.track, entities = declared.entity_ids, holds = TRACKS[declared.kind](declared), axis = elementAxis(declared), onPoints = axis === "point";
       // `unitRole` is the array of unit rows that is held to its norm as each row is read: a direction's, whose masked
       // rows are exempt. A pose's and a material frame's quaternions are every one of them held when a chunk of them is
@@ -1488,7 +1501,6 @@ export class RunView {
     });
   }
 
-  /** The epoch of a domain in force at a time, on a side (its declaration, as the view gives it), or null. */
   /**
    * The value of a field given by a rule at a place of the field's frame and a time, on a side, and how it was got:
    *   { status: "stated", value, unit, epoch_id, form, origin }   the rule's own value, worked out by fields.js (valueAt)
@@ -1499,12 +1511,21 @@ export class RunView {
    * The place is in the field's frame: a frame that moves carries the field with it, and run.frame says where it is. No
    * array is read and nothing is fetched, so nothing needs preparing: a rule is JSON alone. On the side `before`, the
    * limit from the left: at a time where one epoch ends and the next begins, the earlier one's rule.
+   *
+   * In an epoch given on a grid (field_grid@1) the value is read from the field's samples (GridField.value), with the
+   * options { level, member }: { status: "saved" | "held" | "interpolated", value, unit, epoch_id, form: "grid", origin,
+   * values_at, cells, level, member_id, sampleTime, nextTime }; { status: "loading" } while what it needs is not read
+   * (fieldNeeds, prepareField); or none, and why ("unsaved", "between_samples", "gap", "outside_grid", "between_nodes",
+   * "not_present", "masked", "no_level", "unread", and the rule's own).
    */
-  field(fieldId, place, time, side = "at") {
+  field(fieldId, place, time, side = "at", options = {}) {
     const found = typeof fieldId === "string" ? this.fields.get(fieldId) : undefined;
     if (!found) return { status: "unavailable", why: "no_field", reason: `The run has no readable field ${JSON.stringify(fieldId)}.` };
     if (side === "before" ? !(this.start < time && time <= this.end) : !(this.start <= time && time <= this.end)) return { status: "unavailable", why: "outside_run", reason: "The time is outside the run's." };
     try {
+      // An epoch given on a grid is read from the field's samples (field_grid@1: grid_reader.js); a rule as before.
+      const epoch = Array.isArray(found.epochs) && (side === "at" || side === "before") ? epochAt(found.epochs, time, side) : null;
+      if (epoch && Object.hasOwn(epoch, "grid")) return this.gridValue(fieldId, found, epoch, place, time, side, options);
       const got = valueAt(found, place, time, side);
       return got.status === "stated" ? { ...got, unit: found.quantity.unit } : got;
     } catch (error) {
@@ -1513,6 +1534,73 @@ export class RunView {
     }
   }
 
+  /** A field's value at a place in an epoch given on a grid (GridField.value), or why there is none. */
+  gridValue(fieldId, found, epoch, place, time, side, { level = 0, member = 0, needs = null, keep = null } = {}) {
+    if (!(Array.isArray(place) && place.length === 3 && place.every((n) => typeof n === "number" && Number.isFinite(n)))) throw new TypeError("the place is not three finite numbers");
+    const grid = this.grids.get(fieldId);
+    if (!grid) return { status: "unavailable", why: "unread", epoch_id: epoch.epoch_id, reason: "The field's samples cannot be read: its track is not sound." };
+    return grid.value(epoch, place, time, side, { level, member, needs, keep });
+  }
+
+  /**
+   * The epoch of a field given on a grid that holds a time, and its reader; or the answer that says why there is none (a
+   * field given by a rule there has nothing to fetch).
+   */
+  gridAt(fieldId, time, side) {
+    const found = typeof fieldId === "string" ? this.fields.get(fieldId) : undefined;
+    if (!found) return { result: { status: "unavailable", why: "no_field", reason: `The run has no readable field ${JSON.stringify(fieldId)}.` } };
+    if (side === "before" ? !(this.start < time && time <= this.end) : !(this.start <= time && time <= this.end)) return { result: { status: "unavailable", why: "outside_run", reason: "The time is outside the run's." } };
+    const epoch = epochAt(found.epochs, time, side);
+    if (!epoch) return { result: { status: "unavailable", why: "outside_epochs", reason: "No epoch of the field holds this time." } };
+    if (!Object.hasOwn(epoch, "grid")) return { result: { status: "rule", epoch_id: epoch.epoch_id, resources: [], bytes: 0 } };
+    const grid = this.grids.get(fieldId);
+    if (!grid) return { result: { status: "unavailable", why: "unread", epoch_id: epoch.epoch_id, reason: "The field's samples cannot be read: its track is not sound." } };
+    return { epoch, grid };
+  }
+
+  /**
+   * What a field given on a grid needs at a time, at a level, over a box of cells ({ low, high } along x, y and z, high
+   * not included; the whole grid where none is given): { status: "grid", resources, bytes, held }, the resources by name
+   * and the bytes of those not read yet; { status: "rule" } where the epoch is a rule's (nothing to fetch); or why none.
+   */
+  fieldNeeds(fieldId, time, { side = "at", level = 0, box = null } = {}) {
+    const at = this.gridAt(fieldId, time, side);
+    return at.result ?? at.grid.needs(at.epoch, time, side, { level, box });
+  }
+
+  /**
+   * Read what a field given on a grid needs at a time, a level and a box, within a budget of bytes (by default the
+   * reader's limit for a field shown, 256 MiB): resolves to { status: "read", bytes, resources }, { status:
+   * "over_budget", bytes, budget }, or why none. What it reads is kept until releaseField.
+   */
+  async prepareField(fieldId, time, { side = "at", level = 0, box = null, budget = NAMES.grid_limits.held } = {}) {
+    const at = this.gridAt(fieldId, time, side);
+    return at.result ?? at.grid.prepare(at.epoch, time, side, { level, box, budget });
+  }
+
+  /**
+   * The least and the most of a field's saved values on a grid at a level, over every epoch, from the index alone
+   * (GridField.range): { low, high, chunks }, nothing fetched; or null where the run has no readable samples of it.
+   */
+  fieldRange(fieldId, { level = 0 } = {}) {
+    return this.grids.get(fieldId)?.range(level) ?? null;
+  }
+
+  /** Let go of what a field given on a grid asked to keep: the store's own budget again (64 MiB unless said). */
+  releaseField(fieldId, { budget = 64 << 20 } = {}) {
+    this.grids.get(fieldId)?.release(budget);
+  }
+
+  /**
+   * A box (or a slice: a box one cell thick) of a field given on a grid at a time and a level, as one typed array of
+   * values and one of whether each is given (GridField.box); { status: "loading" } while what it needs is not read.
+   */
+  fieldBox(fieldId, time, { side = "at", level = 0, box = null, member = 0 } = {}) {
+    const at = this.gridAt(fieldId, time, side);
+    return at.result ?? at.grid.box(at.epoch, time, side, { level, box, member });
+  }
+
+  /** The epoch of a domain in force at a time, on a side (its declaration, as the view gives it), or null. */
   epoch(domainId, time, side = "at") {
     return this.domains.get(domainId)?.epochAt(time, side) ?? null;
   }
@@ -1856,6 +1944,11 @@ export class RunView {
         }
       }
     }
+    // The fields given on a grid (revision 2.0, step 6): their arrays, present masks, least and most, and levels.
+    verifyGrids(this, touch, (stream, segment) => {
+      const parts = timesOf.get(`${stream}\n${segment}`);
+      return parts ? whole(parts) : undefined;
+    });
     // No track's rows are held to times that cannot themselves be read (rule 15): what was said of a track's rows
     // against such a segment's declared times is taken back, as the tools' validator never says it there.
     for (let k = this.problems.length - 1; k >= 0; k -= 1) {
