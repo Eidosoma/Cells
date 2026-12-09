@@ -3792,7 +3792,8 @@ def may_give_bricks(view):
     own = [role for role in ("value", "validity") if role in C.BRICKED_ROLES]
     leveled = [role[6:] for role in C.BRICKED_ROLES if role.startswith("level ")]
     for field in section(view, "fields"):
-        for epoch in field.get("epochs", []) if isinstance(field, dict) else []:
+        epochs = field.get("epochs") if isinstance(field, dict) else None
+        for epoch in epochs if isinstance(epochs, list) else []:
             grid = epoch.get("grid") if isinstance(epoch, dict) else None
             arrays = grid.get("arrays") if isinstance(grid, dict) else None
             for role in statics if isinstance(arrays, dict) else ():
