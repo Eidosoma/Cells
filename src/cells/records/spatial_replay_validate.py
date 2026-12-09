@@ -2780,9 +2780,9 @@ class PopulationDomain(Domain):
 
     def check_epochs(self, entities, lives, end):
         """Each epoch's table: the columns it gives, numbers among them and each other with its
-        pair, and none of a later round's or of no name; each column held to its form; and where
-        all that is sound and each column is read, its values (table_wrong). Then the tables
-        across the epochs (tables_wrong). The population is held where nothing is wrong."""
+        pair, a junction's only where it joins, and none of no name; each column held to its form;
+        and where all that is sound and each column is read, its values (table_wrong). Then the
+        tables across the epochs (tables_wrong). The population is held where nothing is wrong."""
         tables, whole, file = [], True, self.file
         joining = "joins" in self.data
         for k, epoch in enumerate(self.epoch_list):

@@ -113,8 +113,10 @@ What revision 2.0's step 5 adds on the viewer lane's branch (POPULATIONS.md), wr
    parent, an epoch of more members than the limit, a pose of a population that gives frames; a
    junction's end given no way, both its ends at one member, an end no number of the population
    it joins, a surface's epoch of more faces than its population's members, and one that names
-   its faces both ways; and by name, as a later round's, a summary. A large sheet (revision 2.0,
-   step 5, its second half) is written through its populations: a surface's epochs naming the
+   its faces both ways; a summary with no statistic, of no quantity, or whose bins overlap. Three
+   summaries are written as given (a count in a box, a mean, a distribution). A large sheet
+   (revision 2.0, step 5, its second half) is written through its populations: a surface's epochs
+   naming the
    cells' population for their faces, a population of junctions joining it by its columns, and
    junctions@1 worked out.
 

@@ -147,9 +147,10 @@ member's own: that is mechanical. It refuses, before anything is written, a tabl
 would refuse (table_wrong, tables_wrong: a number used twice or out of order, a flag other than
 0 and 1, a birth not before its death, a member its own parent or alive in an epoch whose table
 does not list it), a mask of the producer's that gives a member a value outside its life, a
-population's track or shape the validator would refuse, and by name what is a later round's: a
-large sheet's fields and columns, and a summary over a population. populations@1 is worked out,
-and lifetimes@1 where a member is born or retired within the run.
+population's track or shape the validator would refuse; a large sheet's faces and junctions,
+and a summary over a population, the validator would refuse (large_sheet, junction_columns,
+population_problems). populations@1 is worked out, lifetimes@1 where a member is born or retired
+within the run, and junctions@1 where a population joins another.
 
 **Finalization.** The package is built beside its destination (``.<name>.recording``), checked
 there by the validator, and moved into place only where it passes. On any failure what was written
