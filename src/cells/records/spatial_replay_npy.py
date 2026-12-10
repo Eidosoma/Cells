@@ -17,6 +17,7 @@ and says what it met.
 from __future__ import annotations
 
 import ast
+import codecs
 import struct
 import sys
 import zipfile
@@ -55,11 +56,15 @@ class Array:
         return f"Array({self.descr}, shape={self.shape})"
 
 
-def read_npy(raw, name="array", *, allow_fortran=False):
+def read_npy(raw, name="array", *, allow_fortran=False, values=True):
     """Parse the bytes of one .npy file. Bytes that are not one raise ``ValueError`` and nothing
     else, held as ``npy_header`` holds a header (B4 of the lead's review, 10 December 2026): a
     file cut short or ending inside its header, a header past ``HEADER_LIMIT``, one that is not a
-    literal, or not a dict giving an element type and a shape of whole numbers from 0."""
+    literal, or not a dict giving an element type and a shape of whole numbers from 0. With
+    ``values`` false, everything is held as it is held otherwise, text as UTF-32 among it, and no
+    value is made (the Array's values are None), so that its type and shape can be held to what
+    is asked of them first (B4 of the bounds round's search: 16 million elements of text were
+    made, 25 s, before their type was compared)."""
     if len(raw) < 10 or raw[:6] != MAGIC:
         raise ValueError(f"{name}: not a .npy file")
     major = raw[6]
@@ -90,20 +95,21 @@ def read_npy(raw, name="array", *, allow_fortran=False):
     if header.get("fortran_order") and not allow_fortran:
         raise ValueError(f"{name}: Fortran order is not supported")
     if isinstance(descr, str) and descr[1:2] == "U":
-        parsed = _read_text(raw[start + length :], descr, shape, name)
-        return _row_major(parsed, header.get("fortran_order"))
+        parsed = _read_text(memoryview(raw)[start + length :], descr, shape, name, values)
+        return _row_major(parsed, header.get("fortran_order")) if values else parsed
     code = CODES.get(descr)
     if code is None:
         raise ValueError(f"{name}: element type {descr} is not supported")
-    values = array(code)
+    made = array(code)
     count = prod(shape)
-    data = raw[start + length : start + length + count * values.itemsize]
-    if len(data) != count * values.itemsize:
+    if max(0, len(raw) - start - length) < count * made.itemsize:
         raise ValueError(f"{name}: the file is shorter than its shape {shape} says")
-    values.frombytes(data)
-    if sys.byteorder == "big" and values.itemsize > 1:
-        values.byteswap()
-    return _row_major(Array(descr, shape, values), header.get("fortran_order"))
+    if not values:
+        return Array(descr, shape, None)
+    made.frombytes(raw[start + length : start + length + count * made.itemsize])
+    if sys.byteorder == "big" and made.itemsize > 1:
+        made.byteswap()
+    return _row_major(Array(descr, shape, made), header.get("fortran_order"))
 
 
 def _row_major(parsed, fortran):
@@ -119,10 +125,11 @@ def _row_major(parsed, fortran):
     return parsed
 
 
-def _read_text(body, descr, shape, name):
+def _read_text(body, descr, shape, name, values=True):
     """Fixed-width Unicode text, '<U<n>': n code points per element, each four bytes of UTF-32
     little-endian, padded with NUL code points, which are dropped from the end as NumPy drops
-    them. Any other byte order ('>U', '|U', '=U') is refused, never misread."""
+    them. Any other byte order ('>U', '|U', '=U') is refused, never misread. With ``values``
+    false, the text is held as UTF-32 a piece at a time and no element is made."""
     width = descr[2:]
     # Text of no width holds no bytes whatever its shape, so its shape is held to nothing: refused
     # (F7 of the search of 10 December 2026: '<U0' over 10**12 elements built a list of them).
@@ -134,10 +141,18 @@ def _read_text(body, descr, shape, name):
     if len(data) != count * size:
         raise ValueError(f"{name}: the file is shorter than its shape {shape} says")
     try:
-        values = [data[k * size : (k + 1) * size].decode("utf-32-le").rstrip("\x00") for k in range(count)]
+        if not values:  # each code point is four bytes: a piece of whole ones fails as an element
+            held = codecs.getincrementaldecoder("utf-32-le")()
+            for begun in range(0, len(data), 1 << 20):
+                held.decode(bytes(data[begun : begun + (1 << 20)]))
+            return Array(descr, shape, None)
+        data = bytes(data)
+        made = [
+            data[k * size : (k + 1) * size].decode("utf-32-le").rstrip("\x00") for k in range(count)
+        ]
     except UnicodeDecodeError as error:
         raise ValueError(f"{name}: an element is not UTF-32 text ({error.reason})") from None
-    return Array(descr, shape, values)
+    return Array(descr, shape, made)
 
 
 def read_npz(path, names=None, *, allow_fortran=False):

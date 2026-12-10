@@ -1418,9 +1418,34 @@ const BREACHES = [
   // B4: a path with a part of 300 characters, which the system cannot reach (ENAMETOOLONG, out of the tools' validator):
   // a file that is not there, as the reader says it.
   { ...TURNS, name: "a view's path with a part of 300 characters (B4)", code: "path.missing", also: ["document.missing", "index.field"], make: (b) => b.manifest((m) => (m.runs[0].view = `runs/${"a".repeat(300)}/view.json`)) },
-  // F9 of the search the review asked for: a view this user may not read (EACCES, thrown out of the reader's folder
-  // resolver before), a file that is not there in both.
-  { ...TURNS, name: "a view that may not be read (F9 of the search)", code: "path.missing", stamp: false, make: (b) => chmodSync(b.viewFile(), 0) },
+  // F2 of the search, the lane's proposal: an array has at most NAMES.limits.axes (8) axes, said before any product of its
+  // shape is taken.
+  { ...TURNS, name: "an array of 9 axes (F2 of the search)", code: "array.descriptor", make: (b) => b.index((i) => (i.arrays.nine = { array_id: "nine", dtype: "uint8", byte_order: "little", order: "C", shape: Array(9).fill(1), axes: Array.from({ length: 9 }, (_, k) => `a${k}`), index_maps: {}, chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] })) },
+  // F3 of the search, the lane's proposal: a share of bytes is allowed, and the bytes a run's chunks declare that another
+  // chunk declares too are held to NAMES.limits.shared before any byte is read (size.cap, and no array that shares read
+  // on): 300 arrays over one data file of a MiB, 299 MiB shared. Under the limit, an array named "0" over the bytes of
+  // another whose time bound is wrong is read as the other is (A2 of the bounds round's search: the two validators took
+  // different arrays of the tie, and chunk.time was said by the tools alone). And the bytes a run's fields declare said
+  // from their descriptors alone (size.cap), before any mask or row of them is read.
+  { ...TURNS, name: "300 arrays over one data file of a MiB (F3 of the search)", code: "size.cap", make: (b) => b.index((i) => {
+    const raw = Buffer.alloc(1 << 20), file = path.join(path.dirname(b.viewFile()), "data", "shared.bin");
+    writeFileSync(file, raw);
+    i.resources["data/shared.bin"] = { byte_length: raw.length, sha256: digest(raw) };
+    const one = { dtype: "uint8", byte_order: "little", order: "C", shape: [raw.length], axes: ["x"], index_maps: {}, chunks: [{ resource: "data/shared.bin", row_start: 0, row_count: raw.length, byte_offset: 0, byte_length: raw.length }] };
+    for (let k = 0; k < 300; k += 1) i.arrays[`over${k}`] = { ...one, array_id: `over${k}` };
+  }) },
+  // A3 of the bounds round's search: past NAMES.limits.places, the paths of a machine said are those the reader walks
+  // first (an array index first): "/home/x" holding a number not finite, written before keys 0 to 15 that each hold a
+  // path, is in the last line, and so is not value.finite (the tools said their own first 16, and value.finite alone).
+  { ...TURNS, name: "17 paths of a machine, an array index after one holding a number not finite (A3 of the bounds round's search)", code: "machine.path", make: (b) => {
+    const file = b.viewFile(), text = readFileSync(file, "utf8").trimEnd(), paths = Array.from({ length: 16 }, (_, k) => `"${k}":"/home/y"`).join(",");
+    writeFileSync(file, `${text.slice(0, -1)},"z":{"/home/x":1e400,${paths}}}\n`);
+  } },
+  { ...TURNS, name: "an array named 0 over the bytes of another whose time bound is wrong (A2 of the bounds round's search)", code: "chunk.time", make: (b) => b.index((i) => {
+    i.arrays["0"] = { ...structuredClone(i.arrays["shaft-phase-values"]), array_id: "0" };
+    i.arrays["shaft-phase-values"].chunks[0].time_max_s += 1;
+  }) },
+  { ...TAKEN, name: "a field's samples declared past the limit of a run's fields (F3 of the search)", code: "size.cap", also: ["chunk.length"], make: (b) => b.index((i) => { const d = i.arrays["level-s0"]; d.shape = [d.shape[0], ...d.shape.slice(1).map(() => 4096)]; }) },
   // NB1: a pair's member whose number a uint32 does not hold, taken by its form before. NB2: an integer of 4,301 digits,
   // more than Python's int() reads (json.invalid in the tools' validator before, value.finite in the reader).
   { of: "field-exchange-paired", run: "taken", name: "a pair's member whose number a uint32 does not hold (NB1)", code: "comparison.pair", make: (b) => b.manifest((m) => (m.comparisons.at(-1).pairs.entities[0].crowd = "swarm:4294967296")) },
@@ -1562,18 +1587,140 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
   // cost the axes times the maps in both validators. Each now answers in both within the limits, with the same codes.
   const widened = ["sample", ...Array.from({ length: 29999 }, (_, k) => `a${k}`)];
   const wide = { array_id: "wide", dtype: "uint8", byte_order: "little", order: "C", shape: widened.map(() => 1), axes: widened, index_maps: Object.fromEntries(widened.slice(1).map((axis) => [axis, ["x"]])), chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] };
-  for (const [name, change] of [["many", (i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0))], ["wide", (i) => (i.arrays.wide = wide)]]) {
+  // F13: 60,000 arrays that are no descriptors and, under another key of the index, 60,000 numbers too large for 64 bits:
+  // each problem was held against each place not finite (the reader 35 s). F11: 40,000 events of the shaft's, each
+  // breaking a track where nothing breaks it, each said once (event.boundary): the reader held each new problem against
+  // every one before it (past 20 s).
+  const finite = (b) => {
+    b.index((i) => Array.from({ length: 60000 }, (_, k) => (i.arrays[`j${k}`] = 0)));
+    const file = path.join(b.viewFile(), "..", "replay.json"), text = readFileSync(file, "utf8").trimEnd();
+    writeFileSync(file, `${text.slice(0, -1)},"zz":[${Array(60000).fill("1e400").join(",")}]}\n`);
+  };
+  // F5: a chain of 15,000 frames, each the child of the one before: each frame walked the whole chain (the reader past
+  // 10 s); one walk now settles every frame on it.
+  const chain = (b) => b.view((v) => {
+    const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin;
+    v.frames = [...v.frames, ...Array.from({ length: 15000 }, (_, k) => ({ frame_id: `c${k}`, parent_frame_id: k ? `c${k - 1}` : "world", static: still, origin }))];
+  });
+  // F6, the lane's proposal: a key of a million characters over 7,000 paths of a machine and another over 7,000 numbers
+  // too large for 64 bits; places carried as their parts, at most NAMES.limits.places of a code written (the tools'
+  // validator ran out of memory writing each place whole).
+  const places = (b) => {
+    const file = b.viewFile(), text = readFileSync(file, "utf8").trimEnd(), long = "x".repeat(1000000);
+    writeFileSync(file, `${text.slice(0, -1)},"a${long}":[${Array(7000).fill('"/home/u"').join(",")}],"b${long}":[${Array(7000).fill("1e400").join(",")}]}\n`);
+  };
+  // And every place of a number not finite is kept, as its parts, and held against the fields said part by part: 20 arrays
+  // of the index that are each a list of one such number, and one of 7,000 under a key of a million characters, each
+  // value.finite where it is declared (at most NAMES.limits.places kept left the rest their own code, alike in both).
+  const over = (b) => {
+    b.index((i) => Object.assign(i.arrays, Object.fromEntries(Array.from({ length: 20 }, (_, k) => [`j${k}`, "@"])), { [`k${"x".repeat(1000000)}`]: "@@" }));
+    const file = path.join(b.viewFile(), "..", "replay.json"), text = readFileSync(file, "utf8");
+    writeFileSync(file, text.replace('"@@"', `[${Array(7000).fill("1e400").join(",")}]`).replaceAll('"@"', "[1e400]"));
+  };
+  // The bounds round's own search. B5: 20,000 tiny starts and an event at 1e299 that breaks a track 20,000 times, every
+  // distance rounded to one (each break walked every start: the reader 12 s at 12,000). B6: 25,000 more entries of the
+  // track naming no segment and 25,000 breaks where it has no sample (each break walked every entry). A4: a segment of
+  // 2**24 + 16 times, a held track on it and an event between two samples (a Set of more than 2**24 values threw). B7: a
+  // chain of 2,000 frames whose first names a parent of 3 MB that is not declared (each frame wrote the stop's words).
+  const breaking = (b, count, time) => {
+    const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
+    events.events = [{ ...events.events[0], timing: { kind: "exact", time_s: time, sequence: 0 }, continuity: Array(count).fill({ track_id: "shaft-speed", continuous: false }) }];
+    writeFileSync(file, JSON.stringify(events));
+  };
+  const ties = (b) => {
+    b.view((v) => {
+      Object.assign(v.time, { end_s: 1e300 });
+      v.completion.valid_intervals = [{ start_s: 0, end_s: 1e300 }];
+      const track = v.tracks.find((t) => t.track_id === "shaft-speed");
+      v.streams.find((s) => s.stream_id === track.stream_id).segments.push(...Array.from({ length: 20000 }, (_, k) => ({ segment_id: `j${k}`, support: { start_s: (k + 1) * 1e-6 } })));
+    });
+    breaking(b, 20000, 1e299);
+  };
+  const entries = (b) => {
+    b.view((v) => v.tracks.find((t) => t.track_id === "shaft-speed").segments.push(...Array(25000).fill({ segment_id: "zz" })));
+    breaking(b, 25000, 0.123456789);
+  };
+  const timesMany = (b) => {
+    const n = 2 ** 24 + 16, end = (n - 1) / 64, times = new Float64Array(n);
+    for (let k = 0; k < n; k += 1) times[k] = k / 64;
+    const raw = Buffer.from(times.buffer);
+    writeFileSync(path.join(path.dirname(b.viewFile()), "data", "times.bin"), raw);
+    b.index((i) => {
+      i.resources["data/times.bin"] = { byte_length: raw.length, sha256: digest(raw) };
+      Object.assign(i.arrays["motion-time"], { shape: [n], chunks: [{ resource: "data/times.bin", row_start: 0, row_count: n, byte_offset: 0, byte_length: raw.length, time_min_s: 0, time_max_s: end }] });
+    });
+    b.view((v) => {
+      v.time.end_s = end;
+      v.completion.valid_intervals = [{ start_s: 0, end_s: end }];
+      v.streams[0].segments[0].support.end_s = end;
+      v.tracks[0].segments[0].interpolation = { value: "hold" };
+      v.events = [{ event_id: "e0", kind: "example.switch", timing: { kind: "exact", time_s: 1 / 128, sequence: 0 }, continuity: [{ track_id: v.tracks[0].track_id, continuous: false }], origin: { kind: "simulated" } }];
+    });
+  };
+  const stop = (b) => b.view((v) => {
+    const still = { position: [0, 0, 0], orientation: [0, 0, 0, 1] }, origin = v.frames[0].origin, far = "p".repeat(3_000_000);
+    v.frames = [...v.frames, ...Array.from({ length: 2000 }, (_, k) => ({ frame_id: `s${k}`, parent_frame_id: k ? `s${k - 1}` : far, static: still, origin }))];
+  });
+  // An id is at most NAMES.limits.id characters (the lane's proposal; found by this round's final sweep): a track named
+  // by a million characters with 16,000 entries naming no segment, each of whose sentences quoted the id (the tools 47 s,
+  // the reader out of memory), is that track's id refused once.
+  const longId = (b) => b.view((v) => {
+    v.tracks[0].track_id = "s".repeat(1_000_000);
+    v.tracks[0].segments.push(...Array(16000).fill({ segment_id: "zz" }));
+    delete v.events;
+  });
+  const noted = (b) => {
+    // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
+    const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
+    const small = (k) => ({ event_id: `n${k}`, kind: "example.torque_set", timing: { kind: "exact", time_s: 0.1234567 + k * 1e-6, sequence: 0 }, origin: { kind: "prescribed" }, continuity: [{ track_id: "shaft-speed", continuous: false }] });
+    events.events = Array.from({ length: 40000 }, (_, k) => small(k));
+    writeFileSync(file, JSON.stringify(events));
+  };
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted], ["chain", TURNS, chain], ["places", TURNS, places], ["over", TURNS, over, ["value.finite"]], ["ties", SHAFT, ties], ["entries", SHAFT, entries], ["times", HEADING, timesMany], ["stop", TURNS, stop, ["frame.parent"]], ["longid", HEADING, longId]];
+  for (const [name, row, change, expected] of planted) {
     const at = path.join(scratch, "bounded", name);
-    cpSync(path.join(play, TURNS.of), at, { recursive: true });
-    breaker(at, TURNS.run).index(change);
+    cpSync(path.join(play, row.of), at, { recursive: true });
+    change(breaker(at, row.run));
     restamp(at);
     const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", at], { timeout: 30_000, maxBuffer: 512 << 20 });
     assert.equal(theirs.signal, null, `the tools' validator ran past 30 s on ${name}`);
     started = performance.now();
     const ours = await checkPackage(folderResolver(at));
     assert.ok(performance.now() - started < 10_000, `the reader's validator ran past 10 s on ${name}`);
+    // Its report can be written whole (B7: 2,000 sentences each quoting a stop of 3 MB could not be).
+    assert.ok(JSON.stringify(ours).length < 256 << 20, `the reader's report of ${name} is past 256 MiB`);
     assert.deepEqual(codesOf(ours), codesOf([JSON.parse(theirs.stdout)].flat()[0]), name);
+    if (expected) assert.deepEqual(codesOf(ours), expected, name);
   }
+  // C1 of the bounds round's search: only a document that holds a number not finite is kept, its places found where a
+  // problem is said of it. The view, the index and the evidence each given 1.3 million such numbers under a key read by
+  // nothing, sound in both, the reader in a child of a heap of 256 MiB (every place kept for the whole check: past it).
+  const kept = path.join(scratch, "bounded", "kept"), many = Array(1_300_000).fill("1e400").join(",");
+  cpSync(path.join(play, TURNS.of), kept, { recursive: true });
+  const run = path.dirname(breaker(kept, TURNS.run).viewFile());
+  for (const name of ["view.json", "replay.json", "evidence.json"]) {
+    const text = readFileSync(path.join(run, name), "utf8").trimEnd();
+    writeFileSync(path.join(run, name), `${text.slice(0, -1)},"zz":[${many}]}\n`);
+  }
+  restamp(kept);
+  const reader = `const [root, folder] = process.argv.slice(1); const { checkPackage } = await import(new URL("src/spatial/package.js", root)); const { folderResolver } = await import(new URL("tools/lib/package_folder.mjs", root)); const report = await checkPackage(folderResolver(folder)); console.log(JSON.stringify(report.problems.map((item) => item.code)));`;
+  const child = spawnSync(process.execPath, ["--max-old-space-size=256", "--input-type=module", "-e", reader, pathToFileURL(`${ROOT}/`).href, kept], { encoding: "utf8", timeout: 30_000 });
+  assert.equal(child.stdout.trim(), "[]", child.stderr.slice(-400));
+  const tools = python([path.join(TOOLS, "check_replay_package.py"), "--json", kept], { timeout: 30_000 });
+  assert.deepEqual([JSON.parse(tools.stdout)].flat()[0].problems, []);
+});
+
+// F9 of the search the review asked for: a view this user may not read (EACCES, thrown out of the reader's folder resolver
+// before), a file that is not there in both validators. A process that is root reads a file of mode 000, so there the row
+// cannot hold, and it says it is skipped.
+const ROOT_PROCESS = typeof process.getuid === "function" && process.getuid() === 0;
+test("a view that may not be read is a file that is not there, in both validators (F9 of the search)", { skip: ROOT_PROCESS ? "skipped: this process is root, which reads a file of mode 000, so a view that may not be read cannot be made" : false }, async () => {
+  const at = path.join(scratch, "unreadable", "view");
+  cpSync(path.join(play, TURNS.of), at, { recursive: true });
+  chmodSync(breaker(at, TURNS.run).viewFile(), 0);
+  const theirs = codesOf([JSON.parse(tool("check_replay_package.py", "--json", at).stdout)].flat()[0]);
+  assert.deepEqual(theirs, ["path.missing"]);
+  assert.deepEqual(codesOf(await checkPackage(folderResolver(at))), theirs);
 });
 
 // ---------------------------------------------------------------- how a package is first shown (revision 2.0, step 7)
@@ -3948,6 +4095,48 @@ words = {"id": "recorder-toy", "title": "A toy", "question": "Is a cut recorded 
 rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run, shapes, joined], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
 print("jax" in sys.modules)
 `;
+
+// F10 of the search the lead's review asked for (10 December 2026): 20,000 exact events, each breaking a held track at
+// one of its 1,200,000 samples, written by the engine's recorder and packed (about 14 s in all). Each validator makes a
+// segment's times a set once, where it scanned them for each event (the reader 12 s, past its 10 s, before the mend).
+const EVENTS_RECORD = `
+import sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+from cells.records import spatial_replay as rec
+from cells.records import spatial_replay_contract as C
+n, count = 1200000, 20000
+times = np.linspace(0.0, 1.0, n)
+made = {"kind": "simulated", "says": "Invented numbers, as a model's output would be."}
+view = {
+    "time": {"origin": "The first sample", "start_s": 0.0, "end_s": 1.0},
+    "completion": {"status": "complete", "valid_intervals": [{"start_s": 0.0, "end_s": 1.0}]},
+    "coordinates": {"handedness": "right", "length_unit": "nm", "quaternion_order": "xyzw"},
+    "frames": [], "relationships": [], "representations": [], "unavailable": [],
+    "entities": [{"id": "toy", "label": "A toy", "type": "example.toy", "instance_kind": "individual", "lifetime": {"birth_s": None, "death_s": None}}],
+    "detail": {"physical_approximation": [{"id": "invented", "applies_to": "run", "says": "Invented numbers: no model was solved."}], "recording_reduction": [], "rendering_representation": []},
+}
+quantity = {"meaning": "The toy's setting", "unit": "1", "role": "state"}
+setting = rec.Track({"track_id": "setting", "kind": "quantity", "entity_ids": ["toy"], "stream_id": "set", "quantity": quantity, "origin": made}, {"value": np.ones((n, 1))}, {"value": "hold", "basis": "Invented: held between samples"})
+events = tuple({"event_id": f"e{k}", "kind": "example.setting_set", "label": "Set", "timing": {"kind": "exact", "time_s": float(times[50 * k + 7]), "sequence": 0}, "entity_ids": ["toy"], "origin": {"kind": "prescribed"}, "continuity": [{"track_id": "setting", "continuous": False}]} for k in range(count))
+run = rec.Run("toy", "toy", "A toy", view, (rec.Stream("set", "Every sample", times),), (setting,), events)
+words = {"id": "events-toy", "title": "A toy", "question": "Is an event's sample found?", "description": "Invented numbers.", "status": "A test's toy with invented numbers", "judgement": {"judged": False}}
+rec.write(sys.argv[2], experiment=words, subjects=[{"id": "toy", "label": "A toy"}], runs=[run], provenance={"says": "Written by a test of the viewer."}, created_utc="2026-12-01T00:00:00Z", licence="MIT", visibility="public", example={"says": C.EXAMPLE_SAYS, "made_by": "visualizer/tests/spatial_replay.test.mjs"})
+`;
+
+test("an event's held sample is found once for every event, in both validators (F10 of the search)", { skip: engineSkip, timeout: 180_000 }, async () => {
+  const written = path.join(scratch, "events-many", "written"), played = path.join(scratch, "events-many", "played");
+  const wrote = spawnSync(ENGINE_PYTHON, ["-I", "-B", "-c", EVENTS_RECORD, path.join(ROOT, "..", "src"), written], { encoding: "utf8" });
+  assert.equal(wrote.status, 0, wrote.stderr);
+  const pack = tool("pack_replay.py", written, played);
+  assert.equal(pack.status, 0, pack.stdout + pack.stderr);
+  const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", played], { timeout: 30_000 });
+  assert.equal(theirs.signal, null, "the tools' validator ran past 30 s");
+  assert.deepEqual([JSON.parse(theirs.stdout)].flat()[0].problems, []);
+  const started = performance.now();
+  assert.deepEqual(await checkPackage(folderResolver(played)), { readable: true, problems: [], notes: [] });
+  assert.ok(performance.now() - started < 10_000, "the reader's validator ran past 10 s");
+});
 
 test("a package the engine's recorder writes packs, passes the reader's validator, and reads by hand at its cuts on both sides, on entities, a curve and a surface", { skip: engineSkip }, async () => {
   const source = path.join(scratch, "recorder", "toy"), packed = path.join(scratch, "recorder", "toy-play");

@@ -86,6 +86,33 @@ UNREADABLE_ZIP = (
     KeyError, ValueError, OSError, EOFError, RuntimeError, NotImplementedError, struct.error,
     zlib.error, zipfile.BadZipFile, LZMAError,
 )
+
+
+def member_bytes(archive, info, claim):
+    """A .npz member's bytes, held to the least of its descriptor's claim and a data file's limit
+    (C.RESOURCE_LIMIT) before and while it is decompressed: by the size the archive's directory
+    states, and by reading no more than one byte past the limit, since a directory can lie (F8 of
+    the search, 10 December 2026, the lane's proposal: a .npz of 4.2 MB held 4 GiB of zeros, and
+    MemoryError went out of the validator). ValueError past it: npz.member."""
+    if info.file_size > claim:
+        raise ValueError("the member is larger than its descriptor says")  # as it was said
+    # Stored or deflated, as NumPy writes a .npz: zipfile decompresses each read of a bzip2 or
+    # LZMA member whole, so no limit holds it while it is decompressed (B3 of this round's
+    # search: a .npz of 1,728 bytes whose directory said 1,000 ran past 4 GiB).
+    if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        said = f"the member is compressed by method {info.compress_type}"
+        raise ValueError(f"{said}, not stored or deflated as NumPy writes a .npz")
+    limit = min(claim, C.RESOURCE_LIMIT)
+    if info.file_size > limit:
+        said = f"the member is {info.file_size:,} bytes, more than a data file's {limit:,}"
+        raise ValueError(said)
+    with archive.open(info) as stream:
+        body = stream.read(limit + 1)
+    if len(body) > limit:
+        raise ValueError(f"the member holds more than {limit:,} bytes")
+    return body
+
+
 SENTENCE_LIMIT = 2_000
 # A path of a machine: a home, a mount or another root folder of one, or a drive letter (ASCII classes: the reader's
 # validator matches the same strings).
@@ -181,7 +208,8 @@ CODES = {
         "problem",
         "A file is larger than this reader's cap for its kind, or its index gives a data file a"
         " length over the cap, and is not read; or a run's fields over all their levels, with"
-        " their masks, are over 4 GiB.",
+        " their masks, are over 4 GiB; or a run's chunks declare more than 256 MiB of bytes that"
+        " another of its chunks declares too.",
     ),
     "json.invalid": (
         "problem",
@@ -569,7 +597,10 @@ CODES = {
         "A chunk's bytes are not its rows times the bytes of one row; of an array cut into bricks,"
         " its rows times its brick's cells times the bytes of one cell.",
     ),
-    "chunk.bounds": ("problem", "A chunk reaches past the end of its resource."),
+    "chunk.bounds": (
+        "problem",
+        "A chunk reaches past the end of its resource.",
+    ),
     "chunk.source": ("problem", "A chunk's locator is not one of its level: a source chunk gives `source` (raw or npz_member), a play chunk gives resource, byte_offset and byte_length."),
     "chunk.time": ("problem", "A chunk's time bounds are not the times of its first and last rows, as the same 64-bit numbers; or a static array's chunk, which no time indexes, gives time bounds."),
     "resource.entry": ("problem", "An entry of the index's resources does not give a whole length and a SHA-256, or a data file a chunk names is not among them."),
@@ -586,7 +617,8 @@ class Report:
         self.folder = folder
         self.problems, self.notes = [], []
         self.said = {}
-        # Each document -> the places of its numbers that are not finite (infinite_paths).
+        # Each document that holds a number that is not finite -> its data: its places are found
+        # where a problem is said of it (finite_said), never kept for the whole check (C1).
         self.infinite = {}
 
     def add(self, code, says, file=None, field=None):
@@ -623,20 +655,51 @@ def reserved(report, name, registered, example, what, file, field):
         report.add("name.reserved", f"{file}: the {what} {name!r} is in the engine's own namespace, and the engine has registered no such name ({', '.join(registered)}).", file, field)
 
 
-def infinite_paths(data, at=""):
+def place_of(parent, kind, key):
+    """A place in a JSON document as its parts (F6 of the search, 10 December 2026): (parent, kind,
+    key, whether its words are empty), its words written only where it is said (written), so that a
+    long key over many places costs its places and not their product."""
+    empty = parent is None or parent[3]
+    return (parent, kind, key, kind == "key" and empty and str(key) == "")
+
+
+def written(at):
+    """A place's words, as the walks wrote them: a key after words with a dot, a key first alone, an
+    index in brackets."""
+    parts = []
+    while at is not None:
+        parent, kind, key, _ = at
+        first = parent is None or parent[3]
+        parts.append(f"[{key}]" if kind == "index" else str(key) if first else f".{key}")
+        at = parent
+    return "".join(reversed(parts))
+
+
+def infinite_paths(data, at=None):
     """Where a JSON value holds a number that is not a finite 64-bit number: a literal too large
-    for one (an integer or a decimal). Paths as machine_paths writes them."""
+    for one (an integer or a decimal). Places as their parts (place_of), in the order machine_paths
+    finds its."""
     if isinstance(data, dict):
-        places = (
-            infinite_paths(value, f"{at}.{key}" if at else str(key)) for key, value in data.items()
-        )
+        places = (infinite_paths(value, place_of(at, "key", key)) for key, value in data.items())
         return [found for each in places for found in each]
     if isinstance(data, list):
-        places = (infinite_paths(value, f"{at}[{k}]") for k, value in enumerate(data))
+        places = (infinite_paths(value, place_of(at, "index", k)) for k, value in enumerate(data))
         return [found for each in places for found in each]
     if isinstance(data, (int, float)) and not isinstance(data, bool) and not C.number(data):
         return [at]
     return []
+
+
+def holds_infinite(data):
+    """Whether a JSON value holds a number that is not a finite 64-bit number anywhere (C1 of the
+    bounds round's search: every place of every document was kept for the whole check, 3.6 GB
+    from 126 MB of 1e400 over six runs; only a document that holds one is kept now, and its
+    places are found where a problem is said of it)."""
+    if isinstance(data, dict):
+        return any(holds_infinite(value) for value in data.values())
+    if isinstance(data, list):
+        return any(holds_infinite(value) for value in data)
+    return isinstance(data, (int, float)) and not isinstance(data, bool) and not C.number(data)
 
 
 def long_integer(text):
@@ -650,37 +713,116 @@ def long_integer(text):
         return -math.inf if text.startswith("-") else math.inf
 
 
+SEPARATOR = re.compile(r"[.\[]")
+
+
+def finite_under(places, fields):
+    """The fields of `fields` (sorted, each once) where a place of `places` (as its parts) stands
+    or that hold one: a place's words are the field, or begin with it and a dot or a bracket. The
+    fields that begin with one string lie together in sorted order, so each part of a place's
+    words narrows them by a bisect, once however many places share the part, and a field is found
+    where it is the shortest left at a dot, a bracket or a place's end. A place's words are never
+    written whole: a long key over many places costs its length, not their product (F6 of the
+    search), and each problem's field is not held against each place (F13)."""
+    held, narrowed = set(), {}  # id(part) -> (low, high, length of its words)
+    for place in places:
+        chain, at = [], place
+        while at is not None and id(at) not in narrowed:
+            chain.append(at)
+            at = at[0]
+        low, high, length = (0, len(fields), 0) if at is None else narrowed[id(at)]
+        for at in reversed(chain):
+            parent, kind, key, _ = at
+            first = parent is None or parent[3]
+            words = f"[{key}]" if kind == "index" else str(key) if first else f".{key}"
+            begun = 0
+            for cut in SEPARATOR.finditer(words):
+                if low >= high:
+                    break
+                part = words[begun : cut.start()]
+                low, high = narrowed_by(fields, low, high, length + begun, part)
+                begun = cut.start()
+                if low < high and len(fields[low]) == length + begun:
+                    held.add(fields[low])
+            if low < high:
+                low, high = narrowed_by(fields, low, high, length + begun, words[begun:])
+            length += len(words)
+            narrowed[id(at)] = (low, high, length)
+        if low < high and len(fields[low]) == length:
+            held.add(fields[low])
+    return held
+
+
+def narrowed_by(fields, low, high, start, part):
+    """Of fields[low:high], which agree before `start`, those whose characters from it begin with
+    `part`, as (low, high)."""
+    if not part:
+        return low, high
+    end = start + len(part)
+
+    def cut(field):
+        return field[start:end]
+
+    return (bisect.bisect_left(fields, part, low, high, key=cut),
+            bisect.bisect_right(fields, part, low, high, key=cut))
+
+
 def finite_said(report):
     """The lead's ruling of 9 December 2026: a number of JSON that is not finite (a literal too
     large for a 64-bit number) is value.finite wherever a validator reads a number, and nothing
     more is said of that field. Each problem said of a field of a document (or of an object that
     holds it) where such a number stands is said as value.finite in its place; what is said of
     another field stands. The reader's validator holds the same (package.js, finiteSaid)."""
+    asked = {}  # file -> the fields said of it (finite_under finds those over its places)
     for item in report.problems:
-        places, field = report.infinite.get(item["file"]), item["field"]
-        if item["code"] == "value.finite" or not places or not isinstance(field, str):
-            continue
-        if any(place == field or place.startswith((f"{field}.", f"{field}[")) for place in places):
+        field, kept = item["field"], item["file"] in report.infinite
+        if item["code"] != "value.finite" and kept and isinstance(field, str):
+            asked.setdefault(item["file"], set()).add(field)
+    held = {}  # each document's places found only here, one document at a time (C1)
+    for file, them in asked.items():
+        held[file] = finite_under(infinite_paths(report.infinite[file]), sorted(them))
+    for item in report.problems:
+        field, over = item["field"], held.get(item["file"], ())
+        if item["code"] != "value.finite" and isinstance(field, str) and field in over:
             said = "holds a number of JSON that is not finite (too large for a 64-bit number),"
             item["code"] = "value.finite"
             item["says"] = f"{item['file']}: {field} {said} where a number is read."
 
 
-def machine_paths(data, at=""):
-    """Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key)."""
+def machine_paths(data, at=None, walk=dict.items):
+    """Where a JSON value holds a path of a machine: in a string value, or in a key of an object
+    (said at the key). Places as their parts (place_of); an object's keys as `walk` gives them
+    (as written, or as the reader walks them: walked)."""
     found = []
     if isinstance(data, dict):
-        for key, value in data.items():
-            here = f"{at}.{key}" if at else str(key)
+        for key, value in walk(data):
+            here = place_of(at, "key", key)
             if MACHINE.search(key):
                 found.append(here)
-            found += machine_paths(value, here)
+            found += machine_paths(value, here, walk)
     elif isinstance(data, list):
         for k, value in enumerate(data):
-            found += machine_paths(value, f"{at}[{k}]")
+            found += machine_paths(value, place_of(at, "index", k), walk)
     elif isinstance(data, str) and MACHINE.search(data):
         found.append(at)
     return found
+
+
+ARRAY_INDEX = re.compile(r"0|[1-9][0-9]{0,9}", re.ASCII)
+
+
+def walked(data):
+    """An object's keys and values in the order the reader's JSON.parse gives them: each key
+    that is an array index (a whole number below 2**32 - 1, written without a sign or a leading
+    zero) first, in its numeric order, then the rest as they are written (A3 of the bounds
+    round's search: the 16 paths of a machine said were each validator's own first 16)."""
+    first = sorted(
+        (int(key), key) for key in data if ARRAY_INDEX.fullmatch(key) and int(key) < (1 << 32) - 1
+    )
+    taken = {key for _, key in first}
+    return [(key, data[key]) for _, key in first] + [
+        (key, value) for key, value in data.items() if key not in taken
+    ]
 
 
 class Package:
@@ -808,9 +950,22 @@ class Package:
             return None
         self.parsed[path] = data
         self.unparsed.discard(path)
-        for where in machine_paths(data):
+        # At most C.PLACES_LIMIT paths of a machine are said of a document, each written where it
+        # is said, and a last line says how many more there are (F6 of the search, the lane's
+        # proposal: a key of a million characters over 7,000 places ran out of memory). Every place
+        # of a number that is not finite is kept, as its parts (finite_under).
+        found = machine_paths(data)
+        if len(found) > C.PLACES_LIMIT:  # the 16 said are those the reader says (walked)
+            found = machine_paths(data, walk=walked)
+        for at in found[: C.PLACES_LIMIT]:
+            where = written(at)
             self.report.add("machine.path", f"{path} holds a path of a machine at {where or 'its top'}.", path, where or None)
-        self.report.infinite[path] = infinite_paths(data)
+        if len(found) > C.PLACES_LIMIT:
+            more = len(found) - C.PLACES_LIMIT
+            said = f"{path} holds {more:,} more paths of a machine, not said each"
+            self.report.add("machine.path", f"{said} (at most {C.PLACES_LIMIT} are).", path, None)
+        if holds_infinite(data):  # its places found where a problem is said of it (C1)
+            self.report.infinite[path] = data
         return data
 
 
@@ -1263,6 +1418,63 @@ class Index:
                 self.arrays[key] = held
             else:
                 self.broken.add(key)
+        self.shared_bytes()
+
+    def shared_bytes(self):
+        """The bytes a run's chunks declare over bytes another of its chunks declares too, held to
+        C.SHARED_LIMIT before any byte is read (F3 of the search, 10 December 2026, the lane's
+        proposal: the viewer's own packages of bodies give two arrays one span of a data file, so a
+        share is allowed, and chunks over the same bytes declared 8.4 GB from 2.3 MB on disk). The
+        spans of the data files (every play chunk's, as locator reads it whatever else it gives,
+        and every raw source's) are swept once in order: the bytes shared are their lengths past
+        the bytes they cover. Past the limit, size.cap, and no array with a chunk that shares is
+        read on: every such chunk is found (the one that holds the furthest end with the one that
+        begins before it), so no order of the arrays decides which. A .npz member named by more
+        than one chunk shares the bytes they declare past the largest (B2 of this round's search:
+        16 chunks of one member declared 4 GiB from 261 KB)."""
+        spans, members = [], {}  # (data file, member) -> [(the bytes a chunk declares, its array)]
+        for key, held in self.arrays.items():
+            for chunk in held["chunks"]:
+                where = chunk.get("source") if self.level == "source" else chunk
+                member = isinstance(where, dict) and self.level == "source"
+                member = member and where.get("kind") == "npz_member"
+                if member and is_text(where.get("resource")) and is_text(where.get("member")):
+                    rows = chunk.get("row_count")
+                    row = C.row_bytes(held["dtype"], held["shape"])
+                    named = members.setdefault((where["resource"], where["member"]), [])
+                    named.append((int(rows) * row if C.count(rows) else 0, key))
+                    continue
+                raw = isinstance(where, dict)
+                raw = raw and (self.level == "play" or where.get("kind") == "raw")
+                if not (raw and isinstance(where.get("resource"), str)):
+                    continue
+                offset, length = where.get("byte_offset"), where.get("byte_length")
+                if C.count(offset) and C.count(length) and length > 0:
+                    end = int(offset) + int(length)
+                    spans.append((where["resource"], int(offset), end, key))
+        spans.sort(key=lambda span: span[:3])
+        shared, sharing, reach = 0, set(), {}  # resource -> (the furthest end so far, its array)
+        for resource, start, end, key in spans:
+            furthest, holder = reach.get(resource, (0, None))
+            if start < furthest:
+                shared += min(end, furthest) - start
+                sharing.update((key, holder))
+            if end > furthest:
+                reach[resource] = (end, key)
+        for named in members.values():
+            if len(named) > 1:
+                shared += sum(declared for declared, _ in named) - max(named)[0]
+                sharing.update(key for _, key in named)
+        if shared > C.SHARED_LIMIT:
+            said = f"its chunks declare {shared:,} bytes that another of its chunks declares too"
+            said = f"{said}, over the limit of {C.SHARED_LIMIT:,}"
+            said = f"{said}: the arrays that share are not read"
+            said = f"{self.file}: {said}."
+            self.package.report.add("size.cap", said, self.file, "arrays")
+            for key in sharing:
+                self.arrays.pop(key, None)
+                self.sound.discard(key)
+                self.broken.add(key)
 
     def descriptor(self, key, d):
         """An array's descriptor held to the contract: the descriptor with its whole numbers as integers, or None where it
@@ -1275,6 +1487,11 @@ class Index:
         ok = ok and isinstance(d.get("index_maps", {}), dict) and isinstance(d.get("chunks"), list) and all(isinstance(chunk, dict) for chunk in d["chunks"])
         if not ok:
             report.add("array.descriptor", f"{file}: the array {key!r} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.", file, field)
+            return None
+        if len(shape) > C.AXES_LIMIT:
+            # F2 of the search: held before any product of the shape is taken (row_bytes, bricks).
+            said = f"{file}: the array {key!r} has {len(shape)} axes: an array has at most"
+            report.add("array.descriptor", f"{said} {C.AXES_LIMIT}.", file, f"{field}.shape")
             return None
         shape = [int(n) for n in shape]
         # Bricks are a field's on a grid (revision 2.0, step 6), cut by the packager: an array of a
@@ -1567,9 +1784,14 @@ class Index:
                     # a zip can say little and hold much.
                     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
                         info = archive.getinfo(f"{where['member']}.npy")
-                        if info.file_size > chunk["row_count"] * C.row_bytes(d["dtype"], d["shape"]) + 65_536:
-                            raise ValueError("the member is larger than its descriptor says")
-                        member = read_npy(archive.read(info), where["member"])
+                        claim = chunk["row_count"] * C.row_bytes(d["dtype"], d["shape"]) + 65_536
+                        body = member_bytes(archive, info, claim)
+                    # Its type and shape held to the descriptor's before any value is made (B4
+                    # of this round's search: 16 million elements of text were made first, 25 s).
+                    member = read_npy(body, where["member"], values=False)
+                    held = member.descr == C.NPY_DESCR[d["dtype"]]
+                    if held and list(member.shape) == [chunk["row_count"], *d["shape"][1:]]:
+                        member = read_npy(body, where["member"])
                 # What a zip of untrusted bytes may raise beside these (B4 of the lead's review): an
                 # encrypted member, a compression it does not read, a stream that ends or is bad.
                 except UNREADABLE_ZIP as error:
@@ -2459,27 +2681,143 @@ def read_events(package, view, file, run_id):
 HELD = ("hold", "sample_only")  # the policies under which a sample at a time breaks a track there
 
 
-def held_at(track, time, segments):
-    """Whether a track has a sample at `time`, as the same 64-bit number, in an entry whose every array is held or read
-    at its samples only (each policy of the track's kind is hold or sample_only): such a sample breaks it there.
-    `segments` is the track's stream: {segment id: its times}. A track of a kind the contract does not have has none."""
-    kind = track.get("kind")
-    if not (isinstance(kind, str) and kind in TRACKS):
+class HeldSamples:
+    """Where a track has a sample at a time, as the same 64-bit number, in an entry whose every
+    array is held or read at its samples only (each policy of the track's kind is hold or
+    sample_only): such a sample breaks it there. Made once for each track an event breaks (B6
+    of the bounds round's search: each break walked every entry of the track, 16,000 entries by
+    16,000 breaks past 60 s): each segment of such an entry once, its times as they are kept,
+    ordered by their first time beside the furthest last time so far, so that a time is searched
+    only in the segments that can hold it (in a stream whose segments follow one another, one,
+    or two where one ends where the next starts). `segments` is the track's stream: {segment id:
+    its times}. A track of a kind the contract does not have has none."""
+
+    def __init__(self, track, segments):
+        held, seen, kind = [], set(), track.get("kind")
+        known = isinstance(kind, str) and kind in TRACKS
+        policies = TRACKS[kind]["arrays"](track)[1] if known else None
+        entries = track.get("segments") if isinstance(track.get("segments"), list) else []
+        for entry in entries if policies is not None else []:
+            named = isinstance(entry, dict) and isinstance(entry.get("segment_id"), str)
+            if not (named and isinstance(entry.get("interpolation"), dict)):
+                continue
+            times = segments.get(entry["segment_id"])  # increasing where it is kept (held_in)
+            if times is None or not len(times) or entry["segment_id"] in seen:
+                continue
+            if all(entry["interpolation"].get(role) in HELD for role in policies):
+                seen.add(entry["segment_id"])
+                held.append(times)
+        held.sort(key=lambda times: times[0])
+        self.held, self.firsts = held, [times[0] for times in held]
+        self.reach = list(itertools.accumulate((times[-1] for times in held), max))
+
+    def at(self, time):
+        if not C.number(time):
+            return False
+        time = float(time)
+        j = bisect.bisect_right(self.firsts, time) - 1
+        while j >= 0 and self.reach[j] >= time:  # no segment before j reaches the time
+            if held_in(self.held[j], time):
+                return True
+            j -= 1
         return False
-    _, policies = TRACKS[kind]["arrays"](track)
-    for entry in track.get("segments") if isinstance(track.get("segments"), list) else []:
-        if not (isinstance(entry, dict) and isinstance(entry.get("segment_id"), str) and isinstance(entry.get("interpolation"), dict)):
-            continue
-        times = segments.get(entry["segment_id"])
-        if times is not None and all(entry["interpolation"].get(role) in HELD for role in policies) and any(C.same_time(time, value) for value in times):
-            return True
-    return False
+
+
+def held_in(times, time):
+    """Whether a segment's times hold `time`, as C.same_time holds it (+0 and -0 one time): a
+    segment's times are kept only where they increase strictly (read_times), so a bisect in them
+    as they are finds it, and no set is made of them (F10 of the search, 10 December 2026, each
+    time scanned for each event; A5 of the bounds round's search, a set of every time of a
+    stream took six times its data, 1.39 GB for 16 million times)."""
+    at = bisect.bisect_left(times, time)
+    return at < len(times) and times[at] == time
+
+
+class Starts:
+    """The starts of a stream's segments, read once for every event that breaks a track on it
+    (F10 of the search): whether a time is one of them, as C.same_time holds it, and the nearest,
+    the first in their order at the least distance abs(start - time), as min(...) over them all
+    gave it. Starts of one value are one group, whose first is its least in their order, and
+    every start of a group is at one distance. Within a family whose distances grow (as floats,
+    whose rounding keeps their order) as a start moves away from the time, the least is at a
+    neighbour, and the groups at it lie in one run on each side, whose ends are found by bisect;
+    the first of them in their order is the least of a table made once (B5 of the bounds round's
+    search: a time far from tiny starts is at one rounded distance from them all, and each
+    break walked every group). Every start, where the time is a float (an int start meets it as
+    a float); and where the time is an int, the int starts (exact) and the float starts (as
+    floats) apart, the least of the two taken."""
+
+    def __init__(self, starts):
+        numbered = [(k, value) for k, value in enumerate(starts) if C.number(value)]
+        self.numbers = {float(value) for _, value in numbered}
+        self.every = self.family(numbered, float)
+        self.ints = self.family([(k, v) for k, v in numbered if isinstance(v, int)], int)
+        self.floats = self.family([(k, v) for k, v in numbered if not isinstance(v, int)], float)
+
+    @staticmethod
+    def family(numbered, key):
+        firsts = {}
+        for k, value in numbered:
+            firsts.setdefault(key(value), (k, value))  # each group's first in their order
+        keys = sorted(firsts)
+        return keys, [firsts[at] for at in keys], key, []  # [] for its table, made where asked
+
+    @staticmethod
+    def table(firsts, least):
+        """least[j][i]: the place of the first in their order of the groups i to i + 2**j - 1,
+        made once, the first time a run of more than two groups is asked of."""
+        if not least:
+            least.append(list(range(len(firsts))))
+            while 2 ** len(least) <= len(firsts):
+                last, step = least[-1], 2 ** (len(least) - 1)
+                pairs = zip(last, last[step:], strict=False)
+                least.append([min(a, b, key=lambda at: firsts[at][0]) for a, b in pairs])
+        return least
+
+    def has(self, time):
+        return C.number(time) and float(time) in self.numbers
+
+    def nearest(self, time):
+        families = [self.ints, self.floats] if isinstance(time, int) else [self.every]
+        found = [self.least(family, time) for family in families]
+        found = [item for item in found if item is not None]
+        if not found:
+            return None
+        best = min(distance for distance, _ in found)
+        items = (item for distance, item in found if distance == best)
+        return min(items, key=lambda item: item[0])[1]
+
+    @staticmethod
+    def least(family, time):
+        keys, firsts, key, least = family
+        if not keys:
+            return None
+
+        def distance(j):
+            return abs(firsts[j][1] - time)
+
+        at = bisect.bisect_left(keys, key(time))
+        best = min(distance(j) for j in (at - 1, at) if 0 <= j < len(keys))
+        # The run at the least distance below the time ends at at - 1, and above it begins at at.
+        low, high = at, at - 1
+        if at > 0 and distance(at - 1) == best:
+            low = bisect.bisect_left(range(at), True, key=lambda j: distance(j) == best)
+        if at < len(keys) and distance(at) == best:
+            above = range(at, len(keys))
+            high = bisect.bisect_left(above, True, key=lambda j: distance(j) != best) + at - 1
+        if high - low < 2:
+            return best, min(firsts[low : high + 1])
+        least = Starts.table(firsts, least)
+        span = (high - low + 1).bit_length() - 1
+        ends = (least[span][low], least[span][high - 2**span + 1])
+        return best, firsts[min(ends, key=lambda j: firsts[j][0])]
 
 
 def check_events(report, events, file, view, tracks, entities, streams, start, end, example):
     """Each event: its identity, its kind (held to the engine's own names where it is sound), its timing, and that a
     track it breaks is broken at its time, as the same number."""
     ids, taken = set(), set()
+    read_once, held = {}, {}  # stream id -> its Starts; track id -> its HeldSamples
     supports = {}  # stream id -> the supports of its segments
     for stream in view.get("streams") if isinstance(view.get("streams"), list) else []:
         if isinstance(stream, dict) and is_id(stream.get("stream_id")) and isinstance(stream.get("segments"), list):
@@ -2519,14 +2857,52 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
                 continue
             track, time = tracks[item["track_id"]], timing["time_s"]
             stream = track.get("stream_id") if isinstance(track.get("stream_id"), str) else None
-            starts = [support.get("start_s") for support in supports.get(stream, [])]
-            if not held_at(track, time, streams.get(stream) or {}) and not any(C.same_time(time, value) for value in starts):
-                nearest = min((value for value in starts if C.number(value)), key=lambda value: abs(value - time), default=None)
+            if stream not in read_once:  # its times and starts made once (F10 of the search)
+                starts = Starts([support.get("start_s") for support in supports.get(stream, [])])
+                read_once[stream] = starts
+            starts = read_once[stream]
+            if item["track_id"] not in held:  # its held entries made once (B6)
+                held[item["track_id"]] = HeldSamples(track, streams.get(stream) or {})
+            if not held[item["track_id"]].at(time) and not starts.has(time):
+                nearest = starts.nearest(time)
                 report.add("event.boundary", f"{file}: the event {event['event_id']!r} breaks the track {item['track_id']!r} at {float(time)!r}, and its stream has no segment that starts there (the nearest starts at {nearest!r}) and no held sample there: one boundary is one number.", file, here)
 
 
+def reach_of(name, frames, reach):
+    """Where the walk from the frame `name` up its declared parents stops: None where it reaches
+    world, else (the parent it stops at,): one not declared, or one it met before (a loop). One
+    walk settles every frame on its path in `reach`, and a walk that meets a settled frame takes
+    its result, which is the walk's own: a frame whose parents reach world, or stop at one not
+    declared, does so from every frame whose chain meets it; on a loop each frame stops at itself,
+    and a frame before the loop at the loop's first frame it meets (F5 of the search, 10 December
+    2026: each frame walked the whole chain, a chain's length squared)."""
+    path, place = [], {}
+    here = name
+    while here not in reach:
+        place[here] = len(path)
+        path.append(here)
+        parent = frames[here].get("parent_frame_id")
+        if parent == "world":
+            reach[here] = None
+            break
+        if not isinstance(parent, str) or parent not in frames:
+            reach[here] = (parent,)
+            break
+        if parent in place:
+            for member in path[place[parent]:]:
+                reach[member] = (member,)
+            for before in path[: place[parent]]:
+                reach[before] = (parent,)
+            return reach[name]
+        here = parent
+    result = reach[here]
+    for member in path:
+        reach.setdefault(member, result)
+    return reach[name]
+
+
 def check_frames(report, view, tracks, file):
-    frames = {}
+    frames, reach, quoted = {}, {}, {}  # quoted: id of a stop's parent -> its words (B7)
     for f, frame in enumerate(section(view, "frames")):
         at = f"frames[{f}]"
         if not (isinstance(frame, dict) and is_id(frame.get("frame_id")) and frame["frame_id"] != "world" and frame["frame_id"] not in frames):
@@ -2538,16 +2914,16 @@ def check_frames(report, view, tracks, file):
         if not (isinstance(frame, dict) and isinstance(frame.get("frame_id"), str) and frames.get(frame["frame_id"]) is frame):
             continue
         name = frame["frame_id"]
-        seen, here = {name}, frame
-        while here is not None:
-            parent = here.get("parent_frame_id")
-            if parent == "world":
-                break
-            if not isinstance(parent, str) or parent not in frames or parent in seen:
-                report.add("frame.parent", f"{file}: the frame {name!r} does not reach `world` through declared parents (at {parent!r}).", file, f"{at}.parent_frame_id")
-                break
-            seen.add(parent)
-            here = frames[parent]
+        stop = reach_of(name, frames, reach)
+        if stop is not None:
+            # Each stop quoted once, and no further than a sentence is said (SENTENCE_LIMIT), so
+            # that a stop of 3 MB met by 1,000 frames is not written 1,000 times (B7 of this
+            # round's search); the words said are as they were, cut where the report cuts them.
+            if id(stop[0]) not in quoted:  # one parent, however many stops hold it
+                quoted[id(stop[0])] = repr(stop[0])[: SENTENCE_LIMIT + 1]
+            said = f"does not reach `world` through declared parents (at {quoted[id(stop[0])]})"
+            said = f"{file}: the frame {name!r} {said}."
+            report.add("frame.parent", said, file, f"{at}.parent_frame_id")
         # Every frame states where it comes from (section 5.4).
         origin(report, frame.get("origin"), file, f"{at}.origin")
         drives = [key for key in ("static", "pose_track_id", "phase_attachment") if key in frame]
@@ -4586,6 +4962,33 @@ def may_give_bricks(view):
     return out
 
 
+def fields_declared(index, fields, sound, tracks):
+    """The bytes of a run's fields as their descriptors declare them (F3 of the search): each
+    sound field's present masks, and each field track's entries' arrays and their levels' arrays,
+    each array once, of those the index holds."""
+    keys = set()
+    for name in sound:
+        for epoch in fields[name]["epochs"]:
+            grid = epoch.get("grid")
+            if isinstance(grid, dict) and isinstance(grid.get("arrays"), dict):
+                keys.add(grid["arrays"].get("present"))
+    for track in tracks.values():
+        entries = track.get("segments") if track.get("kind") == "field" else None
+        for entry in entries if isinstance(entries, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            named = entry.get("arrays") if isinstance(entry.get("arrays"), dict) else {}
+            keys.update(value for value in named.values() if isinstance(value, str))
+            levels = entry.get("levels") if isinstance(entry.get("levels"), list) else []
+            for level in levels:
+                if isinstance(level, dict):  # a level's array named in words (a list or an object
+                    # there is field.level, said where its form is held: A1 of this round's search)
+                    named = (level.get(role) for role in ("value", "validity"))
+                    keys.update(value for value in named if isinstance(value, str))
+    held = (index.arrays[key] for key in keys if isinstance(key, str) and key in index.arrays)
+    return sum(math.prod(d["shape"]) * C.DTYPES[d["dtype"]][1] for d in held)
+
+
 def check_on_fields(
     report, view, index, tracks, grids, fields, sound, entities, file, used, ranged, sampled
 ):
@@ -4602,6 +5005,16 @@ def check_on_fields(
     (size.cap). A field that is not sound is said of the field, and its track is not held."""
     supports = segment_supports(view)
     presents, total = {}, 0
+    # The bytes the run's fields declare, from the descriptors alone, said before any mask or row
+    # of them is read (F3 of the search, 10 December 2026, the lane's proposal): every present
+    # mask, every field track entry's arrays and every level's, as declared, which the total read
+    # below never passes. Over the limit, nothing of the fields is read.
+    declared = fields_declared(index, fields, sound, tracks)
+    if declared > C.FIELDS_LIMIT:
+        said = f"the run's fields over all levels, with their masks, are {declared:,} bytes"
+        said = f"{file}: {said}, over the limit of {C.FIELDS_LIMIT:,}."
+        report.add("size.cap", said, file, "fields")
+        return presents
     ok_bricks = may_give_bricks(view)
     for name in sorted(sound):
         field = fields[name]
@@ -6461,6 +6874,14 @@ def same_value(a, b):
     return a == b
 
 
+def point_key(value):
+    """A number of a sweep's point as same_value compares it: a finite number by its 64-bit
+    value (+0 and -0 one key), one that is not finite by its sign."""
+    if value_kind(value) == "number":
+        return ("number", float(value))
+    return ("infinite", value > 0)
+
+
 def numeric(value):
     """A number, finite or not (whether it is finite is value.finite's): never true or false."""
     return value_kind(value) in ("number", "infinite")
@@ -6601,7 +7022,9 @@ def check_comparisons(report, manifest, runs, picks):
                 for parameter_id in ids:
                     if parameter_id not in declared:
                         report.add("comparison.sweep", f"{file}: the sweep at {at} is over {parameter_id!r}, which the manifest does not declare.", file, f"{at}.parameter_ids")
-                points = []
+                # Each point once in a set, keyed as same_value compares them (F14 of the
+                # search, 10 December 2026: each against every earlier point cost its square).
+                points = set()
                 for case_id in held:
                     for member in cases[case_id]:
                         for parameter_id in ids:
@@ -6610,9 +7033,12 @@ def check_comparisons(report, manifest, runs, picks):
                     given = cases[case_id][0]["parameters"] or {}
                     point = [given.get(parameter_id) for parameter_id in ids]
                     if all(numeric(value) for value in point):
-                        if any(all(same_value(a, b) for a, b in zip(point, other)) for other in points):
-                            report.add("comparison.sweep", f"{file}: the sweep at {at}: the case {case_id!r} gives the same point as another of its cases.", file, f"{at}.cases")
-                        points.append(point)
+                        key = tuple(point_key(value) for value in point)
+                        if key in points:
+                            said = f"the case {case_id!r} gives the same point as another"
+                            said = f"{file}: the sweep at {at}: {said} of its cases."
+                            report.add("comparison.sweep", said, file, f"{at}.cases")
+                        points.add(key)
         if kind == "models" and not is_text(item.get("same")):
             report.add("comparison.field", f"{file}: the models at {at} do not say in words what they were given alike (same).", file, f"{at}.same")
         if "pairs" in item:

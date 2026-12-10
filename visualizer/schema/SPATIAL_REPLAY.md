@@ -132,7 +132,7 @@ The tables below give each field's type as one of these forms.
 | Form | What it is |
 | --- | --- |
 | words | A string with at least one character other than space, tab, line feed and carriage return (`[^ \t\n\r]`). |
-| id | A string of the form `^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`: letters and digits, joined by single dots, underscores or hyphens. |
+| id | A string of the form `^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`: letters and digits, joined by single dots, underscores or hyphens, at most 256 characters (the names' `id`; the lane's proposal to the lead, 10 December 2026). |
 | entity id | Words. An entity's id is not held to the id form. |
 | array id | A string: a key of the index's `arrays`. An array's id is not held to the id form. |
 | path | A string of the form `^(?!\.\.?(/\|$))(?!.*/\.\.?(/\|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`: relative, with forward slashes, no empty part, no `.` or `..` part, and only letters, digits, dot, dash and underscore (so no drive letter). It is resolved against the folder of the document that names it. |
@@ -2030,7 +2030,13 @@ the three equal. Its entries:
   **`detail_applies`**: `tracks`, `entities`, `representations`; **`detail_physical_origins`**: `simulated`,
   `reconstructed`.
 - **`limits`**: `manifest` 1,048,576, `json` 8,388,608, `resource` 1,073,741,824 bytes (rule 9); `whole`
-  9,007,199,254,740,991, the largest whole number ("Forms"); `depth` 64, how deep a document nests at most ("Forms").
+  9,007,199,254,740,991, the largest whole number ("Forms"); `depth` 64, how deep a document nests at most ("Forms");
+  `axes` 8, how many axes an array has at most (`array.descriptor`, said before any product of its shape is taken);
+  `places` 16, how many paths of a machine are said of one document (those past them said in one last line, the 16
+  those the reader walks first; every place of a number that is not finite is kept); `shared` 268,435,456, how many
+  bytes a run's chunks may declare that another of its chunks declares too (`size.cap` past it, said before any byte is
+  read); `id` 256, how many characters an id has at most (the pattern's lookahead); the lane's proposals to the lead,
+  10 December 2026, each one line in the engine's table and the reader's copy.
 - **`patterns`**: `id`, `namespaced`, `capability`, `path`, `sha256` and `words`, as "Forms" gives them; `version`
   (`schema_version`), `created` (`created_utc`), `category` (a category's number, `^(0|[1-9][0-9]*)$`) and `machine`
   (rule 11).
@@ -2403,7 +2409,7 @@ makes a package unreadable; a note does not.
 | `path.link` | problem | A file is a link: a package holds its files itself, and no link is followed. |
 | `path.kind` | problem | What a path names is not a plain file. |
 | `path.form` | problem | A path is not relative, or has a `..` part, an empty part or a character outside letters, digits, dot, dash and underscore. |
-| `size.cap` | problem | A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read; or a run's fields over all their levels, with their masks, are over 4 GiB. |
+| `size.cap` | problem | A file is larger than this reader's cap for its kind, or its index gives a data file a length over the cap, and is not read; or a run's fields over all their levels, with their masks, are over 4 GiB; or a run's chunks declare more than 256 MiB of bytes that another of its chunks declares too. |
 | `json.invalid` | problem | A document is not UTF-8 JSON, holds NaN or Infinity, or nests deeper than 64. |
 | `machine.path` | problem | A package holds a path of a machine. |
 | `manifest.format` | problem | The manifest's format is not cells.experiment_package@3; a file of the first replay path, or of an earlier revision of this contract (@2), is named as such. |
@@ -2655,18 +2661,45 @@ promoted as the limit of a run's fields, approved as measured; a document nested
 both validators (O28); a map of a `sample` axis refused, `array.descriptor`, in both (O29); tracks on entities kept as
 main holds them for the promotion (O30); and `worked` kept to `rate` and `turns`.
 
-**The lead's independent review of 10 December 2026** (five blocking faults and four smaller ones, each mended on the
-lane's branch with a row of the engine's tests and of the parity file that fails before it): none of the review's
-inputs makes either validator throw, hang or run past its bounds. A search for the same kinds of fault beyond the
-review found fifteen more; seven are mended the same way (one, of an array's axes, in part), and nine are put to the
-lead: four that need a limit or a refusal of the lead's (the number of an array's axes, chunks that share bytes, the
-places kept of a document, a `.npz` member's size) and five walks that cost the product of two counts within the
-caps. What the text says because of it: an exchange
-whose `entity_ids` are not its bodies' ids is `track.entity`, once, and its rows are not read (B1; both validators had
-thrown counting them); an array of no rows with bricks, and a level of a factor far past its grid, cost no more than
-their bytes (B2, B3: no rule changed, and every level the same bytes); a path the system cannot reach is a file that
-is not there (rule 10; B4, with a `.npy` or `.npz` member that cannot be read, `npz.member`); a member's number of more
-than ten digits is none, in every place the id's form is taken (NB1, "A member's id" and the hints' `centre_on`); and
-an integer of any length too large for 64 bits is `value.finite`, or drops the document of hints (NB2, "Forms"). B5
-and NB3 are the recorder's (a member born or retired at a cut written with its producer's mask; a carrier's part that
-is not a dict refused by name), and NB4 the engine's words.
+**The lead's independent review of 10 December 2026, and the searches beyond it.** Every kind of fault the review and
+the two searches found (the second of the mends of the first) is bounded, each mended in both validators where both
+have it, with a row of the engine's tests and of the parity file that fails before it:
+
+- **Throws:** an exchange whose `entity_ids` are not its bodies' ids is `track.entity`, once, its rows not read (B1);
+  a path the system cannot reach, or a file that may not be read, is a file that is not there (rule 10; B4, F9); a
+  `.npy` or `.npz` member that cannot be read, a bad LZMA stream among them, is `npz.member` (B4); a member's number
+  of more than ten digits is none (NB1); an integer of any length too large for 64 bits is `value.finite`, or drops the
+  document of hints (NB2); a sentence of a row past a data file says so (F2); a list of problems is never spread into
+  one call (F4); text of no width is refused (F7); a report as text writes a lone surrogate escaped (F15); a level's
+  array named by a list or an object is `field.level` (A1); a segment's times are searched sorted, never held in a set,
+  whatever their count (A4).
+- **Work that a document's numbers ask for:** a run's bricks made one at a time, each held once in a set (B2, F1); a
+  level's offsets stop at its grid (B3); an array has at most 8 axes, `array.descriptor` before any product of its
+  shape (F2); a `.npz` member held to its descriptor's claim and a data file's limit before and while it is
+  decompressed, and read only where it is stored or deflated, as NumPy writes one (F8, B3); a member's type and shape
+  held to its descriptor's before any value is made (B4 of the second search); the bytes a run's chunks declare that
+  another of its chunks declares too (a span of a data file, whatever a play chunk's kind, or a `.npz` member named
+  twice) held to `shared`, `size.cap` past it, said before any byte is read, and no array that shares read on (F3, B1,
+  B2); and the bytes of a run's fields said from their descriptors (`size.cap`) before any mask or row of them is read
+  (F3).
+- **Walks that cost two counts' product:** each map's axis, each sweep's point, each event's sample and start (the
+  starts at one least distance found as a run by bisect), a track's held entries, each problem's places not finite,
+  each new problem against those before it, and each frame's chain are each looked up once (F12, F14, F10, B5, B6,
+  F13, F11, F5), and each frame's stop quoted once (B7), every report as it was, sentence for sentence; a sentence of
+  either validator's report says at most 2,000 characters, the rest as " ..." (the tools' as before, the reader's
+  now as theirs, so that its report can be written), and an id has at most 256 characters, so that no sentence said
+  for each of many items quotes a long word they do not hold (found by the last sweep: a track named by a million
+  characters, quoted for each of its 16,000 entries).
+- **Places and what is kept:** a place in a document is carried as its parts and written only where it is said; at
+  most 16 paths of a machine are said of a document, the 16 the reader walks first, those past them in one last line
+  (F6, A3); every place of a number that is not finite is held against the fields said part by part, never written
+  whole, found only where a problem is said of its document, and only such a document is kept (F6, C1); a segment's
+  times are searched where they are kept (A5).
+
+F2, F3, F6 and F8 are the lane's proposals to the lead (the limits `axes` 8, `places` 16 and `shared` 268,435,456; a
+`.npz` member held to its claim and a data file's limit, stored or deflated), and so is the limit `id` 256, each built
+and each one line to change.
+F3 allows a share of bytes, held to `shared`, because the viewer's own packages of bodies give two arrays one span.
+Nothing the review or the two searches found is left unbounded. B5 and NB3 of the review are the recorder's (a member
+born or retired at a cut written with its producer's mask; a carrier's part that is not a dict refused by name), and
+NB4 the engine's words.

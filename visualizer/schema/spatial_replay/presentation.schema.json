@@ -303,7 +303,7 @@
   "id": {
    "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
    "type": "string",
-   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+   "pattern": "^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
   },
   "number": {
    "description": "A finite 64-bit number. JSON holds no NaN or Infinity, the validators refuse a document that writes one, and a number too large for 64 bits is refused by its field's own code.",
@@ -330,7 +330,7 @@
     },
     {
      "type": "string",
-     "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*:(0|[1-9][0-9]*)$"
+     "pattern": "^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*:(0|[1-9][0-9]*)$"
     }
    ]
   }

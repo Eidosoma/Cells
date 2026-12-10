@@ -607,7 +607,7 @@ def producer_identity(source):
             f"none where clean) and says (plain words, at most {SENTENCE} characters), and "
             "nothing else"
         )
-    found = V.machine_paths(source)
+    found = [V.written(at) for at in V.machine_paths(source)]  # places as their words (F6)
     if found:
         raise RecordingRefused(
             f"the producer's source holds a path of a machine at {', '.join(found)}: its code is "

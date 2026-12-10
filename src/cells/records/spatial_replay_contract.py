@@ -1339,9 +1339,32 @@ RESOURCE_LIMIT = 1 << 30  # one data file, as its index gives its size
 # deeper is json.invalid in both validators, found on its text before it is parsed (nests_past),
 # so that no walk over it recurses past the limit.
 DEPTH_LIMIT = 64
+# How many axes an array has at most (F2 of the search, 10 December 2026, the lane's proposal to
+# the lead; the deepest array the contract makes has 5): more is array.descriptor, said before any
+# product of its shape is taken, so that a shape of very many axes costs no bigint product. Another
+# number is this one line, and the reader's copy (names()' limits) is held equal to it.
+AXES_LIMIT = 8
+# How many bytes a run's chunks may declare that another of its chunks declares too (F3 of the
+# search, 10 December 2026, the lane's proposal): a share is allowed (the viewer's own packages of
+# bodies give two arrays one span of a data file), and past this many bytes shared, size.cap is
+# said before any byte is read and the arrays that share are not read. One line, and names()'
+# limits.
+SHARED_LIMIT = 1 << 28
+# How many places of one code are said of one document (F6 of the search, 10 December 2026, the
+# lane's proposal): a path of a machine is found as its parts, at most this many are written and
+# said, and those past them in one last line. Every place of a number that is not finite is kept,
+# as its parts, and is never written whole (the validator's finite_under). One line, and names()'
+# limits.
+PLACES_LIMIT = 16
 # The characters that shape a JSON text's nesting, a string's quote and its escape among them.
 NESTING = re.compile(r'[\\"\[\]{}]')
-ID_PATTERN = r"^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+# An id is at most ID_LIMIT characters (the lane's proposal to the lead, 10 December 2026: an id
+# of a million characters, quoted in a sentence said for each of 16,000 entries of its track, cost
+# both validators their product; the longest id of every fixture is 64). A lookahead of the
+# pattern, which both validators', the recorder's and the schemas' patterns read alike. One line,
+# and names()' limits.
+ID_LIMIT = 256
+ID_PATTERN = rf"^(?=.{{1,{ID_LIMIT}}}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
 NAMESPACED_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$"  # <namespace>.<word>: one dot, each part from a letter
 CAPABILITY_PATTERN = r"^[a-z][a-z0-9_]*@[1-9][0-9]*$"  # <name>@<major>, the major a whole number from 1
 PATH_PATTERN = r"^(?!\.\.?(/|$))(?!.*/\.\.?(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
@@ -1697,7 +1720,8 @@ def names():
         "detail_physical_origins": list(DETAIL_PHYSICAL_ORIGINS),
         "limits": {
             "manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT,
-            "whole": WHOLE_LIMIT, "depth": DEPTH_LIMIT,
+            "whole": WHOLE_LIMIT, "depth": DEPTH_LIMIT, "axes": AXES_LIMIT, "places": PLACES_LIMIT,
+            "shared": SHARED_LIMIT, "id": ID_LIMIT,
         },
         "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN, "words": WORDS_PATTERN, "version": VERSION_PATTERN, "created": CREATED_PATTERN, "category": CATEGORY_PATTERN, "machine": MACHINE_PATTERN},
         "source_kinds": list(SOURCE_KINDS),

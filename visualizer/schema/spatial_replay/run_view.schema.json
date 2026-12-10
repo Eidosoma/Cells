@@ -1986,7 +1986,7 @@
   "id": {
    "description": "An id of the contract's form: letters and digits, joined by single dots, underscores or hyphens.",
    "type": "string",
-   "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+   "pattern": "^(?=.{1,256}$)[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
   },
   "path": {
    "description": "A path inside the package: relative, with forward slashes, no `.` or `..` part, no empty part, no drive letter, and only letters, digits, dot, dash and underscore.",

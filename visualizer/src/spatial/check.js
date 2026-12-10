@@ -25,7 +25,7 @@
 // (SurfaceDomain.checkFaces, PopulationDomain.checkJoins) and a summary over a population (summaryProblem,
 // quantity.summary); and body models and what models a part. It names a track of a kind it does not read as a problem.
 
-import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, brickCounts, brickExtent, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, DTYPES, FORMATS, MANIFEST_FILE, NAMES, SENTENCE_LIMIT, brickCounts, brickExtent, cutSentence, isCapability, isCount, isDigest, isId, isNamespaced, isNumber, isText, isWhole, joinPath, folderOf, memberId, memberNumber, memberParts, own, ownValue, rowBytes, safePath, sameTime } from "./contract.js";
 import { norm } from "./math.js";
 import { isEntityId } from "./presentation.js";
 
@@ -315,21 +315,45 @@ function shapeNeeds(shape) {
 const SHAPE_DOMAINS = Object.freeze({ surface: "surface" });
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
-/** Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key). */
-function machinePaths(data, at = "") {
-  if (Array.isArray(data)) return data.flatMap((value, k) => machinePaths(value, `${at}[${k}]`));
+/** A place in a JSON document as its parts (F6 of the search, 10 December 2026; place_of): [parent, kind, key, whether its
+ *  words are empty], its words written only where it is said (written). */
+export const placeOf = (parent, kind, key) => [parent, kind, key, kind === "key" && (parent === null || parent[3]) && key === ""];
+
+/** A place's words, as the walks wrote them: a key after words with a dot, a key first alone, an index in brackets. */
+export function written(at) {
+  const parts = [];
+  for (let here = at; here !== null; here = here[0]) {
+    const [parent, kind, key] = here, first = parent === null || parent[3];
+    parts.push(kind === "index" ? `[${key}]` : first ? String(key) : `.${key}`);
+  }
+  return parts.reverse().join("");
+}
+
+/** Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key). Places as
+ *  their parts (placeOf). */
+function machinePaths(data, at = null) {
+  if (Array.isArray(data)) return data.flatMap((value, k) => machinePaths(value, placeOf(at, "index", k)));
   if (isObject(data)) {
     return Object.entries(data).flatMap(([key, value]) => {
-      const here = at ? `${at}.${key}` : key;
+      const here = placeOf(at, "key", key);
       return [...(MACHINE.test(key) ? [here] : []), ...machinePaths(value, here)];
     });
   }
   return typeof data === "string" && MACHINE.test(data) ? [at] : [];
 }
 
-/** A JSON document of a package, as it is parsed, holds no path of a machine (section 5.2): every document is read so. */
+/**
+ * A JSON document of a package, as it is parsed, holds no path of a machine (section 5.2): every document is read so. At
+ * most NAMES.limits.places places are said of a document, and a last line says how many more there are (F6 of the
+ * search, the lane's proposal; the tools' validator's json_file).
+ */
 export function checkMachinePaths(add, data, file) {
-  for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where || "its top"}.`, file, where || null);
+  const found = machinePaths(data), limit = NAMES.limits.places;
+  for (const at of found.slice(0, limit)) {
+    const where = written(at);
+    add("machine.path", `${file} holds a path of a machine at ${where || "its top"}.`, file, where || null);
+  }
+  if (found.length > limit) add("machine.path", `${file} holds ${(found.length - limit).toLocaleString("en-US")} more paths of a machine, not said each (at most ${limit} are).`, file, null);
 }
 
 /**
@@ -623,14 +647,18 @@ export function checkComparisons(add, manifest, runs, refused) {
       if (!(Array.isArray(ids) && NAMES.sweep_parameters.includes(ids.length) && ids.every(isId) && new Set(ids).size === ids.length)) add("comparison.field", `${file}: the sweep at ${at} gives no list of one or two parameters, each once.`, file, `${at}.parameter_ids`);
       else {
         for (const parameterId of ids) if (!declared.has(parameterId)) add("comparison.sweep", `${file}: the sweep at ${at} is over ${JSON.stringify(parameterId)}, which the manifest does not declare.`, file, `${at}.parameter_ids`);
-        const points = [];
+        // Each point once in a set, keyed as sameValue compares them (F14 of the search, 10 December 2026: each held
+        // against every earlier point cost its square): a finite number by its value (String(-0) is "0"), one not finite
+        // by its sign.
+        const points = new Set(), keyOf = (value) => (valueKind(value) === "number" ? String(value) : value > 0 ? "+inf" : "-inf");
         for (const caseId of held) {
           for (const member of cases.get(caseId)) for (const parameterId of ids) if (!numeric(ownValue(member.parameters, parameterId))) add("comparison.sweep", `${file}: the sweep at ${at}: ${JSON.stringify(member.entry.run_id)} gives no number for ${JSON.stringify(parameterId)} (true and false are none).`, file, `${member.at}.parameters`);
           const given = cases.get(caseId)[0].parameters;
           const point = ids.map((parameterId) => ownValue(given, parameterId));
           if (point.every(numeric)) {
-            if (points.some((other) => other.every((value, n) => sameValue(value, point[n])))) add("comparison.sweep", `${file}: the sweep at ${at}: the case ${JSON.stringify(caseId)} gives the same point as another of its cases.`, file, `${at}.cases`);
-            points.push(point);
+            const key = point.map(keyOf).join("|");
+            if (points.has(key)) add("comparison.sweep", `${file}: the sweep at ${at}: the case ${JSON.stringify(caseId)} gives the same point as another of its cases.`, file, `${at}.cases`);
+            points.add(key);
           }
         }
       }
@@ -755,6 +783,12 @@ export function checkIndex(add, data, file, runId, view = null) {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.`, file, field);
       continue;
     }
+    // F2 of the search (10 December 2026, the lane's proposal): an array has at most NAMES.limits.axes axes, held before
+    // any product of its shape is taken.
+    if (shape.length > NAMES.limits.axes) {
+      add("array.descriptor", `${file}: the array ${JSON.stringify(key)} has ${shape.length} axes: an array has at most ${NAMES.limits.axes}.`, file, `${field}.shape`);
+      continue;
+    }
     // Bricks are a field's on a grid (revision 2.0, step 6), cut by the packager: an array whose axes are not a grid's is
     // said once, here, and not read on; one that may give them is held to their layout (checkBricked).
     if (own(d, "bricks") || d.chunks.some((chunk) => own(chunk, "brick"))) {
@@ -816,7 +850,43 @@ export function checkIndex(add, data, file, runId, view = null) {
     broken.delete(key);
     if (good) sound.add(key);
   }
+  sharedBytes(add, file, arrays, sound, broken);
   return { arrays, sound, broken, resources, count: Object.keys(data.arrays).length, bricked, file };
+}
+
+/**
+ * The bytes a run's chunks declare that another of its chunks declares too, held to NAMES.limits.shared before any byte
+ * is read (F3 of the search, 10 December 2026, the lane's proposal; the tools' validator's shared_bytes): a share is
+ * allowed (the viewer's own packages of bodies give two arrays one span of a data file). Each play chunk's span, as its
+ * bytes are read whatever else it gives, swept once in order: the bytes shared are their lengths past the bytes they
+ * cover. Past the limit, size.cap, and no array with a chunk that shares is read on: every such chunk is found (the one
+ * that holds the furthest end with the one that begins before it), so no order of the arrays decides which.
+ */
+function sharedBytes(add, file, arrays, sound, broken) {
+  const spans = [];
+  for (const [key, d] of Object.entries(arrays)) {
+    for (const chunk of d.chunks) if (isObject(chunk) && typeof chunk.resource === "string" && isCount(chunk.byte_offset) && isCount(chunk.byte_length) && chunk.byte_length > 0) spans.push([chunk.resource, chunk.byte_offset, chunk.byte_offset + chunk.byte_length, key]);
+  }
+  const before = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  spans.sort((a, b) => before(a[0], b[0]) || a[1] - b[1] || a[2] - b[2]);
+  const reach = new Map(), sharing = new Set(); // resource -> [the furthest end so far, its array]
+  let shared = 0;
+  for (const [resource, start, end, key] of spans) {
+    const [furthest, holder] = reach.get(resource) ?? [0, null];
+    if (start < furthest) {
+      shared += Math.min(end, furthest) - start;
+      sharing.add(key).add(holder);
+    }
+    if (end > furthest) reach.set(resource, [end, key]);
+  }
+  const limit = NAMES.limits.shared;
+  if (shared <= limit) return;
+  add("size.cap", `${file}: its chunks declare ${shared.toLocaleString("en-US")} bytes that another of its chunks declares too, over the limit of ${limit.toLocaleString("en-US")}: the arrays that share are not read.`, file, "arrays");
+  for (const key of sharing) {
+    delete arrays[key];
+    sound.delete(key);
+    broken.add(key);
+  }
 }
 
 // What is said of an array that gives bricks where none may (revision 2.0, step 6), or of a map of its entity axis (step 4).
@@ -2538,9 +2608,37 @@ function mayGiveBricks(view) {
   return out;
 }
 
+/** The bytes of a run's fields as their descriptors declare them (F3 of the search): each sound field's present masks, and
+ *  each field track's entries' arrays and their levels' arrays, each array once, of those the index holds. */
+function fieldsDeclared(index, declared, sound, tracks) {
+  const keys = new Set();
+  for (const name of sound.keys()) {
+    for (const epoch of declared.get(name).epochs) if (isObject(epoch.grid) && isObject(epoch.grid.arrays)) keys.add(epoch.grid.arrays.present);
+  }
+  for (const [, read] of tracks) {
+    const track = read.track, entries = track.kind === "field" && Array.isArray(track.segments) ? track.segments : [];
+    for (const entry of entries) {
+      if (!isObject(entry)) continue;
+      if (isObject(entry.arrays)) for (const value of Object.values(entry.arrays)) if (typeof value === "string") keys.add(value);
+      for (const level of Array.isArray(entry.levels) ? entry.levels : []) if (isObject(level)) for (const role of ["value", "validity"]) keys.add(level[role]);
+    }
+  }
+  let bytes = 0;
+  for (const key of keys) if (typeof key === "string" && own(index.arrays, key)) bytes += product(index.arrays[key].shape) * DTYPES[index.arrays[key].dtype];
+  return bytes;
+}
+
 function checkOnFields(ctx, view, tracks, grids, declared, sound, entities, supports) {
   const { add, index, used, file } = ctx;
   const presents = new Map(), okBricks = mayGiveBricks(view), entries = [];
+  // The bytes the run's fields declare, from the descriptors alone, said before any mask or row of them is read (F3 of
+  // the search, 10 December 2026, the lane's proposal; the tools' validator's fields_declared): over the limit, nothing
+  // of the fields is read.
+  const bytes = fieldsDeclared(index, declared, sound, tracks);
+  if (bytes > NAMES.grid_limits.fields) {
+    add("size.cap", `${file}: the run's fields over all levels, with their masks, are ${bytes.toLocaleString("en-US")} bytes, over the limit of ${NAMES.grid_limits.fields.toLocaleString("en-US")}.`, file, "fields");
+    return { presents, entries };
+  }
   let total = 0;
   for (const name of [...sound.keys()].sort()) {
     const field = declared.get(name);
@@ -2707,6 +2805,39 @@ function checkOnExchanges({ add, index, file }, view, tracks, exchanges, declare
  *   lives: entity id -> its lifetime { birth_s, death_s }, for each entity that is sound
  *   fields: field id -> its declaration, for each field given by a rule with nothing wrong (revision 2.0, step 3)
  */
+/**
+ * Where the walk from the frame `name` up its declared parents stops: null where it reaches world, else [the parent it
+ * stops at]: one not declared, or one it met before (a loop). One walk settles every frame on its path in `reach`, and a
+ * walk that meets a settled frame takes its result, which is the walk's own (the tools' validator's reach_of): F5 of the
+ * search, 10 December 2026 (each frame walked the whole chain, a chain's length squared).
+ */
+function reachOf(name, frames, reach) {
+  const path = [], place = new Map();
+  let here = name;
+  while (!reach.has(here)) {
+    place.set(here, path.length);
+    path.push(here);
+    const parent = frames.get(here).frame.parent_frame_id;
+    if (parent === "world") {
+      reach.set(here, null);
+      break;
+    }
+    if (!frames.has(parent)) {
+      reach.set(here, [parent]);
+      break;
+    }
+    if (place.has(parent)) {
+      const entry = place.get(parent);
+      path.forEach((member, k) => reach.set(member, k >= entry ? [member] : [parent]));
+      return reach.get(name);
+    }
+    here = parent;
+  }
+  const result = reach.get(here);
+  for (const member of path) if (!reach.has(member)) reach.set(member, result);
+  return reach.get(name);
+}
+
 export function checkView(add, view, index, file, runId, { example = false, asked = null, parameterIds = new Set(), given = null } = {}) {
   if (!isObject(view)) return add("view.field", `${file} is not a JSON object.`, file), null;
   if (view.format !== FORMATS.view) return add("view.format", `${file} gives the format ${JSON.stringify(view.format)}, not ${FORMATS.view}.${namedFormat(view.format)}`, file, "format"), null;
@@ -2951,7 +3082,7 @@ export function checkView(add, view, index, file, runId, { example = false, aske
 
   // ---- frames
   const frames = new Map();
-  const listed = Array.isArray(view.frames) ? view.frames : [];
+  const listed = Array.isArray(view.frames) ? view.frames : [], reach = new Map(), quoted = new Map();
   for (const [f, frame] of listed.entries()) {
     if (!(isObject(frame) && isId(frame.frame_id) && frame.frame_id !== "world" && !frames.has(frame.frame_id))) {
       add("frame.id", `${file}: the frame at frames[${f}] has no id of its own (\`world\` is the root and is never declared).`, file, `frames[${f}]`);
@@ -2963,17 +3094,14 @@ export function checkView(add, view, index, file, runId, { example = false, aske
     const at = `frames[${f}]`;
     const read = isObject(frame) ? frames.get(frame.frame_id) : null;
     if (!read || read.frame !== frame) continue;
-    const name = frame.frame_id, seen = new Set([name]);
-    for (let here = frame; ; ) {
-      const parent = here.parent_frame_id;
-      if (parent === "world") break;
-      if (!frames.has(parent) || seen.has(parent)) {
-        add("frame.parent", `${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${JSON.stringify(parent)}).`, file, `${at}.parent_frame_id`);
-        read.sound = false;
-        break;
-      }
-      seen.add(parent);
-      here = frames.get(parent).frame;
+    const name = frame.frame_id, stop = reachOf(name, frames, reach);
+    if (stop !== null) {
+      // Each stop's words written once and shared by every sentence that quotes it (B7 of the bounds round's search: a
+      // stop of 3 MB met by 1,000 frames was written 1,000 times, and the reader ran out of memory); the words as they were.
+      // Cut as a sentence is (cutSentence), so that the report of 1,000 such sentences can be written.
+      if (!quoted.has(stop[0])) quoted.set(stop[0], JSON.stringify(stop[0]).slice(0, SENTENCE_LIMIT + 1));
+      add("frame.parent", cutSentence(`${file}: the frame ${JSON.stringify(name)} does not reach \`world\` through declared parents (at ${quoted.get(stop[0])}).`), file, `${at}.parent_frame_id`);
+      read.sound = false;
     }
     // Every frame states where it comes from (section 5.4).
     origin(add, frame.origin, file, `${at}.origin`);
@@ -3373,8 +3501,62 @@ function checkJunctions(add, relations, sound, file) {
  * (true or false); where it is not given, an event with no segment start at its time is left to the whole check
  * (RunView.verify), and only that check says `event.boundary`.
  */
+/**
+ * The starts of a stream's segments, read once for every event that breaks a track on it (F10 of the search, 10 December
+ * 2026): whether a time is one of them, as sameTime holds it, and the nearest, the first in their order at the least
+ * distance, as a reduce over them all gave it: grouped by value and sorted, the search widened from the two neighbours
+ * while the distance stays the least (the tools' validator's Starts).
+ */
+function startsOf(values) {
+  const firstOf = new Map(); // a value -> its group's first [k, value] in their order (+0 and -0 one key, one distance)
+  values.forEach((value, k) => {
+    if (isNumber(value) && !firstOf.has(value)) firstOf.set(value, [k, value]);
+  });
+  const keys = [...firstOf.keys()].sort((a, b) => a - b), firsts = keys.map((key) => firstOf.get(key));
+  const distance = (j, time) => Math.abs(firsts[j][1] - time);
+  // The first of a run of groups (B5 of the bounds round's search: a time far from many tiny starts is at one rounded
+  // distance from them all, and each break walked every group): least[j][i], the place of the first in their order of
+  // the groups i to i + 2**j - 1, made once, the first time a run of more than two groups is asked of.
+  const least = [];
+  const firstIn = (low, high) => {
+    const earlier = (a, b) => (firsts[b][0] < firsts[a][0] ? b : a);
+    if (high - low < 2) return firsts.slice(low, high + 1).reduce((a, b) => (b[0] < a[0] ? b : a));
+    if (!least.length) {
+      least.push(firsts.map((_, j) => j));
+      while (2 ** least.length <= firsts.length) {
+        const last = least[least.length - 1], step = 2 ** (least.length - 1);
+        least.push(last.slice(0, last.length - step).map((a, i) => earlier(a, last[i + step])));
+      }
+    }
+    const span = Math.floor(Math.log2(high - low + 1));
+    return firsts[earlier(least[span][low], least[span][high - 2 ** span + 1])];
+  };
+  // The first place in [low, high) where `ask` holds, of a run where it holds from some place on.
+  const firstWhere = (low, high, ask) => {
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (ask(middle)) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  };
+  return {
+    has: (time) => isNumber(time) && firstOf.has(time),
+    nearest(time) {
+      if (!keys.length) return null;
+      const at = firstWhere(0, keys.length, (j) => !(keys[j] < time));
+      const best = Math.min(...[at - 1, at].filter((j) => j >= 0 && j < keys.length).map((j) => distance(j, time)));
+      // The groups at the least distance lie in one run on each side (distances grow, as rounded, away from the time).
+      let low = at, high = at - 1;
+      if (at > 0 && distance(at - 1, time) === best) low = firstWhere(0, at, (j) => distance(j, time) === best);
+      if (at < keys.length && distance(at, time) === best) high = firstWhere(at, keys.length, (j) => distance(j, time) !== best) - 1;
+      return firstIn(low, high)[1];
+    },
+  };
+}
+
 export function checkEvents(add, events, file, view, read, heldAt = null) {
-  const sound = [], ids = new Set(), taken = new Set();
+  const sound = [], ids = new Set(), taken = new Set(), startsBy = new Map();
   const supports = new Map(); // stream id -> the supports of its segments (the first stream of an id)
   for (const stream of Array.isArray(view.streams) ? view.streams : []) {
     if (isObject(stream) && isId(stream.stream_id) && Array.isArray(stream.segments) && !supports.has(stream.stream_id)) supports.set(stream.stream_id, stream.segments.filter((segment) => isObject(segment) && isObject(segment.support)).map((segment) => segment.support));
@@ -3411,9 +3593,11 @@ export function checkEvents(add, events, file, view, read, heldAt = null) {
         if (heldAt === null) add("event.interval", `${file}: the event ${JSON.stringify(event.event_id)} is known only within an interval, and is said to break the track ${JSON.stringify(item.track_id)}: it cannot drive a switch.`, file, here);
         continue;
       }
-      const track = read.tracks.get(item.track_id).track, starts = (supports.get(track.stream_id) ?? []).map((support) => support.start_s);
-      if (heldAt === null || starts.some((value) => sameTime(value, timing.time_s)) || heldAt(track, timing.time_s)) continue;
-      const nearest = starts.filter(isNumber).reduce((best, value) => (best === null || Math.abs(value - timing.time_s) < Math.abs(best - timing.time_s) ? value : best), null);
+      const track = read.tracks.get(item.track_id).track;
+      if (!startsBy.has(track.stream_id)) startsBy.set(track.stream_id, startsOf((supports.get(track.stream_id) ?? []).map((support) => support.start_s)));
+      const starts = startsBy.get(track.stream_id);
+      if (heldAt === null || starts.has(timing.time_s) || heldAt(track, timing.time_s)) continue;
+      const nearest = starts.nearest(timing.time_s);
       add("event.boundary", `${file}: the event ${JSON.stringify(event.event_id)} breaks the track ${JSON.stringify(item.track_id)} at ${timing.time_s}, and its stream has no segment that starts there (the nearest starts at ${nearest}) and no held sample there: one boundary is one number.`, file, here);
     }
   }

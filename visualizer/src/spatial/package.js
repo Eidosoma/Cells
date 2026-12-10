@@ -39,10 +39,10 @@
 // formats @3, and names a package of an earlier revision (@2) as one that it no longer reads.
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
+import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, placeOf, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentationHeld, presentationWrong, selectLeft, seriesLeft, trailsLeft } from "./presentation.js";
-import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
+import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, cutSentence, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
 import { GridField, Pacer, verifyGrids } from "./grid_reader.js";
@@ -62,34 +62,107 @@ const NOTE_CODES = new Set(["capability.optional", "presentation.dropped"]);
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/** Whether a JSON value holds a number that is not finite anywhere, nothing made (holds_infinite). */
+function holdsInfinite(data) {
+  if (Array.isArray(data)) return data.some(holdsInfinite);
+  if (isObject(data)) return Object.values(data).some(holdsInfinite);
+  return typeof data === "number" && !Number.isFinite(data);
+}
+
 /** Where a JSON value holds a number that is not finite: a literal too large for a 64-bit number (infinite_paths). */
-function infinitePaths(data, at = "") {
-  if (Array.isArray(data)) return data.flatMap((value, k) => infinitePaths(value, `${at}[${k}]`));
-  if (isObject(data)) return Object.entries(data).flatMap(([key, value]) => infinitePaths(value, at ? `${at}.${key}` : key));
+function infinitePaths(data, at = null) {
+  if (Array.isArray(data)) return data.flatMap((value, k) => infinitePaths(value, placeOf(at, "index", k)));
+  if (isObject(data)) return Object.entries(data).flatMap(([key, value]) => infinitePaths(value, placeOf(at, "key", key)));
   return typeof data === "number" && !Number.isFinite(data) ? [at] : [];
 }
 
 /**
  * The lead's ruling of 9 December 2026: a number of JSON that is not finite (a literal too large for a 64-bit number) is
  * value.finite wherever a validator reads a number, and nothing more is said of that field. Each problem said of a field of
- * a document (or of an object that holds it) where such a number stands (`infinite`: document -> its places) is said as
- * value.finite in its place; what is said of another field stands. The tools' validator holds the same (finite_said).
+ * a document (or of an object that holds it) where such a number stands (`infinite`: document -> its data, where it holds
+ * one) is said as value.finite in its place; what is said of another field stands. The tools' validator holds the same
+ * (finite_said).
  */
-export function finiteSaid(problems, infinite) {
-  for (const item of problems) {
-    const places = infinite.get(item.file), field = item.field;
-    if (item.code === "value.finite" || !places?.length || typeof field !== "string") continue;
-    if (places.some((place) => place === field || place.startsWith(`${field}.`) || place.startsWith(`${field}[`))) {
-      item.code = "value.finite";
-      item.says = `${item.file}: ${field} holds a number of JSON that is not finite (too large for a 64-bit number), where a number is read.`;
+const SEPARATOR = /[.[]/g;
+
+/**
+ * The fields of `fields` (sorted as < compares, each once) where a place of `places` (as its parts) stands or that hold
+ * one: a place's words are the field, or begin with it and a dot or a bracket. The fields that begin with one string lie
+ * together in sorted order, so each part of a place's words narrows them by a search, once however many places share the
+ * part, and a field is found where it is the shortest left at a dot, a bracket or a place's end. A place's words are never
+ * written whole: a long key over many places costs its length, not their product (F6 of the search), and each problem's
+ * field is not held against each place (F13). The tools' validator holds the same (finite_under).
+ */
+function finiteUnder(places, fields) {
+  const held = new Set(), narrowed = new Map(); // part -> [low, high, the length of its words]
+  for (const place of places) {
+    const chain = [];
+    let at = place;
+    while (at !== null && !narrowed.has(at)) {
+      chain.push(at);
+      at = at[0];
     }
+    let [low, high, length] = at === null ? [0, fields.length, 0] : narrowed.get(at);
+    for (let k = chain.length - 1; k >= 0; k--) {
+      const [parent, kind, key] = chain[k], first = parent === null || parent[3];
+      const words = kind === "index" ? `[${key}]` : first ? String(key) : `.${key}`;
+      let begun = 0;
+      for (const cut of words.matchAll(SEPARATOR)) {
+        if (low >= high) break;
+        [low, high] = narrowedBy(fields, low, high, length + begun, words.slice(begun, cut.index));
+        begun = cut.index;
+        if (low < high && fields[low].length === length + begun) held.add(fields[low]);
+      }
+      if (low < high) [low, high] = narrowedBy(fields, low, high, length + begun, words.slice(begun));
+      length += words.length;
+      narrowed.set(chain[k], [low, high, length]);
+    }
+    if (low < high && fields[low].length === length) held.add(fields[low]);
+  }
+  return held;
+}
+
+/** Of fields[low..high), which agree before `start`, those whose code units from it begin with `part`, as [low, high]. */
+function narrowedBy(fields, low, high, start, part) {
+  if (!part) return [low, high];
+  const end = start + part.length;
+  const search = (after) => {
+    let lo = low, hi = high;
+    while (lo < hi) {
+      const middle = (lo + hi) >> 1, cut = fields[middle].slice(start, end);
+      if (after ? cut <= part : cut < part) lo = middle + 1;
+      else hi = middle;
+    }
+    return lo;
+  };
+  return [search(false), search(true)];
+}
+
+/** A problem's code, file and field as one key, each with its type, so that a key is equal where === held all three equal
+ *  (F11 of the search; their values are words or null). */
+const problemKey = (item) => JSON.stringify([item.code, item.file, item.field].map((part) => [typeof part, part]));
+
+export function finiteSaid(problems, infinite) {
+  const asked = new Map(); // file -> the fields said of it (finiteUnder finds those over its places)
+  for (const item of problems) {
+    if (item.code === "value.finite" || !infinite.has(item.file) || typeof item.field !== "string") continue;
+    if (!asked.has(item.file)) asked.set(item.file, new Set());
+    asked.get(item.file).add(item.field);
+  }
+  // Each document's places found only here, one document at a time (C1 of the bounds round's search).
+  const held = new Map([...asked].map(([file, fields]) => [file, finiteUnder(infinitePaths(infinite.get(file)), [...fields].sort())]));
+  for (const item of problems) {
+    const field = item.field;
+    if (item.code === "value.finite" || typeof field !== "string" || !held.get(item.file)?.has(field)) continue;
+    item.code = "value.finite";
+    item.says = `${item.file}: ${field} holds a number of JSON that is not finite (too large for a 64-bit number), where a number is read.`;
   }
   return problems;
 }
 
 /**
  * A document's data, or undefined where it is not UTF-8 JSON. Every document is read for a path of a machine as it is
- * parsed, and for its numbers that are not finite (`infinite`, document -> places, where given: finiteSaid).
+ * parsed, and for its numbers that are not finite (`infinite`, document -> its data where it holds one, where given: finiteSaid).
  */
 function parse(buffer, file, add, field = null, infinite = null) {
   let data, text;
@@ -109,7 +182,9 @@ function parse(buffer, file, add, field = null, infinite = null) {
     return undefined;
   }
   checkMachinePaths(add, data, file);
-  infinite?.set(file, infinitePaths(data));
+  // A document that holds a number that is not finite is kept, its places found where a problem is said of it (C1 of the
+  // bounds round's search: every place of every document kept for the whole check, 2.26 GB from 126 MB of 1e400).
+  if (holdsInfinite(data)) infinite?.set(file, data);
   return data;
 }
 
@@ -153,7 +228,7 @@ export async function openPackage(resolver, { supports = SUPPORTED } = {}) {
 export class ReplayPackage {
   constructor({ resolver, manifest, level, problems, notes, supports, infinite = new Map() }) {
     this.resolver = resolver;
-    /** Each document read, by its path: the places of its numbers that are not finite (finiteSaid). */
+    /** Each document read that holds a number that is not finite, by its path: its data (finiteSaid finds the places). */
     this.infinite = infinite;
     this.manifest = manifest;
     this.level = level;
@@ -1271,8 +1346,18 @@ export class RunView {
     return missing.length ? `This viewer does not play ${missing.join(", ")} yet, which the run requires.` : null;
   }
 
+  /**
+   * A problem said once: none of the run's problems has its code, file and field. The keys of the run's problems are a
+   * set kept by what is appended to them, read again whole where the list is another or shorter and dropped where a
+   * problem is taken out of it (verify), so that it says what some() over them all said (F11 of the search, 10 December
+   * 2026: each new problem against every one before it).
+   */
   note(problem) {
-    if (!this.problems.some((item) => item.code === problem.code && item.file === problem.file && item.field === problem.field)) this.problems.push({ code: problem.code, file: problem.file, field: problem.field, says: problem.says });
+    if (this.noted?.problems !== this.problems || this.noted.count > this.problems.length) this.noted = { problems: this.problems, count: 0, keys: new Set() };
+    for (const noted = this.noted; noted.count < this.problems.length; noted.count += 1) noted.keys.add(problemKey(this.problems[noted.count]));
+    const key = problemKey(problem);
+    if (this.noted.keys.has(key)) return;
+    this.problems.push({ code: problem.code, file: problem.file, field: problem.field, says: problem.says });
   }
 
   /** The segment of a stream that holds a time: on the side `before`, the one that ends there or runs up to it. */
@@ -2595,6 +2680,7 @@ export class RunView {
       const ordered = [...kept.slice(0, at), ...block, ...kept.slice(at)];
       this.problems.length = 0;
       for (const item of ordered) this.problems.push(item);
+      this.noted = null; // put back in another order: note() reads their keys again (F11)
     }
     check.state = this.problems.length ? "refused" : "sound";
   }
@@ -2768,20 +2854,77 @@ export class RunView {
       const held = this.rowsHeld.get(this.problems[k]);
       if (held !== undefined && !timesOf.has(held)) this.problems.splice(k, 1);
     }
+    this.noted = null; // problems taken out: note() reads their keys again (F11)
     // Each domain's static arrays, read whole and held by its kind (a surface: what joins what; a population's, above).
     for (const domain of this.domains.values()) if (!(domain instanceof PopulationReader)) domain.verify();
     await pacer.step(0, "a domain's arrays");
     // A track an exact event breaks is broken at the event's time: by a segment that starts there, or a held sample there.
     if (!this.read || !this.view) return;
     // A sample at the event's time breaks a track there in an entry whose every array is held or read at its samples only.
+    // Each segment's times sorted once into a Float64Array and searched, a value found as includes found it (+0 and -0
+    // one), NaN left out as it equals nothing (F10 of the search, 10 December 2026: each time scanned for each event; A4
+    // of the bounds round's search: a Set holds no more than 2**24 values, and threw past them).
+    const sortedTimes = new Map();
+    const timesSorted = (key) => {
+      if (!sortedTimes.has(key)) {
+        const parts = timesOf.get(key);
+        let values;
+        if (parts !== undefined) {
+          values = new Float64Array(parts.reduce((count, part) => count + part.length, 0));
+          let at = 0;
+          for (const part of parts) {
+            values.set(part, at);
+            at += part.length;
+          }
+          values.sort();
+          let end = values.length;
+          while (end > 0 && Number.isNaN(values[end - 1])) end -= 1;
+          values = values.subarray(0, end);
+        }
+        sortedTimes.set(key, values);
+      }
+      return sortedTimes.get(key);
+    };
+    const holds = (values, time) => {
+      let low = 0, high = values.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (values[middle] < time) low = middle + 1;
+        else high = middle;
+      }
+      return low < values.length && values[low] === time;
+    };
+    // Each track's held entries found once for the track: each segment once, ordered by their first time beside the
+    // furthest last time so far, so that a time is searched only in the segments that can hold it (B6 of the bounds
+    // round's search: each break walked every entry of the track; the tools' validator's HeldSamples).
+    const heldOf = new Map(); // a track -> its held segments' times, their first times and the furthest last so far
+    const heldSamples = (track) => {
+      const roles = Object.keys(TRACKS[track.kind](track).policies), seen = new Set(), held = [];
+      for (const entry of Array.isArray(track.segments) ? track.segments : []) {
+        if (!(isObject(entry) && typeof entry.segment_id === "string" && isObject(entry.interpolation))) continue;
+        const times = timesSorted(`${track.stream_id}\n${entry.segment_id}`);
+        if (!times?.length || seen.has(entry.segment_id)) continue;
+        if (roles.every((role) => HELD.includes(entry.interpolation[role]))) {
+          seen.add(entry.segment_id);
+          held.push(times);
+        }
+      }
+      held.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      let furthest = -Infinity;
+      return { held, firsts: held.map((times) => times[0]), reach: held.map((times) => (furthest = Math.max(furthest, times[times.length - 1]))) };
+    };
     const heldAt = (track, time) => {
       if (typeof track.kind !== "string" || !own(TRACKS, track.kind) || typeof track.stream_id !== "string") return false;
-      const roles = Object.keys(TRACKS[track.kind](track).policies);
-      return (Array.isArray(track.segments) ? track.segments : []).some((entry) => {
-        if (!(isObject(entry) && typeof entry.segment_id === "string" && isObject(entry.interpolation))) return false;
-        const times = timesOf.get(`${track.stream_id}\n${entry.segment_id}`);
-        return roles.every((role) => HELD.includes(entry.interpolation[role])) && Boolean(times?.some((part) => part.includes(time)));
-      });
+      if (!heldOf.has(track)) heldOf.set(track, heldSamples(track));
+      const { held, firsts, reach } = heldOf.get(track);
+      let low = 0, high = firsts.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (firsts[middle] <= time) low = middle + 1;
+        else high = middle;
+      }
+      for (let j = low - 1; j >= 0 && reach[j] >= time; j -= 1) if (holds(held[j], time)) return true;
+      return false;
     };
     checkEvents((code, says, file, field) => this.note(new ReplayProblem(code, says, file, field)), this.declaredEvents.all, this.declaredEvents.file, this.view, this.read, heldAt);
   }
@@ -2927,5 +3070,8 @@ export async function checkPackage(resolver, options = {}) {
     if (raw) parse(raw, NAMES.report_file, add, null, pkg.infinite);
   }
   finiteSaid(problems, pkg.infinite);
+  // Each sentence of the report cut where the tools' validator cuts it (cutSentence), so that a report of many sentences
+  // that quote a long word can be written and its words are the tools' (B7 of the bounds round's search).
+  for (const list of [problems, notes]) for (const item of list) item.says = cutSentence(item.says);
   return { readable: problems.length === 0, problems, notes };
 }
