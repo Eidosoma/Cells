@@ -1320,6 +1320,12 @@ class Index:
         """Whether an array's maps are the contract's (said where not): no map of an entity axis,
         and one id for each place along an axis it maps, each in words, no two the same."""
         report, file, field, sound = self.package.report, self.file, f"arrays.{key}", True
+        # Each axis's first place, looked up once (F12 of the search of 10 December 2026: a list's
+        # `in` and `index` for each map made many maps over many axes cost their product).
+        places = {}
+        for at, name in enumerate(axes):
+            if isinstance(name, str):
+                places.setdefault(name, at)
         for axis, ids in d.get("index_maps", {}).items():
             if axis == "entity":
                 # Revision 2.0 removed the map of an entity axis (POPULATIONS.md, answer 12): a
@@ -1337,8 +1343,8 @@ class Index:
                 sound = False
                 continue
             # One id for each place along the axis, each in words, no two the same.
-            listed = isinstance(ids, list) and axis in axes
-            listed = listed and len(ids) == shape[axes.index(axis)]
+            listed = isinstance(ids, list) and axis in places
+            listed = listed and len(ids) == shape[places[axis]]
             listed = listed and all(is_text(item) for item in ids) and len(set(ids)) == len(ids)
             if not listed:
                 said = f"maps its axis {axis!r} to a list that is not one id for each place"

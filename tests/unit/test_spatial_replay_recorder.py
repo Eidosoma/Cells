@@ -2272,6 +2272,31 @@ def test_the_bricks_of_an_array_of_no_rows_are_not_all_made(tmp_path):
     assert bounded(code) == "None\n"
 
 
+def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
+    # F12 of the search the lead's review asked for, 10 December 2026 (about 0.8 s: one toy written
+    # and checked in a child): an array of 30,000 axes of one place, each but the first mapped to
+    # one id, in an index of about 0.8 MiB. Each map's axis is looked up in a table made once;
+    # a list's `in` and `index` for each map ran past the child's 10 s.
+    write(tmp_path / "toy")
+    index_path = next((tmp_path / "toy" / "runs").glob("*/source_arrays.json"))
+    index = json.loads(index_path.read_bytes())
+    resource = next(iter(index["arrays"].values()))["chunks"][0]["source"]["resource"]
+    axes = ["s"] + [f"a{k}" for k in range(1, 30000)]
+    source = {"kind": "raw", "resource": resource, "byte_offset": 0, "byte_length": 1}
+    index["arrays"]["wide"] = {
+        "array_id": "wide", "dtype": "uint8", "byte_order": "little", "order": "C",
+        "shape": [1] * len(axes), "axes": axes, "index_maps": {a: ["x"] for a in axes[1:]},
+        "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
+    }
+    index_path.write_text(json.dumps(index) + "\n")
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"report = V.check({str(tmp_path / 'toy')!r})\n"
+        "print(report['readable'], sorted({item['code'] for item in report['problems']}))\n"
+    )
+    assert bounded(code) == "True []\n"
+
+
 def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_path):
     # B3 of the lead's review of 10 December 2026 (about 0.2 s: one child process, and 16 levels of
     # a small grid): a level of the factor 4096 of a grid of one cell, which a valid package may
