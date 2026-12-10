@@ -1820,7 +1820,16 @@ def test_fr88_live_port_multicell_closed_loop_compile_once_and_restart(tmp_path,
        displacement `M_v @ delta_theta`, all 15 ledgers closed, and `host_decided['failed'] == 0`;
     3) Exact 0-ULP offline FR-84 + FR-85 replay (`same_state`);
     4) 4-arm split-checkpoint parity (`pre-update boundary`, `post-update boundary`,
-       `mid-exchange on-grid step`, and uninterrupted live run) matching to 0 ULP."""
+       `mid-exchange on-grid step`, and uninterrupted live run) matching to 0 ULP;
+    5) Compiled FR-84 Phase 2b buffered & charged overlapping 3D continuum (`BufferedContinuumFieldExchange`,
+       `cells.kind.rapid_proton_buffer@1`, `electrolyte`, multi-gauge two-plate capacitance `phi_o == 0`,
+       coupled electrogenic `cells.cycle.ion_rotary_serial@1` motors with `GrandResistanceCoupling`
+       and `cells.heat.trapezoid_nonnegative@1`): verifies `compile_count == 1`,
+       `row_checks_compile_count == 1`, `field_readout()` (`sampled_pH`, `live_outside_pH`,
+       `live_cell_pH`, `max_liquid_junction_V`, equilibrium free `H+`), `sample_field_at()` totals
+       and free buffered `H+`/`pH` accuracy (0 ULP vs host `apply_event_buffered`, <= 16 ULP vs XLA),
+       `extents_readout()`, `propulsion_readout()`, split-checkpoint 0-ULP parity, and 0-ULP offline
+       FR-84 Phase 2b + FR-85 replay."""
     from cells.execution import row_checks, runner
     from cells.execution.live_session import GrandResistanceCoupling, LiveMotorSession
     from cells.execution.windows import WindowPolicy, run_windowed
@@ -2154,6 +2163,390 @@ def test_fr88_live_port_multicell_closed_loop_compile_once_and_restart(tmp_path,
     mid_prop = next(a["prop"] for a in actions_log if a["kind"] == "mid_snap")
     end_mid = _replay_from_snapshot(mid_dir, start_prop=mid_prop, already_applied_m7=True)
     assert same_state(end_live, end_mid)
+
+    # ------------------------------------------------------------------
+    # 5. Compiled FR-84 Phase 2b buffered & charged overlapping 3D continuum + LiveMotorSession
+    #    witness (BufferedContinuumFieldExchange + cells.kind.rapid_proton_buffer@1 + electrolyte
+    #    + coupled electrogenic cells.cycle.ion_rotary_serial@1 + GrandResistanceCoupling).
+    # ------------------------------------------------------------------
+    import math
+
+    from cells.kinds import transporter as tr_kind
+    from cells.laws.cycles import ion_rotary_serial
+    from cells.laws.electrochemistry import CHARGE_PER_FMOL
+    from cells.laws.reactions import rapid_proton_buffer as pb_law
+    from cells.operators import continuum_field_exchange as cfe_op
+    from tests.unit.test_species_exchange import _fr84_phase2b_raw
+
+    dx2b = 1e-5
+    raw_2b = _fr84_phase2b_raw(
+        buffered_outside=True,
+        buffered_cell=True,
+        n_cells=2,
+        overlap_mode="volume_partitioned",
+        grid_shape=(4, 3, 2),
+        spacing_m=(dx2b, dx2b, dx2b),
+        h_free_ext_mM=1e-4,
+        b_ext_mM=1.0,
+        pk_b=7.0,
+        k_on_ext=1e9,
+        gradient_h=(2e3, 0.0, 0.0),
+        gradient_b=(5e2, 0.0, 0.0),
+        d_h=1.6e-9,
+        d_b=1e-10,
+        with_rotor=True,
+        footprint_law="trilinear",
+        k_exch=2,
+        dt=1e-3,
+        n_steps=12,
+        initial_positions=[
+            [1.2 * dx2b, 1.5 * dx2b, 1.0 * dx2b],
+            [2.6 * dx2b, 1.5 * dx2b, 1.0 * dx2b],
+        ],
+        trajectories={},
+        max_lj_V=1e-3,
+    )
+    raw_2b["execution"]["jit"] = True
+    raw_2b["model"]["operators"][0]["grid"]["boundaries"]["y_low"] = {"kind": "periodic"}
+    raw_2b["model"]["operators"][0]["grid"]["boundaries"]["y_high"] = {"kind": "periodic"}
+
+    # Upgrade to 2 coupled electrogenic proton motors per cell matching GrandResistanceCoupling.
+    r_2b_nom = _fr88_make_grand_resistance_si(2, scale=1.0)
+    r_2b_alt = _fr88_make_grand_resistance_si(2, scale=1.25)
+    gr2b_0_nom = GrandResistanceCoupling(rotor_ids=("r0_0", "r0_1"), matrix_si=r_2b_nom, coupling_id="g0")
+    gr2b_1_nom = GrandResistanceCoupling(rotor_ids=("r1_0", "r1_1"), matrix_si=r_2b_nom, coupling_id="g1")
+    gr2b_0_alt = GrandResistanceCoupling(rotor_ids=("r0_0", "r0_1"), matrix_si=r_2b_alt, coupling_id="g0")
+    r_eff2b_0_nom = gr2b_0_nom.effective_shaft_resistance_pN_nm_s_per_rad()
+    r_eff2b_1_nom = gr2b_1_nom.effective_shaft_resistance_pN_nm_s_per_rad()
+    r_eff2b_0_alt = gr2b_0_alt.effective_shaft_resistance_pN_nm_s_per_rad()
+    prop_2b_nom = {"cell_0": gr2b_0_nom, "cell_1": gr2b_1_nom}
+    prop_2b_alt = {"cell_0": gr2b_0_alt, "cell_1": gr2b_1_nom}
+
+    pops_2b, rotors_2b, couplings_2b, tctrls_2b = [], [], [], []
+    for ci in range(2):
+        r_eff_ci = r_eff2b_0_nom if ci == 0 else r_eff2b_1_nom
+        for j in range(2):
+            pid_m = f"rot_pop_{ci}_{j}"
+            rid_m = f"r{ci}_{j}"
+            pops_2b.append(
+                {
+                    "id": pid_m,
+                    "host": f"mem_{ci}",
+                    "law": ion_rotary_serial.DECLARED_ID,
+                    "orientation": {"N": "a"},
+                    "capacity_fmol_s": 1e-6,
+                    "roles": {"ion": "H"},
+                    "parameters": {
+                        "steps_per_turn": 10,
+                        "intermediate_energy_kT": 1.5,
+                        "inhibition_k_mM": 1e-3,
+                    },
+                    "held_rows": [],
+                    "one_way": True,
+                }
+            )
+            rotors_2b.append(
+                {
+                    "id": rid_m,
+                    "host": f"mem_{ci}",
+                    "count": 10,
+                    "drag": {"value": float(r_eff_ci[j, j]), "per": "rad_per_s"},
+                    "turned_by": pid_m,
+                }
+            )
+            tctrls_2b.append({"transporter_id": pid_m, "schedule": [{"time": 0.0, "availability": 1.0}]})
+        couplings_2b.append(
+            {
+                "id": f"g{ci}",
+                "rotors": [f"r{ci}_0", f"r{ci}_1"],
+                "resistance": {"per": "rad_per_s", "matrix": r_eff_ci.tolist()},
+            }
+        )
+    raw_2b["model"][tr_kind.MODEL_KEY] = {
+        "populations": pops_2b,
+        "rotors": rotors_2b,
+        tr_kind.ROTOR_COUPLINGS_KEY: couplings_2b,
+    }
+    raw_2b["experiment"]["transporter_controls"] = tctrls_2b
+    raw_2b["experiment"].pop(tr_kind.ROTOR_SCHEDULE_KEY, None)
+
+    spec_2b = parse_spec(raw_2b)
+    policy_2b = WindowPolicy(window_steps=8, row_checks="device")
+    snap_2b_dir = tmp_path / "fr88_phase2b_post_boundary"
+    counts["rollout_lower"] = 0
+    counts["checks_lower"] = 0
+
+    kb_2b = 1000.0 * 10.0 ** (-7.0)  # pK_B = 7.0 at c0 = 1000 mM
+    v_vox_2b = 1.0  # (10 um)^3 = 1 pL
+
+    # Deterministic 6-interval closed-loop trace across overlapping collision, periodic y-wrap,
+    # axial x-wall reflection, mid-interval motor switch, and stationary hold on p_1.
+    moves_2b = {
+        0: {
+            "pos": {"p_0": (1.5 * dx2b, 1.5 * dx2b, 0.5 * dx2b), "p_1": (1.6 * dx2b, 1.5 * dx2b, 0.6 * dx2b)},
+            "dirs": {"r0_0": 1, "r1_0": 1},
+            "r0": r_eff2b_0_nom,
+            "prop": prop_2b_nom,
+            "use_set_port_only": True,
+        },
+        1: {
+            "pos": {"p_0": (1.8 * dx2b, 3.4 * dx2b, 1.2 * dx2b), "p_1": (-0.3 * dx2b, 1.2 * dx2b, 0.8 * dx2b)},
+            "dirs": {"r0_0": -1, "r1_0": 1},
+            "r0": r_eff2b_0_alt,
+            "prop": prop_2b_alt,
+            "use_set_port_only": False,
+        },
+        2: {
+            "pos": {"p_0": (2.2 * dx2b, 0.8 * dx2b, 1.1 * dx2b), "p_1": (0.8 * dx2b, 1.2 * dx2b, 0.9 * dx2b)},
+            "dirs": {"r0_0": 1, "r1_0": -1},
+            "r0": r_eff2b_0_alt,
+            "prop": prop_2b_alt,
+            "use_set_port_only": False,
+        },
+        3: {
+            "pos": {"p_0": (2.8 * dx2b, 1.4 * dx2b, 1.0 * dx2b), "p_1": (0.8 * dx2b, 1.2 * dx2b, 0.9 * dx2b)},
+            "dirs": {"r0_0": -1, "r1_0": 1},
+            "r0": r_eff2b_0_nom,
+            "prop": prop_2b_nom,
+            "use_set_port_only": False,
+        },
+        4: {
+            "pos": {"p_0": (1.5 * dx2b, 1.5 * dx2b, 1.5 * dx2b), "p_1": (1.6 * dx2b, 1.5 * dx2b, 1.4 * dx2b)},
+            "dirs": {"r0_0": 1, "r1_0": 1},
+            "r0": r_eff2b_0_nom,
+            "prop": prop_2b_nom,
+            "use_set_port_only": False,
+        },
+    }
+
+    with LiveMotorSession(spec_2b, policy=policy_2b, propulsion=prop_2b_nom) as s2b:
+        assert isinstance(s2b._field_op, cfe_op.BufferedContinuumFieldExchange)
+        assert s2b.capabilities["ports"] is True
+        assert s2b.port_ids == ("p_0", "p_1") and s2b.exchange_interval_steps == 2
+
+        # Initial t=0 readout parity on buffered grid.
+        fr0 = s2b.field_readout()
+        assert fr0.sampled_pH is not None and fr0.live_outside_pH is not None and fr0.live_cell_pH is not None
+        assert fr0.max_liquid_junction_V == 0.0
+        np.testing.assert_allclose(fr0.sampled_pH, fr0.live_outside_pH, rtol=1e-13, atol=1e-13)
+
+        saw_overlap_2b = False
+        prev_samp_2b = None
+        cur_prop_2b = prop_2b_nom
+
+        for m in range(6):
+            t_m = (m + 1) * 0.002
+            if m == 2:
+                # Mid-interval motor direction switch at step 5 (t = 0.005).
+                s2b.advance_to(0.005, observe=None)
+                s2b.set_rotor_controls(directions={"r1_0": -1})
+                seg2 = s2b.advance_to(t_m, observe="end")
+            else:
+                seg2 = s2b.advance_to(t_m, observe="end")
+
+            fr = seg2.field_readout
+            ex = seg2.extents
+            pr = seg2.propulsion
+            assert fr is not None and ex is not None and pr is not None
+            assert fr.sampled_pH is not None and fr.live_outside_pH is not None and fr.live_cell_pH is not None
+            assert fr.max_liquid_junction_V is not None
+            assert 0.0 <= fr.max_liquid_junction_V <= 1e-3
+            assert fr.max_liquid_junction_V == float(
+                np.asarray(s2b.checkpoint.state.field_max_lj_potential_V)[0]
+            )
+            assert np.all((fr.sampled_pH > 5.0) & (fr.sampled_pH < 9.0))
+            assert np.all((fr.live_outside_pH > 5.0) & (fr.live_outside_pH < 9.0))
+            assert np.all((fr.live_cell_pH > 5.0) & (fr.live_cell_pH < 9.0))
+
+            # Independent equilibrium free H+ & pH verification on BOTH grid sampled_concentration_mM
+            # and live staging port extracellular state!
+            h_fidx = fr.field_species_ids.index("H")
+            b_fidx = fr.field_species_ids.index("B")
+            h_sidx = fr.species_ids.index("H")
+            np.testing.assert_allclose(
+                fr.sampled_pH,
+                -np.log10(fr.sampled_concentration_mM[h_fidx] / pb_law.PH_REFERENCE_mM),
+                rtol=0.0,
+                atol=1e-15,
+            )
+            np.testing.assert_allclose(
+                fr.live_port_concentration_mM[h_sidx],
+                fr.post_exchange_concentration_mM[h_fidx],
+                rtol=1e-13,
+                atol=1e-18,
+            )
+            # Check conserved totals -> rapid_proton_buffer.free_proton matches sampled_concentration_mM!
+            st_in_2b = np.asarray(s2b.checkpoint.state.field_stage_in_amount_fmol, dtype=np.float64)
+            sig_2b = fr.stage_volume_scale
+            c_tot_h = st_in_2b[h_fidx] / (sig_2b * v_vox_2b)
+            c_tot_b = st_in_2b[b_fidx] / (sig_2b * v_vox_2b)
+            h_eq_ind, ok_eq_ind = pb_law.free_proton(
+                c_tot_h, c_tot_b[None, :], np.asarray([[kb_2b]], dtype=np.float64), xp=np
+            )
+            assert bool(np.all(ok_eq_ind))
+            b_base_ind = c_tot_b * kb_2b / (h_eq_ind + kb_2b)
+            np.testing.assert_allclose(fr.sampled_concentration_mM[h_fidx], h_eq_ind, rtol=1e-13, atol=1e-18)
+            np.testing.assert_allclose(fr.sampled_concentration_mM[b_fidx], b_base_ind, rtol=1e-13, atol=1e-18)
+
+            if float(np.min(sig_2b)) < 1.0:
+                saw_overlap_2b = True
+
+            # Verify prior sample_field_at() preview (both totals & free buffered H+/B_base/pH)!
+            if prev_samp_2b is not None:
+                np.testing.assert_allclose(prev_samp_2b.staged_amount_fmol, st_in_2b, rtol=16 * eps, atol=0.0)
+                np.testing.assert_allclose(
+                    prev_samp_2b.sampled_concentration_mM,
+                    fr.sampled_concentration_mM,
+                    rtol=16 * eps,
+                    atol=0.0,
+                )
+                assert prev_samp_2b.sampled_pH is not None
+                np.testing.assert_allclose(prev_samp_2b.sampled_pH, fr.sampled_pH, rtol=0.0, atol=16 * eps)
+                np.testing.assert_allclose(prev_samp_2b.stage_volume_scale, sig_2b, rtol=16 * eps, atol=0.0)
+
+            # Verify slot-debit sum, extents_readout(), and propulsion_readout() (GrandResistanceCoupling).
+            assert ex.end.field_last_interval_slot_debit_fmol is not None
+            assert ex.end.field_last_interval_uptake_fmol is not None
+            np.testing.assert_allclose(
+                np.sum(ex.end.field_last_interval_slot_debit_fmol, axis=2),
+                ex.end.field_last_interval_uptake_fmol,
+                rtol=0.0,
+                atol=8 * eps * max(1.0, float(np.max(np.abs(ex.end.field_last_interval_uptake_fmol)))),
+            )
+            ext_now = s2b.extents_readout()
+            assert ext_now.rotor_angle_rad.tobytes() == ex.end.rotor_angle_rad.tobytes()
+            bp0_2b = pr["cell_0"]
+            mv0_2b, _ = cur_prop_2b["cell_0"].propulsion_mobility()
+            assert bp0_2b.frame == "body" and bp0_2b.body_frame_integrated_displacement_m is not None
+            np.testing.assert_allclose(
+                bp0_2b.body_frame_integrated_displacement_m,
+                mv0_2b @ ex.delta_rotor_angle_rad[:2],
+                rtol=1e-14,
+                atol=1e-24,
+            )
+            assert bp0_2b.total_viscous_power_pJ_s is not None and bp0_2b.total_viscous_power_pJ_s > 0.0
+            pr_inst = s2b.propulsion_readout()
+            assert pr_inst["cell_0"].frame == "body" and np.all(np.isfinite(pr_inst["cell_0"].linear_velocity_m_per_s))
+
+            # Verify two-plate capacitance & electroneutral restage on buffered exterior ports!
+            p2b = s2b._host_layout
+            st2b = s2b.checkpoint.state
+            z_all = np.asarray(p2b.valence, dtype=np.float64).reshape(-1, 1)
+            qc = np.asarray(p2b.initial_cell_charge_C) + CHARGE_PER_FMOL * np.sum(
+                z_all * np.asarray(st2b.amount_increment), axis=0
+            )
+            qo = np.asarray(p2b.initial_outside_charge_C) + CHARGE_PER_FMOL * np.sum(
+                z_all * np.asarray(st2b.extracellular_amount_increment), axis=0
+            )
+            assert float(np.max(np.abs(qc + qo))) <= 1e-26
+            assert float(np.max(np.abs(seg2.observations.extracellular_potential_V))) == 0.0
+            vm_now = np.asarray(seg2.observations.membrane_voltage_V)[-1]
+            assert float(np.max(np.abs(qo + np.asarray(p2b.membrane_capacitance) * vm_now))) <= 1e-25
+
+            if m == 5:
+                break
+
+            mv = moves_2b[m]
+            if mv["use_set_port_only"]:
+                s2b.set_port_positions(mv["pos"], boundary_mode="grid_reflect")
+            else:
+                s2b.set_controls(
+                    directions=mv["dirs"],
+                    coupling_resistance={"g0": mv["r0"]},
+                    port_positions=mv["pos"],
+                    boundary_mode="grid_reflect",
+                    propulsion=mv["prop"],
+                )
+                cur_prop_2b = mv["prop"]
+
+            if m == 1:
+                s2b.save_snapshot(snap_2b_dir)
+
+            prev_samp_2b = s2b.sample_field_at()
+            if m == 0:
+                # Overlapping collision on buffered 3D grid (sigma_p < 1): prove 0-ULP parity vs
+                # host apply_event_buffered(..., xp=np) for totals, free H+/B_base, sigma_p, and pH!
+                assert float(np.min(prev_samp_2b.stage_volume_scale)) < 1.0
+                hst_2b = s2b._model.STATE_TYPE(*(np.asarray(v) for v in s2b.checkpoint.state))
+                ctl_2b = s2b._build_control_row(s2b.time)
+                ev_2b, ok_ev2b = s2b._field_op.event(hst_2b, ctl_2b, s2b._host_layout, xp=np)
+                assert bool(ok_ev2b)
+                assert (
+                    prev_samp_2b.staged_amount_fmol.tobytes()
+                    == np.asarray(ev_2b.field_stage_in_amount_fmol, dtype=np.float64).tobytes()
+                )
+                assert (
+                    prev_samp_2b.sampled_concentration_mM.tobytes()
+                    == np.asarray(ev_2b.field_sampled_concentration_mM, dtype=np.float64).tobytes()
+                )
+                assert (
+                    prev_samp_2b.stage_volume_scale.tobytes()
+                    == np.asarray(ev_2b.field_stage_volume_scale, dtype=np.float64).tobytes()
+                )
+                assert prev_samp_2b.sampled_pH is not None
+                exp_ph_ev = -np.log10(
+                    np.asarray(ev_2b.field_sampled_concentration_mM, dtype=np.float64)[h_fidx]
+                    / pb_law.PH_REFERENCE_mM
+                )
+                assert prev_samp_2b.sampled_pH.tobytes() == exp_ph_ev.tobytes()
+
+        assert counts["rollout_lower"] == 1 and s2b.compile_count == 1
+        assert counts["checks_lower"] == 1 and s2b.row_checks_compile_count == 1
+        assert s2b.row_checks_report is not None and s2b.row_checks_report["host_decided"]["failed"] == 0
+        assert saw_overlap_2b
+        assert any(abs(w) > 0 for w in s2b.cumulative_port_wraps["p_0"])
+        assert any(r > 0 for r in s2b.cumulative_port_reflections["p_1"])
+        dn_g2b = np.asarray(s2b.checkpoint.state.field_restage_delta_fmol)
+        dn_bg2b = np.asarray(s2b.checkpoint.state.field_counter_ion_restage_delta_fmol)
+        assert np.all(np.abs(dn_bg2b) > 0.0)
+        assert (
+            float(
+                np.max(
+                    np.abs(
+                        CHARGE_PER_FMOL
+                        * (
+                            np.sum(np.asarray(s2b._host_layout.field_species_valence)[:, None] * dn_g2b, axis=0)
+                            + float(s2b._host_layout.field_counter_ion_valence) * dn_bg2b
+                        )
+                    )
+                )
+            )
+            <= 1e-28
+        )
+        assert math.isfinite(float(s2b.field_readout().max_liquid_junction_V))
+
+        end_live_2b = s2b.checkpoint.state
+        replay_2b = s2b.export_replay_spec(exact_grid=True)
+
+    # Phase 2b 0-ULP offline FR-84 Phase 2b + FR-85 replay parity!
+    off_2b = run_windowed(replay_2b, policy=policy_2b)
+    assert same_state(end_live_2b, off_2b.final.state)
+
+    # Phase 2b 0-ULP split-checkpoint save/load continuation parity (reloaded at t = 0.004)!
+    with LiveMotorSession.load_snapshot(
+        snap_2b_dir, policy=policy_2b, propulsion=prop_2b_alt
+    ) as r2b:
+        assert r2b.step_index == 4 and r2b.capabilities["ports"] is True
+        for m in range(2, 6):
+            t_m = (m + 1) * 0.002
+            if m == 2:
+                r2b.advance_to(0.005, observe=None)
+                r2b.set_rotor_controls(directions={"r1_0": -1})
+                r2b.advance_to(t_m, observe=None)
+            else:
+                r2b.advance_to(t_m, observe=None)
+            if m == 5:
+                break
+            mv = moves_2b[m]
+            r2b.set_controls(
+                directions=mv["dirs"],
+                coupling_resistance={"g0": mv["r0"]},
+                port_positions=mv["pos"],
+                boundary_mode="grid_reflect",
+                propulsion=mv["prop"],
+            )
+        end_reload_2b = r2b.checkpoint.state
+    assert same_state(end_live_2b, end_reload_2b)
 
 
 def test_fr88_live_port_prescribed_prefix_regression_and_planted_faults(tmp_path):

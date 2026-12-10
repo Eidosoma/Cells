@@ -54,7 +54,6 @@ from cells.execution.state import Checkpoint, initialise
 from cells.execution.windows import DEFAULT_POLICY, WindowPolicy
 from cells.kinds import proton_buffer, transporter
 from cells.laws.mechanics import overdamped_rotor as rotor_law
-from cells.laws.reactions import rapid_binding as binding_law
 from cells.laws.reactions import rapid_proton_buffer as proton_closure
 from cells.models import surface_pump_v3
 from cells.numerics import clock_instants, surface_imex
@@ -3486,23 +3485,6 @@ class LiveMotorSession:
         self._require_continuum_field()
         return self._build_field_readout(self._checkpoint.state, self.time)
 
-    def _has_buffered_grid_species(self) -> bool:
-        if self._proton_buffer_decl is None or self._field_decl is None:
-            return False
-        port_nodes = set(self._port_outside_nodes)
-        field_sp = set(self._field_species_ids)
-        if isinstance(self._proton_buffer_decl, proton_buffer.Declaration):
-            for node_id, bufs in self._proton_buffer_decl.buffers:
-                if node_id in port_nodes and (
-                    self._proton_buffer_decl.proton in field_sp or any(b in field_sp for b in bufs)
-                ):
-                    return True
-            return False
-        for sp_id, node_id in self._proton_buffer_decl.closure_rows:
-            if node_id in port_nodes and sp_id in field_sp:
-                return True
-        return False
-
     def sample_field_at(
         self,
         positions: Mapping[str, Any] | Sequence[Sequence[float]] | np.ndarray | None = None,
@@ -3510,14 +3492,15 @@ class LiveMotorSession:
         boundary_mode: str | Sequence[str] = "strict",
         wall_margin_m: Sequence[float] | np.ndarray = (0.0, 0.0, 0.0),
     ) -> LiveFieldSample:
-        """Pure raw-voxel (and optional Phase 2b buffered-equilibrium) field preview at candidate
+        """Pure raw-voxel (and Phase 2b buffered-equilibrium) field preview at candidate
         positions without mutating session state.
 
         Reproduces `continuum_field_exchange.py`'s exact staging arithmetic on host NumPy
-        (`xp=np`): bit-for-bit (`0 ULP`) vs host `apply_event(..., xp=np)` on neutral Phase 1
-        (`sample_ports / V_vox`) and Phase 2a (`compute_overlap_partitions` +
-        `sample_ports_partitioned / (sigma_p * V_vox)`) grids, and within host-vs-XLA FMA/reciprocal
-        rounding (`<= 16 ULP`) vs compiled XLA `apply_event(..., xp=jnp)`.
+        (`xp=np`): bit-for-bit (`0 ULP`) vs host `apply_event(..., xp=np)` across Phase 1
+        (`sample_ports / V_vox`), Phase 2a (`compute_overlap_partitions` +
+        `sample_ports_partitioned / (sigma_p * V_vox)`), and Phase 2b (`BufferedContinuumFieldExchange`
+        `solve_buffered_equilibrium` on partitioned conserved totals), and within host-vs-XLA
+        FMA/reciprocal rounding (`<= 16 ULP`) vs compiled XLA `apply_event(..., xp=jnp)`.
         """
         self._require_open()
         self._require_continuum_field()
@@ -3554,7 +3537,51 @@ class LiveMotorSession:
             k_st,
             xp=np,
         )
-        if self._field_decl.overlap_mode == cfe.OVERLAP_DISJOINT:
+        if isinstance(self._field_op, cfe.BufferedContinuumFieldExchange):
+            # Exact arithmetic of continuum_field_exchange.py:apply_event_buffered (L3403-3427).
+            if bool(p.field_enforce_disjoint) and bool(cg.footprints_overlap(idx, w, xp=np)):
+                raise ConfigError(
+                    "live_session_overlapping_ports_disjoint_mode: candidate positions overlap "
+                    "in overlap_mode='disjoint_only'"
+                )
+            sigma_raw, _ = cg.compute_overlap_partitions(idx, w, n_vox, xp=np)
+            if not bool(np.all(np.isfinite(sigma_raw) & (sigma_raw > 0.0) & (sigma_raw <= 1.0))):
+                raise ConfigError(
+                    "live_session_invalid_port_position: candidate positions produced non-finite "
+                    "or out-of-range Law A* overlap partition sigma_p"
+                )
+            sigma = np.asarray(sigma_raw, dtype=np.float64)
+            n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
+            c_tot_in = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
+            if not (
+                bool(np.all(np.isfinite(n_in) & (n_in > 0.0)))
+                and bool(np.all(np.isfinite(c_tot_in) & (c_tot_in > 0.0)))
+            ):
+                raise ConfigError(
+                    "live_session_invalid_port_position: candidate positions sampled non-positive "
+                    "or non-finite continuum inventory"
+                )
+            bp = cfe._closure_params_from_layout(p)
+            if bp.bind_idx.shape[0] > 0:
+                _, x_in_free, forms_in_free, ok_samp_eq = cg.solve_buffered_equilibrium(
+                    cg._gather_rows(c_tot_in, bp.lig_idx, xp=np),
+                    cg._gather_rows(c_tot_in, bp.bind_idx, xp=np),
+                    bp,
+                    xp=np,
+                )
+                c_sample = cg._place_rows(c_tot_in, bp.lig_idx, x_in_free, xp=np)
+                c_sample = cg._place_rows(c_sample, bp.bind_idx, forms_in_free[:, 0, :], xp=np)
+                if not (
+                    bool(np.all(ok_samp_eq))
+                    and bool(np.all(np.isfinite(c_sample) & (c_sample > 0.0)))
+                ):
+                    raise ConfigError(
+                        "live_session_invalid_port_position: candidate positions failed Phase 2b "
+                        "buffered equilibrium speciation"
+                    )
+            else:
+                c_sample = c_tot_in
+        elif self._field_decl.overlap_mode == cfe.OVERLAP_DISJOINT:
             if bool(cg.footprints_overlap(idx, w, xp=np)):
                 raise ConfigError(
                     "live_session_overlapping_ports_disjoint_mode: candidate positions overlap "
@@ -3574,63 +3601,6 @@ class LiveMotorSession:
             sigma = np.asarray(sigma_raw, dtype=np.float64)
             n_in = cg.sample_ports_partitioned(grid, idx, w, sigma, xp=np)
             c_sample = n_in / (sigma[None, :] * p.field_voxel_volume_pL)
-
-        # Phase 2b buffered grid preview: solve exact closure equilibrium on sampled conserved totals.
-        if self._has_buffered_grid_species():
-            host_state = self._model.STATE_TYPE(*(np.asarray(v) for v in self._checkpoint.state))
-            inner_state = (
-                self._model.inner.inner_state(host_state) if self._is_composite else host_state
-            )
-            base_view = (
-                self._model.view(self._host_layout, host_state, xp=np)
-                if self._is_composite
-                else self._host_layout
-            )
-            ext_vol = np.array(base_view.extracellular_volume, dtype=np.float64, copy=True)
-            ext_vol[list(self._port_outside_slots)] = sigma * float(p.field_voxel_volume_pL)
-            cand_view = base_view._replace(extracellular_volume=ext_vol)
-            ci_amt, co_amt = surface_pump_v3.physical_amounts(inner_state, cand_view)
-            co_cand = np.array(co_amt, dtype=np.float64, copy=True)
-            for fs_i, s_row in enumerate(np.asarray(p.field_species_rows, dtype=np.int64)):
-                for p_i, o_slot in enumerate(self._port_outside_slots):
-                    co_cand[int(s_row), o_slot] = n_in[fs_i, p_i]
-            all_amt = np.concatenate((np.asarray(ci_amt, dtype=np.float64), co_cand), axis=1)
-            n_cap = int(cand_view.active.size)
-            c_eq = np.array(c_sample, dtype=np.float64, copy=True)
-            if isinstance(self._proton_buffer_decl, proton_buffer.Declaration):
-                h_all, _, _, _, _ = proton_buffer._closure(all_amt, cand_view, np)
-                h_name = self._proton_buffer_decl.proton
-                if h_name in self._field_species_ids:
-                    h_fidx = self._field_species_ids.index(h_name)
-                    for p_i, o_slot in enumerate(self._port_outside_slots):
-                        c_eq[h_fidx, p_i] = float(h_all[n_cap + o_slot])
-            elif isinstance(self._proton_buffer_decl, proton_buffer.GeneralDeclaration):
-                u_all, _, _, total_b, held, member, _ = proton_buffer._general_solve(
-                    all_amt, cand_view, np
-                )
-                x_free, forms = binding_law.speciation(
-                    u_all,
-                    total_b,
-                    cand_view.binding_log_beta,
-                    cand_view.binding_counts,
-                    cand_view.binding_present,
-                    xp=np,
-                )
-                lig_names = self._proton_buffer_decl.ligands
-                bind_names = tuple(row for row, _ in self._proton_buffer_decl.k_on)
-                for l_i, lig in enumerate(lig_names):
-                    if lig in self._field_species_ids:
-                        f_i = self._field_species_ids.index(lig)
-                        for p_i, o_slot in enumerate(self._port_outside_slots):
-                            if bool(held[l_i, n_cap + o_slot]):
-                                c_eq[f_i, p_i] = float(x_free[l_i, n_cap + o_slot])
-                for b_i, bname in enumerate(bind_names):
-                    if bname in self._field_species_ids:
-                        f_i = self._field_species_ids.index(bname)
-                        for p_i, o_slot in enumerate(self._port_outside_slots):
-                            if bool(member[b_i, n_cap + o_slot]):
-                                c_eq[f_i, p_i] = float(forms[b_i, 0, n_cap + o_slot])
-            c_sample = c_eq
 
         proton_row = self._declared_proton_row()
         if proton_row is not None and proton_row in self._field_species_ids:
