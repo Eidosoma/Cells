@@ -93,6 +93,10 @@ function under(ordered, field) {
   return false;
 }
 
+/** A problem's code, file and field as one key, each with its type, so that a key is equal where === held all three equal
+ *  (F11 of the search; their values are words or null). */
+const problemKey = (item) => JSON.stringify([item.code, item.file, item.field].map((part) => [typeof part, part]));
+
 export function finiteSaid(problems, infinite) {
   const sorted = new Map(); // file -> its places, sorted once
   for (const item of problems) {
@@ -1291,8 +1295,18 @@ export class RunView {
     return missing.length ? `This viewer does not play ${missing.join(", ")} yet, which the run requires.` : null;
   }
 
+  /**
+   * A problem said once: none of the run's problems has its code, file and field. The keys of the run's problems are a
+   * set kept by what is appended to them, read again whole where the list is another or shorter and dropped where a
+   * problem is taken out of it (verify), so that it says what some() over them all said (F11 of the search, 10 December
+   * 2026: each new problem against every one before it).
+   */
   note(problem) {
-    if (!this.problems.some((item) => item.code === problem.code && item.file === problem.file && item.field === problem.field)) this.problems.push({ code: problem.code, file: problem.file, field: problem.field, says: problem.says });
+    if (this.noted?.problems !== this.problems || this.noted.count > this.problems.length) this.noted = { problems: this.problems, count: 0, keys: new Set() };
+    for (const noted = this.noted; noted.count < this.problems.length; noted.count += 1) noted.keys.add(problemKey(this.problems[noted.count]));
+    const key = problemKey(problem);
+    if (this.noted.keys.has(key)) return;
+    this.problems.push({ code: problem.code, file: problem.file, field: problem.field, says: problem.says });
   }
 
   /** The segment of a stream that holds a time: on the side `before`, the one that ends there or runs up to it. */
@@ -2615,6 +2629,7 @@ export class RunView {
       const ordered = [...kept.slice(0, at), ...block, ...kept.slice(at)];
       this.problems.length = 0;
       for (const item of ordered) this.problems.push(item);
+      this.noted = null; // put back in another order: note() reads their keys again (F11)
     }
     check.state = this.problems.length ? "refused" : "sound";
   }
@@ -2788,6 +2803,7 @@ export class RunView {
       const held = this.rowsHeld.get(this.problems[k]);
       if (held !== undefined && !timesOf.has(held)) this.problems.splice(k, 1);
     }
+    this.noted = null; // problems taken out: note() reads their keys again (F11)
     // Each domain's static arrays, read whole and held by its kind (a surface: what joins what; a population's, above).
     for (const domain of this.domains.values()) if (!(domain instanceof PopulationReader)) domain.verify();
     await pacer.step(0, "a domain's arrays");
