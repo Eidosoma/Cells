@@ -2332,6 +2332,19 @@ def test_walks_cost_their_counts_not_their_products(tmp_path):
     text = json.dumps(index, separators=(",", ":"))
     index_path.write_text(text[:-1] + ',"zz":[' + ",".join(["1e400"] * 10000) + "]}\n")
     assert checked_in_child(tmp_path / "finite") == "['array.descriptor'] 10000\n"
+    # F5 (about 1 s): a chain of 10,000 frames, each the child of the one before; one walk up the
+    # chain settles every frame on it (each frame walked the whole chain: past 10 s). Sound.
+    write(tmp_path / "frames")
+    view_path = next((tmp_path / "frames" / "runs").glob("*/view.json"))
+    view = json.loads(view_path.read_bytes())
+    still = {"position": [0.0, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
+    view["frames"] = [
+        {"frame_id": f"f{k}", "parent_frame_id": f"f{k - 1}" if k else "world", "static": still,
+         "origin": INVENTED}
+        for k in range(10000)
+    ]
+    view_path.write_text(json.dumps(view, separators=(",", ":")) + "\n")
+    assert checked_in_child(tmp_path / "frames") == "[] 0\n"
 
 
 def test_many_maps_over_many_axes_cost_their_maps(tmp_path):

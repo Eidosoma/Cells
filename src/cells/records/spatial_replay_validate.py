@@ -2617,8 +2617,41 @@ def check_events(report, events, file, view, tracks, entities, streams, start, e
                 report.add("event.boundary", f"{file}: the event {event['event_id']!r} breaks the track {item['track_id']!r} at {float(time)!r}, and its stream has no segment that starts there (the nearest starts at {nearest!r}) and no held sample there: one boundary is one number.", file, here)
 
 
+def reach_of(name, frames, reach):
+    """Where the walk from the frame `name` up its declared parents stops: None where it reaches
+    world, else (the parent it stops at,): one not declared, or one it met before (a loop). One
+    walk settles every frame on its path in `reach`, and a walk that meets a settled frame takes
+    its result, which is the walk's own: a frame whose parents reach world, or stop at one not
+    declared, does so from every frame whose chain meets it; on a loop each frame stops at itself,
+    and a frame before the loop at the loop's first frame it meets (F5 of the search, 10 December
+    2026: each frame walked the whole chain, a chain's length squared)."""
+    path, place = [], {}
+    here = name
+    while here not in reach:
+        place[here] = len(path)
+        path.append(here)
+        parent = frames[here].get("parent_frame_id")
+        if parent == "world":
+            reach[here] = None
+            break
+        if not isinstance(parent, str) or parent not in frames:
+            reach[here] = (parent,)
+            break
+        if parent in place:
+            for member in path[place[parent]:]:
+                reach[member] = (member,)
+            for before in path[: place[parent]]:
+                reach[before] = (parent,)
+            return reach[name]
+        here = parent
+    result = reach[here]
+    for member in path:
+        reach.setdefault(member, result)
+    return reach[name]
+
+
 def check_frames(report, view, tracks, file):
-    frames = {}
+    frames, reach = {}, {}
     for f, frame in enumerate(section(view, "frames")):
         at = f"frames[{f}]"
         if not (isinstance(frame, dict) and is_id(frame.get("frame_id")) and frame["frame_id"] != "world" and frame["frame_id"] not in frames):
@@ -2630,16 +2663,11 @@ def check_frames(report, view, tracks, file):
         if not (isinstance(frame, dict) and isinstance(frame.get("frame_id"), str) and frames.get(frame["frame_id"]) is frame):
             continue
         name = frame["frame_id"]
-        seen, here = {name}, frame
-        while here is not None:
-            parent = here.get("parent_frame_id")
-            if parent == "world":
-                break
-            if not isinstance(parent, str) or parent not in frames or parent in seen:
-                report.add("frame.parent", f"{file}: the frame {name!r} does not reach `world` through declared parents (at {parent!r}).", file, f"{at}.parent_frame_id")
-                break
-            seen.add(parent)
-            here = frames[parent]
+        stop = reach_of(name, frames, reach)
+        if stop is not None:
+            said = f"does not reach `world` through declared parents (at {stop[0]!r})"
+            said = f"{file}: the frame {name!r} {said}."
+            report.add("frame.parent", said, file, f"{at}.parent_frame_id")
         # Every frame states where it comes from (section 5.4).
         origin(report, frame.get("origin"), file, f"{at}.origin")
         drives = [key for key in ("static", "pose_track_id", "phase_attachment") if key in frame]
