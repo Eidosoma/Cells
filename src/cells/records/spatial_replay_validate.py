@@ -1387,11 +1387,21 @@ class Index:
         and every raw source's) are swept once in order: the bytes shared are their lengths past
         the bytes they cover. Past the limit, size.cap, and no array with a chunk that shares is
         read on: every such chunk is found (the one that holds the furthest end with the one that
-        begins before it), so no order of the arrays decides which. A .npz member has no span."""
-        spans = []
+        begins before it), so no order of the arrays decides which. A .npz member named by more
+        than one chunk shares the bytes they declare past the largest (B2 of this round's search:
+        16 chunks of one member declared 4 GiB from 261 KB)."""
+        spans, members = [], {}  # (data file, member) -> [(the bytes a chunk declares, its array)]
         for key, held in self.arrays.items():
             for chunk in held["chunks"]:
                 where = chunk.get("source") if self.level == "source" else chunk
+                member = isinstance(where, dict) and self.level == "source"
+                member = member and where.get("kind") == "npz_member"
+                if member and is_text(where.get("resource")) and is_text(where.get("member")):
+                    rows = chunk.get("row_count")
+                    row = C.row_bytes(held["dtype"], held["shape"])
+                    named = members.setdefault((where["resource"], where["member"]), [])
+                    named.append((int(rows) * row if C.count(rows) else 0, key))
+                    continue
                 raw = isinstance(where, dict)
                 raw = raw and (self.level == "play" or where.get("kind") == "raw")
                 if not (raw and isinstance(where.get("resource"), str)):
@@ -1409,6 +1419,10 @@ class Index:
                 sharing.update((key, holder))
             if end > furthest:
                 reach[resource] = (end, key)
+        for named in members.values():
+            if len(named) > 1:
+                shared += sum(declared for declared, _ in named) - max(named)[0]
+                sharing.update(key for _, key in named)
         if shared > C.SHARED_LIMIT:
             said = f"its chunks declare {shared:,} bytes that another of its chunks declares too"
             said = f"{said}, over the limit of {C.SHARED_LIMIT:,}"

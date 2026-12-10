@@ -2397,6 +2397,26 @@ def test_chunks_that_share_bytes_are_held_to_a_limit_before_any_is_read(tmp_path
         "print([item['field'] for item in report['problems'] if item['code'] == 'size.cap'])\n"
     )
     assert bounded(code) == "['arrays']\n"
+    # A .npz member named by two arrays shares the bytes they declare past the larger (B2 of this
+    # round's search: 16 chunks of one member declared 4 GiB from 261 KB): with the limit made 10,
+    # size.cap, and neither array read.
+    np.savez(index_path.parent / "data" / "m.npz", m=np.zeros(3))
+    data = (index_path.parent / "data" / "m.npz").read_bytes()
+    index = json.loads(index_path.read_bytes())
+    index["arrays"].pop("twin")
+    index["resources"]["data/m.npz"] = {
+        "byte_length": len(data), "sha256": hashlib.sha256(data).hexdigest()
+    }
+    member = {"source": {"kind": "npz_member", "resource": "data/m.npz", "member": "m"}}
+    for key in ("n1", "n2"):
+        index["arrays"][key] = {
+            "array_id": key, "dtype": "float64", "byte_order": "little", "order": "C",
+            "shape": [3], "axes": ["x"], "index_maps": {},
+            "chunks": [{**member, "row_start": 0, "row_count": 3}],
+        }
+    index_path.write_text(json.dumps(index) + "\n")
+    named = code.replace("('twin', 'mech-time-s0')", "('n1', 'n2')")
+    assert bounded(named) == "['arrays']\n"
     # And the bytes a run's fields declare are held from their descriptors before any mask or row of
     # them is read (one child, about 0.3 s): the limit made 10 bytes, and reading a present mask or
     # a field's row made to raise, the medium on a grid is size.cap and nothing of it is read.
