@@ -513,35 +513,40 @@ export function gridRangesWrong(d, values, keep, cells, per) {
  * grid's high edge holds only the fine cells that remain. Of nodes, the fine node at `factor` times its place.
  */
 function levelPlanes(values, keep, cells, per, factor, at, out, valid, z0, z1, y0 = 0, y1 = null) {
-  const [nz, ny, nx] = cells, [, cy, cx] = levelShape(cells, factor);
+  const [nz, ny, nx] = cells, [, cy, cx] = levelShape(cells, factor), node = at === "node";
+  // A coarse line a call (levelLine): short calls the engine optimises whole. A plane's long loops in one call were
+  // entered part way and left by a deoptimisation at every call, and a band now and then ran slow (the scale round).
   for (let z = z0; z < z1; z += 1) {
-    for (let y = y0; y < (y1 ?? cy); y += 1) {
-      for (let x = 0; x < cx; x += 1) {
-        const n = (z * cy + y) * cx + x;
-        if (at === "node") {
-          const fine = ((z * factor) * ny + y * factor) * nx + x * factor;
-          if (keep && !keep[fine]) continue;
-          valid[n] = 1;
-          for (let m = 0; m < per; m += 1) out[n * per + m] = values[fine * per + m];
-          continue;
-        }
-        const zb = Math.min((z + 1) * factor, nz), yb = Math.min((y + 1) * factor, ny), xb = Math.min((x + 1) * factor, nx);
-        let all = true;
-        if (keep) {
-          check: for (let fz = z * factor; fz < zb; fz += 1) for (let fy = y * factor; fy < yb; fy += 1) for (let fx = x * factor; fx < xb; fx += 1) if (!keep[(fz * ny + fy) * nx + fx]) {
-            all = false;
-            break check;
-          }
-        }
-        if (!all) continue;
-        valid[n] = 1;
-        const count = (zb - z * factor) * (yb - y * factor) * (xb - x * factor);
-        for (let m = 0; m < per; m += 1) {
-          let total = 0;
-          for (let fz = z * factor; fz < zb; fz += 1) for (let fy = y * factor; fy < yb; fy += 1) for (let fx = x * factor; fx < xb; fx += 1) total += values[((fz * ny + fy) * nx + fx) * per + m];
-          out[n * per + m] = total / count;
-        }
+    for (let y = y0; y < (y1 ?? cy); y += 1) levelLine(values, keep, nz, ny, nx, per, factor, node, out, valid, z, y, cy, cx);
+  }
+}
+
+/** One coarse line (z, y) of a level's row, its x from 0 to cx (levelPlanes). */
+function levelLine(values, keep, nz, ny, nx, per, factor, node, out, valid, z, y, cy, cx) {
+  for (let x = 0; x < cx; x += 1) {
+    const n = (z * cy + y) * cx + x;
+    if (node) {
+      const fine = ((z * factor) * ny + y * factor) * nx + x * factor;
+      if (keep && !keep[fine]) continue;
+      valid[n] = 1;
+      for (let m = 0; m < per; m += 1) out[n * per + m] = values[fine * per + m];
+      continue;
+    }
+    const zb = Math.min((z + 1) * factor, nz), yb = Math.min((y + 1) * factor, ny), xb = Math.min((x + 1) * factor, nx);
+    let all = true;
+    if (keep) {
+      check: for (let fz = z * factor; fz < zb; fz += 1) for (let fy = y * factor; fy < yb; fy += 1) for (let fx = x * factor; fx < xb; fx += 1) if (!keep[(fz * ny + fy) * nx + fx]) {
+        all = false;
+        break check;
       }
+    }
+    if (!all) continue;
+    valid[n] = 1;
+    const count = (zb - z * factor) * (yb - y * factor) * (xb - x * factor);
+    for (let m = 0; m < per; m += 1) {
+      let total = 0;
+      for (let fz = z * factor; fz < zb; fz += 1) for (let fy = y * factor; fy < yb; fy += 1) for (let fx = x * factor; fx < xb; fx += 1) total += values[((fz * ny + fy) * nx + fx) * per + m];
+      out[n * per + m] = total / count;
     }
   }
 }
