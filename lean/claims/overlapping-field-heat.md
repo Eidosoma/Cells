@@ -35,7 +35,23 @@ Uses [Overlapping ports preserve positive stocks and share at most one voxel vol
 
 ## Numerical comparison
 
-**Open.** On the revised Phase 2a candidate, all 32 ordinary controls matched the per-port energies, with a maximum absolute residual of 8.33 × 10⁻¹⁷ pJ. All 12 trace-stock observations also passed. Their largest scaled port-heat error was 1.03 × 10⁻¹⁵ against a 440-digit reference. The earlier candidate underbooked one port’s heat by up to 19.94%. At 310 K the ordinary counterflow case restored exactly 1 fmol and released 0.337166 pJ. Replay on a landed multi-port engine is open.
+**Checked.** On the published multi-port engine all 32 ordinary observations passed, with maximum absolute energy residual 8.33 × 10⁻¹⁷ pJ. All 12 trace-stock observations passed, with maximum scaled per-port heat error 1.03 × 10⁻¹⁵ against a 440-digit reference. At 310 K an opposing transfer restored 1 fmol and released 0.337166 pJ. An earlier candidate underbooked one port’s heat by up to 19.94%.
+
+**Engine**
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Native multi-port return and heat kernel](https://github.com/Eidosoma/Cells/blob/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a/src/cells/numerics/continuum_grid.py#L1190) · [Finite energy identity](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/CellsProofs/Tissue/OverlappingFieldHeat.lean) · [Rational stock and volume reference](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/checks/overlapping_field_exchange.py) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/checks/overlapping_field_heat.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/PROGRESS.md#fr84-landed-multiport)
+
+[Tested engine f8d84c32ea94](https://github.com/Eidosoma/Cells/commit/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a) · [Evidence checkpoint f4024db9f204](https://github.com/Eidosoma/Cells/commit/f4024db9f204c852fce946d48ebac8f3f5502b8f)
+
+**Engine**
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Native multi-port return and heat kernel](https://github.com/Eidosoma/Cells/blob/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a/src/cells/numerics/continuum_grid.py#L1190) · [Free-energy reference and compiled adapter](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/checks/overlapping_field_heat.py) · [Rational allocations](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/checks/overlapping_field_exchange.py) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/checks/overlapping_field_trace_heat.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/f4024db9f204c852fce946d48ebac8f3f5502b8f/lean/PROGRESS.md#fr84-landed-multiport)
+
+[Tested engine f8d84c32ea94](https://github.com/Eidosoma/Cells/commit/f8d84c32ea94dfa1e3b969fc342a221cb7998c3a) · [Evidence checkpoint f4024db9f204](https://github.com/Eidosoma/Cells/commit/f4024db9f204c852fce946d48ebac8f3f5502b8f)
 
 **Reference calculation**
 

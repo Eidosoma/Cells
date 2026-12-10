@@ -16,11 +16,11 @@ For the six Kv1 laws, Kir2.1 and NaV1.2, both targets lie between zero and one a
 - [CellsProofs.Transport.ChannelStep.lag_bounds](../CellsProofs/Transport/ChannelStep.lean#L23)
 - [CellsProofs.Transport.ChannelStep.stage_bounds](../CellsProofs/Transport/ChannelStep.lean#L49)
 - [CellsProofs.Transport.ChannelStep.clamped_residual](../CellsProofs/Transport/ChannelStep.lean#L66)
-- [CellsProofs.Transport.IonChannels.stable_sigmoid](../CellsProofs/Transport/IonChannels.lean#L28)
-- [CellsProofs.Transport.IonChannels.targets_bounded](../CellsProofs/Transport/IonChannels.lean#L85)
-- [CellsProofs.Transport.IonChannels.times_positive](../CellsProofs/Transport/IonChannels.lean#L93)
-- [CellsProofs.Transport.IonChannels.opening_bounded](../CellsProofs/Transport/IonChannels.lean#L124)
-- [CellsProofs.Transport.IonChannels.stage_opening_bounded](../CellsProofs/Transport/IonChannels.lean#L140)
+- [CellsProofs.Transport.IonChannels.stable_sigmoid](../CellsProofs/Transport/IonChannels.lean#L29)
+- [CellsProofs.Transport.IonChannels.targets_bounded](../CellsProofs/Transport/IonChannels.lean#L91)
+- [CellsProofs.Transport.IonChannels.times_positive](../CellsProofs/Transport/IonChannels.lean#L99)
+- [CellsProofs.Transport.IonChannels.opening_bounded](../CellsProofs/Transport/IonChannels.lean#L134)
+- [CellsProofs.Transport.IonChannels.stage_opening_bounded](../CellsProofs/Transport/IonChannels.lean#L152)
 
 Direct proof subject `cells.channel.kv1p1_mh2@1`, `cells.channel.kv1p2_mh@1`, `cells.channel.kv1p3_mh@1`, `cells.channel.kv1p4_mh@1`, `cells.channel.kv1p5_mh@1`, `cells.channel.kv1p6_mh@1`, `cells.channel.kir2p1_mh2@1`, `cells.channel.nav1p2_m3h_regularized@1`
 
