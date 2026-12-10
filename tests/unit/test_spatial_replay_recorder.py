@@ -2240,7 +2240,41 @@ def test_the_bricks_of_an_array_of_no_rows_are_not_all_made(tmp_path):
     assert bounded(code) == "None\nrows\n"
 
 
-def test_a_map_of_a_sample_axis_is_refused(tmp_path):
+def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_path):
+    # B3 of the lead's review of 10 December 2026 (about 0.2 s: one child process, and 16 levels of
+    # a small grid): a level of the factor 4096 of a grid of one cell, which a valid package may
+    # give, is made at once (before, level_row walked 4096**3 offsets and the child ran past its
+    # 10 s); and each level is what a reference written here makes, bit for bit: each coarse cell's
+    # own fine cells in C order, in a 64-bit sum, one member at a time, divided by their count and
+    # rounded once to the dtype, on a grid of 3 by 5 by 7 cells whose high edges leave partial
+    # coarse cells, at factors 2 to 16 (past the grid), with 1 and 3 members, in 32 and 64 bits.
+    import itertools
+    import math
+    from array import array as typed
+
+    code = (
+        "from array import array\n"
+        "from cells.records import spatial_replay_validate as V\n"
+        "made, kept = V.level_row(array('d', [2.5]), None, [1, 1, 1], 1, 4096, 'cell', 'float64')\n"
+        "print(list(made), list(kept))\n"
+    )
+    assert bounded(code) == "[2.5] [1]\n"
+    nz, ny, nx = 3, 5, 7
+    for per, (letter, dtype), factor in itertools.product(
+        (1, 3), (("d", "float64"), ("f", "float32")), (2, 4, 8, 16)
+    ):
+        values = typed(letter, [math.sin(k * 0.37) * 10 ** (k % 5) for k in range(nz * ny * nx * per)])
+        made, valid = V.level_row(values, None, [nz, ny, nx], per, factor, "cell", dtype)
+        want = []
+        for big in itertools.product(*(range(-(-n // factor)) for n in (nz, ny, nx))):
+            spans = [range(b * factor, min((b + 1) * factor, n)) for b, n in zip(big, (nz, ny, nx))]
+            fine = [(z * ny + y) * nx + x for z, y, x in itertools.product(*spans)]
+            for m in range(per):
+                total = 0.0
+                for cell in fine:
+                    total += float(values[cell * per + m])
+                want.append(total / len(fine))
+        assert (list(made), valid) == (list(typed(letter, want)), b"\x01" * (len(want) // per))
     # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
     # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample
     # axis, one id for each of its places, which the validator passed over, is array.descriptor,

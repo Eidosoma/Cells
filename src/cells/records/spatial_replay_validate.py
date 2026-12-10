@@ -4086,7 +4086,12 @@ def level_row(values, keep, cells, per, factor, at, dtype):
         return out, bytes(valid)
     sums = [array("d", bytes(8 * count)) for _ in range(per)]
     reads = array("I", bytes(4 * count)) if keep is not None else None
-    for dz, dy, dx in itertools.product(range(factor), repeat=3):
+    # An offset at or past the grid along an axis adds no fine cell to any coarse cell, so each
+    # axis's offsets stop at the grid's cells: the sums add the same numbers in the same order,
+    # and a level of a factor far past the grid (a valid 1-cell grid's level of 4096) costs its
+    # cells, not factor**3 (B3 of the lead's review).
+    offsets = (range(min(factor, n)) for n in (nz, ny, nx))
+    for dz, dy, dx in itertools.product(*offsets):
         many = len(range(dx, nx, factor))
         if not many:
             continue
