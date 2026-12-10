@@ -2277,6 +2277,9 @@ def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_
                     total += float(values[cell * per + m])
                 want.append(total / len(fine))
         assert (list(made), valid) == (list(typed(letter, want)), b"\x01" * (len(want) // per))
+
+
+def test_a_map_of_a_sample_axis_is_refused(tmp_path):
     # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
     # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample
     # axis, one id for each of its places, which the validator passed over, is array.descriptor,
