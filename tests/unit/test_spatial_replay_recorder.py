@@ -1155,21 +1155,6 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         (dict(run=exchanged(mask=X_MASK * 2)), "holds other than 0 and 1"),
         (dict(run=exchanged(amounts=X_AMOUNTS.astype(np.float16))), "never converted"),
         (dict(run=exchanged(fields={"population_id": "swarm"})), "entity_ids and population_id"),
-        # NB3 of the lead's review of 10 December 2026: a field's grids that are a list (an empty
-        # one was taken as none), samples of no epoch of it on a grid (passed over in silence), and
-        # a carrier's part that is not a dict, a run's part not its carrier (TypeError or
-        # AttributeError out of the recorder before): each refused by name.
-        (dict(run=carried(grid_medium(), "fields", 0, grid=[])), "Field.grid of fields"),
-        (
-            dict(run=carried(grid_medium(), "fields", 0, values={"step": SAMPLES, "x": SAMPLES})),
-            r"of no epoch of it given on a grid: \['x'\]",
-        ),
-        (dict(run=carried(grid_medium(), "fields", 0, present=None)), "Field.present of fields"),
-        (dict(run=carried(grid_medium(), "fields", 0, track=None)), "Field.track of fields"),
-        (dict(run=carried(exchanged(), "tracks", -1, cell=None)), "Exchange.cell of tracks"),
-        (dict(run=carried(crowd_exchanged(), "domains", 0, arrays={"p0": None})), r"\['p0'\]"),
-        (dict(run=replace(toy(), tracks=(*toy().tracks, {}))), r"tracks\[\d\] as dict, not a"),
-        (dict(run=replace(toy(), streams=(None,))), r"streams\[0\] as NoneType, not a Stream"),
         # Revision 2.0, step 8: a body model a validator would refuse (one with no pose and no
         # shape), a body model's taxon written as a number with a fraction part (D487), and a
         # physical approximation whose number as it ran is not its run's, whose piece has no
@@ -1337,6 +1322,22 @@ def test_the_cutting_gives_the_rows_and_masks_written_by_hand(tmp_path):
         ),
         (dict(presentation=hints((("opening", "trails_of"), "e9"))), "names 'e9', which no run"),
         (dict(presentation=hints((("opening", "select"), "e9"))), "select names 'e9', which no"),
+        # NB3 of the lead's review of 10 December 2026, at the end so that no row before it is
+        # numbered again: a field's grids that are a list (an empty one was taken as none), samples
+        # of no epoch of it on a grid (passed over in silence), and a carrier's part that is not a
+        # dict, a run's part not its carrier (TypeError or AttributeError out of the recorder
+        # before): each refused by name.
+        (dict(run=carried(grid_medium(), "fields", 0, grid=[])), "Field.grid of fields"),
+        (
+            dict(run=carried(grid_medium(), "fields", 0, values={"step": SAMPLES, "x": SAMPLES})),
+            r"of no epoch of it given on a grid: \['x'\]",
+        ),
+        (dict(run=carried(grid_medium(), "fields", 0, present=None)), "Field.present of fields"),
+        (dict(run=carried(grid_medium(), "fields", 0, track=None)), "Field.track of fields"),
+        (dict(run=carried(exchanged(), "tracks", -1, cell=None)), "Exchange.cell of tracks"),
+        (dict(run=carried(crowd_exchanged(), "domains", 0, arrays={"p0": None})), r"\['p0'\]"),
+        (dict(run=replace(toy(), tracks=(*toy().tracks, {}))), r"tracks\[\d\] as dict, not a"),
+        (dict(run=replace(toy(), streams=(None,))), r"streams\[0\] as NoneType, not a Stream"),
     ],
 )
 def test_a_malformed_declaration_is_refused_with_nothing_written(tmp_path, plant, says):
