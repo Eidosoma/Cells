@@ -39,7 +39,7 @@
 // formats @3, and names a package of an earlier revision (@2) as one that it no longer reads.
 
 import { ArrayStore, sha256 } from "./arrays.js";
-import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
+import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, placeOf, written, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
 import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentationHeld, presentationWrong, selectLeft, seriesLeft, trailsLeft } from "./presentation.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, nestsPast, own, ownValue, safePath, sameTime } from "./contract.js";
@@ -63,9 +63,9 @@ const NOTE_CODES = new Set(["capability.optional", "presentation.dropped"]);
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Where a JSON value holds a number that is not finite: a literal too large for a 64-bit number (infinite_paths). */
-function infinitePaths(data, at = "") {
-  if (Array.isArray(data)) return data.flatMap((value, k) => infinitePaths(value, `${at}[${k}]`));
-  if (isObject(data)) return Object.entries(data).flatMap(([key, value]) => infinitePaths(value, at ? `${at}.${key}` : key));
+function infinitePaths(data, at = null) {
+  if (Array.isArray(data)) return data.flatMap((value, k) => infinitePaths(value, placeOf(at, "index", k)));
+  if (isObject(data)) return Object.entries(data).flatMap(([key, value]) => infinitePaths(value, placeOf(at, "key", key)));
   return typeof data === "number" && !Number.isFinite(data) ? [at] : [];
 }
 
@@ -133,7 +133,7 @@ function parse(buffer, file, add, field = null, infinite = null) {
     return undefined;
   }
   checkMachinePaths(add, data, file);
-  infinite?.set(file, infinitePaths(data));
+  infinite?.set(file, infinitePaths(data).slice(0, NAMES.limits.places).map(written)); // at most this many kept (F6)
   return data;
 }
 

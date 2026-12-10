@@ -315,21 +315,45 @@ function shapeNeeds(shape) {
 const SHAPE_DOMAINS = Object.freeze({ surface: "surface" });
 const INTERPOLATED = ["linear", "slerp", "phase_linear"];
 
-/** Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key). */
-function machinePaths(data, at = "") {
-  if (Array.isArray(data)) return data.flatMap((value, k) => machinePaths(value, `${at}[${k}]`));
+/** A place in a JSON document as its parts (F6 of the search, 10 December 2026; place_of): [parent, kind, key, whether its
+ *  words are empty], its words written only where it is said (written). */
+export const placeOf = (parent, kind, key) => [parent, kind, key, kind === "key" && (parent === null || parent[3]) && key === ""];
+
+/** A place's words, as the walks wrote them: a key after words with a dot, a key first alone, an index in brackets. */
+export function written(at) {
+  const parts = [];
+  for (let here = at; here !== null; here = here[0]) {
+    const [parent, kind, key] = here, first = parent === null || parent[3];
+    parts.push(kind === "index" ? `[${key}]` : first ? String(key) : `.${key}`);
+  }
+  return parts.reverse().join("");
+}
+
+/** Where a JSON value holds a path of a machine: in a string value, or in a key of an object (said at the key). Places as
+ *  their parts (placeOf). */
+function machinePaths(data, at = null) {
+  if (Array.isArray(data)) return data.flatMap((value, k) => machinePaths(value, placeOf(at, "index", k)));
   if (isObject(data)) {
     return Object.entries(data).flatMap(([key, value]) => {
-      const here = at ? `${at}.${key}` : key;
+      const here = placeOf(at, "key", key);
       return [...(MACHINE.test(key) ? [here] : []), ...machinePaths(value, here)];
     });
   }
   return typeof data === "string" && MACHINE.test(data) ? [at] : [];
 }
 
-/** A JSON document of a package, as it is parsed, holds no path of a machine (section 5.2): every document is read so. */
+/**
+ * A JSON document of a package, as it is parsed, holds no path of a machine (section 5.2): every document is read so. At
+ * most NAMES.limits.places places are said of a document, and a last line says how many more there are (F6 of the
+ * search, the lane's proposal; the tools' validator's json_file).
+ */
 export function checkMachinePaths(add, data, file) {
-  for (const where of machinePaths(data)) add("machine.path", `${file} holds a path of a machine at ${where || "its top"}.`, file, where || null);
+  const found = machinePaths(data), limit = NAMES.limits.places;
+  for (const at of found.slice(0, limit)) {
+    const where = written(at);
+    add("machine.path", `${file} holds a path of a machine at ${where || "its top"}.`, file, where || null);
+  }
+  if (found.length > limit) add("machine.path", `${file} holds ${(found.length - limit).toLocaleString("en-US")} more paths of a machine, not said each (at most ${limit} are).`, file, null);
 }
 
 /**
