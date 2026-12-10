@@ -1403,15 +1403,19 @@ def _diffusion_1d_cn_substep_phase2c(
         recon_res_ok = xp.where(
             has_res_low,
             xp.all(
-                xp.abs(n_res_l_new - n_res_l1)
-                <= THOMAS_RECON_ULPS * np.finfo(float).eps * xp.maximum(xp.abs(n_res_l1), 1e-300)
+                xp.abs((safe_n_res_l_star - dm_l_be) - n_res_l1)
+                <= THOMAS_RECON_ULPS
+                * np.finfo(float).eps
+                * xp.maximum(xp.maximum(xp.abs(n_res_l1), xp.abs(safe_n_res_l_star)), 1e-300)
             ),
             True,
         ) & xp.where(
             has_res_high,
             xp.all(
-                xp.abs(n_res_h_new - n_res_h1)
-                <= THOMAS_RECON_ULPS * np.finfo(float).eps * xp.maximum(xp.abs(n_res_h1), 1e-300)
+                xp.abs((safe_n_res_h_star - dm_h_be) - n_res_h1)
+                <= THOMAS_RECON_ULPS
+                * np.finfo(float).eps
+                * xp.maximum(xp.maximum(xp.abs(n_res_h1), xp.abs(safe_n_res_h_star)), 1e-300)
             ),
             True,
         )

@@ -4186,6 +4186,55 @@ def test_continuum_field_exchange_phase2c_face_flux_reservoirs_bdf_and_refusals(
             assert np.all(st_v.field_reservoir_amount_increment_fmol[:, 0] < 0.0)
             assert np.all(st_v.field_reservoir_amount_increment_fmol[:, 1] > 0.0)
 
+        # (3c) Deep (> 500x) small-reservoir depletion regression (verifies BE Schur recon_res_ok
+        # does not false-fail once n_res / n_ref < 1/128, closing mass < 1e-13 and energy < 1e-12)
+        raw_dep = _fr84_raw(
+            grid_shape=(2, 1, 1),
+            spacing_m=(1e-5, 1e-5, 1e-5),
+            bc_x={"kind": "finite_reservoir", "volume_pL": 0.01, "initial_concentration_mM": {"S": 10.0}},
+            bc_y="neumann",
+            bc_z="neumann",
+            diffusivity=2e-10,
+            footprint="nearest",
+            k_exch=1,
+            dt=0.1,
+            end=3.0,
+            init_pos=(0.5e-5, 0.5e-5, 0.5e-5),
+            permeability=0.0,
+        )
+        raw_dep["model"]["operators"][0]["species"][0]["initial"]["concentration_mM"] = 1e-10
+        raw_dep["model"]["extracellular"][0]["initial_amount_fmol"]["S"] = 1e-10
+        raw_dep["model"]["operators"][0]["grid"]["boundaries"]["x_high"] = {
+            "kind": "finite_reservoir",
+            "volume_pL": 1e4,
+            "initial_concentration_mM": {"S": 1e-10},
+        }
+        raw_dep["execution"]["jit"] = False
+        spec_dep = parse_spec(raw_dep)
+        m_dep = get_model(spec_dep.model)
+        op_dep = m_dep.operators[0]
+        st_dep, p_dep = m_dep.initial_values(spec_dep)
+        times_dep = [round(k * 0.1, 10) for k in range(31)]
+        ctrls_dep = cs.control_values(spec_dep, times_dep)
+        rows_dep = [st_dep]
+        for k in range(30):
+            ctrl_dep = m_dep.CONTROL_TYPE(*(v[k] for v in ctrls_dep))
+            st_dep, ok_e = op_dep.event(st_dep, ctrl_dep, p_dep, xp=np)
+            assert bool(ok_e)
+            st_dep, ok_h1 = op_dep.half_step(st_dep, 0.05, ctrl_dep, p_dep, xp=np)
+            assert bool(ok_h1)
+            st_dep, ok_h2 = op_dep.half_step(st_dep, 0.05, ctrl_dep, p_dep, xp=np)
+            assert bool(ok_h2) and bool(op_dep.domain_valid(st_dep, p_dep, True, xp=np))
+            rows_dep.append(st_dep)
+            bal_dep = m_dep.balances(st_dep, p_dep)
+            assert abs(float(bal_dep["field_grid_energy"])) < 1e-12
+            assert abs(float(bal_dep["energy"])) < 1e-12
+            assert float(np.max(np.abs(bal_dep["field_material"]))) < 1e-13
+        hist_dep = m_dep.STATE_TYPE(*(np.stack([np.asarray(r[i]) for r in rows_dep], axis=0) for i in range(len(st_dep))))
+        m_dep.check_values(hist_dep, spec_dep)
+        depletion_ratio = float(p_dep.field_reservoir_initial_amount_fmol[0, 0] / st_dep.field_reservoir_amount_fmol[0, 0])
+        assert depletion_ratio > 500.0
+
         # working_size / row_bytes check: full_faces accounts for all 3 face grids (3x larger than none)
         r_ws_none = _fr84_raw(grid_shape=(16, 16, 8), spacing_m=(1e-5, 1e-5, 1e-5), init_pos=(5e-5, 5e-5, 2e-5))
         r_ws_ax = copy.deepcopy(r_ws_none)
