@@ -4064,7 +4064,11 @@ opening; the hint's four then drew over the press (in the first whole check of t
 row did not hold again). It opens again hinted, as before, with what the four add let go as a visitor would (its level
 the address's slice, as the hint drew it before; no exchange, no trails, no part chosen), its claim unchanged: opened as
 the viewer's own instead, the sweep's row after it lost the hinted camera's framing of body 9's rings (18.7) and did not
-hold, in the second whole check. The rows the data
+hold, in the second whole check. The rows that begin "modelled: motor:" (`tools/lib/spatial_modelled_rows.mjs`, the
+owner's sentence and the machine at the foot, with their three planted faults) open `medium-taxon` hinted and press body
+9's machine by the hint's framing; with the hint's four drawn over it (the volume once the check holds the level's rows,
+the marks, the trails), the press met nothing in the third whole check of this round, though it held in the first two.
+They open it hinted as before with the four let go in the same way, their claims unchanged. The rows the data
 builder expected to turn with the fixture's new hint (the card of `comparisons` with a line for each run, the
 `says` of `bodies-in-medium`, the package of 256 bodies opening hinted) passed at `fdc327cad` as they stood.
 

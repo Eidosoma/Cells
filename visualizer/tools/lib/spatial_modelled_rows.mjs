@@ -771,7 +771,12 @@ export async function modelledRows(t) {
       await atRest();
       return { real: true, part: at.entity, at };
     };
-    await open(`package=${TAXON}&time=0.5`);
+    // Hinted, as before the four additions to an opening (the hint's camera frames the press on body 9's machine), with what
+    // the hint's four now add let go as a visitor would: its level the address's slice, as the hint drew it before; no
+    // exchange, no trails, no part chosen (their marks, trails and volume would lie over the press: section 18.19).
+    await open(`package=${TAXON}&time=0.5&field=level`);
+    await evaluate(`(() => { const lens = ${LENS}; lens.setExchange(null); lens.setTrails(null); ${VIEWER}.select(null); return true; })()`);
+    await atRest();
     // In pause mode: the run played, and paused, as a visitor would.
     await evaluate(`(${LENS}.player.play(), true)`);
     await until(`${LENS}.player.time >= 0.55`, 15000);
