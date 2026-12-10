@@ -4449,6 +4449,26 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       await opened.verify({ slice: 0, pause: async () => seen.add(`${opened.check.state} ${opened.problems.length}`) });
       assert.deepEqual([opened.check.state, opened.problems.map((problem) => problem.code), opened.fieldRowsHeld(field, opened.start)], ["refused", ["field.level"], false]);
       assert.ok(seen.has("checking 0") && seen.has("refused 0"), [...seen].join(", "));
+      // A page asking for rows first, and whether they are held, at every pause, on a run whose field's saved times are not
+      // as its index says (a chunk's time_min_s made 1.5 in a copy: chunk.time): the plain check's problems, in its words
+      // and order, and nothing thrown (the polish round's sweep found the asking calls throwing it, the check stopped).
+      const timed = path.join(scratch, "asked-on-wrong-times", name);
+      cpSync(folder, timed, { recursive: true });
+      const timedIndex = JSON.parse(readFileSync(path.join(timed, "runs", "solved", "replay.json"), "utf8"));
+      timedIndex.arrays["medium-steps-time-s0"].chunks[0].time_min_s = 1.5;
+      const timedText = `${JSON.stringify(timedIndex, null, 1)}\n`;
+      writeFileSync(path.join(timed, "runs", "solved", "replay.json"), timedText);
+      const timedManifest = JSON.parse(readFileSync(path.join(timed, "experiment_package.json"), "utf8"));
+      for (const entry of timedManifest.runs) if (entry.documents?.["runs/solved/replay.json"]) entry.documents["runs/solved/replay.json"] = { byte_length: Buffer.byteLength(timedText), sha256: createHash("sha256").update(timedText).digest("hex") };
+      writeFileSync(path.join(timed, "experiment_package.json"), `${JSON.stringify(timedManifest, null, 1)}\n`);
+      const timedPlain = await checkPackage(folderResolver(timed)), asked = await (await openPackage(folderResolver(timed))).openRun("solved");
+      asked.fieldRowsFirst({ fieldId: field, time: asked.end });
+      await asked.verify({ slice: 0, pause: async () => {
+        asked.fieldRowsHeld(field, asked.end);
+        asked.fieldRowsFirst({ fieldId: field, time: asked.end });
+      } });
+      const words = (problems) => problems.map((problem) => [problem.code, problem.says]);
+      assert.deepEqual([timedPlain.problems.map((problem) => problem.code), asked.check.state, words(asked.problems)], [["chunk.time"], "refused", words(timedPlain.problems)]);
     }
     // The polish round: each data file is read once by the check (those of fields' rows with their rows), a row's files
     // let go once no row left needs them. One that is not a field's rows let go all the same while the check reads on (a

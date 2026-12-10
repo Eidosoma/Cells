@@ -2550,13 +2550,20 @@ export class RunView {
    * of them has passed its own checks (its chunks read and finite, its mask 0 and 1, its chunks' least and most, its
    * levels made again and equal; where a chunk holds several rows, its least and most is judged at its last row, and its
    * earlier rows are held before that), and for every row once the run is sound; false while the check has not reached them,
-   * was not run, or has refused the run (this.check.state). A page draws a field's row only where this is true.
+   * was not run, or has refused the run (this.check.state), and where the times that find those rows are not as the
+   * index says (fieldRows throws it: the check says it, in its place). A page draws a field's row only where this is true.
    */
   fieldRowsHeld(fieldId, time, side = "at") {
     const check = this.check;
     if (!check || check.state === "refused") return false;
     if (check.state === "sound") return true;
-    const rows = this.fieldRows(fieldId, time, side);
+    let rows;
+    try {
+      rows = this.fieldRows(fieldId, time, side);
+    } catch (error) {
+      if (!(error instanceof ReplayProblem)) throw error;
+      return false;
+    }
     const held = check.held.get(fieldId);
     return rows.status === "grid" && Boolean(held) && rows.rows.every((row) => held.has(`${rows.segment}\n${row}`));
   }
@@ -2567,19 +2574,29 @@ export class RunView {
    * nothing first. It may be given before the check and while it runs (as the playhead moves): the check takes the rows
    * those times need (fieldRows) next, in the order given, then goes on in its own order. The verdict, the codes and what
    * "sound" means do not change: a run is sound only when every row is held. A time whose rows cannot be found yet (its
-   * field's saved times not read) is found once they are: the check reads them first. Returns the rows asked for that
-   * can be found now, those of a time a field gives on a grid: [{ fieldId, segment, rows }].
+   * field's saved times not read) is found once they are: the check reads them first; one whose times are not as the
+   * index says is not found (the check says why, in its place). Returns the rows asked for that can be found now, those
+   * of a time a field gives on a grid: [{ fieldId, segment, rows }].
    */
   fieldRowsFirst(wants = []) {
     this.firstWants = (Array.isArray(wants) ? wants : [wants]).filter(isObject).map((want) => ({ fieldId: want.fieldId, time: want.time, side: want.side ?? "at" }));
     return this.firstRowsNow().map(({ field, segment, rows }) => ({ fieldId: field, segment, rows: [...rows] }));
   }
 
-  /** The rows fieldRowsFirst asked for, as they can be found now: [{ field, segment, rows }]. */
+  /**
+   * The rows fieldRowsFirst asked for, as they can be found now: [{ field, segment, rows }]. A time whose rows the
+   * field's times cannot find (fieldRows throws it) is left out: asking never throws, and the check says the problem.
+   */
   firstRowsNow() {
     const out = [];
     for (const want of this.firstWants ?? []) {
-      const rows = this.fieldRows(want.fieldId, want.time, want.side);
+      let rows;
+      try {
+        rows = this.fieldRows(want.fieldId, want.time, want.side);
+      } catch (error) {
+        if (!(error instanceof ReplayProblem)) throw error;
+        continue;
+      }
       if (rows.status === "grid") out.push({ field: want.fieldId, segment: rows.segment, rows: rows.rows });
     }
     return out;
