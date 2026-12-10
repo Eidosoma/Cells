@@ -2657,7 +2657,10 @@ lineage), and the browser rows "bodies: 1", "bodies: 4", "bodies: 7" and "bodies
 bodies' models opens with its own recorded shapes and "Drawn as" offers the model; it now holds that a package whose
 entries name no organism does so and the card says why, and two rows beside it hold the opening by the model and
 `body=shapes`. "bodies: 2" held at most 16 objects for 32 bodies; it now allows a whole cell besides for each of the
-four slots. In Node: "32 bodies with five turning parts" held the same count (one body's objects, at most 16) and now
+four slots. The path's row "a link opens the same path; … and a path the viewer does not draw is refused on the card in
+words" held the card's words of refusal to the path's alone; `moving-rod` names a model and no organism, so its card
+now says first why it opens with its recorded shapes, and the row holds the two, that one read from the page
+(`BodyChoice.opening`). In Node: "32 bodies with five turning parts" held the same count (one body's objects, at most 16) and now
 counts the slots; the registry's ports held `beads` and `level` not built and one place each of the body and of the
 turning parts, and now holds them built with the cytoplasm and the motor as places; the sizes' test counted five tubes
 with no body placed, and now places its one body near; and the levels' test gives its scene a camera that sees the body
