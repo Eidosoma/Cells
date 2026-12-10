@@ -2413,6 +2413,19 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
     manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
     codes = {item["code"] for item in V.check(tmp_path / "toy")["problems"]}
     assert "path.missing" in codes, codes
+    # Words with a lone surrogate (JSON's "\ud800") in the report as text (F15 of the search; about
+    # 0.3 s more, one child): written escaped, where the print raised UnicodeEncodeError.
+    write(tmp_path / "words")
+    manifest_path = tmp_path / "words" / C.MANIFEST_FILE
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["licence"] = "MIT\ud800"
+    manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
+    code = (
+        "from cells.records import spatial_replay_validate as V\n"
+        f"V.main([{str(tmp_path / 'words')!r}])\n"
+        "print('written')\n"
+    )
+    assert (bounded(code) or "").endswith("written\n")
 
 
 def test_a_member_born_or_retired_at_a_cut_is_written_with_its_own_mask(tmp_path):

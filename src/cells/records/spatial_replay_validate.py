@@ -6773,6 +6773,10 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true", help="the report as JSON")
     parser.add_argument("--codes", action="store_true", help="every code with its kind and what it means")
     args = parser.parse_args(argv)
+    # A package's words may hold a lone surrogate (JSON's "\ud800"), which a strict UTF-8 stream
+    # cannot write: it is written escaped (F15 of the search, 10 December 2026).
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     if args.codes:
         print(json.dumps({code: {"kind": kind, "means": means} for code, (kind, means) in CODES.items()}, indent=1) if args.json else "\n".join(f"{code}  ({kind})  {means}" for code, (kind, means) in CODES.items()))
         return 0
