@@ -1653,7 +1653,7 @@ seeks.
 - **Not measured:** a laptop's card; a fetch over a network; a long run (here nine saved times); the 60 triangles a member
   that `POPULATIONS.md` names (the coarsest heading is 144); a member's chart at the bound of what it reads.
 
-**For the lead: the limit of members an epoch.** On this machine a population plays smoothly while a resource of the
+**The limit of members an epoch** (put to the lead; the lead's word of 9 December 2026 is that it stays provisional). On this machine a population plays smoothly while a resource of the
 packager's 4 MiB holds more than one row of its tracks, about 2<sup>15</sup> = 32,768 members with a place and a heading at
 64 bits and one quantity, and is drawn smoothly at any size up to 2<sup>19</sup> as flat marks. The finding is that 2<sup>19</sup>
 can stay as the most that opens, steps and seeks (each saved time shown as saved, about half a second a step at the
@@ -1705,7 +1705,7 @@ what it is ("Summaries"). The refusal of a large sheet (`undrawnSheet`) is gone.
   band, coloured by a quantity of its population at its row, with its dart where the quantity is directed.
 - **A seam where it is recorded.** A row that states a seam (`has_seam` 1) is drawn as a segment's seam is (one rule,
   `src/lenses/spatial_segment.js`): a rod from one place to the other, in the frame of the sheet whose cells it joins
-  (the contract does not say the frame of a seam's places: this is the view's reading, for the lead), one mesh for each
+  (the surface's own frame, which the lead agreed on 9 December 2026), one mesh for each
   population's seams. It is in the finish of what the run records, since a table states no illustration; faint glass
   where another quantity colours the picture; coloured, with its dart, where a quantity of its population does.
 - **A constant end as the part it is.** A junction with an end that is a declared entity (`from_entity_id`,
@@ -2876,6 +2876,41 @@ with beads at the machine at body 9's rear foot, counted a playing frame of 62 d
 of 172 frames), four bodies whole and 20 machines drawn in each: against last round's 58 draws and 4,728,451 triangles
 near body 9, the machines of the four bodies drawn whole add 4 draws and 271,600 triangles (20 machines' 272,720,
 less 20 drums' 1,120).
+
+**Measured, 10 December 2026, by the lane's lead** (`motor/measure.sh` at `6b8aa6a8b`, on the graphics card, ANGLE on
+Vulkan, NVIDIA L4; a quiet machine, load 1 to 3; the two processes the script counted on the measuring processors were
+the lane's idle local viewer servers; the results in the lane's scratch, `lead-measures/motor-1.out` and `motor-1/`).
+`medium-taxon` and `medium-displays` at 32 bodies, each time a median of the tool's own repeats, 95 in 100 under in
+brackets:
+
+| | First picture | Every model at its level | Between frames while playing | A still frame | A press's card | Heap after the seeks | Geometries, textures on the card |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Their own recorded shapes (`body=shapes`) | 1.90 s | 1.90 s | 17 ms (28 ms) | 4.50 ms | 61 ms | 18.8 MiB | 3, 9 |
+| Opened drawn by their models, the opening's view | 2.00 s | 2.79 s | 26 ms (45 ms) | 14 ms | 74 ms | 23.3 MiB | 43, 13 |
+| By their models, four times as far | 2.02 s | 2.77 s | 18 ms (30 ms) | - | - | 21.5 MiB | 43, 13 |
+| By their models, near body 9 (0.5) | 2.00 s | 2.77 s | 29 ms (45 ms) | - | - | 22.0 MiB | 49, 16 |
+| By their models, at the machine at body 9's rear foot | 1.96 s | 2.84 s | 30 ms (45 ms) | - | - | 22.0 MiB | 49, 16 |
+| With beads, the opening's view | 2.10 s | 3.01 s | 27 ms (38 ms) | - | - | 21.7 MiB | 43, 13 |
+| With beads, near body 9 (0.5) | 1.98 s | 2.75 s | 30 ms (45 ms) | - | - | 22.0 MiB | 49, 16 |
+| With beads, at the machine at body 9's rear foot | 1.98 s | 3.03 s | 31 ms (44 ms) | - | - | 15.4 MiB | 49, 16 |
+| The whole picture, with beads | 3.15 s | 4.19 s | 29 ms (63 ms) | 15 ms | 98 ms | 24.3 MiB | 48, 16 |
+
+And its counts, a playing frame's as the renderer counts them:
+
+| | Bodies drawn whole at rest | A playing frame's draw calls, median (most) | Its triangles | Machines drawn at rest; while playing |
+| --- | --- | --- | --- | --- |
+| Their own recorded shapes | - | 11 (11) | 86,915 | -; - |
+| Opened by their models, the opening's view | 4 | 58 (59) | 4,711,847 | 0; 0 |
+| Four times as far | 0 | 9 (9) | 557,827 | 0; 0 |
+| Near body 9 (0.5) | 4 | 63 (64) | 4,932,151 | 15; 15 |
+| At the machine at body 9's rear foot | 4 | 62 (63) | 5,000,051 | 20; 20 |
+| With beads, the opening's view | 4 | 57 (58) | 4,706,371 | 0; 0 |
+| With beads, near body 9 (0.5) | 4 | 63 (64) | 4,932,151 | 15; 15 |
+| With beads, at the machine | 4 | 62 (63) | 5,000,051 | 20; 20 |
+| The whole picture, with beads | 4 | 63 (64) | 4,714,163 | 0; 0 |
+
+So the machines keep 32 bodies within the frame: 29 ms near body 9 with 15 machines and 30 ms at a machine with 20,
+against 33 ms near body 9 with none last round (17.5, when the camera was held at 1.5), and 26 ms from the opening's view.
 
 ### 17.7 The turning part's card, with the motor drawn, and the door to the Machines side
 

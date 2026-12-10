@@ -136,18 +136,21 @@ test("the part's card from step 8's data: pieces resolved only from pieces by th
   const designed = raw.pieces.find((piece) => piece.where === "design" && !piece.id.split("@")[0].includes("."))?.id, named = designed && `cells.${designed}`;
   const unlisted = "cells.not_listed.no_such_piece@1";
   assert.ok(!raw.piece(unlisted));
+  // Each of the kinds of id this check stands on is found in the library as it is: where it no longer has one, the check
+  // fails here and is not passed holding less (choose another kind of id it holds).
+  assert.ok(moved, "the library's table of moves turns no old id into a declared piece's: this check would hold nothing of it");
+  assert.ok(named, "no piece of the library is named by a design note alone: this check would hold nothing of it");
   assert.deepEqual(["cells.kind.transporter@1", "cells.model.resolved_pump_tissue@3"].map(held), ["cells.kind.transporter@1", "cells.model.resolved_pump_tissue@3"].map(listed));
-  assert.deepEqual([moved, named, unlisted, "example.model.driven_shaft@1"].filter(Boolean).map(held), [moved, named, unlisted, "example.model.driven_shaft@1"].filter(Boolean).map(() => false));
+  assert.deepEqual([moved, named, unlisted, "example.model.driven_shaft@1"].map(held), [false, false, false, false]);
   // Planted: the library's own lookup (its moves and its bare ids) would hold the first two; its card would describe the third.
-  assert.ok([moved, named].filter(Boolean).every((id) => raw.piece(id)) && libraryCard(raw, `laws:${unlisted}`));
+  assert.ok([moved, named].every((id) => raw.piece(id)) && libraryCard(raw, `laws:${unlisted}`));
   assert.equal(pieceOf(null, { id: "cells.kind.transporter@1", role: "kind" }).held, false); // a page with no library holds none
   // A row of a model with no piece of its own (a fuel kind) is said as the library says it: a row of that model, in its role.
   const row = [...raw.rowOnly.values()][0];
-  if (row) {
-    const fuel = pieceOf(library, { id: row.id, role: "kind" }), says = libraryCard(raw, `laws:${row.id}`);
-    assert.deepEqual([fuel.held, fuel.label, fuel.eyebrow, fuel.plain, fuel.declares, fuel.card, fuel.places], [true, says.label, says.eyebrow, says.plain, says.facts.filter(([name]) => name === "Model" || name === "Role"), `laws:${row.id}`, []]);
-    assert.deepEqual([fuel.eyebrow, fuel.declares], [`A row of ${row.frame} · ${row.role}`, [["Model", row.frame], ["Role", row.role]]]);
-  }
+  assert.ok(row, "the library lists no row of a model with no piece of its own: this check would hold nothing of one");
+  const fuel = pieceOf(library, { id: row.id, role: "kind" }), says = libraryCard(raw, `laws:${row.id}`);
+  assert.deepEqual([fuel.held, fuel.label, fuel.eyebrow, fuel.plain, fuel.declares, fuel.card, fuel.places], [true, says.label, says.eyebrow, says.plain, says.facts.filter(([name]) => name === "Model" || name === "Role"), `laws:${row.id}`, []]);
+  assert.deepEqual([fuel.eyebrow, fuel.declares], [`A row of ${row.frame} · ${row.role}`, [["Model", row.frame], ["Role", row.role]]]);
 
   // The engine's run: its rotor's two pieces held, each by the library's label, with what it declares and its places on
   // the Engine map; its drag as it ran, the run's own, with its source; it states nothing it reads or sets.
@@ -177,9 +180,9 @@ test("the part's card from step 8's data: pieces resolved only from pieces by th
   assert.equal(card[0].readsSets, null);
   assert.deepEqual([NEVER.pieceFromWords(rotor.arms[0].run, card), NEVER.heldWrongly(raw, card), NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, card)], [[], [], []]);
   // Planted: a library's number for the run's (the model's count of rows for the drag), and a piece not held said to be.
-  const planted = card.map((entry) => ({ ...entry, numbers: [{ ...entry.numbers[0], value: Number(model.declares?.find(([name]) => name === "Rows")?.[1] ?? raw.frames.length) }], pieces: [...entry.pieces, { id: moved ?? unlisted, role: "law", held: true }] }));
-  // (The piece said held is an old id the library's own lookup would turn into a declared one, where it lists one.)
-  assert.deepEqual([NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, planted), NEVER.heldWrongly(raw, planted), NEVER.pieceFromWords(rotor.arms[0].run, planted)], [["overdamped-rotor"], [moved ?? unlisted], ["overdamped-rotor"]]);
+  const planted = card.map((entry) => ({ ...entry, numbers: [{ ...entry.numbers[0], value: Number(model.declares?.find(([name]) => name === "Rows")?.[1] ?? raw.frames.length) }], pieces: [...entry.pieces, { id: moved, role: "law", held: true }] }));
+  // (The piece said held is an old id the library's own lookup would turn into a declared one.)
+  assert.deepEqual([NEVER.numberNotTheRuns(rotor.arms[0].run, rotor.pkg.manifest, planted), NEVER.heldWrongly(raw, planted), NEVER.pieceFromWords(rotor.arms[0].run, planted)], [["overdamped-rotor"], [moved], ["overdamped-rotor"]]);
   // What made the package, by the reader (pkg.source()), in words; and the same through the kept name the tests use.
   assert.deepEqual([rotor.pkg.source().form, sourceWords(rotor.pkg.source()).words, sourceOf(rotor.pkg.manifest).words], ["checkout", "Made from a checkout, with no frozen snapshot: the engine's source is not named. The package says: Made from a checkout, not from a frozen snapshot: the engine's source is not named by a snapshot's identity, and the run is for development only.", sourceWords(rotor.pkg.source()).words]);
   rotor.dispose();

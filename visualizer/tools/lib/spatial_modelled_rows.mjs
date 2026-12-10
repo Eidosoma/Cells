@@ -589,7 +589,8 @@ export async function modelledRows(t) {
     // library's own, read from its data now (its id, its model and its role).
     await open(`package=${ROTOR}&time=1&select=spatial:drag-1x:rotor`);
     const [FUEL, fuelRow] = Object.entries((await library()).rows)[0] ?? [];
-    if (!FUEL) check("modelled: the viewer's Laws library lists no row of a model with no piece of its own: there is none to show", true);
+    // Where the library no longer lists such a row, the row fails and is not passed holding nothing (choose another it lists).
+    if (!FUEL) check("modelled: a row of a model with no piece of its own (a fuel kind) is said as the library says it: the viewer's Laws library lists none to hold it on", false);
     else {
       await evaluate(`(() => { ${LENS}.arms[0].run.view.detail.physical_approximation[0].pieces.push({ id: "${FUEL}", role: "kind" }); ${VIEWER}.renderPanel(); return true; })()`);
       await atRest();
