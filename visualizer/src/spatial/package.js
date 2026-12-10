@@ -42,7 +42,7 @@
 import { ArrayStore, sha256 } from "./arrays.js";
 import { DOMAINS, TRACKS, axisLength, categoriesOf, checkComparisonRuns, checkComparisons, checkEvents, checkIndex, checkMachinePaths, checkManifest, checkRefusedEntry, checkRefusedFile, checkRunEntry, checkView, elementAxis, entityPlaces, eventPlaces, facesWrong, givesRange, isEarlierRevision, liesOn, memberIdsWrong, membersOf, membersWrong, rangesWrong, standsIn, tableWrong, tablesWrong } from "./check.js";
 import { openingOf } from "./comparisons.js";
-import { HINTS, openingLeft, presentationHeld, presentationWrong, seriesLeft } from "./presentation.js";
+import { HINTS, drawnLeft, exchangeLeft, fieldEntries, openingLeft, presentationHeld, presentationWrong, selectLeft, seriesLeft, trailsLeft } from "./presentation.js";
 import { CAPABILITIES, LIMITS, MANIFEST_FILE, NAMES, ReplayProblem, folderOf, isCount, joinPath, memberId, memberNumber, memberParts, own, ownValue, safePath, sameTime } from "./contract.js";
 import { epochAt, valueAt } from "./fields.js";
 import { ExchangeReader, verifyExchanges } from "./exchange_reader.js";
@@ -233,8 +233,10 @@ export class ReplayPackage {
    *   { status: "read", file, says, opening, charts, presets }
    * `opening` is { comparison_id, arms, run_id, time_s, side, camera_preset_id, preset, centre_on, colour_by, fields,
    * left }: the arms as the opening shows them ({ case_id, run_id, refused }: run_ids' runs, a comparison's arms, or the
-   * default opening's), run_id the run its time is held against, each hinted field or null, and `left` what each run
-   * shown cannot give of it ([{ run_id, says }]). Each chart is { chart_id, label, kind, known, series, opened, said,
+   * default opening's), run_id the run its time is held against, each hinted field or null (`fields` the ids of the fields
+   * shown first, of either form), and `left` what each run shown cannot give of it ([{ run_id, says }]); and where the
+   * document uses one of the four additions of 9 December 2026, `fields_drawn`, `exchange`, `trails_of` and `select`
+   * (addedHint). Each chart is { chart_id, label, kind, known, series, opened, said,
    * left }, in the document's order and in the one form a chart is asked for in (src/charts/request.js): `known` false
    * where its kind is a word the table has not (drawn as the viewer's default, which `said` says), `opened` false past
    * the first 8 charts or for more than 8 series (listed, not opened: answer 22, item 8), and `left` what each run shown
@@ -276,14 +278,56 @@ export class ReplayPackage {
     });
     const preset = presets.find((item) => item.preset_id === given("camera_preset_id")) ?? null;
     const left = shown.flatMap(({ run_id: runId, view }) => openingLeft(document, view).map((says) => ({ run_id: runId, says })));
+    const entries = fieldEntries(opening);
     return {
       status: "read",
       file: found.file,
       says: own(document, "says") ? document.says : null,
-      opening: { comparison_id: opened.comparison_id, arms: opened.arms.map((arm) => ({ ...arm })), run_id: opened.run_id, time_s: given("time_s"), side: given("side") ?? (given("time_s") === null ? null : "at"), camera_preset_id: given("camera_preset_id"), preset, centre_on: given("centre_on"), colour_by: given("colour_by"), fields: given("fields") ?? [], left },
+      opening: { comparison_id: opened.comparison_id, arms: opened.arms.map((arm) => ({ ...arm })), run_id: opened.run_id, time_s: given("time_s"), side: given("side") ?? (given("time_s") === null ? null : "at"), camera_preset_id: given("camera_preset_id"), preset, centre_on: given("centre_on"), colour_by: given("colour_by"), fields: entries.map((entry) => entry.field_id), left, ...this.addedHint(opening, entries, shown) },
       charts,
       presets,
     };
+  }
+
+  /**
+   * The four additions to an opening (PRESENTATION.md, "Added on 9 December 2026", approved by the lead on 10 December
+   * 2026), as `hint` gives them, beside what the opening gave before: none of these keys where the document uses none of
+   * the four, so that such a document answers as before, key for key. Else all four:
+   *   fields_drawn  [{ field_id, drawn, said, left }] for each field shown first, in its order: `drawn` the ways it names
+   *                 that this reader knows, in the table's order (slice, level, volume), or null where none stands and the
+   *                 viewer's default does; `said` a sentence for each word it does not know (drawn as the default);
+   *                 `left` each run shown that cannot take a way it names ([{ run_id, ways, says }]: drawn as the default)
+   *   exchange      { track_id, entity_id, left } or null: the exchange shown first, for every body or for the one named
+   *                 (entity_id null), and what each run shown cannot give of it ([{ run_id, says }])
+   *   trails_of     { entity_id, left } or null: the trails of every body of that entity's type, or of every member of
+   *                 that member's population, its own standing out
+   *   select        { entity_id, left } or null: the part whose card is open first
+   * Each run's `left` is said in `opening.left` too, as the rest of what a run cannot give of the opening is.
+   */
+  addedHint(opening, entries, shown) {
+    const drawing = own(opening, "fields") && Array.isArray(opening.fields) && opening.fields.some(isObject);
+    if (!(drawing || ["exchange", "trails_of", "select"].some((key) => own(opening, key)))) return {};
+    const leftOf = (words) => shown.flatMap(({ run_id: runId, view }) => {
+      const says = words(view);
+      return says ? [{ run_id: runId, says }] : [];
+    });
+    const fieldsDrawn = entries.map((entry) => {
+      const asked = Array.isArray(entry.drawn) ? entry.drawn : [], known = HINTS.drawn.filter((way) => asked.includes(way));
+      const unknown = [...new Set(asked.filter((word) => !HINTS.drawn.includes(word)))];
+      return {
+        field_id: entry.field_id,
+        drawn: known.length ? known : null,
+        said: unknown.map((word) => `${JSON.stringify(word)} is no way of drawing a field this reader knows (${HINTS.drawn.join(", ")}): the field is drawn as the viewer's default.`),
+        left: shown.flatMap(({ run_id: runId, view }) => {
+          const found = drawnLeft(entry, view);
+          return found ? [{ run_id: runId, ways: found.ways, says: found.says }] : [];
+        }),
+      };
+    });
+    const exchange = own(opening, "exchange") ? { track_id: opening.exchange.track_id, entity_id: ownValue(opening.exchange, "entity_id") ?? null, left: leftOf((view) => exchangeLeft(opening.exchange, view)) } : null;
+    const trails = own(opening, "trails_of") ? { entity_id: opening.trails_of, left: leftOf((view) => trailsLeft(opening.trails_of, view)) } : null;
+    const select = own(opening, "select") ? { entity_id: opening.select, left: leftOf((view) => selectLeft(opening.select, view)) } : null;
+    return { fields_drawn: fieldsDrawn, exchange, trails_of: trails, select };
   }
 
   /**

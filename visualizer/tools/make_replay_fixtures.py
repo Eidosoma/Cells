@@ -1964,10 +1964,14 @@ def comparisons(out):
     ]
     # How it is best first shown (revision 2.0, step 7): the two models just before the setting changes, its time held
     # against as-set's first repeat. The speed is as-set's alone (with-inertia calls it spin), so its chart and its colour
-    # are wrong against one of the two runs: no breach, and the reader says so for that run.
+    # are wrong against one of the two runs: no breach, and the reader says so for that run. Three of the four additions to
+    # an opening (approved 10 December 2026) are wrong against its runs too: the speed as an exchange (as-set's is a
+    # quantity, and with-inertia has none); the trails of the body, whose place no run records; and the card of a part no
+    # run declares. It shows no field (its runs give none: the view shows the first field a run shown gives), and a field
+    # wrong against a run is planted in the tests.
     hints = hinted(folder, {
         "says": "Opens on the two models just before the setting changes: the speed with no inertia, and the turns a second of the shaft.",
-        "opening": {"comparison_id": "two-models", "time_s": 0.5, "side": "before", "camera_preset_id": "side", "centre_on": "shaft-0", "colour_by": {"track_id": "speed"}},
+        "opening": {"comparison_id": "two-models", "time_s": 0.5, "side": "before", "camera_preset_id": "side", "centre_on": "shaft-0", "colour_by": {"track_id": "speed"}, "exchange": {"track_id": "speed"}, "trails_of": "body-0", "select": "shaft-9"},
         "charts": [
             {"chart_id": "speed", "label": "The speed with no inertia", "series": [{"track_id": "speed"}]},
             {"chart_id": "turns", "series": [{"track_id": "angle", "worked": "turns"}]},
@@ -3030,17 +3034,20 @@ def bodies_in_medium(out, count=32, cells=(16, 8, 4)):
     write_run(folder, "swimming", view, arrays, events=events)
     runs = [run_entry("swimming", "swimming", f"{count} bodies in a medium", {"bodies": count, "speed_nm_s": speed, "sample_interval_s": dt})]
     # How the picture is best first shown (revision 2.0, step 7): at 1 s, while some drives are set to reverse, from above
-    # the medium, the first body kept in the middle and coloured by the level it met, the medium's level shown, and two
-    # charts of the first body: the level it met, and what it holds.
+    # the medium, the first body kept in the middle and coloured by the level it met, and two charts of the first body:
+    # the level it met, and what it holds. With the four additions to an opening (approved 10 December 2026), the package
+    # asks to open on its own whole picture: the medium's level seen through as a volume, what every body took from it,
+    # every body's trail with the first body's standing out, and the first body's card open. The variant of many bodies
+    # (--medium-bodies) carries the same.
     hints = hinted(folder, {
-        "says": "Opens at 1 s, from above the medium, on the first body: the level it met, and what it has taken.",
-        "opening": {"run_ids": ["swimming"], "time_s": 1.0, "camera_preset_id": "above", "centre_on": "body-0", "colour_by": {"track_id": "level-met"}, "fields": ["level"]},
+        "says": "Opens at 1 s, from above the medium, on the first body: the medium's level seen through, what every body took from it, every body's trail, and the first body's card.",
+        "opening": {"run_ids": ["swimming"], "time_s": 1.0, "camera_preset_id": "above", "centre_on": "body-0", "colour_by": {"track_id": "level-met"}, "fields": [{"field_id": "level", "drawn": ["volume"]}], "exchange": {"track_id": "uptake"}, "trails_of": "body-0", "select": "body-0"},
         "charts": [
             {"chart_id": "level-met", "label": "The level the first body met", "kind": "line", "series": [{"track_id": "level-met", "entity_id": "body-0"}]},
             {"chart_id": "stock", "label": "What the first body holds", "series": [{"track_id": "stock", "entity_id": "body-0"}]},
         ],
         "camera_presets": [{"preset_id": "above", "label": "From above the medium", "frame_id": "world", "position": [0.0, 0.0, 40000.0], "target": [0.0, 0.0, 0.0], "up": [0.0, 1.0, 0.0]}],
-    }) if folder.name == "bodies-in-medium" else None
+    })
     write_json(
         folder / C.MANIFEST_FILE,
         manifest(

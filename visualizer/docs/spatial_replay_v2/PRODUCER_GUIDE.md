@@ -25,7 +25,7 @@ guide's examples are written for that draft. Where the two differ the contract i
 | A field given on a grid: a level a model solved, a value for each cell or at each node, saved on a stream, with a mask of where the medium is (the packager makes its coarser levels and bricks) | In the same draft, the first half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's first half |
 | An exchange between bodies and a field given on a grid: for each body and row, the cells it met since the row before and what moved with each | In the same draft, the second half of its step 6, not promoted (`FIELDS.md`) | Version 0.3.0+lane.1 on that branch, since step 6's second half |
 | A body drawn by a viewer's model, its frames and tracks bound to the model's ports; what models a part: the pieces that compute it, its numbers as it ran, a short name, what it reads and what it sets; a taxon | In the same draft, its step 8, not promoted (`BODY_MODELS.md`, `MODELLED_PARTS.md`) | Version 0.3.0+lane.1 on that branch, since step 8 |
-| How a package is best first shown: the runs or the comparison it opens on, the time and its side, a camera preset, what is kept in the middle, what is coloured by, the fields and the charts shown first, in a document of hints beside the manifest (`presentation.json`) | In the same draft, its step 7, not promoted (`PRESENTATION.md`). Camera presets are here, and in no run's view | Version 0.3.0+lane.1 on that branch, since step 7: `presentation=` on `rec.write`. Main's 0.3.0 does not take it |
+| How a package is best first shown: the runs or the comparison it opens on, the time and its side, a camera preset, what is kept in the middle, what is coloured by, the fields shown first and how each is drawn, an exchange, the trails of a part's kind, a part's card, and the charts shown first, in a document of hints beside the manifest (`presentation.json`) | In the same draft, its step 7, not promoted (`PRESENTATION.md`; the four additions to an opening approved by the lead on 10 December 2026). Camera presets are here, and in no run's view | Version 0.3.0+lane.1 on that branch, since step 7: `presentation=` on `rec.write`. Main's 0.3.0 does not take it |
 | A run past 1 GiB: its arrays in more than one data file (`data/arrays.bin`, then `data/arrays-0001.bin` and on), each array whole in one and at most 1 GiB | In the same draft, the scale round, not promoted; more than one data file is the lane's choice, open to the lead (`FIELDS.md`, "Built", the scale round) | Version 0.3.0+lane.1 on that branch, since the scale round |
 
 Each section below says which row it needs. The examples are printed as the lane's branch's recorder writes them:
@@ -1052,6 +1052,15 @@ uptake = rec.Exchange(
     amount={"g0": amount},
     validity={"g0": mask},
 )
+# Where the bodies are [time, body, xyz]: A moves along x over the cells 0 and 1, B rests over
+# the cell 5.
+where = np.array([[[0.5 + t, 0.5, 0.5], [1.5, 1.5, 0.5]] for t in SLOW])
+places = rec.Track(
+    {"track_id": "places", "kind": "position", "frame_id": "world",
+     "entity_ids": ["body-a", "body-b"], "stream_id": "medium-steps", "origin": INVENTED},
+    {"value": where},
+    {"value": "linear", "max_gap_s": 0.5, "basis": "Invented: a constant speed between times"},
+)
 run = rec.Run(
     "taken",
     "taken",
@@ -1060,12 +1069,17 @@ run = rec.Run(
              entity("body-a", "Body A", "example.body", "individual"),
              entity("body-b", "Body B", "example.body", "individual")]),
     (rec.Stream("medium-steps", "The medium and the bodies, every half second", SLOW),),
-    (uptake,),
+    (uptake, places),
     evidence={"made_by": "The producer guide"},
     fields=(level,),
 )
+# How it is best first shown: the level seen through, what every body took, the bodies' trails
+# with A's standing out, and A's card open.
 package(sys.argv[1], "exchange-example", "Bodies that take from a level on a grid",
-        "Does a package say what moved between each body and each cell of a grid?", [run])
+        "Does a package say what moved between each body and each cell of a grid?", [run],
+        presentation={"opening": {"fields": [{"field_id": "level", "drawn": ["volume"]}],
+                                  "exchange": {"track_id": "uptake"},
+                                  "trails_of": "body-a", "select": "body-a"}})
 ```
 
 - **An exchange** names its field (given on a grid in the epochs it has rows in: a rule has no cells) and says what
@@ -1084,6 +1098,12 @@ package(sys.argv[1], "exchange-example", "Bodies that take from a level on a gri
   and not 0 on a cell where the grid's present mask is 0; it writes each chunk's least and most of the amounts read
   and works out `field_exchange@1`. A body that exchanges at more than one place of its own gives each place as an
   entity (a part of the body), and the exchange names those.
+- **How it opens** (the four additions to an opening, approved by the lead on 10 December 2026; `PRESENTATION.md`): a
+  field shown first may name how it is drawn, `{"field_id", "drawn"}`, `drawn` among `slice`, `level` and `volume`; an
+  opening may name an exchange shown first (`{"track_id"}`, with `entity_id` for one body), the part whose kind's trails
+  are drawn (`trails_of`, its own standing out) and the part whose card is open (`select`). The recorder refuses a word
+  of `drawn` that is not one of the three, a volume of a field with no epoch on a grid of more than one value along each
+  axis, a track that is not an exchange, and a part a run declares with no place in the world for a trail.
 - **A population's members** ("Many like bodies, as a population", below) exchange as entities do: the exchange
   gives `population_id` in place of `entity_ids`,
   and its arrays by the pair of a grid epoch's id and its population's epoch's, `{("g0", "e0"): ...}`, one place for
@@ -1473,8 +1493,10 @@ of that kind is recorded in these steps, each shown by the section named.
    the level it met, how the parts turn, and what the bodies take, each with its pieces, its numbers as it ran, a
    short name, and what it reads and sets. "A body drawn by a model, and what models its parts".
 10. **The hint.** How the run is best first shown: the time, a camera preset from above, the body kept in the
-    middle, what colours the bodies, the field shown, and two charts of the first body. "A first package: a turning
-    part" shows a document of hints, passed to the shared part's `presentation=`.
+    middle, what colours the bodies, the field shown and how (its level seen through as a volume), what every body
+    took (the exchange), every body's trail with the first body's standing out, the first body's card open, and two
+    charts of the first body. "A first package: a turning part" shows a document of hints, passed to the shared part's
+    `presentation=`, and "Bodies that take from a level on a grid" the four additions to an opening.
 11. **Record, check, pack and play** as "Record it, check it, pack it, play it" says. The recorder works out the
     capabilities a run needs where its view gives none. The fixture's run requires `raw_binary@1`, `rigid_pose@1`,
     `phase_attachment@1`, `entity_quantity@1`, `events@1`, `field_grid@1`, `field_exchange@1` and `body_model@1`.

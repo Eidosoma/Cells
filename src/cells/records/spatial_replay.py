@@ -2062,8 +2062,9 @@ def presentation_document(given, manifest, seen):
     (C.presentation_held: its form, its ids in the manifest, a preset's tests, a chart's form, a
     hinted time against its run), and where it asks what the runs cannot give
     (C.presentation_left: an id no run declares, what is wrong against a run that records it, a kind
-    of chart that is no word of the table): the recorder has every run before it, and fails closed
-    (answer 19)."""
+    of chart that is no word of the table; of the four additions to an opening, a word of drawn
+    that is not one of the three and a way a field cannot take): the recorder has every run before
+    it, and fails closed (answer 19)."""
     if not isinstance(given, dict):
         raise RecordingRefused(
             "the presentation is a dictionary of says, opening, charts and camera_presets"

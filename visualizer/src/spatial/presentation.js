@@ -97,6 +97,32 @@ export function chartWrong(chart, seen) {
 }
 
 /**
+ * Whether a field shown first, given as an object, is wrong in the document: keys of field_entry_keys alone, a field's
+ * id, and `drawn` where given (null is not given) a list of words (field_entry_wrong). A word is held against the table
+ * only by a reader (the default, said) and by the recorder (refused).
+ */
+export function fieldEntryWrong(entry) {
+  const drawn = ownValue(entry, "drawn") ?? null;
+  const good = unknownKey(entry, HINTS.field_entry_keys) === null && isId(ownValue(entry, "field_id"));
+  return !(good && (drawn === null || (Array.isArray(drawn) && drawn.every(isText))));
+}
+
+/**
+ * Whether an opening's exchange is wrong in the document: an object of exchange_keys alone, a track's id, and an entity's
+ * id or a member's where given (null is not given), O27's form (exchange_wrong).
+ */
+export function exchangeWrong(exchange) {
+  if (!(isObject(exchange) && unknownKey(exchange, HINTS.exchange_keys) === null)) return true;
+  const entity = ownValue(exchange, "entity_id") ?? null;
+  return !(isId(ownValue(exchange, "track_id")) && (entity === null || isEntityId(entity)));
+}
+
+/** An opening's fields shown first, each { field_id, drawn } (drawn null where it gives none), in order (field_entries). */
+export function fieldEntries(opening) {
+  return (own(opening, "fields") && Array.isArray(opening.fields) ? opening.fields : []).map((entry) => (isObject(entry) ? { field_id: ownValue(entry, "field_id"), drawn: ownValue(entry, "drawn") ?? null } : { field_id: entry, drawn: null }));
+}
+
+/**
  * What is wrong with an opening, in words, or null; and what it opens on where it is sound: { comparison_id, arms,
  * run_id }, as opening_wrong works it out. `runs` and `refused` are the entries read on (ReplayPackage.runs and
  * .refused), `presets` the ids of the document's presets.
@@ -131,9 +157,13 @@ export function openingWrong(opening, manifest, runs, refused, presets) {
     if (!(ways.length === 1 && unknownKey(given, HINTS.colour_keys[ways[0]]) === null && Object.values(given).every(isId))) return no("the opening's colour_by is not {track_id} (with member_id) or {field_id}, of ids");
   }
   if (own(opening, "fields")) {
-    const given = opening.fields;
-    if (!(Array.isArray(given) && given.every(isId) && new Set(given).size === given.length)) return no("the opening's fields are not a list of field ids, each once");
+    const given = opening.fields, listed = Array.isArray(given) && given.every((entry) => isId(entry) || isObject(entry));
+    for (const [k, entry] of (listed ? given : []).entries()) if (isObject(entry) && fieldEntryWrong(entry)) return no(`the opening's field at ${k} is not {field_id, drawn}: a field's id, and drawn a list of words`);
+    const ids = listed ? fieldEntries({ fields: given }).map((entry) => entry.field_id) : [];
+    if (!(listed && new Set(ids).size === ids.length)) return no("the opening's fields are not a list of field ids, each once");
   }
+  if (own(opening, "exchange") && exchangeWrong(opening.exchange)) return no("the opening's exchange is not {track_id}, with an entity_id where given, of ids");
+  for (const key of ["trails_of", "select"]) if (own(opening, key) && !isEntityId(opening[key])) return no(`the opening's ${key} is not an entity's id`);
   const held = arms.slice(0, 2).find((arm) => arm.run_id !== null)?.run_id ?? null;
   return { wrong: null, opened: { comparison_id: comparisonId, arms, run_id: held } };
 }
@@ -211,6 +241,106 @@ export function viewDeclares(view, entityId) {
   return Boolean(parts) && ownValue(listed(view, "domains", "domain_id").get(parts[0]), "kind") === "population" && memberNumber(parts[1]) !== null;
 }
 
+/**
+ * The ways a run's field can be drawn, in the table's order, or null where the run gives no such field (field_ways): a
+ * slice and a level surface of every field, and a volume of one with an epoch on a grid of more than one value along each
+ * axis (the view's volumeOffered: a rule is never drawn as a volume).
+ */
+export function fieldWays(view, fieldId) {
+  const field = listed(view, "fields", "field_id").get(fieldId);
+  if (field === undefined) return null;
+  const epochs = Array.isArray(field.epochs) ? field.epochs : [];
+  const shapes = epochs.filter(isObject).map((epoch) => epoch.grid).filter((grid) => isObject(grid) && Array.isArray(grid.shape)).map((grid) => grid.shape);
+  const deep = shapes.some((shape) => shape.length > 0 && shape.every((n) => isNumber(n) && n > 1));
+  return HINTS.drawn.filter((way) => way !== "volume" || deep);
+}
+
+/**
+ * What one run cannot give of a field shown first in the ways it names: { ways, says } (the ways of the table the run's
+ * field cannot take, which fall back to the viewer's default), or null where it can take them all, where the run gives no
+ * such field (openingLeft says that) or where the entry names no way (drawn_left).
+ */
+export function drawnLeft(entry, view) {
+  const ways = fieldWays(view, entry.field_id), drawn = Array.isArray(entry.drawn) ? entry.drawn : [];
+  const cannot = HINTS.drawn.filter((way) => drawn.includes(way) && ways !== null && !ways.includes(way));
+  if (!cannot.length) return null;
+  return { ways: cannot, says: `the field ${quoted(entry.field_id)} cannot be drawn as ${cannot.join(" or ")} in the run: it is drawn as the viewer's default` };
+}
+
+/**
+ * What one run cannot give of an opening's exchange, in words, or null (exchange_left): a track it does not record, a
+ * track that is not an exchange, and an entity or a member that is not one of the exchange's bodies.
+ */
+export function exchangeLeft(exchange, view) {
+  const name = exchange.track_id, entity = ownValue(exchange, "entity_id") ?? null, track = listed(view, "tracks", "track_id").get(name);
+  if (track === undefined) return `the run records no track ${quoted(name)} to show what moved`;
+  if (track.kind !== "exchange") return `the track ${quoted(name)} is not an exchange`;
+  if (entity === null) return null;
+  const bodies = Array.isArray(track.entity_ids) ? track.entity_ids : [], parts = memberParts(entity);
+  if (bodies.includes(entity) || (parts && parts[0] === ownValue(track, "population_id") && memberNumber(parts[1]) !== null)) return null;
+  return `the exchange ${quoted(name)} records nothing of ${quoted(entity)}`;
+}
+
+/** Whether a declaration states that it is an illustration (origin.kind illustrative). */
+const illustrative = (item) => isObject(item) && isObject(item.origin) && item.origin.kind === "illustrative";
+/** The frame a track's places are in, as the reader reads it (track_frame); null where it names none. */
+function trackFrame(track) {
+  const quantity = isObject(track.quantity) ? track.quantity : {};
+  let frame = track.frame_id || quantity.basis_frame_id || null;
+  if (frame === null && track.kind === "rigid_pose" && own(track, "population_id")) frame = track.parent_frame_id ?? null;
+  return frame;
+}
+
+/**
+ * Whether a run records a place in the world of an entity or a member for its trail, as the view's trails find one
+ * (spatial_path.js, sourceOf; places.js, placeSource), judged from the view alone (has_place).
+ */
+export function hasPlace(view, entityId) {
+  const tracks = [...listed(view, "tracks", "track_id").values()], frames = listed(view, "frames", "frame_id"), parts = memberParts(entityId);
+  if (parts && ownValue(listed(view, "domains", "domain_id").get(parts[0]), "kind") === "population") {
+    if (memberNumber(parts[1]) === null) return false;
+    for (const track of tracks) {
+      const ids = track.entity_ids, framed = track.frame_ids;
+      if (!(track.kind === "rigid_pose" && !own(track, "population_id") && Array.isArray(framed) && Array.isArray(ids) && ids.includes(entityId))) continue;
+      const k = ids.indexOf(entityId), frame = k < framed.length ? frames.get(framed[k]) : undefined;
+      if (frame && frame.parent_frame_id === "world" && !(illustrative(frame) || illustrative(track))) return true;
+    }
+    const mine = tracks.filter((track) => track.population_id === parts[0]);
+    const found = mine.find((track) => track.kind === "position") ?? mine.find((track) => track.kind === "rigid_pose");
+    return Boolean(found) && !illustrative(found) && [null, "world"].includes(trackFrame(found));
+  }
+  const entity = listed(view, "entities", "id").get(entityId);
+  if (entity === undefined) return false;
+  for (const track of tracks) {
+    const ids = Array.isArray(track.entity_ids) ? track.entity_ids : [];
+    if (track.kind === "position" && !own(track, "population_id") && ids.includes(entityId)) return !illustrative(track) && [null, "world"].includes(trackFrame(track));
+  }
+  const frame = frames.get(entity.frame_id), pose = frame ? listed(view, "tracks", "track_id").get(frame.pose_track_id) : undefined;
+  if (!(frame && pose && pose.kind === "rigid_pose")) return false;
+  return frame.parent_frame_id === "world" && !(illustrative(frame) || illustrative(pose));
+}
+
+/** What one run cannot give of the trails an opening names, in words, or null (trails_left). */
+export function trailsLeft(entityId, view) {
+  if (!viewDeclares(view, entityId)) return `the run declares no entity ${quoted(entityId)} to draw the trails of`;
+  if (!hasPlace(view, entityId)) return `the run records no place of ${quoted(entityId)} in the world for a trail`;
+  return null;
+}
+
+/** What one run cannot give of the part an opening opens the card of, in words, or null: one it does not declare (select_left). */
+export function selectLeft(entityId, view) {
+  return viewDeclares(view, entityId) ? null : `the run declares no entity ${quoted(entityId)} to open the card of`;
+}
+
+/** What one run cannot give of the four additions to an opening, in words, in their order (added_left). */
+export function addedLeft(opening, view) {
+  const said = fieldEntries(opening).map((entry) => drawnLeft(entry, view)?.says ?? null);
+  if (own(opening, "exchange")) said.push(exchangeLeft(opening.exchange, view));
+  if (own(opening, "trails_of")) said.push(trailsLeft(opening.trails_of, view));
+  if (own(opening, "select")) said.push(selectLeft(opening.select, view));
+  return said.filter((words) => words !== null);
+}
+
 /** Whether a track is kept at its saved samples only: any of its entries says so for its values (kept_at_samples). */
 const keptAtSamples = (track) => (Array.isArray(track.segments) ? track.segments : []).some((entry) => isObject(entry) && isObject(entry.interpolation) && entry.interpolation.value === "sample_only");
 
@@ -259,9 +389,9 @@ export function openingLeft(document, view) {
     else if (own(colour, "member_id") && !members.includes(colour.member_id)) said.push(`the track ${quoted(colour.track_id)} lists no member ${quoted(colour.member_id)}`);
   }
   const fields = listed(view, "fields", "field_id");
-  for (const fieldId of [...(own(colour, "field_id") ? [colour.field_id] : []), ...(own(opening, "fields") ? opening.fields : [])]) if (!fields.has(fieldId)) said.push(`the run gives no field ${quoted(fieldId)}`);
+  for (const fieldId of [...(own(colour, "field_id") ? [colour.field_id] : []), ...fieldEntries(opening).map((entry) => entry.field_id)]) if (!fields.has(fieldId)) said.push(`the run gives no field ${quoted(fieldId)}`);
   if (own(opening, "centre_on") && !viewDeclares(view, opening.centre_on)) said.push(`the run declares no entity ${quoted(opening.centre_on)} to keep in the middle`);
   const preset = (own(document, "camera_presets") ? document.camera_presets : []).find((item) => item.preset_id === ownValue(opening, "camera_preset_id"));
   if (preset && preset.frame_id !== "world" && !listed(view, "frames", "frame_id").has(preset.frame_id)) said.push(`the run declares no frame ${quoted(preset.frame_id)} for the preset ${quoted(preset.preset_id)}`);
-  return said;
+  return [...said, ...addedLeft(opening, view)];
 }

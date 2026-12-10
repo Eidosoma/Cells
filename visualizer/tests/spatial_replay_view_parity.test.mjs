@@ -23,7 +23,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { NAMES, TYPED } from "../src/spatial/contract.js";
 import { openPackage } from "../src/spatial/package.js";
-import { chartWrong } from "../src/spatial/presentation.js";
+import { chartWrong, hasPlace } from "../src/spatial/presentation.js";
+import { sourceOf as placeOf } from "../src/lenses/spatial_path.js";
 import { BOUNDED, rangeOf } from "../src/spatial/range.js";
 import { readCharts } from "../src/charts/request.js";
 import { scaleOf } from "../src/lenses/spatial_colour.js";
@@ -43,8 +44,9 @@ const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
 const writeJson = (file, data) => writeFileSync(file, `${JSON.stringify(data, null, 1)}\n`);
 const digest = (raw) => createHash("sha256").update(raw).digest("hex");
 
-// The fixtures these checks read, written and packed as the parity file writes them (none of them with bricks).
-const FIXTURES = ["driven-shaft", "junctions", "moving-rod", "schematic-mounts"];
+// The fixtures these checks read, written and packed as the parity file writes them (none of them with bricks); since the
+// four additions to an opening, those with a field, a population or an exchange too (a place for a trail, below).
+const FIXTURES = ["driven-shaft", "junctions", "moving-rod", "schematic-mounts", "populations", "junctions-compact", "field-rule", "field-grid", "field-exchange", "bodies-in-medium"];
 const fixtures = path.join(scratch, "fixtures"), play = path.join(scratch, "play");
 const made = tool("make_replay_fixtures.py", fixtures, "--only", ...FIXTURES);
 assert.equal(made.status, 0, made.stderr);
@@ -156,4 +158,26 @@ test("a body's model and what models a part, as the view works them out: the con
   const lane5 = await openPackage(folderResolver(lane5Play));
   assert.deepEqual([lane5.source()?.form, sourceOf(lane5.manifest)?.form], ["checkout", "checkout"]);
   for (const source of [{ frozen_snapshot: false, says: "A checkout." }, { engine: false, name: "a tool", revision: "1", clean: true }, { frozen_snapshot: true }]) assert.equal(sourced(source)?.form ?? null, sourceOf({ provenance: { source } })?.form ?? null);
+});
+
+test("a place for a trail: the rule both validators judge from a view's JSON is the view's trails' own, on every part of every run", async () => {
+  // Its seconds: about 0.3, beside the six more fixtures packed for it (about 3 s). Its reason: an opening's trails_of (the
+  // four additions, approved by the lead on 10 December 2026) is wrong against a run that records no place of the part
+  // for a trail; the validators, the reader's hint and the recorder judge it from the view alone (has_place, hasPlace),
+  // and the view's trails find a place with sourceOf (src/lenses/spatial_path.js): the two must be one rule. Every entity
+  // and members 0 and 1 of every population, in every run of every fixture here.
+  const differ = [], seen = { found: 0, none: 0 };
+  for (const name of FIXTURES) {
+    for (const entry of readJson(path.join(play, name, NAMES.manifest_file)).runs) {
+      const run = await open(name, entry.run_id);
+      const ids = [...run.entities.keys(), ...[...(run.populations?.keys() ?? [])].flatMap((population) => [`${population}:0`, `${population}:1`])];
+      for (const id of ids) {
+        const ours = hasPlace(run.view, id), theirs = !placeOf(run, id).none;
+        seen[theirs ? "found" : "none"] += 1;
+        if (ours !== theirs) differ.push(`${name}/${entry.run_id} ${id}: the reader's rule ${ours}, the view's ${theirs}`);
+      }
+    }
+  }
+  assert.deepEqual(differ, []);
+  assert.ok(seen.found > 10 && seen.none > 10, JSON.stringify(seen));
 });
