@@ -633,6 +633,17 @@ def infinite_paths(data, at=""):
     return []
 
 
+def long_integer(text):
+    """A JSON integer as it is written; one of more digits than int() reads (Python's limit, 4,300
+    digits) is -inf or inf, a number that is not finite, as an integer too large for a 64-bit
+    number is (C.number), and as JSON.parse gives the reader (NB2 of the lead's review, 10 December
+    2026: before, the document was json.invalid here and value.finite there)."""
+    try:
+        return int(text)
+    except ValueError:
+        return -math.inf if text.startswith("-") else math.inf
+
+
 def finite_said(report):
     """The lead's ruling of 9 December 2026: a number of JSON that is not finite (a literal too
     large for a 64-bit number) is value.finite wherever a validator reads a number, and nothing
@@ -783,8 +794,9 @@ class Package:
             # A document that begins with a byte order mark is not JSON (json.loads refuses it). An
             # integer is kept as it is written, so that the packager carries it over unchanged; one
             # too large for a 64-bit number is no number where a number is held (C.number), as it is
-            # not to the reader.
-            data = json.loads(text, parse_constant=refuse)
+            # not to the reader. One of more digits than int() reads (4,300) is a number that is not
+            # finite, as JSON.parse gives the reader Infinity (NB2 of the lead's review).
+            data = json.loads(text, parse_constant=refuse, parse_int=long_integer)
         except (ValueError, RecursionError) as error:
             self.report.add(invalid, f"{path} is not JSON ({str(error).splitlines()[0][:120]}).", path, field)
             return None

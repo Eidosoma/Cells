@@ -2396,6 +2396,35 @@ def test_a_member_number_is_read_within_a_uint32s_digits(tmp_path):
     assert codes == {"entity.id"}, codes
 
 
+def test_an_integer_too_long_to_read_is_a_number_that_is_not_finite(tmp_path):
+    # NB2 of the lead's review of 10 December 2026 (about 0.1 s: one toy written, read twice): an
+    # integer of 4,301 digits, more than Python's int() reads, is -inf or inf as JSON.parse gives
+    # the reader Infinity: value.finite where a number is read (before: json.invalid here, and
+    # value.finite in the reader); in the hints, it drops their document, as a number too large for
+    # 64 bits does (before: json.invalid, and the package refused).
+    long = "1" + "0" * 4300
+    read = [V.long_integer("12"), V.long_integer(long), V.long_integer("-" + long)]
+    assert read == [12, float("inf"), float("-inf")]
+    root = tmp_path / "toy"
+    write(root, presentation=HINTS)
+    hints = (root / C.PRESENTATION_FILE).read_text()
+    assert '"time_s": 0.5' in hints
+    (root / C.PRESENTATION_FILE).write_text(hints.replace('"time_s": 0.5', f'"time_s": {long}'))
+    report = V.check(root)
+    notes = [note["code"] for note in report["notes"]]
+    assert [report["problems"], notes] == [[], ["presentation.dropped"]]
+    # Where a number is read, what one of 401 digits (too large for 64 bits, read alike by both
+    # validators) gives: value.finite at its place, and what is said of another field.
+    view_path = root / json.loads((root / C.MANIFEST_FILE).read_bytes())["runs"][0]["view"]
+    view = view_path.read_text()
+    assert '"end_s": 1.0' in view
+    said = []
+    for written in ("1" + "0" * 400, long):
+        view_path.write_text(view.replace('"end_s": 1.0', f'"end_s": {written}', 1))
+        said.append(sorted(item["code"] for item in V.check(root)["problems"]))
+    assert said[0] == said[1] and "value.finite" in said[1], said
+
+
 def test_a_map_of_a_sample_axis_is_refused(tmp_path):
     # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
     # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample
