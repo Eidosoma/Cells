@@ -6522,11 +6522,14 @@ def check_comparisons(report, manifest, runs, picks):
                     if not isinstance(given[key], list):
                         report.add("comparison.pair", f"{file}: the comparison at {at} gives pairs.{key} as no list.", file, f"{at}.pairs.{key}")
                         continue
-                    # An entity of a pair is an id, or a member's id of a population, taken by its form.
+                    # An entity of a pair is an id, or a member's id of a population, by its form.
                     named = C.is_entity_id if key == "entities" else is_id
                     for j, pair in enumerate(given[key]):
                         here = f"{at}.pairs.{key}[{j}]"
-                        if not (isinstance(pair, dict) and len(pair) >= 2 and all(case_id in held and named(value) for case_id, value in pair.items())):
+                        each = isinstance(pair, dict) and all(
+                            case_id in held and named(value) for case_id, value in pair.items()
+                        )
+                        if not (each and len(pair) >= 2):
                             report.add("comparison.pair", f"{file}: the pair at {here} does not give an id for each of at least two of the comparison's cases.", file, here)
                             continue
                         pairs.append((here, key, pair))
