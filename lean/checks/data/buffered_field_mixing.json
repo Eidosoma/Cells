@@ -1,0 +1,141 @@
+{
+  "temperature_K": 310,
+  "voxel_pL": 1,
+  "dissociation_mM": 0.0001,
+  "units": "Each voxel lists conserved H and buffer amounts in fmol. The two entries of a returned port are amounts at its allocated volume. A null return retains its staged stock.",
+  "cases": [
+    {
+      "name": "uniform_uptake",
+      "voxels": [
+        [1, 1],
+        [1, 1]
+      ],
+      "weights": [
+        [0.5, 0.5]
+      ],
+      "returns": [
+        [0.75, 1]
+      ]
+    },
+    {
+      "name": "uniform_secretion",
+      "voxels": [
+        [1, 1],
+        [1, 1]
+      ],
+      "weights": [
+        [0.5, 0.5]
+      ],
+      "returns": [
+        [1.25, 1]
+      ]
+    },
+    {
+      "name": "opposing_returns",
+      "voxels": [
+        [1, 1]
+      ],
+      "weights": [
+        [1],
+        [1]
+      ],
+      "returns": [
+        [0.25, 0.5],
+        [0.75, 0.5]
+      ]
+    },
+    {
+      "name": "unequal_buffer",
+      "voxels": [
+        [0.25, 1],
+        [1.5, 0.75],
+        [0.625, 1.25]
+      ],
+      "weights": [
+        [0.5, 0.5, 0],
+        [0, 0.5, 0.5]
+      ],
+      "returns": [
+        [0.5625, 0.625],
+        [1.375, 1.125]
+      ]
+    },
+    {
+      "name": "idle_neighbour",
+      "voxels": [
+        [0.25, 1],
+        [1.5, 0.75],
+        [0.625, 1.25]
+      ],
+      "weights": [
+        [0.5, 0.5, 0],
+        [0, 0.5, 0.5]
+      ],
+      "returns": [
+        [0.5625, 0.625],
+        null
+      ]
+    },
+    {
+      "name": "no_transfer",
+      "voxels": [
+        [0.25, 1],
+        [1.5, 0.75]
+      ],
+      "weights": [
+        [0.5, 0.5]
+      ],
+      "returns": [
+        null
+      ]
+    },
+    {
+      "name": "one_voxel",
+      "voxels": [
+        [1, 1]
+      ],
+      "weights": [
+        [1]
+      ],
+      "returns": [
+        [0.75, 1]
+      ]
+    },
+    {
+      "name": "proportional_uptake_control",
+      "voxels": [
+        [1.0625, 1],
+        [1.9375, 1]
+      ],
+      "weights": [
+        [0.75, 0.25]
+      ],
+      "returns": [
+        [0.9375, 1]
+      ]
+    }
+  ],
+  "depletion_controls": [
+    {"return_H_binary_exponents": [-55, -54], "expected_kernel_acceptance": false},
+    {"return_H_binary_exponents": [-51, -50], "expected_kernel_acceptance": true}
+  ],
+  "studies": [
+    {
+      "id": "fukada1998_buffer_ionization",
+      "citation": "Fukada and Takahashi (1998)",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/9779785/",
+      "locator": "Aqueous buffer ionization data at 25 °C in 0.1 M KCl, also tabulated in NIST Tables 7.30 and 7.36",
+      "data_url": "https://srd.nist.gov/JPCRD/jpcrd615.pdf",
+      "observable": "Dissociation enthalpy by calorimetry and pK by potentiometry. Glycerol 2-phosphate, second dissociation, −0.72 kJ/mol and pK 6.26. HEPES, +21.01 kJ/mol and pK 7.45.",
+      "boundary": "Initial and final species inventories and the free-energy loss of mixing two buffer portions are unavailable."
+    },
+    {
+      "id": "shoghi2009_acid_dissociation",
+      "citation": "Shoghi et al. (2009)",
+      "doi": "10.1016/j.jpba.2009.01.037",
+      "locator": "Tables 2 and 5, benzoic acid in aqueous solution",
+      "observable": "At 25 and 35 °C calorimetry in 50 mM KCl gave dissociation enthalpies of +0.209 ± 0.008 and −0.125 ± 0.002 kcal/mol. Potentiometric pKa values of 4.24 ± 0.01 and 4.27 ± 0.01 were extrapolated to zero ionic strength at 25.1 and 34.4 °C.",
+      "boundary": "The measurements use distinct assays and ionic strengths. They do not give the free-energy change for the Cells mixing event."
+    }
+  ]
+}
