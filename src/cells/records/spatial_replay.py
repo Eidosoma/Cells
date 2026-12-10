@@ -1758,7 +1758,14 @@ def track_arrays(arrays, track, stream, epochs=None, populations=None):
             first, last = local[k]
             if life is None:
                 continue
-            if own is not None and np.any((np.asarray(own)[first : last + 1] == 1) & (life == 0)):
+            # The producer's mask as segment_rows cut it: a row at a cut that at_boundary gives to
+            # the segment on the other side is masked here, and gives no value outside a life here
+            # (B5 of the lead's review: a member born or retired at a cut was refused falsely).
+            # segment_rows gives None where its mask is all 1, as the producer's rows are then.
+            cut = next(iter(cuts.values()))[k][1] if own is not None and cuts else None
+            given = None if own is None else np.asarray(own)[first : last + 1] == 1
+            given = given if cut is None else cut == 1
+            if given is not None and np.any(given & (life == 0)):
                 raise RecordingRefused(
                     f"the mask of the track {name!r}{where} gives a member of a population a value "
                     f"in {f's{segments[k]}'!r} at a time outside its life, read from its "

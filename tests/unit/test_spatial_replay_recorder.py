@@ -2322,6 +2322,47 @@ def test_a_path_or_a_member_that_cannot_be_read_is_said_and_nothing_throws(tmp_p
     assert "path.missing" in codes, codes
 
 
+def test_a_member_born_or_retired_at_a_cut_is_written_with_its_own_mask(tmp_path):
+    # B5 of the lead's review of 10 December 2026 (about 0.1 s: three runs written): a population
+    # of two members, the second born at the cut of 0.5 s (and in the mirror, retired there); its
+    # track saved after the cut (and before it), with the producer's own mask honest at every saved
+    # row. The row at 0.5 s is the later segment's (after), or the earlier's (before), so the other
+    # segment masks it, and the member alive there gives no value outside its life: written, where
+    # the recorder refused it, holding the producer's mask uncut against the earlier segment's life.
+    # The same of a member followed by name (entity_ids, its id).
+    times = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
+    declared = {"domain_id": "pop", "kind": "population", "entity_id": "all"}
+    declared |= {"of": {"type": "example.body", "label": "Body"}}
+    declared["epochs"] = [{"epoch_id": "e0", "start_s": 0.0, "end_s": None, "member_count": 2}]
+    born = {"numbers": u32(0, 1), "birth_s": np.array([0.0, 0.5]), "born": np.uint8([0, 1])}
+    gone = {"numbers": u32(0, 1), "death_s": np.array([0.0, 0.5]), "retired": np.uint8([0, 1])}
+    values = np.array([[1.0, 0.0], [2.0, 0.0], [3.0, 10.0], [4.0, 11.0], [5.0, 12.0]])
+    after = np.uint8([[1, 0], [1, 0], [1, 1], [1, 1], [1, 1]])
+    before = np.uint8([[1, 1], [1, 1], [1, 1], [1, 0], [1, 0]])
+    everyone = {"id": "all", "label": "All", "type": "example.bodies", "instance_kind": "context"}
+    everyone["lifetime"] = {"birth_s": None, "death_s": None}
+    view = {**toy().view, "entities": [everyone]}
+    speed = {"meaning": "speed", "unit": "1/s", "role": "rate"}
+    for name, table, mask, at, on in (
+        ("born-after", born, after, "after", {"population_id": "pop"}),
+        ("retired-before", gone, before, "before", {"population_id": "pop"}),
+        ("followed-after", born, after[:, 1:], "after", {"entity_ids": ["pop:1"]}),
+    ):
+        given = values if "population_id" in on else values[:, 1:]
+        if "population_id" in on:
+            given, mask = {"e0": given}, {"e0": mask}
+        track = rec.Track(
+            {"track_id": "speed", "kind": "quantity", "stream_id": "s", "quantity": speed}
+            | on | {"origin": INVENTED},
+            {"value": given, "validity": mask}, {"value": "hold"}, at_boundary=at,
+        )
+        stream = rec.Stream("s", "Its times", times, (0.5,))
+        domain = rec.Domain(declared, {"e0": table})
+        made = {"made_by": "t"}
+        run = rec.Run(name, name, name, view, (stream,), (track,), (), made, {}, (domain,))
+        assert write(tmp_path / name, run)["problems"] == [], name
+
+
 def test_a_map_of_a_sample_axis_is_refused(tmp_path):
     # O29, the lead's ruling of 10 December 2026 (about 0.01 s: one toy written and read again):
     # rule 14 maps a component axis and a curve's points, and no other. A map of an array's sample
