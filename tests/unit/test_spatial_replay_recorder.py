@@ -2369,21 +2369,28 @@ def test_many_maps_over_many_axes_cost_their_maps(tmp_path):
         f"report = V.check({str(tmp_path / 'toy')!r})\n"
         "print(report['readable'], sorted({item['code'] for item in report['problems']}))\n"
     )
-    assert bounded(code) == "True []\n"
-    # F2 of the search (about 0.05 s more): an array of 300 axes of 2**53 - 1, whose row's bytes
-    # have more digits than str() writes (4,300), is chunk.length, its row said past a data file;
-    # the sentence raised ValueError out of the validator before.
+    # Since F2 (an array has at most C.AXES_LIMIT axes) it is refused before its maps are read.
+    assert bounded(code) == "False ['array.descriptor']\n"
+    # F2 of the search (the lane's proposal, about 0.1 s more): an array of 100,000 axes is
+    # array.descriptor before any product of its shape is taken (the bigint product took 43 s); one
+    # of 300 axes the same, where its row's bytes had more digits than str() writes; and one of 8
+    # axes of 2**53 - 1 is chunk.length, its row said past a data file (the sentence raised
+    # ValueError out of the validator before adb46070a).
     del index["arrays"]["wide"]
-    axes = ["s"] + [f"a{k}" for k in range(1, 300)]
-    index["arrays"]["tall"] = {
-        "array_id": "tall", "dtype": "uint8", "byte_order": "little", "order": "C",
-        "shape": [1] + [2**53 - 1] * 299, "axes": axes, "index_maps": {},
-        "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
-    }
-    index_path.write_text(json.dumps(index) + "\n")
-    problems = V.check(tmp_path / "toy")["problems"]
-    assert {item["code"] for item in problems} == {"chunk.length"}, problems
-    assert "rows of more than 1,073,741,824 bytes" in problems[0]["says"]
+    for count in (100000, 300, C.AXES_LIMIT):
+        axes = ["s"] + [f"a{k}" for k in range(1, count)]
+        index["arrays"]["tall"] = {
+            "array_id": "tall", "dtype": "uint8", "byte_order": "little", "order": "C",
+            "shape": [1] + [2**53 - 1] * (count - 1), "axes": axes, "index_maps": {},
+            "chunks": [{"source": source, "row_start": 0, "row_count": 1}],
+        }
+        index_path.write_text(json.dumps(index) + "\n")
+        if count > C.AXES_LIMIT:
+            assert bounded(code) == "False ['array.descriptor']\n", count
+            continue
+        problems = V.check(tmp_path / "toy")["problems"]
+        assert {item["code"] for item in problems} == {"chunk.length"}, problems
+        assert "rows of more than 1,073,741,824 bytes" in problems[0]["says"]
 
 
 def test_a_level_far_past_its_grid_costs_its_cells_and_makes_the_same_means(tmp_path):

@@ -1339,6 +1339,11 @@ RESOURCE_LIMIT = 1 << 30  # one data file, as its index gives its size
 # deeper is json.invalid in both validators, found on its text before it is parsed (nests_past),
 # so that no walk over it recurses past the limit.
 DEPTH_LIMIT = 64
+# How many axes an array has at most (F2 of the search, 10 December 2026, the lane's proposal to
+# the lead; the deepest array the contract makes has 5): more is array.descriptor, said before any
+# product of its shape is taken, so that a shape of very many axes costs no bigint product. Another
+# number is this one line, and the reader's copy (names()' limits) is held equal to it.
+AXES_LIMIT = 8
 # The characters that shape a JSON text's nesting, a string's quote and its escape among them.
 NESTING = re.compile(r'[\\"\[\]{}]')
 ID_PATTERN = r"^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
@@ -1697,7 +1702,7 @@ def names():
         "detail_physical_origins": list(DETAIL_PHYSICAL_ORIGINS),
         "limits": {
             "manifest": MANIFEST_LIMIT, "json": JSON_LIMIT, "resource": RESOURCE_LIMIT,
-            "whole": WHOLE_LIMIT, "depth": DEPTH_LIMIT,
+            "whole": WHOLE_LIMIT, "depth": DEPTH_LIMIT, "axes": AXES_LIMIT,
         },
         "patterns": {"id": ID_PATTERN, "namespaced": NAMESPACED_PATTERN, "capability": CAPABILITY_PATTERN, "path": PATH_PATTERN, "sha256": SHA256_PATTERN, "words": WORDS_PATTERN, "version": VERSION_PATTERN, "created": CREATED_PATTERN, "category": CATEGORY_PATTERN, "machine": MACHINE_PATTERN},
         "source_kinds": list(SOURCE_KINDS),

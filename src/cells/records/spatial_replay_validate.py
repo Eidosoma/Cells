@@ -1292,6 +1292,11 @@ class Index:
         if not ok:
             report.add("array.descriptor", f"{file}: the array {key!r} does not give its own id, a known dtype, little-endian C order, a shape and as many named axes, with its chunks.", file, field)
             return None
+        if len(shape) > C.AXES_LIMIT:
+            # F2 of the search: held before any product of the shape is taken (row_bytes, bricks).
+            said = f"{file}: the array {key!r} has {len(shape)} axes: an array has at most"
+            report.add("array.descriptor", f"{said} {C.AXES_LIMIT}.", file, f"{field}.shape")
+            return None
         shape = [int(n) for n in shape]
         # Bricks are a field's on a grid (revision 2.0, step 6), cut by the packager: an array of a
         # source package that gives them, or one whose axes are not a grid's, is said once, here,
