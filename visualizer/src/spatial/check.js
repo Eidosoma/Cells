@@ -824,6 +824,8 @@ export function checkIndex(add, data, file, runId, view = null) {
 // What is said of an array that gives bricks where none may (revision 2.0, step 6), or of a map of its entity axis (step 4).
 const BRICKS_NOT_GRID = "gives bricks (or a chunk of it a brick), and its axes are not the z, y and x of a grid, after its samples where it has them and before its members where it has them: only a field's values and masks, each level's and a grid's present mask give bricks";
 const NO_ENTITY_MAP = "maps its entity axis (index_maps.entity), which revision 2.0 removed: a place along an entity axis is the track's own entity_ids, in order";
+// O29 (the lead, 10 December 2026): a sample axis is not mapped (rule 14), with no exception (NO_SAMPLE_MAP).
+const NO_SAMPLE_MAP = "maps its sample axis (index_maps.sample): rule 14 maps a component axis and a curve's points, and no other axis";
 
 /** Whether an array's maps are the contract's (said where not): no map of an entity axis, and one id for each place along an axis it maps, each in words, no two the same. */
 function mapsSound(add, file, key, d, axes, shape) {
@@ -834,6 +836,12 @@ function mapsSound(add, file, key, d, axes, shape) {
     // array is not read on, as one whose map is wrong is not.
     if (axis === "entity") {
       add("array.descriptor", `${file}: the array ${JSON.stringify(key)} ${NO_ENTITY_MAP}.`, file, `${field}.index_maps.entity`);
+      good = false;
+      continue;
+    }
+    // O29 (the lead, 10 December 2026): a map of a sample axis is refused, where it was passed over.
+    if (axis === "sample") {
+      add("array.descriptor", `${file}: the array ${JSON.stringify(key)} ${NO_SAMPLE_MAP}.`, file, `${field}.index_maps.sample`);
       good = false;
       continue;
     }
