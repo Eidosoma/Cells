@@ -46,8 +46,7 @@ Where the tools are:
 - **The packager, the reader and the view** (`visualizer/`) are on main since 3 December 2026, at revision 1.7, as
   of the lead's last merge of the branch `visualizer`. Their side of revision 2.0 is built on the lane's branch
   `spatial-replay-20`, with the recorder's, so a checkout of that branch has everything every row of the table
-  needs. The view reads no document of hints yet; the reader answers it (`pkg.hint()`; `PRESENTATION.md`, "Built,
-  10 December 2026").
+  needs. The reader answers a document of hints (`pkg.hint()`), and the view opens a hinted package as it asks, once, the address winning word by word (`PRESENTATION.md`, "Built, 10 December 2026", and `VIEWER_AND_PACKAGER.md`, section 18).
 
 ## What the recorder does
 
@@ -439,8 +438,7 @@ What this shows:
   with a note, and plays the package as if it had none. The recorder also refuses what a run cannot give, which a
   reader only says for that run and keeps the document: an id no run declares, a rate of what is neither a
   cumulative quantity nor a phase, turns of what is not a phase, and anything worked out of a track kept at its
-  samples only. The reader answers the document (`pkg.hint()`); the view reads no hint yet, and opens as the
-  comparison says, above (`PRESENTATION.md` holds every field and rule).
+  samples only. The reader answers the document (`pkg.hint()`), and the view opens as it suggests where the address says nothing else; `opening=viewer` asks for the viewer's own opening, which is as the comparison says, above (`PRESENTATION.md` holds every field and rule).
 
 ### Record it, check it, pack it, play it
 

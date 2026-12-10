@@ -248,7 +248,7 @@ document's `camera_presets`, each `{preset_id, label, frame_id, position, target
 same order and with the same tolerances, its frame looked up in each run shown. A preset that fails one is no
 problem: the validators and the reader give the note `presentation.dropped` and drop the document whole, and the
 recorder refuses it (`RecordingRefused`). A view's `camera_presets` is still passed over, and the recorder still
-refuses it in a view.
+refuses it in a view. The view offers them on the card again since the view's last round of revision 2.0, under "Look from", in each run shown that declares the preset's frame, and a hint's preset is where the camera opens (`VIEWER_AND_PACKAGER.md`, section 18).
 
 | What | Where it stands now |
 | --- | --- |

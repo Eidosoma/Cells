@@ -28,9 +28,7 @@ document.
 
 ## What is missing, and why it is general
 
-A package cannot say how it is best looked at first. The view opens every package the same way: the first two runs,
-the run's start, a camera fitted to the shapes, no colour by value, and the first quantity of one entity as the one
-chart (`src/lenses/spatial.js`). That suits a small run. It does not suit a run whose point is at a later time, in
+A package cannot say how it is best looked at first. Before this proposal the view opened every package the same way: the first two runs, the run's start, a camera fitted to the shapes, no colour by value, and the first quantity of one entity as the one chart (`src/lenses/spatial.js`); it still does, as the viewer's own opening, where a package has no hints or the address asks for it (`opening=viewer`). That suits a small run. It does not suit a run whose point is at a later time, in
 one corner of a large scene, or in three tracks read together: the visitor has to find what the producer already
 knows.
 
@@ -607,7 +605,7 @@ where it is wrong in the document itself.
 
 **Built on the lane's branch `spatial-replay-20-hints`, made from the scale round's head `7bcd10453` with the
 integration branch `spatial-replay-20` at `fb25a452f` merged into it, and not promoted: the document as data** (step 7
-of revision 2.0). The view reads no hint yet: its builder does, in the view's next round.
+of revision 2.0). The view reads it since the view's last round of revision 2.0 (below, "The view's side").
 
 - **The names,** in the engine's table (`src/cells/records/spatial_replay_contract.py`) and the reader's copy
   (`src/spatial/contract.js`, `presentation`), held equal by a test: the format `cells.presentation@3`, the file
@@ -700,6 +698,8 @@ of revision 2.0). The view reads no hint yet: its builder does, in the view's ne
     (`<population>:<number>`), as the viewer's charts read an entity: an entity whose id is words but not of an id's
     form cannot be named by a hint, and a document that names one is dropped. (Gathered in the final pass,
     10 December 2026.)
+
+**The view's side, built on the lane's branch `spatial-replay-20-last-view`** (`VIEWER_AND_PACKAGER.md`, section 18.1). The page reads `pkg.hint()` before any arm is shown and opens a hinted package as it asks, once: the runs or the comparison, the time and its side, the camera's preset, the part kept in the middle, what colours the picture, the field shown (one at a time, the first a run shown gives) and the charts in their order on the workbench (those the reader opens), each in the viewer's one form and through the view's own choices. The card says "Opened as the package suggests", with what it applied, the producer's `says` as the package's words, what each run shown cannot give in the reader's own words (`openingLeft`, `seriesLeft`, asked of the runs actually shown), the charts listed and not opened, and one press to the viewer's own opening, which the address also asks for by `opening=viewer`. The address wins word by word: `compare`, `time` (with `side`), the camera's words, `colour`, `field` and `charts` each keep the hint's own from being applied; `centre_on` has no word of the address. The browser's back or forward to an entry of another package gives the view that entry's own words too. A dropped document is said with its note, one that could not be read with its problem, and either opens the package as the viewer opens any. Camera presets are offered on the card under "Look from", in each run shown that declares the preset's frame; a move of the camera by the visitor leaves the preset, and the card says so. The fixture `comparisons`, wrong against one of its runs, says so for that run. The four additions of 9 December are not built in the view either.
 
 ## Not in this proposal
 
