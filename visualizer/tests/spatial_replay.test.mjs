@@ -13,6 +13,10 @@
 // parameters. No world is compiled, no engine is run and no browser is started. The packages are written under out/, in
 // this test's own scratch folder.
 //
+// This file imports nothing of the view (src/lenses/, src/bodies/, src/charts/, src/ui/, three): main's gate runs it in a
+// tree that holds, of the viewer, only its parity lists (scripts/gates/freeze_snapshot.py), with no node_modules. What
+// holds the reader to the view's own code is in tests/spatial_replay_view_parity.test.mjs, which npm test runs.
+//
 //   node --test tests/spatial_replay.test.mjs
 
 import test from "node:test";
@@ -29,11 +33,9 @@ import { brickPlace } from "../src/spatial/arrays.js";
 import { checkPackage, openPackage } from "../src/spatial/package.js";
 import { openingOf } from "../src/spatial/comparisons.js";
 import { chartWrong, presentationWrong } from "../src/spatial/presentation.js";
-import { readCharts } from "../src/charts/request.js";
 import { BOUNDED, hasEnds, rangeOf } from "../src/spatial/range.js";
 import { placeSource, readPlaces } from "../src/spatial/places.js";
 import { Series } from "../src/spatial/series.js";
-import { scaleOf } from "../src/lenses/spatial_colour.js";
 import { folderResolver } from "../tools/lib/package_folder.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1637,9 +1639,11 @@ test("the opening is worked out in Python as the reader works it out, on every f
   assert.deepEqual(differ.slice(0, 5), []);
 });
 
-test("a chart of a hint is held as the viewer's one reader of charts holds it, and its rules are one in both validators", () => {
-  // Its seconds: about 0.2 (one Python process). Its reason: the form is the charts' (src/charts/request.js, readCharts
-  // with a hint asking); a document is closed, so a field the form does not name drops it, which readCharts passes over.
+test("a chart of a hint: its rules are one in both validators", () => {
+  // Its seconds: about 0.2 (one Python process). Its reason: the form is the charts' one form, held alike by the engine's
+  // table and the reader. That the reader holds it as the viewer's one reader of charts does (src/charts/request.js,
+  // readCharts) is held in tests/spatial_replay_view_parity.test.mjs, on the same charts: the view is not laid out in
+  // the tree main's gate runs this file in.
   const form = { chart_id: "c", label: "Words", kind: "line", series: [{ track_id: "t", entity_id: "e", member_id: "m", worked: "rate" }] };
   const charts = [
     form, { ...form, label: null }, { ...form, label: "" }, { ...form, kind: null }, { ...form, kind: "bars" }, { ...form, kind: "" },
@@ -1649,14 +1653,12 @@ test("a chart of a hint is held as the viewer's one reader of charts holds it, a
     { ...form, series: [{ track_id: "t", member_id: 3 }] }, { ...form, label: 7 }, { ...form, kind: 7 }, { ...form, kind: "pair" }, { ...form, kind: "pair", series: [form.series[0], form.series[0]] },
     5, null, [], { ...form, window: [0, 1] }, { ...form, series: [{ track_id: "t", window: 2 }] },
   ].map((chart) => JSON.parse(JSON.stringify(chart ?? null)));
-  const unnamed = (chart) => chart !== null && typeof chart === "object" && !Array.isArray(chart) && (Object.keys(chart).some((key) => !NAMES.presentation.chart_keys.includes(key) && key !== "scale") || (Array.isArray(chart.series) && chart.series.some((one) => one && typeof one === "object" && Object.keys(one).some((key) => !NAMES.presentation.series_keys.includes(key)))));
   const said = python(["-c", `import json, sys\nsys.path.insert(0, ${JSON.stringify(TOOLS)})\nfrom lib import replay_contract as C\nprint(json.dumps([C.chart_wrong(chart, set()) is not None for chart in json.load(sys.stdin)]))`], { input: JSON.stringify(charts) });
   assert.equal(said.status, 0, said.stderr);
   const theirs = JSON.parse(said.stdout), wrong = [];
   for (const [k, chart] of charts.entries()) {
-    const ours = chartWrong(chart, new Set()) !== null, one = readCharts([chart], { asks: "hint" }).breaches.length > 0;
+    const ours = chartWrong(chart, new Set()) !== null;
     if (ours !== theirs[k]) wrong.push(`${JSON.stringify(chart)}: the reader ${ours}, the tools ${theirs[k]}`);
-    if (ours !== (one || unnamed(chart))) wrong.push(`${JSON.stringify(chart)}: the reader ${ours}, readCharts ${one}`);
   }
   assert.deepEqual(wrong, []);
 });
@@ -2810,9 +2812,10 @@ test("each chunk's least and most are those of its values read, and a scale of o
 // then 0 to 13,000, and both validators pass it. By hand: the second member, k + t over four cells and five samples,
 // runs from 0 to 4, twenty values read; the third from 10,000 to 13,000; the flow through the junctions, a quantity of
 // one number, from -2 to 2, read from the index with nothing fetched. Past the limit of bytes (0 here) a member's range
-// is its quantity's, 0 to 13,000, from the index, and its note says so, which the scale's legend gives. Its seconds:
-// under one. Its reason: the member's own path, which the sweep of the fixtures above reaches only on members of one size.
-test("a member's scale is its own, read from the arrays; past the limit its quantity's from the index, with a note the legend gives", async () => {
+// is its quantity's, 0 to 13,000, from the index, and its note says so (that the view's scale legend gives the note is
+// held in tests/spatial_replay_view_parity.test.mjs, on the same package). Its seconds: under one. Its reason: the
+// member's own path, which the sweep of the fixtures above reaches only on members of one size.
+test("a member's scale is its own, read from the arrays; past the limit its quantity's from the index, with a note", async () => {
   const folder = path.join(play, "junctions-thousandfold");
   cpSync(path.join(play, "junctions"), folder, { recursive: true });
   const b = breaker(folder, "junctions-a");
@@ -2833,9 +2836,6 @@ test("a member's scale is its own, read from the arrays; past the limit its quan
   assert.ok(run.store.held().fetched > 0);
   const bounded = await rangeOf(run, "cell-amount", { member: 1, limit: 0 });
   assert.deepEqual([bounded.low, bounded.high, bounded.count, bounded.note, hasEnds(bounded)], [0, 13000, 0, BOUNDED, true]);
-  const track = run.tracks.get("cell-amount"), scale = scaleOf(track, [bounded], { arms: [{ run, label: "Thousandfold" }], member: track.members[1] });
-  assert.deepEqual([scale.kind, scale.low, scale.high], ["sequential", 0, 13000]);
-  assert.ok(scale.legend.said.includes(`Thousandfold: ${BOUNDED}`), scale.legend.said);
 });
 
 // Bricks are a field's on a grid (step 6): no array of step 4 may give them, so their layout is built as functions step 6
@@ -4261,18 +4261,16 @@ test("an exchange is read over a stretch of time as typed arrays: each cell's su
   assert.deepEqual([[...three.cells], [...three.amounts]], [[113, 183], [0.625, 3.75]]);
 });
 
-test("a body's model and what models a part, as the reader keeps them: the convention's guesses each answered by a binding, a part's entries and numbers, the source, and two models paired", async () => {
-  // Its seconds: 0.15 in the whole suite (five runs opened, Milestone 0's recording packed once). Its reason: the reader's calls of revision 2.0's step 8 (modelled.js),
-  // which no other test reaches. By hand from the makers' words: the moving rod's model binds rod-0 and its five parts as
-  // flagella standing on their mounts, rod-level on the envelope and part-state on the filaments; the schematic mounts'
-  // stand placed. Each binding is held to what the view's convention (src/bodies/binding.js) works out where it guesses.
-  const { bindByConvention } = await import(pathToFileURL(path.join(ROOT, "src", "bodies", "binding.js")).href);
-  const rod = await open("moving-rod", "rates-1"), placed = await open("schematic-mounts", "rates-1");
+test("a body's model and what models a part, as the reader keeps them: a binding, a part's entries and numbers, the source, and two models paired", async () => {
+  // Its seconds: 0.15 in the whole suite (three runs opened). Its reason: the reader's calls of revision 2.0's step 8
+  // (modelled.js), which no other test reaches. By hand from the makers' words: the moving rod's model binds rod-0 and
+  // its five parts as flagella standing on their mounts, rod-level on the envelope and part-state on the filaments.
+  // What the view works out of the same runs (the convention's guesses, src/bodies/binding.js; the card's calls and its
+  // words of a source, src/lenses/spatial_modelled.js) is held to these answers in
+  // tests/spatial_replay_view_parity.test.mjs: the view is not laid out in the tree main's gate runs this file in.
+  const rod = await open("moving-rod", "rates-1");
   const model = rod.bodyModel("rod-0"), parts = [0, 1, 2, 3, 4].map((k) => `part-${k}`);
   assert.deepEqual([model.kind, model.taxon, model.pose, model.shape, model.turning.map((part) => [part.entity, part.frame, part.role, part.leaves, part.foot, part.state]), model.places], ["rod_bacterium", null, { frame: "rod-frame" }, { representation: "rod-shape", standsFor: "cell_membrane" }, parts.map((part) => [part, `${part}-frame`, "flagellum", "+axis", "mount", "part-state"]), [{ track: "rod-level", place: "envelope", of: "body", display: "tint" }, { track: "part-state", place: "filament", of: "turning", display: "tint" }]]);
-  const convention = bindByConvention(rod);
-  assert.deepEqual([convention.body.entity, convention.body.frame, convention.body.capsule.representation_id, convention.turning.map((part) => [part.entity, part.frame, part.state, part.schematic])], [model.entity, model.pose.frame, model.shape.representation, model.turning.map((part) => [part.entity, part.frame, part.state, part.foot === "placed"])]);
-  assert.deepEqual([placed.bodyModel("rod-0").turning.map((part) => part.foot), bindByConvention(placed).turning.map((part) => part.schematic)], [Array(5).fill("placed"), Array(5).fill(true)]);
   assert.deepEqual([rod.bodyModel("part-0"), rod.bodyModels().length, rod.entitiesOfType("example.turning_part")], [null, 1, parts]);
   // What models a part: the driven shaft's rule names its pieces and its numbers as it ran, each with its declaration;
   // its run-wide entry, the drive, reads the angle and sets the torque the rule reads.
@@ -4282,26 +4280,11 @@ test("a body's model and what models a part, as the reader keeps them: the conve
   assert.deepEqual([drive.label, drive.reads.tracks, drive.sets, shaft.physical().map((item) => item.id), shaft.modelledEntry("nothing")], ["The invented drive", ["shaft-phase"], { tracks: ["shaft-torque", "shaft-work"], event_kinds: ["example.torque_set"] }, ["invented", "speed-rule"], null]);
   assert.deepEqual(shaft.modelledBy("shaft-0").map((item) => [item.entry.id, item.run, item.entity, item.tracks, item.shapes]), [["invented", true, false, [], []], ["speed-rule", false, false, ["shaft-speed", "shaft-work", "shaft-heat"], []]]);
   assert.deepEqual([shaft.modelledBy("body-0").map((item) => item.entry.id), shaft.parameterOf("torque_pN_nm")?.label], [["invented"], "The size of the torque set"]);
-  // Held equal to what the view's card works out from the same run (src/lenses/spatial_modelled.js, applying), for every
-  // entity of the driven shaft and of the moving rod: the same entries, in the same order, for the same reasons.
-  const card = await import(pathToFileURL(path.join(ROOT, "src", "lenses", "spatial_modelled.js")).href);
-  for (const run of [shaft, rod]) {
-    for (const entity of run.view.entities.map((item) => item.id)) {
-      const part = { entityId: entity, trackIds: run.view.tracks.filter((track) => track.entity_ids?.includes(entity)).map((track) => track.track_id), shapeIds: run.view.representations.filter((shape) => shape.entity_id === entity).map((shape) => shape.representation_id) };
-      const theirs = card.applying(run, part).map(({ entry, why }) => [entry.id, why.run, why.run ? false : why.entity, why.run ? [] : why.tracks, why.run ? [] : why.shapes]);
-      assert.deepEqual(run.modelledBy(entity).map((item) => [item.entry.id, item.run, item.entity, item.tracks, item.shapes]), theirs, `${run.id}: ${entity}`);
-    }
-  }
   // The source: the fixtures' package names none of the recorder's three forms; a snapshot's, a checkout's and a
   // producer's, set in a copy, are answered by their fields, and anything else is passed over.
   const pkg = await openPackage(folderResolver(path.join(play, "driven-shaft")));
   const sourced = (source) => Object.assign(Object.create(Object.getPrototypeOf(pkg)), pkg, { manifest: { ...pkg.manifest, provenance: { source } } }).source();
   const sha = "0".repeat(64), revision = "a".repeat(40);
-  const lane5Play = path.join(scratch, "reader-m0", "m0-free-rotor"), lane5Pack = tool("pack_replay.py", path.join(ROOT, "tests", "engine-packages", "m0-free-rotor-lane-5"), lane5Play);
-  assert.equal(lane5Pack.status, 0, lane5Pack.stdout + lane5Pack.stderr);
-  const lane5 = await openPackage(folderResolver(lane5Play));
-  assert.deepEqual([lane5.source()?.form, card.sourceOf(lane5.manifest)?.form], ["checkout", "checkout"]);
-  for (const source of [{ frozen_snapshot: false, says: "A checkout." }, { engine: false, name: "a tool", revision: "1", clean: true }, { frozen_snapshot: true }]) assert.equal(sourced(source)?.form ?? null, card.sourceOf({ provenance: { source } })?.form ?? null);
   assert.deepEqual([pkg.source(), sourced({ frozen_snapshot: false, says: "A checkout." }), sourced({ frozen_snapshot: true, git_revision: revision, clean: true, patch_sha256: sha, snapshot_manifest_sha256: sha, snapshot_name: "one" }).form, sourced({ engine: false, name: "a tool", revision: "1", clean: false, says: "Made elsewhere." }).name, sourced({ frozen_snapshot: true })], [null, { form: "checkout", says: "A checkout." }, "snapshot", "a tool", null]);
   // Two models paired: the comparison two-models pairs the entries of one id of its two cases' first runs (as-set-0 and
   // with-inertia), and says which only one run has.
