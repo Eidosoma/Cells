@@ -1562,10 +1562,27 @@ test("work a package's numbers ask for past its bytes is bounded in both validat
   // cost the axes times the maps in both validators. Each now answers in both within the limits, with the same codes.
   const widened = ["sample", ...Array.from({ length: 29999 }, (_, k) => `a${k}`)];
   const wide = { array_id: "wide", dtype: "uint8", byte_order: "little", order: "C", shape: widened.map(() => 1), axes: widened, index_maps: Object.fromEntries(widened.slice(1).map((axis) => [axis, ["x"]])), chunks: [{ resource: "data/segment-0000-0000.bin", row_start: 0, row_count: 1, byte_offset: 0, byte_length: 1 }] };
-  for (const [name, change] of [["many", (i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0))], ["wide", (i) => (i.arrays.wide = wide)]]) {
+  // F13: 60,000 arrays that are no descriptors and, under another key of the index, 60,000 numbers too large for 64 bits:
+  // each problem was held against each place not finite (the reader 35 s). F11: 40,000 events of the shaft's, each
+  // breaking a track where nothing breaks it, each said once (event.boundary): the reader held each new problem against
+  // every one before it (past 20 s).
+  const finite = (b) => {
+    b.index((i) => Array.from({ length: 60000 }, (_, k) => (i.arrays[`j${k}`] = 0)));
+    const file = path.join(b.viewFile(), "..", "replay.json"), text = readFileSync(file, "utf8").trimEnd();
+    writeFileSync(file, `${text.slice(0, -1)},"zz":[${Array(60000).fill("1e400").join(",")}]}\n`);
+  };
+  const noted = (b) => {
+    // Each as small as an event is (an id, its kind, its time, its origin, one break), so that 40,000 fit the cap of 8 MiB.
+    const file = path.join(b.viewFile(), "..", "events.json"), events = readJson(file);
+    const small = (k) => ({ event_id: `n${k}`, kind: "example.torque_set", timing: { kind: "exact", time_s: 0.1234567 + k * 1e-6, sequence: 0 }, origin: { kind: "prescribed" }, continuity: [{ track_id: "shaft-speed", continuous: false }] });
+    events.events = Array.from({ length: 40000 }, (_, k) => small(k));
+    writeFileSync(file, JSON.stringify(events));
+  };
+  const planted = [["many", TURNS, (b) => b.index((i) => Array.from({ length: 300000 }, (_, k) => (i.arrays[`j${k}`] = 0)))], ["wide", TURNS, (b) => b.index((i) => (i.arrays.wide = wide))], ["finite", TURNS, finite], ["noted", SHAFT, noted]];
+  for (const [name, row, change] of planted) {
     const at = path.join(scratch, "bounded", name);
-    cpSync(path.join(play, TURNS.of), at, { recursive: true });
-    breaker(at, TURNS.run).index(change);
+    cpSync(path.join(play, row.of), at, { recursive: true });
+    change(breaker(at, row.run));
     restamp(at);
     const theirs = python([path.join(TOOLS, "check_replay_package.py"), "--json", at], { timeout: 30_000, maxBuffer: 512 << 20 });
     assert.equal(theirs.signal, null, `the tools' validator ran past 30 s on ${name}`);
